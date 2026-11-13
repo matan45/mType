@@ -382,3 +382,6 @@ mtproj.lock
 # plugin test fixture build artifacts (built by the premake plugin-test-fixture projects)
 mType/tests/testFiles/plugin/plugin_test_fixture.*
 mType/tests/testFiles/plugin/plugin_test_fixture_noentry.*
+
+# graphify knowledge graph (local, rebuilt per machine)
+graphify-out/
