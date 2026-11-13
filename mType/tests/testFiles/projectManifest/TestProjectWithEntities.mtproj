@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MYT-469 fixture: XML entities, single-quoted values, and a raw '>' inside a nested attribute value -->
+<Project Name="Tom &amp; Jerry's Game" Version="1.0.0">
+  <Source>
+    <Include>src/**/&#42;.mt</Include>
+    <Exclude>src/**/Test*.mt</Exclude>
+  </Source>
+  <Output Directory="build" />
+  <Dependencies>
+    <Package Name="mathlib" Version="&gt;=1.0.0 &lt;2.0.0" Source="https://example.com/mathlib.git?ref=v1&amp;depth=1" />
+    <Package Name="rangelib" Version=">=2.0.0" />
+  </Dependencies>
+  <!-- Imports comes after Dependencies on purpose: the old parser lost every section after the raw '>' above -->
+  <Imports>
+    <SearchPath>lib</SearchPath>
+    <Alias Name='@core' Path='src/core' />
+  </Imports>
+</Project>

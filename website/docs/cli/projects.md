@@ -17,6 +17,16 @@ A project file declares:
 - `<importAliases>` — short names mapped to longer paths.
 - `<dependencies>` — package dependencies with name, version range, and git source.
 
+### Escaping special characters
+
+Project and workspace files follow standard XML escaping. Attribute values may use double or single quotes. Inside attribute values and element text:
+
+- Write `&` as `&amp;`, `<` as `&lt;` and `>` as `&gt;`. Inside a quoted value, write that quote character as `&quot;` or `&apos;`.
+- Numeric character references such as `&#38;` and `&#x26;` are decoded too.
+- A bare `&` or an unknown entity such as `&nbsp;` is a parse error. The error names the attribute or element and the line.
+
+For example, a project called `Tom & Jerry's Game` is written as `Name="Tom &amp; Jerry's Game"`. `mType --init`, `--add` and `mtpm add` escape the values they write for you.
+
 ## Bootstrap a Project
 
 ```bash

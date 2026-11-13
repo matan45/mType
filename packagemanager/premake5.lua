@@ -55,6 +55,8 @@ project "mtpm"
         "../mType/project/ProjectConfig.hpp",
         "../mType/project/XmlParser.hpp",
         "../mType/project/XmlParser.cpp",
+        "../mType/project/XmlEntityCodec.hpp",
+        "../mType/project/XmlEntityCodec.cpp",
         "../mType/project/GlobMatcher.hpp",
         "../mType/project/GlobMatcher.cpp",
         "../mType/services/FileReader.hpp",

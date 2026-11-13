@@ -6,6 +6,7 @@
 #include "../../mType/version/Version.hpp"
 #include "../../mType/project/ProjectConfigParser.hpp"
 #include "../../mType/project/ProjectConfig.hpp"
+#include "../../mType/project/XmlEntityCodec.hpp"
 #include <iostream>
 #include <fstream>
 #include <sstream>
@@ -76,25 +77,6 @@ static std::vector<packagemanager::PackageDependency> parseDependenciesFromMtpro
     return deps;
 }
 
-static std::string escapeXmlAttr(const std::string& str)
-{
-    std::string result;
-    result.reserve(str.size());
-    for (char c : str)
-    {
-        switch (c)
-        {
-            case '&':  result += "&amp;";  break;
-            case '<':  result += "&lt;";   break;
-            case '>':  result += "&gt;";   break;
-            case '"':  result += "&quot;"; break;
-            case '\'': result += "&apos;"; break;
-            default:   result += c;        break;
-        }
-    }
-    return result;
-}
-
 static void insertDependencyIntoMtproj(const std::string& mtprojPath,
                                         const std::string& name,
                                         const std::string& version,
@@ -123,11 +105,11 @@ static void insertDependencyIntoMtproj(const std::string& mtprojPath,
     size_t pos = content.find("</Dependencies>");
     if (pos != std::string::npos)
     {
-        std::string entry = "    <Package Name=\"" + escapeXmlAttr(name) +
-                            "\" Version=\"" + escapeXmlAttr(version) + "\"";
+        std::string entry = "    <Package Name=\"" + project::XmlEntityCodec::escape(name) +
+                            "\" Version=\"" + project::XmlEntityCodec::escape(version) + "\"";
         if (!source.empty())
         {
-            entry += " Source=\"" + escapeXmlAttr(source) + "\"";
+            entry += " Source=\"" + project::XmlEntityCodec::escape(source) + "\"";
         }
         entry += " />\n  ";
         content.insert(pos, entry);
@@ -147,7 +129,8 @@ static void removeDependencyFromMtproj(const std::string& mtprojPath,
     inFile.close();
 
     // Find each <Package .../> tag and check if it contains Name="name"
-    std::string nameAttr = "Name=\"" + name + "\"";
+    // Match the escaped form insertDependencyIntoMtproj writes.
+    std::string nameAttr = "Name=\"" + project::XmlEntityCodec::escape(name) + "\"";
     size_t searchPos = 0;
     bool found = false;
 

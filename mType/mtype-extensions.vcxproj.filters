@@ -228,6 +228,9 @@
     <ClInclude Include="project\WorkspaceConfigParser.hpp">
       <Filter>project</Filter>
     </ClInclude>
+    <ClInclude Include="project\XmlEntityCodec.hpp">
+      <Filter>project</Filter>
+    </ClInclude>
     <ClInclude Include="project\XmlParser.hpp">
       <Filter>project</Filter>
     </ClInclude>
@@ -498,6 +501,9 @@
       <Filter>project</Filter>
     </ClCompile>
     <ClCompile Include="project\WorkspaceConfigParser.cpp">
+      <Filter>project</Filter>
+    </ClCompile>
+    <ClCompile Include="project\XmlEntityCodec.cpp">
       <Filter>project</Filter>
     </ClCompile>
     <ClCompile Include="project\XmlParser.cpp">

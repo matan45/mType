@@ -1037,6 +1037,9 @@
     <ClCompile Include="tests\suites\WorkspaceTestSuite.cpp">
       <Filter>suites</Filter>
     </ClCompile>
+    <ClCompile Include="tests\suites\WorkspaceTestSuite_Xml.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
     <ClCompile Include="tests\testFramework\TestCase.cpp">
       <Filter>testFramework</Filter>
     </ClCompile>

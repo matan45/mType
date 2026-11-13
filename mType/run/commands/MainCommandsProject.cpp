@@ -2,6 +2,7 @@
 
 #include "../ErrorReporting.hpp"
 #include "../../project/ProjectConfigParser.hpp"
+#include "../../project/XmlEntityCodec.hpp"
 
 #include <exception>
 #include <filesystem>
@@ -12,6 +13,31 @@
 
 namespace runMain::commands
 {
+    namespace
+    {
+        // --add writes the pattern XML-escaped (MYT-469). Also accept the raw
+        // spelling so hand-written entries that are valid XML without escaping,
+        // such as <Include>src/Tom's/*.mt</Include>, can still be removed.
+        size_t findIncludeEntry(const std::string& content, const std::string& pattern, size_t& matchLength)
+        {
+            const std::string escaped = "<Include>" + project::XmlEntityCodec::escape(pattern) + "</Include>";
+            const size_t escapedPos = content.find(escaped);
+            if (escapedPos != std::string::npos)
+            {
+                matchLength = escaped.length();
+                return escapedPos;
+            }
+
+            const std::string raw = "<Include>" + pattern + "</Include>";
+            if (raw == escaped)
+            {
+                return std::string::npos;
+            }
+            matchLength = raw.length();
+            return content.find(raw);
+        }
+    }
+
     std::optional<int> handleInitCommand(int argc, char* argv[])
     {
         if (argc < 4 || std::string(argv[1]) != "--init")
@@ -37,9 +63,9 @@ namespace runMain::commands
             return 1;
         }
 
-        outFile << "<Project Name=\"" << projectName << "\" Version=\"1.0.0\">\n";
+        outFile << "<Project Name=\"" << project::XmlEntityCodec::escape(projectName) << "\" Version=\"1.0.0\">\n";
         outFile << "  <Source>\n";
-        outFile << "    <Include>" << includePath << "</Include>\n";
+        outFile << "    <Include>" << project::XmlEntityCodec::escape(includePath) << "</Include>\n";
         outFile << "  </Source>\n";
         outFile << "  <Output Directory=\"build\" />\n";
         outFile << "  <Imports>\n";
@@ -115,13 +141,13 @@ namespace runMain::commands
             return 1;
         }
 
-        outFile << "<Workspace Name=\"" << workspaceName << "\" Version=\"1.0.0\">\n";
+        outFile << "<Workspace Name=\"" << project::XmlEntityCodec::escape(workspaceName) << "\" Version=\"1.0.0\">\n";
         outFile << "  <Members>\n";
 
         // Add any member paths provided as extra arguments
         for (int i = 3; i < argc; ++i)
         {
-            outFile << "    <Member Path=\"" << argv[i] << "\" />\n";
+            outFile << "    <Member Path=\"" << project::XmlEntityCodec::escape(argv[i]) << "\" />\n";
         }
 
         outFile << "  </Members>\n";
@@ -183,7 +209,7 @@ namespace runMain::commands
                 return 1;
             }
 
-            std::string newInclude = "    <Include>" + pattern + "</Include>\n  ";
+            std::string newInclude = "    <Include>" + project::XmlEntityCodec::escape(pattern) + "</Include>\n  ";
             content.insert(pos, newInclude);
 
             std::ofstream outFile(mtprojPath);
@@ -241,8 +267,8 @@ namespace runMain::commands
             inFile.close();
 
             // Find and remove the include line
-            std::string searchPattern = "<Include>" + pattern + "</Include>";
-            size_t pos = content.find(searchPattern);
+            size_t matchLength = 0;
+            size_t pos = findIncludeEntry(content, pattern, matchLength);
             if (pos == std::string::npos)
             {
                 std::cerr << "Error: Pattern not found in project: " << pattern << "\n";
@@ -257,7 +283,7 @@ namespace runMain::commands
             }
 
             // Find end of line
-            size_t lineEnd = pos + searchPattern.length();
+            size_t lineEnd = pos + matchLength;
             while (lineEnd < content.length() && content[lineEnd] != '\n')
             {
                 ++lineEnd;
