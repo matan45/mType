@@ -452,7 +452,15 @@ namespace mtype::lsp
         if (contentChanges.is_array() && !contentChanges.empty())
         {
             std::string text = contentChanges[0]["text"];
-            documentManager_->updateDocument(uri, text, version);
+            if (documentManager_->updateDocument(uri, text, version) == UpdateResult::Stale)
+            {
+                // Not newer than what we hold (MYT-422): applying it would revert newer text, and
+                // reindexing it would feed the workspace index old content. Drop it.
+                const Document* doc = documentManager_->getDocument(uri);
+                std::cerr << "[mtype-lsp] ignoring stale didChange for " << uri << " v" << version
+                          << " (have v" << (doc != nullptr ? doc->version : -1) << ")\n";
+                return;
+            }
             diagnosticsHandler_->publishDiagnostics(uri);
             // Refresh the workspace index entries for this file.
             // Debounced so a typing burst only fires one reindex after the

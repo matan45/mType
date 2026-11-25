@@ -60,13 +60,23 @@ struct Document {
     ImportSummary importSummary;
 };
 
+// Outcome of DocumentManager::updateDocument (MYT-422).
+enum class UpdateResult {
+    Applied,  // the new content replaced the old one and was re-parsed
+    Stale,    // the version is not newer than the stored one: nothing changed
+    NotOpen   // no document with this URI is open: nothing changed
+};
+
 class DocumentManager {
 public:
     DocumentManager();
     ~DocumentManager(); // Explicitly declared to handle unique_ptr with forward-declared type
 
     void openDocument(const std::string& uri, const std::string& content, int version);
-    void updateDocument(const std::string& uri, const std::string& content, int version);
+    // Applies a full-content change. LSP versions only increase, so a version that is not newer
+    // than the stored one (a stale or duplicate change) is ignored and reported as Stale. didOpen
+    // (openDocument) replaces the document unconditionally and so resets the baseline.
+    UpdateResult updateDocument(const std::string& uri, const std::string& content, int version);
     void closeDocument(const std::string& uri);
 
     void setProjectConfig(std::shared_ptr<ProjectConfigProvider> config);

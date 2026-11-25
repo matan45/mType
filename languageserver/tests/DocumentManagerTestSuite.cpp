@@ -18,11 +18,87 @@ void DocumentManagerTestSuite::registerTests(LspTestHarness& harness) {
     harness.addTest("updateDocument replaces content and version", []() {
         DocumentManager docMgr;
         docMgr.openDocument("file:///test.mt", "old", 1);
-        docMgr.updateDocument("file:///test.mt", "new content", 2);
+        auto result = docMgr.updateDocument("file:///test.mt", "new content", 2);
+        require(result == UpdateResult::Applied, "a newer version should be applied");
         auto* doc = docMgr.getDocument("file:///test.mt");
         require(doc != nullptr, "document should exist");
         require(doc->content == "new content", "content should be updated");
         require(doc->version == 2, "version should be 2");
+    });
+
+    // MYT-422: LSP versions only increase, so a didChange that is not newer than the stored version
+    // arrived out of order (or twice) and must not revert the newer text.
+    harness.addTest("updateDocument ignores out-of-order version", []() {
+        DocumentManager docMgr;
+        docMgr.openDocument("file:///test.mt", "A", 1);
+        require(docMgr.updateDocument("file:///test.mt", "C", 3) == UpdateResult::Applied,
+            "v3 should be applied");
+        auto result = docMgr.updateDocument("file:///test.mt", "B", 2);
+        require(result == UpdateResult::Stale, "v2 after v3 should be reported as stale");
+        auto* doc = docMgr.getDocument("file:///test.mt");
+        require(doc != nullptr, "document should exist");
+        require(doc->content == "C", "stale change must not replace the newer content");
+        require(doc->version == 3, "stale change must not lower the version");
+    });
+
+    harness.addTest("updateDocument ignores equal version", []() {
+        DocumentManager docMgr;
+        docMgr.openDocument("file:///test.mt", "A", 1);
+        docMgr.updateDocument("file:///test.mt", "B", 2);
+        auto result = docMgr.updateDocument("file:///test.mt", "X", 2);
+        require(result == UpdateResult::Stale, "a repeated version should be reported as stale");
+        auto* doc = docMgr.getDocument("file:///test.mt");
+        require(doc != nullptr, "document should exist");
+        require(doc->content == "B", "a repeated version must not replace the content");
+        require(doc->version == 2, "version should stay 2");
+    });
+
+    harness.addTest("updateDocument applies newer version with gaps", []() {
+        // The editor bumps its version per edit but sends one didChange per typing pause.
+        DocumentManager docMgr;
+        docMgr.openDocument("file:///test.mt", "A", 1);
+        require(docMgr.updateDocument("file:///test.mt", "B", 2) == UpdateResult::Applied, "v2 applied");
+        require(docMgr.updateDocument("file:///test.mt", "E", 5) == UpdateResult::Applied, "v5 applied");
+        auto* doc = docMgr.getDocument("file:///test.mt");
+        require(doc != nullptr, "document should exist");
+        require(doc->content == "E", "latest content should win");
+        require(doc->version == 5, "version should be 5");
+    });
+
+    harness.addTest("updateDocument on unknown URI reports NotOpen", []() {
+        DocumentManager docMgr;
+        auto result = docMgr.updateDocument("file:///never-opened.mt", "content", 2);
+        require(result == UpdateResult::NotOpen, "an unknown URI should be reported as not open");
+        require(docMgr.getDocument("file:///never-opened.mt") == nullptr,
+            "updateDocument must not create a document");
+    });
+
+    harness.addTest("reopen after close resets the version baseline", []() {
+        // A closed and reopened editor tab starts counting from 1 again.
+        DocumentManager docMgr;
+        docMgr.openDocument("file:///test.mt", "A", 1);
+        docMgr.updateDocument("file:///test.mt", "G", 7);
+        docMgr.closeDocument("file:///test.mt");
+        docMgr.openDocument("file:///test.mt", "fresh", 1);
+        auto result = docMgr.updateDocument("file:///test.mt", "next", 2);
+        require(result == UpdateResult::Applied, "v2 after reopening at v1 should be applied");
+        auto* doc = docMgr.getDocument("file:///test.mt");
+        require(doc != nullptr, "document should exist");
+        require(doc->content == "next", "content should be updated after reopen");
+        require(doc->version == 2, "version should be 2");
+    });
+
+    harness.addTest("didOpen on an open URI replaces content and version", []() {
+        // didOpen is unconditional, e.g. an editor tab opening a file the diff view opened at v5.
+        DocumentManager docMgr;
+        docMgr.openDocument("file:///test.mt", "temporary", 5);
+        docMgr.openDocument("file:///test.mt", "editor", 1);
+        auto* doc = docMgr.getDocument("file:///test.mt");
+        require(doc != nullptr, "document should exist");
+        require(doc->content == "editor", "didOpen should replace the content");
+        require(doc->version == 1, "didOpen should reset the version");
+        require(docMgr.updateDocument("file:///test.mt", "editor 2", 2) == UpdateResult::Applied,
+            "v2 after a reopen at v1 should be applied");
     });
 
     harness.addTest("closeDocument removes document", []() {

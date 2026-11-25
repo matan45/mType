@@ -249,14 +249,15 @@ void DocumentManager::openDocument(const std::string& uri, const std::string& co
     parseDocument(uri);
 }
 
-void DocumentManager::updateDocument(const std::string& uri, const std::string& content, int version) {
+UpdateResult DocumentManager::updateDocument(const std::string& uri, const std::string& content, int version) {
     auto it = documents_.find(uri);
-    if (it != documents_.end()) {
-        it->second->content = content;
-        it->second->version = version;
-        it->second->isParsed = false;
-        parseDocument(uri);
-    }
+    if (it == documents_.end()) return UpdateResult::NotOpen;
+    if (version <= it->second->version) return UpdateResult::Stale;
+    it->second->content = content;
+    it->second->version = version;
+    it->second->isParsed = false;
+    parseDocument(uri);
+    return UpdateResult::Applied;
 }
 
 void DocumentManager::clearImportCache() {
