@@ -620,6 +620,67 @@ void registerResolveVisibilityTests(LspTestHarness& harness) {
     });
 }
 
+// =====================================================================
+// MYT-497 — bare field receivers inside methods.
+// =====================================================================
+
+const char* kBareFieldCar =
+    "class Engine {\n"                                          // 0
+    "    public function start(int power): void {}\n"           // 1
+    "    public function stop(): void {}\n"                     // 2
+    "}\n"                                                       // 3
+    "class Holder<T> {\n"                                       // 4
+    "    protected T engine;\n"                                 // 5
+    "}\n"                                                       // 6
+    "class Car extends Holder<Engine> {\n"                      // 7
+    "    public function go(): void {\n"                        // 8
+    "        engine.start(1);\n"                                // 9
+    "    }\n"                                                   // 10
+    "}\n";                                                      // 11
+
+void registerMyt497Tests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-497 bare inherited field receiver lists the field type's members", []() {
+        auto items = completeAt("file:///test/bare_field.mt", kBareFieldCar, {9, 15});
+        require(hasItemWithLabel(items, "start") && hasItemWithLabel(items, "stop"),
+            "engine is Holder<Engine>'s T engine: Engine's start()/stop() expected");
+        require(!hasItemWithLabel(items, "go"), "Car's own members must not be listed for engine.");
+        require(!hasItemWithLabel(items, "class"), "a member list, not the general list");
+    });
+
+    // Own members first, then each `extends` hop, Object last — within a
+    // kind. `alpha` / `axles` sort first alphabetically, so a label-first
+    // order would put the inherited ones on top.
+    harness.addTest("MYT-497 own members rank above inherited and Object members", []() {
+        auto items = completeAt("file:///test/ranking.mt",
+            "class Vehicle {\n"                                         // 0
+            "    public int axles;\n"                                   // 1
+            "    public function alpha(): void {}\n"                    // 2
+            "}\n"                                                       // 3
+            "class Car extends Vehicle {\n"                             // 4
+            "    public int zoom;\n"                                    // 5
+            "    public function drive(): void {}\n"                    // 6
+            "}\n"                                                       // 7
+            "Car c = new Car();\n"                                      // 8
+            "c.drive();\n",                                             // 9
+            {9, 2});
+        auto sortOf = [&](const std::string& label) {
+            const auto* item = findItemWithLabel(items, label);
+            require(item != nullptr && item->sortText.has_value(), "expected a sorted item for " + label);
+            return *item->sortText;
+        };
+        require(sortOf("drive") < sortOf("alpha"), "own drive() before inherited alpha()");
+        require(sortOf("alpha") < sortOf("toString"), "inherited alpha() before Object's toString()");
+        require(sortOf("zoom") < sortOf("axles"), "own zoom before inherited axles");
+
+        const auto drive = std::find_if(items.begin(), items.end(),
+            [](const CompletionItem& item) { return item.label == "drive"; });
+        const auto alpha = std::find_if(items.begin(), items.end(),
+            [](const CompletionItem& item) { return item.label == "alpha"; });
+        require(drive < alpha, "the returned list is sorted by sortText too");
+    });
+}
+
 } // anonymous namespace
 
 void CompletionHandlerTestSuite::registerTests(LspTestHarness& harness) {
@@ -1320,6 +1381,9 @@ function topLevelFn(): void {}
     registerReceiverGenericTests(harness);
     registerChainedReceiverTests(harness);
     registerResolveVisibilityTests(harness);
+
+    // MYT-497 — bare field receivers, own-before-inherited ranking.
+    registerMyt497Tests(harness);
 }
 
 } // namespace mtype::lsp::test

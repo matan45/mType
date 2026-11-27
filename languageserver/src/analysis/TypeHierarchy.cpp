@@ -222,6 +222,7 @@ namespace mtype::lsp::analysis
                 for (const auto& method : it->second) {
                     if (!method) continue;
                     MethodHit hit = makeMethodHit(cls.getName(), method, link.typeArgs);
+                    hit.depth = link.depth;
                     if (seen.insert(overrideKey(hit)).second) out.push_back(std::move(hit));
                 }
             }
@@ -229,12 +230,13 @@ namespace mtype::lsp::analysis
         });
     }
 
-    void TypeHierarchy::appendInterfaceMethods(const InterfaceLink& link,
+    void TypeHierarchy::appendInterfaceMethods(const InterfaceLink& link, int depth,
                                                std::vector<MethodHit>& out,
                                                std::unordered_set<std::string>& seen)
     {
         for (const auto& signature : link.iface->getMethodSignatures()) {
             MethodHit hit = makeSignatureHit(link.iface->getName(), signature, link.typeArgs);
+            hit.depth = depth;
             if (seen.insert(overrideKey(hit)).second) out.push_back(std::move(hit));
         }
     }
@@ -243,20 +245,26 @@ namespace mtype::lsp::analysis
     {
         std::vector<MethodHit> out;
         std::unordered_set<std::string> seen;
-        auto appendInterface = [&](const InterfaceLink& link) { appendInterfaceMethods(link, out, seen); };
 
         if (auto cls = findClass(receiverType)) {
             appendClassMethods(receiverType, scope, out, seen);
             // MYT-425 AC: abstract classes also list the interface methods
             // they haven't implemented (an implemented one collapses into the
-            // class's own declaration via the override key).
+            // class's own declaration via the override key). MYT-497: ranked
+            // after the whole class chain, Object included.
             if (scope == MemberScope::Instance && cls->isAbstract()) {
-                forEachInterfaceOf(receiverType, appendInterface);
+                forEachInterfaceOf(receiverType, [&](const InterfaceLink& link) {
+                    appendInterfaceMethods(link, kMaxDepth + 1, out, seen);
+                });
             }
             return out;
         }
         if (scope == MemberScope::Instance) {
-            forEachInterface(receiverType, appendInterface);
+            // MYT-497: the receiver interface's own signatures rank first.
+            const std::string own = baseName(receiverType);
+            forEachInterface(receiverType, [&](const InterfaceLink& link) {
+                appendInterfaceMethods(link, link.iface->getName() == own ? 0 : 1, out, seen);
+            });
         }
         return out;
     }
@@ -286,7 +294,9 @@ namespace mtype::lsp::analysis
                 if (it == fieldsByName.end() || !it->second) continue;
                 // A redeclared field shadows the parent's: most-derived wins.
                 if (seen.insert(fieldName).second) {
-                    out.push_back(makeFieldHit(cls.getName(), it->second, link.typeArgs));
+                    FieldHit hit = makeFieldHit(cls.getName(), it->second, link.typeArgs);
+                    hit.depth = link.depth;
+                    out.push_back(std::move(hit));
                 }
             }
             return !isStatic;

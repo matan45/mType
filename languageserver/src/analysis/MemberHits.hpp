@@ -38,6 +38,10 @@ namespace mtype::lsp::analysis
         bool isStatic = false;
         // Null for an interface method signature.
         std::shared_ptr<runtimeTypes::klass::MethodDefinition> method;
+        // MYT-497 — hierarchy distance from the receiver, for completion
+        // ranking: 0 = the receiver's own class, +1 per `extends` hop (Object
+        // is the last link); interface signatures rank after the class chain.
+        int depth = 0;
     };
 
     struct FieldHit
@@ -49,6 +53,7 @@ namespace mtype::lsp::analysis
         ast::AccessModifier access = ast::AccessModifier::PRIVATE;
         bool isStatic = false;
         std::shared_ptr<runtimeTypes::klass::FieldDefinition> field;
+        int depth = 0;  // MYT-497 — as MethodHit::depth
     };
 
     MethodHit makeMethodHit(const std::string& owner,

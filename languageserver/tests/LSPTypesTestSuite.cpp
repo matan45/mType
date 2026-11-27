@@ -118,6 +118,9 @@ void LSPTypesTestSuite::registerTests(LspTestHarness& harness) {
         require(!j.contains("sortText"), "sortText should be absent");
         require(!j.contains("textEdit"), "textEdit should be absent");
         require(!j.contains("additionalTextEdits"), "additionalTextEdits should be absent");
+        item.hierarchyDepth = 2;
+        require(!item.toJson().contains("hierarchyDepth"),
+            "MYT-497 hierarchyDepth is sort-only and never serialized");
     });
 
     harness.addTest("CodeAction toJson includes diagnostics array", []() {

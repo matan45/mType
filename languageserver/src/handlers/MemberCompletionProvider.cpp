@@ -61,6 +61,7 @@ namespace mtype::lsp
             item.insertText = internal::buildCallSnippet(shown.name, shown.params);
             item.insertTextFormat = internal::kSnippetInsertTextFormat;
             item.filterText = shown.name;
+            item.hierarchyDepth = shown.depth;
             internal::attachCallCommitChars(item);
             internal::stampResolveData(item, uri,
                                        isStaticAccess ? "static_method" : "method",
@@ -80,6 +81,7 @@ namespace mtype::lsp
             item.detail = internal::fieldHitDetail(field);
             item.insertText = field.name;
             item.filterText = field.name;
+            item.hierarchyDepth = field.depth;
             internal::stampResolveData(item, uri,
                                        isStaticAccess ? "static_field" : "field",
                                        field.owner, field.name, receiver);

@@ -422,6 +422,36 @@ void RenameHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(totalEdits(res.edit) == 2,
             "expected both get declarations renamed, got " + std::to_string(totalEdits(res.edit)));
     });
+
+    // MYT-497 — a bare field read and a field write now resolve to the field
+    // (go-to-definition), so F2 on either is the same member rename as F2 on
+    // the declaration.
+    harness.addTest("MYT-497 rename from a bare field or a field write matches the declaration", []() {
+        const std::string src =
+            "class Engine {\n"                                  // 0
+            "    public function start(int power): void {}\n"   // 1
+            "}\n"                                               // 2
+            "class Holder<T> {\n"                               // 3
+            "    protected T engine;\n"                         // 4 ('engine' 16-21)
+            "}\n"                                               // 5
+            "class Car extends Holder<Engine> {\n"              // 6
+            "    public function go(): void {\n"                // 7
+            "        engine.start(1);\n"                        // 8 ('engine' 8-13)
+            "        this.engine = new Engine();\n"             // 9 ('engine' 13-18)
+            "    }\n"                                           // 10
+            "}\n";                                              // 11
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        RenameHandler handler(docMgr.get());
+
+        for (const Position at : {Position{4, 18}, Position{8, 10}, Position{9, 15}}) {
+            auto res = handler.rename("file:///t.mt", at, "motor");
+            const std::string where = std::to_string(at.line) + ":" + std::to_string(at.character);
+            require(res.ok, "rename from " + where + " should succeed: " + res.error);
+            require(totalEdits(res.edit) == 3,
+                "rename from " + where + ": declaration + bare read + write, got "
+                    + std::to_string(totalEdits(res.edit)));
+        }
+    });
 }
 
 } // namespace mtype::lsp::test

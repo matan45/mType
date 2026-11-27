@@ -111,6 +111,10 @@ struct CompletionItem {
     // server can recover the original symbol identity (kind + fqName)
     // when populating documentation lazily.
     std::optional<json> data;
+    // MYT-497 — server-side only, never serialized: a member's distance from
+    // the receiver (0 = its own class), read by applySortText so own members
+    // rank above inherited and Object ones.
+    int hierarchyDepth = 0;
 
     json toJson() const;
 };

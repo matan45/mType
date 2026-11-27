@@ -514,6 +514,82 @@ void DefinitionHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(!result.has_value(),
             "p.toString() is Object's (no source); it must not land on the free toString() at line 0");
     });
+
+    // === MYT-497: field writes, super.field, bare fields ===
+
+    harness.addTest("MYT-497 go-to-def on the member of an own field write", []() {
+        const std::string src =
+            "class Engine {\n"                                  // 0
+            "}\n"                                               // 1
+            "class Car {\n"                                     // 2
+            "    public Engine engine;\n"                       // 3
+            "}\n"                                               // 4
+            "Car c = new Car();\n"                              // 5
+            "c.engine = new Engine();\n";                       // 6 ('engine' 2-7)
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        DefinitionHandler handler(docMgr.get());
+        auto result = handler.handleDefinition("file:///t.mt", {6, 4});
+        require(result.has_value(), "expected definition for c.engine = ...");
+        require(result->range.start.line == 3, "c.engine = ... should land on Car.engine at line 3");
+    });
+
+    harness.addTest("MYT-497 go-to-def on the member of an inherited field write", []() {
+        const std::string src =
+            "class Engine {\n"                                  // 0
+            "}\n"                                               // 1
+            "class Car {\n"                                     // 2
+            "    public Engine engine;\n"                       // 3
+            "}\n"                                               // 4
+            "class Sedan extends Car {\n"                       // 5
+            "}\n"                                               // 6
+            "Sedan s = new Sedan();\n"                          // 7
+            "s.engine = new Engine();\n";                       // 8 ('engine' 2-7)
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        DefinitionHandler handler(docMgr.get());
+        auto result = handler.handleDefinition("file:///t.mt", {8, 4});
+        require(result.has_value(), "expected definition for s.engine = ...");
+        require(result->range.start.line == 3, "s.engine = ... should land on Car.engine at line 3");
+    });
+
+    harness.addTest("MYT-497 go-to-def on super.field lands on the parent's field", []() {
+        const std::string src =
+            "class Box<T> {\n"                                  // 0
+            "    protected T value;\n"                          // 1
+            "}\n"                                               // 2
+            "class IntBox extends Box<Int> {\n"                 // 3
+            "    public function peek(): Int {\n"               // 4
+            "        return super.value;\n"                     // 5 ('value' 21-25)
+            "    }\n"                                           // 6
+            "}\n";                                              // 7
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        DefinitionHandler handler(docMgr.get());
+        auto result = handler.handleDefinition("file:///t.mt", {5, 23});
+        require(result.has_value(), "expected definition for super.value");
+        require(result->range.start.line == 1, "super.value should land on Box.value at line 1");
+    });
+
+    harness.addTest("MYT-497 go-to-def on a bare inherited field and through it", []() {
+        const std::string src =
+            "class Engine {\n"                                  // 0
+            "    public function start(int power): void {}\n"   // 1
+            "}\n"                                               // 2
+            "class Holder<T> {\n"                               // 3
+            "    protected T engine;\n"                         // 4
+            "}\n"                                               // 5
+            "class Car extends Holder<Engine> {\n"              // 6
+            "    public function go(): void {\n"                // 7
+            "        engine.start(1);\n"                        // 8 ('engine' 8-13, 'start' 15-19)
+            "    }\n"                                           // 9
+            "}\n";                                              // 10
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        DefinitionHandler handler(docMgr.get());
+        auto field = handler.handleDefinition("file:///t.mt", {8, 10});
+        require(field.has_value(), "expected definition for the bare engine");
+        require(field->range.start.line == 4, "the bare engine should land on Holder.engine at line 4");
+        auto method = handler.handleDefinition("file:///t.mt", {8, 16});
+        require(method.has_value(), "expected definition for start() through the bare engine");
+        require(method->range.start.line == 1, "engine.start() should land on Engine.start at line 1");
+    });
 }
 
 } // namespace mtype::lsp::test

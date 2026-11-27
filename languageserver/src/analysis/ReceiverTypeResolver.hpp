@@ -1,9 +1,11 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "MemberHits.hpp"
 #include "../../../mType/types/UnifiedType.hpp"
 
 namespace ast { class ASTNode; }
@@ -38,7 +40,9 @@ namespace mtype::lsp {
 //     interface and implicit-Object members resolve, with the declaring
 //     type's generic params substituted from `extends`/`implements` (MYT-425)
 //   - Falls back to walking the document AST for local-variable / parameter
-//     declarations the LSP environment doesn't track per-scope.
+//     declarations the LSP environment doesn't track per-scope, then to the
+//     enclosing class's own or inherited fields for a bare name read inside
+//     a method or constructor body (MYT-497)
 //
 // Returns nullptr when the receiver shape isn't handled (caller falls back to
 // the existing direct-symbol lookup paths in DocumentManager).
@@ -67,7 +71,18 @@ public:
     // legacy DocumentManager::getVariableType API (called from
     // MemberCompletionProvider, SignatureHelpHandler, ReferencesHandler) can
     // route through the same resolver without spinning up a synthetic AST.
+    // Order: `this` / `super`, a class name, `Class::field`, a local, a
+    // parameter, a field of the enclosing class (MYT-497), a global.
     types::UnifiedTypePtr lookupVariableType(const std::string& name) const;
+
+    // MYT-497 — `name` read bare (no `this.`) inside a method or constructor
+    // body as a field of the enclosing class, own or inherited, with the
+    // `extends` bindings in `typeArgs`. Mirrors the compiler
+    // (ExpressionCompiler::compileVariable): instance fields only outside
+    // static methods, statics from anywhere, and never a parent's private
+    // field (the runtime rejects it). nullopt when a class name, a local or a
+    // parameter of that name wins, or the cursor isn't inside a class member.
+    std::optional<analysis::FieldHit> bareFieldHit(const std::string& name) const;
 
 private:
     types::UnifiedTypePtr resolveVariable(const ast::nodes::expressions::VariableNode& node) const;
@@ -81,6 +96,9 @@ private:
     // Internal helpers for lookupVariableType's fallback chain.
     types::UnifiedTypePtr findLocalDeclType(const std::string& name) const;
     types::UnifiedTypePtr findParamType(const std::string& name) const;
+    // bareFieldHit without the shadowing checks (lookupVariableType has
+    // already tried classes, locals and parameters by then).
+    std::optional<analysis::FieldHit> enclosingFieldHit(const std::string& name) const;
 
     std::shared_ptr<environment::Environment> env_;
     const std::vector<std::unique_ptr<ast::ASTNode>>* documentAst_;

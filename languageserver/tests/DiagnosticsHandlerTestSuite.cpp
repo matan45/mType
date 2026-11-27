@@ -256,7 +256,9 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
 
     // MYT-496 — the same guardrail across every consumer MYT-496 routed
     // through TypeHierarchy (none may link parents), then a direct check
-    // that no registry class was linked.
+    // that no registry class was linked. MYT-497 extends it with field
+    // writes, `super.field`, bare fields, inlay receivers and the outgoing
+    // `: super()` call.
     harness.addTest("MYT-496 every hierarchy consumer raises no MT-W2002", []() {
         const std::string uri = "file:///test/myt496_consumers.mt";
         const std::string src =
@@ -276,12 +278,18 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
             "}\n"                                                       // 13
             "class Sedan extends Car {\n"                               // 14
             "}\n"                                                       // 15
-            "IntBox ib = new IntBox();\n"                               // 16
-            "Engine[] engines = new Engine[1];\n"                       // 17
-            "ib.get();\n"                                               // 18
-            "Sedan c = new Sedan();\n"                                  // 19
-            "c.engine.start(3);\n"                                      // 20
-            "int n = engines.length;\n";                                // 21
+            "class Garage extends Box<Engine> {\n"                      // 16
+            "    public constructor() : super() {}\n"                   // 17
+            "    public function drive(): void { value.start(1); this.value = null; }\n"  // 18
+            "    public function peek(): Engine { return super.value; }\n"                // 19
+            "}\n"                                                       // 20
+            "IntBox ib = new IntBox();\n"                               // 21
+            "Engine[] engines = new Engine[1];\n"                       // 22
+            "ib.get();\n"                                               // 23
+            "Sedan c = new Sedan();\n"                                  // 24
+            "c.engine.start(3);\n"                                      // 25
+            "int n = engines.length;\n"                                 // 26
+            "c.engine = new Engine();\n";                               // 27
         auto docMgr = makeDocManager(uri, src);
         DiagnosticsHandler handler(docMgr.get());
 
@@ -300,25 +308,38 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
         requireNoMissingOverride("first parse");
 
         CompletionHandler completion(docMgr.get());
-        (void)completion.handleCompletion(uri, {18, 3});   // ib.
-        (void)completion.handleCompletion(uri, {20, 9});   // c.engine.
-        (void)completion.handleCompletion(uri, {21, 16});  // engines.
+        (void)completion.handleCompletion(uri, {23, 3});   // ib.
+        (void)completion.handleCompletion(uri, {25, 9});   // c.engine.
+        (void)completion.handleCompletion(uri, {26, 16});  // engines.
+        (void)completion.handleCompletion(uri, {18, 42});  // value. (bare generic field, MYT-497)
         HoverHandler hover(docMgr.get());
-        (void)hover.handleHover(uri, {20, 4});             // c.engine (field)
-        (void)hover.handleHover(uri, {9, 43});             // super.get()
         DefinitionHandler definition(docMgr.get());
-        (void)definition.handleDefinition(uri, {20, 4});
+        const Position memberSites[] = {
+            {25, 4},   // c.engine (field read)
+            {27, 4},   // c.engine = ... (field write, MYT-497)
+            {18, 38},  // bare value (MYT-497)
+            {18, 44},  // value.start() (MYT-497)
+            {18, 59},  // this.value = ... (MYT-497)
+            {19, 52},  // super.value (MYT-497)
+        };
+        for (const auto& at : memberSites) {
+            (void)hover.handleHover(uri, at);
+            (void)definition.handleDefinition(uri, at);
+        }
+        (void)hover.handleHover(uri, {9, 43});             // super.get()
         RenameHandler rename(docMgr.get());
         (void)rename.rename(uri, {5, 21}, "fetch");
         ReferencesHandler references(docMgr.get());
         (void)references.handleReferences(uri, {5, 21}, true);
         CallHierarchyHandler calls(docMgr.get());
-        for (const auto& item : calls.handlePrepare(uri, {9, 22})) {
-            (void)calls.handleOutgoing(item);
-            (void)calls.handleIncoming(item);
+        for (const Position at : {Position{9, 22}, Position{17, 13}}) {  // probe(), Garage's `: super()` (MYT-497)
+            for (const auto& item : calls.handlePrepare(uri, at)) {
+                (void)calls.handleOutgoing(item);
+                (void)calls.handleIncoming(item);
+            }
         }
         InlayHintHandler hints(docMgr.get());
-        (void)hints.handleInlayHint(uri, Range{{0, 0}, {22, 0}});
+        (void)hints.handleInlayHint(uri, Range{{0, 0}, {28, 0}});
         CodeActionHandler actions(docMgr.get());
         (void)actions.handleCodeAction(uri, Range{{14, 6}, {14, 6}}, {});
         requireNoMissingOverride("after every hierarchy consumer");

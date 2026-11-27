@@ -55,8 +55,13 @@ namespace mtype::lsp::internal
         std::size_t stableIndex = 0;
         for (auto& item : items) {
             std::ostringstream sort;
+            // MYT-497 — `PP_DD_label_IIII`: within one priority, a member's
+            // hierarchy depth ranks the receiver's own members first
+            // (labels are unique within a kind, so a tie-break after the
+            // label would never show).
             sort << std::setw(2) << std::setfill('0')
                  << completionPriority(item, typedPrefix) << "_"
+                 << std::setw(2) << std::setfill('0') << item.hierarchyDepth << "_"
                  << toLowerAscii(item.label) << "_"
                  << std::setw(4) << std::setfill('0') << stableIndex++;
             item.sortText = sort.str();

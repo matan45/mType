@@ -1,5 +1,7 @@
 #pragma once
 
+#include "MemberHits.hpp"
+
 #include "../../../mType/environment/registry/InterfaceDefinition.hpp"
 #include "../../../mType/environment/registry/InterfaceRegistry.hpp"
 #include "../../../mType/types/TypeSubstitutionService.hpp"
@@ -43,10 +45,13 @@ void walkInterfaceHierarchyImpl(
     // Resolve parent generic args against the current substitutions so
     // `interface Child<T> extends Parent<List<T>>` viewed as `Child<int>`
     // recurses into `Parent<List<int>>`, not `Parent<List<T>>`.
+    // MYT-497 — structurally (analysis::substituteTypeName), not the engine's
+    // resolveGenericType, which splits at the first '[' and turns
+    // `Parent<List<T[]>>` into `Parent<List<>[]>>`.
     for (const auto& parent : iface->getExtendedInterfaces()) {
         std::string resolvedParent = substitutions.empty()
             ? parent
-            : subst.resolveGenericType(parent, substitutions);
+            : substituteTypeName(parent, substitutions);
         walkInterfaceHierarchyImpl(resolvedParent, registry, subst, visiting,
                                    std::forward<Visitor>(visit));
     }

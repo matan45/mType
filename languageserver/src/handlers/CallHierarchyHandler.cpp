@@ -78,8 +78,9 @@ void CallWalker::walk(::ast::ASTNode* n) {
     }
     // Declarations: descend into their bodies so a whole-program walk (from
     // prepare's call-site search) reaches calls inside methods/functions/
-    // constructors. Incoming/outgoing pre-extract the body and never see
-    // these nodes directly.
+    // constructors. Incoming/outgoing pre-extract function and method
+    // bodies, but walk a ConstructorNode itself so its `: super(...)`
+    // initializer is a call site too (MYT-497).
     if (auto* fn = dynamic_cast<nf::FunctionNode*>(n)) {
         walk(fn->getBodyPtr()); return;
     }

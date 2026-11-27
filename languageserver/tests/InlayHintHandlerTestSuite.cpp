@@ -870,6 +870,83 @@ void InlayHintHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(countHintsWithLabel(hints, "pieces:", InlayHintKind::Parameter) == 1,
             "ab.get() is an Apple (T bound by extends Box<Apple>): 'pieces:' expected");
     });
+
+    // === MYT-497: receivers the `Type name` token pair can't type ===
+
+    harness.addTest("MYT-497 parameter hints on a receiver declared with generic arguments", []() {
+        const std::string src =
+            "class Box<T> {\n"
+            "    public constructor() {}\n"
+            "    public function put(T v): void {}\n"
+            "}\n"
+            "Box<Int> b = new Box<Int>();\n"
+            "b.put(1);\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        InlayHintHandler handler(docMgr.get());
+
+        auto hints = handler.handleInlayHint("file:///t.mt", fullDoc());
+        require(countHintsWithLabel(hints, "v:", InlayHintKind::Parameter) == 1,
+            "`Box<Int> b` (the token before b is `>`) still types b: 'v:' expected");
+    });
+
+    harness.addTest("MYT-497 parameter hints on this.method()", []() {
+        const std::string src =
+            "class Box<T> {\n"
+            "    public constructor() {}\n"
+            "    public function put(T v): void {}\n"
+            "    public function fill(): void {\n"
+            "        this.put(null);\n"
+            "    }\n"
+            "}\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        InlayHintHandler handler(docMgr.get());
+
+        auto hints = handler.handleInlayHint("file:///t.mt", fullDoc());
+        require(countHintsWithLabel(hints, "v:", InlayHintKind::Parameter) == 1,
+            "this is the enclosing Box: 'v:' expected");
+    });
+
+    harness.addTest("MYT-497 parameter hints through a bare inherited generic field", []() {
+        const std::string src =
+            "class Engine {\n"
+            "    public constructor() {}\n"
+            "    public function start(int power): void {}\n"
+            "}\n"
+            "class Holder<T> {\n"
+            "    protected T engine;\n"
+            "}\n"
+            "class Car extends Holder<Engine> {\n"
+            "    public function go(): void {\n"
+            "        engine.start(1);\n"
+            "    }\n"
+            "}\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        InlayHintHandler handler(docMgr.get());
+
+        auto hints = handler.handleInlayHint("file:///t.mt", fullDoc());
+        require(countHintsWithLabel(hints, "power:", InlayHintKind::Parameter) == 1,
+            "`T engine` names a generic parameter; the field is an Engine: 'power:' expected");
+    });
+
+    harness.addTest("MYT-497 chained hints from a receiver declared with generic arguments", []() {
+        const std::string src =
+            "class Apple {\n"
+            "    public constructor() {}\n"
+            "    public function slice(int pieces): void {}\n"
+            "}\n"
+            "class Box<T> {\n"
+            "    public constructor() {}\n"
+            "    public function get(): T { return null; }\n"
+            "}\n"
+            "Box<Apple> b = new Box<Apple>();\n"
+            "b.get().slice(4);\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        InlayHintHandler handler(docMgr.get());
+
+        auto hints = handler.handleInlayHint("file:///t.mt", fullDoc());
+        require(countHintsWithLabel(hints, "pieces:", InlayHintKind::Parameter) == 1,
+            "b.get() is an Apple (b keeps Box<Apple>): 'pieces:' expected");
+    });
 }
 
 } // namespace mtype::lsp::test

@@ -1,10 +1,12 @@
 #include "AstPositionIndexTestSuite.hpp"
 #include "../src/DocumentManager.hpp"
 #include "../src/analysis/AstPositionIndex.hpp"
+#include "../src/analysis/MemberAtCursor.hpp"
 #include "../../mType/ast/nodes/classes/ClassNode.hpp"
 #include "../../mType/ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../mType/ast/nodes/classes/MethodCallNode.hpp"
 #include "../../mType/ast/nodes/functions/FunctionCallNode.hpp"
+#include "../../mType/ast/nodes/statements/MemberAssignmentNode.hpp"
 #include "TestFixtures.hpp"
 
 namespace mtype::lsp::test {
@@ -198,6 +200,72 @@ void AstPositionIndexTestSuite::registerTests(LspTestHarness& harness) {
         require(findMemberAccessAt(doc->ast, 4, 15, "count") == nullptr,
             "cursor past the member name does not match");
         require(findMemberAccessAt(doc->ast, 4, 12, "other") == nullptr, "name must match");
+    });
+
+    // MYT-497 — writes are anchored at the operator, so the member name is
+    // found in the document's tokens.
+    harness.addTest("MYT-497 findMemberAssignmentAt matches the member-name token of a write", []() {
+        auto docMgr = makeDocManager("file:///t.mt",
+            "class Foo {\n"                                  // 0
+            "    public int count;\n"                        // 1
+            "}\n"                                            // 2
+            "Foo f = new Foo();\n"                           // 3
+            "f.count = 3;\n"                                 // 4 ('count' at cols 2-6, '=' at 8)
+            "f.count += 1;\n"                                // 5 ('count' at cols 2-6)
+            "Foo? g = f;\n"                                  // 6
+            "g?.count = 4;\n");                              // 7 ('count' at cols 3-7)
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->isParsed, "doc should parse");
+        const auto& toks = doc->tokens;
+
+        const auto* write = analysis::findMemberAssignmentAt(doc->ast, toks, 4, 4, "count");
+        require(write != nullptr && write->getMemberName() == "count", "cursor inside 'count' of f.count = 3");
+        require(analysis::findMemberAssignmentAt(doc->ast, toks, 4, 0, "count") == nullptr,
+            "cursor on the receiver 'f' is not on the member name");
+        require(analysis::findMemberAssignmentAt(doc->ast, toks, 4, 8, "count") == nullptr,
+            "cursor on '=' is not on the member name");
+        require(analysis::findMemberAssignmentAt(doc->ast, toks, 4, 4, "other") == nullptr, "name must match");
+        require(analysis::findMemberAssignmentAt(doc->ast, toks, 5, 6, "count") != nullptr,
+            "compound f.count += 1 is a write too");
+        require(analysis::findMemberAssignmentAt(doc->ast, toks, 7, 3, "count") != nullptr,
+            "safe-navigation g?.count = 4 is a write too");
+        require(analysis::findMemberAssignmentAt(doc->ast, {}, 4, 4, "count") == nullptr,
+            "no tokens, no match (the name has no AST location)");
+
+        auto target = analysis::memberAtCursor(doc->environment, doc->ast, toks, 5, 4, "count");
+        require(target.has_value() && target->isField && !target->fromSuper && target->receiverType == "Foo",
+            "memberAtCursor types the write's receiver (and isn't fooled by the compound's synthesized read)");
+    });
+
+    harness.addTest("MYT-497 findSuperFieldAt matches super.f reads and writes", []() {
+        auto docMgr = makeDocManager("file:///t.mt",
+            "class Box<T> {\n"                               // 0
+            "    protected T value;\n"                       // 1
+            "    protected int count;\n"                     // 2
+            "}\n"                                            // 3
+            "class IntBox extends Box<Int> {\n"              // 4
+            "    public function a(): Int {\n"               // 5
+            "        return super.value;\n"                  // 6 ('super' 15-19, 'value' 21-25)
+            "    }\n"                                        // 7
+            "    public function b(): void {\n"              // 8
+            "        super.value = null;\n"                  // 9 ('value' 14-18)
+            "        super.count += 1;\n"                    // 10 ('count' 14-18)
+            "    }\n"                                        // 11
+            "}\n");                                          // 12
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->isParsed, "doc should parse");
+        const auto& toks = doc->tokens;
+
+        require(analysis::findSuperFieldAt(doc->ast, toks, 6, 23, "value"), "super.value read");
+        require(!analysis::findSuperFieldAt(doc->ast, toks, 6, 17, "value"), "cursor on 'super' is not the name");
+        require(!analysis::findSuperFieldAt(doc->ast, toks, 6, 23, "count"), "name must match");
+        require(analysis::findSuperFieldAt(doc->ast, toks, 9, 16, "value"), "super.value = null write");
+        require(analysis::findSuperFieldAt(doc->ast, toks, 10, 16, "count"), "super.count += 1 write");
+
+        auto target = analysis::memberAtCursor(doc->environment, doc->ast, toks, 6, 23, "value");
+        require(target.has_value() && target->isField && target->fromSuper && target->receiverType == "Box<Int>",
+            "super.value targets the extends clause with its arguments, got '"
+                + (target ? target->receiverType : std::string("none")) + "'");
     });
 }
 

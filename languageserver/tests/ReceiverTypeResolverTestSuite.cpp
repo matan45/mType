@@ -53,6 +53,31 @@ const T* findFirst(const std::vector<std::unique_ptr<ast::ASTNode>>& roots) {
     return result;
 }
 
+// MYT-497 — `name`'s type as lookupVariableType sees it from the 0-based
+// cursor; "" when unresolved.
+std::string bareTypeAt(const std::string& src, int line, int col, const std::string& name) {
+    auto docMgr = makeDocManager("file:///t.mt", src);
+    auto* doc = docMgr->getDocument("file:///t.mt");
+    require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+    ReceiverTypeResolver resolver(doc->environment, &doc->ast, line, col);
+    return analysis::typeNameOf(resolver.lookupVariableType(name));
+}
+
+// Classes for the MYT-497 bare-field tests. Fields say `protected`: the
+// parser's default is PRIVATE, which a subclass can't read.
+const char* kBareFieldPrelude =
+    "class Engine {\n"                                       // 0
+    "    public function start(int power): void {}\n"        // 1
+    "}\n"                                                    // 2
+    "class Motor {\n"                                        // 3
+    "    public function start(int power): void {}\n"        // 4
+    "}\n"                                                    // 5
+    "class Holder<T> {\n"                                    // 6
+    "    protected T engine;\n"                              // 7
+    "    protected static Engine spare;\n"                   // 8
+    "    private Engine secret;\n"                           // 9
+    "}\n";                                                   // 10
+
 } // namespace
 
 void ReceiverTypeResolverTestSuite::registerTests(LspTestHarness& harness) {
@@ -542,6 +567,130 @@ void ReceiverTypeResolverTestSuite::registerTests(LspTestHarness& harness) {
         ReceiverTypeResolver resolver(doc->environment, &doc->ast, 2, 11);
         require(resolver.resolveTypeName(access->getObject()) == "Foo[]", "fs should keep its array shape");
         require(resolver.resolveTypeName(access) == "int", "fs.length should be int");
+    });
+
+    // === MYT-497: bare field receivers inside methods ===
+
+    harness.addTest("MYT-497 bare inherited field from a generic parent substitutes", []() {
+        const std::string src = std::string(kBareFieldPrelude) +
+            "class Car extends Holder<Engine> {\n"                  // 11
+            "    public function go(): void {\n"                    // 12
+            "        engine.start(1);\n"                            // 13
+            "    }\n"                                               // 14
+            "}\n";                                                  // 15
+        const std::string type = bareTypeAt(src, 13, 9, "engine");
+        require(type == "Engine", "engine should be Holder<Engine>'s T engine, got '" + type + "'");
+    });
+
+    harness.addTest("MYT-497 bare own private field resolves", []() {
+        const std::string src = std::string(kBareFieldPrelude) +
+            "class Car {\n"                                         // 11
+            "    Engine engine;\n"                                  // 12
+            "    public function go(): void {\n"                    // 13
+            "        engine.start(1);\n"                            // 14
+            "    }\n"                                               // 15
+            "}\n";                                                  // 16
+        require(bareTypeAt(src, 14, 9, "engine") == "Engine", "a class reads its own private field");
+    });
+
+    harness.addTest("MYT-497 bare private field of a parent does not resolve", []() {
+        const std::string src = std::string(kBareFieldPrelude) +
+            "class Car extends Holder<Engine> {\n"                  // 11
+            "    public function go(): void {\n"                    // 12
+            "        secret.start(1);\n"                            // 13
+            "    }\n"                                               // 14
+            "}\n";                                                  // 15
+        const std::string type = bareTypeAt(src, 13, 9, "secret");
+        require(type.empty(), "Holder's private secret is not reachable from Car, got '" + type + "'");
+    });
+
+    harness.addTest("MYT-497 a local of the same name shadows the bare field", []() {
+        const std::string src = std::string(kBareFieldPrelude) +
+            "class Car extends Holder<Engine> {\n"                  // 11
+            "    public function go(): void {\n"                    // 12
+            "        Motor engine = new Motor();\n"                 // 13
+            "        engine.start(1);\n"                            // 14
+            "    }\n"                                               // 15
+            "}\n";                                                  // 16
+        require(bareTypeAt(src, 14, 9, "engine") == "Motor", "the local Motor engine wins over the field");
+    });
+
+    harness.addTest("MYT-497 a parameter of the same name shadows the bare field", []() {
+        const std::string src = std::string(kBareFieldPrelude) +
+            "class Car extends Holder<Engine> {\n"                  // 11
+            "    public function go(Motor engine): void {\n"        // 12
+            "        engine.start(1);\n"                            // 13
+            "    }\n"                                               // 14
+            "}\n";                                                  // 15
+        require(bareTypeAt(src, 13, 9, "engine") == "Motor", "the parameter Motor engine wins over the field");
+    });
+
+    harness.addTest("MYT-497 static method sees inherited statics, not instance fields", []() {
+        const std::string src = std::string(kBareFieldPrelude) +
+            "class Car extends Holder<Engine> {\n"                  // 11
+            "    public static function make(): void {\n"           // 12
+            "        engine.start(1);\n"                            // 13
+            "        spare.start(2);\n"                             // 14
+            "    }\n"                                               // 15
+            "}\n";                                                  // 16
+        const std::string instanceType = bareTypeAt(src, 13, 9, "engine");
+        require(instanceType.empty(), "no `this` in a static method, got '" + instanceType + "'");
+        require(bareTypeAt(src, 14, 9, "spare") == "Engine", "Holder's static spare is reachable from Car::make");
+    });
+
+    harness.addTest("MYT-497 bare field in a constructor resolves", []() {
+        const std::string src = std::string(kBareFieldPrelude) +
+            "class Car extends Holder<Engine> {\n"                  // 11
+            "    public constructor() {\n"                          // 12
+            "        engine.start(1);\n"                            // 13
+            "    }\n"                                               // 14
+            "}\n";                                                  // 15
+        require(bareTypeAt(src, 13, 9, "engine") == "Engine", "constructors are instance contexts");
+    });
+
+    harness.addTest("MYT-497 a free function below the class does not see its fields", []() {
+        const std::string src = std::string(kBareFieldPrelude) +
+            "class Car extends Holder<Engine> {\n"                  // 11
+            "    public function go(): void {}\n"                   // 12
+            "}\n"                                                   // 13
+            "function drive(): void {\n"                            // 14
+            "    engine.start(1);\n"                                // 15
+            "}\n";                                                  // 16
+        const std::string type = bareTypeAt(src, 15, 5, "engine");
+        require(type.empty(), "drive() is not a member of Car, got '" + type + "'");
+    });
+
+    harness.addTest("MYT-497 script code below the class does not see its fields", []() {
+        const std::string src = std::string(kBareFieldPrelude) +
+            "class Car extends Holder<Engine> {\n"                  // 11
+            "    public function go(): void {}\n"                   // 12
+            "}\n"                                                   // 13
+            "Car c = new Car();\n"                                  // 14
+            "engine.start(1);\n";                                   // 15
+        const std::string type = bareTypeAt(src, 15, 1, "engine");
+        require(type.empty(), "top-level code after Car is outside its methods, got '" + type + "'");
+    });
+
+    harness.addTest("MYT-497 bareFieldHit names the declaring class and honours shadowing", []() {
+        const std::string src = std::string(kBareFieldPrelude) +
+            "class Car extends Holder<Engine> {\n"                  // 11
+            "    public function go(): void {\n"                    // 12
+            "        engine.start(1);\n"                            // 13
+            "    }\n"                                               // 14
+            "    public function other(Motor engine): void {\n"     // 15
+            "        engine.start(2);\n"                            // 16
+            "    }\n"                                               // 17
+            "}\n";                                                  // 18
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+        auto hit = ReceiverTypeResolver(doc->environment, &doc->ast, 13, 9).bareFieldHit("engine");
+        require(hit.has_value() && hit->owner == "Holder" && hit->type == "Engine" && !hit->isStatic,
+            "go(): engine is Holder's field typed Engine");
+        require(!ReceiverTypeResolver(doc->environment, &doc->ast, 16, 9).bareFieldHit("engine"),
+            "other(Motor engine): the parameter shadows the field");
+        require(!ReceiverTypeResolver(doc->environment, &doc->ast, 13, 9).bareFieldHit("Engine"),
+            "a class name is never a bare field");
     });
 }
 

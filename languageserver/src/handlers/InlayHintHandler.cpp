@@ -14,6 +14,7 @@
 #include "../../../mType/environment/registry/MethodDefinition.hpp"
 #include "../../../mType/token/TokenType.hpp"
 #include "../../../mType/types/UnifiedType.hpp"
+#include "../analysis/ReceiverTypeResolver.hpp"
 #include "../analysis/TypeHierarchy.hpp"
 #include "../analysis/TypeNames.hpp"
 #include "../utils/LSPUtils.hpp"
@@ -166,6 +167,27 @@ std::vector<std::string> paramNamesOf(const std::optional<analysis::MethodHit>& 
 std::string returnBaseName(const std::optional<analysis::MethodHit>& hit)
 {
     return hit ? baseTypeName(analysis::unifiedTypeFromTypeName(hit->returnType)) : std::string{};
+}
+
+// MYT-497 — the method `receiverName.method(...)` calls. A chain link's
+// pre-resolved class wins; then the `Type name` token pair; and only when
+// those miss — `Box<Int> b` (the token before `b` is `>`), `this`, a bare
+// field, a pair naming a generic parameter (`T engine`) — the receiver as
+// ReceiverTypeResolver types it at the call line, generic arguments kept.
+std::optional<analysis::MethodHit> receiverMethodHit(
+    const Document* doc,
+    const std::unordered_map<std::string, std::string>& receiverTypes,
+    const std::string& receiverClass, const std::string& receiverName,
+    int callLine, const std::string& method)
+{
+    if (!receiverClass.empty()) return firstMethodHit(doc, receiverClass, method, /*isStatic*/ false);
+    if (auto it = receiverTypes.find(receiverName); it != receiverTypes.end() && !it->second.empty()) {
+        if (auto hit = firstMethodHit(doc, it->second, method, /*isStatic*/ false)) return hit;
+    }
+    if (!doc || !doc->environment) return std::nullopt;
+    const ReceiverTypeResolver resolver(doc->environment, &doc->ast, callLine, 0);
+    return firstMethodHit(doc, analysis::typeNameOf(resolver.lookupVariableType(receiverName)),
+                          method, /*isStatic*/ false);
 }
 
 } // namespace
@@ -514,33 +536,34 @@ void InlayHintHandler::collectSites(
                         // chain (if any) reads this map to resolve its
                         // receiver class. Recorded regardless of range
                         // filtering — a chained link inside the range may
-                        // depend on a head call outside it.
+                        // depend on a head call outside it. Only a chain
+                        // head (`).name(`) ever reads it, so other calls
+                        // skip the lookup (MYT-497: it can walk the AST).
+                        const bool chainHead = i + 3 < toks.size()
+                            && toks[i + 1].type == TT::DOT
+                            && toks[i + 2].type == TT::IDENTIFIER
+                            && toks[i + 3].type == TT::LPAREN;
                         std::string retType;
-                        switch (top.call.kind) {
-                            case CalleeKind::Function:
-                                retType = lookupFunctionReturnTypeName(
-                                    doc, top.call.calleeName);
-                                break;
-                            case CalleeKind::Constructor:
-                                // `new Foo(...)` returns Foo.
-                                retType = top.call.calleeName;
-                                break;
-                            case CalleeKind::Method: {
-                                std::string cls = top.call.receiverClassName;
-                                if (cls.empty()) {
-                                    auto it = receiverTypes.find(top.call.receiverName);
-                                    if (it != receiverTypes.end()) cls = it->second;
-                                }
-                                if (!cls.empty()) {
+                        if (chainHead) {
+                            switch (top.call.kind) {
+                                case CalleeKind::Function:
+                                    retType = lookupFunctionReturnTypeName(
+                                        doc, top.call.calleeName);
+                                    break;
+                                case CalleeKind::Constructor:
+                                    // `new Foo(...)` returns Foo.
+                                    retType = top.call.calleeName;
+                                    break;
+                                case CalleeKind::Method:
+                                    retType = returnBaseName(receiverMethodHit(
+                                        doc, receiverTypes, top.call.receiverClassName,
+                                        top.call.receiverName, top.call.callLine, top.call.calleeName));
+                                    break;
+                                case CalleeKind::StaticMethod:
                                     retType = returnBaseName(firstMethodHit(
-                                        doc, cls, top.call.calleeName, /*isStatic*/ false));
-                                }
-                                break;
+                                        doc, top.call.receiverName, top.call.calleeName, /*isStatic*/ true));
+                                    break;
                             }
-                            case CalleeKind::StaticMethod:
-                                retType = returnBaseName(firstMethodHit(
-                                    doc, top.call.receiverName, top.call.calleeName, /*isStatic*/ true));
-                                break;
                         }
                         if (!retType.empty()) {
                             closedReturnTypes[i] = std::move(retType);
@@ -713,22 +736,14 @@ void InlayHintHandler::emitParameterHints(
             case CalleeKind::Constructor:
                 paramNames = lookupConstructorParams(doc, call.calleeName, call.args.size());
                 break;
-            case CalleeKind::Method: {
-                // `this` falls through to "no hint" — the precomputed
-                // map doesn't include it, and v1 doesn't resolve
-                // `this.method(...)` to the enclosing class.
-                // MYT-363 — chained links already have a pre-resolved
-                // class from the prior link's return type; skip the
-                // var-name lookup in that case.
-                std::string className = call.receiverClassName;
-                if (className.empty()) {
-                    auto it = receiverTypes.find(call.receiverName);
-                    if (it == receiverTypes.end() || it->second.empty()) continue;
-                    className = it->second;
-                }
-                paramNames = paramNamesOf(firstMethodHit(doc, className, call.calleeName, /*isStatic*/ false));
+            case CalleeKind::Method:
+                // MYT-363 — chained links carry the prior link's return
+                // type. MYT-497 — receivers the token map can't type
+                // (`Box<Int> b`, `this`, a bare field) go through
+                // ReceiverTypeResolver.
+                paramNames = paramNamesOf(receiverMethodHit(doc, receiverTypes, call.receiverClassName,
+                                                            call.receiverName, call.callLine, call.calleeName));
                 break;
-            }
             case CalleeKind::StaticMethod:
                 // receiverName IS the class name for `Class::method(...)`.
                 paramNames = paramNamesOf(firstMethodHit(doc, call.receiverName, call.calleeName, /*isStatic*/ true));

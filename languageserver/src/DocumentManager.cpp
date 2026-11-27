@@ -631,7 +631,8 @@ std::optional<DocumentManager::SymbolLocation> DocumentManager::findDefinition(
         }
     }
 
-    // MYT-359 / MYT-425 / MYT-496 — `obj.m()`, `obj.f`, `super.m()`. The
+    // MYT-359 / MYT-425 / MYT-496 — `obj.m()`, `obj.f`, `super.m()`; MYT-497 —
+    // `obj.f = v`, `super.f`, a bare field inside a method. The
     // receiver is typed through the AST (chains like `getFoo().play()`,
     // `arr[0].play()`, `(c ? a : b).play()` included), then the member's
     // DECLARING type is found through the hierarchy: symbolLocations are keyed
@@ -639,7 +640,7 @@ std::optional<DocumentManager::SymbolLocation> DocumentManager::findDefinition(
     // their declaration, imported ones too (ImportResolver merges locations).
     // A known owner without a location (implicit Object / Array members) and
     // an unresolved `super` stop here rather than jump to a same-named symbol.
-    if (auto target = analysis::memberAtCursor(doc->environment, doc->ast, line, character, symbolName)) {
+    if (auto target = analysis::memberAtCursor(doc->environment, doc->ast, doc->tokens, line, character, symbolName)) {
         const std::string owner =
             analysis::declaringOwner(analysis::TypeHierarchy(*doc->environment), *target);
         if (!owner.empty()) return lookupSymbolLocation(*doc, owner + "." + symbolName);
@@ -800,7 +801,7 @@ std::optional<std::string> DocumentManager::memberHoverAt(
     const Document& doc, const CallContext& ctx, int line, int character,
     const std::string& symbolName) const {
     const analysis::TypeHierarchy hierarchy(*doc.environment);
-    if (auto target = analysis::memberAtCursor(doc.environment, doc.ast, line, character, symbolName)) {
+    if (auto target = analysis::memberAtCursor(doc.environment, doc.ast, doc.tokens, line, character, symbolName)) {
         std::string text = analysis::memberHover(hierarchy, *target);
         if (!text.empty() || target->fromSuper) return text;
     }

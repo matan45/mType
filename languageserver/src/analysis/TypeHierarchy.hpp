@@ -130,7 +130,7 @@ namespace mtype::lsp::analysis
         void appendClassMethods(const std::string& receiverType, MemberScope scope,
                                 std::vector<MethodHit>& out,
                                 std::unordered_set<std::string>& seen) const;
-        static void appendInterfaceMethods(const InterfaceLink& link,
+        static void appendInterfaceMethods(const InterfaceLink& link, int depth,
                                            std::vector<MethodHit>& out,
                                            std::unordered_set<std::string>& seen);
 
