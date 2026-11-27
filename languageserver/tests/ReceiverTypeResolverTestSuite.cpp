@@ -217,6 +217,118 @@ void ReceiverTypeResolverTestSuite::registerTests(LspTestHarness& harness) {
         require(resolver.resolveName(var).empty(),
             "undeclared receiver should resolve to empty name");
     });
+
+    // === MYT-425: members resolved through TypeHierarchy ===
+
+    harness.addTest("MYT-425 super resolves a generic parent to its base name", []() {
+        const char* src =
+            "class Box<T> {\n"                                  // 0
+            "    public function get(): T { return null; }\n"   // 1
+            "}\n"                                               // 2
+            "class IntBox extends Box<Int> {\n"                 // 3
+            "    public function probe(): void {\n"             // 4
+            "        super.get();\n"                            // 5
+            "    }\n"                                           // 6
+            "}\n";                                              // 7
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+
+        ReceiverTypeResolver resolver(doc->environment, &doc->ast, 5, 14);
+        auto type = resolver.lookupVariableType("super");
+        require(type != nullptr && type->getName() == "Box",
+            "super inside IntBox extends Box<Int> should be Box, not the raw 'Box<Int>'");
+    });
+
+    harness.addTest("MYT-425 super without extends is the implicit Object", []() {
+        const char* src =
+            "class Plain {\n"                                   // 0
+            "    public function probe(): void {\n"             // 1
+            "        super.toString();\n"                       // 2
+            "    }\n"                                           // 3
+            "}\n";                                              // 4
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+
+        ReceiverTypeResolver resolver(doc->environment, &doc->ast, 2, 14);
+        auto type = resolver.lookupVariableType("super");
+        require(type != nullptr && type->getName() == "Object", "super of a root class should be Object");
+    });
+
+    harness.addTest("MYT-425 inherited generic return is substituted", []() {
+        const char* src =
+            "class Apple {\n"                                   // 0
+            "    public function crunch(): void {}\n"           // 1
+            "}\n"                                               // 2
+            "class Box<T> {\n"                                  // 3
+            "    public function get(): T { return null; }\n"   // 4
+            "}\n"                                               // 5
+            "class AppleBox extends Box<Apple> {\n"             // 6
+            "}\n"                                               // 7
+            "AppleBox ab = new AppleBox();\n"                   // 8
+            "ab.get().crunch();\n";                             // 9
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+
+        const auto* crunch = findMethodCallAt(doc->ast, 9, 9, "crunch");
+        require(crunch != nullptr, "expected ab.get().crunch() MethodCallNode at 9:9");
+        ReceiverTypeResolver resolver(doc->environment, &doc->ast, 9, 9);
+        require(resolver.resolveName(crunch->getObject()) == "Apple",
+            "ab.get() should return Apple (T bound by extends Box<Apple>)");
+    });
+
+    harness.addTest("MYT-425 inherited field types a chained receiver", []() {
+        const char* src =
+            "class Engine {\n"                                  // 0
+            "    public function start(): void {}\n"            // 1
+            "}\n"                                               // 2
+            "class Vehicle {\n"                                 // 3
+            "    public Engine engine;\n"                       // 4
+            "}\n"                                               // 5
+            "class Car extends Vehicle {\n"                     // 6
+            "}\n"                                               // 7
+            "Car c = new Car();\n"                              // 8
+            "c.engine.start();\n";                              // 9
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+
+        const auto* start = findMethodCallAt(doc->ast, 9, 9, "start");
+        require(start != nullptr, "expected c.engine.start() MethodCallNode at 9:9");
+        ReceiverTypeResolver resolver(doc->environment, &doc->ast, 9, 9);
+        require(resolver.resolveName(start->getObject()) == "Engine",
+            "c.engine should resolve through the inherited Vehicle.engine field");
+    });
+
+    harness.addTest("MYT-425 interface method return is substituted along extends", []() {
+        const char* src =
+            "class Apple {\n"                                           // 0
+            "    public function crunch(): void {}\n"                   // 1
+            "}\n"                                                       // 2
+            "interface Supplier<T> {\n"                                 // 3
+            "    function get(): T;\n"                                  // 4
+            "}\n"                                                       // 5
+            "interface AppleSupplier extends Supplier<Apple> {\n"       // 6
+            "    function extra(): void;\n"                             // 7
+            "}\n"                                                       // 8
+            "class Orchard implements AppleSupplier {\n"                // 9
+            "    public function get(): Apple { return new Apple(); }\n" // 10
+            "    public function extra(): void {}\n"                    // 11
+            "}\n"                                                       // 12
+            "AppleSupplier s = new Orchard();\n"                        // 13
+            "s.get().crunch();\n";                                      // 14
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+
+        const auto* crunch = findMethodCallAt(doc->ast, 14, 8, "crunch");
+        require(crunch != nullptr, "expected s.get().crunch() MethodCallNode at 14:8");
+        ReceiverTypeResolver resolver(doc->environment, &doc->ast, 14, 8);
+        require(resolver.resolveName(crunch->getObject()) == "Apple",
+            "s.get() should return Apple (T bound by AppleSupplier extends Supplier<Apple>)");
+    });
 }
 
 } // namespace mtype::lsp::test

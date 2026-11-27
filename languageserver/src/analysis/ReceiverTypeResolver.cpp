@@ -1,6 +1,8 @@
 #include "ReceiverTypeResolver.hpp"
 
 #include "AstPositionIndex.hpp"
+#include "ImplicitObjectClass.hpp"
+#include "TypeHierarchy.hpp"
 
 #include "../../../mType/ast/ASTNode.hpp"
 #include "../../../mType/ast/nodes/expressions/VariableNode.hpp"
@@ -74,6 +76,46 @@ std::string baseName(const types::UnifiedTypePtr& ut) {
     return cur->getName();
 }
 
+// MYT-425 — apply the declaring type's generic bindings (e.g. Box's
+// {T: "Int"} when reached through `IntBox extends Box<Int>`). LSP-built
+// types are `classType("T")`, not GenericParameter nodes, so
+// UnifiedType::substitute would be a no-op; substitute the display string
+// instead and rebuild.
+types::UnifiedTypePtr substituted(const types::UnifiedTypePtr& type,
+                                  const analysis::TypeArgMap& typeArgs) {
+    if (!type || typeArgs.empty()) return type;
+    const std::string original = type->toString();
+    const std::string resolved = analysis::substituteTypeName(original, typeArgs);
+    if (resolved == original) return type;
+    return unifiedTypeFromClassName(resolved);
+}
+
+// Coarse overload disambiguation: the first (most-derived) hit whose arity
+// matches the call, else the first hit. Generic-arg inference is out of
+// scope (MYT-359).
+const analysis::MethodHit& pickByArity(const std::vector<analysis::MethodHit>& hits,
+                                       size_t argCount) {
+    for (const auto& hit : hits) {
+        if (hit.params.size() == argCount) return hit;
+    }
+    return hits.front();
+}
+
+// Field type of `owner.member` through the hierarchy. Static access looks
+// at the owner's statics first, then falls back to instance fields
+// (MYT-358 parity); instance access walks inherited instance fields.
+types::UnifiedTypePtr memberFieldType(const environment::Environment& env,
+                                      const std::string& owner,
+                                      const std::string& member,
+                                      bool preferStatic) {
+    const analysis::TypeHierarchy hierarchy(env);
+    std::optional<analysis::FieldHit> hit;
+    if (preferStatic) hit = hierarchy.fieldNamed(owner, member, analysis::MemberScope::Static);
+    if (!hit) hit = hierarchy.fieldNamed(owner, member, analysis::MemberScope::Instance);
+    if (!hit || !hit->field) return nullptr;
+    return substituted(hit->field->getUnifiedType(), hit->typeArgs);
+}
+
 }  // namespace
 
 ReceiverTypeResolver::ReceiverTypeResolver(
@@ -124,8 +166,6 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolveVariable(
 types::UnifiedTypePtr ReceiverTypeResolver::resolveMemberAccess(
     const ast::nodes::classes::MemberAccessNode& node) const {
     if (!env_) return nullptr;
-    auto classReg = env_->getClassRegistry();
-    if (!classReg) return nullptr;
 
     // For static access (`Class::field`), the LHS variable's name *is* the
     // class name. lookupVariableType handles this via the class-name
@@ -134,105 +174,32 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolveMemberAccess(
     std::string ownerClass = baseName(ownerType);
     if (ownerClass.empty()) return nullptr;
 
-    auto cls = classReg->findClass(ownerClass);
-    if (!cls) return nullptr;
-
-    std::shared_ptr<runtimeTypes::klass::FieldDefinition> field;
-    if (node.getIsStaticAccess()) {
-        const auto& staticFields = cls->getStaticFields();
-        auto it = staticFields.find(node.getMemberName());
-        if (it != staticFields.end()) field = it->second;
-    } else {
-        field = cls->getFieldInHierarchy(node.getMemberName());
-    }
-    // MYT-358 parity — when static lookup misses, fall back to instance fields.
-    if (!field) {
-        const auto& instanceFields = cls->getInstanceFields();
-        auto it = instanceFields.find(node.getMemberName());
-        if (it != instanceFields.end()) field = it->second;
-    }
-    if (!field) return nullptr;
-    return field->getUnifiedType();
+    return memberFieldType(*env_, ownerClass, node.getMemberName(), node.getIsStaticAccess());
 }
 
 types::UnifiedTypePtr ReceiverTypeResolver::resolveMethodCall(
     const ast::nodes::classes::MethodCallNode& node) const {
     if (!env_) return nullptr;
-    auto classReg = env_->getClassRegistry();
-    if (!classReg) return nullptr;
 
     auto ownerType = resolve(node.getObject());
     std::string ownerClass = baseName(ownerType);
     if (ownerClass.empty()) return nullptr;
 
-    const size_t argCount = node.getArguments().size();
+    // MYT-425 — own, inherited, implicit-Object and (for interface receivers,
+    // MYT-362) extended-interface methods. Fall back to the other scope to
+    // mirror DocumentManager's handling of upper-case receivers whose method
+    // is actually instance-side (or vice versa).
+    const analysis::TypeHierarchy hierarchy(*env_);
+    const auto primary = node.getIsStaticCall() ? analysis::MemberScope::Static
+                                                : analysis::MemberScope::Instance;
+    const auto secondary = node.getIsStaticCall() ? analysis::MemberScope::Instance
+                                                  : analysis::MemberScope::Static;
+    auto hits = hierarchy.methodsNamed(ownerClass, node.getMethodName(), primary);
+    if (hits.empty()) hits = hierarchy.methodsNamed(ownerClass, node.getMethodName(), secondary);
+    if (hits.empty()) return nullptr;
 
-    if (auto cls = classReg->findClass(ownerClass)) {
-        auto overloads = node.getIsStaticCall()
-            ? cls->getAllStaticMethodOverloads(node.getMethodName())
-            : cls->getAllInstanceMethodOverloads(node.getMethodName());
-        if (overloads.empty()) {
-            // Mirror DocumentManager's instance-fallback for upper-case receivers
-            // whose method is actually instance-side (or vice versa).
-            overloads = node.getIsStaticCall()
-                ? cls->getAllInstanceMethodOverloads(node.getMethodName())
-                : cls->getAllStaticMethodOverloads(node.getMethodName());
-        }
-        if (!overloads.empty()) {
-            // Coarse overload disambiguation: pick the first overload matching the
-            // call's argument count, else the first overload. Generic-arg inference
-            // is explicitly out of scope per the MYT-359 ticket.
-            for (const auto& m : overloads) {
-                if (m && m->getParameters().size() == argCount) {
-                    return m->getUnifiedReturnType();
-                }
-            }
-            if (overloads.front()) return overloads.front()->getUnifiedReturnType();
-        }
-        return nullptr;
-    }
-
-    // MYT-362 — receiver typed as an interface (e.g. `Stream<E>` returned by
-    // `ArrayList.stream()`). The ClassRegistry misses it because interfaces
-    // live in their own registry. Walk this interface and its parents (BFS,
-    // visited-set cycle guard) and return the first matching method
-    // signature's return type, preferring an arg-count match.
-    return resolveInterfaceMethodReturn(ownerClass, node.getMethodName(), argCount);
-}
-
-types::UnifiedTypePtr ReceiverTypeResolver::resolveInterfaceMethodReturn(
-    const std::string& interfaceName,
-    const std::string& methodName,
-    size_t argCount) const {
-    if (!env_ || interfaceName.empty()) return nullptr;
-
-    std::unordered_set<std::string> visited;
-    std::vector<std::string> stack;
-    stack.push_back(interfaceName);
-
-    const runtimeTypes::klass::MethodSignature* anyMatch = nullptr;
-
-    while (!stack.empty()) {
-        std::string current = std::move(stack.back());
-        stack.pop_back();
-        if (!visited.insert(current).second) continue;
-
-        auto iface = env_->findInterface(current);
-        if (!iface) continue;
-
-        for (const auto& sig : iface->getMethodSignatures()) {
-            if (sig.name != methodName) continue;
-            if (sig.parameters.size() == argCount) {
-                return sig.returnType;
-            }
-            if (!anyMatch) anyMatch = &sig;
-        }
-        for (const auto& parent : iface->getExtendedInterfaces()) {
-            if (!visited.count(parent)) stack.push_back(parent);
-        }
-    }
-
-    return anyMatch ? anyMatch->returnType : nullptr;
+    const auto& chosen = pickByArity(hits, node.getArguments().size());
+    return substituted(chosen.declaredReturn, chosen.typeArgs);
 }
 
 types::UnifiedTypePtr ReceiverTypeResolver::resolveFunctionCall(
@@ -280,9 +247,12 @@ types::UnifiedTypePtr ReceiverTypeResolver::lookupVariableType(
             if (name == "this") {
                 return types::UnifiedType::classType(cls->getClassName());
             }
+            // MYT-425 — strip generic args (`extends Box<Int>` → Box) so the
+            // registry lookup hits; no `extends` means the implicit Object.
             if (cls->hasParentClass()) {
-                return types::UnifiedType::classType(cls->getParentClassName());
+                return unifiedTypeFromClassName(cls->getParentClassName());
             }
+            return types::UnifiedType::classType(analysis::kObjectClassName);
         }
     }
 
@@ -307,23 +277,8 @@ types::UnifiedTypePtr ReceiverTypeResolver::lookupVariableType(
     if (auto sep = name.rfind("::"); sep != std::string::npos && env_) {
         const std::string ownerName = name.substr(0, sep);
         const std::string memberName = name.substr(sep + 2);
-        if (auto classReg = env_->getClassRegistry()) {
-            if (auto cls = classReg->findClass(ownerName)) {
-                std::shared_ptr<runtimeTypes::klass::FieldDefinition> field;
-                const auto& staticFields = cls->getStaticFields();
-                if (auto it = staticFields.find(memberName); it != staticFields.end()) {
-                    field = it->second;
-                }
-                if (!field) {
-                    const auto& instanceFields = cls->getInstanceFields();
-                    if (auto it = instanceFields.find(memberName); it != instanceFields.end()) {
-                        field = it->second;
-                    }
-                }
-                if (field) {
-                    if (auto ut = field->getUnifiedType()) return ut;
-                }
-            }
+        if (auto ut = memberFieldType(*env_, ownerName, memberName, /*preferStatic=*/true)) {
+            return ut;
         }
     }
 

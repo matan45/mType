@@ -28,6 +28,7 @@
 #include "analysis/ReceiverTypeResolver.hpp"
 #include "analysis/AstPositionIndex.hpp"
 #include "analysis/InterfaceHierarchyWalker.hpp"
+#include "analysis/TypeHierarchy.hpp"
 #include "utils/ProjectConfigProvider.hpp"
 #include <sstream>
 #include <algorithm>
@@ -221,6 +222,32 @@ std::vector<diagnostics::Diagnostic> findMissingInterfaceMethodDiagnostics(const
         }
     }
 
+    return out;
+}
+
+std::optional<DocumentManager::SymbolLocation> lookupSymbolLocation(
+    const Document& doc, const std::string& key)
+{
+    auto it = doc.symbolLocations.find(key);
+    if (it == doc.symbolLocations.end()) return std::nullopt;
+    DocumentManager::SymbolLocation result;
+    result.uri = it->second.uri;
+    result.line = it->second.line;
+    result.column = it->second.column;
+    return result;
+}
+
+// Interface signature hit -> `Iface::name(Type p, ...) : Ret`, with the
+// generic args already substituted along the extends graph.
+std::string formatSignatureHit(const analysis::MethodHit& hit)
+{
+    std::string out = hit.owner + "::" + hit.name + "(";
+    for (size_t i = 0; i < hit.params.size(); ++i) {
+        if (i > 0) out += ", ";
+        out += hit.params[i].second + " " + hit.params[i].first;
+    }
+    out += ")";
+    if (!hit.returnType.empty()) out += " : " + hit.returnType;
     return out;
 }
 
@@ -613,15 +640,7 @@ std::optional<DocumentManager::SymbolLocation> DocumentManager::findDefinition(
 
             if (!className.empty()) {
                 // Look for ClassName.memberName in symbol locations (static members use same format)
-                std::string memberKey = className + "." + symbolName;
-
-                auto it = doc->symbolLocations.find(memberKey);
-                if (it != doc->symbolLocations.end()) {
-                    const auto& symbolLoc = it->second;
-                    SymbolLocation result;
-                    result.uri = symbolLoc.uri;
-                    result.line = symbolLoc.line;
-                    result.column = symbolLoc.column;
+                if (auto result = lookupSymbolLocation(*doc, className + "." + symbolName)) {
                     return result;
                 }
             }
@@ -634,60 +653,35 @@ std::optional<DocumentManager::SymbolLocation> DocumentManager::findDefinition(
     // .method()` block and the regex-driven inferVariableType call that used
     // to live here, and adds support for `obj.field.method()`, `getFoo()
     // .play()`, `arr[0].play()`, and `(cond ? a : b).play()` chains.
+    // MYT-425 — symbolLocations are keyed by the DECLARING type
+    // ("Animal.speak"), so resolve the member's owner through the hierarchy
+    // first; an inherited or extended-interface method then lands on its
+    // declaration instead of falling through.
+    const analysis::TypeHierarchy hierarchy(*doc->environment);
     if (auto* call = findMethodCallAt(doc->ast, line, character, symbolName)) {
         ReceiverTypeResolver resolver(doc->environment, &doc->ast, line, character);
         std::string varType = resolver.resolveName(call->getObject());
         if (!varType.empty()) {
-            std::string methodKey = varType + "." + symbolName;
-            auto it = doc->symbolLocations.find(methodKey);
-            if (it != doc->symbolLocations.end()) {
-                const auto& symbolLoc = it->second;
-                SymbolLocation result;
-                result.uri = symbolLoc.uri;
-                result.line = symbolLoc.line;
-                result.column = symbolLoc.column;
+            const std::string owner = hierarchy.declaringTypeOf(varType, symbolName);
+            if (auto result = lookupSymbolLocation(*doc, (owner.empty() ? varType : owner) + "." + symbolName)) {
                 return result;
             }
         }
     }
 
+    // `super.m()` — nearest ancestor declaring `m`, with generic parents
+    // (`extends Box<Int>`) stripped by TypeHierarchy::parentOf.
     if (findSuperMethodCallAt(doc->ast, line, character, symbolName)) {
         if (auto* cls = findEnclosingClass(doc->ast, line, character)) {
-            if (auto classReg = doc->environment->getClassRegistry()) {
-                auto current = classReg->findClass(cls->getClassName());
-                constexpr int kMaxInheritanceWalk = 32;
-                int depth = 0;
-                while (current && current->hasParentClass() && depth++ < kMaxInheritanceWalk) {
-                    current = classReg->findClass(current->getParentClassName());
-                    if (!current) break;
-                    std::string methodKey = current->getName() + "." + symbolName;
-                    auto it = doc->symbolLocations.find(methodKey);
-                    if (it != doc->symbolLocations.end()) {
-                        const auto& symbolLoc = it->second;
-                        SymbolLocation result;
-                        result.uri = symbolLoc.uri;
-                        result.line = symbolLoc.line;
-                        result.column = symbolLoc.column;
-                        return result;
-                    }
-                }
-            }
+            const std::string owner =
+                hierarchy.declaringTypeOf(hierarchy.parentOf(cls->getClassName()), symbolName);
+            if (!owner.empty()) return lookupSymbolLocation(*doc, owner + "." + symbolName);
         }
         return std::nullopt;
     }
 
     // Fall back to looking up the symbol directly (for classes, interfaces, functions)
-    auto it = doc->symbolLocations.find(symbolName);
-    if (it != doc->symbolLocations.end()) {
-        const auto& symbolLoc = it->second;
-        SymbolLocation result;
-        result.uri = symbolLoc.uri;
-        result.line = symbolLoc.line;
-        result.column = symbolLoc.column;
-        return result;
-    }
-
-    return std::nullopt;
+    return lookupSymbolLocation(*doc, symbolName);
 }
 
 std::string DocumentManager::renderValueTypeName(
@@ -858,6 +852,26 @@ std::string DocumentManager::formatMethodSignature(
         out += unifiedRet->toString();
     } else {
         out += renderValueTypeName(m.getReturnType(), "");
+    }
+    return out;
+}
+
+// MYT-425 — every overload of `symbolName` callable on `receiverType`: own,
+// inherited and implicit-Object methods for classes, the full extends graph
+// for interfaces (generic args substituted). Instance scope first; static
+// only when no instance method matches (upper-case receiver fallback).
+std::string DocumentManager::formatReceiverMemberHover(
+    const Document& doc, const std::string& receiverType, const std::string& symbolName) const {
+    if (!doc.environment) return {};
+    const analysis::TypeHierarchy hierarchy(*doc.environment);
+    auto hits = hierarchy.methodsNamed(receiverType, symbolName, analysis::MemberScope::Instance);
+    if (hits.empty()) {
+        hits = hierarchy.methodsNamed(receiverType, symbolName, analysis::MemberScope::Static);
+    }
+    std::string out;
+    for (const auto& hit : hits) {
+        if (!out.empty()) out += "\n";
+        out += hit.method ? formatMethodSignature(hit.owner, *hit.method) : formatSignatureHit(hit);
     }
     return out;
 }
@@ -1048,44 +1062,8 @@ std::optional<std::string> DocumentManager::getTypeInfo(
                 receiverType = ctx.receiver;
             }
             if (!receiverType.empty()) {
-                auto lt = receiverType.find('<');
-                if (lt != std::string::npos) receiverType = receiverType.substr(0, lt);
-                auto cls = classReg->findClass(receiverType);
-                if (cls) {
-                    auto overloads = cls->getAllInstanceMethodOverloads(symbolName);
-                    if (overloads.empty()) {
-                        overloads = cls->getAllStaticMethodOverloads(symbolName);
-                    }
-                    std::string out;
-                    for (const auto& m : overloads) {
-                        if (!m) continue;
-                        if (!out.empty()) out += "\n";
-                        out += formatMethodSignature(cls->getName(), *m);
-                    }
-                    if (!out.empty()) return out;
-                }
-
-                // Receiver typed as an interface (e.g. `Function mult = ...; mult.apply(x);`).
-                // ClassRegistry misses these — fall back to InterfaceRegistry and
-                // render any matching abstract method signature.
-                if (auto iface = doc->environment->findInterface(receiverType)) {
-                    std::string out;
-                    for (const auto& sig : iface->getMethodSignatures()) {
-                        if (sig.name != symbolName) continue;
-                        std::string line = iface->getName() + "::" + sig.name + "(";
-                        for (size_t i = 0; i < sig.parameters.size(); ++i) {
-                            if (i > 0) line += ", ";
-                            const auto& [pname, ptype] = sig.parameters[i];
-                            std::string typeStr = ptype ? ptype->toString() : std::string("?");
-                            line += typeStr + " " + pname;
-                        }
-                        line += ")";
-                        if (sig.returnType) line += " : " + sig.returnType->toString();
-                        if (!out.empty()) out += "\n";
-                        out += line;
-                    }
-                    if (!out.empty()) return out;
-                }
+                std::string out = formatReceiverMemberHover(*doc, receiverType, symbolName);
+                if (!out.empty()) return out;
             }
         }
 

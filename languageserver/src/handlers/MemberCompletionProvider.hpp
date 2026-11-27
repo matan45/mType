@@ -9,9 +9,11 @@
 
 namespace mtype::lsp
 {
-    // Member-access completions (`obj.method`, `Class::staticField`).
+    // Member-access completions (`obj.method`, `Class::staticField`): own,
+    // inherited, interface and implicit-Object members (MYT-425), filtered
+    // by private/protected visibility from the cursor's enclosing class.
     // Owns the per-document result cache because the dropdown fires on
-    // every keystroke after the trigger and the inheritance walk is the
+    // every keystroke after the trigger and the hierarchy walk is the
     // same answer until the document version changes.
     //
     // NOT thread-safe: the LSP request loop in MTypeLanguageServer::run
@@ -34,6 +36,8 @@ namespace mtype::lsp
             int docVersion;
             std::vector<CompletionItem> items;
         };
+
+        void evictStale(const std::string& uri, int currentVersion);
 
         DocumentManager* documentManager_;
         std::unordered_map<std::string, MemberCacheEntry> memberCache_;

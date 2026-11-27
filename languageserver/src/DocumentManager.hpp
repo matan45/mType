@@ -151,6 +151,9 @@ private:
     std::string formatFunctionSignature(const runtimeTypes::global::FunctionDefinition& fn) const;
     std::string formatMethodSignature(const std::string& ownerClass,
                                       const runtimeTypes::klass::MethodDefinition& m) const;
+    std::string formatReceiverMemberHover(const Document& doc,
+                                          const std::string& receiverType,
+                                          const std::string& symbolName) const;
     std::string formatConstructorSignature(const std::string& className,
                                            const runtimeTypes::klass::ConstructorDefinition& ctor) const;
     std::string formatClassHover(const runtimeTypes::klass::ClassDefinition& cls) const;

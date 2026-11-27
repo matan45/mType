@@ -4,6 +4,8 @@
 #include "../src/DocumentManager.hpp"
 #include "../src/analysis/WorkspaceSymbolIndex.hpp"
 #include "../src/utils/LSPTypes.hpp"
+#include "../src/utils/UriUtils.hpp"
+#include "TempDir.hpp"
 #include "TestFixtures.hpp"
 
 #include <algorithm>
@@ -39,6 +41,387 @@ const CompletionItem* findAutoImportItem(
                 && item.detail->find("Auto-import") == 0;
         });
     return it == items.end() ? nullptr : &(*it);
+}
+
+// MYT-425 — declaring class/interface stamped into the resolve data.
+std::string ownerOf(const CompletionItem* item) {
+    if (!item || !item->data || !item->data->is_object()) return {};
+    return item->data->value("owner", std::string{});
+}
+
+bool detailContains(const CompletionItem* item, const std::string& text) {
+    return item && item->detail && item->detail->find(text) != std::string::npos;
+}
+
+std::size_t countLabel(const std::vector<CompletionItem>& items, const std::string& label) {
+    return static_cast<std::size_t>(std::count_if(items.begin(), items.end(),
+        [&](const CompletionItem& item) { return item.label == label; }));
+}
+
+std::vector<CompletionItem> completeAt(const std::string& uri, const std::string& source, Position at) {
+    auto docMgr = makeDocManager(uri, source);
+    CompletionHandler handler(docMgr.get());
+    return handler.handleCompletion(uri, at);
+}
+
+// =====================================================================
+// MYT-425 — own, inherited, interface and Object members on `obj.`,
+// filtered by private/protected visibility. Members are declared
+// `public` unless the test is about access (the parser default is
+// PRIVATE). The cursor sits right after the `.` of an existing call so
+// the document stays parseable.
+// =====================================================================
+
+void registerInheritedMemberTests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-425 member completion lists inherited methods and fields", []() {
+        auto items = completeAt("file:///test/inherited.mt",
+            "class Animal {\n"                                  // 0
+            "    public string name;\n"                         // 1
+            "    public function speak(): void {}\n"            // 2
+            "}\n"                                               // 3
+            "class Dog extends Animal {\n"                      // 4
+            "    public function bark(): void {}\n"             // 5
+            "}\n"                                               // 6
+            "Dog d = new Dog();\n"                              // 7
+            "d.bark();\n",                                      // 8
+            {8, 2});
+
+        require(ownerOf(findItemWithLabel(items, "bark")) == "Dog", "own method bark() owned by Dog");
+        require(ownerOf(findItemWithLabel(items, "speak")) == "Animal", "inherited speak() owned by Animal");
+        require(hasItemWithKind(items, "name", static_cast<int>(CompletionItemKind::Field)),
+            "inherited field name should be listed as a Field");
+        require(detailContains(findItemWithLabel(items, "name"), "Animal field: string"),
+            "inherited field detail should name its declaring class");
+    });
+
+    harness.addTest("MYT-425 member completion lists grandparent members", []() {
+        auto items = completeAt("file:///test/grandparent.mt",
+            "class Base {\n"                                    // 0
+            "    public function fromBase(): void {}\n"         // 1
+            "}\n"                                               // 2
+            "class Middle extends Base {\n"                     // 3
+            "    public function fromMiddle(): void {}\n"       // 4
+            "}\n"                                               // 5
+            "class Leaf extends Middle {\n"                     // 6
+            "    public function fromLeaf(): void {}\n"         // 7
+            "}\n"                                               // 8
+            "Leaf leaf = new Leaf();\n"                         // 9
+            "leaf.fromLeaf();\n",                               // 10
+            {10, 5});
+
+        require(ownerOf(findItemWithLabel(items, "fromLeaf")) == "Leaf", "own member");
+        require(ownerOf(findItemWithLabel(items, "fromMiddle")) == "Middle", "parent member");
+        require(ownerOf(findItemWithLabel(items, "fromBase")) == "Base", "grandparent member");
+    });
+
+    harness.addTest("MYT-425 an override is listed once, owned by the subclass", []() {
+        auto items = completeAt("file:///test/override.mt",
+            "class Animal {\n"                                          // 0
+            "    public function speak(): string { return \"...\"; }\n" // 1
+            "}\n"                                                       // 2
+            "class Dog extends Animal {\n"                              // 3
+            "    @Override\n"                                           // 4
+            "    public function speak(): string { return \"woof\"; }\n" // 5
+            "}\n"                                                       // 6
+            "Dog d = new Dog();\n"                                      // 7
+            "d.speak();\n",                                             // 8
+            {8, 2});
+
+        require(countLabel(items, "speak") == 1, "speak() should be listed exactly once");
+        const auto* speak = findItemWithLabel(items, "speak");
+        require(ownerOf(speak) == "Dog", "the override should own the item");
+        require(!detailContains(speak, "overloads"), "an override is not a second overload");
+    });
+
+    harness.addTest("MYT-425 generic parent members show substituted types", []() {
+        auto items = completeAt("file:///test/generic_parent.mt",
+            "class Box<T> {\n"                                          // 0
+            "    public T value;\n"                                     // 1
+            "    public function get(): T { return this.value; }\n"     // 2
+            "    public function put(T v): void { this.value = v; }\n"  // 3
+            "}\n"                                                       // 4
+            "class IntBox extends Box<Int> {\n"                         // 5
+            "}\n"                                                       // 6
+            "IntBox ib = new IntBox();\n"                               // 7
+            "ib.get();\n",                                              // 8
+            {8, 3});
+
+        const auto* get = findItemWithLabel(items, "get");
+        require(ownerOf(get) == "Box", "get() is inherited from Box");
+        require(detailContains(get, "Box.get(): Int"), "get() should return Int through extends Box<Int>");
+        require(detailContains(findItemWithLabel(items, "put"), "Box.put(Int v)"),
+            "put(T v) should take Int through extends Box<Int>");
+        require(detailContains(findItemWithLabel(items, "value"), "Box field: Int"),
+            "inherited field T value should be typed Int");
+    });
+
+    harness.addTest("MYT-425 Object members are listed without a this parameter", []() {
+        auto items = completeAt("file:///test/object_members.mt",
+            "class Plain {\n"                                   // 0
+            "    public function own(): void {}\n"              // 1
+            "}\n"                                               // 2
+            "Plain p = new Plain();\n"                          // 3
+            "p.own();\n",                                       // 4
+            {4, 2});
+
+        require(hasItemWithLabel(items, "own"), "own members still listed");
+        for (const char* name : {"toString", "equals", "hashCode", "getClass"}) {
+            require(ownerOf(findItemWithLabel(items, name)) == "Object",
+                std::string(name) + "() should be listed, owned by Object");
+        }
+        const auto* equals = findItemWithLabel(items, "equals");
+        require(equals->insertText && *equals->insertText == "equals(${1:other})$0",
+            "equals snippet must have one placeholder (no this)");
+        const auto* toString = findItemWithLabel(items, "toString");
+        require(toString->insertText && *toString->insertText == "toString()$0",
+            "toString snippet must be empty-params (no this)");
+        require(detailContains(equals, "Object.equals(Object other): bool"), "equals detail");
+        require(detailContains(findItemWithLabel(items, "getClass"), "Object.getClass(): Class"),
+            "getClass returns the reflection Class");
+    });
+
+    harness.addTest("MYT-425 static access lists the class's own statics only", []() {
+        auto items = completeAt("file:///test/static_inherited.mt",
+            "class Parent {\n"                                  // 0
+            "    public static function ps(): void {}\n"        // 1
+            "}\n"                                               // 2
+            "class Child extends Parent {\n"                    // 3
+            "    public static function cs(): void {}\n"        // 4
+            "}\n"                                               // 5
+            "Child::cs();\n",                                   // 6
+            {6, 7});
+
+        require(hasItemWithLabel(items, "cs"), "Child:: lists Child's statics");
+        require(!hasItemWithLabel(items, "ps"),
+            "Child:: must not list Parent's statics (the runtime resolves Child::m in Child only)");
+        require(!hasItemWithLabel(items, "toString"), "Object has no statics");
+    });
+
+    harness.addTest("MYT-425 super. on a generic parent substitutes its type args", []() {
+        auto items = completeAt("file:///test/super_generic.mt",
+            "class Box<T> {\n"                                          // 0
+            "    public function get(): T { return null; }\n"           // 1
+            "}\n"                                                       // 2
+            "class IntBox extends Box<Int> {\n"                         // 3
+            "    public function probe(): void {\n"                     // 4
+            "        super.get();\n"                                    // 5
+            "    }\n"                                                   // 6
+            "}\n",                                                      // 7
+            {5, 14});
+
+        const auto* get = findItemWithLabel(items, "get");
+        require(ownerOf(get) == "Box", "super. should resolve Box<Int> to Box");
+        require(detailContains(get, "): Int"), "super.get() should return Int");
+    });
+
+    harness.addTest("MYT-425 member completion follows an imported parent", []() {
+        TempDir dir;
+        dir.createFile("Base.mt",
+            "class Base {\n"
+            "    public function inherited(): void {}\n"
+            "}\n");
+        const std::string src =
+            "import { Base } from \"./Base.mt\";\n"             // 0
+            "class Kid extends Base {\n"                        // 1
+            "}\n"                                               // 2
+            "Kid k = new Kid();\n"                              // 3
+            "k.inherited();\n";                                 // 4
+        dir.createFile("main.mt", src);
+        const std::string uri = UriUtils::filePathToUri((fs::path(dir.path()) / "main.mt").string());
+
+        DocumentManager docMgr;
+        docMgr.openDocument(uri, src, 1);
+        docMgr.parseDocument(uri);
+        CompletionHandler handler(&docMgr);
+        auto items = handler.handleCompletion(uri, {4, 2});
+
+        require(ownerOf(findItemWithLabel(items, "inherited")) == "Base",
+            "a parent from another file should contribute its members");
+    });
+}
+
+void registerInterfaceMemberTests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-425 interface receiver lists the full extends graph", []() {
+        auto items = completeAt("file:///test/iface_receiver.mt",
+            "interface Named {\n"                                       // 0
+            "    function name(): string;\n"                            // 1
+            "}\n"                                                       // 2
+            "interface Shape extends Named {\n"                         // 3
+            "    function area(): int;\n"                               // 4
+            "}\n"                                                       // 5
+            "class Square implements Shape {\n"                         // 6
+            "    public function name(): string { return \"sq\"; }\n"   // 7
+            "    public function area(): int { return 4; }\n"           // 8
+            "}\n"                                                       // 9
+            "Shape s = new Square();\n"                                 // 10
+            "s.area();\n",                                              // 11
+            {11, 2});
+
+        require(ownerOf(findItemWithLabel(items, "area")) == "Shape", "area() from Shape");
+        require(ownerOf(findItemWithLabel(items, "name")) == "Named", "name() from the extended Named");
+        require(!hasItemWithLabel(items, "toString"),
+            "interface receivers don't list Object members (the compiler rejects them)");
+    });
+
+    harness.addTest("MYT-425 interface member detail substitutes extends generic args", []() {
+        auto items = completeAt("file:///test/iface_generic.mt",
+            "class Apple {\n"                                           // 0
+            "}\n"                                                       // 1
+            "interface Supplier<T> {\n"                                 // 2
+            "    function get(): T;\n"                                  // 3
+            "}\n"                                                       // 4
+            "interface AppleSupplier extends Supplier<Apple> {\n"       // 5
+            "    function extra(): void;\n"                             // 6
+            "}\n"                                                       // 7
+            "class Orchard implements AppleSupplier {\n"                // 8
+            "    public function get(): Apple { return new Apple(); }\n" // 9
+            "    public function extra(): void {}\n"                    // 10
+            "}\n"                                                       // 11
+            "AppleSupplier s = new Orchard();\n"                        // 12
+            "s.extra();\n",                                             // 13
+            {13, 2});
+
+        const auto* get = findItemWithLabel(items, "get");
+        require(ownerOf(get) == "Supplier", "get() is declared on Supplier");
+        require(detailContains(get, "Supplier.get(): Apple"), "T should be substituted with Apple");
+        require(!detailContains(get, "): T"), "the raw type parameter must not leak into the detail");
+    });
+
+    harness.addTest("MYT-425 abstract class also lists unimplemented interface methods", []() {
+        auto items = completeAt("file:///test/abstract_iface.mt",
+            "interface Named {\n"                                       // 0
+            "    function name(): string;\n"                            // 1
+            "}\n"                                                       // 2
+            "interface Shape extends Named {\n"                         // 3
+            "    function area(): int;\n"                               // 4
+            "}\n"                                                       // 5
+            "abstract class Base implements Shape {\n"                  // 6
+            "    public abstract function area(): int;\n"               // 7
+            "}\n"                                                       // 8
+            "class Square extends Base {\n"                             // 9
+            "    public function area(): int { return 4; }\n"           // 10
+            "    public function name(): string { return \"sq\"; }\n"   // 11
+            "}\n"                                                       // 12
+            "Base b = new Square();\n"                                  // 13
+            "b.area();\n",                                              // 14
+            {14, 2});
+
+        require(ownerOf(findItemWithLabel(items, "name")) == "Named",
+            "Named.name() is reachable through Base's interfaces");
+        require(ownerOf(findItemWithLabel(items, "area")) == "Base",
+            "Base's own abstract area() wins over Shape.area()");
+        require(countLabel(items, "area") == 1, "area() listed once");
+    });
+}
+
+void registerVisibilityTests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-425 protected members are visible from subclasses only", []() {
+        const std::string uri = "file:///test/protected.mt";
+        auto docMgr = makeDocManager(uri,
+            "class Base {\n"                                    // 0
+            "    protected function guarded(): void {}\n"       // 1
+            "    public function open(): void {}\n"             // 2
+            "}\n"                                               // 3
+            "class Kid extends Base {\n"                        // 4
+            "    public function probe(): void {\n"             // 5
+            "        this.open();\n"                            // 6
+            "    }\n"                                           // 7
+            "}\n"                                               // 8
+            "Kid k = new Kid();\n"                              // 9
+            "k.open();\n");                                     // 10
+        CompletionHandler handler(docMgr.get());
+
+        auto inside = handler.handleCompletion(uri, {6, 13});
+        require(hasItemWithLabel(inside, "guarded"), "protected member visible inside a subclass");
+        auto outside = handler.handleCompletion(uri, {10, 2});
+        require(!hasItemWithLabel(outside, "guarded"), "protected member hidden at top level");
+        require(hasItemWithLabel(outside, "open"), "public member visible at top level");
+    });
+
+    harness.addTest("MYT-425 private members stay within the declaring class", []() {
+        const std::string uri = "file:///test/private.mt";
+        auto docMgr = makeDocManager(uri,
+            "class Base {\n"                                    // 0
+            "    private function secret(): void {}\n"          // 1
+            "    public function open(): void {}\n"             // 2
+            "    public function inside(): void {\n"            // 3
+            "        this.open();\n"                            // 4
+            "    }\n"                                           // 5
+            "}\n"                                               // 6
+            "class Kid extends Base {\n"                        // 7
+            "    public function probe(): void {\n"             // 8
+            "        this.open();\n"                            // 9
+            "    }\n"                                           // 10
+            "}\n");                                             // 11
+        CompletionHandler handler(docMgr.get());
+
+        auto inBase = handler.handleCompletion(uri, {4, 13});
+        require(hasItemWithLabel(inBase, "secret"), "private member visible in its declaring class");
+        auto inKid = handler.handleCompletion(uri, {9, 13});
+        require(!hasItemWithLabel(inKid, "secret"), "private member hidden from a subclass");
+        require(hasItemWithLabel(inKid, "open"), "public inherited member visible from a subclass");
+    });
+
+    harness.addTest("MYT-425 member cache is keyed by the enclosing class", []() {
+        // Same receiver type, same document version, two enclosing classes:
+        // a cache keyed only by (uri, version, type) would leak `secret`.
+        const std::string uri = "file:///test/cache_scope.mt";
+        auto docMgr = makeDocManager(uri,
+            "class Base {\n"                                    // 0
+            "    private function secret(): void {}\n"          // 1
+            "    public function open(): void {}\n"             // 2
+            "    public function inside(): void {\n"            // 3
+            "        Base other = new Base();\n"                // 4
+            "        other.open();\n"                           // 5
+            "    }\n"                                           // 6
+            "}\n"                                               // 7
+            "Base b = new Base();\n"                            // 8
+            "b.open();\n");                                     // 9
+        CompletionHandler handler(docMgr.get());
+
+        auto inside = handler.handleCompletion(uri, {5, 14});
+        require(hasItemWithLabel(inside, "secret"), "inside Base, another Base's private member is visible");
+        auto outside = handler.handleCompletion(uri, {9, 2});
+        require(!hasItemWithLabel(outside, "secret"), "the cached in-class result must not leak to top level");
+    });
+}
+
+void registerResolveTests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-425 resolve documents Object and interface members", []() {
+        const std::string uri = "file:///test/resolve_hierarchy.mt";
+        auto docMgr = makeDocManager(uri,
+            "interface Named {\n"                                       // 0
+            "    function name(): string;\n"                            // 1
+            "}\n"                                                       // 2
+            "class Tag implements Named {\n"                            // 3
+            "    public function name(): string { return \"t\"; }\n"    // 4
+            "}\n"                                                       // 5
+            "Named n = new Tag();\n"                                    // 6
+            "Tag t = new Tag();\n"                                      // 7
+            "n.name();\n"                                               // 8
+            "t.name();\n");                                             // 9
+        CompletionHandler handler(docMgr.get());
+
+        auto ifaceItems = handler.handleCompletion(uri, {8, 2});
+        const auto* name = findItemWithLabel(ifaceItems, "name");
+        require(name != nullptr, "interface receiver lists name()");
+        auto resolvedName = handler.resolveCompletion(*name);
+        require(resolvedName.documentation
+                && resolvedName.documentation->find("Named.name(") != std::string::npos,
+            "resolve should document the interface method");
+
+        auto classItems = handler.handleCompletion(uri, {9, 2});
+        const auto* toString = findItemWithLabel(classItems, "toString");
+        require(toString != nullptr, "class receiver lists Object.toString()");
+        auto resolvedToString = handler.resolveCompletion(*toString);
+        require(resolvedToString.documentation
+                && resolvedToString.documentation->find("Object.toString(") != std::string::npos,
+            "resolve should document the implicit Object method");
+    });
 }
 
 } // anonymous namespace
@@ -621,6 +1004,12 @@ function topLevelFn(): void {}
             "expected @Data to expose setOwner()");
         require(hasItemWithLabel(items, "toString"),
             "expected @Data to expose toString()");
+        // MYT-425 — Object.toString() is now listed too; the synthesized
+        // override must collapse it, owned by the class.
+        require(countLabel(items, "toString") == 1,
+            "@Data toString() and Object.toString() should be listed once");
+        require(ownerOf(findItemWithLabel(items, "toString")) == "Account",
+            "the synthesized toString() override should own the item");
     });
 
     // ---------------------------------------------------------------
@@ -724,6 +1113,12 @@ function topLevelFn(): void {}
         require(!hasItemWithLabel(items, "class"),
             "annotation completion should not list keywords");
     });
+
+    // MYT-425 — hierarchy-aware member completion.
+    registerInheritedMemberTests(harness);
+    registerInterfaceMemberTests(harness);
+    registerVisibilityTests(harness);
+    registerResolveTests(harness);
 }
 
 } // namespace mtype::lsp::test

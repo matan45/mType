@@ -34,6 +34,9 @@ namespace mtype::lsp {
 //   - Pulls field types from FieldDefinition::getUnifiedType()        (MYT-357)
 //   - Pulls method return types from MethodDefinition::getUnifiedReturnType()
 //   - Pulls free-function return types from FunctionDefinition::getUnifiedReturnType()  (MYT-359, this ticket)
+//   - Finds fields and methods through analysis::TypeHierarchy, so inherited,
+//     interface and implicit-Object members resolve, with the declaring
+//     type's generic params substituted from `extends`/`implements` (MYT-425)
 //   - Falls back to walking the document AST for local-variable / parameter
 //     declarations the LSP environment doesn't track per-scope.
 //
@@ -68,15 +71,6 @@ private:
     types::UnifiedTypePtr resolveIndexAccess(const ast::nodes::expressions::IndexAccessNode& node) const;
     types::UnifiedTypePtr resolveTernary(const ast::nodes::expressions::TernaryExpNode& node) const;
     types::UnifiedTypePtr resolveNew(const ast::nodes::classes::NewNode& node) const;
-
-    // MYT-362 — interface-side fallback for resolveMethodCall. Walks the
-    // interface and its `extends` parents, returning the matching method
-    // signature's return type. Preferred-match: argCount equals; otherwise
-    // first method by name.
-    types::UnifiedTypePtr resolveInterfaceMethodReturn(
-        const std::string& interfaceName,
-        const std::string& methodName,
-        size_t argCount) const;
 
     // Internal helpers for lookupVariableType's fallback chain.
     types::UnifiedTypePtr findLocalDeclType(const std::string& name) const;

@@ -383,6 +383,44 @@ void DefinitionHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(result->range.start.line == 3,
             "build should resolve to Builder.build at line 3");
     });
+
+    // MYT-425 — symbolLocations are keyed by the declaring class, so an
+    // inherited call must resolve its owner through TypeHierarchy.
+    harness.addTest("MYT-425 go-to-def on an inherited method lands in the parent", []() {
+        const std::string src =
+            "class Animal {\n"                                  // 0
+            "    public function speak(): void {}\n"            // 1
+            "}\n"                                               // 2
+            "class Dog extends Animal {\n"                      // 3
+            "}\n"                                               // 4
+            "Dog d = new Dog();\n"                              // 5
+            "d.speak();\n";                                     // 6
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        DefinitionHandler handler(docMgr.get());
+
+        auto result = handler.handleDefinition("file:///t.mt", {6, 3});
+        require(result.has_value(), "expected definition for inherited d.speak()");
+        require(result->range.start.line == 1, "d.speak() should resolve to Animal.speak at line 1");
+    });
+
+    harness.addTest("MYT-425 go-to-def on super.method() with a generic parent", []() {
+        const std::string src =
+            "class Box<T> {\n"                                  // 0
+            "    public function get(): T { return null; }\n"   // 1
+            "}\n"                                               // 2
+            "class IntBox extends Box<Int> {\n"                 // 3
+            "    public function probe(): void {\n"             // 4
+            "        super.get();\n"                            // 5
+            "    }\n"                                           // 6
+            "}\n";                                              // 7
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        DefinitionHandler handler(docMgr.get());
+
+        // "get" spans cols 14-16 on line 5.
+        auto result = handler.handleDefinition("file:///t.mt", {5, 15});
+        require(result.has_value(), "expected definition for super.get() through extends Box<Int>");
+        require(result->range.start.line == 1, "super.get() should resolve to Box.get at line 1");
+    });
 }
 
 } // namespace mtype::lsp::test

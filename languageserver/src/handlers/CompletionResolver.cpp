@@ -2,13 +2,11 @@
 
 #include "internal/CompletionHelpers.hpp"
 
+#include "../analysis/TypeHierarchy.hpp"
+
 #include "../../../mType/environment/Environment.hpp"
 #include "../../../mType/environment/registry/AnnotationRegistry.hpp"
-#include "../../../mType/environment/registry/ClassDefinition.hpp"
-#include "../../../mType/environment/registry/ClassRegistry.hpp"
-#include "../../../mType/environment/registry/FieldDefinition.hpp"
 #include "../../../mType/environment/registry/FunctionRegistry.hpp"
-#include "../../../mType/environment/registry/MethodDefinition.hpp"
 
 #include <string>
 #include <utility>
@@ -35,43 +33,44 @@ namespace mtype::lsp
                 + "): " + returnType + "`";
         }
 
+        // MYT-425 — walk the hierarchy from the receiver the item was
+        // completed on, so inherited, interface and implicit-Object members
+        // resolve too (their owner may not be a registered class). Prefer
+        // the hit owned by the stamped `owner`.
         std::string resolveMethodDocs(
             const environment::Environment& env,
+            const std::string& receiver,
             const std::string& owner,
             const std::string& name,
             bool isStatic)
         {
-            auto classRegistry = env.getClassRegistry();
-            if (!classRegistry) return {};
-            auto classDef = classRegistry->findClass(owner);
-            if (!classDef) return {};
-            const auto& methods =
-                isStatic ? classDef->getStaticMethods() : classDef->getInstanceMethods();
-            auto it = methods.find(name);
-            if (it == methods.end() || it->second.empty()) return {};
+            const analysis::TypeHierarchy hierarchy(env);
+            const auto scope = isStatic ? analysis::MemberScope::Static : analysis::MemberScope::Instance;
+            const auto hits = hierarchy.methodsNamed(receiver.empty() ? owner : receiver, name, scope);
+            if (hits.empty()) return {};
+            const analysis::MethodHit* shown = &hits.front();
+            for (const auto& hit : hits) {
+                if (hit.owner == owner) { shown = &hit; break; }
+            }
             std::string md = std::string("**") + (isStatic ? "static method" : "method")
-                + "** `" + internal::methodDetail(it->second.front(), owner,
-                                                  it->second.size(), isStatic) + "`";
-            if (it->second.size() > 1) md += "\n\nMultiple overloads available.";
+                + "** `" + internal::methodHitDetail(*shown, hits.size()) + "`";
+            if (hits.size() > 1) md += "\n\nMultiple overloads available.";
             return md;
         }
 
         std::string resolveFieldDocs(
             const environment::Environment& env,
+            const std::string& receiver,
             const std::string& owner,
             const std::string& name,
             bool isStatic)
         {
-            auto classRegistry = env.getClassRegistry();
-            if (!classRegistry) return {};
-            auto classDef = classRegistry->findClass(owner);
-            if (!classDef) return {};
-            const auto& fields =
-                isStatic ? classDef->getStaticFields() : classDef->getInstanceFields();
-            auto it = fields.find(name);
-            if (it == fields.end() || !it->second) return {};
+            const analysis::TypeHierarchy hierarchy(env);
+            const auto scope = isStatic ? analysis::MemberScope::Static : analysis::MemberScope::Instance;
+            auto field = hierarchy.fieldNamed(receiver.empty() ? owner : receiver, name, scope);
+            if (!field) return {};
             return std::string("**") + (isStatic ? "static field" : "field")
-                + "** `" + internal::fieldDetail(it->second, owner, isStatic) + "`";
+                + "** `" + internal::fieldHitDetail(*field) + "`";
         }
 
         std::string resolveAnnotationDocs(
@@ -103,6 +102,7 @@ namespace mtype::lsp
         const std::string uri = data.value("uri", std::string{});
         const std::string kind = data.value("kind", std::string{});
         const std::string owner = data.value("owner", std::string{});
+        const std::string receiver = data.value("receiver", std::string{});
         const std::string name = data.value("name", std::string{});
 
         auto doc = documentManager_->getDocument(uri);
@@ -113,9 +113,9 @@ namespace mtype::lsp
         if (kind == "function") {
             md = resolveFunctionDocs(env, name);
         } else if (kind == "method" || kind == "static_method") {
-            md = resolveMethodDocs(env, owner, name, kind == "static_method");
+            md = resolveMethodDocs(env, receiver, owner, name, kind == "static_method");
         } else if (kind == "field" || kind == "static_field") {
-            md = resolveFieldDocs(env, owner, name, kind == "static_field");
+            md = resolveFieldDocs(env, receiver, owner, name, kind == "static_field");
         } else if (kind == "annotation") {
             md = resolveAnnotationDocs(env, name);
         }

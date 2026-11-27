@@ -1,5 +1,8 @@
 #include "DiagnosticsHandlerTestSuite.hpp"
+#include "../src/handlers/CompletionHandler.hpp"
+#include "../src/handlers/DefinitionHandler.hpp"
 #include "../src/handlers/DiagnosticsHandler.hpp"
+#include "../src/handlers/HoverHandler.hpp"
 #include "../src/DocumentManager.hpp"
 #include "TestFixtures.hpp"
 
@@ -186,6 +189,62 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
                 "after the fix no error-severity diagnostics should remain, got: "
                 + d.message);
         }
+    });
+
+    // MYT-425 — hierarchy-aware completion/hover/definition must not link
+    // ClassDefinition parents: the @Override checker (MT-W2002) only stays
+    // quiet in the LSP because getParentClass() is null, and LSP-built
+    // methods carry no annotations. Overrides below are deliberately
+    // un-annotated — exercising every hierarchy consumer must not surface
+    // a missing-@Override warning on any of them.
+    harness.addTest("MYT-425 class hierarchy queries raise no MT-W2002", []() {
+        const std::string uri = "file:///test/hierarchy_override.mt";
+        const std::string src =
+            "class Animal {\n"                                          // 0
+            "    public function speak(): string { return \"...\"; }\n" // 1
+            "    protected function rest(): void {}\n"                  // 2
+            "}\n"                                                       // 3
+            "class Dog extends Animal {\n"                              // 4
+            "    public function speak(): string { return \"woof\"; }\n" // 5
+            "    protected function rest(): void {}\n"                  // 6
+            "    public function toString(): string { return \"Dog\"; }\n" // 7
+            "}\n"                                                       // 8
+            "class Box<T> {\n"                                          // 9
+            "    public function get(): T { return null; }\n"           // 10
+            "}\n"                                                       // 11
+            "class IntBox extends Box<Int> {\n"                         // 12
+            "    public function get(): Int { return null; }\n"         // 13
+            "}\n"                                                       // 14
+            "Dog d = new Dog();\n"                                      // 15
+            "d.speak();\n";                                             // 16
+        auto docMgr = makeDocManager(uri, src);
+        DiagnosticsHandler handler(docMgr.get());
+
+        std::vector<Diagnostic> captured;
+        handler.setPublisher([&](const std::string&, const std::vector<Diagnostic>& diags) {
+            captured = diags;
+        });
+        auto requireNoMissingOverride = [&](const std::string& when) {
+            handler.publishDiagnostics(uri);
+            for (const auto& d : captured) {
+                const bool missingOverride = d.code.has_value() && d.code->is_string()
+                    && d.code->get<std::string>() == "MT-W2002";
+                require(!missingOverride, when + ": unexpected MT-W2002 '" + d.message + "'");
+            }
+        };
+
+        requireNoMissingOverride("first parse");
+
+        CompletionHandler completion(docMgr.get());
+        (void)completion.handleCompletion(uri, {16, 2});
+        HoverHandler hover(docMgr.get());
+        (void)hover.handleHover(uri, {16, 3});
+        DefinitionHandler definition(docMgr.get());
+        (void)definition.handleDefinition(uri, {16, 3});
+        requireNoMissingOverride("after completion, hover and definition");
+
+        docMgr->updateDocument(uri, src + "\n", 2);
+        requireNoMissingOverride("after a re-parse");
     });
 }
 

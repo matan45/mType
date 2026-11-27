@@ -35,6 +35,7 @@
 #include "ReceiverTypeResolverTestSuite.hpp"
 #include "AstPositionIndexTestSuite.hpp"
 #include "InterfaceHierarchyWalkerTestSuite.hpp"
+#include "TypeHierarchyTestSuite.hpp"
 
 // Phase 5: Filesystem-dependent suites
 #include "PathCompletionHandlerTestSuite.hpp"
@@ -111,6 +112,7 @@ int main(int argc, char* argv[]) {
     RUN_SUITE("receivertyperesolver", "ReceiverTypeResolver Tests", ReceiverTypeResolverTestSuite)
     RUN_SUITE("astpositionindex", "AstPositionIndex Tests", AstPositionIndexTestSuite)
     RUN_SUITE("interfacehierarchy", "InterfaceHierarchyWalker Tests", InterfaceHierarchyWalkerTestSuite)
+    RUN_SUITE("typehierarchy", "TypeHierarchy Tests", TypeHierarchyTestSuite)
 
     // Phase 5: Filesystem-dependent
     RUN_SUITE("pathcompletion", "PathCompletionHandler Tests", PathCompletionHandlerTestSuite)
