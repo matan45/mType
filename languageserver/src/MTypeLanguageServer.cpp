@@ -1,4 +1,5 @@
 #include "MTypeLanguageServer.hpp"
+#include "handlers/CompletionRequest.hpp"
 #include "utils/UriUtils.hpp"
 #include "version/Version.hpp"
 #include <algorithm>
@@ -335,9 +336,11 @@ namespace mtype::lsp
                     // echoes back so the server can rehydrate identity
                     // without recomputing the full completion list.
                     {"resolveProvider", true},
-                    // `@` triggers annotation completion; `:` covers
-                    // both type annotations and the `::` static-member
-                    // operator.
+                    // `@` triggers annotation completion (and `@alias`
+                    // inside import paths); `"` and `/` trigger import-path
+                    // completion; `:` is for the `::` static-member
+                    // operator — the editor client fires it only as `::`
+                    // and only outside comments/strings (MYT-424).
                     {"triggerCharacters", json::array({".", ":", "\"", "/", "@"})}
                 }
             },
@@ -584,18 +587,14 @@ namespace mtype::lsp
 
     void MTypeLanguageServer::handleCompletion(const json& id, const json& params)
     {
-        std::string uri = params["textDocument"]["uri"];
-        Position position = params["position"];
-
-        auto items = completionHandler_->handleCompletion(uri, position);
-
-        json jsonItems = json::array();
-        for (const auto& item : items)
-        {
-            jsonItems.push_back(item.toJson());
-        }
-
-        sendResponse(id, jsonItems);
+        // Always answered (MYT-424): malformed params or a handler exception
+        // reply `[]` instead of leaving the client's request pending forever.
+        sendResponse(id, completionResponse(params,
+            [this](const std::string& uri, const Position& position)
+            {
+                return completionHandler_->handleCompletion(uri, position);
+            },
+            std::cerr));
     }
 
     void MTypeLanguageServer::handleCompletionItemResolve(const json& id, const json& params)

@@ -708,6 +708,22 @@ function topLevelFn(): void {}
         require(!hasItemWithLabel(items, "getValue"),
             "generic class should be skipped — no synthesized getValue()");
     });
+
+    // ---------------------------------------------------------------
+    // Test 18 (MYT-424): `@Ov` offers the built-in Override annotation.
+    // The editor now fires `@` as a trigger character, so this is the
+    // request it sends after `@` + typing.
+    // ---------------------------------------------------------------
+    harness.addTest("annotation: @Ov offers Override", []() {
+        auto docMgr = makeDocManager("file:///test/annotation.mt", "@Ov\n");
+        CompletionHandler handler(docMgr.get());
+        auto items = handler.handleCompletion("file:///test/annotation.mt", {0, 3});
+
+        require(hasItemWithLabel(items, "Override"),
+            "expected the built-in Override annotation after '@Ov'");
+        require(!hasItemWithLabel(items, "class"),
+            "annotation completion should not list keywords");
+    });
 }
 
 } // namespace mtype::lsp::test

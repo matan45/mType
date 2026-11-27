@@ -158,9 +158,14 @@ namespace mtype::lsp
             return "";
         }
 
+        // A cursor past the end of the line (a stale or sloppy client) is
+        // clamped to it: indexing `line` beyond its length is undefined
+        // behaviour, which the completion request's try/catch can't catch.
+        const int end = std::min(position.character, static_cast<int>(line.length()));
+
         // Find the opening quote before cursor
         int quoteStart = -1;
-        for (int i = position.character - 1; i >= 0; i--)
+        for (int i = end - 1; i >= 0; i--)
         {
             if (line[i] == '"')
             {
@@ -175,7 +180,7 @@ namespace mtype::lsp
         }
 
         // Extract path from opening quote to cursor
-        return line.substr(quoteStart, position.character - quoteStart);
+        return line.substr(quoteStart, end - quoteStart);
     }
 
     std::string PathCompletionHandler::resolveRelativePath(const std::string& baseUri, const std::string& relativePath)

@@ -15,6 +15,7 @@
 
 // Phase 3: Handler suites
 #include "CompletionHandlerTestSuite.hpp"
+#include "CompletionRequestTestSuite.hpp"
 #include "CodeActionHandlerTestSuite.hpp"
 #include "HoverHandlerTestSuite.hpp"
 #include "DefinitionHandlerTestSuite.hpp"
@@ -90,6 +91,7 @@ int main(int argc, char* argv[]) {
 
     // Phase 3: Handlers
     RUN_SUITE("completion", "CompletionHandler Tests", CompletionHandlerTestSuite)
+    RUN_SUITE("completionrequest", "CompletionRequest Tests", CompletionRequestTestSuite)
     RUN_SUITE("codeaction", "CodeActionHandler Tests", CodeActionHandlerTestSuite)
     RUN_SUITE("hover", "HoverHandler Tests", HoverHandlerTestSuite)
     RUN_SUITE("definition", "DefinitionHandler Tests", DefinitionHandlerTestSuite)

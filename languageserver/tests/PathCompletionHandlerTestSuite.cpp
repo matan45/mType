@@ -98,6 +98,36 @@ void PathCompletionHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(foundAlias, "expected @somelib in alias completions");
     });
 
+    // MYT-424 — a cursor column past the end of the line used to index the
+    // line out of bounds (undefined behaviour, uncatchable). It is clamped to
+    // the line end, so the answer equals the one for a cursor at the end.
+    harness.addTest("cursor past end of import line is clamped", []() {
+        const std::string text = "import X from \"./\n"; // unterminated: odd quote count
+        TempDir tmpDir;
+        tmpDir.createFile("main.mt", text);
+        tmpDir.createFile("Foo.mt", "class Foo {}\n");
+
+        std::string mainUri = UriUtils::filePathToUri(tmpDir.path() + "/main.mt");
+        DocumentManager docMgr;
+        docMgr.openDocument(mainUri, text, 1);
+        PathCompletionHandler handler(&docMgr);
+
+        const int lineEnd = static_cast<int>(std::string("import X from \"./").size());
+        auto atEnd = handler.getPathCompletions(mainUri, {0, lineEnd});
+        auto pastEnd = handler.getPathCompletions(mainUri, {0, 200});
+
+        bool foundFoo = false;
+        for (const auto& item : atEnd) {
+            if (item.label == "Foo.mt") foundFoo = true;
+        }
+        require(foundFoo, "expected Foo.mt with the cursor at the end of the line");
+        require(pastEnd.size() == atEnd.size(), "a cursor past the line end must answer like one at the end");
+        for (size_t i = 0; i < atEnd.size(); ++i) {
+            require(pastEnd[i].label == atEnd[i].label,
+                "label mismatch at " + std::to_string(i) + ": '" + pastEnd[i].label + "'");
+        }
+    });
+
     harness.addTest("subdirectories appear as Folder kind", []() {
         TempDir tmpDir;
         tmpDir.createFile("main.mt", "import X from \"./\";\n");
