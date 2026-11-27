@@ -12,6 +12,7 @@
 #include "../../../mType/ast/nodes/classes/InterfaceNode.hpp"
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <regex>
 #include <sstream>
 
@@ -36,6 +37,23 @@ bool readFile(const std::string& path, std::string& out) {
     buffer << file.rdbuf();
     out = buffer.str();
     return true;
+}
+
+// Equal apart from `\r`: a text-mode read turns CRLF into LF, while an
+// editor buffer keeps the file's CRLF.
+bool sameText(const std::string& a, const std::string& b) {
+    size_t i = 0;
+    size_t j = 0;
+    while (true) {
+        while (i < a.size() && a[i] == '\r') ++i;
+        while (j < b.size() && b[j] == '\r') ++j;
+        if (i == a.size() || j == b.size()) {
+            return i == a.size() && j == b.size();
+        }
+        if (a[i] != b[j]) return false;
+        ++i;
+        ++j;
+    }
 }
 
 const ast::nodes::statements::ProgramNode* asProgram(const ast::ASTNode* node) {
@@ -97,8 +115,9 @@ void collectDeclaredTypeNames(const ast::ASTNode* root,
     }
 }
 
-// Copies classes, interfaces and functions; a name the target already has
-// is kept (registration throws on duplicates, which is ignored).
+// Copies classes, interfaces and functions. A class or interface the
+// target already has is overwritten; a function is appended as another
+// overload. So merge into a fresh environment, or functions pile up.
 void registerAll(const environment::Environment& from, environment::Environment& to) {
     if (auto classes = from.getClassRegistry()) {
         for (const auto& name : classes->getAllItemNames()) {
@@ -113,8 +132,11 @@ void registerAll(const environment::Environment& from, environment::Environment&
         }
     }
     if (auto functions = from.getFunctionRegistry()) {
-        for (const auto& name : functions->getAllItemNames()) {
-            if (auto def = functions->findFunction(name)) {
+        // FunctionRegistry keeps its own overload map; the base registry's
+        // getAllItemNames() is always empty, which hid every imported
+        // function (MYT-426).
+        for (const auto& name : functions->getAllFunctionNames()) {
+            for (const auto& def : functions->getAllFunctionOverloads(name)) {
                 try { to.registerFunction(name, def); } catch (...) {}
             }
         }
@@ -135,17 +157,62 @@ void ImportResolver::clearCache() {
     cache_.clear();
 }
 
+void ImportResolver::invalidate(const std::string& filePath) {
+    cache_.erase(normalizePath(filePath));
+}
+
+void ImportResolver::fileChangedOnDisk(const std::string& filePath, bool existenceChanged) {
+    if (existenceChanged) {
+        clearCache();
+    } else {
+        invalidate(filePath);
+    }
+}
+
+void ImportResolver::setOpenBuffer(const std::string& filePath, const std::string& content) {
+    const std::string key = normalizePath(filePath);
+    auto [it, inserted] = openBuffers_.try_emplace(key, content);
+    if (!inserted) {
+        if (it->second == content) return; // same text: the cached parse still holds
+        it->second = content;
+    }
+    cache_.erase(key);
+}
+
+bool ImportResolver::clearOpenBuffer(const std::string& filePath) {
+    const std::string key = normalizePath(filePath);
+    auto it = openBuffers_.find(key);
+    if (it == openBuffers_.end()) {
+        return false;
+    }
+    std::string disk;
+    const bool unsaved = !readFile(key, disk) || !sameText(disk, it->second);
+    openBuffers_.erase(it);
+    if (unsaved) {
+        cache_.erase(key);
+    }
+    return unsaved;
+}
+
 ImportSummary ImportResolver::resolveImports(Document* doc, bool astIsCurrent) {
     ImportSummary summary;
     if (!doc || !doc->environment) {
         return summary;
     }
 
-    // A stale AST (kept after a failed parse) must not supply the import
-    // list; the regex is all that's left, and it can miss imports.
+    // After a failed parse the retained last-good AST still names the
+    // imports the line regex can't see (multi-line, `import lib`), and the
+    // regex adds what was typed since. Duplicates are harmless: `visited`
+    // and `typeNames` are sets. Either way the list may be off, so the
+    // summary is incomplete.
     bool complete = astIsCurrent && !doc->ast.empty();
-    const auto specs = complete ? collectImportSpecs(doc->ast.front().get())
-                                : regexImportSpecs(doc->content);
+    auto specs = doc->ast.empty() ? std::vector<ImportSpec>{}
+                                  : collectImportSpecs(doc->ast.front().get());
+    if (!complete) {
+        auto typed = regexImportSpecs(doc->content);
+        specs.insert(specs.end(), std::make_move_iterator(typed.begin()),
+                     std::make_move_iterator(typed.end()));
+    }
 
     const std::string docPath = normalizePath(UriUtils::uriToFilePath(doc->uri));
     std::unordered_set<std::string> visited{docPath}; // never import self
@@ -208,9 +275,18 @@ const ImportResolver::FileEntry* ImportResolver::loadEntry(const std::string& pa
     return &cache_.emplace(path, std::move(*entry)).first->second;
 }
 
+bool ImportResolver::readSource(const std::string& path, std::string& out) const {
+    auto it = openBuffers_.find(path);
+    if (it != openBuffers_.end()) {
+        out = it->second; // the editor's unsaved text wins over disk
+        return true;
+    }
+    return readFile(path, out);
+}
+
 std::optional<ImportResolver::FileEntry> ImportResolver::parseEntry(const std::string& path) const {
     std::string content;
-    if (!readFile(path, content)) {
+    if (!readSource(path, content)) {
         return std::nullopt;
     }
     try {

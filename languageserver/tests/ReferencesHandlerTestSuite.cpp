@@ -2,6 +2,10 @@
 #include "../src/handlers/ReferencesHandler.hpp"
 #include "../src/DocumentManager.hpp"
 #include "TestFixtures.hpp"
+#include "TempDir.hpp"
+#include "../src/analysis/WorkspaceSymbolIndex.hpp"
+#include "../src/utils/UriUtils.hpp"
+#include "../../mType/environment/registry/ClassDefinition.hpp"
 
 namespace mtype::lsp::test {
 
@@ -345,6 +349,34 @@ void ReferencesHandlerTestSuite::registerTests(LspTestHarness& harness) {
             if (r.range.start.line == 6) sawCall = true;
         }
         require(sawCall, "d.run() calls the inherited Base.run and must be found");
+    });
+
+    // MYT-426 — Find References loads unopened workspace files from disk.
+    // Those copies must not stand in for the file's disk text afterwards.
+    harness.addTest("MYT-426 files loaded for references don't hide later disk changes", []() {
+        TempDir dir;
+        dir.createFile("Dog.mt", "class Dog {\n    public function bark(): void {}\n}\n");
+        const std::string mainSrc =
+            "import { Dog } from \"./Dog.mt\";\n"           // line 0
+            "Dog d = new Dog();\n";                         // line 1
+        dir.createFile("main.mt", mainSrc);
+        auto index = std::make_shared<analysis::WorkspaceSymbolIndex>();
+        index->buildFromWorkspace(dir.path());
+        const std::string mainUri = UriUtils::filePathToUri((fs::path(dir.path()) / "main.mt").string());
+        const std::string dogUri = UriUtils::filePathToUri((fs::path(dir.path()) / "Dog.mt").string());
+
+        DocumentManager docMgr;
+        docMgr.openDocument(mainUri, mainSrc, 1);
+        ReferencesHandler handler(&docMgr, index);
+        handler.handleReferences(mainUri, {1, 0}, true);
+        require(docMgr.getDocument(dogUri) != nullptr, "precondition: Dog.mt was loaded from disk");
+
+        dir.createFile("Dog.mt",
+            "class Dog {\n    public function bark(): void {}\n    public function fetch(): void {}\n}\n");
+        docMgr.importFileChanged(dogUri, /*existenceChanged*/ false);
+        docMgr.updateDocument(mainUri, mainSrc, 2);
+        auto dog = docMgr.getDocument(mainUri)->environment->getClassRegistry()->findClass("Dog");
+        require(dog && dog->hasMethod("fetch"), "main.mt must import Dog.mt's disk text, not the loaded copy");
     });
 }
 

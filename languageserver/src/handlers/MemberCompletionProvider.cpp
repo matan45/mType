@@ -186,15 +186,17 @@ namespace mtype::lsp
         if (varType.empty() || !hierarchy.isKnownType(varType)) return {};
 
         // Member completions for `obj.` / `Class::` are pure with respect to
-        // (uri, version, accessKind, varType, enclosingClass) — the enclosing
+        // (uri, parse, accessKind, varType, enclosingClass) — the enclosing
         // class decides private/protected visibility, and varType carries its
         // generic arguments, so `Box<Int>` and `Box<String>` don't share an
-        // entry. The dropdown fires on every keystroke after the trigger, so
-        // caching saves the walk.
-        const std::string cacheKey = uri + "|v" + std::to_string(doc.version)
+        // entry. The parse generation, not the version, keys the entry: a
+        // re-parse after an imported file changed keeps the version but has
+        // fresh members (MYT-426). The dropdown fires on every keystroke
+        // after the trigger, so caching saves the walk.
+        const std::string cacheKey = uri + "|g" + std::to_string(doc.parseGeneration)
             + (isStaticAccess ? "|s|" : "|i|") + varType + "|" + enclosingClass;
         if (auto it = memberCache_.find(cacheKey);
-            it != memberCache_.end() && it->second.docVersion == doc.version) {
+            it != memberCache_.end() && it->second.parseGeneration == doc.parseGeneration) {
             return it->second.items;
         }
 
@@ -206,19 +208,19 @@ namespace mtype::lsp
                      std::make_move_iterator(fields.begin()),
                      std::make_move_iterator(fields.end()));
 
-        evictStale(uri, doc.version);
-        memberCache_[cacheKey] = MemberCacheEntry{ doc.version, items };
+        evictStale(uri, doc.parseGeneration);
+        memberCache_[cacheKey] = MemberCacheEntry{ doc.parseGeneration, items };
         return items;
     }
 
-    // Drops this uri's entries from older document versions so the cache
-    // doesn't grow unbounded across edits.
-    void MemberCompletionProvider::evictStale(const std::string& uri, int currentVersion)
+    // Drops this uri's entries from older parses so the cache doesn't grow
+    // unbounded across edits.
+    void MemberCompletionProvider::evictStale(const std::string& uri, std::uint64_t currentGeneration)
     {
-        const std::string uriPrefix = uri + "|v";
+        const std::string uriPrefix = uri + "|g";
         for (auto it = memberCache_.begin(); it != memberCache_.end(); ) {
             if (it->first.rfind(uriPrefix, 0) == 0
-                && it->second.docVersion != currentVersion) {
+                && it->second.parseGeneration != currentGeneration) {
                 it = memberCache_.erase(it);
             } else {
                 ++it;

@@ -208,6 +208,43 @@ void registerFreshnessTests(LspTestHarness& harness) {
             "expected exactly 1 Dog, got " + std::to_string(index.findByName("Dog").size()));
         require(index.findByName("Puppy").empty(), "the closed buffer's Puppy must be gone");
     });
+
+    // MYT-426 — added under one spelling, dropped under the other. Runs on
+    // any platform: no disk access, and an empty root makes revertToDisk drop.
+    harness.addTest("MYT-426 a c: entry is dropped through a c%3A URI", []() {
+        analysis::WorkspaceSymbolIndex index;
+        index.reindexFile("file:///c:/ws/Foo.mt", "class Foo {}\n");
+        index.invalidateFile("file:///c%3A/ws/Foo.mt");
+        require(index.findByName("Foo").empty(), "invalidateFile must drop the c: entry");
+
+        index.reindexFile("file:///c:/ws/Foo.mt", "class Foo {}\n");
+        index.revertToDisk("file:///c%3A/ws/Foo.mt"); // not a workspace file: dropped
+        require(index.findByName("Foo").empty(), "revertToDisk must drop the c: entry");
+    });
+
+    // MYT-426 — `+` is literal in a file URI. Decoding it as a space keyed
+    // the open buffer and disk reads at `a b.mt`, a file that doesn't exist.
+    harness.addTest("MYT-426 a file with + in its name has one entry while open", []() {
+        TempDir root;
+        root.createFile("a+b.mt", "class Plus {}\n");
+        analysis::WorkspaceSymbolIndex index;
+        index.buildFromWorkspace(root.path());
+        index.openFile(uriOf(root, "a+b.mt"), "class Plus {}\n");
+        const auto count = index.findByName("Plus").size();
+        require(count == 1, "expected 1 Plus, got " + std::to_string(count));
+    });
+
+    harness.addTest("MYT-426 disk edits to a file with + in its name are picked up", []() {
+        TempDir root;
+        root.createFile("a+b.mt", "class Plus {}\n");
+        analysis::WorkspaceSymbolIndex index;
+        index.buildFromWorkspace(root.path());
+
+        root.createFile("a+b.mt", "class Minus {}\n");
+        index.reindexFile(uriOf(root, "a+b.mt")); // file-watcher event
+        require(index.findByName("Minus").size() == 1, "the disk edit must be indexed");
+        require(index.findByName("Plus").empty(), "the old version must be replaced");
+    });
 }
 
 } // namespace

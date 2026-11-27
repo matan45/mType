@@ -12,7 +12,11 @@ namespace mtype::lsp {
 namespace UriUtils {
 
     /**
-     * URL decode a string (e.g., %20 -> space, %3A -> :)
+     * Percent-decode a URI component (e.g., %20 -> space, %3A -> :).
+     *
+     * A `+` stays a `+`. File URIs aren't form-encoded, and Java's
+     * `Path.toUri` leaves `+` raw, so turning it into a space pointed
+     * `a+b.mt` at a file that doesn't exist (MYT-426).
      */
     inline std::string urlDecode(const std::string& str)
     {
@@ -34,10 +38,6 @@ namespace UriUtils {
                 {
                     result += str[i];
                 }
-            }
-            else if (str[i] == '+')
-            {
-                result += ' ';
             }
             else
             {

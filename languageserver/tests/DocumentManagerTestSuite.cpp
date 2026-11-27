@@ -1,5 +1,6 @@
 #include "DocumentManagerTestSuite.hpp"
 #include "../src/DocumentManager.hpp"
+#include "../../mType/environment/registry/ClassDefinition.hpp"
 #include "TestFixtures.hpp"
 
 namespace mtype::lsp::test {
@@ -164,6 +165,36 @@ void DocumentManagerTestSuite::registerTests(LspTestHarness& harness) {
         require(doc != nullptr, "document should exist");
         require(!doc->diagnostics.empty(),
             "expected diagnostics for parse error");
+    });
+
+    // MYT-426 — a failed parse re-registers the last good AST into a fresh
+    // environment; Lombok already ran on that AST and must not be needed again.
+    harness.addTest("MYT-426 a failed parse keeps the last good AST's own and Lombok members", []() {
+        const std::string uri = "file:///test/person.mt";
+        const std::string src =
+            "@Getter\n"
+            "class Person {\n"
+            "    private string name;\n"
+            "    public function greet(): void {}\n"
+            "}\n";
+        auto docMgr = makeDocManager(uri, src);
+        docMgr->updateDocument(uri, src + "class {\n", 2);
+        auto* doc = docMgr->getDocument(uri);
+        require(doc != nullptr && doc->environment != nullptr, "document and environment exist");
+        auto cls = doc->environment->getClassRegistry()->findClass("Person");
+        require(cls != nullptr, "the last good Person is still registered");
+        require(cls->hasMethod("greet"), "its own method survives the failed parse");
+        require(cls->hasMethod("getName"), "its @Getter accessor survives too");
+        require(!doc->diagnostics.empty(), "the parse error is still reported");
+    });
+
+    harness.addTest("MYT-426 every parse gets a new parse generation", []() {
+        const std::string uri = "file:///test/gen.mt";
+        auto docMgr = makeDocManager(uri, "class A {}\n");
+        const auto first = docMgr->getDocument(uri)->parseGeneration;
+        docMgr->parseDocument(uri); // same version, e.g. after an import changed
+        const auto second = docMgr->getDocument(uri)->parseGeneration;
+        require(second > first, "a re-parse at the same version must bump the generation");
     });
 
     // MYT-361: class implementing a generic interface with a concrete (class)

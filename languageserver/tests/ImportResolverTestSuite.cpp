@@ -4,6 +4,10 @@
 #include "../src/utils/ProjectConfigProvider.hpp"
 #include "TempDir.hpp"
 #include "../src/utils/UriUtils.hpp"
+#include "../../mType/environment/registry/ClassDefinition.hpp"
+#include "../../mType/environment/registry/FunctionRegistry.hpp"
+
+#include <cctype>
 
 namespace mtype::lsp::test {
 
@@ -17,6 +21,36 @@ bool hasClass(const Document& doc, const std::string& name) {
     auto classes = doc.environment ? doc.environment->getClassRegistry() : nullptr;
     return classes && classes->findClass(name) != nullptr;
 }
+
+bool hasMethod(const Document& doc, const std::string& className, const std::string& method) {
+    auto classes = doc.environment ? doc.environment->getClassRegistry() : nullptr;
+    auto cls = classes ? classes->findClass(className) : nullptr;
+    return cls && cls->hasMethod(method);
+}
+
+// VS Code's spelling of a Windows file URI: `file:///c%3A/...`. Empty when
+// `uri` has no drive letter (POSIX), where the test doesn't apply.
+std::string vscodeSpelling(const std::string& uri) {
+    const std::string prefix = "file:///";
+    if (uri.size() < 11 || uri.compare(0, prefix.size(), prefix) != 0 || uri[9] != ':') {
+        return "";
+    }
+    const char drive = static_cast<char>(std::tolower(static_cast<unsigned char>(uri[8])));
+    return prefix + drive + "%3A" + uri.substr(10);
+}
+
+// MYT-426 fixtures: Dog.mt gains fetch(); main.mt imports Dog.
+const std::string kDog =
+    "class Dog {\n"
+    "    public function bark(): void {}\n"
+    "}\n";
+const std::string kDogFetch =
+    "class Dog {\n"
+    "    public function bark(): void {}\n"
+    "    public function fetch(): void {}\n"
+    "}\n";
+const std::string kMain = "import { Dog } from \"./Dog.mt\";\n";
+const std::string kBroken = "class {\n"; // appended to make a document fail to parse
 
 // Opens `relativePath` (already on disk in `dir`) with `source`, parses it,
 // and returns the live document.
@@ -165,11 +199,241 @@ void registerSummaryTests(LspTestHarness& harness) {
     });
 }
 
+// MYT-426 — a watched-file event refreshes only what it can affect.
+void registerInvalidateTests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-426 a changed file re-reads only that file", []() {
+        TempDir dir;
+        dir.createFile("Dog.mt", kDog);
+        dir.createFile("Cat.mt", "class Cat {}\n");
+        const std::string src = kMain + "import * from \"./Cat.mt\";\n";
+        dir.createFile("main.mt", src);
+        DocumentManager docMgr;
+        Document& doc = openAndParse(docMgr, dir, "main.mt", src);
+        require(!hasMethod(doc, "Dog", "fetch"), "precondition: no fetch yet");
+
+        dir.createFile("Dog.mt", kDogFetch);
+        dir.createFile("Cat.mt", "class Cat {}\nclass Kitten {}\n");
+        docMgr.importFileChanged(uriIn(dir, "Dog.mt"), /*existenceChanged*/ false);
+        docMgr.updateDocument(doc.uri, src, 2);
+        require(hasMethod(doc, "Dog", "fetch"), "the changed Dog.mt must be re-read");
+        require(!hasClass(doc, "Kitten"), "Cat.mt had no event: its cached parse is kept");
+    });
+
+    harness.addTest("MYT-426 a changed file is found through VS Code's c%3A URI", []() {
+        TempDir dir;
+        dir.createFile("Dog.mt", kDog);
+        dir.createFile("main.mt", kMain);
+        const std::string vscodeUri = vscodeSpelling(uriIn(dir, "Dog.mt"));
+        if (vscodeUri.empty()) return; // drive letters are Windows-only
+        DocumentManager docMgr;
+        Document& doc = openAndParse(docMgr, dir, "main.mt", kMain);
+
+        dir.createFile("Dog.mt", kDogFetch);
+        docMgr.importFileChanged(vscodeUri, /*existenceChanged*/ false);
+        docMgr.updateDocument(doc.uri, kMain, 2);
+        require(hasMethod(doc, "Dog", "fetch"), "the c%3A URI must invalidate the cached Dog.mt");
+    });
+
+    harness.addTest("MYT-426 a created file satisfies a missing nested import", []() {
+        // Invalidating only the new file would not do: Circle.mt's cached
+        // entry recorded Gone.mt as unresolved.
+        TempDir dir;
+        dir.createFile("shapes/Circle.mt",
+            "import { Gone } from \"./Gone.mt\";\nclass Circle {}\n");
+        const std::string src = "import { Circle } from \"./shapes/Circle.mt\";\n";
+        dir.createFile("main.mt", src);
+        DocumentManager docMgr;
+        Document& doc = openAndParse(docMgr, dir, "main.mt", src);
+        require(!doc.importSummary.complete, "precondition: Gone.mt is missing");
+
+        dir.createFile("shapes/Gone.mt", "class Gone {}\n");
+        docMgr.importFileChanged(uriIn(dir, "shapes/Gone.mt"), /*existenceChanged*/ true);
+        docMgr.updateDocument(doc.uri, src, 2);
+        require(hasClass(doc, "Gone"), "the created file must be imported");
+        require(doc.importSummary.complete, "every import resolves now");
+    });
+
+    harness.addTest("MYT-426 a disk event on an open file keeps reading its buffer", []() {
+        TempDir dir;
+        dir.createFile("Dog.mt", kDog);
+        dir.createFile("main.mt", kMain);
+        DocumentManager docMgr;
+        docMgr.openDocument(uriIn(dir, "Dog.mt"), kDogFetch, 1);
+        Document& doc = openAndParse(docMgr, dir, "main.mt", kMain);
+
+        docMgr.importFileChanged(uriIn(dir, "Dog.mt"), /*existenceChanged*/ false);
+        docMgr.updateDocument(doc.uri, kMain, 2);
+        require(hasMethod(doc, "Dog", "fetch"), "the open buffer still wins over disk");
+    });
+}
+
+// MYT-426 — an imported file that is open in the editor is read from its
+// live buffer, until the tab closes.
+void registerOpenBufferTests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-426 an open buffer takes precedence over disk", []() {
+        TempDir dir;
+        dir.createFile("Dog.mt", kDog);
+        dir.createFile("main.mt", kMain);
+        DocumentManager docMgr;
+        docMgr.openDocument(uriIn(dir, "Dog.mt"), kDogFetch, 1); // unsaved fetch()
+        Document& doc = openAndParse(docMgr, dir, "main.mt", kMain);
+        require(hasMethod(doc, "Dog", "fetch"), "the unsaved method must be visible");
+    });
+
+    harness.addTest("MYT-426 importers see buffer edits on their next parse", []() {
+        TempDir dir;
+        dir.createFile("Dog.mt", kDog);
+        dir.createFile("main.mt", kMain);
+        DocumentManager docMgr;
+        const std::string dogUri = uriIn(dir, "Dog.mt");
+        docMgr.openDocument(dogUri, kDog, 1);
+        Document& doc = openAndParse(docMgr, dir, "main.mt", kMain);
+        require(!hasMethod(doc, "Dog", "fetch"), "precondition: no fetch yet");
+
+        docMgr.updateDocument(dogUri, kDogFetch, 2);
+        docMgr.updateDocument(doc.uri, kMain, 2);
+        require(hasMethod(doc, "Dog", "fetch"), "the edited buffer must replace the cached parse");
+    });
+
+    harness.addTest("MYT-426 closing an unsaved buffer reverts importers to disk", []() {
+        TempDir dir;
+        dir.createFile("Dog.mt", kDog);
+        dir.createFile("main.mt", kMain);
+        DocumentManager docMgr;
+        const std::string dogUri = uriIn(dir, "Dog.mt");
+        docMgr.openDocument(dogUri, kDogFetch, 1);
+        Document& doc = openAndParse(docMgr, dir, "main.mt", kMain);
+        require(hasMethod(doc, "Dog", "fetch"), "precondition: the buffer's fetch is visible");
+
+        require(docMgr.closeDocument(dogUri), "closing unsaved text must ask for a refresh");
+        docMgr.updateDocument(doc.uri, kMain, 2);
+        require(!hasMethod(doc, "Dog", "fetch"), "the discarded fetch must be gone");
+        require(hasMethod(doc, "Dog", "bark"), "the disk version is imported again");
+    });
+
+    harness.addTest("MYT-426 closing a buffer that matches disk asks for no refresh", []() {
+        TempDir dir;
+        dir.createFile("Dog.mt", kDog); // written with the platform's line endings
+        DocumentManager docMgr;
+        const std::string dogUri = uriIn(dir, "Dog.mt");
+        docMgr.openDocument(dogUri, kDog, 1);
+        require(!docMgr.closeDocument(dogUri), "nothing unsaved: no refresh needed");
+        require(!docMgr.closeDocument(dogUri), "closing an unknown URI asks for nothing");
+    });
+
+    harness.addTest("MYT-426 clearImportCache keeps open buffers", []() {
+        TempDir dir;
+        dir.createFile("Dog.mt", kDog);
+        dir.createFile("main.mt", kMain);
+        DocumentManager docMgr;
+        docMgr.openDocument(uriIn(dir, "Dog.mt"), kDogFetch, 1);
+        Document& doc = openAndParse(docMgr, dir, "main.mt", kMain);
+
+        docMgr.clearImportCache();
+        docMgr.updateDocument(doc.uri, kMain, 2);
+        require(hasMethod(doc, "Dog", "fetch"), "the buffer is editor state, not cache");
+    });
+
+    harness.addTest("MYT-426 a disk snapshot does not hide a later disk change", []() {
+        // Find References loads unopened files as snapshots; they must not
+        // stand in for the file's disk text.
+        TempDir dir;
+        dir.createFile("Dog.mt", kDog);
+        dir.createFile("main.mt", kMain);
+        DocumentManager docMgr;
+        const std::string dogUri = uriIn(dir, "Dog.mt");
+        docMgr.openDiskSnapshot(dogUri, kDog);
+        require(docMgr.getDocument(dogUri) != nullptr, "precondition: the snapshot is loaded");
+
+        dir.createFile("Dog.mt", kDogFetch);
+        docMgr.importFileChanged(dogUri, /*existenceChanged*/ false);
+        Document& doc = openAndParse(docMgr, dir, "main.mt", kMain);
+        require(hasMethod(doc, "Dog", "fetch"), "the disk text wins over the snapshot");
+    });
+}
+
+// MYT-426 — while the importing document doesn't parse (an unfinished
+// `d.`), its imports are still the current ones.
+void registerFailedParseTests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-426 a failed parse drops an imported class that was removed", []() {
+        TempDir dir;
+        dir.createFile("Pets.mt", "class Dog {}\nclass Cat {}\n");
+        const std::string src = "import * from \"./Pets.mt\";\n";
+        dir.createFile("main.mt", src);
+        DocumentManager docMgr;
+        Document& doc = openAndParse(docMgr, dir, "main.mt", src);
+        require(hasClass(doc, "Cat"), "precondition: Cat is imported");
+
+        dir.createFile("Pets.mt", "class Dog {}\n");
+        docMgr.clearImportCache();
+        docMgr.updateDocument(doc.uri, src + kBroken, 2);
+        require(hasClass(doc, "Dog"), "the import still resolves while main.mt is broken");
+        require(!hasClass(doc, "Cat"), "a class removed from the import must not linger");
+    });
+
+    harness.addTest("MYT-426 repeated failed parses don't pile up imported functions", []() {
+        TempDir dir;
+        dir.createFile("Util.mt", "function helper(): void {}\n");
+        const std::string src = "import * from \"./Util.mt\";\n";
+        dir.createFile("main.mt", src);
+        DocumentManager docMgr;
+        Document& doc = openAndParse(docMgr, dir, "main.mt", src);
+
+        for (int version = 2; version <= 4; ++version) {
+            docMgr.updateDocument(doc.uri, src + kBroken, version);
+        }
+        auto functions = doc.environment->getFunctionRegistry();
+        require(functions != nullptr, "the environment has a function registry");
+        const auto count = functions->getAllFunctionOverloads("helper").size();
+        require(count == 1, "expected 1 helper overload, got " + std::to_string(count));
+    });
+
+    harness.addTest("MYT-426 a failed parse keeps a multi-line import's classes", []() {
+        // The line regex misses multi-line imports; the last good AST names them.
+        TempDir dir;
+        writeShapes(dir);
+        const std::string src =
+            "import {\n"
+            "    Circle\n"
+            "} from \"./shapes/Circle.mt\";\n";
+        dir.createFile("main.mt", src);
+        DocumentManager docMgr;
+        Document& doc = openAndParse(docMgr, dir, "main.mt", src);
+
+        docMgr.updateDocument(doc.uri, src + kBroken, 2);
+        require(hasClass(doc, "Circle") && hasClass(doc, "Base"),
+            "the last good import list still applies");
+        require(!doc.importSummary.complete, "a broken document's import list is never complete");
+    });
+
+    harness.addTest("MYT-426 a failed parse sees a changed import's new member", []() {
+        // The manual check: Dog.mt gains fetch() and is saved while main.mt
+        // ends in an unfinished `d.`.
+        TempDir dir;
+        dir.createFile("Dog.mt", kDog);
+        const std::string src = kMain + "Dog d = new Dog();\n";
+        dir.createFile("main.mt", src);
+        DocumentManager docMgr;
+        Document& doc = openAndParse(docMgr, dir, "main.mt", src);
+
+        dir.createFile("Dog.mt", kDogFetch);
+        docMgr.clearImportCache();
+        docMgr.updateDocument(doc.uri, src + "d.\n", 2);
+        require(hasMethod(doc, "Dog", "fetch"), "fetch() must be visible at the unfinished d.");
+    });
+}
+
 } // namespace
 
 void ImportResolverTestSuite::registerTests(LspTestHarness& harness) {
 
     registerSummaryTests(harness);
+    registerInvalidateTests(harness);
+    registerOpenBufferTests(harness);
+    registerFailedParseTests(harness);
 
     harness.addTest("resolveImports populates environment with imported class", []() {
         TempDir tmpDir;

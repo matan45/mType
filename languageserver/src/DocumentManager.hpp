@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <unordered_map>
 #include <memory>
@@ -58,6 +59,15 @@ struct Document {
     // What this document's imports make visible, from the last parse
     // (MYT-440). Unresolved-type diagnostics only run when it's complete.
     ImportSummary importSummary;
+
+    // MYT-426 — a copy loaded from disk by Find References, not an editor
+    // buffer: it never stands in for the file's disk text in imports.
+    bool diskSnapshot = false;
+
+    // MYT-426 — bumped by every parse, unique across documents. A re-parse
+    // caused by an import change keeps `version`, so caches of results
+    // derived from the environment key on this instead.
+    std::uint64_t parseGeneration = 0;
 };
 
 // Outcome of DocumentManager::updateDocument (MYT-422).
@@ -72,12 +82,19 @@ public:
     DocumentManager();
     ~DocumentManager(); // Explicitly declared to handle unique_ptr with forward-declared type
 
+    // An editor buffer: its text also replaces the file's disk text for
+    // every document that imports it (MYT-426).
     void openDocument(const std::string& uri, const std::string& content, int version);
+    // A file loaded from disk for a workspace-wide scan (Find References).
+    // It is parsed like any document but never shadows disk in imports.
+    void openDiskSnapshot(const std::string& uri, const std::string& content);
     // Applies a full-content change. LSP versions only increase, so a version that is not newer
     // than the stored one (a stale or duplicate change) is ignored and reported as Stale. didOpen
     // (openDocument) replaces the document unconditionally and so resets the baseline.
     UpdateResult updateDocument(const std::string& uri, const std::string& content, int version);
-    void closeDocument(const std::string& uri);
+    // Returns true when an editor buffer that differed from disk was
+    // dropped: documents importing it hold unsaved text until re-parsed.
+    bool closeDocument(const std::string& uri);
 
     void setProjectConfig(std::shared_ptr<ProjectConfigProvider> config);
 
@@ -94,9 +111,14 @@ public:
     // Parse document with full semantic analysis
     void parseDocument(const std::string& uri);
 
-    // Forget every parsed import. Call when `.mt` files or the project
-    // configuration change on disk, before re-parsing open documents.
+    // Forget every parsed import. Call when the project configuration
+    // changes, before re-parsing open documents. Editor buffers are kept.
     void clearImportCache();
+
+    // A `.mt` file changed on disk (MYT-426): a content change drops only
+    // that file's parsed import; a created or deleted file drops them all.
+    // Call before re-parsing open documents.
+    void importFileChanged(const std::string& uri, bool existenceChanged);
 
     // Query methods
     std::string getWordAtPosition(const std::string& uri, int line, int character) const;
@@ -128,6 +150,10 @@ public:
 private:
     std::unordered_map<std::string, std::unique_ptr<Document>> documents_;
     std::unique_ptr<ImportResolver> importResolver_;
+    std::uint64_t parseCount_ = 0; // source of Document::parseGeneration
+
+    void addDocument(const std::string& uri, const std::string& content, int version,
+                     bool diskSnapshot);
 
     std::string extractWordAtPosition(const std::string& content, int line, int character) const;
 

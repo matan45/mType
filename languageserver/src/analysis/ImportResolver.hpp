@@ -26,6 +26,10 @@ struct Document;
  * through imports visible, and so does this resolver (MYT-440). Every
  * depth resolves through the project config first (mt_modules aliases),
  * then relative to the importing file.
+ *
+ * Files open in the editor are read from their live buffer, not from
+ * disk (MYT-426). The buffers are fed by DocumentManager for editor
+ * documents only; a buffer change drops just that file's cache entry.
  */
 class ImportResolver {
 public:
@@ -42,16 +46,46 @@ public:
      * imports make visible.
      *
      * @param astIsCurrent true when `doc->ast` was produced from the
-     *        current content. Otherwise the import list falls back to a
-     *        line regex and the summary is marked incomplete.
+     *        current content. Otherwise the imports of the retained
+     *        last-good AST are joined by a line regex over the current
+     *        text, and the summary is marked incomplete.
      */
     ImportSummary resolveImports(Document* doc, bool astIsCurrent);
 
     /**
-     * Drop every cached import. Call when `.mt` files or the project
-     * configuration change on disk.
+     * Drop every cached import. Call when the project configuration
+     * changes. Open buffers are editor state and are kept.
      */
     void clearCache();
+
+    /**
+     * Drop one file's cached parse, so the next resolution re-reads it.
+     * Exact when only the file's content changed: an entry never embeds
+     * another file's symbols (a merge follows `nestedPaths` and loads each
+     * file's own entry), so no other entry goes stale.
+     */
+    void invalidate(const std::string& filePath);
+
+    /**
+     * A `.mt` file changed on disk. A content change invalidates just that
+     * file. A created or deleted file clears the whole cache: it can
+     * satisfy another file's missing import, or shadow a lower-priority
+     * match in ProjectConfigProvider::resolveImport.
+     */
+    void fileChangedOnDisk(const std::string& filePath, bool existenceChanged);
+
+    /**
+     * The editor's live text for `filePath`; it wins over disk until
+     * clearOpenBuffer. Unchanged text keeps the cached parse.
+     */
+    void setOpenBuffer(const std::string& filePath, const std::string& content);
+
+    /**
+     * The editor closed `filePath`; reads go back to disk. Returns true
+     * when the buffer differed from disk, i.e. importers may still hold
+     * unsaved text and need a re-parse.
+     */
+    bool clearOpenBuffer(const std::string& filePath);
 
     /** One import statement, as far as resolution cares. */
     struct ImportSpec {
@@ -83,12 +117,16 @@ private:
                    std::unordered_set<std::string>& visited);
     const FileEntry* loadEntry(const std::string& path);
     std::optional<FileEntry> parseEntry(const std::string& path) const;
+    bool readSource(const std::string& path, std::string& out) const;
     std::string resolveTarget(const std::string& fromFilePath,
                               const std::string& importPath) const;
 
     // Canonical path -> parsed import file. Node-based, so pointers to
     // entries stay valid while new ones are inserted during a merge.
     std::unordered_map<std::string, FileEntry> cache_;
+
+    // Canonical path -> live editor text of a file open in the editor.
+    std::unordered_map<std::string, std::string> openBuffers_;
 
     // Project configuration for search path resolution
     std::shared_ptr<ProjectConfigProvider> projectConfig_;

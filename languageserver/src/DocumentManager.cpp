@@ -31,6 +31,7 @@
 #include "analysis/MemberAtCursor.hpp"
 #include "analysis/MemberHoverText.hpp"
 #include "utils/ProjectConfigProvider.hpp"
+#include "utils/UriUtils.hpp"
 #include <sstream>
 #include <algorithm>
 #include <regex>
@@ -251,10 +252,23 @@ void DocumentManager::setProjectConfig(std::shared_ptr<ProjectConfigProvider> co
 }
 
 void DocumentManager::openDocument(const std::string& uri, const std::string& content, int version) {
+    // From their next parse on, documents importing this file read this
+    // text instead of the disk version (MYT-426).
+    importResolver_->setOpenBuffer(UriUtils::uriToFilePath(uri), content);
+    addDocument(uri, content, version, /*diskSnapshot*/ false);
+}
+
+void DocumentManager::openDiskSnapshot(const std::string& uri, const std::string& content) {
+    addDocument(uri, content, 1, /*diskSnapshot*/ true);
+}
+
+void DocumentManager::addDocument(const std::string& uri, const std::string& content, int version,
+                                  bool diskSnapshot) {
     auto doc = std::make_unique<Document>();
     doc->uri = uri;
     doc->content = content;
     doc->version = version;
+    doc->diskSnapshot = diskSnapshot;
 
     documents_[uri] = std::move(doc);
     parseDocument(uri);
@@ -264,6 +278,9 @@ UpdateResult DocumentManager::updateDocument(const std::string& uri, const std::
     auto it = documents_.find(uri);
     if (it == documents_.end()) return UpdateResult::NotOpen;
     if (version <= it->second->version) return UpdateResult::Stale;
+    if (!it->second->diskSnapshot) {
+        importResolver_->setOpenBuffer(UriUtils::uriToFilePath(uri), content);
+    }
     it->second->content = content;
     it->second->version = version;
     it->second->isParsed = false;
@@ -277,11 +294,20 @@ void DocumentManager::clearImportCache() {
     }
 }
 
-void DocumentManager::closeDocument(const std::string& uri) {
+void DocumentManager::importFileChanged(const std::string& uri, bool existenceChanged) {
+    importResolver_->fileChangedOnDisk(UriUtils::uriToFilePath(uri), existenceChanged);
+}
+
+bool DocumentManager::closeDocument(const std::string& uri) {
     // Drop the file's cached source so a stale snippet can't show up if
     // the same URI is reopened with different content.
     diagnostics::SourceFileCache::instance().invalidate(uri);
-    documents_.erase(uri);
+    auto it = documents_.find(uri);
+    if (it == documents_.end()) return false;
+    const bool editorBuffer = !it->second->diskSnapshot;
+    documents_.erase(it);
+    // Imports go back to disk; report whether importers saw unsaved text.
+    return editorBuffer && importResolver_->clearOpenBuffer(UriUtils::uriToFilePath(uri));
 }
 
 Document* DocumentManager::getDocument(const std::string& uri) {
@@ -360,18 +386,18 @@ void DocumentManager::parseDocument(const std::string& uri) {
             doc->diagnostics.push_back(diagnostics::fromException(e));
         }
 
-        // Only update AST and environment if parsing succeeded
+        // Only a successful parse replaces the AST; a failed one keeps the
+        // last good AST. The environment is always fresh (MYT-426): a failed
+        // parse re-registers the last good AST below, so the imports merged
+        // afterwards replace stale definitions instead of piling up on them.
         if (parseSucceeded && !newAst.empty()) {
             doc->ast = std::move(newAst);
-
-            // Create environment for semantic analysis
-            doc->environment = EnvironmentBuilder::createDefault();
-        } else if (!doc->environment) {
-            // First parse and it failed - create empty environment
-            doc->environment = EnvironmentBuilder::createDefault();
         }
+        doc->environment = EnvironmentBuilder::createDefault();
+        doc->symbolLocations.clear();
+        doc->parseGeneration = ++parseCount_;
 
-        // Build symbol tables from AST using symbol registration (only if we have new AST)
+        // Build symbol tables from AST using symbol registration
         bool registrationOk = false;
         try {
             if (parseSucceeded && !doc->ast.empty()) {
@@ -383,32 +409,26 @@ void DocumentManager::parseDocument(const std::string& uri) {
                 // optimizer, so we invoke just this pass directly here. It
                 // mutates each ProgramNode in place (and appends builder
                 // classes), exactly what the symbol-registration walk below
-                // consumes.
-                {
-                    optimizer::OptimizationConfig lombokCfg;
-                    optimizer::base::OptimizationContext lombokCtx(doc->environment, lombokCfg);
-                    optimizer::passes::LombokSynthesisPass lombokPass;
-                    for (auto& node : doc->ast) {
-                        if (node) node = lombokPass.optimize(std::move(node), lombokCtx);
-                    }
+                // consumes. A failed parse's retained AST already went
+                // through it, so it runs on a new AST only.
+                optimizer::OptimizationConfig lombokCfg;
+                optimizer::base::OptimizationContext lombokCtx(doc->environment, lombokCfg);
+                optimizer::passes::LombokSynthesisPass lombokPass;
+                for (auto& node : doc->ast) {
+                    if (node) node = lombokPass.optimize(std::move(node), lombokCtx);
                 }
-
-                // Create symbol registration visitor
-                auto visitor = std::make_unique<SymbolRegistrationVisitor>(doc->environment);
-
-                // Traverse AST to register all symbols
-                for (const auto& node : doc->ast) {
-                    if (node) {
-                        visitor->processProgram(node.get(), uri);
-                    }
-                }
-
-                // Store symbol locations for go-to-definition
-                doc->symbolLocations = visitor->getSymbolLocations();
-                registrationOk = true;
             }
+
+            // Register all symbols (and their locations, for go-to-definition)
+            // from the new AST, or from the last good one after a failed parse.
+            doc->symbolLocations =
+                SymbolRegistrationVisitor::registerPrograms(doc->ast, uri, doc->environment);
+            registrationOk = parseSucceeded && !doc->ast.empty();
         } catch (const std::exception& e) {
-            doc->diagnostics.push_back(diagnostics::fromException(e));
+            // The last good AST's registration errors were reported by its own parse.
+            if (parseSucceeded) {
+                doc->diagnostics.push_back(diagnostics::fromException(e));
+            }
         }
 
         // MYT-50 LSP parity — run the missing-@Override checker against

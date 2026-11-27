@@ -449,10 +449,11 @@ std::vector<Location> scanVariableRefs(const std::string& varName,
 // workspace-wide rather than open-files-only; without it the AST walk
 // below sees only the files the user has opened in editor tabs.
 //
-// Files opened here stay in DocumentManager. A later didOpen from the
-// editor will replace the disk-loaded entry with the live editor buffer,
-// so we never serve stale content to other handlers. Cost: one-time
-// parse per workspace file on first reference query — acceptable for a
+// Files opened here stay in DocumentManager as disk snapshots: a later
+// didOpen under the same URI replaces the entry with the live editor
+// buffer, and a snapshot never stands in for the file's disk text when
+// another document imports it (MYT-426). Cost: one-time parse per
+// workspace file on first reference query — acceptable for a
 // human-triggered command, and amortised across subsequent calls.
 void ensureWorkspaceDocsParsed(DocumentManager* mgr,
                                 analysis::WorkspaceSymbolIndex* idx) {
@@ -465,7 +466,7 @@ void ensureWorkspaceDocsParsed(DocumentManager* mgr,
         if (!stream) continue;
         std::ostringstream buffer;
         buffer << stream.rdbuf();
-        mgr->openDocument(uri, buffer.str(), 1);
+        mgr->openDiskSnapshot(uri, buffer.str());
     }
 }
 

@@ -496,13 +496,17 @@ namespace mtype::lsp
         std::thread([uri, work = std::move(work), version, debouncer, idx]()
         {
             std::this_thread::sleep_for(kReindexDebounceWindow);
+            // Check and work under one lock (MYT-426): otherwise a didOpen
+            // landing between them can't cancel a queued revertToDisk, which
+            // then runs after openFile and takes the reopened buffer's
+            // ownership away. Lock order is debouncer -> index -> type graph;
+            // the main thread never holds an index lock while it takes this
+            // one, so this can't deadlock. It waits at most for one reindex.
+            std::lock_guard<std::mutex> lock(debouncer->mutex);
+            auto it = debouncer->versions.find(uri);
+            if (it == debouncer->versions.end() || it->second != version)
             {
-                std::lock_guard<std::mutex> lock(debouncer->mutex);
-                auto it = debouncer->versions.find(uri);
-                if (it == debouncer->versions.end() || it->second != version)
-                {
-                    return;  // a newer request came in; this task is stale.
-                }
+                return;  // a newer request came in; this task is stale.
             }
             work(*idx);
         }).detach();
@@ -517,7 +521,7 @@ namespace mtype::lsp
     void MTypeLanguageServer::handleDidCloseTextDocument(const json& params)
     {
         std::string uri = params["textDocument"]["uri"];
-        documentManager_->closeDocument(uri);
+        const bool importersSawUnsavedText = documentManager_->closeDocument(uri);
         // MYT-447 — the file still exists on disk, so closing its tab must
         // not remove its symbols (that hid them from Ctrl+T and Add import).
         // Rebuild them from disk instead. Going through the debouncer also
@@ -525,6 +529,12 @@ namespace mtype::lsp
         scheduleDebounced(uri, [uri](analysis::WorkspaceSymbolIndex& idx) {
             idx.revertToDisk(uri);
         });
+        // MYT-426 — documents importing the closed file read its unsaved
+        // text; discarding it sends no watched-file event, so refresh here.
+        if (importersSawUnsavedText)
+        {
+            refreshOpenDocuments();
+        }
     }
 
     void MTypeLanguageServer::handleDidChangeWatchedFiles(const json& params)
@@ -544,20 +554,10 @@ namespace mtype::lsp
                     projectConfigChanged = true;
                 }
 
-                if (!workspaceIndex_ || !isMtFileUri(uri)) continue;
+                if (!isMtFileUri(uri)) continue;
 
                 mtFilesChanged = true;
-                // Files open in the editor are skipped by the index itself:
-                // their buffer takes precedence over disk (MYT-432).
-                const int type = change.value("type", 2);
-                if (type == 3)
-                {
-                    workspaceIndex_->invalidateFile(uri);
-                }
-                else
-                {
-                    workspaceIndex_->reindexFile(uri);
-                }
+                applyMtFileChange(uri, change.value("type", 2));
             }
         }
 
@@ -569,11 +569,38 @@ namespace mtype::lsp
 
         if (!mtFilesChanged && !projectConfigReloaded) return;
 
-        // Parsed imports may now be stale (a file gained a class, an alias
-        // moved); without this, unresolved-type diagnostics would keep
+        // An alias may have moved: every parsed import may now resolve
+        // elsewhere; without this, unresolved-type diagnostics would keep
         // flagging a type until the server restarted (MYT-440).
-        documentManager_->clearImportCache();
+        if (projectConfigReloaded)
+        {
+            documentManager_->clearImportCache();
+        }
+        refreshOpenDocuments();
+    }
 
+    void MTypeLanguageServer::applyMtFileChange(const std::string& uri, int type)
+    {
+        // MYT-426 — a content change (2) drops only this file's parsed
+        // import; a create (1) or delete (3) can change what other imports
+        // resolve to, so it drops them all.
+        documentManager_->importFileChanged(uri, type != 2);
+
+        if (!workspaceIndex_) return;
+        // Files open in the editor are skipped by the index itself:
+        // their buffer takes precedence over disk (MYT-432).
+        if (type == 3)
+        {
+            workspaceIndex_->invalidateFile(uri);
+        }
+        else
+        {
+            workspaceIndex_->reindexFile(uri);
+        }
+    }
+
+    void MTypeLanguageServer::refreshOpenDocuments()
+    {
         // doc->diagnostics is the cached parse output; without a reparse
         // the previous import-not-found error survives even after the
         // alias map or workspace file set changes. publishDiagnostics

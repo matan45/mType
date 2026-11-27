@@ -88,6 +88,19 @@ SymbolRegistrationVisitor::SymbolRegistrationVisitor(std::shared_ptr<environment
     : environment_(env) {
 }
 
+std::unordered_map<std::string, SymbolLocationInfo> SymbolRegistrationVisitor::registerPrograms(
+    const std::vector<std::unique_ptr<ast::ASTNode>>& programs,
+    const std::string& uri,
+    std::shared_ptr<environment::Environment> env) {
+    SymbolRegistrationVisitor visitor(std::move(env));
+    for (const auto& program : programs) {
+        if (program) {
+            visitor.processProgram(program.get(), uri);
+        }
+    }
+    return visitor.symbolLocations_;
+}
+
 void SymbolRegistrationVisitor::processProgram(ast::ASTNode* programNode, const std::string& uri) {
     currentUri_ = uri;
 

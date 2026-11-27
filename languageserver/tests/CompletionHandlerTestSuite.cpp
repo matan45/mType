@@ -681,6 +681,63 @@ void registerMyt497Tests(LspTestHarness& harness) {
     });
 }
 
+// MYT-426 — member completion is cached per parse, not per version: a
+// re-parse after an imported file changed keeps the document's version.
+const std::string kDogBark =
+    "class Dog {\n"
+    "    public function bark(): void {}\n"
+    "}\n";
+const std::string kDogBarkFetch =
+    "class Dog {\n"
+    "    public function bark(): void {}\n"
+    "    public function fetch(): void {}\n"
+    "}\n";
+const std::string kDogUser =
+    "import { Dog } from \"./Dog.mt\";\n"                   // 0
+    "Dog d = new Dog();\n"                                  // 1
+    "d.bark();\n";                                          // 2
+
+void registerImportFreshnessTests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-426 member completion refreshes when an import changes at the same version", []() {
+        TempDir dir;
+        dir.createFile("Dog.mt", kDogBark);
+        dir.createFile("main.mt", kDogUser);
+        const std::string uri = UriUtils::filePathToUri((fs::path(dir.path()) / "main.mt").string());
+        DocumentManager docMgr;
+        docMgr.openDocument(uri, kDogUser, 1);
+        CompletionHandler handler(&docMgr);
+        auto before = handler.handleCompletion(uri, {2, 2});
+        require(hasItemWithLabel(before, "bark") && !hasItemWithLabel(before, "fetch"),
+            "precondition: only bark()");
+
+        dir.createFile("Dog.mt", kDogBarkFetch);
+        docMgr.clearImportCache();
+        docMgr.parseDocument(uri); // what a watched-file refresh does: same version
+        auto after = handler.handleCompletion(uri, {2, 2});
+        require(hasItemWithLabel(after, "fetch"), "the re-parse's fetch() must be listed");
+    });
+
+    harness.addTest("MYT-426 a reopened document doesn't reuse the old member cache", []() {
+        TempDir dir;
+        dir.createFile("Dog.mt", kDogBark);
+        dir.createFile("main.mt", kDogUser);
+        const std::string uri = UriUtils::filePathToUri((fs::path(dir.path()) / "main.mt").string());
+        DocumentManager docMgr;
+        docMgr.openDocument(uri, kDogUser, 1);
+        CompletionHandler handler(&docMgr);
+        require(!hasItemWithLabel(handler.handleCompletion(uri, {2, 2}), "fetch"),
+            "precondition: no fetch() yet");
+
+        docMgr.closeDocument(uri);
+        dir.createFile("Dog.mt", kDogBarkFetch);
+        docMgr.clearImportCache();
+        docMgr.openDocument(uri, kDogUser, 1); // reopened at the same version
+        require(hasItemWithLabel(handler.handleCompletion(uri, {2, 2}), "fetch"),
+            "the reopened document's fetch() must be listed");
+    });
+}
+
 } // anonymous namespace
 
 void CompletionHandlerTestSuite::registerTests(LspTestHarness& harness) {
@@ -1384,6 +1441,9 @@ function topLevelFn(): void {}
 
     // MYT-497 — bare field receivers, own-before-inherited ranking.
     registerMyt497Tests(harness);
+
+    // MYT-426 — fresh members after an imported file changes.
+    registerImportFreshnessTests(harness);
 }
 
 } // namespace mtype::lsp::test

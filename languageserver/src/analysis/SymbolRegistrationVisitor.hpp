@@ -5,6 +5,7 @@
 #include <memory>
 #include <unordered_map>
 #include <string>
+#include <vector>
 
 namespace ast::nodes::classes { class ClassNode; }
 namespace runtimeTypes::klass { class ClassDefinition; }
@@ -19,6 +20,15 @@ struct SymbolLocationInfo;
 class SymbolRegistrationVisitor {
 public:
     explicit SymbolRegistrationVisitor(std::shared_ptr<environment::Environment> env);
+
+    /// Registers every non-null program into `env` and returns the symbol
+    /// locations. The walk only reads the AST, so registering the same
+    /// (retained) AST into a fresh environment gives the same result
+    /// (MYT-426). Throws whatever processProgram throws.
+    static std::unordered_map<std::string, SymbolLocationInfo> registerPrograms(
+        const std::vector<std::unique_ptr<ast::ASTNode>>& programs,
+        const std::string& uri,
+        std::shared_ptr<environment::Environment> env);
 
     // Process a program node and register all symbols
     void processProgram(ast::ASTNode* programNode, const std::string& uri);

@@ -15,9 +15,23 @@ void UriUtilsTestSuite::registerTests(LspTestHarness& harness) {
             "expected 'C:/foo'");
     });
 
-    harness.addTest("urlDecode: + becomes space", []() {
-        require(UriUtils::urlDecode("hello+world") == "hello world",
-            "expected 'hello world'");
+    // MYT-426 — file URIs aren't form-encoded: `+` is a literal plus (Java's
+    // Path.toUri leaves it raw), and a space is always %20.
+    harness.addTest("urlDecode: + is a literal plus", []() {
+        require(UriUtils::urlDecode("hello+world") == "hello+world",
+            "expected 'hello+world'");
+    });
+
+    harness.addTest("MYT-426 uriToFilePath keeps + in a file name", []() {
+        const std::string result = UriUtils::uriToFilePath("file:///C:/ws/a+b.mt");
+        require(result == "C:/ws/a+b.mt", "expected 'C:/ws/a+b.mt', got '" + result + "'");
+    });
+
+    harness.addTest("MYT-426 canonicalFileUri is stable for a + in a file name", []() {
+        const std::string uri = "file:///C:/ws/a+b.mt";
+        const std::string canonical = UriUtils::canonicalFileUri(uri);
+        require(canonical == uri, "expected '" + uri + "', got '" + canonical + "'");
+        require(UriUtils::canonicalFileUri(canonical) == canonical, "canonicalFileUri is idempotent");
     });
 
     harness.addTest("urlDecode: passthrough for normal characters", []() {

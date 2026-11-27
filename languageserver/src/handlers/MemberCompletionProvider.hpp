@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -17,7 +18,9 @@ namespace mtype::lsp
     // by private/protected visibility from the cursor's enclosing class.
     // Owns the per-document result cache because the dropdown fires on
     // every keystroke after the trigger and the hierarchy walk is the
-    // same answer until the document version changes.
+    // same answer until the document is re-parsed (MYT-426: keyed on
+    // Document::parseGeneration, since an import change re-parses at the
+    // same version).
     //
     // NOT thread-safe: the LSP request loop in MTypeLanguageServer::run
     // is single-threaded; the cache never sees concurrent access. If
@@ -44,7 +47,7 @@ namespace mtype::lsp
     private:
         struct MemberCacheEntry
         {
-            int docVersion;
+            std::uint64_t parseGeneration;
             std::vector<CompletionItem> items;
         };
 
@@ -55,7 +58,7 @@ namespace mtype::lsp
             const std::string& varType,
             const std::string& enclosingClass,
             bool isStaticAccess);
-        void evictStale(const std::string& uri, int currentVersion);
+        void evictStale(const std::string& uri, std::uint64_t currentGeneration);
 
         DocumentManager* documentManager_;
         std::unordered_map<std::string, MemberCacheEntry> memberCache_;
