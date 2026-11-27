@@ -8,6 +8,7 @@
 namespace ast { class ASTNode; }
 namespace ast::nodes::classes {
     class ClassNode;
+    class MemberAccessNode;
     class MethodCallNode;
     class SuperMethodCallNode;
 }
@@ -45,6 +46,16 @@ const ast::nodes::classes::MethodCallNode* findMethodCallAt(
     const std::vector<std::unique_ptr<ast::ASTNode>>& roots,
     int line, int col,
     const std::string& methodName);
+
+// MYT-496 — same shape as findMethodCallAt for a field read (`obj.field`,
+// `obj?.field`). The parser anchors MemberAccessNode at the member-name token
+// too (ExpressionParser.cpp parseMemberAccess). The left-hand side of a plain
+// assignment (`obj.f = v`) is NOT a MemberAccessNode — MemberAssignmentNode
+// discards it and is anchored at the `=` — so it never matches here.
+const ast::nodes::classes::MemberAccessNode* findMemberAccessAt(
+    const std::vector<std::unique_ptr<ast::ASTNode>>& roots,
+    int line, int col,
+    const std::string& memberName);
 
 // Same shape as findMethodCallAt for `super.method(...)` calls.
 const ast::nodes::classes::SuperMethodCallNode* findSuperMethodCallAt(

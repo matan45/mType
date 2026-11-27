@@ -57,6 +57,12 @@ public:
     // currently key into symbolLocations by class name.
     std::string resolveName(const ast::ASTNode* receiver) const;
 
+    // MYT-496 — the full resolved spelling ("Box<Int>", "Foo[]", "Bar?"),
+    // what analysis::TypeHierarchy needs to bind the receiver's own generic
+    // arguments and to tell arrays apart. "" if resolution fails. Never use
+    // it as a symbolLocations key — that is resolveName's job.
+    std::string resolveTypeName(const ast::ASTNode* receiver) const;
+
     // Look up a bare variable / class-name's declared type. Public so the
     // legacy DocumentManager::getVariableType API (called from
     // MemberCompletionProvider, SignatureHelpHandler, ReferencesHandler) can
@@ -81,10 +87,5 @@ private:
     int cursorLine_;
     int cursorCol_;
 };
-
-// Helper: build a UnifiedType from a className string that may carry a `[]`
-// array suffix (e.g., "Foo[]" → arrayOf(classType("Foo"))). Returns nullptr
-// for empty input. Exposed for unit tests.
-types::UnifiedTypePtr unifiedTypeFromClassName(const std::string& className);
 
 }  // namespace mtype::lsp

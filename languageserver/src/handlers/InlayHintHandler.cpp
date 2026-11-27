@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <unordered_set>
 
 #include "../../../mType/environment/registry/ClassRegistry.hpp"
@@ -13,6 +14,8 @@
 #include "../../../mType/environment/registry/MethodDefinition.hpp"
 #include "../../../mType/token/TokenType.hpp"
 #include "../../../mType/types/UnifiedType.hpp"
+#include "../analysis/TypeHierarchy.hpp"
+#include "../analysis/TypeNames.hpp"
 #include "../utils/LSPUtils.hpp"
 
 namespace mtype::lsp {
@@ -101,9 +104,8 @@ std::string resolveEnclosingFunctionReturnType(
     return "";  // void function or unrecognized signature shape
 }
 
-// MYT-363 — return-type-name helpers. Each mirrors its lookupXParams
-// sibling but returns the bare class/interface name of the call's
-// declared return type, so a chained `.method(...)` in
+// MYT-363 — return-type-name helpers: the bare class/interface name of a
+// call's declared return type, so a chained `.method(...)` in
 // `recv.head(...).method(...)` can look up `method` on the head's
 // return-type class. Array wrappers are peeled (matches the
 // ReceiverTypeResolver convention) so `Stream[]` resolves to `Stream`.
@@ -130,42 +132,40 @@ std::string lookupFunctionReturnTypeName(
     return baseTypeName(fn->getUnifiedReturnType());
 }
 
-std::string lookupMethodReturnTypeName(
-    const Document* doc, const std::string& className,
-    const std::string& methodName)
+// MYT-496 — the method a call names, through analysis::TypeHierarchy:
+// inherited class methods, every interface the receiver extends, the
+// implicit Object; most-derived first, so a class's own method still wins
+// over its interface's. An instance lookup falls back to statics (as
+// ClassDefinition::getMethod did); a static one stays on the named class
+// (the runtime resolves `Child::m()` in Child alone).
+std::optional<analysis::MethodHit> firstMethodHit(
+    const Document* doc, const std::string& typeName,
+    const std::string& methodName, bool isStatic)
 {
-    if (!doc || !doc->environment) return {};
-
-    if (auto creg = doc->environment->getClassRegistry()) {
-        if (auto cls = creg->findClass(className)) {
-            if (auto method = cls->getMethod(methodName)) {
-                return baseTypeName(method->getUnifiedReturnType());
-            }
-        }
+    if (!doc || !doc->environment || typeName.empty()) return std::nullopt;
+    const analysis::TypeHierarchy hierarchy(*doc->environment);
+    auto hits = hierarchy.methodsNamed(typeName, methodName,
+        isStatic ? analysis::MemberScope::Static : analysis::MemberScope::Instance);
+    if (hits.empty() && !isStatic) {
+        hits = hierarchy.methodsNamed(typeName, methodName, analysis::MemberScope::Static);
     }
-    // Interface fallback — mirrors lookupMethodParams.
-    if (auto iface = doc->environment->findInterface(className)) {
-        for (const auto& sig : iface->getMethodSignatures()) {
-            if (sig.name == methodName) {
-                return baseTypeName(sig.returnType);
-            }
-        }
-    }
-    return {};
+    if (hits.empty()) return std::nullopt;
+    return std::move(hits.front());
 }
 
-std::string lookupStaticMethodReturnTypeName(
-    const Document* doc, const std::string& className,
-    const std::string& methodName)
+// Parameter names, `this` already dropped (MethodHit never carries it).
+std::vector<std::string> paramNamesOf(const std::optional<analysis::MethodHit>& hit)
 {
-    if (!doc || !doc->environment) return {};
-    auto creg = doc->environment->getClassRegistry();
-    if (!creg) return {};
-    auto cls = creg->findClass(className);
-    if (!cls) return {};
-    auto method = cls->getStaticMethod(methodName);
-    if (!method) return {};
-    return baseTypeName(method->getUnifiedReturnType());
+    std::vector<std::string> out;
+    if (!hit) return out;
+    for (const auto& [pname, _ptype] : hit->params) out.push_back(pname);
+    return out;
+}
+
+// The hit's SUBSTITUTED return type (`Box<Int>::get` gives Int), arrays peeled.
+std::string returnBaseName(const std::optional<analysis::MethodHit>& hit)
+{
+    return hit ? baseTypeName(analysis::unifiedTypeFromTypeName(hit->returnType)) : std::string{};
 }
 
 } // namespace
@@ -532,14 +532,14 @@ void InlayHintHandler::collectSites(
                                     if (it != receiverTypes.end()) cls = it->second;
                                 }
                                 if (!cls.empty()) {
-                                    retType = lookupMethodReturnTypeName(
-                                        doc, cls, top.call.calleeName);
+                                    retType = returnBaseName(firstMethodHit(
+                                        doc, cls, top.call.calleeName, /*isStatic*/ false));
                                 }
                                 break;
                             }
                             case CalleeKind::StaticMethod:
-                                retType = lookupStaticMethodReturnTypeName(
-                                    doc, top.call.receiverName, top.call.calleeName);
+                                retType = returnBaseName(firstMethodHit(
+                                    doc, top.call.receiverName, top.call.calleeName, /*isStatic*/ true));
                                 break;
                         }
                         if (!retType.empty()) {
@@ -588,70 +588,6 @@ std::vector<std::string> lookupFunctionParams(
     auto fn = reg->findFunction(name);
     if (!fn) return out;
     for (const auto& [pname, _ptype] : fn->getParameters()) {
-        out.push_back(pname);
-    }
-    return out;
-}
-
-// Resolve a method's parameter names. MethodDefinition::getParameters()
-// places `this` first for instance methods — drop it so positional
-// arguments align.
-// MYT-356 — when the receiver's declared type is an interface, the
-// class registry misses; fall back to the interface registry. Interface
-// methods carry no implicit `this`, so the leading-param skip doesn't
-// apply on that path.
-std::vector<std::string> lookupMethodParams(
-    const Document* doc, const std::string& className,
-    const std::string& methodName)
-{
-    std::vector<std::string> out;
-    if (!doc || !doc->environment) return out;
-
-    // Try class registry first.
-    if (auto creg = doc->environment->getClassRegistry()) {
-        if (auto cls = creg->findClass(className)) {
-            if (auto method = cls->getMethod(methodName)) {
-                bool first = true;
-                for (const auto& [pname, _ptype] : method->getParameters()) {
-                    if (first && pname == "this") { first = false; continue; }
-                    first = false;
-                    out.push_back(pname);
-                }
-                return out;
-            }
-        }
-    }
-
-    // Interface fallback. Scan by name; first overload wins, mirroring
-    // the class path's getMethod(name) semantics.
-    if (auto iface = doc->environment->findInterface(className)) {
-        for (const auto& sig : iface->getMethodSignatures()) {
-            if (sig.name == methodName) {
-                for (const auto& [pname, _ptype] : sig.parameters) {
-                    out.push_back(pname);
-                }
-                return out;
-            }
-        }
-    }
-    return out;
-}
-
-// MYT-355 — resolve a static method's parameter names. Static methods
-// have no implicit `this`, so no leading-param skip is needed.
-std::vector<std::string> lookupStaticMethodParams(
-    const Document* doc, const std::string& className,
-    const std::string& methodName)
-{
-    std::vector<std::string> out;
-    if (!doc || !doc->environment) return out;
-    auto creg = doc->environment->getClassRegistry();
-    if (!creg) return out;
-    auto cls = creg->findClass(className);
-    if (!cls) return out;
-    auto method = cls->getStaticMethod(methodName);
-    if (!method) return out;
-    for (const auto& [pname, _ptype] : method->getParameters()) {
         out.push_back(pname);
     }
     return out;
@@ -790,12 +726,12 @@ void InlayHintHandler::emitParameterHints(
                     if (it == receiverTypes.end() || it->second.empty()) continue;
                     className = it->second;
                 }
-                paramNames = lookupMethodParams(doc, className, call.calleeName);
+                paramNames = paramNamesOf(firstMethodHit(doc, className, call.calleeName, /*isStatic*/ false));
                 break;
             }
             case CalleeKind::StaticMethod:
                 // receiverName IS the class name for `Class::method(...)`.
-                paramNames = lookupStaticMethodParams(doc, call.receiverName, call.calleeName);
+                paramNames = paramNamesOf(firstMethodHit(doc, call.receiverName, call.calleeName, /*isStatic*/ true));
                 break;
         }
         if (paramNames.empty()) continue;

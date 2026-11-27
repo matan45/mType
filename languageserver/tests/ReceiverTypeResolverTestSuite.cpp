@@ -2,6 +2,9 @@
 #include "../src/DocumentManager.hpp"
 #include "../src/analysis/ReceiverTypeResolver.hpp"
 #include "../src/analysis/AstPositionIndex.hpp"
+#include "../src/analysis/MemberHits.hpp"
+#include "../src/analysis/TypeNames.hpp"
+#include "../../mType/ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../mType/ast/nodes/expressions/VariableNode.hpp"
 #include "../../mType/ast/nodes/expressions/TernaryExpNode.hpp"
 #include "../../mType/ast/nodes/classes/MethodCallNode.hpp"
@@ -54,24 +57,25 @@ const T* findFirst(const std::vector<std::unique_ptr<ast::ASTNode>>& roots) {
 
 void ReceiverTypeResolverTestSuite::registerTests(LspTestHarness& harness) {
 
-    // === unifiedTypeFromClassName (pure helper) ===
+    // === analysis::unifiedTypeFromTypeName (pure helper; MYT-496 replaced
+    // unifiedTypeFromClassName, which cut generic arguments) ===
 
-    harness.addTest("unifiedTypeFromClassName builds class type", []() {
-        auto t = unifiedTypeFromClassName("Foo");
+    harness.addTest("unifiedTypeFromTypeName builds class type", []() {
+        auto t = analysis::unifiedTypeFromTypeName("Foo");
         require(t != nullptr, "expected non-null type for 'Foo'");
         require(t->isClass(), "'Foo' should resolve to a class type");
         require(t->toString().find("Foo") != std::string::npos,
             "type string should mention Foo, got '" + t->toString() + "'");
     });
 
-    harness.addTest("unifiedTypeFromClassName builds array type for [] suffix", []() {
-        auto t = unifiedTypeFromClassName("Foo[]");
+    harness.addTest("unifiedTypeFromTypeName builds array type for [] suffix", []() {
+        auto t = analysis::unifiedTypeFromTypeName("Foo[]");
         require(t != nullptr, "expected non-null type for 'Foo[]'");
         require(t->isArray(), "'Foo[]' should resolve to an array type");
     });
 
-    harness.addTest("unifiedTypeFromClassName returns null for empty input", []() {
-        auto t = unifiedTypeFromClassName("");
+    harness.addTest("unifiedTypeFromTypeName returns null for empty input", []() {
+        auto t = analysis::unifiedTypeFromTypeName("");
         require(t == nullptr, "expected nullptr for empty class name");
     });
 
@@ -238,6 +242,10 @@ void ReceiverTypeResolverTestSuite::registerTests(LspTestHarness& harness) {
         auto type = resolver.lookupVariableType("super");
         require(type != nullptr && type->getName() == "Box",
             "super inside IntBox extends Box<Int> should be Box, not the raw 'Box<Int>'");
+        // MYT-496 — the arguments are kept on the type, so Box's members
+        // substitute T when reached through `super`.
+        require(type->toString() == "Box<Int>",
+            "super should keep the extends clause's arguments, got '" + type->toString() + "'");
     });
 
     harness.addTest("MYT-425 super without extends is the implicit Object", []() {
@@ -328,6 +336,212 @@ void ReceiverTypeResolverTestSuite::registerTests(LspTestHarness& harness) {
         ReceiverTypeResolver resolver(doc->environment, &doc->ast, 14, 8);
         require(resolver.resolveName(crunch->getObject()) == "Apple",
             "s.get() should return Apple (T bound by AppleSupplier extends Supplier<Apple>)");
+    });
+
+    // === MYT-496: receivers and members keep their generic arguments ===
+
+    harness.addTest("MYT-496 unifiedTypeFromTypeName keeps generic args", []() {
+        auto t = analysis::unifiedTypeFromTypeName("Box<Int>");
+        require(t != nullptr && t->isClass(), "expected a class type for 'Box<Int>'");
+        require(t->getName() == "Box", "getName() must stay the base name, got '" + t->getName() + "'");
+        require(t->getTypeArguments().size() == 1 && t->getTypeArguments()[0]->getName() == "Int",
+            "expected one type argument Int");
+        require(t->toString() == "Box<Int>", "round trip failed: '" + t->toString() + "'");
+    });
+
+    harness.addTest("MYT-496 unifiedTypeFromTypeName parses nested generics, arrays and nullable", []() {
+        auto nested = analysis::unifiedTypeFromTypeName("Map<String, List<Int[]>>");
+        require(nested != nullptr && nested->getTypeArguments().size() == 2, "Map should have two arguments");
+        const auto& list = nested->getTypeArguments()[1];
+        require(list->getName() == "List" && list->getTypeArguments().size() == 1
+                && list->getTypeArguments()[0]->isArray(),
+            "second argument should be List<Int[]>");
+        require(nested->toString() == "Map<String, List<Int[]>>", "got '" + nested->toString() + "'");
+
+        auto arrayOfGeneric = analysis::unifiedTypeFromTypeName("Box<Int>[]");
+        require(arrayOfGeneric != nullptr && arrayOfGeneric->isArray()
+                && arrayOfGeneric->getElementType()->toString() == "Box<Int>",
+            "'Box<Int>[]' should be an array of Box<Int>");
+
+        auto nullable = analysis::unifiedTypeFromTypeName("Foo?");
+        require(nullable != nullptr && nullable->isNullable() && nullable->getName() == "Foo",
+            "'Foo?' should be a nullable Foo");
+        auto nullableArray = analysis::unifiedTypeFromTypeName("Foo[]?");
+        require(nullableArray != nullptr && nullableArray->isArray() && nullableArray->isNullable(),
+            "'Foo[]?' should be a nullable array");
+
+        require(analysis::unifiedTypeFromTypeName("Box<Int") == nullptr, "unbalanced '<' must not parse");
+        require(analysis::unifiedTypeFromTypeName("Map<K,V>>") == nullptr, "stray '>' must not parse");
+    });
+
+    harness.addTest("MYT-496 substituteTypeName handles nested arrays and spacing", []() {
+        using analysis::substituteTypeName;
+        require(substituteTypeName("List<T[]>", {{"T", "Int"}}) == "List<Int[]>",
+            "List<T[]> should become List<Int[]> (the engine's resolveGenericType gives List<>[]>)");
+        require(substituteTypeName("Map<K,V>", {{"K", "String"}, {"V", "Int"}}) == "Map<String, Int>",
+            "arguments print with ', '");
+        require(substituteTypeName("T?", {{"T", "Foo"}}) == "Foo?", "nullable kept");
+        require(substituteTypeName("T[][]", {{"T", "int"}}) == "int[][]", "array dimensions kept");
+        require(substituteTypeName("Box<List<T>>", {{"T", "Map<String, Int>"}}) == "Box<List<Map<String, Int>>>",
+            "a generic replacement nests");
+        require(substituteTypeName("List<T>", {}) == "List<T>", "empty bindings are the identity");
+    });
+
+    harness.addTest("MYT-496 local Box<Int> keeps its type argument", []() {
+        const char* src =
+            "class Box<T> {\n"                                  // 0
+            "    public function get(): T { return null; }\n"   // 1
+            "}\n"                                               // 2
+            "Box<Int> b = new Box<Int>();\n"                    // 3
+            "b.get();\n";                                       // 4
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+
+        ReceiverTypeResolver resolver(doc->environment, &doc->ast, 4, 0);
+        auto type = resolver.lookupVariableType("b");
+        require(type != nullptr && type->toString() == "Box<Int>",
+            "expected Box<Int>, got '" + (type ? type->toString() : std::string("null")) + "'");
+        require(type->getName() == "Box", "getName() stays the base name");
+    });
+
+    harness.addTest("MYT-496 b.get() substitutes T from the receiver's declared type", []() {
+        const char* src =
+            "class Apple {\n"                                   // 0
+            "    public function crunch(): void {}\n"           // 1
+            "}\n"                                               // 2
+            "class Box<T> {\n"                                  // 3
+            "    public function get(): T { return null; }\n"   // 4
+            "}\n"                                               // 5
+            "Box<Apple> b = new Box<Apple>();\n"                // 6
+            "b.get().crunch();\n";                              // 7
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+
+        const auto* crunch = findMethodCallAt(doc->ast, 7, 8, "crunch");
+        require(crunch != nullptr, "expected b.get().crunch() MethodCallNode at 7:8");
+        ReceiverTypeResolver resolver(doc->environment, &doc->ast, 7, 8);
+        require(resolver.resolveName(crunch->getObject()) == "Apple",
+            "b.get() should return Apple (T bound by the receiver's own Box<Apple>)");
+    });
+
+    harness.addTest("MYT-496 parameter keeps generic args and array shape", []() {
+        const char* src =
+            "class Apple {\n"                                           // 0
+            "    public function crunch(): void {}\n"                   // 1
+            "}\n"                                                       // 2
+            "class Box<T> {\n"                                          // 3
+            "    public function get(): T { return null; }\n"           // 4
+            "}\n"                                                       // 5
+            "function use(Box<Apple> box, Apple[] apples): void {\n"    // 6
+            "    box.get().crunch();\n"                                 // 7
+            "    apples[0].crunch();\n"                                 // 8
+            "}\n";                                                      // 9
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+
+        ReceiverTypeResolver resolver(doc->environment, &doc->ast, 7, 4);
+        auto box = resolver.lookupVariableType("box");
+        require(box != nullptr && box->toString() == "Box<Apple>",
+            "parameter box should be Box<Apple>, got '" + (box ? box->toString() : std::string("null")) + "'");
+        auto apples = resolver.lookupVariableType("apples");
+        require(apples != nullptr && apples->isArray() && apples->toString() == "Apple[]",
+            "parameter apples should be Apple[] (not the old classType(\"Array\"))");
+
+        const auto* viaBox = findMethodCallAt(doc->ast, 7, 14, "crunch");
+        require(viaBox != nullptr, "expected box.get().crunch() at 7:14");
+        require(resolver.resolveName(viaBox->getObject()) == "Apple", "box.get() should return Apple");
+        const auto* viaIndex = findMethodCallAt(doc->ast, 8, 14, "crunch");
+        require(viaIndex != nullptr, "expected apples[0].crunch() at 8:14");
+        ReceiverTypeResolver atIndex(doc->environment, &doc->ast, 8, 14);
+        require(atIndex.resolveName(viaIndex->getObject()) == "Apple", "apples[0] should be an Apple");
+    });
+
+    harness.addTest("MYT-496 constructor parameter types resolve", []() {
+        const char* src =
+            "class Apple {\n"                                   // 0
+            "    public function crunch(): void {}\n"           // 1
+            "}\n"                                               // 2
+            "class Holder {\n"                                  // 3
+            "    public constructor(Apple a) {\n"               // 4
+            "        a.crunch();\n"                             // 5
+            "    }\n"                                           // 6
+            "}\n";                                              // 7
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+
+        ReceiverTypeResolver resolver(doc->environment, &doc->ast, 5, 8);
+        auto type = resolver.lookupVariableType("a");
+        require(type != nullptr && type->getName() == "Apple",
+            "constructor parameter a should be Apple, got '" + (type ? type->toString() : std::string("null")) + "'");
+    });
+
+    harness.addTest("MYT-496 member typed Bag<T> substitutes through a chain", []() {
+        const char* src =
+            "class Apple {\n"                                   // 0
+            "    public function crunch(): void {}\n"           // 1
+            "}\n"                                               // 2
+            "class Bag<T> {\n"                                  // 3
+            "    public function first(): T { return null; }\n" // 4
+            "}\n"                                               // 5
+            "class Crate<T> {\n"                                // 6
+            "    public Bag<T> items;\n"                        // 7
+            "}\n"                                               // 8
+            "Crate<Apple> c = new Crate<Apple>();\n"            // 9
+            "c.items.first().crunch();\n";                      // 10
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+
+        ReceiverTypeResolver resolver(doc->environment, &doc->ast, 10, 16);
+        const auto* first = findMethodCallAt(doc->ast, 10, 8, "first");
+        require(first != nullptr, "expected c.items.first() at 10:8");
+        require(resolver.resolveTypeName(first->getObject()) == "Bag<Apple>",
+            "c.items should be Bag<Apple> (field typed Bag<T>, T bound by Crate<Apple>), got '"
+                + resolver.resolveTypeName(first->getObject()) + "'");
+        const auto* crunch = findMethodCallAt(doc->ast, 10, 16, "crunch");
+        require(crunch != nullptr, "expected ....crunch() at 10:16");
+        require(resolver.resolveName(crunch->getObject()) == "Apple", "c.items.first() should return Apple");
+    });
+
+    harness.addTest("MYT-496 index access on a non-array receiver stays unresolved", []() {
+        const char* src =
+            "class Apple {\n"                                   // 0
+            "    public function crunch(): void {}\n"           // 1
+            "}\n"                                               // 2
+            "class Bag<T> {\n"                                  // 3
+            "    public function first(): T { return null; }\n" // 4
+            "}\n"                                               // 5
+            "Bag<Apple> bag = new Bag<Apple>();\n"              // 6
+            "bag[0].crunch();\n";                               // 7
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+
+        const auto* crunch = findMethodCallAt(doc->ast, 7, 7, "crunch");
+        if (crunch == nullptr) return;  // parser recovery may drop the shape
+        ReceiverTypeResolver resolver(doc->environment, &doc->ast, 7, 7);
+        require(resolver.resolveName(crunch->getObject()).empty(),
+            "indexing a non-array must not guess the first type argument (Apple)");
+    });
+
+    harness.addTest("MYT-496 field access on an array receiver types length", []() {
+        const char* src =
+            "class Foo {}\n"                                    // 0
+            "Foo[] fs = new Foo[2];\n"                          // 1
+            "int n = fs.length;\n";                             // 2
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+
+        const auto* access = findMemberAccessAt(doc->ast, 2, 11, "length");
+        require(access != nullptr, "expected fs.length MemberAccessNode at 2:11");
+        ReceiverTypeResolver resolver(doc->environment, &doc->ast, 2, 11);
+        require(resolver.resolveTypeName(access->getObject()) == "Foo[]", "fs should keep its array shape");
+        require(resolver.resolveTypeName(access) == "int", "fs.length should be int");
     });
 }
 

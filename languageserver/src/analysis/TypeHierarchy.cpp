@@ -1,7 +1,9 @@
 #include "TypeHierarchy.hpp"
 
+#include "ImplicitArrayClass.hpp"
 #include "ImplicitObjectClass.hpp"
 #include "InterfaceHierarchyWalker.hpp"
+#include "TypeNames.hpp"
 
 #include "../../../mType/environment/Environment.hpp"
 #include "../../../mType/environment/registry/ClassDefinition.hpp"
@@ -29,6 +31,13 @@ namespace mtype::lsp::analysis
             while (!typeName.empty() && typeName.back() == '?') typeName.pop_back();
             return typeName;
         }
+
+        // Object, and the implicit Array (which deliberately does not reach
+        // Object — see ImplicitArrayClass.hpp), end every class walk.
+        bool isHierarchyRoot(const runtimeTypes::klass::ClassDefinition& cls)
+        {
+            return cls.getName() == kObjectClassName || &cls == implicitArrayClass().get();
+        }
     }
 
     TypeHierarchy::TypeHierarchy(std::shared_ptr<environment::registry::ClassRegistry> classes,
@@ -48,6 +57,8 @@ namespace mtype::lsp::analysis
     std::shared_ptr<const runtimeTypes::klass::ClassDefinition>
     TypeHierarchy::findClass(const std::string& name) const
     {
+        // Before baseName: "Box<Int>[]" must not be cut down to "Box".
+        if (isArrayTypeName(name)) return implicitArrayClass();
         const std::string base = baseName(name);
         if (base.empty()) return nullptr;
         if (classes_) {
@@ -72,12 +83,23 @@ namespace mtype::lsp::analysis
 
     std::string TypeHierarchy::parentOf(const std::string& className) const
     {
-        const std::string base = baseName(className);
-        if (base == kObjectClassName) return {};
-        auto cls = findClass(base);
-        if (!cls) return {};
+        auto cls = findClass(className);
+        if (!cls || isHierarchyRoot(*cls)) return {};
         if (!cls->hasParentClass()) return kObjectClassName;
         return baseName(cls->getParentClassName());
+    }
+
+    std::string TypeHierarchy::superTypeOf(const std::string& className) const
+    {
+        auto cls = findClass(className);
+        if (!cls || isHierarchyRoot(*cls)) return {};
+        if (!cls->hasParentClass()) return kObjectClassName;
+        // Bind the class's own arguments first, so `Mid<Apple>` (declared
+        // `class Mid<X> extends Box<X>`) yields `Box<Apple>`; seen unbound
+        // (`this`'s class inside its own body) the clause stays `Box<X>`.
+        const ::types::TypeSubstitutionService subst;
+        const TypeArgMap typeArgs = bindTypeArgs(*cls, subst.extractTypeArguments(withoutNullable(className)));
+        return trimmed(substituteTypeName(cls->getParentClassName(), typeArgs));
     }
 
     bool TypeHierarchy::isSameOrSubclass(const std::string& candidate, const std::string& ancestor) const
@@ -124,9 +146,9 @@ namespace mtype::lsp::analysis
 
     void TypeHierarchy::forEachClass(const std::string& className, const ClassVisitor& visit) const
     {
-        std::string name = baseName(className);
-        auto cls = findClass(name);
+        auto cls = findClass(className);
         if (!cls) return;
+        std::string name = cls->getName();
 
         const ::types::TypeSubstitutionService subst;
         TypeArgMap typeArgs = bindTypeArgs(*cls, subst.extractTypeArguments(withoutNullable(className)));
@@ -135,7 +157,7 @@ namespace mtype::lsp::analysis
         for (int depth = 0; cls && depth <= kMaxDepth; ++depth) {
             if (!seen.insert(name).second) return;  // inheritance cycle
             if (!visit(ClassLink{cls, typeArgs, depth})) return;
-            if (name == kObjectClassName) return;
+            if (isHierarchyRoot(*cls)) return;
 
             auto [parentName, parentArgs] = parentLink(*cls, typeArgs);
             cls = findClass(parentName);

@@ -222,6 +222,70 @@ void DocumentManagerTestSuite::registerTests(LspTestHarness& harness) {
                 "expected MissingInterfaceMethod for test(Plant) overriding "
                 "test(Animal)");
         });
+
+    // MYT-496 — registered types now keep their full spelling on BOTH sides
+    // of the implements-check, so generic and array parameters must still
+    // match after substitution, and array element types are now compared.
+    harness.addTest("MYT-496 generic-arg and array interface params raise no MissingInterfaceMethod",
+        []() {
+            const std::string src =
+                "class Apple {}\n"
+                "interface Store<T> {\n"
+                "    function putAll(List<T> xs): void;\n"
+                "    function putMany(T[] xs): void;\n"
+                "    function putNested(List<T[]> xs): Map<String, T>;\n"
+                "}\n"
+                "class AppleStore implements Store<Apple> {\n"
+                "    public function putAll(List<Apple> xs): void {}\n"
+                "    public function putMany(Apple[] xs): void {}\n"
+                "    public function putNested(List<Apple[]> xs): Map<String, Apple> { return null; }\n"
+                "}\n";
+            auto docMgr = makeDocManager("file:///myt496_generic_ok.mt", src);
+            auto* doc = docMgr->getDocument("file:///myt496_generic_ok.mt");
+            require(doc != nullptr && doc->isParsed, "document should parse");
+            for (const auto& d : doc->diagnostics) {
+                require(d.sourceExceptionType != "MissingInterfaceMethod",
+                    "generic/array parameters should match after substitution, got: " + d.message);
+            }
+        });
+
+    harness.addTest("MYT-496 Map<K, V> spacing does not break interface matching", []() {
+        const std::string src =
+            "interface Store<K, V> {\n"
+            "    function put(Map<K,V> m): void;\n"
+            "}\n"
+            "class S implements Store<String, Int> {\n"
+            "    public function put(Map<String, Int> m): void {}\n"
+            "}\n";
+        auto docMgr = makeDocManager("file:///myt496_spacing.mt", src);
+        auto* doc = docMgr->getDocument("file:///myt496_spacing.mt");
+        require(doc != nullptr && doc->isParsed, "document should parse");
+        for (const auto& d : doc->diagnostics) {
+            require(d.sourceExceptionType != "MissingInterfaceMethod",
+                "spacing inside generic arguments must not matter, got: " + d.message);
+        }
+    });
+
+    harness.addTest("MYT-496 array element type mismatch is still reported", []() {
+        const std::string src =
+            "class Apple {}\n"
+            "class Plant {}\n"
+            "interface Store<T> {\n"
+            "    function putMany(T[] xs): void;\n"
+            "}\n"
+            "class Wrong implements Store<Apple> {\n"
+            "    public function putMany(Plant[] xs): void {}\n"
+            "}\n";
+        auto docMgr = makeDocManager("file:///myt496_array_wrong.mt", src);
+        auto* doc = docMgr->getDocument("file:///myt496_array_wrong.mt");
+        require(doc != nullptr, "document should exist");
+        bool sawMissing = false;
+        for (const auto& d : doc->diagnostics) {
+            if (d.sourceExceptionType == "MissingInterfaceMethod") sawMissing = true;
+        }
+        require(sawMissing,
+            "putMany(Plant[]) does not implement putMany(Apple[]) (both used to collapse to 'Array')");
+    });
 }
 
 } // namespace mtype::lsp::test

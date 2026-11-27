@@ -26,9 +26,10 @@
 #include "analysis/ImportResolver.hpp"
 #include "analysis/UnresolvedTypeAnalyzer.hpp"
 #include "analysis/ReceiverTypeResolver.hpp"
-#include "analysis/AstPositionIndex.hpp"
 #include "analysis/InterfaceHierarchyWalker.hpp"
 #include "analysis/TypeHierarchy.hpp"
+#include "analysis/MemberAtCursor.hpp"
+#include "analysis/MemberHoverText.hpp"
 #include "utils/ProjectConfigProvider.hpp"
 #include <sstream>
 #include <algorithm>
@@ -88,20 +89,17 @@ void collectInterfaceSignatures(
                 substituted.name = sig.name;
                 substituted.genericParameters = sig.genericParameters;
 
+                // MYT-496 — analysis::substituteTypeName, not the engine's
+                // resolveGenericType (which mangles `List<T[]>`).
                 if (sig.returnType) {
-                    std::string resolved = substitutions.empty()
-                        ? sig.returnType->toString()
-                        : subst.resolveGenericType(sig.returnType->toString(), substitutions);
-                    substituted.returnType = ::types::UnifiedType::classType(resolved);
+                    substituted.returnType = ::types::UnifiedType::classType(
+                        analysis::substituteTypeName(sig.returnType->toString(), substitutions));
                 }
-
                 for (const auto& [pname, ptype] : sig.parameters) {
                     ::types::UnifiedTypePtr newType;
                     if (ptype) {
-                        std::string resolved = substitutions.empty()
-                            ? ptype->toString()
-                            : subst.resolveGenericType(ptype->toString(), substitutions);
-                        newType = ::types::UnifiedType::classType(resolved);
+                        newType = ::types::UnifiedType::classType(
+                            analysis::substituteTypeName(ptype->toString(), substitutions));
                     }
                     substituted.parameters.emplace_back(pname, newType);
                 }
@@ -235,20 +233,6 @@ std::optional<DocumentManager::SymbolLocation> lookupSymbolLocation(
     result.line = it->second.line;
     result.column = it->second.column;
     return result;
-}
-
-// Interface signature hit -> `Iface::name(Type p, ...) : Ret`, with the
-// generic args already substituted along the extends graph.
-std::string formatSignatureHit(const analysis::MethodHit& hit)
-{
-    std::string out = hit.owner + "::" + hit.name + "(";
-    for (size_t i = 0; i < hit.params.size(); ++i) {
-        if (i > 0) out += ", ";
-        out += hit.params[i].second + " " + hit.params[i].first;
-    }
-    out += ")";
-    if (!hit.returnType.empty()) out += " : " + hit.returnType;
-    return out;
 }
 
 } // namespace
@@ -647,37 +631,21 @@ std::optional<DocumentManager::SymbolLocation> DocumentManager::findDefinition(
         }
     }
 
-    // MYT-359 — method-call receiver resolution. Locate the call expression
-    // at the cursor via AstPositionIndex, then type its receiver subtree with
-    // ReceiverTypeResolver. This subsumes the MYT-358 inline `Class::field
-    // .method()` block and the regex-driven inferVariableType call that used
-    // to live here, and adds support for `obj.field.method()`, `getFoo()
-    // .play()`, `arr[0].play()`, and `(cond ? a : b).play()` chains.
-    // MYT-425 — symbolLocations are keyed by the DECLARING type
-    // ("Animal.speak"), so resolve the member's owner through the hierarchy
-    // first; an inherited or extended-interface method then lands on its
-    // declaration instead of falling through.
-    const analysis::TypeHierarchy hierarchy(*doc->environment);
-    if (auto* call = findMethodCallAt(doc->ast, line, character, symbolName)) {
-        ReceiverTypeResolver resolver(doc->environment, &doc->ast, line, character);
-        std::string varType = resolver.resolveName(call->getObject());
-        if (!varType.empty()) {
-            const std::string owner = hierarchy.declaringTypeOf(varType, symbolName);
-            if (auto result = lookupSymbolLocation(*doc, (owner.empty() ? varType : owner) + "." + symbolName)) {
-                return result;
-            }
-        }
-    }
-
-    // `super.m()` — nearest ancestor declaring `m`, with generic parents
-    // (`extends Box<Int>`) stripped by TypeHierarchy::parentOf.
-    if (findSuperMethodCallAt(doc->ast, line, character, symbolName)) {
-        if (auto* cls = findEnclosingClass(doc->ast, line, character)) {
-            const std::string owner =
-                hierarchy.declaringTypeOf(hierarchy.parentOf(cls->getClassName()), symbolName);
-            if (!owner.empty()) return lookupSymbolLocation(*doc, owner + "." + symbolName);
-        }
-        return std::nullopt;
+    // MYT-359 / MYT-425 / MYT-496 — `obj.m()`, `obj.f`, `super.m()`. The
+    // receiver is typed through the AST (chains like `getFoo().play()`,
+    // `arr[0].play()`, `(c ? a : b).play()` included), then the member's
+    // DECLARING type is found through the hierarchy: symbolLocations are keyed
+    // "Owner.member", so inherited and extended-interface members land on
+    // their declaration, imported ones too (ImportResolver merges locations).
+    // A known owner without a location (implicit Object / Array members) and
+    // an unresolved `super` stop here rather than jump to a same-named symbol.
+    if (auto target = analysis::memberAtCursor(doc->environment, doc->ast, line, character, symbolName)) {
+        const std::string owner =
+            analysis::declaringOwner(analysis::TypeHierarchy(*doc->environment), *target);
+        if (!owner.empty()) return lookupSymbolLocation(*doc, owner + "." + symbolName);
+        if (target->fromSuper) return std::nullopt;
+        const std::string receiver = analysis::TypeHierarchy::baseName(target->receiverType);
+        if (auto result = lookupSymbolLocation(*doc, receiver + "." + symbolName)) return result;
     }
 
     // Fall back to looking up the symbol directly (for classes, interfaces, functions)
@@ -820,60 +788,34 @@ std::string DocumentManager::formatFunctionSignature(
     return out;
 }
 
-std::string DocumentManager::formatMethodSignature(
-    const std::string& ownerClass,
-    const runtimeTypes::klass::MethodDefinition& m) const {
-    std::string out;
-    out += std::string(ast::accessModifierToString(m.getAccessModifier())) + " ";
-    if (m.isStatic()) out += "static ";
-    if (m.getIsAsync()) out += "async ";
-    if (m.isAbstract()) out += "abstract ";
-    if (m.isFinal()) out += "final ";
-    out += ownerClass + "::" + m.getName() + "(";
-
-    const auto& params = m.getParameters();
-    size_t startIdx = 0;
-    // Skip implicit leading `this` parameter on instance methods (matches
-    // InlayHintHandler's lookup convention).
-    if (!m.isStatic() && !params.empty() && params.front().first == "this") {
-        startIdx = 1;
-    }
-    bool first = true;
-    for (size_t i = startIdx; i < params.size(); ++i) {
-        if (!first) out += ", ";
-        first = false;
-        out += params[i].second.toString() + " " + params[i].first;
-    }
-    out += ") : ";
-
-    // Prefer the unified return type when present (carries class names);
-    // fall back to the basic ValueType switch when only the legacy field is set.
-    if (auto unifiedRet = m.getUnifiedReturnType()) {
-        out += unifiedRet->toString();
-    } else {
-        out += renderValueTypeName(m.getReturnType(), "");
-    }
-    return out;
-}
-
-// MYT-425 — every overload of `symbolName` callable on `receiverType`: own,
-// inherited and implicit-Object methods for classes, the full extends graph
-// for interfaces (generic args substituted). Instance scope first; static
-// only when no instance method matches (upper-case receiver fallback).
-std::string DocumentManager::formatReceiverMemberHover(
-    const Document& doc, const std::string& receiverType, const std::string& symbolName) const {
-    if (!doc.environment) return {};
+// MYT-359 / MYT-425 / MYT-496 — member hover. The AST path types the
+// receiver even where classifyCallContext's text walk can't (`getFoo().play()`,
+// `arr[0].play()`, `(c ? a : b).play()`) and keeps the receiver's generic
+// arguments, so the hover shows substituted types. The text context is the
+// fallback for parse-recovery cases without an AST node (upper-case `Foo.x`)
+// and for `Class::x`, which parses as one VariableNode. nullopt: not a member
+// site, keep looking; "": a `super.m()` that resolves to nothing — stop
+// rather than show a same-named free function.
+std::optional<std::string> DocumentManager::memberHoverAt(
+    const Document& doc, const CallContext& ctx, int line, int character,
+    const std::string& symbolName) const {
     const analysis::TypeHierarchy hierarchy(*doc.environment);
-    auto hits = hierarchy.methodsNamed(receiverType, symbolName, analysis::MemberScope::Instance);
-    if (hits.empty()) {
-        hits = hierarchy.methodsNamed(receiverType, symbolName, analysis::MemberScope::Static);
+    if (auto target = analysis::memberAtCursor(doc.environment, doc.ast, line, character, symbolName)) {
+        std::string text = analysis::memberHover(hierarchy, *target);
+        if (!text.empty() || target->fromSuper) return text;
     }
-    std::string out;
-    for (const auto& hit : hits) {
-        if (!out.empty()) out += "\n";
-        out += hit.method ? formatMethodSignature(hit.owner, *hit.method) : formatSignatureHit(hit);
+    const bool isStatic = ctx.kind == CallContext::Kind::StaticMethod;
+    const bool upperReceiver = ctx.kind == CallContext::Kind::Method && !ctx.receiver.empty()
+        && std::isupper(static_cast<unsigned char>(ctx.receiver.front()));
+    if ((isStatic && !ctx.receiver.empty()) || upperReceiver) {
+        analysis::MemberTarget target;
+        target.receiverType = ctx.receiver;
+        target.name = symbolName;
+        target.isStatic = isStatic;
+        std::string text = analysis::memberHover(hierarchy, target);
+        if (!text.empty()) return text;
     }
-    return out;
+    return std::nullopt;
 }
 
 std::string DocumentManager::formatConstructorSignature(
@@ -946,7 +888,7 @@ std::string DocumentManager::formatClassHover(
         if (it == instanceMethods.end()) continue;
         for (const auto& m : it->second) {
             if (!m || m->isSynthetic()) continue;
-            methodLines.push_back(formatMethodSignature(cls.getName(), *m));
+            methodLines.push_back(analysis::formatMethodHover(analysis::makeMethodHit(cls.getName(), m, {})));
         }
     }
     for (size_t i = 0; i < methodLines.size(); ++i) {
@@ -1042,48 +984,11 @@ std::optional<std::string> DocumentManager::getTypeInfo(
             }
         }
 
-        // `obj.method(...)` — MYT-359: type the receiver via the AST-based
-        // ReceiverTypeResolver. Gate on findMethodCallAt finding a call at
-        // the cursor (not on ctx.kind), because classifyCallContext's text
-        // walk-left returns Bare when the receiver ends in `)`, `]`, or `:`
-        // (i.e., `getFoo().play()`, `arr[0].play()`, `(c?a:b).play()`),
-        // even though the AST has a perfectly good MethodCallNode there.
-        // The "upper-case receiver = class" heuristic stays as a graceful
-        // fallback for parse-recovery cases where the AST node isn't found.
+        // `obj.m()`, `obj.f`, `super.m()`, `Class::m` / `Class::f`.
         if (classReg) {
-            std::string receiverType;
-            if (auto* call = findMethodCallAt(doc->ast, line, character, symbolName)) {
-                ReceiverTypeResolver resolver(doc->environment, &doc->ast, line, character);
-                receiverType = resolver.resolveName(call->getObject());
-            }
-            if (receiverType.empty() && ctx.kind == CallContext::Kind::Method
-                && !ctx.receiver.empty()
-                && std::isupper(static_cast<unsigned char>(ctx.receiver.front()))) {
-                receiverType = ctx.receiver;
-            }
-            if (!receiverType.empty()) {
-                std::string out = formatReceiverMemberHover(*doc, receiverType, symbolName);
-                if (!out.empty()) return out;
-            }
-        }
-
-        // `Class::method(...)` — static-method lookup; fall back to instance
-        // lookup in case the receiver was upper-case but the method is
-        // actually instance-side.
-        if (ctx.kind == CallContext::Kind::StaticMethod && classReg && !ctx.receiver.empty()) {
-            auto cls = classReg->findClass(ctx.receiver);
-            if (cls) {
-                auto overloads = cls->getAllStaticMethodOverloads(symbolName);
-                if (overloads.empty()) {
-                    overloads = cls->getAllInstanceMethodOverloads(symbolName);
-                }
-                std::string out;
-                for (const auto& m : overloads) {
-                    if (!m) continue;
-                    if (!out.empty()) out += "\n";
-                    out += formatMethodSignature(cls->getName(), *m);
-                }
-                if (!out.empty()) return out;
+            if (auto member = memberHoverAt(*doc, ctx, line, character, symbolName)) {
+                if (member->empty()) return std::nullopt;
+                return member;
             }
         }
 

@@ -1,6 +1,7 @@
 #include "CompletionHandler.hpp"
 
 #include "internal/CompletionHelpers.hpp"
+#include "internal/MemberReceiverText.hpp"
 
 #include "../utils/ProjectConfigProvider.hpp"
 #include "../analysis/WorkspaceSymbolIndex.hpp"
@@ -46,66 +47,6 @@ namespace mtype::lsp
             while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) {
                 text.pop_back();
             }
-        }
-
-        // Detects the member-access operator (`::` or `.`) at the end of
-        // `trimmed`. If the cursor sits mid-identifier just after a
-        // member operator (`foo.ba|r`), the typed prefix has eaten the
-        // partial token; strip it from `trimmed` so the operator can be
-        // re-located. Returns std::nullopt when no operator is found.
-        struct MemberOperatorMatch
-        {
-            std::string trimmed;
-            std::size_t operatorPos;
-            bool isStaticAccess;
-        };
-
-        std::optional<MemberOperatorMatch> findMemberOperator(
-            std::string trimmed, const std::string& typedPrefix)
-        {
-            if (trimmed.length() >= 2 && trimmed.substr(trimmed.length() - 2) == "::") {
-                const std::size_t pos = trimmed.length() - 2;
-                return MemberOperatorMatch{ std::move(trimmed), pos, true };
-            }
-            if (!trimmed.empty() && trimmed.back() == '.') {
-                const std::size_t pos = trimmed.length() - 1;
-                return MemberOperatorMatch{ std::move(trimmed), pos, false };
-            }
-            if (typedPrefix.empty() || trimmed.length() <= typedPrefix.length()) {
-                return std::nullopt;
-            }
-            std::string beforeTyped =
-                trimmed.substr(0, trimmed.length() - typedPrefix.length());
-            if (beforeTyped.length() >= 2
-                && beforeTyped.substr(beforeTyped.length() - 2) == "::") {
-                const std::size_t pos = beforeTyped.length() - 2;
-                return MemberOperatorMatch{ std::move(beforeTyped), pos, true };
-            }
-            if (!beforeTyped.empty() && beforeTyped.back() == '.') {
-                const std::size_t pos = beforeTyped.length() - 1;
-                return MemberOperatorMatch{ std::move(beforeTyped), pos, false };
-            }
-            return std::nullopt;
-        }
-
-        // Walks backwards from `operatorPos` to find the start of the
-        // identifier that owns the member operator.
-        std::string identifierBeforeOperator(
-            const std::string& trimmed, std::size_t operatorPos)
-        {
-            std::size_t end = operatorPos;
-            // Safe navigation (`foo?.bar`): the member operator is `?.`, so the
-            // receiver identifier ends before the `?`, not the `.`.
-            if (end > 0 && trimmed[end - 1] == '?') {
-                --end;
-            }
-            std::size_t start = end;
-            while (start > 0
-                   && (std::isalnum(static_cast<unsigned char>(trimmed[start - 1]))
-                       || trimmed[start - 1] == '_')) {
-                --start;
-            }
-            return trimmed.substr(start, end - start);
         }
     }
 
@@ -165,15 +106,23 @@ namespace mtype::lsp
         const std::string& trimmedBefore, const std::string& typedPrefix,
         bool followedByOpenParen)
     {
-        auto match = findMemberOperator(trimmedBefore, typedPrefix);
+        auto match = internal::findMemberOperator(trimmedBefore, typedPrefix);
         if (!match) return std::nullopt;
 
-        const std::string identifier =
-            identifierBeforeOperator(match->trimmed, match->operatorPos);
-        if (identifier.empty()) return std::nullopt;
+        // MYT-496 — a chain receiver (`b.get().`, `a[0].`, `h.apple.`) is
+        // typed as an expression; if that fails, the bare identifier right
+        // before the operator is the pre-MYT-496 fallback.
+        const auto receiver = internal::receiverBeforeOperator(
+            match->trimmed, match->operatorPos, match->isStaticAccess);
+        std::optional<std::vector<CompletionItem>> chained;
+        if (!receiver.chainText.empty()) {
+            chained = memberCompletionProvider_->getChainedMemberCompletions(uri, receiver.chainText, position);
+        }
+        if (!chained && receiver.identifier.empty()) return std::nullopt;
 
-        auto items = memberCompletionProvider_->getMemberCompletions(
-            uri, identifier, position.line, match->isStaticAccess);
+        auto items = chained ? std::move(*chained)
+                             : memberCompletionProvider_->getMemberCompletions(
+                                   uri, receiver.identifier, position.line, match->isStaticAccess);
         applyFuzzyFilter(items, typedPrefix);
         stripCallSnippets(items, followedByOpenParen);
         internal::applyReplacementEdit(items, position, typedPrefix);

@@ -1,6 +1,7 @@
 #include "CompletionResolver.hpp"
 
 #include "internal/CompletionHelpers.hpp"
+#include "internal/MemberVisibility.hpp"
 
 #include "../analysis/TypeHierarchy.hpp"
 
@@ -10,6 +11,7 @@
 
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace mtype::lsp
 {
@@ -37,24 +39,32 @@ namespace mtype::lsp
         // completed on, so inherited, interface and implicit-Object members
         // resolve too (their owner may not be a registered class). Prefer
         // the hit owned by the stamped `owner`.
+        // MYT-496 — only the overloads the completing class can see
+        // (stamped `enclosing`), the same filter the item list applies, so
+        // the "N overloads" count and the shown overload agree with it.
         std::string resolveMethodDocs(
             const environment::Environment& env,
             const std::string& receiver,
             const std::string& owner,
             const std::string& name,
+            const std::string& enclosing,
             bool isStatic)
         {
             const analysis::TypeHierarchy hierarchy(env);
             const auto scope = isStatic ? analysis::MemberScope::Static : analysis::MemberScope::Instance;
-            const auto hits = hierarchy.methodsNamed(receiver.empty() ? owner : receiver, name, scope);
-            if (hits.empty()) return {};
-            const analysis::MethodHit* shown = &hits.front();
-            for (const auto& hit : hits) {
+            const auto access = internal::makeAccessContext(hierarchy, enclosing);
+            std::vector<analysis::MethodHit> visible;
+            for (auto& hit : hierarchy.methodsNamed(receiver.empty() ? owner : receiver, name, scope)) {
+                if (internal::isAccessible(hit.access, hit.owner, access)) visible.push_back(std::move(hit));
+            }
+            if (visible.empty()) return {};
+            const analysis::MethodHit* shown = &visible.front();
+            for (const auto& hit : visible) {
                 if (hit.owner == owner) { shown = &hit; break; }
             }
             std::string md = std::string("**") + (isStatic ? "static method" : "method")
-                + "** `" + internal::methodHitDetail(*shown, hits.size()) + "`";
-            if (hits.size() > 1) md += "\n\nMultiple overloads available.";
+                + "** `" + internal::methodHitDetail(*shown, visible.size()) + "`";
+            if (visible.size() > 1) md += "\n\nMultiple overloads available.";
             return md;
         }
 
@@ -103,6 +113,7 @@ namespace mtype::lsp
         const std::string kind = data.value("kind", std::string{});
         const std::string owner = data.value("owner", std::string{});
         const std::string receiver = data.value("receiver", std::string{});
+        const std::string enclosing = data.value("enclosing", std::string{});
         const std::string name = data.value("name", std::string{});
 
         auto doc = documentManager_->getDocument(uri);
@@ -113,7 +124,7 @@ namespace mtype::lsp
         if (kind == "function") {
             md = resolveFunctionDocs(env, name);
         } else if (kind == "method" || kind == "static_method") {
-            md = resolveMethodDocs(env, receiver, owner, name, kind == "static_method");
+            md = resolveMethodDocs(env, receiver, owner, name, enclosing, kind == "static_method");
         } else if (kind == "field" || kind == "static_field") {
             md = resolveFieldDocs(env, receiver, owner, name, kind == "static_field");
         } else if (kind == "annotation") {

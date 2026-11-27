@@ -92,8 +92,9 @@ void addOverridesForInstanceMethod(DocumentManager* mgr,
             while (!cur.empty() && seen.insert(cur).second) {
                 auto it = classByName.find(cur);
                 if (it == classByName.end() || !it->second->hasParentClass()) break;
-                if (it->second->getParentClassName() == baseClass) { inherits = true; break; }
-                cur = it->second->getParentClassName();
+                // MYT-496 — by base name: `extends Box<Int>` is a Box child.
+                cur = analysis::TypeHierarchy::baseName(it->second->getParentClassName());
+                if (cur == baseClass) { inherits = true; break; }
             }
             if (inherits && !collectMethodsByName(subCls, methodName).empty()) {
                 targets.push_back({"method-instance", subCls->getClassName(), methodName});
@@ -238,50 +239,43 @@ std::vector<TargetSymbol> buildTargetSet(const std::string& uri,
     return targets;
 }
 
+// The declaring type an instance call `recv.m()` is pinned to, or "". For a
+// bare variable receiver this bypasses resolveCall's name-only fallback
+// (which enumerates every class declaring a same-named method), so a search
+// for Foo.value doesn't match b.value() just because Bar declares value().
+// MYT-362 — other receivers (`a.b().c()`, `arr[0].c()`, `(c ? a : b).c()`)
+// go through the AST resolver findDefinition uses. MYT-496 — keyed by the
+// DECLARING type, so a call on a subclass receiver matches an inherited
+// method's declaration.
+std::string pinnedInstanceOwner(nc::MethodCallNode* mc, DocumentManager* mgr,
+                                const std::string& docUri, const std::string& encClass) {
+    const std::string& method = mc->getMethodName();
+    if (auto* vn = dynamic_cast<ne::VariableNode*>(mc->getObject())) {
+        if (vn->getName() == "this" && !encClass.empty()) {
+            return declaringOwnerOf(mgr, docUri, encClass, method);
+        }
+        const int line = toLspPosition(mc->getLocation()).line;
+        const std::string inferred = mgr ? mgr->getVariableType(docUri, vn->getName(), line) : "";
+        return inferred.empty() ? "" : declaringOwnerOf(mgr, docUri, inferred, method);
+    }
+    auto* doc = mgr ? mgr->getDocument(docUri) : nullptr;
+    if (!doc || !doc->isParsed || !doc->environment) return {};
+    const auto pos = toLspPosition(mc->getLocation());
+    const ReceiverTypeResolver resolver(doc->environment, &doc->ast, pos.line, pos.character);
+    const std::string inferred = resolver.resolveName(mc->getObject());
+    return inferred.empty() ? "" : declaringOwnerOf(mgr, docUri, inferred, method);
+}
+
 // Convert a resolved call into the set of target keys that would match it.
-//
-// For instance method calls on a bare variable receiver, this bypasses
-// resolveCall's name-only fallback (which enumerates every class that
-// declares a method with the same name) and uses
-// DocumentManager::getVariableType to pin the call to one class. Without
-// this, a search for Foo.value would match b.value() whenever Bar also
-// declares value(), because both classes show up in the fallback.
 std::vector<std::string> keysForCall(::ast::ASTNode* call,
                                        DocumentManager* mgr,
                                        const std::string& docUri,
                                        const std::string& encClass) {
     std::vector<std::string> out;
-
     if (auto* mc = dynamic_cast<nc::MethodCallNode*>(call); mc && !mc->getIsStaticCall()) {
-        if (auto* vn = dynamic_cast<ne::VariableNode*>(mc->getObject())) {
-            const std::string& recv = vn->getName();
-            if (recv == "this" && !encClass.empty()) {
-                out.push_back(targetKey({"method-instance", encClass, mc->getMethodName()}));
-                return out;
-            }
-            int line = toLspPosition(mc->getLocation()).line;
-            std::string inferred = mgr ? mgr->getVariableType(docUri, recv, line) : "";
-            if (!inferred.empty()) {
-                out.push_back(targetKey({"method-instance", inferred, mc->getMethodName()}));
-                return out;
-            }
-        } else if (mgr) {
-            // MYT-362 — non-VariableNode receivers (chained `a.b().c()`,
-            // `arr[0].c()`, `(cond ? a : b).c()`). Without this branch, the
-            // call falls through to `resolveCall`'s name-only enumeration
-            // and matches every class that declares a same-named method.
-            // Route through the same AST-based resolver findDefinition uses.
-            auto* doc = mgr->getDocument(docUri);
-            if (doc && doc->isParsed && doc->environment) {
-                auto pos = toLspPosition(mc->getLocation());
-                ReceiverTypeResolver resolver(doc->environment, &doc->ast,
-                                              pos.line, pos.character);
-                std::string inferred = resolver.resolveName(mc->getObject());
-                if (!inferred.empty()) {
-                    out.push_back(targetKey({"method-instance", inferred, mc->getMethodName()}));
-                    return out;
-                }
-            }
+        if (const std::string owner = pinnedInstanceOwner(mc, mgr, docUri, encClass); !owner.empty()) {
+            out.push_back(targetKey({"method-instance", owner, mc->getMethodName()}));
+            return out;
         }
     }
 

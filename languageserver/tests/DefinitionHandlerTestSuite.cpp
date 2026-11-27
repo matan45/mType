@@ -1,6 +1,8 @@
 #include "DefinitionHandlerTestSuite.hpp"
 #include "../src/handlers/DefinitionHandler.hpp"
 #include "../src/DocumentManager.hpp"
+#include "../src/utils/UriUtils.hpp"
+#include "TempDir.hpp"
 #include "TestFixtures.hpp"
 
 namespace mtype::lsp::test {
@@ -420,6 +422,97 @@ void DefinitionHandlerTestSuite::registerTests(LspTestHarness& harness) {
         auto result = handler.handleDefinition("file:///t.mt", {5, 15});
         require(result.has_value(), "expected definition for super.get() through extends Box<Int>");
         require(result->range.start.line == 1, "super.get() should resolve to Box.get at line 1");
+    });
+
+    // MYT-496 — field reads (`obj.field`), own and inherited, land on the
+    // declaring class's field, including across files; a member with no
+    // source (implicit Object) does not jump to a same-named symbol.
+    harness.addTest("MYT-496 go-to-def on an own field", []() {
+        const std::string src =
+            "class Engine {\n"                                  // 0
+            "}\n"                                               // 1
+            "class Car {\n"                                     // 2
+            "    public Engine engine;\n"                       // 3
+            "}\n"                                               // 4
+            "Car c = new Car();\n"                              // 5
+            "Engine e = c.engine;\n";                           // 6
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        DefinitionHandler handler(docMgr.get());
+        auto result = handler.handleDefinition("file:///t.mt", {6, 14});
+        require(result.has_value(), "expected definition for c.engine");
+        require(result->range.start.line == 3, "c.engine should land on Car.engine at line 3");
+    });
+
+    harness.addTest("MYT-496 go-to-def on an inherited field lands in the parent", []() {
+        const std::string src =
+            "class Engine {\n"                                  // 0
+            "}\n"                                               // 1
+            "class Vehicle {\n"                                 // 2
+            "    public Engine engine;\n"                       // 3
+            "}\n"                                               // 4
+            "class Car extends Vehicle {\n"                     // 5
+            "}\n"                                               // 6
+            "Car c = new Car();\n"                              // 7
+            "Engine e = c.engine;\n";                           // 8
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        DefinitionHandler handler(docMgr.get());
+        auto result = handler.handleDefinition("file:///t.mt", {8, 14});
+        require(result.has_value(), "expected definition for inherited c.engine");
+        require(result->range.start.line == 3, "c.engine should land on Vehicle.engine at line 3");
+    });
+
+    harness.addTest("MYT-496 go-to-def on an inherited field from another file", []() {
+        TempDir dir;
+        dir.createFile("Vehicle.mt",
+            "class Vehicle {\n"                                 // 0
+            "    public int wheels;\n"                          // 1
+            "}\n");                                             // 2
+        const std::string src =
+            "import { Vehicle } from \"./Vehicle.mt\";\n"       // 0
+            "class Car extends Vehicle {\n"                     // 1
+            "}\n"                                               // 2
+            "Car c = new Car();\n"                              // 3
+            "int w = c.wheels;\n";                              // 4
+        dir.createFile("main.mt", src);
+        const std::string uri = UriUtils::filePathToUri((fs::path(dir.path()) / "main.mt").string());
+
+        DocumentManager docMgr;
+        docMgr.openDocument(uri, src, 1);
+        docMgr.parseDocument(uri);
+        DefinitionHandler handler(&docMgr);
+        auto result = handler.handleDefinition(uri, {4, 10});
+        require(result.has_value(), "expected definition for c.wheels declared in Vehicle.mt");
+        require(result->range.start.line == 1, "c.wheels should land on Vehicle.wheels at line 1");
+        require(result->uri.find("Vehicle.mt") != std::string::npos,
+            "the location should be in Vehicle.mt, got " + result->uri);
+    });
+
+    harness.addTest("MYT-496 go-to-def on a Box<Int> local's method", []() {
+        const std::string src =
+            "class Box<T> {\n"                                  // 0
+            "    public function get(): T { return null; }\n"   // 1
+            "}\n"                                               // 2
+            "Box<Int> b = new Box<Int>();\n"                    // 3
+            "b.get();\n";                                       // 4
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        DefinitionHandler handler(docMgr.get());
+        auto result = handler.handleDefinition("file:///t.mt", {4, 3});
+        require(result.has_value(), "expected definition for b.get()");
+        require(result->range.start.line == 1, "b.get() should land on Box.get at line 1");
+    });
+
+    harness.addTest("MYT-496 go-to-def on an implicit Object member does not jump to a free function", []() {
+        const std::string src =
+            "function toString(): string { return \"\"; }\n"   // 0
+            "class Plain {\n"                                   // 1
+            "}\n"                                               // 2
+            "Plain p = new Plain();\n"                          // 3
+            "p.toString();\n";                                  // 4
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        DefinitionHandler handler(docMgr.get());
+        auto result = handler.handleDefinition("file:///t.mt", {4, 4});
+        require(!result.has_value(),
+            "p.toString() is Object's (no source); it must not land on the free toString() at line 0");
     });
 }
 

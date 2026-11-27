@@ -1,9 +1,16 @@
 #include "DiagnosticsHandlerTestSuite.hpp"
+#include "../src/handlers/CallHierarchyHandler.hpp"
+#include "../src/handlers/CodeActionHandler.hpp"
 #include "../src/handlers/CompletionHandler.hpp"
 #include "../src/handlers/DefinitionHandler.hpp"
 #include "../src/handlers/DiagnosticsHandler.hpp"
 #include "../src/handlers/HoverHandler.hpp"
+#include "../src/handlers/InlayHintHandler.hpp"
+#include "../src/handlers/ReferencesHandler.hpp"
+#include "../src/handlers/RenameHandler.hpp"
 #include "../src/DocumentManager.hpp"
+#include "../../mType/environment/registry/ClassDefinition.hpp"
+#include "../../mType/environment/registry/ClassRegistry.hpp"
 #include "TestFixtures.hpp"
 
 #include <string>
@@ -245,6 +252,86 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
 
         docMgr->updateDocument(uri, src + "\n", 2);
         requireNoMissingOverride("after a re-parse");
+    });
+
+    // MYT-496 — the same guardrail across every consumer MYT-496 routed
+    // through TypeHierarchy (none may link parents), then a direct check
+    // that no registry class was linked.
+    harness.addTest("MYT-496 every hierarchy consumer raises no MT-W2002", []() {
+        const std::string uri = "file:///test/myt496_consumers.mt";
+        const std::string src =
+            "class Engine {\n"                                          // 0
+            "    public function start(int power): void {}\n"           // 1
+            "}\n"                                                       // 2
+            "class Box<T> {\n"                                          // 3
+            "    public T value;\n"                                     // 4
+            "    public function get(): T { return null; }\n"           // 5
+            "}\n"                                                       // 6
+            "class IntBox extends Box<Int> {\n"                         // 7
+            "    public function get(): Int { return null; }\n"         // 8
+            "    public function probe(): void { super.get(); }\n"      // 9
+            "}\n"                                                       // 10
+            "class Car {\n"                                             // 11
+            "    public Engine engine;\n"                               // 12
+            "}\n"                                                       // 13
+            "class Sedan extends Car {\n"                               // 14
+            "}\n"                                                       // 15
+            "IntBox ib = new IntBox();\n"                               // 16
+            "Engine[] engines = new Engine[1];\n"                       // 17
+            "ib.get();\n"                                               // 18
+            "Sedan c = new Sedan();\n"                                  // 19
+            "c.engine.start(3);\n"                                      // 20
+            "int n = engines.length;\n";                                // 21
+        auto docMgr = makeDocManager(uri, src);
+        DiagnosticsHandler handler(docMgr.get());
+
+        std::vector<Diagnostic> captured;
+        handler.setPublisher([&](const std::string&, const std::vector<Diagnostic>& diags) {
+            captured = diags;
+        });
+        auto requireNoMissingOverride = [&](const std::string& when) {
+            handler.publishDiagnostics(uri);
+            for (const auto& d : captured) {
+                const bool missingOverride = d.code.has_value() && d.code->is_string()
+                    && d.code->get<std::string>() == "MT-W2002";
+                require(!missingOverride, when + ": unexpected MT-W2002 '" + d.message + "'");
+            }
+        };
+        requireNoMissingOverride("first parse");
+
+        CompletionHandler completion(docMgr.get());
+        (void)completion.handleCompletion(uri, {18, 3});   // ib.
+        (void)completion.handleCompletion(uri, {20, 9});   // c.engine.
+        (void)completion.handleCompletion(uri, {21, 16});  // engines.
+        HoverHandler hover(docMgr.get());
+        (void)hover.handleHover(uri, {20, 4});             // c.engine (field)
+        (void)hover.handleHover(uri, {9, 43});             // super.get()
+        DefinitionHandler definition(docMgr.get());
+        (void)definition.handleDefinition(uri, {20, 4});
+        RenameHandler rename(docMgr.get());
+        (void)rename.rename(uri, {5, 21}, "fetch");
+        ReferencesHandler references(docMgr.get());
+        (void)references.handleReferences(uri, {5, 21}, true);
+        CallHierarchyHandler calls(docMgr.get());
+        for (const auto& item : calls.handlePrepare(uri, {9, 22})) {
+            (void)calls.handleOutgoing(item);
+            (void)calls.handleIncoming(item);
+        }
+        InlayHintHandler hints(docMgr.get());
+        (void)hints.handleInlayHint(uri, Range{{0, 0}, {22, 0}});
+        CodeActionHandler actions(docMgr.get());
+        (void)actions.handleCodeAction(uri, Range{{14, 6}, {14, 6}}, {});
+        requireNoMissingOverride("after every hierarchy consumer");
+
+        docMgr->updateDocument(uri, src + "\n", 2);
+        requireNoMissingOverride("after a re-parse");
+
+        auto registry = docMgr->getDocument(uri)->environment->getClassRegistry();
+        for (const auto& name : registry->getAllItemNames()) {
+            auto cls = registry->findClass(name);
+            require(cls == nullptr || cls->getParentClass() == nullptr,
+                name + " must stay unlinked (getParentClass() == nullptr)");
+        }
     });
 }
 

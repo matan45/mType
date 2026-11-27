@@ -69,6 +69,9 @@ namespace mtype::lsp::analysis
     // one seen — the most-derived — wins.
     std::string overrideKey(const MethodHit& hit);
 
-    // `resolveGenericType(type, typeArgs)`; identity when `typeArgs` is empty.
+    // Replaces generic parameters in a type spelling, recursing through
+    // nested arguments and arrays (`List<T[]>` -> `List<Int[]>`); arguments
+    // print as `Map<K, V>`. Identity when `typeArgs` is empty or the
+    // spelling doesn't parse (analysis/TypeNames).
     std::string substituteTypeName(const std::string& type, const TypeArgMap& typeArgs);
 }

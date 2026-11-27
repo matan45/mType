@@ -1,10 +1,13 @@
 #include "MemberHits.hpp"
 
+#include "TypeNames.hpp"
+
 #include "../../../mType/environment/registry/FieldDefinition.hpp"
 #include "../../../mType/environment/registry/InterfaceDefinition.hpp"
 #include "../../../mType/environment/registry/MethodDefinition.hpp"
 #include "../../../mType/types/TypeConversionUtils.hpp"
-#include "../../../mType/types/TypeSubstitutionService.hpp"
+
+#include <cctype>
 
 namespace mtype::lsp::analysis
 {
@@ -20,8 +23,12 @@ namespace mtype::lsp::analysis
     std::string substituteTypeName(const std::string& type, const TypeArgMap& typeArgs)
     {
         if (typeArgs.empty() || type.empty()) return type;
-        const ::types::TypeSubstitutionService subst;
-        return subst.resolveGenericType(type, typeArgs);
+        // MYT-496 — structural, not the engine's string resolveGenericType:
+        // that splits at the first '[' and turns `List<T[]>` into
+        // `List<>[]>`. A spelling that doesn't parse is left as written.
+        auto parsed = unifiedTypeFromTypeName(type);
+        if (!parsed) return type;
+        return typeNameOf(substituteTypeArgs(parsed, typeArgs));
     }
 
     MethodHit makeMethodHit(const std::string& owner,
@@ -94,10 +101,14 @@ namespace mtype::lsp::analysis
 
     std::string overrideKey(const MethodHit& hit)
     {
+        // Whitespace-insensitive: a substituted `Map<String, Int>` and a
+        // declared `Map<String,Int>` are the same parameter type.
         std::string key = hit.name + "(";
         for (std::size_t i = 0; i < hit.params.size(); ++i) {
             if (i > 0) key += ",";
-            key += hit.params[i].second;
+            for (const char c : hit.params[i].second) {
+                if (!std::isspace(static_cast<unsigned char>(c))) key += c;
+            }
         }
         key += ")";
         return key;

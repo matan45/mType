@@ -1233,6 +1233,92 @@ void CodeActionHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(!hasActionTitled(actions, "lifecycle methods"),
             "lifecycle action must not appear on a non-@Script class");
     });
+
+    // MYT-496 — inherited lifecycle hooks are found by name through
+    // TypeHierarchy (the old walk read the never-set getParentClass()).
+    harness.addTest("MYT-496 lifecycle: hooks inherited from a parent are not scaffolded", []() {
+        const std::string uri = "file:///test/inherited_hooks.mt";
+        auto docMgr = makeDocManager(uri,
+            "class Behaviour {\n"                                       // 0
+            "    public function onStart(): void {\n"                   // 1
+            "    }\n"                                                   // 2
+            "    public function onUpdate(float deltaTime): void {\n"   // 3
+            "    }\n"                                                   // 4
+            "}\n"                                                       // 5
+            "@Script\n"                                                 // 6
+            "class Player extends Behaviour {\n"                        // 7
+            "}\n");                                                     // 8
+        CodeActionHandler handler(docMgr.get());
+
+        Range range{{7, 4}, {7, 4}};
+        auto actions = handler.handleCodeAction(uri, range, {});
+        const std::string edits = editsForTitle(actions, "lifecycle methods");
+        require(edits.find("public function onDestroy(): void {") != std::string::npos,
+            "onDestroy is not inherited and must be scaffolded. Edits:\n" + edits);
+        require(edits.find("onStart") == std::string::npos && edits.find("onUpdate") == std::string::npos,
+            "inherited onStart/onUpdate must not be scaffolded. Edits:\n" + edits);
+    });
+
+    harness.addTest("MYT-496 lifecycle: hooks inherited through a generic grandparent", []() {
+        const std::string uri = "file:///test/generic_hooks.mt";
+        auto docMgr = makeDocManager(uri,
+            "class Base<T> {\n"                                         // 0
+            "    public function onStart(): void {\n"                   // 1
+            "    }\n"                                                   // 2
+            "    public function onUpdate(float deltaTime): void {\n"   // 3
+            "    }\n"                                                   // 4
+            "    public function onDestroy(): void {\n"                 // 5
+            "    }\n"                                                   // 6
+            "}\n"                                                       // 7
+            "class Mid extends Base<Int> {\n"                           // 8
+            "}\n"                                                       // 9
+            "@Script\n"                                                 // 10
+            "class Player extends Mid {\n"                              // 11
+            "    constructor() {\n"                                     // 12
+            "    }\n"                                                   // 13
+            "}\n");                                                     // 14
+        CodeActionHandler handler(docMgr.get());
+
+        Range range{{11, 4}, {11, 4}};
+        auto actions = handler.handleCodeAction(uri, range, {});
+        require(!hasActionTitled(actions, "Generate lifecycle methods (onStart/onUpdate/onDestroy)"),
+            "every hook comes from Base<Int> two levels up and the ctor is declared: no action expected");
+    });
+
+    // MYT-496 — registered types keep their generic arguments, so the
+    // implement-interface stub must substitute inside them.
+    harness.addTest("MYT-496 implement interface: a List<T> parameter substitutes", []() {
+        auto docMgr = makeDocManager("file:///test/generic_param.mt",
+            "interface Sink<T> {\n"                                     // 0
+            "    function put(List<T> xs): void;\n"                     // 1
+            "}\n"                                                       // 2
+            "class Names implements Sink<String> {\n"                   // 3
+            "}\n");                                                     // 4
+        CodeActionHandler handler(docMgr.get());
+
+        Range range{{3, 0}, {3, 36}};
+        auto actions = handler.handleCodeAction("file:///test/generic_param.mt", range, {});
+        const std::string edits = editsForImplementAction(actions);
+        require(edits.find("public function put(List<String> xs): void") != std::string::npos,
+            "List<T> should substitute to List<String>. Edits:\n" + edits);
+    });
+
+    harness.addTest("MYT-496 implement interface: an existing List<String> implementation is recognized", []() {
+        auto docMgr = makeDocManager("file:///test/generic_param_done.mt",
+            "interface Sink<T> {\n"                                     // 0
+            "    function put(List<T> xs): void;\n"                     // 1
+            "}\n"                                                       // 2
+            "class Names implements Sink<String> {\n"                   // 3
+            "    public function put(List<String> xs): void {\n"        // 4
+            "    }\n"                                                   // 5
+            "}\n");                                                     // 6
+        CodeActionHandler handler(docMgr.get());
+
+        Range range{{3, 0}, {3, 36}};
+        auto actions = handler.handleCodeAction("file:///test/generic_param_done.mt", range, {});
+        require(!hasImplementAction(actions),
+            "put(List<String>) already implements Sink<String>.put; no stub expected");
+    });
 }
 
 } // namespace mtype::lsp::test

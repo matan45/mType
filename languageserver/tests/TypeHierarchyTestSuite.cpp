@@ -394,6 +394,116 @@ void registerMemberTests(LspTestHarness& harness) {
     });
 }
 
+
+// MYT-496 — arrays, superTypeOf, and full-spelling member types.
+void registerMyt496Tests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-496 array receivers list length only", []() {
+        auto docMgr = openFixture(kClassSource);
+        auto hierarchy = hierarchyOf(*docMgr);
+        require(hierarchy.isKnownType("Apple[]"), "an array spelling is a known type");
+        require(hierarchy.methods("Apple[]", MemberScope::Instance).empty(),
+            "arrays expose no methods: the compiler rejects `a.toString()` (MT-E2007)");
+        auto fields = hierarchy.fields("Apple[]", MemberScope::Instance);
+        require(fields.size() == 1 && fields[0].name == "length",
+            "the only array member is length");
+        require(fields[0].owner == "Array" && fields[0].type == "int",
+            "length is owned by the implicit Array and typed int, got " + fields[0].owner + ": " + fields[0].type);
+        require(hierarchy.fields("Apple[]", MemberScope::Static).empty(), "arrays have no statics");
+        require(hierarchy.methods("int[][]", MemberScope::Instance).empty(), "multi-dim arrays too");
+        require(chainNames(classChain(hierarchy, "Apple[]")) == std::vector<std::string>{"Array"},
+            "the Array root does not reach Object");
+    });
+
+    harness.addTest("MYT-496 generic-element array is not misread as its element class", []() {
+        auto docMgr = openFixture(kClassSource);
+        auto hierarchy = hierarchyOf(*docMgr);
+        require(hierarchy.methodsNamed("Box<Apple>[]", "get", MemberScope::Instance).empty(),
+            "Box<Apple>[] must not list Box's get() (baseName would cut it to Box)");
+        require(!hierarchy.fieldNamed("Box<Apple>[]", "value", MemberScope::Instance).has_value(),
+            "nor Box's value field");
+        require(hierarchy.fieldNamed("Box<Apple>[]", "length", MemberScope::Instance).has_value(),
+            "but it has length");
+        require(hierarchy.parentOf("Box<Apple>[]").empty(), "an array has no parent");
+    });
+
+    harness.addTest("MYT-496 superTypeOf keeps the extends clause's generic args", []() {
+        auto docMgr = openFixture(kClassSource);
+        auto hierarchy = hierarchyOf(*docMgr);
+        require(hierarchy.superTypeOf("AppleBox") == "Mid<Apple>", "AppleBox extends Mid<Apple>");
+        require(hierarchy.superTypeOf("Mid<Apple>") == "Box<Apple>",
+            "Mid<X> extends Box<X> seen as Mid<Apple> is Box<Apple>, got " + hierarchy.superTypeOf("Mid<Apple>"));
+        require(hierarchy.superTypeOf("Mid") == "Box<X>", "unbound inside Mid's own body");
+        require(hierarchy.superTypeOf("Apple") == "Object", "no extends: the implicit Object");
+        require(hierarchy.superTypeOf("Object").empty(), "Object has no super");
+        require(hierarchy.superTypeOf("Apple[]").empty(), "arrays have no super");
+        require(hierarchy.superTypeOf("Nope").empty(), "unknown class");
+    });
+
+    harness.addTest("MYT-496 a generic receiver binds its own arguments", []() {
+        auto docMgr = openFixture(kClassSource);
+        auto hierarchy = hierarchyOf(*docMgr);
+        auto get = hierarchy.methodsNamed("Box<Apple>", "get", MemberScope::Instance);
+        require(get.size() == 1 && get[0].returnType == "Apple",
+            "Box<Apple>.get() returns Apple");
+        auto value = hierarchy.fieldNamed("Box<Apple>", "value", MemberScope::Instance);
+        require(value.has_value() && value->type == "Apple", "Box<Apple>.value is an Apple");
+    });
+
+    harness.addTest("MYT-496 member typed List<T> substitutes nested arguments", []() {
+        auto docMgr = openFixture(
+            "class Apple {\n"
+            "}\n"
+            "class Crate<T> {\n"
+            "    public List<T> items;\n"
+            "    public function all(): List<T> { return null; }\n"
+            "    public function swap(Map<T, T[]> m): void {}\n"
+            "}\n");
+        auto hierarchy = hierarchyOf(*docMgr);
+        auto items = hierarchy.fieldNamed("Crate<Apple>", "items", MemberScope::Instance);
+        require(items.has_value() && items->type == "List<Apple>",
+            "items should be List<Apple>, got " + (items ? items->type : std::string("none")));
+        auto all = hierarchy.methodsNamed("Crate<Apple>", "all", MemberScope::Instance);
+        require(all.size() == 1 && all[0].returnType == "List<Apple>", "all() returns List<Apple>");
+        auto swap = hierarchy.methodsNamed("Crate<Apple>", "swap", MemberScope::Instance);
+        require(swap.size() == 1 && swap[0].params.size() == 1
+                && swap[0].params[0].second == "Map<Apple, Apple[]>",
+            "nested array argument substitutes, got "
+                + (swap.empty() || swap[0].params.empty() ? std::string("none") : swap[0].params[0].second));
+    });
+
+    harness.addTest("MYT-496 override with generic-arg params collapses after substitution", []() {
+        auto docMgr = openFixture(
+            "class Store<K, V> {\n"
+            "    public function put(Map<K, V> m): void {}\n"
+            "}\n"
+            "class Sub extends Store<String, Int> {\n"
+            "    public function put(Map<String,Int> m): void {}\n"
+            "}\n");
+        auto hierarchy = hierarchyOf(*docMgr);
+        auto put = hierarchy.methodsNamed("Sub", "put", MemberScope::Instance);
+        require(put.size() == 1 && put[0].owner == "Sub",
+            "Sub.put(Map<String, Int>) overrides Store.put(Map<K, V>): one hit owned by Sub, got "
+                + std::to_string(put.size()));
+    });
+
+    harness.addTest("MYT-496 array and superTypeOf queries never link parents", []() {
+        auto docMgr = openFixture(kClassSource);
+        auto hierarchy = hierarchyOf(*docMgr);
+        for (const char* type : {"Apple[]", "Box<Apple>[]", "AppleBox", "Mid<Apple>"}) {
+            (void)hierarchy.methods(type, MemberScope::Instance);
+            (void)hierarchy.fields(type, MemberScope::Instance);
+            (void)hierarchy.superTypeOf(type);
+        }
+        auto classes = docMgr->getDocument(kUri)->environment->getClassRegistry();
+        for (const char* name : {"AppleBox", "Mid", "Box", "Apple"}) {
+            auto cls = classes->findClass(name);
+            require(cls != nullptr && cls->getParentClass() == nullptr,
+                std::string(name) + " must stay unlinked");
+        }
+    });
+}
+
 } // namespace
 
 void TypeHierarchyTestSuite::registerTests(LspTestHarness& harness) {
@@ -401,6 +511,7 @@ void TypeHierarchyTestSuite::registerTests(LspTestHarness& harness) {
     registerObjectTests(harness);
     registerInterfaceTests(harness);
     registerMemberTests(harness);
+    registerMyt496Tests(harness);
 }
 
 } // namespace mtype::lsp::test

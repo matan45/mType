@@ -149,11 +149,9 @@ private:
     CallContext classifyCallContext(const std::string& content, int line, int character) const;
     std::string renderValueTypeName(value::ValueType vt, const std::string& className) const;
     std::string formatFunctionSignature(const runtimeTypes::global::FunctionDefinition& fn) const;
-    std::string formatMethodSignature(const std::string& ownerClass,
-                                      const runtimeTypes::klass::MethodDefinition& m) const;
-    std::string formatReceiverMemberHover(const Document& doc,
-                                          const std::string& receiverType,
-                                          const std::string& symbolName) const;
+    std::optional<std::string> memberHoverAt(const Document& doc, const CallContext& ctx,
+                                             int line, int character,
+                                             const std::string& symbolName) const;
     std::string formatConstructorSignature(const std::string& className,
                                            const runtimeTypes::klass::ConstructorDefinition& ctor) const;
     std::string formatClassHover(const runtimeTypes::klass::ClassDefinition& cls) const;

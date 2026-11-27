@@ -424,6 +424,202 @@ void registerResolveTests(LspTestHarness& harness) {
     });
 }
 
+
+// =====================================================================
+// MYT-496 — receivers keep their generic arguments and array shape, and
+// chained receivers (`b.get().`, `a[0].`, `h.apple.`) complete.
+// =====================================================================
+
+const char* kBoxClass =
+    "class Box<T> {\n"                                          // 0
+    "    public T value;\n"                                     // 1
+    "    public function get(): T { return this.value; }\n"     // 2
+    "    public function put(T v): void { this.value = v; }\n"  // 3
+    "}\n";                                                      // 4
+
+const char* kAppleClass =
+    "class Apple {\n"                                           // 0
+    "    public function crunch(): void {}\n"                   // 1
+    "}\n";                                                      // 2
+
+void registerReceiverGenericTests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-496 local Box<Int> receiver substitutes T", []() {
+        auto items = completeAt("file:///test/local_generic.mt",
+            std::string(kBoxClass) +
+            "Box<Int> b = new Box<Int>();\n"                            // 5
+            "b.get();\n",                                               // 6
+            {6, 2});
+        require(detailContains(findItemWithLabel(items, "get"), "Box.get(): Int"),
+            "get() on a Box<Int> local should return Int");
+        require(detailContains(findItemWithLabel(items, "put"), "Box.put(Int v)"),
+            "put(T v) on a Box<Int> local should take Int");
+        require(detailContains(findItemWithLabel(items, "value"), "Box field: Int"),
+            "field T value on a Box<Int> local should be Int");
+    });
+
+    harness.addTest("MYT-496 parameter Box<Int> receiver substitutes T", []() {
+        auto items = completeAt("file:///test/param_generic.mt",
+            std::string(kBoxClass) +
+            "function use(Box<Int> b): void {\n"                        // 5
+            "    b.get();\n"                                            // 6
+            "}\n",                                                      // 7
+            {6, 6});
+        require(detailContains(findItemWithLabel(items, "get"), "Box.get(): Int"),
+            "get() on a Box<Int> parameter should return Int");
+    });
+
+    harness.addTest("MYT-496 member typed List<T> renders as List<Int>", []() {
+        auto items = completeAt("file:///test/nested_generic.mt",
+            "class Crate<T> {\n"                                        // 0
+            "    public List<T> items;\n"                               // 1
+            "    public function all(): List<T> { return null; }\n"     // 2
+            "}\n"                                                       // 3
+            "Crate<Int> c = new Crate<Int>();\n"                        // 4
+            "c.all();\n",                                               // 5
+            {5, 2});
+        require(detailContains(findItemWithLabel(items, "all"), "Crate.all(): List<Int>"),
+            "all(): List<T> should render List<Int>");
+        require(detailContains(findItemWithLabel(items, "items"), "Crate field: List<Int>"),
+            "field List<T> items should render List<Int>");
+    });
+
+    harness.addTest("MYT-496 different instantiations do not share the member cache", []() {
+        const std::string uri = "file:///test/instantiations.mt";
+        auto docMgr = makeDocManager(uri,
+            std::string(kBoxClass) +
+            "Box<Int> a = new Box<Int>();\n"                            // 5
+            "Box<String> s = new Box<String>();\n"                      // 6
+            "a.get();\n"                                                // 7
+            "s.get();\n");                                              // 8
+        CompletionHandler handler(docMgr.get());
+        auto ints = handler.handleCompletion(uri, {7, 2});
+        auto strings = handler.handleCompletion(uri, {8, 2});
+        require(detailContains(findItemWithLabel(ints, "get"), "Box.get(): Int"), "a.get() returns Int");
+        require(detailContains(findItemWithLabel(strings, "get"), "Box.get(): String"),
+            "s.get() returns String, not the cached Box<Int> answer");
+    });
+
+    harness.addTest("MYT-496 array receiver lists length only", []() {
+        const std::string uri = "file:///test/array_receiver.mt";
+        auto docMgr = makeDocManager(uri,
+            "class Foo {\n"                                             // 0
+            "    public function bar(): void {}\n"                      // 1
+            "}\n"                                                       // 2
+            "Foo[] fs = new Foo[2];\n"                                  // 3
+            "int n = fs.length;\n");                                    // 4
+        CompletionHandler handler(docMgr.get());
+        auto items = handler.handleCompletion(uri, {4, 11});
+        const auto* length = findItemWithLabel(items, "length");
+        require(length != nullptr && length->kind == static_cast<int>(CompletionItemKind::Field),
+            "Foo[] should list the length field");
+        require(detailContains(length, "Array field: int"), "length is an int owned by the implicit Array");
+        require(!hasItemWithLabel(items, "bar"), "an array must not list its element's members");
+        require(!hasItemWithLabel(items, "toString"),
+            "Object methods are not callable on an array receiver (MT-E2007)");
+
+        auto resolved = handler.resolveCompletion(*length);
+        require(resolved.documentation && resolved.documentation->find("Array field: int") != std::string::npos,
+            "resolve should document the array's length");
+    });
+}
+
+void registerChainedReceiverTests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-496 chained call receiver lists the return type's members", []() {
+        auto items = completeAt("file:///test/chain_call.mt",
+            std::string(kAppleClass) +
+            "class Box<T> {\n"                                          // 3
+            "    public function get(): T { return null; }\n"           // 4
+            "}\n"                                                       // 5
+            "Box<Apple> b = new Box<Apple>();\n"                        // 6
+            "b.get().crunch();\n",                                      // 7
+            {7, 8});
+        require(hasItemWithLabel(items, "crunch"), "b.get() is an Apple: crunch() expected");
+        require(!hasItemWithLabel(items, "get"), "Box's own members must not be listed for b.get().");
+        require(!hasItemWithLabel(items, "class"), "a member list, not the general list");
+    });
+
+    harness.addTest("MYT-496 chained index receiver lists the element's members", []() {
+        auto items = completeAt("file:///test/chain_index.mt",
+            std::string(kAppleClass) +
+            "Apple[] apples = new Apple[2];\n"                          // 3
+            "apples[0].crunch();\n",                                    // 4
+            {4, 10});
+        require(hasItemWithLabel(items, "crunch"), "apples[0] is an Apple: crunch() expected");
+        require(!hasItemWithLabel(items, "length"), "an element is not an array");
+    });
+
+    harness.addTest("MYT-496 chained field receiver lists the field type's members", []() {
+        auto items = completeAt("file:///test/chain_field.mt",
+            std::string(kAppleClass) +
+            "class Holder {\n"                                          // 3
+            "    public Apple apple;\n"                                 // 4
+            "}\n"                                                       // 5
+            "Holder h = new Holder();\n"                                // 6
+            "h.apple.crunch();\n",                                      // 7
+            {7, 8});
+        require(hasItemWithLabel(items, "crunch"), "h.apple is an Apple: crunch() expected");
+    });
+
+    harness.addTest("MYT-496 chained Class::field receiver lists the field type's members", []() {
+        auto items = completeAt("file:///test/chain_static_field.mt",
+            std::string(kAppleClass) +
+            "class App {\n"                                             // 3
+            "    public static Apple a;\n"                              // 4
+            "}\n"                                                       // 5
+            "App::a.crunch();\n",                                       // 6
+            {6, 7});
+        require(hasItemWithLabel(items, "crunch"), "App::a is an Apple: crunch() expected");
+    });
+
+    harness.addTest("MYT-496 chained new-expression receiver lists the class's members", []() {
+        auto items = completeAt("file:///test/chain_new.mt",
+            std::string(kAppleClass) +
+            "new Apple().crunch();\n",                                  // 3
+            {3, 12});
+        require(hasItemWithLabel(items, "crunch"), "new Apple() is an Apple: crunch() expected");
+    });
+
+    harness.addTest("MYT-496 unresolvable chained receiver falls back to the general list", []() {
+        auto items = completeAt("file:///test/chain_unknown.mt",
+            "function main(): void {\n"                                 // 0
+            "    unknownFn().foo();\n"                                  // 1
+            "}\n",                                                      // 2
+            {1, 16});
+        require(hasItemWithLabel(items, "class"),
+            "an untypable receiver keeps the pre-MYT-496 general list");
+    });
+}
+
+void registerResolveVisibilityTests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-496 resolve overload count ignores invisible overloads", []() {
+        const std::string uri = "file:///test/resolve_visibility.mt";
+        auto docMgr = makeDocManager(uri,
+            "class Box {\n"                                             // 0
+            "    private function put(int v): void {}\n"                // 1
+            "    public function put(string s): void {}\n"              // 2
+            "}\n"                                                       // 3
+            "Box b = new Box();\n"                                      // 4
+            "b.put(\"x\");\n");                                         // 5
+        CompletionHandler handler(docMgr.get());
+        auto items = handler.handleCompletion(uri, {5, 2});
+        const auto* put = findItemWithLabel(items, "put");
+        require(put != nullptr, "the public put(string) is visible from top-level code");
+        require(detailContains(put, "Box.put(string s)") && !detailContains(put, "overloads"),
+            "the item shows the one visible overload");
+
+        auto resolved = handler.resolveCompletion(*put);
+        require(resolved.documentation.has_value(), "resolve should document put");
+        const std::string& md = *resolved.documentation;
+        require(md.find("Box.put(string s)") != std::string::npos,
+            "resolve should show the visible overload, not the private put(int), got: " + md);
+        require(md.find("overloads") == std::string::npos,
+            "resolve must not count the private overload, got: " + md);
+    });
+}
+
 } // anonymous namespace
 
 void CompletionHandlerTestSuite::registerTests(LspTestHarness& harness) {
@@ -1119,6 +1315,11 @@ function topLevelFn(): void {}
     registerInterfaceMemberTests(harness);
     registerVisibilityTests(harness);
     registerResolveTests(harness);
+
+    // MYT-496 — receiver generics, arrays, chained receivers.
+    registerReceiverGenericTests(harness);
+    registerChainedReceiverTests(harness);
+    registerResolveVisibilityTests(harness);
 }
 
 } // namespace mtype::lsp::test

@@ -1,11 +1,14 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 #include "../DocumentManager.hpp"
 #include "../utils/LSPTypes.hpp"
+
+namespace mtype::lsp::analysis { class TypeHierarchy; }
 
 namespace mtype::lsp
 {
@@ -30,6 +33,14 @@ namespace mtype::lsp
             int line,
             bool isStaticAccess);
 
+        // MYT-496 — members of a receiver EXPRESSION (`b.get()`, `a[0]`,
+        // `h.apple`, `App::a`, `new Foo()`). nullopt when the expression
+        // can't be typed, so the caller can fall back.
+        std::optional<std::vector<CompletionItem>> getChainedMemberCompletions(
+            const std::string& uri,
+            const std::string& expressionText,
+            const Position& position);
+
     private:
         struct MemberCacheEntry
         {
@@ -37,6 +48,13 @@ namespace mtype::lsp
             std::vector<CompletionItem> items;
         };
 
+        std::vector<CompletionItem> completeMembersOf(
+            const Document& doc,
+            const std::string& uri,
+            const analysis::TypeHierarchy& hierarchy,
+            const std::string& varType,
+            const std::string& enclosingClass,
+            bool isStaticAccess);
         void evictStale(const std::string& uri, int currentVersion);
 
         DocumentManager* documentManager_;

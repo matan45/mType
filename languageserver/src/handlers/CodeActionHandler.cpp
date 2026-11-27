@@ -17,6 +17,8 @@
 #include "../../../mType/types/TypeSubstitutionService.hpp"
 #include "../../../mType/util/ImportScan.hpp"
 #include "../analysis/InterfaceHierarchyWalker.hpp"
+#include "../analysis/MemberHits.hpp"
+#include "../analysis/TypeHierarchy.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -200,6 +202,23 @@ std::string getLine(const std::string& content, int lineNumber) {
     return "";
 }
 
+// Lifecycle hooks an ANCESTOR already declares (a Behaviour-style base) are
+// accepted by the validator, so they must not be scaffolded. MYT-496 — by
+// name via TypeHierarchy: the LSP never links `getParentClass()`.
+std::unordered_set<std::string> inheritedLifecycleHooks(const environment::Environment& env,
+                                                        const std::string& className) {
+    std::unordered_set<std::string> hooks;
+    mtype::lsp::analysis::TypeHierarchy(env).forEachClass(
+        className, [&](const mtype::lsp::analysis::ClassLink& link) {
+            if (link.depth == 0) return true;  // own hooks: buildLifecycleBody
+            for (const char* hook : {"onStart", "onUpdate", "onDestroy"}) {
+                if (link.cls->hasMethod(hook)) hooks.insert(hook);
+            }
+            return true;
+        });
+    return hooks;
+}
+
 std::string trimTypeBaseName(const std::string& name) {
     const size_t generic = name.find('<');
     return generic == std::string::npos ? name : name.substr(0, generic);
@@ -210,10 +229,9 @@ std::string renderType(
     const std::unordered_map<std::string, std::string>& substitutions)
 {
     if (!type) return "void";
-    const std::string rendered = type->toString();
-    auto it = substitutions.find(rendered);
-    if (it != substitutions.end()) return it->second;
-    return rendered;
+    // MYT-496 — structural: registered types now keep their generic
+    // arguments, so `List<T>` must substitute to `List<String>` too.
+    return mtype::lsp::analysis::substituteTypeName(type->toString(), substitutions);
 }
 
 std::string methodSignatureKey(
@@ -1133,28 +1151,10 @@ std::vector<CodeAction> CodeActionHandler::generateLifecycleMethodsAction(
         return actions;
     }
 
-    // Hooks provided by an ancestor (e.g. a Behaviour-style base class) are
-    // accepted by the validator and must not be scaffolded. Resolve the parent
-    // chain through the document's linked class registry; when the parent
-    // isn't resolvable (unopened import, parse error) the set stays empty and
-    // the action scaffolds everything, as before.
-    std::unordered_set<std::string> inheritedHooks;
-    if (doc->environment) {
-        if (auto classRegistry = doc->environment->getClassRegistry()) {
-            auto classDef = classRegistry->findClass(target->node->getClassName());
-            auto parent = classDef ? classDef->getParentClass() : nullptr;
-            int depth = 0;
-            while (parent && depth < 20) {
-                for (const char* hook : {"onStart", "onUpdate", "onDestroy"}) {
-                    if (parent->hasMethod(hook)) {
-                        inheritedHooks.insert(hook);
-                    }
-                }
-                parent = parent->getParentClass();
-                ++depth;
-            }
-        }
-    }
+    // An unresolvable parent (unopened import, parse error) scaffolds all.
+    const auto inheritedHooks = doc->environment
+        ? inheritedLifecycleHooks(*doc->environment, target->node->getClassName())
+        : std::unordered_set<std::string>{};
 
     const std::string body = lifecyclegen::buildLifecycleBody(*target->node, inheritedHooks);
     if (body.empty()) {

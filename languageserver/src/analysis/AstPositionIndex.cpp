@@ -296,6 +296,27 @@ const ast::nodes::classes::MethodCallNode* findMethodCallAt(
     return match;
 }
 
+const ast::nodes::classes::MemberAccessNode* findMemberAccessAt(
+    const std::vector<std::unique_ptr<ast::ASTNode>>& roots,
+    int line, int col,
+    const std::string& memberName) {
+
+    const int astLine = line + 1;
+    const int astCol = col + 1;
+    const ast::nodes::classes::MemberAccessNode* match = nullptr;
+
+    walkAst(roots, [&](const ast::ASTNode* n) -> bool {
+        auto* access = dynamic_cast<const ast::nodes::classes::MemberAccessNode*>(n);
+        if (!access) return false;
+        if (access->getMemberName() != memberName) return false;
+        if (!cursorOnIdentifier(*access, astLine, astCol, memberName)) return false;
+        match = access;
+        return true;
+    });
+
+    return match;
+}
+
 const ast::nodes::classes::SuperMethodCallNode* findSuperMethodCallAt(
     const std::vector<std::unique_ptr<ast::ASTNode>>& roots,
     int line, int col,

@@ -800,6 +800,76 @@ void InlayHintHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(countHintsWithLabel(hints, "height:", InlayHintKind::Parameter) == 1,
             "expected 'height:' hint for literal arg");
     });
+
+    // MYT-496 — parameter names come from TypeHierarchy, so inherited and
+    // extended-interface methods get hints, and a chained receiver is typed
+    // through the substituted inherited return type.
+    harness.addTest("MYT-496 parameter hints on an inherited method", []() {
+        const std::string src =
+            "class Mover {\n"
+            "    public constructor() {}\n"
+            "    public function move(int dx, int dy): void { }\n"
+            "}\n"
+            "class Car extends Mover {\n"
+            "    public constructor() {}\n"
+            "}\n"
+            "Car c = new Car();\n"
+            "c.move(1, 2);\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        InlayHintHandler handler(docMgr.get());
+
+        auto hints = handler.handleInlayHint("file:///t.mt", fullDoc());
+        require(countHintsWithLabel(hints, "dx:", InlayHintKind::Parameter) == 1,
+            "expected 'dx:' on an inherited method call");
+        require(countHintsWithLabel(hints, "dy:", InlayHintKind::Parameter) == 1,
+            "expected 'dy:' on an inherited method call");
+    });
+
+    harness.addTest("MYT-496 parameter hints on an extended-interface method", []() {
+        const std::string src =
+            "interface Named {\n"
+            "    function rename(string newName): void;\n"
+            "}\n"
+            "interface Shape extends Named {\n"
+            "    function area(): int;\n"
+            "}\n"
+            "class Sq implements Shape {\n"
+            "    public constructor() {}\n"
+            "    public function rename(string newName): void {}\n"
+            "    public function area(): int { return 1; }\n"
+            "}\n"
+            "Shape s = new Sq();\n"
+            "s.rename(\"a\");\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        InlayHintHandler handler(docMgr.get());
+
+        auto hints = handler.handleInlayHint("file:///t.mt", fullDoc());
+        require(countHintsWithLabel(hints, "newName:", InlayHintKind::Parameter) == 1,
+            "Shape extends Named: rename's 'newName:' hint expected");
+    });
+
+    harness.addTest("MYT-496 chained hints use the substituted inherited return type", []() {
+        const std::string src =
+            "class Apple {\n"
+            "    public constructor() {}\n"
+            "    public function slice(int pieces): void {}\n"
+            "}\n"
+            "class Box<T> {\n"
+            "    public constructor() {}\n"
+            "    public function get(): T { return null; }\n"
+            "}\n"
+            "class AppleBox extends Box<Apple> {\n"
+            "    public constructor() {}\n"
+            "}\n"
+            "AppleBox ab = new AppleBox();\n"
+            "ab.get().slice(4);\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        InlayHintHandler handler(docMgr.get());
+
+        auto hints = handler.handleInlayHint("file:///t.mt", fullDoc());
+        require(countHintsWithLabel(hints, "pieces:", InlayHintKind::Parameter) == 1,
+            "ab.get() is an Apple (T bound by extends Box<Apple>): 'pieces:' expected");
+    });
 }
 
 } // namespace mtype::lsp::test

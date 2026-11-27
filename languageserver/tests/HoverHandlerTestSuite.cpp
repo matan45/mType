@@ -538,6 +538,158 @@ void HoverHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(result->contents.find("Object::toString() : string") != std::string::npos,
             "hover should render Object::toString() : string");
     });
+
+    // =================================================================
+    // MYT-496 — hover renders the SUBSTITUTED member (receiver generics
+    // and `extends` bindings), and covers field reads and `super.m()`.
+    // =================================================================
+
+    harness.addTest("MYT-496 hover on an inherited generic method shows substituted types", []() {
+        const std::string src =
+            "class Box<T> {\n"                                  // 0
+            "    public function put(T v): T { return v; }\n"   // 1
+            "}\n"                                               // 2
+            "class IntBox extends Box<Int> {\n"                 // 3
+            "}\n"                                               // 4
+            "IntBox ib = new IntBox();\n"                       // 5
+            "ib.put(1);\n";                                     // 6
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        HoverHandler handler(docMgr.get());
+        auto result = handler.handleHover("file:///t.mt", {6, 4});
+        require(result.has_value(), "expected hover for inherited put()");
+        require(result->contents.find("Box::put(Int v) : Int") != std::string::npos,
+            "hover should match the completion detail (T -> Int), got: " + result->contents);
+        require(result->contents.find("T v") == std::string::npos, "no raw T in the hover");
+    });
+
+    harness.addTest("MYT-496 hover on a Box<Int> local's method substitutes T", []() {
+        const std::string src =
+            "class Box<T> {\n"                                  // 0
+            "    public function put(T v): T { return v; }\n"   // 1
+            "}\n"                                               // 2
+            "Box<Int> b = new Box<Int>();\n"                    // 3
+            "b.put(1);\n";                                      // 4
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        HoverHandler handler(docMgr.get());
+        auto result = handler.handleHover("file:///t.mt", {4, 3});
+        require(result.has_value(), "expected hover for put()");
+        require(result->contents.find("public Box::put(Int v) : Int") != std::string::npos,
+            "the receiver's own Box<Int> should bind T, got: " + result->contents);
+    });
+
+    harness.addTest("MYT-496 hover on an own field", []() {
+        const std::string src =
+            "class Engine {\n"                                  // 0
+            "}\n"                                               // 1
+            "class Car {\n"                                     // 2
+            "    public Engine engine;\n"                       // 3
+            "}\n"                                               // 4
+            "Car c = new Car();\n"                              // 5
+            "Engine e = c.engine;\n";                           // 6
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        HoverHandler handler(docMgr.get());
+        auto result = handler.handleHover("file:///t.mt", {6, 14});
+        require(result.has_value(), "expected hover for c.engine");
+        require(result->contents.find("public Car::engine : Engine") != std::string::npos,
+            "got: " + result->contents);
+    });
+
+    harness.addTest("MYT-496 hover on an inherited field names the declaring class", []() {
+        const std::string src =
+            "class Engine {\n"                                  // 0
+            "}\n"                                               // 1
+            "class Vehicle {\n"                                 // 2
+            "    public Engine engine;\n"                       // 3
+            "}\n"                                               // 4
+            "class Car extends Vehicle {\n"                     // 5
+            "}\n"                                               // 6
+            "Car c = new Car();\n"                              // 7
+            "Engine e = c.engine;\n";                           // 8
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        HoverHandler handler(docMgr.get());
+        auto result = handler.handleHover("file:///t.mt", {8, 14});
+        require(result.has_value(), "expected hover for inherited c.engine");
+        require(result->contents.find("public Vehicle::engine : Engine") != std::string::npos,
+            "got: " + result->contents);
+    });
+
+    harness.addTest("MYT-496 hover on an inherited generic field substitutes T", []() {
+        const std::string src =
+            "class Box<T> {\n"                                  // 0
+            "    public T value;\n"                             // 1
+            "}\n"                                               // 2
+            "class IntBox extends Box<Int> {\n"                 // 3
+            "}\n"                                               // 4
+            "IntBox ib = new IntBox();\n"                       // 5
+            "Int v = ib.value;\n";                              // 6
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        HoverHandler handler(docMgr.get());
+        auto result = handler.handleHover("file:///t.mt", {6, 12});
+        require(result.has_value(), "expected hover for ib.value");
+        require(result->contents.find("Box::value : Int") != std::string::npos,
+            "got: " + result->contents);
+    });
+
+    harness.addTest("MYT-496 hover on super.method() with a generic parent", []() {
+        const std::string src =
+            "class Box<T> {\n"                                  // 0
+            "    public function get(): T { return null; }\n"   // 1
+            "}\n"                                               // 2
+            "class IntBox extends Box<Int> {\n"                 // 3
+            "    public function probe(): void {\n"             // 4
+            "        super.get();\n"                            // 5
+            "    }\n"                                           // 6
+            "}\n";                                              // 7
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        HoverHandler handler(docMgr.get());
+        auto result = handler.handleHover("file:///t.mt", {5, 15});
+        require(result.has_value(), "expected hover for super.get()");
+        require(result->contents.find("Box::get() : Int") != std::string::npos,
+            "super keeps Box<Int>, so T is Int, got: " + result->contents);
+    });
+
+    harness.addTest("MYT-496 hover on an unresolved super call shows no free function", []() {
+        const std::string src =
+            "function helper(): void {}\n"                      // 0
+            "class Plain {\n"                                   // 1
+            "    public function probe(): void {\n"             // 2
+            "        super.helper();\n"                         // 3
+            "    }\n"                                           // 4
+            "}\n";                                              // 5
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        HoverHandler handler(docMgr.get());
+        auto result = handler.handleHover("file:///t.mt", {3, 16});
+        require(!result || result->contents.find("function helper") == std::string::npos,
+            "super.helper() must not show the unrelated free function helper()");
+    });
+
+    harness.addTest("MYT-496 hover on an array's length", []() {
+        const std::string src =
+            "class Foo {\n"                                     // 0
+            "}\n"                                               // 1
+            "Foo[] fs = new Foo[2];\n"                          // 2
+            "int n = fs.length;\n";                             // 3
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        HoverHandler handler(docMgr.get());
+        auto result = handler.handleHover("file:///t.mt", {3, 12});
+        require(result.has_value(), "expected hover for fs.length");
+        require(result->contents.find("Array::length : int") != std::string::npos,
+            "got: " + result->contents);
+    });
+
+    harness.addTest("MYT-496 hover on a Class::staticField", []() {
+        const std::string src =
+            "class App {\n"                                     // 0
+            "    public static int count;\n"                    // 1
+            "}\n"                                               // 2
+            "int n = App::count;\n";                            // 3
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        HoverHandler handler(docMgr.get());
+        auto result = handler.handleHover("file:///t.mt", {3, 14});
+        require(result.has_value(), "expected hover for App::count");
+        require(result->contents.find("public static App::count : int") != std::string::npos,
+            "got: " + result->contents);
+    });
 }
 
 } // namespace mtype::lsp::test

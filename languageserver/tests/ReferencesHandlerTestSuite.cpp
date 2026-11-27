@@ -300,6 +300,52 @@ void ReferencesHandlerTestSuite::registerTests(LspTestHarness& harness) {
                 "Other.withAge() call at line 16 should not be matched by chained Builder.withAge reference search");
         }
     });
+
+    // MYT-496 — overrides through a generic parent, and calls on a subclass
+    // receiver that inherits (doesn't override) the method.
+    harness.addTest("MYT-496 override search follows a generic parent", []() {
+        const std::string source =
+            "class Box<T> {\n"                                // line 0
+            "    public function run(): void {}\n"            // line 1
+            "}\n"                                             // line 2
+            "class IntBox extends Box<Int> {\n"               // line 3
+            "    public function run(): void {}\n"            // line 4
+            "}\n"                                             // line 5
+            "IntBox ib = new IntBox();\n"                     // line 6
+            "ib.run();\n";                                    // line 7
+        auto docMgr = makeDocManager("file:///generic.mt", source);
+        ReferencesHandler handler(docMgr.get());
+
+        auto refs = handler.handleReferences("file:///generic.mt", {1, 21}, true);
+        bool sawOverride = false;
+        bool sawCall = false;
+        for (const auto& r : refs) {
+            if (r.range.start.line == 4) sawOverride = true;
+            if (r.range.start.line == 7) sawCall = true;
+        }
+        require(sawOverride, "IntBox.run (extends Box<Int>) override declaration missing");
+        require(sawCall, "ib.run() call missing");
+    });
+
+    harness.addTest("MYT-496 a call through a subclass receiver matches the inherited declaration", []() {
+        const std::string source =
+            "class Base {\n"                                  // line 0
+            "    public function run(): void {}\n"            // line 1
+            "}\n"                                             // line 2
+            "class Derived extends Base {\n"                  // line 3
+            "}\n"                                             // line 4
+            "Derived d = new Derived();\n"                    // line 5
+            "d.run();\n";                                     // line 6
+        auto docMgr = makeDocManager("file:///inherited.mt", source);
+        ReferencesHandler handler(docMgr.get());
+
+        auto refs = handler.handleReferences("file:///inherited.mt", {1, 21}, true);
+        bool sawCall = false;
+        for (const auto& r : refs) {
+            if (r.range.start.line == 6) sawCall = true;
+        }
+        require(sawCall, "d.run() calls the inherited Base.run and must be found");
+    });
 }
 
 } // namespace mtype::lsp::test

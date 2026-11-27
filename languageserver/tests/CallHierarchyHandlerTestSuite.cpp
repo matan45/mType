@@ -478,6 +478,53 @@ void CallHierarchyHandlerTestSuite::registerTests(LspTestHarness& harness) {
         auto calls = h.handleOutgoing(stale);
         require(calls.empty(), "item with no identity data must yield empty");
     });
+
+    // MYT-496 — `extends P<Int>` names class P for super resolution.
+    harness.addTest("MYT-496 outgoingCalls_superCall_genericParent", []() {
+        auto docMgr = makeDocManager("file:///t.mt",
+            "class P<T> {\n"
+            "    public function s(): void {}\n"
+            "}\n"
+            "class C extends P<Int> {\n"
+            "    public function go(): void { super.s(); }\n"
+            "}\n");
+        CallHierarchyHandler h(docMgr.get());
+        auto calls = h.handleOutgoing(makeItem("method", "C", "go"));
+        require(hasOutgoingTo(calls, "method", "P", "s"),
+                "super.s() under extends P<Int> must resolve to P::s");
+    });
+
+    harness.addTest("MYT-496 incomingCalls_superCall_genericParent", []() {
+        auto docMgr = makeDocManager("file:///t.mt",
+            "class P<T> {\n"
+            "    public function s(): void {}\n"
+            "}\n"
+            "class C extends P<Int> {\n"
+            "    public function go(): void { super.s(); }\n"
+            "}\n");
+        CallHierarchyHandler h(docMgr.get());
+        auto calls = h.handleIncoming(makeItem("method", "P", "s"));
+        require(hasIncomingFrom(calls, "method", "C", "go"),
+                "C::go calls P::s through super under extends P<Int>");
+    });
+
+    // The `: super(...)` initializer is walked by incomingCalls only
+    // (outgoingCalls visits constructor bodies, not initializers).
+    harness.addTest("MYT-496 incomingCalls_superConstructor_genericParent", []() {
+        auto docMgr = makeDocManager("file:///t.mt",
+            "class P<T> {\n"
+            "    public constructor() {}\n"
+            "}\n"
+            "class C extends P<Int> {\n"
+            "    public constructor() : super() {}\n"
+            "}\n");
+        CallHierarchyHandler h(docMgr.get());
+        auto calls = h.handleIncoming(makeItem("constructor", "P", ""));
+        const bool fromChild = std::any_of(calls.begin(), calls.end(), [](const CallHierarchyIncomingCall& c) {
+            return itemKind(c.from) == "constructor" && itemClass(c.from) == "C";
+        });
+        require(fromChild, "C's `: super()` under extends P<Int> must target P's constructor, not 'P<Int>'");
+    });
 }
 
 } // namespace mtype::lsp::test

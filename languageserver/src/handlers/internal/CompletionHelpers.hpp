@@ -49,13 +49,16 @@ namespace mtype::lsp::internal
     bool cursorFollowedByOpenParen(const std::string& textAfterCursor);
     // `receiver` (optional) is the static type the member was completed on;
     // completionItem/resolve walks the hierarchy from it, since `owner` may
-    // be an interface or the implicit Object.
+    // be an interface or the implicit Object. `enclosing` (optional, MYT-496)
+    // is the class the completion ran in, so resolve applies the same
+    // private/protected visibility as the item list.
     void stampResolveData(CompletionItem& item,
                           const std::string& uri,
                           const std::string& kind,
                           const std::string& owner,
                           const std::string& name,
-                          const std::string& receiver = {});
+                          const std::string& receiver = {},
+                          const std::string& enclosing = {});
     void attachCallCommitChars(CompletionItem& item);
     bool isCallableKind(int kind);
 

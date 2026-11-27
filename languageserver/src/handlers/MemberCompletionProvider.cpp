@@ -1,10 +1,13 @@
 #include "MemberCompletionProvider.hpp"
 
 #include "internal/CompletionHelpers.hpp"
+#include "internal/MemberVisibility.hpp"
 
+#include "../analysis/ReceiverExpression.hpp"
+#include "../analysis/ReceiverTypeResolver.hpp"
 #include "../analysis/TypeHierarchy.hpp"
+#include "../analysis/TypeNames.hpp"
 
-#include "../../../mType/ast/AccessModifier.hpp"
 #include "../../../mType/environment/Environment.hpp"
 #include "../../../mType/environment/registry/ClassDefinition.hpp"
 
@@ -20,58 +23,16 @@ namespace mtype::lsp
         using analysis::MethodHit;
         using analysis::TypeHierarchy;
 
-        // Who is completing. Mirrors the runtime rule (AccessValidator.cpp):
-        // private members are visible only inside their declaring class,
-        // protected ones inside that class and its subclasses; top-level code
-        // (no enclosing class) sees public members only.
-        struct AccessContext
-        {
-            std::string enclosingClass;
-            std::unordered_set<std::string> lineage;  // enclosingClass + ancestors
-        };
+        using internal::AccessContext;
+        using internal::isAccessible;
 
-        AccessContext makeAccessContext(const TypeHierarchy& hierarchy, const std::string& enclosingClass)
-        {
-            AccessContext context{enclosingClass, {}};
-            if (enclosingClass.empty()) return context;
-            context.lineage.insert(enclosingClass);
-            hierarchy.forEachClass(enclosingClass, [&](const analysis::ClassLink& link) {
-                context.lineage.insert(link.cls->getName());
-                return true;
-            });
-            return context;
-        }
-
-        bool isAccessible(ast::AccessModifier access, const std::string& owner, const AccessContext& context)
-        {
-            switch (access) {
-                case ast::AccessModifier::PUBLIC:
-                    return true;
-                case ast::AccessModifier::PROTECTED:
-                    return context.lineage.count(owner) > 0;
-                case ast::AccessModifier::PRIVATE:
-                default:
-                    return !context.enclosingClass.empty() && context.enclosingClass == owner;
-            }
-        }
-
-        // `super` keeps the `extends` clause's generic args ("Box<Int>") so
-        // the parent's members render with T substituted; a class without
-        // `extends` has the implicit Object as its parent.
-        std::string superTypeOf(const TypeHierarchy& hierarchy, const std::string& enclosingClass)
-        {
-            auto cls = enclosingClass.empty() ? nullptr : hierarchy.findClass(enclosingClass);
-            if (!cls) return {};
-            if (!cls->hasParentClass()) return hierarchy.parentOf(enclosingClass);
-            return cls->getParentClassName();
-        }
-
-        // Resolve the receiver's static type (no `?`; generic args only for
-        // `super`). `this` / `super` depend on the cursor's enclosing class.
+        // The receiver's static type with its generic arguments and array
+        // shape kept (`Box<Int>`, `Foo[]`), so TypeHierarchy binds T and
+        // arrays list `length` instead of their element's members (MYT-496).
+        // `this` / `super` depend on the cursor's enclosing class.
         std::string resolveTargetType(
-            DocumentManager* documentManager,
+            const Document& doc,
             const TypeHierarchy& hierarchy,
-            const std::string& uri,
             const std::string& objectName,
             int line,
             bool isStaticAccess,
@@ -79,13 +40,16 @@ namespace mtype::lsp
         {
             if (isStaticAccess) return TypeHierarchy::baseName(objectName);
             if (objectName == "this") return enclosingClass;
-            if (objectName == "super") return superTypeOf(hierarchy, enclosingClass);
-            return TypeHierarchy::baseName(documentManager->getVariableType(uri, objectName, line));
+            if (objectName == "super") return hierarchy.superTypeOf(enclosingClass);
+            if (!doc.isParsed) return {};
+            const ReceiverTypeResolver resolver(doc.environment, &doc.ast, line, /*cursorCol*/ 0);
+            return analysis::typeNameOf(resolver.lookupVariableType(objectName));
         }
 
         CompletionItem buildMethodItem(
             const std::string& uri,
             const std::string& receiver,
+            const std::string& enclosingClass,
             const MethodHit& shown,
             std::size_t overloadCount,
             bool isStaticAccess)
@@ -100,7 +64,7 @@ namespace mtype::lsp
             internal::attachCallCommitChars(item);
             internal::stampResolveData(item, uri,
                                        isStaticAccess ? "static_method" : "method",
-                                       shown.owner, shown.name, receiver);
+                                       shown.owner, shown.name, receiver, enclosingClass);
             return item;
         }
 
@@ -145,7 +109,8 @@ namespace mtype::lsp
             items.reserve(names.size());
             for (const auto& name : names) {
                 const auto& group = visibleByName[name];
-                items.push_back(buildMethodItem(uri, receiver, *group.front(), group.size(), isStaticAccess));
+                items.push_back(buildMethodItem(uri, receiver, access.enclosingClass,
+                                                *group.front(), group.size(), isStaticAccess));
             }
             return items;
         }
@@ -183,21 +148,55 @@ namespace mtype::lsp
         const TypeHierarchy hierarchy(*doc->environment);
         const std::string enclosingClass = internal::inferEnclosingClass(doc->content, line);
         const std::string varType = resolveTargetType(
-            documentManager_, hierarchy, uri, objectName, line, isStaticAccess, enclosingClass);
+            *doc, hierarchy, objectName, line, isStaticAccess, enclosingClass);
+        return completeMembersOf(*doc, uri, hierarchy, varType, enclosingClass, isStaticAccess);
+    }
+
+    std::optional<std::vector<CompletionItem>> MemberCompletionProvider::getChainedMemberCompletions(
+        const std::string& uri,
+        const std::string& expressionText,
+        const Position& position)
+    {
+        auto doc = documentManager_->getDocument(uri);
+        if (!doc || !doc->environment) return std::nullopt;
+
+        // MYT-496 — `b.get().`, `apples[0].`, `h.apple.`: type the receiver
+        // expression the way hover does (ReceiverTypeResolver), resolving
+        // locals against the last good parse.
+        const std::string varType = analysis::resolveReceiverExpressionType(
+            expressionText, doc->environment, doc->isParsed ? &doc->ast : nullptr,
+            position.line, position.character);
+        if (varType.empty()) return std::nullopt;
+
+        const TypeHierarchy hierarchy(*doc->environment);
+        const std::string enclosingClass = internal::inferEnclosingClass(doc->content, position.line);
+        return completeMembersOf(*doc, uri, hierarchy, varType, enclosingClass, /*isStaticAccess*/ false);
+    }
+
+    std::vector<CompletionItem> MemberCompletionProvider::completeMembersOf(
+        const Document& doc,
+        const std::string& uri,
+        const TypeHierarchy& hierarchy,
+        const std::string& varType,
+        const std::string& enclosingClass,
+        bool isStaticAccess)
+    {
         if (varType.empty() || !hierarchy.isKnownType(varType)) return {};
 
         // Member completions for `obj.` / `Class::` are pure with respect to
         // (uri, version, accessKind, varType, enclosingClass) — the enclosing
-        // class decides private/protected visibility. The dropdown fires on
-        // every keystroke after the trigger, so caching saves the walk.
-        const std::string cacheKey = uri + "|v" + std::to_string(doc->version)
+        // class decides private/protected visibility, and varType carries its
+        // generic arguments, so `Box<Int>` and `Box<String>` don't share an
+        // entry. The dropdown fires on every keystroke after the trigger, so
+        // caching saves the walk.
+        const std::string cacheKey = uri + "|v" + std::to_string(doc.version)
             + (isStaticAccess ? "|s|" : "|i|") + varType + "|" + enclosingClass;
         if (auto it = memberCache_.find(cacheKey);
-            it != memberCache_.end() && it->second.docVersion == doc->version) {
+            it != memberCache_.end() && it->second.docVersion == doc.version) {
             return it->second.items;
         }
 
-        const AccessContext access = makeAccessContext(hierarchy, enclosingClass);
+        const AccessContext access = internal::makeAccessContext(hierarchy, enclosingClass);
         const auto scope = isStaticAccess ? analysis::MemberScope::Static : analysis::MemberScope::Instance;
         auto items = methodItems(hierarchy.methods(varType, scope), access, uri, varType, isStaticAccess);
         auto fields = fieldItems(hierarchy.fields(varType, scope), access, uri, varType, isStaticAccess);
@@ -205,8 +204,8 @@ namespace mtype::lsp
                      std::make_move_iterator(fields.begin()),
                      std::make_move_iterator(fields.end()));
 
-        evictStale(uri, doc->version);
-        memberCache_[cacheKey] = MemberCacheEntry{ doc->version, items };
+        evictStale(uri, doc.version);
+        memberCache_[cacheKey] = MemberCacheEntry{ doc.version, items };
         return items;
     }
 

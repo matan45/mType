@@ -3,6 +3,7 @@
 #include "AstPositionIndex.hpp"
 #include "ImplicitObjectClass.hpp"
 #include "TypeHierarchy.hpp"
+#include "TypeNames.hpp"
 
 #include "../../../mType/ast/ASTNode.hpp"
 #include "../../../mType/ast/nodes/expressions/VariableNode.hpp"
@@ -31,37 +32,6 @@
 
 namespace mtype::lsp {
 
-types::UnifiedTypePtr unifiedTypeFromClassName(const std::string& className) {
-    if (className.empty()) return nullptr;
-
-    // Strip trailing `[]` pairs and wrap in arrayOf for each one. So "Foo[][]"
-    // becomes arrayOf(arrayOf(classType("Foo"))). The mType parser stores
-    // array decls as `className = "Foo[]"` on AssignmentNode (see
-    // StatementParser::parseDeclaration), so this is the place to recover
-    // array-ness for receiver chains like `arr[0].method()`.
-    std::string base = className;
-    int arrayDepth = 0;
-    while (base.size() >= 2 && base.compare(base.size() - 2, 2, "[]") == 0) {
-        base.resize(base.size() - 2);
-        ++arrayDepth;
-    }
-
-    // Strip any trailing `<...>` generic-argument suffix — the LSP only keys
-    // by base class name (mirrors DocumentManager's existing `lt = varType
-    // .find('<')` trim in findDefinition / getTypeInfo).
-    if (auto lt = base.find('<'); lt != std::string::npos) {
-        base = base.substr(0, lt);
-    }
-
-    if (base.empty()) return nullptr;
-
-    types::UnifiedTypePtr ut = types::UnifiedType::classType(base);
-    for (int i = 0; i < arrayDepth; ++i) {
-        ut = types::UnifiedType::arrayOf(ut);
-    }
-    return ut;
-}
-
 namespace {
 
 // Strip outer array wrappers to get the "innermost" class name (matches the
@@ -76,18 +46,14 @@ std::string baseName(const types::UnifiedTypePtr& ut) {
     return cur->getName();
 }
 
-// MYT-425 — apply the declaring type's generic bindings (e.g. Box's
-// {T: "Int"} when reached through `IntBox extends Box<Int>`). LSP-built
-// types are `classType("T")`, not GenericParameter nodes, so
-// UnifiedType::substitute would be a no-op; substitute the display string
-// instead and rebuild.
+// MYT-425 / MYT-496 — apply the declaring type's generic bindings (Box's
+// {T: "Int"} from `IntBox extends Box<Int>` or from a `Box<Int>` receiver).
+// LSP-built types are `classType("T")`, not GenericParameter nodes, so
+// UnifiedType::substitute would be a no-op; analysis::substituteTypeArgs
+// replaces by name, through nested arguments (`List<T>` -> `List<Int>`).
 types::UnifiedTypePtr substituted(const types::UnifiedTypePtr& type,
                                   const analysis::TypeArgMap& typeArgs) {
-    if (!type || typeArgs.empty()) return type;
-    const std::string original = type->toString();
-    const std::string resolved = analysis::substituteTypeName(original, typeArgs);
-    if (resolved == original) return type;
-    return unifiedTypeFromClassName(resolved);
+    return analysis::substituteTypeArgs(type, typeArgs);
 }
 
 // Coarse overload disambiguation: the first (most-derived) hit whose arity
@@ -158,6 +124,10 @@ std::string ReceiverTypeResolver::resolveName(const ast::ASTNode* receiver) cons
     return baseName(resolve(receiver));
 }
 
+std::string ReceiverTypeResolver::resolveTypeName(const ast::ASTNode* receiver) const {
+    return analysis::typeNameOf(resolve(receiver));
+}
+
 types::UnifiedTypePtr ReceiverTypeResolver::resolveVariable(
     const ast::nodes::expressions::VariableNode& node) const {
     return lookupVariableType(node.getName());
@@ -170,19 +140,19 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolveMemberAccess(
     // For static access (`Class::field`), the LHS variable's name *is* the
     // class name. lookupVariableType handles this via the class-name
     // shortcut, so the same code path serves both static and instance.
-    auto ownerType = resolve(node.getObject());
-    std::string ownerClass = baseName(ownerType);
-    if (ownerClass.empty()) return nullptr;
+    // MYT-496 — the full type ("Box<Int>", "Foo[]") so the receiver's own
+    // generic arguments bind and arrays reach their `length`.
+    const std::string ownerType = resolveTypeName(node.getObject());
+    if (ownerType.empty()) return nullptr;
 
-    return memberFieldType(*env_, ownerClass, node.getMemberName(), node.getIsStaticAccess());
+    return memberFieldType(*env_, ownerType, node.getMemberName(), node.getIsStaticAccess());
 }
 
 types::UnifiedTypePtr ReceiverTypeResolver::resolveMethodCall(
     const ast::nodes::classes::MethodCallNode& node) const {
     if (!env_) return nullptr;
 
-    auto ownerType = resolve(node.getObject());
-    std::string ownerClass = baseName(ownerType);
+    const std::string ownerClass = resolveTypeName(node.getObject());
     if (ownerClass.empty()) return nullptr;
 
     // MYT-425 — own, inherited, implicit-Object and (for interface receivers,
@@ -212,17 +182,12 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolveFunctionCall(
 
 types::UnifiedTypePtr ReceiverTypeResolver::resolveIndexAccess(
     const ast::nodes::expressions::IndexAccessNode& node) const {
+    // MYT-496 — arrays only. The compiler emits ARRAY_GET for every index
+    // expression (ArrayCompiler.cpp), and a "first type argument" guess would
+    // type `Map<K, V>[k]` as K now that receivers keep their arguments.
     auto collType = resolve(node.getCollection());
-    if (!collType) return nullptr;
-    if (collType->isArray()) {
+    if (collType && collType->isArray()) {
         return collType->getElementType();
-    }
-    // Parameterized collection types (List<Foo>, ArrayList<Foo>) — first type
-    // argument is the element. We don't try to validate that the receiver
-    // actually implements an indexable interface; LSP best-effort.
-    const auto& args = collType->getTypeArguments();
-    if (!args.empty()) {
-        return args.front();
     }
     return nullptr;
 }
@@ -235,7 +200,7 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolveTernary(
 
 types::UnifiedTypePtr ReceiverTypeResolver::resolveNew(
     const ast::nodes::classes::NewNode& node) const {
-    return unifiedTypeFromClassName(node.getClassName());
+    return analysis::unifiedTypeFromTypeName(node.getClassName());
 }
 
 types::UnifiedTypePtr ReceiverTypeResolver::lookupVariableType(
@@ -247,10 +212,10 @@ types::UnifiedTypePtr ReceiverTypeResolver::lookupVariableType(
             if (name == "this") {
                 return types::UnifiedType::classType(cls->getClassName());
             }
-            // MYT-425 — strip generic args (`extends Box<Int>` → Box) so the
-            // registry lookup hits; no `extends` means the implicit Object.
+            // MYT-496 — keep the `extends` clause's arguments (`Box<Int>`) so the
+            // parent's members substitute; no `extends` means the implicit Object.
             if (cls->hasParentClass()) {
-                return unifiedTypeFromClassName(cls->getParentClassName());
+                return analysis::unifiedTypeFromTypeName(cls->getParentClassName());
             }
             return types::UnifiedType::classType(analysis::kObjectClassName);
         }
@@ -293,7 +258,7 @@ types::UnifiedTypePtr ReceiverTypeResolver::lookupVariableType(
         if (auto v = env_->findVariable(name)) {
             if (auto ut = v->getUnifiedType()) return ut;
             if (!v->getClassName().empty()) {
-                return unifiedTypeFromClassName(v->getClassName());
+                return analysis::unifiedTypeFromTypeName(v->getClassName());
             }
         }
     }
@@ -317,7 +282,7 @@ types::UnifiedTypePtr ReceiverTypeResolver::findLocalDeclType(
             std::string cls = a->getClassName();
             types::UnifiedTypePtr ut = cls.empty()
                 ? types::UnifiedType::primitive(a->getVariableType())
-                : unifiedTypeFromClassName(cls);
+                : analysis::unifiedTypeFromTypeName(cls);
             if (ut) {
                 best = ut;
                 bestLine = line;
@@ -330,7 +295,7 @@ types::UnifiedTypePtr ReceiverTypeResolver::findLocalDeclType(
             const auto& tinfo = f->getVariableTypeInfo();
             types::UnifiedTypePtr ut = tinfo.className.empty()
                 ? types::UnifiedType::primitive(tinfo.baseType)
-                : unifiedTypeFromClassName(tinfo.className);
+                : analysis::unifiedTypeFromTypeName(tinfo.className);
             if (ut) {
                 best = ut;
                 bestLine = line;
@@ -349,13 +314,11 @@ types::UnifiedTypePtr ReceiverTypeResolver::findParamType(
     auto* enclosing = findEnclosingCallable(*documentAst_, cursorLine_, cursorCol_);
     if (!enclosing) return nullptr;
 
+    // MYT-496 — the full declared type ("Box<Apple>", "Foo[]"), not the base
+    // name, so a parameter receiver substitutes like a local one.
     auto fromGenericList = [&](const auto& params) -> types::UnifiedTypePtr {
         for (const auto& [pname, gt] : params) {
-            if (pname != name) continue;
-            if (!gt) return nullptr;
-            std::string base = gt->getBaseTypeName();
-            if (base.empty()) return nullptr;
-            return types::UnifiedType::classType(base);
+            if (pname == name) return analysis::unifiedTypeOf(gt.get());
         }
         return nullptr;
     };
@@ -366,9 +329,13 @@ types::UnifiedTypePtr ReceiverTypeResolver::findParamType(
     if (auto* m = dynamic_cast<const ast::nodes::classes::MethodNode*>(enclosing)) {
         return fromGenericList(m->getGenericParameters());
     }
-    // ConstructorNode params live in a different shape; skip — receiver
-    // chains keyed on a constructor parameter are vanishingly rare in mType
-    // code, and the LSP gracefully falls back to nullptr here.
+    // Constructor parameters are ParameterTypes that already carry the full
+    // spelling (ParameterParser: forClass("Box<Int>") / forArray("Foo[]")).
+    if (auto* c = dynamic_cast<const ast::nodes::classes::ConstructorNode*>(enclosing)) {
+        for (const auto& [pname, pt] : c->getParametersWithTypes()) {
+            if (pname == name) return analysis::unifiedTypeFromTypeName(pt.toString());
+        }
+    }
     return nullptr;
 }
 

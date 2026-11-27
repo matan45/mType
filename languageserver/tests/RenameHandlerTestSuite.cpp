@@ -386,6 +386,42 @@ void RenameHandlerTestSuite::registerTests(LspTestHarness& harness) {
         auto prep = handler.prepareRename("file:///unknown.mt", {0, 0});
         require(!prep.ok, "prepareRename should reject unknown URI");
     });
+
+    // MYT-496 — `extends Box<Int>` names class Box: the override set must
+    // be built from base names (TypeHierarchy::parentOf), in both directions.
+    harness.addTest("MYT-496 renames a method overridden through a generic parent", []() {
+        const std::string src =
+            "class Box<T> {\n"                                  // 0
+            "    public function get(): int { return 1; }\n"    // 1
+            "}\n"                                               // 2
+            "class IntBox extends Box<Int> {\n"                 // 3
+            "    public function get(): int { return 2; }\n"    // 4
+            "}\n";                                              // 5
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        RenameHandler handler(docMgr.get());
+
+        auto res = handler.rename("file:///t.mt", {1, 21}, "fetch");
+        require(res.ok, "rename from Box.get should reach the IntBox override: " + res.error);
+        require(totalEdits(res.edit) == 2,
+            "expected both get declarations renamed, got " + std::to_string(totalEdits(res.edit)));
+    });
+
+    harness.addTest("MYT-496 rename from the generic subclass reaches the parent", []() {
+        const std::string src =
+            "class Box<T> {\n"                                  // 0
+            "    public function get(): int { return 1; }\n"    // 1
+            "}\n"                                               // 2
+            "class IntBox extends Box<Int> {\n"                 // 3
+            "    public function get(): int { return 2; }\n"    // 4
+            "}\n";                                              // 5
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        RenameHandler handler(docMgr.get());
+
+        auto res = handler.rename("file:///t.mt", {4, 21}, "fetch");
+        require(res.ok, "rename from IntBox.get should reach Box.get: " + res.error);
+        require(totalEdits(res.edit) == 2,
+            "expected both get declarations renamed, got " + std::to_string(totalEdits(res.edit)));
+    });
 }
 
 } // namespace mtype::lsp::test

@@ -2,6 +2,7 @@
 #include "../src/DocumentManager.hpp"
 #include "../src/analysis/AstPositionIndex.hpp"
 #include "../../mType/ast/nodes/classes/ClassNode.hpp"
+#include "../../mType/ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../mType/ast/nodes/classes/MethodCallNode.hpp"
 #include "../../mType/ast/nodes/functions/FunctionCallNode.hpp"
 #include "TestFixtures.hpp"
@@ -176,6 +177,27 @@ void AstPositionIndexTestSuite::registerTests(LspTestHarness& harness) {
 
         require(findEnclosingClass(doc->ast, 1, 4) == nullptr,
             "classless document should have no enclosing class");
+    });
+
+    // MYT-496 — field reads are anchored at the member-name token, like calls.
+    harness.addTest("MYT-496 findMemberAccessAt matches the member-name token", []() {
+        auto docMgr = makeDocManager("file:///t.mt",
+            "class Foo {\n"                                  // 0
+            "    public int count;\n"                        // 1
+            "}\n"                                            // 2
+            "Foo f = new Foo();\n"                           // 3
+            "int n = f.count;\n");                           // 4 ('count' at cols 10-14)
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->isParsed, "doc should parse");
+
+        const auto* access = findMemberAccessAt(doc->ast, 4, 12, "count");
+        require(access != nullptr && access->getMemberName() == "count",
+            "cursor inside 'count' should find the MemberAccessNode");
+        require(findMemberAccessAt(doc->ast, 4, 8, "count") == nullptr,
+            "cursor on the receiver 'f' is not on the member name");
+        require(findMemberAccessAt(doc->ast, 4, 15, "count") == nullptr,
+            "cursor past the member name does not match");
+        require(findMemberAccessAt(doc->ast, 4, 12, "other") == nullptr, "name must match");
     });
 }
 

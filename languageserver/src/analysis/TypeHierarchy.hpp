@@ -49,6 +49,8 @@ namespace mtype::lsp::analysis
     // `Object` is the implicit root of every class chain. A registry `Object`
     // (declared or imported) wins; otherwise implicitObjectClass() stands in.
     // Interfaces do not reach Object (the compiler rejects `iface.toString()`).
+    // MYT-496 — neither do arrays: any array spelling ("Foo[]", "Box<Int>[]")
+    // resolves to implicitArrayClass(), a root whose only member is `length`.
     //
     // Walks are bounded by kMaxDepth and guarded against cycles.
     class TypeHierarchy
@@ -70,13 +72,21 @@ namespace mtype::lsp::analysis
         // Drops a trailing `?` and everything from the first `<`.
         static std::string baseName(const std::string& typeName);
 
+        // Array spellings give implicitArrayClass(); anything else is looked
+        // up by base name (generic arguments and `?` dropped).
         std::shared_ptr<const runtimeTypes::klass::ClassDefinition> findClass(const std::string& name) const;
         std::shared_ptr<const runtimeTypes::klass::InterfaceDefinition> findInterface(const std::string& name) const;
         bool isKnownType(const std::string& name) const;  // class, interface or Object
 
         // Stripped parent name; "Object" when the class has no `extends`;
-        // "" for Object itself or an unknown class.
+        // "" for a root (Object, arrays) or an unknown class.
         std::string parentOf(const std::string& className) const;
+
+        // The `extends` clause as a receiver type — generic arguments KEPT and
+        // bound from `className`'s own ("Mid<Apple>" with `class Mid<X>
+        // extends Box<X>` gives "Box<Apple>"). What `super` refers to inside
+        // `className`. "Object" without `extends`; "" for a root or unknown.
+        std::string superTypeOf(const std::string& className) const;
         bool isSameOrSubclass(const std::string& candidate, const std::string& ancestor) const;
 
         // Most-derived first, ending at Object. A parent missing from the

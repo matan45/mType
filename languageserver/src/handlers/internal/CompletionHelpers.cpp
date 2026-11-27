@@ -212,7 +212,8 @@ namespace mtype::lsp::internal
                           const std::string& kind,
                           const std::string& owner,
                           const std::string& name,
-                          const std::string& receiver)
+                          const std::string& receiver,
+                          const std::string& enclosing)
     {
         json data = {
             {"uri", uri},
@@ -221,6 +222,7 @@ namespace mtype::lsp::internal
         };
         if (!owner.empty()) data["owner"] = owner;
         if (!receiver.empty()) data["receiver"] = receiver;
+        if (!enclosing.empty()) data["enclosing"] = enclosing;
         item.data = std::move(data);
     }
 
