@@ -157,7 +157,11 @@ namespace vm::compiler::validation
         std::string baseName = ::types::TypeConversionUtils::stripNullable(className);
 
         // Skip validation for generic type parameters (T, K, V, E, etc.)
-        // Generic types will be validated at runtime when instantiated
+        // Generic types will be validated at runtime when instantiated.
+        // MYT-534: callers that know the scope (ClassCompiler::
+        // validateReceiverMethodExists) skip DECLARED type parameters of any
+        // spelling before calling; this shape check is only the fallback for
+        // single-letter names that leak out of their declaring scope.
         if (baseName.length() == 1 && std::isupper(baseName[0]))
         {
             return; // Generic type parameter - skip validation

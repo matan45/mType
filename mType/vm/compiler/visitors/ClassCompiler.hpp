@@ -63,6 +63,16 @@ namespace vm::compiler::visitors
         void compileStaticMethodCall(ast::MethodCallNode* node);
         void compileInstanceMethodCall(ast::MethodCallNode* node);
 
+        // MYT-534: compile-time "method exists" check for an instance-call
+        // receiver. Skipped when the receiver is typed by a type parameter
+        // declared in an enclosing class/method/function scope, whatever its
+        // spelling (Item, Elem, T1): such a call dispatches by name on the
+        // receiver's runtime class, exactly like a call on `T`.
+        void validateReceiverMethodExists(const std::string& objectClassName,
+                                          const std::string& methodName,
+                                          size_t argCount,
+                                          const ast::SourceLocation& location);
+
         // Helper method for auto-boxing method arguments
         bool tryAutoBoxArgument(ast::ASTNode* argument, const std::string& expectedType);
 

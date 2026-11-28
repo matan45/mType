@@ -184,6 +184,16 @@ namespace vm::compiler::types
         value::ValueType classifyReturnTypeName(const std::string& returnType) const;
         bool isUnresolvedGenericReturnTypeName(const std::string& returnType) const;
 
+        // MYT-534: true when `typeName` (after binding resolution, without
+        // '?' and trailing "[]") names a generic parameter declared by the
+        // receiver's class or one of its ancestors, whatever its spelling
+        // (Item, Elem, T1). Such a return type is reported as unknown (""),
+        // as the single-letter shape rule already does for `T`, so a
+        // parameter name that is out of scope at the call site never
+        // reaches call-site validation as if it were a class name.
+        bool isReceiverTypeParameterName(const std::string& typeName,
+                                         const std::string& receiverClassName) const;
+
         // Per-node-kind className helpers for inferExpressionClassName
         std::string inferArrayCreationClassName(
             ast::nodes::expressions::ArrayCreationNode* arrCreate) const;
