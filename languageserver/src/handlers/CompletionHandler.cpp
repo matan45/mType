@@ -8,8 +8,6 @@
 #include "../../../mType/diagnostics/IdentifierEnumerator.hpp"
 #include "../../../mType/environment/Environment.hpp"
 #include "../../../mType/environment/registry/AnnotationRegistry.hpp"
-#include "../../../mType/environment/registry/FunctionRegistry.hpp"
-#include "../../../mType/environment/registry/InterfaceRegistry.hpp"
 #include "../../../mType/util/EditDistance.hpp"
 #include "../../../mType/util/TokenExtraction.hpp"
 
@@ -58,7 +56,8 @@ namespace mtype::lsp
           pathCompletionHandler_(std::make_unique<PathCompletionHandler>(docMgr)),
           memberCompletionProvider_(std::make_unique<MemberCompletionProvider>(docMgr)),
           autoImportProvider_(std::make_unique<AutoImportCompletionProvider>(docMgr, workspaceIndex_)),
-          completionResolver_(std::make_unique<CompletionResolver>(docMgr)) {}
+          completionResolver_(std::make_unique<CompletionResolver>(docMgr)),
+          scopeProvider_(std::make_unique<CompletionScopeProvider>(docMgr)) {}
 
     void CompletionHandler::setProjectConfig(std::shared_ptr<ProjectConfigProvider> config)
     {
@@ -114,15 +113,24 @@ namespace mtype::lsp
         // before the operator is the pre-MYT-496 fallback.
         const auto receiver = internal::receiverBeforeOperator(
             match->trimmed, match->operatorPos, match->isStaticAccess);
+        if (receiver.chainText.empty() && receiver.identifier.empty()) return std::nullopt;
+
+        // MYT-427 — a local or parameter receiver resolves through the caret's
+        // scope in the current text; null falls back to the last good parse.
+        // A bare `Class::` receiver is a class name, never a binding.
+        const bool receiverMayBeBinding = !match->isStaticAccess || !receiver.chainText.empty();
+        const auto context = receiverMayBeBinding ? scopeProvider_->contextAt(uri, position) : nullptr;
+        const analysis::CompletionScope* scope = context ? &context->scope : nullptr;
         std::optional<std::vector<CompletionItem>> chained;
         if (!receiver.chainText.empty()) {
-            chained = memberCompletionProvider_->getChainedMemberCompletions(uri, receiver.chainText, position);
+            chained = memberCompletionProvider_->getChainedMemberCompletions(
+                uri, receiver.chainText, position, scope);
         }
         if (!chained && receiver.identifier.empty()) return std::nullopt;
 
         auto items = chained ? std::move(*chained)
                              : memberCompletionProvider_->getMemberCompletions(
-                                   uri, receiver.identifier, position.line, match->isStaticAccess);
+                                   uri, receiver.identifier, position.line, match->isStaticAccess, scope);
         applyFuzzyFilter(items, typedPrefix);
         stripCallSnippets(items, followedByOpenParen);
         internal::applyReplacementEdit(items, position, typedPrefix);
@@ -183,7 +191,7 @@ namespace mtype::lsp
         append(getTypeCompletions(uri));
         append(internal::builtinCompletions());
         append(internal::collectionCompletions());
-        append(getIdentifierCompletions(uri));
+        append(getIdentifierCompletions(uri, position));
 
         // Filter the in-scope pool before adding auto-import items so
         // workspace matches aren't fighting in-scope matches for the
@@ -306,117 +314,6 @@ namespace mtype::lsp
             items.push_back(std::move(item));
         }
         return items;
-    }
-
-    std::vector<CompletionItem> CompletionHandler::getIdentifierCompletions(
-        const std::string& uri) const
-    {
-        std::vector<CompletionItem> items;
-        auto doc = documentManager_->getDocument(uri);
-        if (!doc || !doc->environment) return items;
-
-        const auto& env = *doc->environment;
-        // Shared dedup set so the same name isn't surfaced twice across
-        // overlapping pools (variable + class with same casing is rare,
-        // but the guard is cheap).
-        std::unordered_set<std::string> seen;
-        addVariableItems(items, env, seen);
-        addFunctionItems(items, env, uri, seen);
-        addClassItems(items, env, seen);
-        addInterfaceItems(items, env, seen);
-        return items;
-    }
-
-    void CompletionHandler::addVariableItems(
-        std::vector<CompletionItem>& items,
-        const environment::Environment& env,
-        std::unordered_set<std::string>& seen) const
-    {
-        auto variables = diagnostics::IdentifierEnumerator::visibleVariables(&env);
-        for (const auto& name : variables) {
-            if (!seen.insert(name).second) continue;
-            CompletionItem item;
-            item.label = name;
-            item.kind = static_cast<int>(CompletionItemKind::Variable);
-            item.detail = "variable";
-            item.insertText = name;
-            items.push_back(std::move(item));
-        }
-    }
-
-    void CompletionHandler::addFunctionItems(
-        std::vector<CompletionItem>& items,
-        const environment::Environment& env,
-        const std::string& uri,
-        std::unordered_set<std::string>& seen) const
-    {
-        auto functions = diagnostics::IdentifierEnumerator::visibleFunctions(&env);
-        auto registry = env.getFunctionRegistry();
-        for (const auto& name : functions) {
-            if (!seen.insert(name).second) continue;
-            CompletionItem item;
-            item.label = name;
-            item.kind = static_cast<int>(CompletionItemKind::Function);
-            item.detail = "function";
-            item.insertText = name;
-            item.filterText = name;
-            if (registry) {
-                if (auto fn = registry->findFunction(name)) {
-                    std::string returnType = internal::valueTypeToString(fn->getReturnType());
-                    if (fn->getReturnType() == value::ValueType::OBJECT
-                        && !fn->getReturnClassName().empty()) {
-                        returnType = fn->getReturnClassName();
-                    }
-                    const auto& params = fn->getParametersWithTypes();
-                    item.detail = name + "(" + internal::formatParameters(params)
-                        + "): " + returnType;
-                    item.insertText = internal::buildCallSnippet(name, params);
-                    item.insertTextFormat = internal::kSnippetInsertTextFormat;
-                }
-            }
-            internal::attachCallCommitChars(item);
-            internal::stampResolveData(item, uri, "function", /*owner=*/"", name);
-            items.push_back(std::move(item));
-        }
-    }
-
-    void CompletionHandler::addClassItems(
-        std::vector<CompletionItem>& items,
-        const environment::Environment& env,
-        std::unordered_set<std::string>& seen) const
-    {
-        auto classes = diagnostics::IdentifierEnumerator::visibleClasses(&env);
-        for (const auto& name : classes) {
-            if (!seen.insert(name).second) continue;
-            CompletionItem item;
-            item.label = name;
-            item.kind = static_cast<int>(CompletionItemKind::Class);
-            item.detail = "class";
-            item.insertText = name;
-            items.push_back(std::move(item));
-        }
-    }
-
-    void CompletionHandler::addInterfaceItems(
-        std::vector<CompletionItem>& items,
-        const environment::Environment& env,
-        std::unordered_set<std::string>& seen) const
-    {
-        // Interfaces aren't covered by IdentifierEnumerator; walk the
-        // registry directly. Same source the standalone
-        // getInterfaceCompletions uses.
-        auto interfaceRegistry = env.getInterfaceRegistry();
-        if (!interfaceRegistry) return;
-        const auto& allInterfaces = interfaceRegistry->getAllInterfaces();
-        for (const auto& [name, def] : allInterfaces) {
-            if (!seen.insert(name).second) continue;
-            CompletionItem item;
-            item.label = name;
-            item.kind = static_cast<int>(CompletionItemKind::Interface);
-            item.detail = "interface";
-            item.insertText = name;
-            items.push_back(std::move(item));
-        }
     }
 
     std::vector<CompletionItem> CompletionHandler::getClassCompletions(

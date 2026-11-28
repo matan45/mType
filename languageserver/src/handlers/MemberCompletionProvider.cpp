@@ -36,13 +36,14 @@ namespace mtype::lsp
             const std::string& objectName,
             int line,
             bool isStaticAccess,
-            const std::string& enclosingClass)
+            const std::string& enclosingClass,
+            const analysis::CompletionScope* scope)
         {
             if (isStaticAccess) return TypeHierarchy::baseName(objectName);
             if (objectName == "this") return enclosingClass;
             if (objectName == "super") return hierarchy.superTypeOf(enclosingClass);
-            if (!doc.isParsed) return {};
-            const ReceiverTypeResolver resolver(doc.environment, &doc.ast, line, /*cursorCol*/ 0);
+            if (!doc.isParsed && !scope) return {};
+            const ReceiverTypeResolver resolver(doc.environment, &doc.ast, line, /*cursorCol*/ 0, scope);
             return analysis::typeNameOf(resolver.lookupVariableType(objectName));
         }
 
@@ -140,7 +141,8 @@ namespace mtype::lsp
         const std::string& uri,
         const std::string& objectName,
         int line,
-        bool isStaticAccess)
+        bool isStaticAccess,
+        const analysis::CompletionScope* scope)
     {
         auto doc = documentManager_->getDocument(uri);
         if (!doc || !doc->environment) return {};
@@ -150,24 +152,25 @@ namespace mtype::lsp
         const TypeHierarchy hierarchy(*doc->environment);
         const std::string enclosingClass = internal::inferEnclosingClass(doc->content, line);
         const std::string varType = resolveTargetType(
-            *doc, hierarchy, objectName, line, isStaticAccess, enclosingClass);
+            *doc, hierarchy, objectName, line, isStaticAccess, enclosingClass, scope);
         return completeMembersOf(*doc, uri, hierarchy, varType, enclosingClass, isStaticAccess);
     }
 
     std::optional<std::vector<CompletionItem>> MemberCompletionProvider::getChainedMemberCompletions(
         const std::string& uri,
         const std::string& expressionText,
-        const Position& position)
+        const Position& position,
+        const analysis::CompletionScope* scope)
     {
         auto doc = documentManager_->getDocument(uri);
         if (!doc || !doc->environment) return std::nullopt;
 
         // MYT-496 — `b.get().`, `apples[0].`, `h.apple.`: type the receiver
         // expression the way hover does (ReceiverTypeResolver), resolving
-        // locals against the last good parse.
+        // locals against the caret's scope (MYT-427), else the last good parse.
         const std::string varType = analysis::resolveReceiverExpressionType(
             expressionText, doc->environment, doc->isParsed ? &doc->ast : nullptr,
-            position.line, position.character);
+            position.line, position.character, scope);
         if (varType.empty()) return std::nullopt;
 
         const TypeHierarchy hierarchy(*doc->environment);

@@ -1,6 +1,8 @@
 #include "ReceiverTypeResolver.hpp"
 
 #include "AstPositionIndex.hpp"
+#include "CompletionScope.hpp"
+#include "DeclaredTypes.hpp"
 #include "ImplicitObjectClass.hpp"
 #include "TypeHierarchy.hpp"
 #include "TypeNames.hpp"
@@ -20,7 +22,6 @@
 #include "../../../mType/ast/nodes/statements/AssignmentNode.hpp"
 #include "../../../mType/ast/nodes/statements/ForEachNode.hpp"
 #include "../../../mType/ast/nodes/statements/ProgramNode.hpp"
-#include "../../../mType/ast/GenericType.hpp"
 
 #include "../../../mType/environment/Environment.hpp"
 #include "../../../mType/environment/registry/ClassDefinition.hpp"
@@ -186,11 +187,13 @@ std::optional<analysis::FieldHit> visibleFieldHit(const analysis::TypeHierarchy&
 ReceiverTypeResolver::ReceiverTypeResolver(
     std::shared_ptr<environment::Environment> env,
     const std::vector<std::unique_ptr<ast::ASTNode>>* documentAst,
-    int cursorLine, int cursorCol)
+    int cursorLine, int cursorCol,
+    const analysis::CompletionScope* scope)
     : env_(std::move(env)),
       documentAst_(documentAst),
       cursorLine_(cursorLine),
-      cursorCol_(cursorCol) {}
+      cursorCol_(cursorCol),
+      scope_(scope) {}
 
 types::UnifiedTypePtr ReceiverTypeResolver::resolve(const ast::ASTNode* receiver) const {
     if (!receiver) return nullptr;
@@ -306,10 +309,8 @@ types::UnifiedTypePtr ReceiverTypeResolver::lookupVariableType(
     const std::string& name) const {
     if (name.empty()) return nullptr;
 
-    if ((name == "this" || name == "super") && documentAst_) {
-        if (auto t = thisOrSuperType(findEnclosingClass(*documentAst_, cursorLine_, cursorCol_), name)) {
-            return t;
-        }
+    if (name == "this" || name == "super") {
+        if (auto t = thisOrSuperType(enclosingClassNode(), name)) return t;
     }
 
     // Class-name shortcut: `Audio` in `Audio::sndChord.play()` parses as a
@@ -327,11 +328,17 @@ types::UnifiedTypePtr ReceiverTypeResolver::lookupVariableType(
         if (auto ut = qualifiedStaticFieldType(*env_, name)) return ut;
     }
 
-    // Local decl scan (most common path for `Foo f = ...` / `for (Foo f : ...)`).
-    if (auto t = findLocalDeclType(name)) return t;
+    if (scope_) {
+        // MYT-427 — the caret's scope: a binding (even an untyped one) shadows
+        // fields and globals, exactly as the compiler resolves locals first.
+        if (const auto* binding = scope_->find(name)) return binding->type;
+    } else {
+        // Local decl scan (most common path for `Foo f = ...` / `for (Foo f : ...)`).
+        if (auto t = findLocalDeclType(name)) return t;
 
-    // Parameter of the enclosing function/method/constructor.
-    if (auto t = findParamType(name)) return t;
+        // Parameter of the enclosing function/method/constructor.
+        if (auto t = findParamType(name)) return t;
+    }
 
     // MYT-497 — a bare field of the enclosing class (`engine.start()` in a method).
     if (auto hit = enclosingFieldHit(name)) {
@@ -349,34 +356,20 @@ types::UnifiedTypePtr ReceiverTypeResolver::findLocalDeclType(
     types::UnifiedTypePtr best;
     int bestLine = -1;
 
+    // Line-based and scope-blind: the fallback when no CompletionScope is
+    // known. The declaration must precede the cursor; an untyped (VOID)
+    // assignment is a re-assignment, not a declaration (declaredTypeOf: null).
+    auto consider = [&](const ast::ASTNode& n, const std::string& declared, types::UnifiedTypePtr ut) {
+        const int line = n.getLocation().getLine();
+        if (declared != name || line > cursorLine_ + 1 || line <= bestLine || !ut) return;
+        best = std::move(ut);
+        bestLine = line;
+    };
     walkAst(*documentAst_, [&](const ast::ASTNode* n) -> bool {
         if (auto* a = dynamic_cast<const ast::nodes::statements::AssignmentNode*>(n)) {
-            if (a->getVariableName() != name) return false;
-            if (a->getVariableType() == value::ValueType::VOID) return false;  // re-assignment, not a decl
-            int line = a->getLocation().getLine();
-            if (line > cursorLine_ + 1) return false;  // decl must precede the cursor
-            if (line <= bestLine) return false;
-            std::string cls = a->getClassName();
-            types::UnifiedTypePtr ut = cls.empty()
-                ? types::UnifiedType::primitive(a->getVariableType())
-                : analysis::unifiedTypeFromTypeName(cls);
-            if (ut) {
-                best = ut;
-                bestLine = line;
-            }
+            consider(*a, a->getVariableName(), analysis::declaredTypeOf(*a));
         } else if (auto* f = dynamic_cast<const ast::nodes::statements::ForEachNode*>(n)) {
-            if (f->getVariableName() != name) return false;
-            int line = f->getLocation().getLine();
-            if (line > cursorLine_ + 1) return false;
-            if (line <= bestLine) return false;
-            const auto& tinfo = f->getVariableTypeInfo();
-            types::UnifiedTypePtr ut = tinfo.className.empty()
-                ? types::UnifiedType::primitive(tinfo.baseType)
-                : analysis::unifiedTypeFromTypeName(tinfo.className);
-            if (ut) {
-                best = ut;
-                bestLine = line;
-            }
+            consider(*f, f->getVariableName(), analysis::declaredTypeOf(*f));
         }
         return false;
     });
@@ -393,37 +386,30 @@ types::UnifiedTypePtr ReceiverTypeResolver::findParamType(
 
     // MYT-496 — the full declared type ("Box<Apple>", "Foo[]"), not the base
     // name, so a parameter receiver substitutes like a local one.
-    auto fromGenericList = [&](const auto& params) -> types::UnifiedTypePtr {
-        for (const auto& [pname, gt] : params) {
-            if (pname == name) return analysis::unifiedTypeOf(gt.get());
-        }
-        return nullptr;
-    };
-
-    if (auto* f = dynamic_cast<const ast::nodes::functions::FunctionNode*>(enclosing)) {
-        return fromGenericList(f->getGenericParameters());
-    }
-    if (auto* m = dynamic_cast<const ast::nodes::classes::MethodNode*>(enclosing)) {
-        return fromGenericList(m->getGenericParameters());
-    }
-    // Constructor parameters are ParameterTypes that already carry the full
-    // spelling (ParameterParser: forClass("Box<Int>") / forArray("Foo[]")).
-    if (auto* c = dynamic_cast<const ast::nodes::classes::ConstructorNode*>(enclosing)) {
-        for (const auto& [pname, pt] : c->getParametersWithTypes()) {
-            if (pname == name) return analysis::unifiedTypeFromTypeName(pt.toString());
-        }
+    for (auto& [pname, type] : analysis::callableParameters(*enclosing)) {
+        if (pname == name) return type;
     }
     return nullptr;
 }
 
 std::optional<analysis::FieldHit> ReceiverTypeResolver::enclosingFieldHit(
     const std::string& name) const {
-    if (!documentAst_ || !env_ || name.find("::") != std::string::npos) return std::nullopt;
+    if (!env_ || name.find("::") != std::string::npos) return std::nullopt;
 
-    const auto* cls = findEnclosingClass(*documentAst_, cursorLine_, cursorCol_);
-    if (!cls || !insideClassExtent(*documentAst_, *cls, cursorLine_ + 1)) return std::nullopt;
-    const FieldContext context =
-        fieldContextOf(*cls, findEnclosingCallable(*documentAst_, cursorLine_, cursorCol_));
+    // MYT-427 — the caret's scope knows its class and callable exactly; the
+    // line-based finders are the fallback.
+    const ast::nodes::classes::ClassNode* cls = nullptr;
+    const ast::ASTNode* callable = nullptr;
+    if (scope_) {
+        cls = scope_->enclosingClass;
+        callable = scope_->enclosingCallable;
+    } else if (documentAst_) {
+        cls = findEnclosingClass(*documentAst_, cursorLine_, cursorCol_);
+        if (cls && !insideClassExtent(*documentAst_, *cls, cursorLine_ + 1)) cls = nullptr;
+        callable = findEnclosingCallable(*documentAst_, cursorLine_, cursorCol_);
+    }
+    if (!cls) return std::nullopt;
+    const FieldContext context = fieldContextOf(*cls, callable);
     if (context == FieldContext::None) return std::nullopt;
 
     auto hit = visibleFieldHit(analysis::TypeHierarchy(*env_), cls->getClassName(), name,
@@ -436,6 +422,11 @@ std::optional<analysis::FieldHit> ReceiverTypeResolver::enclosingFieldHit(
     return hit;
 }
 
+const ast::nodes::classes::ClassNode* ReceiverTypeResolver::enclosingClassNode() const {
+    if (scope_) return scope_->enclosingClass;
+    return documentAst_ ? findEnclosingClass(*documentAst_, cursorLine_, cursorCol_) : nullptr;
+}
+
 std::optional<analysis::FieldHit> ReceiverTypeResolver::bareFieldHit(const std::string& name) const {
     if (name.empty() || name == "this" || name == "super") return std::nullopt;
     if (env_) {
@@ -443,7 +434,9 @@ std::optional<analysis::FieldHit> ReceiverTypeResolver::bareFieldHit(const std::
             return std::nullopt;
         }
     }
-    if (findLocalDeclType(name) || findParamType(name)) return std::nullopt;
+    const bool shadowed = scope_ ? scope_->find(name) != nullptr
+                                 : (findLocalDeclType(name) || findParamType(name));
+    if (shadowed) return std::nullopt;
     return enclosingFieldHit(name);
 }
 

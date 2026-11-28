@@ -5,6 +5,7 @@
 #include "../src/analysis/WorkspaceSymbolIndex.hpp"
 #include "../src/utils/LSPTypes.hpp"
 #include "../src/utils/UriUtils.hpp"
+#include "CompletionTestHelpers.hpp"
 #include "TempDir.hpp"
 #include "TestFixtures.hpp"
 
@@ -15,53 +16,13 @@ namespace mtype::lsp::test {
 
 namespace {
 
-bool hasItemWithLabel(const std::vector<CompletionItem>& items, const std::string& label) {
-    return std::any_of(items.begin(), items.end(),
-        [&](const CompletionItem& item) { return item.label == label; });
-}
-
-bool hasItemWithKind(const std::vector<CompletionItem>& items, const std::string& label, int kind) {
-    return std::any_of(items.begin(), items.end(),
-        [&](const CompletionItem& item) { return item.label == label && item.kind == kind; });
-}
-
-const CompletionItem* findItemWithLabel(const std::vector<CompletionItem>& items, const std::string& label) {
-    auto it = std::find_if(items.begin(), items.end(),
-        [&](const CompletionItem& item) { return item.label == label; });
-    return it == items.end() ? nullptr : &(*it);
-}
-
-const CompletionItem* findAutoImportItem(
-    const std::vector<CompletionItem>& items,
-    const std::string& label) {
-    auto it = std::find_if(items.begin(), items.end(),
-        [&](const CompletionItem& item) {
-            return item.label == label
-                && item.detail.has_value()
-                && item.detail->find("Auto-import") == 0;
-        });
-    return it == items.end() ? nullptr : &(*it);
-}
+// hasItemWithLabel, findItemWithLabel, findAutoImportItem, detailContains,
+// countLabel and completeAt live in CompletionTestHelpers.hpp (MYT-427).
 
 // MYT-425 — declaring class/interface stamped into the resolve data.
 std::string ownerOf(const CompletionItem* item) {
     if (!item || !item->data || !item->data->is_object()) return {};
     return item->data->value("owner", std::string{});
-}
-
-bool detailContains(const CompletionItem* item, const std::string& text) {
-    return item && item->detail && item->detail->find(text) != std::string::npos;
-}
-
-std::size_t countLabel(const std::vector<CompletionItem>& items, const std::string& label) {
-    return static_cast<std::size_t>(std::count_if(items.begin(), items.end(),
-        [&](const CompletionItem& item) { return item.label == label; }));
-}
-
-std::vector<CompletionItem> completeAt(const std::string& uri, const std::string& source, Position at) {
-    auto docMgr = makeDocManager(uri, source);
-    CompletionHandler handler(docMgr.get());
-    return handler.handleCompletion(uri, at);
 }
 
 // =====================================================================
@@ -1174,18 +1135,16 @@ function topLevelFn(): void {}
     // Test 12: Member access via dot
     // ---------------------------------------------------------------
     harness.addTest("member access via dot triggers member completions", []() {
-        auto docMgr = makeDocManager("file:///test/dot.mt",
-            "class Dog {\n    function bark(): void {}\n}\nlet d = new Dog();\nd.");
-        CompletionHandler handler(docMgr.get());
-        auto items = handler.handleCompletion("file:///test/dot.mt", {4, 2});
+        // MYT-427 — the real editor flow: `d.` was just typed, so the buffer
+        // no longer parses; the receiver resolves through the completion parse.
+        const std::string good =
+            "class Dog {\n    public function bark(): void {}\n}\nDog d = new Dog();\nd.bark();\n";
+        const std::string broken =
+            "class Dog {\n    public function bark(): void {}\n}\nDog d = new Dog();\nd.|\n";
+        auto items = completeAfterEdit("file:///test/dot.mt", good, broken);
 
-        // Should return member completions for Dog. If type inference works,
-        // "bark" should be there. If not, we at least verify no crash.
-        if (!items.empty()) {
-            // Check that these are member-context items (not keywords)
-            require(!hasItemWithLabel(items, "class"),
-                "member access should not show keywords");
-        }
+        require(hasItemWithLabel(items, "bark"), "expected Dog's 'bark' on `d.`");
+        require(!hasItemWithLabel(items, "class"), "member access should not show keywords");
     });
 
     harness.addTest("member access: unknown receiver does not show unrelated members", []() {

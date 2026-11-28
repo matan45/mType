@@ -30,7 +30,8 @@ namespace mtype::lsp::analysis
         std::string parseAndResolve(const std::string& expressionText,
                                     const std::shared_ptr<environment::Environment>& environment,
                                     const std::vector<std::unique_ptr<ast::ASTNode>>* documentAst,
-                                    int cursorLine, int cursorCol)
+                                    int cursorLine, int cursorCol,
+                                    const CompletionScope* scope)
         {
             auto reader = std::make_unique<MemoryFileReader>();
             reader->setContent(kScratchPath, expressionText);
@@ -41,7 +42,7 @@ namespace mtype::lsp::analysis
             // both are alive anyway — no lifetime questions to answer.
             auto expression = parser.parseExpression();
             if (!expression || !consumedEverything(parser)) return {};
-            const ReceiverTypeResolver resolver(environment, documentAst, cursorLine, cursorCol);
+            const ReceiverTypeResolver resolver(environment, documentAst, cursorLine, cursorCol, scope);
             return resolver.resolveTypeName(expression.get());
         }
     }
@@ -50,12 +51,13 @@ namespace mtype::lsp::analysis
         const std::string& expressionText,
         const std::shared_ptr<environment::Environment>& environment,
         const std::vector<std::unique_ptr<ast::ASTNode>>* documentAst,
-        int cursorLine, int cursorCol)
+        int cursorLine, int cursorCol,
+        const CompletionScope* scope)
     {
         if (expressionText.empty() || !environment) return {};
         std::string type;
         try {
-            type = parseAndResolve(expressionText, environment, documentAst, cursorLine, cursorCol);
+            type = parseAndResolve(expressionText, environment, documentAst, cursorLine, cursorCol, scope);
         } catch (...) {
             // Lexer/parser errors on a half-typed receiver: no completion.
             type.clear();

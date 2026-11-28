@@ -1,58 +1,29 @@
 #include "AstPositionIndex.hpp"
 
 #include "../../../mType/ast/ASTNode.hpp"
-#include "../../../mType/ast/nodes/statements/ProgramNode.hpp"
-#include "../../../mType/ast/nodes/statements/BlockNode.hpp"
-#include "../../../mType/ast/nodes/statements/AssignmentNode.hpp"
-#include "../../../mType/ast/nodes/statements/MemberAssignmentNode.hpp"
-#include "../../../mType/ast/nodes/statements/IndexAssignmentNode.hpp"
-#include "../../../mType/ast/nodes/statements/IfNode.hpp"
-#include "../../../mType/ast/nodes/statements/WhileNode.hpp"
-#include "../../../mType/ast/nodes/statements/DoWhileNode.hpp"
-#include "../../../mType/ast/nodes/statements/ForNode.hpp"
-#include "../../../mType/ast/nodes/statements/ForEachNode.hpp"
-#include "../../../mType/ast/nodes/statements/SwitchNode.hpp"
-#include "../../../mType/ast/nodes/statements/CaseNode.hpp"
-#include "../../../mType/ast/nodes/statements/DefaultCaseNode.hpp"
-#include "../../../mType/ast/nodes/statements/MatchNode.hpp"
-#include "../../../mType/ast/nodes/statements/MatchCaseNode.hpp"
-#include "../../../mType/ast/nodes/statements/MatchDefaultNode.hpp"
-#include "../../../mType/ast/nodes/statements/TryNode.hpp"
-#include "../../../mType/ast/nodes/statements/CatchNode.hpp"
-#include "../../../mType/ast/nodes/statements/ThrowNode.hpp"
 #include "../../../mType/ast/nodes/classes/ClassNode.hpp"
-#include "../../../mType/ast/nodes/classes/FieldNode.hpp"
 #include "../../../mType/ast/nodes/classes/MethodNode.hpp"
 #include "../../../mType/ast/nodes/classes/ConstructorNode.hpp"
-#include "../../../mType/ast/nodes/classes/InterfaceNode.hpp"
-#include "../../../mType/ast/nodes/classes/NewNode.hpp"
 #include "../../../mType/ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../mType/ast/nodes/classes/MethodCallNode.hpp"
-#include "../../../mType/ast/nodes/classes/SuperConstructorCallNode.hpp"
 #include "../../../mType/ast/nodes/classes/SuperMethodCallNode.hpp"
-#include "../../../mType/ast/nodes/classes/SuperMemberAssignmentNode.hpp"
-#include "../../../mType/ast/nodes/classes/ThisConstructorCallNode.hpp"
 #include "../../../mType/ast/nodes/functions/FunctionNode.hpp"
 #include "../../../mType/ast/nodes/functions/FunctionCallNode.hpp"
-#include "../../../mType/ast/nodes/functions/ReturnNode.hpp"
-#include "../../../mType/ast/nodes/expressions/BinaryExpNode.hpp"
-#include "../../../mType/ast/nodes/expressions/UnaryExpNode.hpp"
-#include "../../../mType/ast/nodes/expressions/TernaryExpNode.hpp"
-#include "../../../mType/ast/nodes/expressions/IndexAccessNode.hpp"
-#include "../../../mType/ast/nodes/expressions/CastExpression.hpp"
-#include "../../../mType/ast/nodes/expressions/InstanceOfExpression.hpp"
-#include "../../../mType/ast/nodes/expressions/AwaitExpression.hpp"
-#include "../../../mType/ast/nodes/expressions/ArrayLiteralNode.hpp"
-#include "../../../mType/ast/nodes/expressions/ArrayCreationNode.hpp"
-#include "../../../mType/ast/nodes/expressions/LambdaNode.hpp"
 
 namespace mtype::lsp {
 
 namespace {
 
-// Forward-decls so the dispatch below can recurse.
+// Preorder: visit the node, then its children (forEachChild, in
+// AstPositionIndex_Children.cpp). Returns true to short-circuit traversal.
 bool descend(const ast::ASTNode* node,
-             const std::function<bool(const ast::ASTNode*)>& visit);
+             const std::function<bool(const ast::ASTNode*)>& visit) {
+    if (!node) return false;
+    if (visit(node)) return true;
+    return forEachChild(node, [&visit](const ast::ASTNode* child) {
+        return descend(child, visit);
+    });
+}
 
 bool descendList(const std::vector<std::unique_ptr<ast::ASTNode>>& nodes,
                  const std::function<bool(const ast::ASTNode*)>& visit) {
@@ -62,184 +33,17 @@ bool descendList(const std::vector<std::unique_ptr<ast::ASTNode>>& nodes,
     return false;
 }
 
-// One stop on the recursive walk: visit the node, then descend into its
-// children. Returns true to short-circuit traversal.
-bool descend(const ast::ASTNode* node,
-             const std::function<bool(const ast::ASTNode*)>& visit) {
-    if (!node) return false;
-    if (visit(node)) return true;
-
-    // Containers
-    if (auto* p = dynamic_cast<const ast::nodes::statements::ProgramNode*>(node)) {
-        return descendList(p->getStatements(), visit);
+// Depth-first: `path` holds the chain from the root to `node` while `node`
+// is being searched, and the full chain to the first match on success.
+bool pathTo(const ast::ASTNode* node,
+            const std::function<bool(const ast::ASTNode*)>& match,
+            std::vector<const ast::ASTNode*>& path) {
+    path.push_back(node);
+    if (match(node)) return true;
+    if (forEachChild(node, [&](const ast::ASTNode* child) { return pathTo(child, match, path); })) {
+        return true;
     }
-    if (auto* b = dynamic_cast<const ast::nodes::statements::BlockNode*>(node)) {
-        return descendList(b->getStatements(), visit);
-    }
-    if (auto* c = dynamic_cast<const ast::nodes::classes::ClassNode*>(node)) {
-        if (descendList(c->getFields(), visit)) return true;
-        if (descendList(c->getConstructors(), visit)) return true;
-        if (descendList(c->getMethods(), visit)) return true;
-        return false;
-    }
-    if (auto* i = dynamic_cast<const ast::nodes::classes::InterfaceNode*>(node)) {
-        return descendList(i->getMethods(), visit);
-    }
-
-    // Function / method / constructor bodies
-    if (auto* f = dynamic_cast<const ast::nodes::functions::FunctionNode*>(node)) {
-        return descend(f->getBodyPtr(), visit);
-    }
-    if (auto* m = dynamic_cast<const ast::nodes::classes::MethodNode*>(node)) {
-        return descend(m->getBodyPtr(), visit);
-    }
-    if (auto* k = dynamic_cast<const ast::nodes::classes::ConstructorNode*>(node)) {
-        return descend(k->getBodyPtr(), visit);
-    }
-    if (auto* fld = dynamic_cast<const ast::nodes::classes::FieldNode*>(node)) {
-        return descend(fld->getInitialValue(), visit);
-    }
-
-    // Control flow
-    if (auto* n = dynamic_cast<const ast::nodes::statements::IfNode*>(node)) {
-        if (descend(n->getCondition(), visit)) return true;
-        if (descend(n->getThenStatement(), visit)) return true;
-        if (descend(n->getElseStatement(), visit)) return true;
-        return false;
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::statements::WhileNode*>(node)) {
-        if (descend(n->getCondition(), visit)) return true;
-        return descend(n->getBody(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::statements::DoWhileNode*>(node)) {
-        if (descend(n->getBody(), visit)) return true;
-        return descend(n->getCondition(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::statements::ForNode*>(node)) {
-        if (descend(n->getInitialization(), visit)) return true;
-        if (descend(n->getCondition(), visit)) return true;
-        if (descend(n->getUpdate(), visit)) return true;
-        return descend(n->getBody(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::statements::ForEachNode*>(node)) {
-        if (descend(n->getCollection(), visit)) return true;
-        return descend(n->getBody(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::statements::SwitchNode*>(node)) {
-        if (descend(n->getExpression(), visit)) return true;
-        return descendList(n->getCases(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::statements::CaseNode*>(node)) {
-        if (descend(n->getValue(), visit)) return true;
-        return descendList(n->getStatements(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::statements::DefaultCaseNode*>(node)) {
-        return descendList(n->getStatements(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::statements::MatchNode*>(node)) {
-        if (descend(n->getExpression(), visit)) return true;
-        return descendList(n->getCases(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::statements::MatchCaseNode*>(node)) {
-        if (descend(n->getValueExpression(), visit)) return true;
-        return descend(n->getBody(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::statements::MatchDefaultNode*>(node)) {
-        return descend(n->getBody(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::statements::TryNode*>(node)) {
-        if (descend(n->getTryBlock(), visit)) return true;
-        for (const auto& cb : n->getCatchBlocks()) {
-            if (descend(cb.get(), visit)) return true;
-        }
-        return descend(n->getFinallyBlock(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::statements::CatchNode*>(node)) {
-        return descend(n->getBody(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::statements::ThrowNode*>(node)) {
-        return descend(n->getException(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::functions::ReturnNode*>(node)) {
-        return descend(n->getReturnValue(), visit);
-    }
-
-    // Assignments
-    if (auto* n = dynamic_cast<const ast::nodes::statements::AssignmentNode*>(node)) {
-        return descend(n->getValue(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::statements::MemberAssignmentNode*>(node)) {
-        if (descend(n->getObject(), visit)) return true;
-        return descend(n->getValue(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::statements::IndexAssignmentNode*>(node)) {
-        if (descend(n->getObject(), visit)) return true;
-        if (descend(n->getIndex(), visit)) return true;
-        return descend(n->getValue(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::classes::SuperMemberAssignmentNode*>(node)) {
-        return descend(n->getValue(), visit);
-    }
-
-    // Expressions
-    if (auto* n = dynamic_cast<const ast::nodes::expressions::BinaryExpNode*>(node)) {
-        if (descend(n->getLeft(), visit)) return true;
-        return descend(n->getRight(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::expressions::UnaryExpNode*>(node)) {
-        return descend(n->getOperand(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::expressions::TernaryExpNode*>(node)) {
-        if (descend(n->getCondition(), visit)) return true;
-        if (descend(n->getTrueExpression(), visit)) return true;
-        return descend(n->getFalseExpression(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::expressions::IndexAccessNode*>(node)) {
-        if (descend(n->getCollection(), visit)) return true;
-        return descend(n->getIndex(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::expressions::CastExpression*>(node)) {
-        return descend(n->getExpression(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::expressions::InstanceOfExpression*>(node)) {
-        return descend(n->getExpression(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::expressions::AwaitExpression*>(node)) {
-        return descend(n->getExpressionPtr(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::expressions::ArrayLiteralNode*>(node)) {
-        return descendList(n->getElements(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::expressions::ArrayCreationNode*>(node)) {
-        return descendList(n->getSizeExpressions(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::expressions::LambdaNode*>(node)) {
-        return descend(n->getBody(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::classes::MemberAccessNode*>(node)) {
-        return descend(n->getObject(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::classes::MethodCallNode*>(node)) {
-        if (descend(n->getObject(), visit)) return true;
-        return descendList(n->getArguments(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::functions::FunctionCallNode*>(node)) {
-        return descendList(n->getArguments(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::classes::NewNode*>(node)) {
-        return descendList(n->getArguments(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::classes::SuperConstructorCallNode*>(node)) {
-        return descendList(n->getArguments(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::classes::SuperMethodCallNode*>(node)) {
-        return descendList(n->getArguments(), visit);
-    }
-    if (auto* n = dynamic_cast<const ast::nodes::classes::ThisConstructorCallNode*>(node)) {
-        return descendList(n->getArguments(), visit);
-    }
-
-    // Leaves (literals, identifiers, etc.) have no children to descend into.
+    path.pop_back();
     return false;
 }
 
@@ -273,6 +77,16 @@ bool walkAst(const ast::ASTNode* node,
 bool walkAst(const std::vector<std::unique_ptr<ast::ASTNode>>& roots,
              const std::function<bool(const ast::ASTNode*)>& visit) {
     return descendList(roots, visit);
+}
+
+std::vector<const ast::ASTNode*> findPathTo(
+    const std::vector<std::unique_ptr<ast::ASTNode>>& roots,
+    const std::function<bool(const ast::ASTNode*)>& match) {
+    std::vector<const ast::ASTNode*> path;
+    for (const auto& root : roots) {
+        if (root && pathTo(root.get(), match, path)) return path;
+    }
+    return {};
 }
 
 const ast::nodes::classes::MethodCallNode* findMethodCallAt(

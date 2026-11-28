@@ -10,6 +10,7 @@
 #include "../DocumentManager.hpp"
 #include "AutoImportCompletionProvider.hpp"
 #include "CompletionResolver.hpp"
+#include "CompletionScopeProvider.hpp"
 #include "MemberCompletionProvider.hpp"
 #include "PathCompletionHandler.hpp"
 
@@ -83,14 +84,19 @@ namespace mtype::lsp
         std::vector<CompletionItem> getTypeCompletions(const std::string& uri) const;
         std::vector<CompletionItem> getAnnotationCompletions(const std::string& uri) const;
 
-        // Environment-driven identifier completions.
-        std::vector<CompletionItem> getIdentifierCompletions(const std::string& uri) const;
+        // Identifier completions: the caret's scope (MYT-427), then the
+        // environment's pools (CompletionHandler_Identifiers.cpp).
+        std::vector<CompletionItem> getIdentifierCompletions(const std::string& uri,
+                                                             const Position& position) const;
         std::vector<CompletionItem> getClassCompletions(const std::string& uri) const;
         std::vector<CompletionItem> getInterfaceCompletions(const std::string& uri) const;
 
         // Per-kind sub-helpers for getIdentifierCompletions (kept under
         // the 50-line method cap). `seen` is shared across them so the
         // same symbol isn't surfaced twice across overlapping pools.
+        void addScopeItems(std::vector<CompletionItem>& items,
+                           const analysis::CompletionScope& scope,
+                           std::unordered_set<std::string>& seen) const;
         void addVariableItems(std::vector<CompletionItem>& items,
                               const environment::Environment& env,
                               std::unordered_set<std::string>& seen) const;
@@ -130,5 +136,8 @@ namespace mtype::lsp
         std::unique_ptr<MemberCompletionProvider> memberCompletionProvider_;
         std::unique_ptr<AutoImportCompletionProvider> autoImportProvider_;
         std::unique_ptr<CompletionResolver> completionResolver_;
+        // MYT-427 — the caret's completion parse + scope, shared by the member
+        // and general paths of a request.
+        std::unique_ptr<CompletionScopeProvider> scopeProvider_;
     };
 }

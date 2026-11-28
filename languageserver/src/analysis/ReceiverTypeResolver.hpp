@@ -15,12 +15,14 @@ namespace ast::nodes::expressions {
     class TernaryExpNode;
 }
 namespace ast::nodes::classes {
+    class ClassNode;
     class MemberAccessNode;
     class MethodCallNode;
     class NewNode;
 }
 namespace ast::nodes::functions { class FunctionCallNode; }
 namespace environment { class Environment; }
+namespace mtype::lsp::analysis { struct CompletionScope; }
 
 // Namespace stays `mtype::lsp` (not `mtype::lsp::analysis`) so the engine-side
 // `::analysis::*` references elsewhere in the LSP code don't get shadowed.
@@ -39,19 +41,23 @@ namespace mtype::lsp {
 //   - Finds fields and methods through analysis::TypeHierarchy, so inherited,
 //     interface and implicit-Object members resolve, with the declaring
 //     type's generic params substituted from `extends`/`implements` (MYT-425)
-//   - Falls back to walking the document AST for local-variable / parameter
-//     declarations the LSP environment doesn't track per-scope, then to the
-//     enclosing class's own or inherited fields for a bare name read inside
-//     a method or constructor body (MYT-497)
+//   - Takes locals and parameters from an optional CompletionScope, the
+//     caret's exact scope from a CompletionParse (MYT-427); without one it
+//     falls back to walking the document AST for local-variable / parameter
+//     declarations by line. Then the enclosing class's own or inherited
+//     fields for a bare name read inside a method or constructor body (MYT-497)
 //
 // Returns nullptr when the receiver shape isn't handled (caller falls back to
 // the existing direct-symbol lookup paths in DocumentManager).
 class ReceiverTypeResolver {
 public:
+    // `scope` (MYT-427, optional, borrowed) replaces the line-based local,
+    // parameter, enclosing-class and enclosing-callable lookups when given.
     ReceiverTypeResolver(std::shared_ptr<environment::Environment> env,
                          const std::vector<std::unique_ptr<ast::ASTNode>>* documentAst,
                          int cursorLine = 0,
-                         int cursorCol = 0);
+                         int cursorCol = 0,
+                         const analysis::CompletionScope* scope = nullptr);
 
     types::UnifiedTypePtr resolve(const ast::ASTNode* receiver) const;
 
@@ -71,8 +77,9 @@ public:
     // legacy DocumentManager::getVariableType API (called from
     // MemberCompletionProvider, SignatureHelpHandler, ReferencesHandler) can
     // route through the same resolver without spinning up a synthetic AST.
-    // Order: `this` / `super`, a class name, `Class::field`, a local, a
-    // parameter, a field of the enclosing class (MYT-497), a global.
+    // Order: `this` / `super`, a class name, `Class::field`, a local or a
+    // parameter (the scope's innermost binding when a scope is given), a
+    // field of the enclosing class (MYT-497), a global.
     types::UnifiedTypePtr lookupVariableType(const std::string& name) const;
 
     // MYT-497 — `name` read bare (no `this.`) inside a method or constructor
@@ -99,11 +106,14 @@ private:
     // bareFieldHit without the shadowing checks (lookupVariableType has
     // already tried classes, locals and parameters by then).
     std::optional<analysis::FieldHit> enclosingFieldHit(const std::string& name) const;
+    // The scope's class when a scope is given, else the line-based finder.
+    const ast::nodes::classes::ClassNode* enclosingClassNode() const;
 
     std::shared_ptr<environment::Environment> env_;
     const std::vector<std::unique_ptr<ast::ASTNode>>* documentAst_;
     int cursorLine_;
     int cursorCol_;
+    const analysis::CompletionScope* scope_;
 };
 
 }  // namespace mtype::lsp

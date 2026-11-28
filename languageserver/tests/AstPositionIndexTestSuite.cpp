@@ -7,6 +7,8 @@
 #include "../../mType/ast/nodes/classes/MethodCallNode.hpp"
 #include "../../mType/ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../mType/ast/nodes/statements/MemberAssignmentNode.hpp"
+#include "../../mType/ast/nodes/statements/ProgramNode.hpp"
+#include "../../mType/ast/nodes/expressions/VariableNode.hpp"
 #include "TestFixtures.hpp"
 
 namespace mtype::lsp::test {
@@ -266,6 +268,50 @@ void AstPositionIndexTestSuite::registerTests(LspTestHarness& harness) {
         require(target.has_value() && target->isField && target->fromSuper && target->receiverType == "Box<Int>",
             "super.value targets the extends clause with its arguments, got '"
                 + (target ? target->receiverType : std::string("none")) + "'");
+    });
+
+    // === findPathTo / forEachChild (MYT-427) ===
+
+    harness.addTest("MYT-427 findPathTo returns the chain from the program to the match", []() {
+        auto docMgr = makeDocManager("file:///t.mt", kSource);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->isParsed, "doc should parse");
+
+        auto path = findPathTo(doc->ast, [](const ast::ASTNode* n) {
+            auto* call = dynamic_cast<const ast::nodes::classes::MethodCallNode*>(n);
+            return call && call->getMethodName() == "bar";
+        });
+        require(path.size() >= 3, "expected program -> ... -> call, got " + std::to_string(path.size()));
+        require(dynamic_cast<const ast::nodes::statements::ProgramNode*>(path.front()) != nullptr,
+            "the chain should start at the program");
+        require(dynamic_cast<const ast::nodes::classes::MethodCallNode*>(path.back()) != nullptr,
+            "the chain should end at the matching call");
+        for (std::size_t i = 0; i + 1 < path.size(); ++i) {
+            const auto* next = path[i + 1];
+            require(forEachChild(path[i], [next](const ast::ASTNode* c) { return c == next; }),
+                "link " + std::to_string(i) + " is not a parent/child pair");
+        }
+    });
+
+    harness.addTest("MYT-427 findPathTo returns an empty chain when nothing matches", []() {
+        auto docMgr = makeDocManager("file:///t.mt", kSource);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr, "document should exist");
+        require(findPathTo(doc->ast, [](const ast::ASTNode*) { return false; }).empty(),
+            "no match means no chain");
+    });
+
+    harness.addTest("MYT-427 walkAst enters a constructor's super initializer", []() {
+        auto docMgr = makeDocManager("file:///super_init.mt",
+            "class Base {\n    public constructor(int n) {}\n}\n"
+            "class Dog extends Base {\n    public constructor(int size) : super(size) {}\n}\n");
+        auto* doc = docMgr->getDocument("file:///super_init.mt");
+        require(doc != nullptr && doc->isParsed, "doc should parse");
+        const bool found = walkAst(doc->ast, [](const ast::ASTNode* n) {
+            auto* v = dynamic_cast<const ast::nodes::expressions::VariableNode*>(n);
+            return v && v->getName() == "size";
+        });
+        require(found, "the walk should reach `size` inside `: super(size)`");
     });
 }
 

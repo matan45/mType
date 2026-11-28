@@ -9,7 +9,11 @@
 #include "../DocumentManager.hpp"
 #include "../utils/LSPTypes.hpp"
 
-namespace mtype::lsp::analysis { class TypeHierarchy; }
+namespace mtype::lsp::analysis
+{
+    class TypeHierarchy;
+    struct CompletionScope;
+}
 
 namespace mtype::lsp
 {
@@ -30,11 +34,15 @@ namespace mtype::lsp
     public:
         explicit MemberCompletionProvider(DocumentManager* docMgr);
 
+        // `scope` (MYT-427, optional): the caret's CompletionScope, so a
+        // local or parameter receiver resolves with the compiler's scoping
+        // against the current text; without it, the last good parse by line.
         std::vector<CompletionItem> getMemberCompletions(
             const std::string& uri,
             const std::string& objectName,
             int line,
-            bool isStaticAccess);
+            bool isStaticAccess,
+            const analysis::CompletionScope* scope = nullptr);
 
         // MYT-496 — members of a receiver EXPRESSION (`b.get()`, `a[0]`,
         // `h.apple`, `App::a`, `new Foo()`). nullopt when the expression
@@ -42,7 +50,8 @@ namespace mtype::lsp
         std::optional<std::vector<CompletionItem>> getChainedMemberCompletions(
             const std::string& uri,
             const std::string& expressionText,
-            const Position& position);
+            const Position& position,
+            const analysis::CompletionScope* scope = nullptr);
 
     private:
         struct MemberCacheEntry
