@@ -223,12 +223,14 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolve(const ast::ASTNode* receiver
     return nullptr;
 }
 
+// MYT-533 — both are member-lookup spellings, so a `T` receiver erases to its
+// bound (ReceiverTypeResolver_TypeParams.cpp).
 std::string ReceiverTypeResolver::resolveName(const ast::ASTNode* receiver) const {
-    return baseName(resolve(receiver));
+    return baseName(eraseTypeParameter(resolve(receiver)));
 }
 
 std::string ReceiverTypeResolver::resolveTypeName(const ast::ASTNode* receiver) const {
-    return analysis::typeNameOf(resolve(receiver));
+    return analysis::typeNameOf(eraseTypeParameter(resolve(receiver)));
 }
 
 types::UnifiedTypePtr ReceiverTypeResolver::resolveVariable(
@@ -389,16 +391,7 @@ std::optional<analysis::FieldHit> ReceiverTypeResolver::enclosingFieldHit(
 
     // MYT-427 — the caret's scope knows its class and callable exactly; the
     // line-based finders are the fallback.
-    const ast::nodes::classes::ClassNode* cls = nullptr;
-    const ast::ASTNode* callable = nullptr;
-    if (scope_) {
-        cls = scope_->enclosingClass;
-        callable = scope_->enclosingCallable;
-    } else if (documentAst_) {
-        cls = findEnclosingClass(*documentAst_, cursorLine_, cursorCol_);
-        if (cls && !insideClassExtent(*documentAst_, *cls, cursorLine_ + 1)) cls = nullptr;
-        callable = findEnclosingCallable(*documentAst_, cursorLine_, cursorCol_);
-    }
+    const auto& [cls, callable] = enclosingMembers();
     if (!cls) return std::nullopt;
     const FieldContext context = fieldContextOf(*cls, callable);
     if (context == FieldContext::None) return std::nullopt;
@@ -416,6 +409,23 @@ std::optional<analysis::FieldHit> ReceiverTypeResolver::enclosingFieldHit(
 const ast::nodes::classes::ClassNode* ReceiverTypeResolver::enclosingClassNode() const {
     if (scope_) return scope_->enclosingClass;
     return documentAst_ ? findEnclosingClass(*documentAst_, cursorLine_, cursorCol_) : nullptr;
+}
+
+const ReceiverTypeResolver::EnclosingMembers& ReceiverTypeResolver::enclosingMembers() const {
+    if (enclosingMembers_) return *enclosingMembers_;
+    EnclosingMembers members;
+    if (scope_) {
+        members.cls = scope_->enclosingClass;
+        members.callable = scope_->enclosingCallable;
+    } else if (documentAst_) {
+        members.cls = findEnclosingClass(*documentAst_, cursorLine_, cursorCol_);
+        if (members.cls && !insideClassExtent(*documentAst_, *members.cls, cursorLine_ + 1)) {
+            members.cls = nullptr;
+        }
+        members.callable = findEnclosingCallable(*documentAst_, cursorLine_, cursorCol_);
+    }
+    enclosingMembers_ = members;
+    return *enclosingMembers_;
 }
 
 std::optional<analysis::FieldHit> ReceiverTypeResolver::bareFieldHit(const std::string& name) const {

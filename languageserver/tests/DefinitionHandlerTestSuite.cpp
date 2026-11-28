@@ -427,6 +427,25 @@ void DefinitionHandlerTestSuite::registerTests(LspTestHarness& harness) {
     // MYT-496 — field reads (`obj.field`), own and inherited, land on the
     // declaring class's field, including across files; a member with no
     // source (implicit Object) does not jump to a same-named symbol.
+    harness.addTest("MYT-533 go-to-def on a T receiver's method lands on the bound's", []() {
+        const std::string src =
+            "class Fruit {\n"                                  // 0
+            "    public function crunch(int bites): void {}\n" // 1
+            "}\n"                                              // 2
+            "class Bag<T extends Fruit> {\n"                   // 3
+            "    public T item;\n"                             // 4
+            "    public function m(): void {\n"                // 5
+            "        item.crunch(2);\n"                        // 6
+            "    }\n"                                          // 7
+            "}\n";                                             // 8
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        DefinitionHandler handler(docMgr.get());
+        auto result = handler.handleDefinition("file:///t.mt", {6, 15});
+        require(result.has_value(), "expected a definition for item.crunch");
+        require(result->range.start.line == 1, "item.crunch should land on Fruit.crunch at line 1, got line "
+            + std::to_string(result->range.start.line));
+    });
+
     harness.addTest("MYT-496 go-to-def on an own field", []() {
         const std::string src =
             "class Engine {\n"                                  // 0

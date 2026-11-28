@@ -7,6 +7,9 @@
 #include "../../../mType/ast/nodes/classes/InterfaceNode.hpp"
 #include "../../../mType/ast/nodes/classes/ConstructorNode.hpp"
 #include "../../../mType/ast/nodes/functions/FunctionNode.hpp"
+#include "../../../mType/ast/nodes/annotations/AnnotationDeclarationNode.hpp"
+#include "../../../mType/environment/registry/AnnotationDefinitionFactory.hpp"
+#include "../../../mType/environment/registry/AnnotationRegistry.hpp"
 #include "../../../mType/environment/registry/ClassDefinition.hpp"
 #include "../../../mType/environment/registry/MethodDefinition.hpp"
 #include "../../../mType/environment/registry/FieldDefinition.hpp"
@@ -138,6 +141,22 @@ void SymbolRegistrationVisitor::processStatement(ast::ASTNode* node) {
         processFunctionNode(functionNode);
         return;
     }
+
+    if (auto* annotation = dynamic_cast<ast::nodes::annotations::AnnotationDeclarationNode*>(node)) {
+        processAnnotationDeclaration(*annotation);
+        return;
+    }
+}
+
+// MYT-533 - `annotation Foo { ... }`, registered the way the compiler does
+// (BytecodeCompiler::visitAnnotationDeclarationNode): never over a name the
+// registry already has, which keeps the built-ins Environment::initialize
+// registered.
+void SymbolRegistrationVisitor::processAnnotationDeclaration(
+    const ast::nodes::annotations::AnnotationDeclarationNode& node) {
+    auto registry = environment_ ? environment_->getAnnotationRegistry() : nullptr;
+    if (!registry || registry->hasAnnotation(node.getName())) return;
+    registry->registerAnnotation(node.getName(), runtimeTypes::klass::annotationDefinitionOf(node));
 }
 
 void SymbolRegistrationVisitor::recordSymbol(const std::string& key,

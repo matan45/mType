@@ -1,9 +1,12 @@
 #include "DeclaredTypes.hpp"
 
+#include "ImplicitObjectClass.hpp"
 #include "TypeNames.hpp"
 
 #include "../../../mType/ast/ASTNode.hpp"
 #include "../../../mType/ast/GenericType.hpp"
+#include "../../../mType/ast/GenericTypeParameter.hpp"
+#include "../../../mType/ast/nodes/classes/ClassNode.hpp"
 #include "../../../mType/ast/nodes/classes/ConstructorNode.hpp"
 #include "../../../mType/ast/nodes/classes/MethodNode.hpp"
 #include "../../../mType/ast/nodes/expressions/BoolNode.hpp"
@@ -38,6 +41,29 @@ namespace mtype::lsp::analysis
             }
             return result;
         }
+
+        // `getGenericTypeParameters`, not `getGenericParameters`: on functions
+        // and methods the latter are the VALUE parameters.
+        const std::vector<ast::GenericTypeParameter>* typeParametersOf(const ast::ASTNode* callable)
+        {
+            if (auto* f = dynamic_cast<const ast::nodes::functions::FunctionNode*>(callable)) {
+                return &f->getGenericTypeParameters();
+            }
+            if (auto* m = dynamic_cast<const ast::nodes::classes::MethodNode*>(callable)) {
+                return &m->getGenericTypeParameters();
+            }
+            return nullptr;
+        }
+
+        std::optional<std::string> boundIn(const std::vector<ast::GenericTypeParameter>& params,
+                                           const std::string& name)
+        {
+            for (const auto& param : params) {
+                if (param.name != name) continue;
+                return param.constraints.empty() ? std::string(kObjectClassName) : param.constraints.front();
+            }
+            return std::nullopt;
+        }
     }
 
     ::types::UnifiedTypePtr declaredTypeOf(const ast::nodes::statements::AssignmentNode& node)
@@ -69,6 +95,17 @@ namespace mtype::lsp::analysis
             }
         }
         return result;
+    }
+
+    std::optional<std::string> typeParameterBound(const std::string& name,
+                                                  const ast::ASTNode* callable,
+                                                  const ast::nodes::classes::ClassNode* cls)
+    {
+        if (const auto* params = typeParametersOf(callable)) {
+            if (auto bound = boundIn(*params, name)) return bound;
+        }
+        if (cls) return boundIn(cls->getGenericParameters(), name);
+        return std::nullopt;
     }
 
     ::types::UnifiedTypePtr literalTypeOf(const ast::ASTNode* node)

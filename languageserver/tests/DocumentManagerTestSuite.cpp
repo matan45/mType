@@ -1,6 +1,8 @@
 #include "DocumentManagerTestSuite.hpp"
 #include "../src/DocumentManager.hpp"
 #include "../../mType/environment/registry/ClassDefinition.hpp"
+#include "../src/utils/UriUtils.hpp"
+#include "TempDir.hpp"
 #include "TestFixtures.hpp"
 
 namespace mtype::lsp::test {
@@ -222,6 +224,33 @@ void DocumentManagerTestSuite::registerTests(LspTestHarness& harness) {
                     "should not emit MissingInterfaceMethod for concrete generic "
                     "interface implementation, got: " + d.message);
             }
+        });
+
+    // MYT-533: EnvironmentMerge now also copies annotations; an interface
+    // from an imported file must still reach the missing-method check.
+    harness.addTest("MYT-533: an imported interface's missing method is still reported",
+        []() {
+            TempDir dir;
+            dir.createFile("Shape.mt",
+                "interface Shape {\n"
+                "    function area(): int;\n"
+                "}\n");
+            const std::string src =
+                "import { Shape } from \"./Shape.mt\";\n"
+                "class Square implements Shape {\n"
+                "}\n";
+            dir.createFile("main.mt", src);
+            const std::string uri = UriUtils::filePathToUri((fs::path(dir.path()) / "main.mt").string());
+            DocumentManager docMgr;
+            docMgr.openDocument(uri, src, 1);
+            docMgr.parseDocument(uri);
+            auto* doc = docMgr.getDocument(uri);
+            require(doc != nullptr, "document should exist");
+            bool sawMissing = false;
+            for (const auto& d : doc->diagnostics) {
+                if (d.sourceExceptionType == "MissingInterfaceMethod") sawMissing = true;
+            }
+            require(sawMissing, "Square lacks the imported Shape's area()");
         });
 
     // MYT-361: substitution is type-aware — a wrong override (Plant instead

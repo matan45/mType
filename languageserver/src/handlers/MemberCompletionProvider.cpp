@@ -46,7 +46,8 @@ namespace mtype::lsp
             if (objectName == "super") return hierarchy.superTypeOf(enclosingClass);
             if (!doc.isParsed) return {};
             const ReceiverTypeResolver resolver(doc.environment, &doc.ast, line, /*cursorCol*/ 0);
-            return analysis::typeNameOf(resolver.lookupVariableType(objectName));
+            // MYT-533 — `item.` on a `T item` lists the bound's members.
+            return analysis::typeNameOf(resolver.eraseTypeParameter(resolver.lookupVariableType(objectName)));
         }
 
         CompletionItem buildMethodItem(
@@ -55,7 +56,8 @@ namespace mtype::lsp
             const std::string& enclosingClass,
             const MethodHit& shown,
             std::size_t overloadCount,
-            bool isStaticAccess)
+            bool isStaticAccess,
+            std::uint64_t overlayId)
         {
             CompletionItem item;
             item.label = shown.name;
@@ -68,7 +70,7 @@ namespace mtype::lsp
             internal::attachCallCommitChars(item);
             internal::stampResolveData(item, uri,
                                        isStaticAccess ? "static_method" : "method",
-                                       shown.owner, shown.name, receiver, enclosingClass);
+                                       shown.owner, shown.name, receiver, enclosingClass, overlayId);
             return item;
         }
 
@@ -76,7 +78,8 @@ namespace mtype::lsp
             const std::string& uri,
             const std::string& receiver,
             const FieldHit& field,
-            bool isStaticAccess)
+            bool isStaticAccess,
+            std::uint64_t overlayId)
         {
             CompletionItem item;
             item.label = field.name;
@@ -87,7 +90,7 @@ namespace mtype::lsp
             item.hierarchyDepth = field.depth;
             internal::stampResolveData(item, uri,
                                        isStaticAccess ? "static_field" : "field",
-                                       field.owner, field.name, receiver);
+                                       field.owner, field.name, receiver, /*enclosing=*/{}, overlayId);
             return item;
         }
 
@@ -99,7 +102,8 @@ namespace mtype::lsp
             const AccessContext& access,
             const std::string& uri,
             const std::string& receiver,
-            bool isStaticAccess)
+            bool isStaticAccess,
+            std::uint64_t overlayId)
         {
             std::vector<std::string> names;
             std::unordered_map<std::string, std::vector<const MethodHit*>> visibleByName;
@@ -115,7 +119,7 @@ namespace mtype::lsp
             for (const auto& name : names) {
                 const auto& group = visibleByName[name];
                 items.push_back(buildMethodItem(uri, receiver, access.enclosingClass,
-                                                *group.front(), group.size(), isStaticAccess));
+                                                *group.front(), group.size(), isStaticAccess, overlayId));
             }
             return items;
         }
@@ -125,12 +129,13 @@ namespace mtype::lsp
             const AccessContext& access,
             const std::string& uri,
             const std::string& receiver,
-            bool isStaticAccess)
+            bool isStaticAccess,
+            std::uint64_t overlayId)
         {
             std::vector<CompletionItem> items;
             for (const auto& hit : hits) {
                 if (!isAccessible(hit.access, hit.owner, access)) continue;
-                items.push_back(buildFieldItem(uri, receiver, hit, isStaticAccess));
+                items.push_back(buildFieldItem(uri, receiver, hit, isStaticAccess, overlayId));
             }
             return items;
         }
@@ -251,8 +256,10 @@ namespace mtype::lsp
 
         const AccessContext access = internal::makeAccessContext(hierarchy, enclosingClass);
         const auto scope = isStaticAccess ? analysis::MemberScope::Static : analysis::MemberScope::Instance;
-        auto items = methodItems(hierarchy.methods(varType, scope), access, uri, varType, isStaticAccess);
-        auto fields = fieldItems(hierarchy.fields(varType, scope), access, uri, varType, isStaticAccess);
+        // MYT-533 — stamped with the overlay id so resolve documents each
+        // item from the environment it was listed from.
+        auto items = methodItems(hierarchy.methods(varType, scope), access, uri, varType, isStaticAccess, overlayId);
+        auto fields = fieldItems(hierarchy.fields(varType, scope), access, uri, varType, isStaticAccess, overlayId);
         items.insert(items.end(),
                      std::make_move_iterator(fields.begin()),
                      std::make_move_iterator(fields.end()));

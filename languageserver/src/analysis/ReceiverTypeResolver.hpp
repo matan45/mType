@@ -96,6 +96,16 @@ public:
     // parameter of that name wins, or the cursor isn't inside a class member.
     std::optional<analysis::FieldHit> bareFieldHit(const std::string& name) const;
 
+    // MYT-533 — a receiver typed by a type parameter of the enclosing method,
+    // function or class, erased to what its members are looked up on: the
+    // first `extends` bound, else Object (the compiler dispatches a call on a
+    // `T` receiver by name at runtime, and Object's methods always exist).
+    // Follows `T extends U` chains and keeps `?`; any other type, and a name
+    // the enclosing declarations don't declare, comes back unchanged.
+    // resolveName / resolveTypeName apply it; resolve() keeps the declared
+    // `T` for display.
+    types::UnifiedTypePtr eraseTypeParameter(types::UnifiedTypePtr type) const;
+
 private:
     types::UnifiedTypePtr resolveVariable(const ast::nodes::expressions::VariableNode& node) const;
     types::UnifiedTypePtr resolveMemberAccess(const ast::nodes::classes::MemberAccessNode& node) const;
@@ -122,11 +132,22 @@ private:
     // The scope's class when a scope is given, else the line-based finder.
     const ast::nodes::classes::ClassNode* enclosingClassNode() const;
 
+    // The class and callable enclosing the cursor: the scope's exactly when a
+    // scope is given (either may be null), else the line-based finders, the
+    // class only while the cursor is inside its extent. Found once per
+    // resolver (an AST walk each without a scope).
+    struct EnclosingMembers {
+        const ast::nodes::classes::ClassNode* cls = nullptr;
+        const ast::ASTNode* callable = nullptr;
+    };
+    const EnclosingMembers& enclosingMembers() const;
+
     std::shared_ptr<environment::Environment> env_;
     const std::vector<std::unique_ptr<ast::ASTNode>>* documentAst_;
     int cursorLine_;
     int cursorCol_;
     const analysis::CompletionScope* scope_;
+    mutable std::optional<EnclosingMembers> enclosingMembers_;
 };
 
 }  // namespace mtype::lsp

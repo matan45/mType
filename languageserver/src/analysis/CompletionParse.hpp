@@ -32,7 +32,8 @@ namespace mtype::lsp::analysis
     // Known limit: Parser::parseProgram stops after 1000 top-level
     // statements, so a caret past those finds no placeholder.
 
-    enum class CompletionVariant { Bare, Semicolon, Call, CutAndClose };
+    // LineBlanked / LineCut are parseCurrentText's (no placeholder).
+    enum class CompletionVariant { Bare, Semicolon, Call, CutAndClose, LineBlanked, LineCut };
 
     inline constexpr const char* kCompletionPlaceholder = "__mtlsp_caret__";
     inline constexpr const char* kCompletionScratchPath = "<mtype-lsp-completion-parse>";
@@ -54,6 +55,21 @@ namespace mtype::lsp::analysis
     // line's end. nullopt when the position is past the end of the text or no
     // variant parses with the placeholder in a reference position.
     std::optional<CompletionParseResult> parseForCompletion(const std::string& text, int line, int character);
+
+    // MYT-533 — the current text's declarations for a caret where no
+    // placeholder can ever land (`extends |`, `implements |`, `@|`, a type
+    // position), so general completion sees classes, interfaces, functions
+    // and annotations written since the last good parse. No placeholder, so
+    // `path` stays empty. Tries, in order:
+    //   LineBlanked  the caret's (0-based) `line` replaced by spaces — line
+    //                numbers stay put; everything else in the text counts
+    //   LineCut      the text before that line, its open brackets closed —
+    //                loses whatever is declared from that line down, and
+    //                fails when the line before ends mid-statement (`foo(a,`)
+    //                or on a dangling annotation
+    // nullopt when the line is past the end of the text or neither parses.
+    // Side-effect free, like parseForCompletion.
+    std::optional<CompletionParseResult> parseCurrentText(const std::string& text, int line);
 
     // Byte offset of the 0-based LSP (line, character) in `text`, clamped to
     // the end of the line (before a CRLF's '\r'); nullopt past the end of the

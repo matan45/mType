@@ -54,6 +54,8 @@ std::string variantName(const std::optional<CompletionParseResult>& result) {
     case CompletionVariant::Semicolon: return "Semicolon";
     case CompletionVariant::Call: return "Call";
     case CompletionVariant::CutAndClose: return "CutAndClose";
+    case CompletionVariant::LineBlanked: return "LineBlanked";
+    case CompletionVariant::LineCut: return "LineCut";
     }
     return "?";
 }
@@ -107,8 +109,9 @@ double medianMs(std::vector<double> samples) {
 // Median wall time of a full completion request at the caret of
 // `brokenMarked`, each on a fresh handler (no completion-parse cache hit),
 // after a warm-up. The editor flow: the document last parsed as the complete
-// large fixture, then the user typed the broken tail.
-double completionMedianMs(const std::string& brokenMarked) {
+// large fixture, then the user typed the broken tail. Each answer must list
+// `expectedLabel`.
+double completionMedianMs(const std::string& brokenMarked, const std::string& expectedLabel = "bark") {
     const auto source = withCaret(brokenMarked);
     auto docMgr = makeDocManager("file:///test/large.mt", largeFixture("    p.bark();"));
     require(docMgr->updateDocument("file:///test/large.mt", source.text, 2) == UpdateResult::Applied,
@@ -119,7 +122,7 @@ double completionMedianMs(const std::string& brokenMarked) {
         const auto start = std::chrono::steady_clock::now();
         auto items = handler.handleCompletion("file:///test/large.mt", source.caret);
         const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-        require(hasItemWithLabel(items, "bark"), "the large fixture's `p.` should list bark");
+        require(hasItemWithLabel(items, expectedLabel), "the large fixture's answer should list " + expectedLabel);
         if (run > 0) samples.push_back(ms);  // run 0 warms up
     }
     return medianMs(samples);
@@ -217,6 +220,46 @@ void registerNoPlaceholderTests(LspTestHarness& harness) {
     });
 }
 
+// MYT-533 — parseCurrentText: the current text's declarations for a caret no
+// placeholder can reach; the caret's line blanked, else the text above it.
+void registerCurrentTextTests(LspTestHarness& harness) {
+    harness.addTest("MYT-533 parseCurrentText blanks the caret's line", []() {
+        const std::string text = "class Fresh {}\nclass B extends \nfunction f(): void {}\n";
+        auto result = analysis::parseCurrentText(text, 1);
+        require(variantName(result) == "LineBlanked", "expected LineBlanked, got " + variantName(result));
+        require(result->path.empty(), "no placeholder, so no path");
+    });
+
+    harness.addTest("MYT-533 parseCurrentText falls back to the text above the caret's line", []() {
+        const std::string text = "class Fresh {}\nclass B extends  {\n}\n";
+        auto result = analysis::parseCurrentText(text, 1);
+        require(variantName(result) == "LineCut", "the blanked text keeps a stray `}`: expected LineCut, got "
+            + variantName(result));
+    });
+
+    harness.addTest("MYT-533 parseCurrentText closes the brackets open above the caret's line", []() {
+        auto inBody = analysis::parseCurrentText(
+            "class Dog {\n"
+            "    public function bark(): void {\n"
+            "        int n = 1;\n"
+            "        Fre\n", 3);
+        require(variantName(inBody) == "LineCut", "the open class and method close: expected LineCut, got "
+            + variantName(inBody));
+
+        auto midStatement = analysis::parseCurrentText(
+            "class Dog {\n"
+            "    public function bark(): void {\n"
+            "        x(a,\n"
+            "    }\n", 3);
+        require(!midStatement, "the line above ends mid-argument-list (`x(a,`): expected nullopt, got "
+            + variantName(midStatement));
+    });
+
+    harness.addTest("MYT-533 parseCurrentText past the end of the text is nullopt", []() {
+        require(!analysis::parseCurrentText("class A {}\n", 5), "line 5 does not exist");
+    });
+}
+
 void registerPathTests(LspTestHarness& harness) {
     harness.addTest("MYT-427 the path runs from the program to the placeholder through real children", []() {
         auto result = parseMarked(std::string(kDogClass)
@@ -294,6 +337,24 @@ void registerLatencyTests(LspTestHarness& harness) {
             "`p.` took " + std::to_string(timings->semicolonMs) + " ms");
         require(timings->cutAndCloseMs < kCompletionBudgetMs,
             "`foo(p.` took " + std::to_string(timings->cutAndCloseMs) + " ms");
+    });
+
+    // MYT-533 — `extends |` builds its environment from parseCurrentText
+    // (LineBlanked: one whole-text parse plus the overlay), never contextAt.
+    harness.addTest("MYT-533 extends on a 3,000-line broken document stays within the latency budget", []() {
+        auto result = std::make_shared<std::pair<double, std::string>>(0.0, std::string{});
+        const bool finished = finishesWithin(std::chrono::seconds(60), [result]() {
+            try {
+                result->first = completionMedianMs(largeFixture("    p.bark();") + "class B extends |", "Dog");
+            } catch (const std::exception& e) {
+                result->second = e.what();
+            }
+        });
+        require(finished, "extends completion on the large fixture did not finish within 60 s");
+        require(result->second.empty(), result->second);
+        std::cout << "    [latency] 3,000 lines: `extends ` " << result->first << " ms (budget "
+                  << kCompletionBudgetMs << " ms)\n";
+        require(result->first < kCompletionBudgetMs, "`extends ` took " + std::to_string(result->first) + " ms");
     });
 }
 
@@ -388,6 +449,7 @@ void CompletionParseTestSuite::registerTests(LspTestHarness& harness) {
     registerSideEffectTests(harness);
     // === LATENCY ===
     registerLatencyTests(harness);
+    registerCurrentTextTests(harness);
     // === RECEIVERS (MYT-428) ===
     registerReceiverTests(harness);
 }

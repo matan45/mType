@@ -100,6 +100,27 @@ void SignatureHelpHandlerTestSuite::registerTests(LspTestHarness& harness) {
             "constructor should have 2 parameters");
     });
 
+    harness.addTest("MYT-533 signature help on a T receiver's method", []() {
+        const std::string source =
+            "class Fruit {\n"                                  // 0
+            "    public function crunch(int bites): void {}\n" // 1
+            "}\n"                                              // 2
+            "class Bag<T extends Fruit> {\n"                   // 3
+            "    public T item;\n"                             // 4
+            "    public function m(): void {\n"                // 5
+            "        item.crunch(2);\n"                        // 6
+            "    }\n"                                          // 7
+            "}\n";                                             // 8
+        auto docMgr = makeDocManager("file:///test.mt", source);
+        SignatureHelpHandler handler(docMgr.get());
+        // Line 6: "        item.crunch(2);" -- col 20 is right after "item.crunch("
+        auto result = handler.handleSignatureHelp("file:///test.mt", {6, 20});
+        require(result.has_value() && !result->signatures.empty(), "expected crunch's signature on a T receiver");
+        require(result->signatures[0].name == "crunch",
+            "expected signature name 'crunch', got '" + result->signatures[0].name + "'");
+        require(result->signatures[0].parameters.size() == 1, "crunch takes one parameter");
+    });
+
     harness.addTest("finds method signature through safe-navigation call", []() {
         // MYT-374: `p?.move(` must resolve the method signature just like
         // `p.move(` — the receiver extractor steps over the `?` of `?.`.

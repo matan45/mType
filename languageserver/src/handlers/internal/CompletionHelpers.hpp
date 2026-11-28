@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <utility>
@@ -51,14 +52,17 @@ namespace mtype::lsp::internal
     // completionItem/resolve walks the hierarchy from it, since `owner` may
     // be an interface or the implicit Object. `enclosing` (optional, MYT-496)
     // is the class the completion ran in, so resolve applies the same
-    // private/protected visibility as the item list.
+    // private/protected visibility as the item list. `overlayId` (MYT-533;
+    // 0: the document's own environment) names the overlay environment the
+    // item was completed against, so resolve documents it from that one.
     void stampResolveData(CompletionItem& item,
                           const std::string& uri,
                           const std::string& kind,
                           const std::string& owner,
                           const std::string& name,
                           const std::string& receiver = {},
-                          const std::string& enclosing = {});
+                          const std::string& enclosing = {},
+                          std::uint64_t overlayId = 0);
     void attachCallCommitChars(CompletionItem& item);
     bool isCallableKind(int kind);
 

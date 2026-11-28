@@ -41,12 +41,20 @@ namespace mtype::lsp::analysis
             return env;
         }
 
+        // A parse of only the text above the caret has lost the declarations
+        // below it, so `base`'s complete definitions win over its truncated
+        // ones (MYT-428 CutAndClose, MYT-533 LineCut).
+        bool truncatedAtCaret(CompletionVariant variant)
+        {
+            return variant == CompletionVariant::CutAndClose || variant == CompletionVariant::LineCut;
+        }
+
         std::shared_ptr<environment::Environment> overlayOf(CompletionParseResult& parse,
                                                             const std::string& uri,
                                                             const environment::Environment& base)
         {
             auto current = currentTextEnvironment(parse, uri);
-            if (parse.variant != CompletionVariant::CutAndClose) {
+            if (!truncatedAtCaret(parse.variant)) {
                 registerMissing(base, *current);
                 return current;
             }
@@ -70,7 +78,8 @@ namespace mtype::lsp::analysis
         }
         // LombokSynthesisPass::optimize hands back the same, edited root, but
         // re-find the placeholder rather than trust pointers into an AST a
-        // pass has rewritten (scope bindings borrow from this path).
+        // pass has rewritten (scope bindings borrow from this path). A
+        // parseCurrentText parse has no placeholder; its path stays empty.
         parse.path = findPathTo(parse.roots, namesCompletionPlaceholder);
         return overlay;
     }

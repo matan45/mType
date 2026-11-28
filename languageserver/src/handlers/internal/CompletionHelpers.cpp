@@ -218,7 +218,8 @@ namespace mtype::lsp::internal
                           const std::string& owner,
                           const std::string& name,
                           const std::string& receiver,
-                          const std::string& enclosing)
+                          const std::string& enclosing,
+                          std::uint64_t overlayId)
     {
         json data = {
             {"uri", uri},
@@ -228,6 +229,7 @@ namespace mtype::lsp::internal
         if (!owner.empty()) data["owner"] = owner;
         if (!receiver.empty()) data["receiver"] = receiver;
         if (!enclosing.empty()) data["enclosing"] = enclosing;
+        if (overlayId != 0) data["overlay"] = overlayId;
         item.data = std::move(data);
     }
 

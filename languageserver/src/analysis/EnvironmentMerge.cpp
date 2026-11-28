@@ -1,6 +1,7 @@
 #include "EnvironmentMerge.hpp"
 
 #include "../../../mType/environment/Environment.hpp"
+#include "../../../mType/environment/registry/AnnotationRegistry.hpp"
 #include "../../../mType/environment/registry/ClassRegistry.hpp"
 #include "../../../mType/environment/registry/FunctionRegistry.hpp"
 #include "../../../mType/environment/registry/InterfaceRegistry.hpp"
@@ -10,7 +11,7 @@ namespace mtype::lsp::analysis
     namespace
     {
         // One pass over `from`; `keep(kind, name)` decides per definition.
-        enum class Kind { Class, Interface, Function };
+        enum class Kind { Class, Interface, Function, Annotation };
 
         template <typename Keep>
         void copyDefinitions(const environment::Environment& from, environment::Environment& to, Keep keep)
@@ -40,6 +41,17 @@ namespace mtype::lsp::analysis
                     }
                 }
             }
+            // MYT-533 - user-declared annotations; every environment already
+            // registers the built-ins itself (Environment::initialize).
+            auto annotations = from.getAnnotationRegistry();
+            auto target = to.getAnnotationRegistry();
+            if (annotations && target) {
+                for (const auto& name : annotations->getAllItemNames()) {
+                    auto def = annotations->findAnnotation(name);
+                    if (!def || def->isBuiltin() || !keep(Kind::Annotation, name)) continue;
+                    try { target->registerAnnotation(name, def); } catch (...) {}
+                }
+            }
         }
 
         bool hasDefinition(const environment::Environment& env, Kind kind, const std::string& name)
@@ -54,6 +66,10 @@ namespace mtype::lsp::analysis
             case Kind::Function: {
                 auto functions = env.getFunctionRegistry();
                 return functions && !functions->getAllFunctionOverloads(name).empty();
+            }
+            case Kind::Annotation: {
+                auto annotations = env.getAnnotationRegistry();
+                return annotations && annotations->hasAnnotation(name);
             }
             }
             return false;

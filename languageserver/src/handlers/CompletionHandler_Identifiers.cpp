@@ -22,10 +22,12 @@ namespace mtype::lsp
         const std::string& uri, const Position& position) const
     {
         std::vector<CompletionItem> items;
-        auto doc = documentManager_->getDocument(uri);
-        if (!doc || !doc->environment) return items;
+        // MYT-533 — the pools come from the current text while it doesn't
+        // parse (the caret context's overlay, else parseCurrentText's).
+        const auto ref = scopeProvider_->environmentAt(uri, position);
+        if (!ref.environment) return items;
 
-        const auto& env = *doc->environment;
+        const auto& env = *ref.environment;
         // Shared dedup set so the same name isn't surfaced twice across
         // overlapping pools (variable + class with same casing is rare,
         // but the guard is cheap).
@@ -36,7 +38,7 @@ namespace mtype::lsp
             addScopeItems(items, context->scope, seen);
         }
         addVariableItems(items, env, seen);
-        addFunctionItems(items, env, uri, seen);
+        addFunctionItems(items, env, uri, ref.overlayId, seen);
         addClassItems(items, env, seen);
         addInterfaceItems(items, env, seen);
         return items;
@@ -73,6 +75,7 @@ namespace mtype::lsp
         std::vector<CompletionItem>& items,
         const environment::Environment& env,
         const std::string& uri,
+        std::uint64_t overlayId,
         std::unordered_set<std::string>& seen) const
     {
         auto functions = diagnostics::IdentifierEnumerator::visibleFunctions(&env);
@@ -100,7 +103,8 @@ namespace mtype::lsp
                 }
             }
             internal::attachCallCommitChars(item);
-            internal::stampResolveData(item, uri, "function", /*owner=*/"", name);
+            internal::stampResolveData(item, uri, "function", /*owner=*/"", name,
+                                       /*receiver=*/{}, /*enclosing=*/{}, overlayId);
             items.push_back(std::move(item));
         }
     }

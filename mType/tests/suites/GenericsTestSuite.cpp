@@ -587,5 +587,11 @@ namespace tests::testSuite
                     passPath + "crtpSelfReferential.mt");
         addOutputVerificationTest("Empty Generic Array",
                     passPath + "emptyGenericArray.mt");
+
+        // === MYT-533: type-parameter receivers (what LSP completion mirrors) ===
+        addOutputVerificationTest("Type Param Receiver Object Methods",
+                    passPath + "typeParamReceiverObjectMethods.mt");
+        addOutputVerificationTest("Type Param Bound Receiver",
+                    passPath + "typeParamBoundReceiver.mt");
     }
 }

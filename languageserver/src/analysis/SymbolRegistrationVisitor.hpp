@@ -8,6 +8,7 @@
 #include <vector>
 
 namespace ast::nodes::classes { class ClassNode; }
+namespace ast::nodes::annotations { class AnnotationDeclarationNode; }
 namespace runtimeTypes::klass { class ClassDefinition; }
 
 namespace mtype::lsp {
@@ -16,7 +17,8 @@ namespace mtype::lsp {
 struct SymbolLocationInfo;
 
 /// @brief Utility that traverses the AST and registers symbols in the environment
-/// Registers classes, functions, and interfaces with their locations
+/// Registers classes, functions, and interfaces with their locations, and
+/// user-declared annotations (MYT-533; no location recorded)
 class SymbolRegistrationVisitor {
 public:
     explicit SymbolRegistrationVisitor(std::shared_ptr<environment::Environment> env);
@@ -46,6 +48,7 @@ private:
     void processClassNode(ast::ASTNode* node);
     void processInterfaceNode(ast::ASTNode* node);
     void processFunctionNode(ast::ASTNode* node);
+    void processAnnotationDeclaration(const ast::nodes::annotations::AnnotationDeclarationNode& node);
 
     void registerMethods(const ast::nodes::classes::ClassNode& classNode,
                          runtimeTypes::klass::ClassDefinition& classDef);

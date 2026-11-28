@@ -8920,6 +8920,18 @@
     <None Include="tests\testFiles\generics\pass\tryCatchFinallyWithReturn.mt">
       <Filter>testFiles\generics\pass</Filter>
     </None>
+    <None Include="tests\testFiles\generics\pass\typeParamBoundReceiver.expected">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\typeParamBoundReceiver.mt">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\typeParamReceiverObjectMethods.expected">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\typeParamReceiverObjectMethods.mt">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
     <None Include="tests\testFiles\generics\pass\typeParameterPropagation.expected">
       <Filter>testFiles\generics\pass</Filter>
     </None>

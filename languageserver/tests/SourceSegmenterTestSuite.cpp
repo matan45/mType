@@ -54,6 +54,18 @@ void expectScan(SourceSegmenter& segmenter, std::string_view line,
         + ", ended in " + regionName(scan.endsIn));
 }
 
+// MYT-533 — segmentKindAt at the one `|` marker of `marked` (which must not
+// otherwise contain `|`).
+void expectKindAt(const std::string& marked, SegmentKind expected) {
+    const auto at = marked.find('|');
+    require(at != std::string::npos && marked.find('|', at + 1) == std::string::npos,
+        "fixture needs exactly one '|' marker");
+    const std::string text = marked.substr(0, at) + marked.substr(at + 1);
+    const SegmentKind actual = utils::segmentKindAt(text, at);
+    require(actual == expected, "segmentKindAt in `" + marked + "`: got " + kindName(actual)
+        + ", expected " + kindName(expected));
+}
+
 } // namespace
 
 void SourceSegmenterTestSuite::registerTests(LspTestHarness& harness) {
@@ -131,6 +143,60 @@ void SourceSegmenterTestSuite::registerTests(LspTestHarness& harness) {
         const std::string commentOnly = "   // only a comment {";
         const LineScan commentScan = segmenter.scanLine(commentOnly);
         require(utils::lastCodeChar(commentOnly, commentScan) == '\0', "a comment-only line has no code");
+    });
+
+    // === MYT-533: segmentKindAt (completion is silent inside strings/comments) ===
+
+    harness.addTest("MYT-533 segmentKindAt: code, strings and escapes", []() {
+        expectKindAt("d.|", SegmentKind::Code);
+        expectKindAt(R"mt(s = "d.|";)mt", SegmentKind::String);
+        expectKindAt(R"mt(s = "d.|)mt", SegmentKind::String);              // unterminated, same line
+        expectKindAt(R"mt(s = "a\" d.|";)mt", SegmentKind::String);         // escaped quote
+        expectKindAt(R"mt(s = "http://d.|";)mt", SegmentKind::String);     // `//` inside a string
+        expectKindAt(R"mt(s = "|abc";)mt", SegmentKind::String);            // right after the opening quote
+        expectKindAt(R"mt(s = "abc"|;)mt", SegmentKind::Code);              // right after the closing quote
+        expectKindAt(R"mt(s = "a"; d.|)mt", SegmentKind::Code);
+    });
+
+    harness.addTest("MYT-533 segmentKindAt: line and block comments", []() {
+        expectKindAt("// d.|", SegmentKind::Comment);
+        expectKindAt("x(); // d.|", SegmentKind::Comment);
+        expectKindAt("/|/ x", SegmentKind::Code);                           // a lone `/` is code
+        expectKindAt("/* d.|", SegmentKind::Comment);                       // unterminated block
+        expectKindAt("/* x */|", SegmentKind::Code);                        // closed, ends the prefix
+        expectKindAt("/* x */ d.|", SegmentKind::Code);
+        expectKindAt("/*\n  d.|\n*/", SegmentKind::Comment);                // multi-line block
+        expectKindAt("// c\n|d.", SegmentKind::Code);                       // a line comment ends at the newline
+        expectKindAt("x = 1;\r\n// c\r\n|d.", SegmentKind::Code);           // CRLF
+        expectKindAt("x = 1; // c\r\n|", SegmentKind::Code);
+    });
+
+    harness.addTest("MYT-533 segmentKindAt: interpolated strings", []() {
+        expectKindAt(R"mt(s = $"{d.|}";)mt", SegmentKind::Code);            // a hole is code
+        expectKindAt(R"mt(s = $|"x";)mt", SegmentKind::Code);               // between `$` and `"`
+        expectKindAt(R"mt(s = $"t d.|";)mt", SegmentKind::String);
+        expectKindAt(R"mt(s = $"\{d.|";)mt", SegmentKind::String);          // `\{` opens no hole
+        expectKindAt(R"mt(s = $"{f("d.|")}";)mt", SegmentKind::String);     // a string inside a hole
+        expectKindAt(R"mt(s = $"{d // x|)mt", SegmentKind::Comment);       // a comment inside a hole
+        expectKindAt(R"mt(s = $"{a} d.|";)mt", SegmentKind::String);        // after the hole closed
+    });
+
+    harness.addTest("MYT-533 segmentKindAt: a literal from an earlier line", []() {
+        // Closed later: a real multi-line string.
+        expectKindAt("s = \"first\nd.|\nlast\";", SegmentKind::String);
+        // Never closed: the lexer rejects it, so the caret is code.
+        expectKindAt("s = \"oops\nint y = 1;\nd.|\n", SegmentKind::Code);
+        expectKindAt("s = $\"oops {\nd.|\n", SegmentKind::Code);           // inside a hole anyway
+        // A later quote closes it, as the lexer reads the text.
+        expectKindAt("s = \"oops\nd.|\nprint(\"x\");\n", SegmentKind::String);
+        // An unterminated block comment runs to the end of the file.
+        expectKindAt("/* open\nd.|\n", SegmentKind::Comment);
+    });
+
+    harness.addTest("MYT-533 segmentKindAt clamps an offset past the end", []() {
+        require(utils::segmentKindAt("abc", 100) == SegmentKind::Code, "past the end of code is code");
+        require(utils::segmentKindAt("// abc", 100) == SegmentKind::Comment, "past the end of a comment");
+        require(utils::segmentKindAt("", 0) == SegmentKind::Code, "an empty text is code");
     });
 }
 

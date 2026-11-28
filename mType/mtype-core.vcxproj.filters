@@ -69,6 +69,9 @@
     <ClInclude Include="environment\registry\AnnotationDefinition.hpp">
       <Filter>environment\registry</Filter>
     </ClInclude>
+    <ClInclude Include="environment\registry\AnnotationDefinitionFactory.hpp">
+      <Filter>environment\registry</Filter>
+    </ClInclude>
     <ClInclude Include="environment\registry\AnnotationParamSchema.hpp">
       <Filter>environment\registry</Filter>
     </ClInclude>

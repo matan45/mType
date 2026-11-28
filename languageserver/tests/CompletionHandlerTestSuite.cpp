@@ -1829,6 +1829,9 @@ function topLevelFn(): void {}
     registerMyt428RegressionTests(harness);
     registerMyt428OverlayTests(harness);
     registerMyt428MembersOfTypeTests(harness);
+
+    // MYT-533 — the MYT-428 follow-ups.
+    registerMyt533CompletionTests(harness);
 }
 
 } // namespace mtype::lsp::test

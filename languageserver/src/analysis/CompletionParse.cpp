@@ -105,10 +105,11 @@ namespace mtype::lsp::analysis
         // a `;` ends it before the first `}`; after a `}` the statement it
         // closed is complete, and a `)`/`]` reopens an expression (a lambda
         // block body inside a call) — never a stray `;` in a class body.
-        std::string closersFor(const std::vector<token::TokenType>& open)
+        // MYT-533 — LineCut's head ends at a line boundary, after a complete
+        // statement or declaration, so it starts with no pending expression.
+        std::string closersFor(const std::vector<token::TokenType>& open, bool pendingExpression = true)
         {
             std::string closers;
-            bool pendingExpression = true;
             for (auto it = open.rbegin(); it != open.rend(); ++it) {
                 if (*it == token::TokenType::LBRACE) {
                     if (pendingExpression) closers += ';';
@@ -141,6 +142,28 @@ namespace mtype::lsp::analysis
             result.path = findPathTo(result.roots, namesCompletionPlaceholder);
             if (result.path.empty()) return std::nullopt;
             return result;
+        }
+
+        // MYT-533 — a parse that needs no placeholder: any program will do.
+        std::optional<CompletionParseResult> tryWholeText(const std::string& text, CompletionVariant variant)
+        {
+            auto program = parseProgramText(text);
+            if (!program) return std::nullopt;
+            CompletionParseResult result;
+            result.variant = variant;
+            result.roots.push_back(std::move(program));
+            return result;
+        }
+
+        // [start, end) of the 0-based `line`'s text, before its line break
+        // (and a CRLF's '\r'); nullopt past the end of the text.
+        std::optional<std::pair<std::size_t, std::size_t>> lineSpan(const std::string& text, int line)
+        {
+            const auto start = caretOffset(text, line, 0);
+            if (!start) return std::nullopt;
+            std::size_t end = std::min(text.find('\n', *start), text.size());
+            if (end > *start && text[end - 1] == '\r') --end;
+            return std::make_pair(*start, end);
         }
     }
 
@@ -195,5 +218,22 @@ namespace mtype::lsp::analysis
             return tryVariant(*closed, CompletionVariant::CutAndClose);
         }
         return std::nullopt;
+    }
+
+    std::optional<CompletionParseResult> parseCurrentText(const std::string& text, int line)
+    {
+        const auto span = lineSpan(text, line);
+        if (!span) return std::nullopt;
+        const auto [start, end] = *span;
+
+        std::string blanked = text;
+        std::fill(blanked.begin() + static_cast<std::ptrdiff_t>(start),
+                  blanked.begin() + static_cast<std::ptrdiff_t>(end), ' ');
+        if (auto result = tryWholeText(blanked, CompletionVariant::LineBlanked)) return result;
+
+        const std::string head = text.substr(0, start);
+        auto open = openBrackets(head);
+        if (!open) return std::nullopt;
+        return tryWholeText(head + closersFor(*open, /*pendingExpression=*/false), CompletionVariant::LineCut);
     }
 }

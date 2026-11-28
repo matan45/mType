@@ -1,5 +1,7 @@
 #include "SourceSegmenter.hpp"
 
+#include <algorithm>
+
 namespace mtype::lsp::utils
 {
     namespace
@@ -24,12 +26,69 @@ namespace mtype::lsp::utils
             }
             segments.push_back(Segment{kind, start, length});
         }
+
+        std::string_view withoutCarriageReturn(std::string_view line)
+        {
+            return !line.empty() && line.back() == '\r' ? line.substr(0, line.size() - 1) : line;
+        }
+
+        // Feeds `text[from, to)` line by line; false as soon as `stop()` holds
+        // after a line, true when the range ran out first.
+        template <typename Stop>
+        bool feedLines(SourceSegmenter& segmenter, std::string_view text,
+                       std::size_t from, std::size_t to, Stop stop)
+        {
+            while (from < to)
+            {
+                const std::size_t newline = text.find('\n', from);
+                const std::size_t end = newline == std::string_view::npos || newline >= to ? to : newline;
+                segmenter.scanLine(withoutCarriageReturn(text.substr(from, end - from)));
+                if (stop())
+                {
+                    return false;
+                }
+                from = end == to ? to : end + 1;
+            }
+            return true;
+        }
+    }
+
+    SegmentKind segmentKindAt(std::string_view text, std::size_t offset)
+    {
+        offset = std::min(offset, text.size());
+        std::size_t caretLineStart = 0;
+        if (offset > 0)
+        {
+            if (const std::size_t newline = text.rfind('\n', offset - 1); newline != std::string_view::npos)
+            {
+                caretLineStart = newline + 1;
+            }
+        }
+
+        SourceSegmenter segmenter;
+        feedLines(segmenter, text, 0, caretLineStart, [] { return false; });
+        const std::size_t caretLine = segmenter.linesScanned();
+        segmenter.scanLine(withoutCarriageReturn(text.substr(caretLineStart, offset - caretLineStart)));
+
+        const SegmentKind kind = segmenter.kindAtEnd();
+        if (kind != SegmentKind::String || !segmenter.innermostOpenedBefore(caretLine))
+        {
+            return kind;
+        }
+        // Opened on an earlier line: a real multi-line literal only if the
+        // rest of the text closes it.
+        const std::size_t depth = segmenter.depth();
+        segmenter.markLowWater();
+        const bool neverClosed = feedLines(segmenter, text, offset, text.size(),
+                                           [&] { return segmenter.lowWater() < depth; });
+        return neverClosed ? SegmentKind::Code : SegmentKind::String;
     }
 
     LineScan SourceSegmenter::scanLine(std::string_view line)
     {
         LineScan scan;
         scan.startsIn = region();
+        lineComment_ = false;
 
         std::size_t i = 0;
         while (i < line.size())
@@ -51,6 +110,7 @@ namespace mtype::lsp::utils
         }
 
         scan.endsIn = region();
+        ++linesScanned_;
         return scan;
     }
 
@@ -68,29 +128,69 @@ namespace mtype::lsp::utils
         return region() == Region::BlockComment ? SegmentKind::Comment : SegmentKind::String;
     }
 
+    SegmentKind SourceSegmenter::kindAtEnd() const
+    {
+        if (lineComment_)
+        {
+            return SegmentKind::Comment;
+        }
+        if (stack_.empty())
+        {
+            return SegmentKind::Code;
+        }
+        switch (stack_.back().frame)
+        {
+        case Frame::InterpExpr:
+            return SegmentKind::Code;
+        case Frame::BlockComment:
+            return SegmentKind::Comment;
+        case Frame::String:
+        case Frame::InterpText:
+            break;
+        }
+        return SegmentKind::String;
+    }
+
+    bool SourceSegmenter::innermostOpenedBefore(std::size_t line) const
+    {
+        return !stack_.empty() && stack_.back().line < line;
+    }
+
+    void SourceSegmenter::push(Frame frame)
+    {
+        stack_.push_back(Entry{frame, 0, linesScanned_});
+    }
+
+    void SourceSegmenter::pop()
+    {
+        stack_.pop_back();
+        lowWater_ = std::min(lowWater_, stack_.size());
+    }
+
     std::size_t SourceSegmenter::stepCode(std::string_view line, std::size_t i, SegmentKind& kind)
     {
         if (startsWith(line, i, '/', '/'))
         {
             kind = SegmentKind::Comment;
+            lineComment_ = true;
             return line.size();
         }
         if (startsWith(line, i, '/', '*'))
         {
             kind = SegmentKind::Comment;
-            stack_.push_back(Entry{Frame::BlockComment});
+            push(Frame::BlockComment);
             return i + 2;
         }
         if (startsWith(line, i, '$', '"'))
         {
             kind = SegmentKind::String;
-            stack_.push_back(Entry{Frame::InterpText});
+            push(Frame::InterpText);
             return i + 2;
         }
         if (line[i] == '"')
         {
             kind = SegmentKind::String;
-            stack_.push_back(Entry{Frame::String});
+            push(Frame::String);
             return i + 1;
         }
         kind = SegmentKind::Code;
@@ -104,7 +204,7 @@ namespace mtype::lsp::utils
         case Frame::BlockComment:
             if (startsWith(line, i, '*', '/'))
             {
-                stack_.pop_back();
+                pop();
                 return i + 2;
             }
             return i + 1;
@@ -128,11 +228,11 @@ namespace mtype::lsp::utils
         }
         if (c == '"')
         {
-            stack_.pop_back();
+            pop();
         }
         else if (c == '{' && stack_.back().frame == Frame::InterpText)
         {
-            stack_.push_back(Entry{Frame::InterpExpr});
+            push(Frame::InterpExpr);
         }
         return i + 1;
     }
@@ -143,16 +243,17 @@ namespace mtype::lsp::utils
         // so nested literals and comments must be tracked to find the real end.
         if (startsWith(line, i, '/', '/'))
         {
+            lineComment_ = true;
             return line.size();
         }
         if (startsWith(line, i, '/', '*'))
         {
-            stack_.push_back(Entry{Frame::BlockComment});
+            push(Frame::BlockComment);
             return i + 2;
         }
         if (startsWith(line, i, '$', '"'))
         {
-            stack_.push_back(Entry{Frame::InterpText});
+            push(Frame::InterpText);
             return i + 2;
         }
 
@@ -160,7 +261,7 @@ namespace mtype::lsp::utils
         const char c = line[i];
         if (c == '"')
         {
-            stack_.push_back(Entry{Frame::String});
+            push(Frame::String);
         }
         else if (c == '{')
         {
@@ -170,7 +271,7 @@ namespace mtype::lsp::utils
         {
             if (hole.braceDepth == 0)
             {
-                stack_.pop_back();
+                pop();
             }
             else
             {

@@ -1,0 +1,3 @@
+equals self: true
+hashCode is stable: true
+toString called

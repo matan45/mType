@@ -17,9 +17,11 @@ namespace mtype::lsp::analysis
     //
     // Built fresh. The current text's definitions, Lombok-synthesised members
     // included, win over `base`'s; `base` contributes the rest (imports,
-    // natives, definitions the text no longer has). Under CutAndClose the
-    // text past the caret is gone, so a class `base` already knows keeps
-    // `base`'s complete definition and the parse only adds new ones.
+    // natives, definitions the text no longer has). Under CutAndClose (and
+    // MYT-533's LineCut) the text past the caret is gone, so a class `base`
+    // already knows keeps `base`'s complete definition and the parse only
+    // adds new ones. Works for a parseCurrentText parse too (no placeholder:
+    // `parse.path` stays empty).
     //
     // Runs LombokSynthesisPass on `parse.roots` (that AST is the caller's to
     // mutate) and then re-finds `parse.path`, so call it BEFORE resolving a

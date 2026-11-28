@@ -1,5 +1,6 @@
 #include "CompletionResolver.hpp"
 
+#include "CompletionScopeProvider.hpp"
 #include "internal/CompletionHelpers.hpp"
 #include "internal/MemberVisibility.hpp"
 
@@ -91,10 +92,29 @@ namespace mtype::lsp
             if (!registry || !registry->hasAnnotation(name)) return {};
             return "**annotation** `@" + name + "`";
         }
+
+        // MYT-533 — the environment the item was completed against: the
+        // overlay its `overlay` id names (`owner` keeps that context's parse
+        // alive), else the document's own. Null when the named overlay has
+        // been replaced since — never the last good parse's environment,
+        // whose definitions may disagree with the item's `detail`.
+        std::shared_ptr<environment::Environment> environmentFor(
+            const json& data, const Document& doc, const std::string& uri,
+            const CompletionScopeProvider* overlays,
+            std::shared_ptr<const CompletionContext>& owner)
+        {
+            const auto it = data.find("overlay");
+            if (it == data.end() || !it->is_number_integer()) return doc.environment;
+            const auto overlayId = it->get<std::uint64_t>();
+            if (overlayId == 0) return doc.environment;
+            owner = overlays ? overlays->overlayContext(uri, overlayId) : nullptr;
+            return owner ? owner->environment : nullptr;
+        }
     }
 
-    CompletionResolver::CompletionResolver(DocumentManager* docMgr)
-        : documentManager_(docMgr) {}
+    CompletionResolver::CompletionResolver(DocumentManager* docMgr,
+                                           const CompletionScopeProvider* overlays)
+        : documentManager_(docMgr), overlays_(overlays) {}
 
     CompletionItem CompletionResolver::resolveCompletion(const CompletionItem& item) const
     {
@@ -117,8 +137,11 @@ namespace mtype::lsp
         const std::string name = data.value("name", std::string{});
 
         auto doc = documentManager_->getDocument(uri);
-        if (!doc || !doc->environment) return resolved;
-        const auto& env = *doc->environment;
+        if (!doc) return resolved;
+        std::shared_ptr<const CompletionContext> overlayOwner;  // keeps an overlay's parse alive
+        const auto environment = environmentFor(data, *doc, uri, overlays_, overlayOwner);
+        if (!environment) return resolved;
+        const auto& env = *environment;
 
         std::string md;
         if (kind == "function") {

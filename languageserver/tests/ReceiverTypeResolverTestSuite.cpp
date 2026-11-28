@@ -575,6 +575,60 @@ void ReceiverTypeResolverTestSuite::registerTests(LspTestHarness& harness) {
 
     // === MYT-497: bare field receivers inside methods ===
 
+    // === MYT-533: a type-parameter receiver erases to its bound for member lookups ===
+
+    harness.addTest("MYT-533 a T field's member-lookup type is its bound; its declared type stays T", []() {
+        const std::string src =
+            "class Fruit {\n"                                  // 0
+            "    public function crunch(int bites): void {}\n" // 1
+            "}\n"                                              // 2
+            "class Bag<T extends Fruit> {\n"                   // 3
+            "    public T item;\n"                             // 4
+            "    public function m(): void {\n"                // 5
+            "        item.crunch(2);\n"                        // 6
+            "    }\n"                                          // 7
+            "}\n";                                             // 8
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+        const auto* crunch = findMethodCallAt(doc->ast, 6, 13, "crunch");
+        require(crunch != nullptr, "expected item.crunch(2)");
+        ReceiverTypeResolver resolver(doc->environment, &doc->ast, 6, 13);
+        require(resolver.resolveTypeName(crunch->getObject()) == "Fruit",
+            "item erases to T's bound Fruit, got '" + resolver.resolveTypeName(crunch->getObject()) + "'");
+        require(resolver.resolveName(crunch->getObject()) == "Fruit", "resolveName erases too");
+        require(analysis::typeNameOf(resolver.lookupVariableType("item")) == "T",
+            "the declared type stays T for display");
+        require(analysis::typeNameOf(resolver.eraseTypeParameter(analysis::unifiedTypeFromTypeName("T?")))
+                    == "Fruit?",
+            "T? erases to Fruit? (nullability kept)");
+        require(analysis::typeNameOf(resolver.eraseTypeParameter(analysis::unifiedTypeFromTypeName("Bag<T>")))
+                    == "Bag<T>",
+            "only a bare top-level type parameter erases");
+    });
+
+    harness.addTest("MYT-533 an unbounded T erases to Object; an undeclared name is left alone", []() {
+        const std::string src =
+            "class Box<T> {\n"                                  // 0
+            "    public T v;\n"                                 // 1
+            "    public function m(): void {\n"                 // 2
+            "        v.toString();\n"                           // 3
+            "    }\n"                                           // 4
+            "}\n"                                               // 5
+            "int z = 1;\n";                                     // 6
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+        ReceiverTypeResolver resolver(doc->environment, &doc->ast, 3, 9);
+        require(analysis::typeNameOf(resolver.eraseTypeParameter(resolver.lookupVariableType("v"))) == "Object",
+            "an unbounded T erases to Object");
+        require(analysis::typeNameOf(resolver.eraseTypeParameter(analysis::unifiedTypeFromTypeName("U"))) == "U",
+            "U is not declared here");
+        ReceiverTypeResolver outside(doc->environment, &doc->ast, 6, 0);
+        require(analysis::typeNameOf(outside.eraseTypeParameter(analysis::unifiedTypeFromTypeName("T"))) == "T",
+            "below the class its T is not in scope");
+    });
+
     harness.addTest("MYT-497 bare inherited field from a generic parent substitutes", []() {
         const std::string src = std::string(kBareFieldPrelude) +
             "class Car extends Holder<Engine> {\n"                  // 11

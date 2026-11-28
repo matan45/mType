@@ -13,6 +13,7 @@
 #include "../../../mType/util/EditDistance.hpp"
 #include "../../../mType/util/TokenExtraction.hpp"
 
+#include "../utils/SourceSegmenter.hpp"
 #include "../utils/StringUtils.hpp"
 
 #include <algorithm>
@@ -48,6 +49,15 @@ namespace mtype::lsp
                 text.pop_back();
             }
         }
+
+        // MYT-533 — the caret sits inside a string literal or a comment (an
+        // interpolation hole `$"{…}"` is code). A position past the text
+        // counts as code, as it always has.
+        bool caretInStringOrComment(const std::string& content, const Position& position)
+        {
+            const auto caret = analysis::caretOffset(content, position.line, position.character);
+            return caret && utils::segmentKindAt(content, *caret) != utils::SegmentKind::Code;
+        }
     }
 
     CompletionHandler::CompletionHandler(
@@ -58,8 +68,8 @@ namespace mtype::lsp
           pathCompletionHandler_(std::make_unique<PathCompletionHandler>(docMgr)),
           memberCompletionProvider_(std::make_unique<MemberCompletionProvider>(docMgr)),
           autoImportProvider_(std::make_unique<AutoImportCompletionProvider>(docMgr, workspaceIndex_)),
-          completionResolver_(std::make_unique<CompletionResolver>(docMgr)),
-          scopeProvider_(std::make_unique<CompletionScopeProvider>(docMgr)) {}
+          scopeProvider_(std::make_unique<CompletionScopeProvider>(docMgr)),
+          completionResolver_(std::make_unique<CompletionResolver>(docMgr, scopeProvider_.get())) {}
 
     void CompletionHandler::setProjectConfig(std::shared_ptr<ProjectConfigProvider> config)
     {
@@ -79,6 +89,10 @@ namespace mtype::lsp
 
         auto doc = documentManager_->getDocument(uri);
         if (!doc) return {};
+        // MYT-533 — import-path strings were completed above; nothing else
+        // completes inside a string or a comment (members, `@`, the general
+        // list): a definitive empty answer, not a fall-through.
+        if (caretInStringOrComment(doc->content, position)) return {};
 
         const std::string currentLine = getLineAtPosition(doc->content, position);
         const auto [textBeforeCursor, textAfterCursor] = splitLineAtCursor(currentLine, position);
@@ -169,7 +183,7 @@ namespace mtype::lsp
         if (!internal::textEndsInAnnotationTrigger(textBeforeCursor, partial)) {
             return std::nullopt;
         }
-        auto annotations = getAnnotationCompletions(uri);
+        auto annotations = getAnnotationCompletions(uri, position);
         applyFuzzyFilter(annotations, partial);
         internal::applyReplacementEdit(annotations, position, partial);
         internal::sortCompletions(annotations, partial);
@@ -182,14 +196,14 @@ namespace mtype::lsp
     {
         std::string partial;
         if (internal::textEndsInInheritanceKeyword(textBeforeCursor, "implements", partial)) {
-            auto interfaces = getInterfaceCompletions(uri);
+            auto interfaces = getInterfaceCompletions(uri, position);
             applyFuzzyFilter(interfaces, partial);
             internal::applyReplacementEdit(interfaces, position, partial);
             internal::sortCompletions(interfaces, partial);
             return interfaces;
         }
         if (internal::textEndsInInheritanceKeyword(textBeforeCursor, "extends", partial)) {
-            auto classes = getClassCompletions(uri);
+            auto classes = getClassCompletions(uri, position);
             applyFuzzyFilter(classes, partial);
             internal::applyReplacementEdit(classes, position, partial);
             internal::sortCompletions(classes, partial);
@@ -311,19 +325,20 @@ namespace mtype::lsp
     }
 
     std::vector<CompletionItem> CompletionHandler::getAnnotationCompletions(
-        const std::string& uri) const
+        const std::string& uri, const Position& position) const
     {
         std::vector<CompletionItem> items;
-        auto doc = documentManager_->getDocument(uri);
-        if (!doc || !doc->environment) return items;
+        const auto env = scopeProvider_->currentTextEnvironment(uri, position.line);
+        if (!env.environment) return items;
 
-        auto registry = doc->environment->getAnnotationRegistry();
+        auto registry = env.environment->getAnnotationRegistry();
         if (!registry) return items;
 
         // Built-ins (Override / Script / EntryPoint / Throw / Retention /
         // Target / Inherited) are pre-registered by BuiltInAnnotations at
         // Environment::initialize, so a single registry walk covers both
-        // built-ins and any user-declared annotations.
+        // built-ins and the user-declared annotations SymbolRegistrationVisitor
+        // registers (MYT-533).
         const auto names = registry->getAllItemNames();
         items.reserve(names.size());
         for (const auto& name : names) {
@@ -333,21 +348,22 @@ namespace mtype::lsp
             item.detail = "annotation";
             item.insertText = name;
             item.filterText = name;
-            internal::stampResolveData(item, uri, "annotation", /*owner=*/"", name);
+            internal::stampResolveData(item, uri, "annotation", /*owner=*/"", name,
+                                       /*receiver=*/{}, /*enclosing=*/{}, env.overlayId);
             items.push_back(std::move(item));
         }
         return items;
     }
 
     std::vector<CompletionItem> CompletionHandler::getClassCompletions(
-        const std::string& uri) const
+        const std::string& uri, const Position& position) const
     {
         std::vector<CompletionItem> items;
-        auto doc = documentManager_->getDocument(uri);
-        if (!doc || !doc->environment) return items;
+        const auto env = scopeProvider_->currentTextEnvironment(uri, position.line);
+        if (!env.environment) return items;
 
         auto classNames =
-            diagnostics::IdentifierEnumerator::visibleClasses(doc->environment.get());
+            diagnostics::IdentifierEnumerator::visibleClasses(env.environment.get());
         for (const auto& className : classNames) {
             CompletionItem item;
             item.label = className;
@@ -360,16 +376,16 @@ namespace mtype::lsp
     }
 
     std::vector<CompletionItem> CompletionHandler::getInterfaceCompletions(
-        const std::string& uri) const
+        const std::string& uri, const Position& position) const
     {
         std::vector<CompletionItem> items;
-        auto doc = documentManager_->getDocument(uri);
-        if (!doc || !doc->environment) return items;
+        const auto env = scopeProvider_->currentTextEnvironment(uri, position.line);
+        if (!env.environment) return items;
 
         // Route through IdentifierEnumerator so the visibility rules match
         // getClassCompletions / getIdentifierCompletions exactly.
         auto interfaceNames =
-            diagnostics::IdentifierEnumerator::visibleInterfaces(doc->environment.get());
+            diagnostics::IdentifierEnumerator::visibleInterfaces(env.environment.get());
         for (const auto& interfaceName : interfaceNames) {
             CompletionItem item;
             item.label = interfaceName;

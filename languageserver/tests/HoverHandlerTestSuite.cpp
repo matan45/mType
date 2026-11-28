@@ -544,6 +544,25 @@ void HoverHandlerTestSuite::registerTests(LspTestHarness& harness) {
     // and `extends` bindings), and covers field reads and `super.m()`.
     // =================================================================
 
+    harness.addTest("MYT-533 hover on a T receiver's method shows the bound's", []() {
+        const std::string src =
+            "class Fruit {\n"                                  // 0
+            "    public function crunch(int bites): void {}\n" // 1
+            "}\n"                                              // 2
+            "class Bag<T extends Fruit> {\n"                   // 3
+            "    public T item;\n"                             // 4
+            "    public function m(): void {\n"                // 5
+            "        item.crunch(2);\n"                        // 6
+            "    }\n"                                          // 7
+            "}\n";                                             // 8
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        HoverHandler handler(docMgr.get());
+        auto result = handler.handleHover("file:///t.mt", {6, 15});
+        require(result.has_value(), "expected hover for item.crunch");
+        require(result->contents.find("Fruit::crunch(") != std::string::npos,
+            "hover should show Fruit's crunch, got: " + result->contents);
+    });
+
     harness.addTest("MYT-496 hover on an inherited generic method shows substituted types", []() {
         const std::string src =
             "class Box<T> {\n"                                  // 0
