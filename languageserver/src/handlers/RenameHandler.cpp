@@ -13,6 +13,7 @@
 #include "../analysis/ImplicitObjectClass.hpp"
 #include "../analysis/TypeHierarchy.hpp"
 #include "../utils/LSPUtils.hpp"
+#include "../utils/UriUtils.hpp"
 
 namespace mtype::lsp {
 
@@ -108,6 +109,12 @@ bool RenameHandler::classifyTarget(const std::string& uri,
     }
     if (!doc->isParsed) {
         error = "document not yet parsed";
+        return false;
+    }
+    // MYT-535 — a lexer error leaves the document parsed (its last good AST)
+    // but its tokens end at the error, so occurrences below it can't be found.
+    if (!doc->tokensCoverContent()) {
+        error = "cannot rename: a syntax error stops this file from being read to the end; fix it first";
         return false;
     }
 
@@ -443,6 +450,23 @@ std::vector<Range> RenameHandler::collectOccurrencesInDoc(
     return out;
 }
 
+bool RenameHandler::scannedDocumentsLexFully(
+    const std::vector<std::string>& uris,
+    const std::string& name,
+    std::string& error) const
+{
+    for (const auto& u : uris) {
+        const Document* d = documentManager_->getDocument(u);
+        if (!d || d->tokensCoverContent()) continue;
+        // A broken file that never mentions the name can't hide an occurrence.
+        if (d->content.find(name) == std::string::npos) continue;
+        error = "cannot rename '" + name + "': " + UriUtils::uriToFilePath(u) +
+                " has a syntax error that hides part of its text; fix it first";
+        return false;
+    }
+    return true;
+}
+
 RenameHandler::PrepareResult RenameHandler::prepareRename(
     const std::string& uri,
     const Position& position)
@@ -536,6 +560,11 @@ RenameHandler::RenameResult RenameHandler::rename(
             set.insert(u);
         }
         uris.assign(set.begin(), set.end());
+    }
+    if (!scannedDocumentsLexFully(uris, info.name, err)) {
+        res.ok = false;
+        res.error = err;
+        return res;
     }
 
     WorkspaceEdit edit;

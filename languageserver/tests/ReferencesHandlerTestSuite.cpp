@@ -378,6 +378,37 @@ void ReferencesHandlerTestSuite::registerTests(LspTestHarness& harness) {
         auto dog = docMgr.getDocument(mainUri)->environment->getClassRegistry()->findClass("Dog");
         require(dog && dog->hasMethod("fetch"), "main.mt must import Dog.mt's disk text, not the loaded copy");
     });
+
+    // MYT-535 — after a lexer error the document keeps its last good parse,
+    // so the receiver of `f.value()` is still typed: the search stays
+    // class-scoped instead of falling back to the method name alone.
+    harness.addTest("MYT-535 method search stays class-scoped after a lexer error", []() {
+        const std::string source =
+            "class Foo {\n"                                       // line 0
+            "    public function value(): int { return 1; }\n"    // line 1
+            "}\n"                                                 // line 2
+            "class Bar {\n"                                       // line 3
+            "    public function value(): int { return 2; }\n"    // line 4
+            "}\n"                                                 // line 5
+            "Foo f = new Foo();\n"                                // line 6
+            "Bar b = new Bar();\n"                                // line 7
+            "int x = f.value();\n"                                // line 8
+            "int y = b.value();\n";                               // line 9
+
+        auto docMgr = makeDocManager("file:///scoped.mt", source);
+        docMgr->updateDocument("file:///scoped.mt", source + ")\n", 2);
+        ReferencesHandler handler(docMgr.get());
+
+        auto refs = handler.handleReferences("file:///scoped.mt", {1, 21}, true);
+        int fooCallRefs = 0;
+        int barCallRefs = 0;
+        for (const auto& r : refs) {
+            if (r.range.start.line == 8) fooCallRefs++;
+            if (r.range.start.line == 9) barCallRefs++;
+        }
+        require(fooCallRefs >= 1, "expected f.value() call to be included");
+        require(barCallRefs == 0, "b.value() must not be matched by Foo.value search");
+    });
 }
 
 } // namespace mtype::lsp::test

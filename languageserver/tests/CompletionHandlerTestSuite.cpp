@@ -1832,6 +1832,9 @@ function topLevelFn(): void {}
 
     // MYT-533 — the MYT-428 follow-ups.
     registerMyt533CompletionTests(harness);
+
+    // MYT-535 — member completion after a lexer error.
+    registerMyt535CompletionTests(harness);
 }
 
 } // namespace mtype::lsp::test

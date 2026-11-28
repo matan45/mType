@@ -346,6 +346,9 @@ void DocumentManagerTestSuite::registerTests(LspTestHarness& harness) {
         require(sawMissing,
             "putMany(Plant[]) does not implement putMany(Apple[]) (both used to collapse to 'Array')");
     });
+
+    // MYT-535 — lexer errors.
+    registerMyt535DocumentManagerTests(harness);
 }
 
 } // namespace mtype::lsp::test

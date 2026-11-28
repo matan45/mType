@@ -25,6 +25,7 @@
 #include "../../mType/optimizer/OptimizationConfig.hpp"
 #include "analysis/ImportResolver.hpp"
 #include "analysis/UnresolvedTypeAnalyzer.hpp"
+#include "analysis/BestEffortLexer.hpp"
 #include "analysis/ReceiverTypeResolver.hpp"
 #include "analysis/InterfaceHierarchyWalker.hpp"
 #include "analysis/TypeHierarchy.hpp"
@@ -363,21 +364,20 @@ void DocumentManager::parseDocument(const std::string& uri) {
         auto fileReader = std::make_unique<MemoryFileReader>();
         fileReader->setContent(uri, doc->content);
 
-        // Create lexer with our custom file reader
+        // The parser holds a reference to the lexer: drop it first, so a
+        // failed construction below can't leave it bound to a dead lexer.
+        doc->parser.reset();
         doc->lexer = std::make_unique<Lexer>(uri, std::move(fileReader));
-
-        // Note: Parser takes ownership of ImportManager, but we need to keep a reference
-        // For LSP, we'll use a per-document ImportManager for now
-        auto docImportManager = std::make_unique<ImportManager>();
-
-        // Create parser with the lexer
-        doc->parser = std::make_unique<Parser>(*doc->lexer, std::move(docImportManager));
 
         // Try to parse the document to get new AST
         std::vector<std::unique_ptr<ast::ASTNode>> newAst;
         bool parseSucceeded = false;
 
         try {
+            // Inside the try (MYT-535): the parser lexes its first token on
+            // construction, so a lexer error there is a failed parse too.
+            // It takes ownership of a per-document ImportManager.
+            doc->parser = std::make_unique<Parser>(*doc->lexer, std::make_unique<ImportManager>());
             auto program = doc->parser->parseProgram();
             if (program) {
                 newAst.push_back(std::move(program));
@@ -482,22 +482,23 @@ void DocumentManager::parseDocument(const std::string& uri) {
             }
         }
 
-        // Tokenize for token-based features (keep for completion)
-        // Re-create lexer for tokenization
-        auto tokenFileReader = std::make_unique<MemoryFileReader>();
-        tokenFileReader->setContent(uri, doc->content);
-        auto tokenLexer = std::make_unique<Lexer>(uri, std::move(tokenFileReader));
-
-        Token token;
-        do {
-            token = tokenLexer->getNextToken();
-            doc->tokens.push_back(token);
-        } while (token.type != TokenType::END);
+        // Tokenize for token-based features. MYT-535: a lexer error keeps the
+        // tokens before it and leaves the last good AST in place, as a parser
+        // error does. The parse usually met the same error and reported it;
+        // it doesn't when it stopped first (an earlier parser error, the
+        // statement cap) or a speculative peek swallowed it.
+        auto lexed = analysis::lexBestEffort(uri, doc->content);
+        doc->tokens = std::move(lexed.tokens);
+        if (lexed.error) {
+            analysis::appendUnlessReported(doc->diagnostics, std::move(*lexed.error));
+        }
 
         // MYT-440 — unresolved-type diagnostics. Only for a clean parse whose
         // imports all resolved: otherwise a type might come from a file the
-        // LS couldn't read, and a false squiggle is worse than none.
-        if (parseSucceeded && registrationOk && doc->importSummary.complete) {
+        // LS couldn't read, and a false squiggle is worse than none. It
+        // places them by token, so it needs every token (MYT-535).
+        if (parseSucceeded && registrationOk && doc->importSummary.complete
+            && doc->tokensCoverContent()) {
             for (auto& d : UnresolvedTypeAnalyzer::analyze(*doc)) {
                 doc->diagnostics.push_back(std::move(d));
             }

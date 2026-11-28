@@ -9,6 +9,7 @@
 #include "SourceSegmenterTestSuite.hpp"
 
 // Phase 2: Core component suites
+#include "BestEffortLexerTestSuite.hpp"
 #include "DocumentManagerTestSuite.hpp"
 #include "WorkspaceSymbolIndexTestSuite.hpp"
 #include "TypeGraphTestSuite.hpp"
@@ -88,6 +89,7 @@ int main(int argc, char* argv[]) {
     RUN_SUITE("sourcesegmenter", "SourceSegmenter Tests", SourceSegmenterTestSuite)
 
     // Phase 2: Core components
+    RUN_SUITE("besteffortlexer", "BestEffortLexer Tests", BestEffortLexerTestSuite)
     RUN_SUITE("documentmanager", "DocumentManager Tests", DocumentManagerTestSuite)
     RUN_SUITE("workspacesymbolindex", "WorkspaceSymbolIndex Tests", WorkspaceSymbolIndexTestSuite)
     RUN_SUITE("typegraph", "TypeGraph Tests", TypeGraphTestSuite)

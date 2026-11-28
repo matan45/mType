@@ -209,10 +209,9 @@ void registerTypeParameterTests(LspTestHarness& harness) {
 
     harness.addTest("MYT-533 the line-text fallback erases a T receiver too", []() {
         // A parse error above the caret defeats every CompletionParse variant
-        // (CutAndClose keeps it), while the text still lexes with balanced
-        // brackets — so the document keeps its last good AST and the
-        // line-text path answers. (A lexer error — a stray bracket, `'`, an
-        // unterminated string — leaves Document::isParsed false instead.)
+        // (CutAndClose keeps it), so the document's last good AST answers
+        // through the line-text path. A lexer error does the same since
+        // MYT-535 (CompletionHandlerTestSuite_Myt535.cpp).
         auto items = completeAfterEdit("file:///test/tp_text_path.mt",
             bagWith("item.crunch();"), bagWith("int = ;\n        item.|"));
         require(hasItemWithLabel(items, "crunch") && !isGeneralList(items),
@@ -276,9 +275,9 @@ void registerStringAndCommentTests(LspTestHarness& harness) {
     });
 
     harness.addTest("MYT-533 a stray quote above does not silence completion below", []() {
-        // The text no longer lexes, so member completion has nothing to type
-        // `d` with (DocumentManager's token pass throws: isParsed is false);
-        // the general list must still answer below the stray quote.
+        // The text no longer lexes (the string never closes), so no
+        // CompletionParse variant places the caret; the general list must
+        // still answer below the stray quote.
         auto items = completeAfterEdit("file:///test/sc_stray.mt",
             kDogSource + "d.bark();\n", "string s = \"oops\n" + kDogSource + "Do|\n");
         require(hasItemWithLabel(items, "Dog"), "an unterminated string from an earlier line counts as code");

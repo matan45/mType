@@ -178,6 +178,28 @@ void SignatureHelpHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(result->activeParameter == 1,
             "should be on parameter 1 after nested call, got " + std::to_string(result->activeParameter));
     });
+
+    // MYT-535 — a lexer error keeps the last good parse, so `p`'s type
+    // still resolves (getVariableType used to give up: isParsed was false).
+    harness.addTest("MYT-535 method signature survives a lexer error elsewhere", []() {
+        const std::string source =
+            "class Point {\n"
+            "    public function move(int dx, int dy): void {\n"
+            "    }\n"
+            "}\n"
+            "Point p = new Point();\n"
+            "p?.move(1, 2);\n";
+
+        auto docMgr = makeDocManager("file:///test.mt", source);
+        docMgr->updateDocument("file:///test.mt", source + ")\n", 2);
+        SignatureHelpHandler handler(docMgr.get());
+
+        auto result = handler.handleSignatureHelp("file:///test.mt", {5, 8});
+        require(result.has_value() && !result->signatures.empty(),
+            "expected signature help for p?.move() after a stray )");
+        require(result->signatures[0].name == "move",
+            "expected 'move', got '" + result->signatures[0].name + "'");
+    });
 }
 
 } // namespace mtype::lsp::test

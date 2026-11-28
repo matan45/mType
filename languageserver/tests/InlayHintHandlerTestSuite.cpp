@@ -947,6 +947,23 @@ void InlayHintHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(countHintsWithLabel(hints, "pieces:", InlayHintKind::Parameter) == 1,
             "b.get() is an Apple (b keeps Box<Apple>): 'pieces:' expected");
     });
+
+    // MYT-535 — a lexer error keeps the last good parse; the tokens stop at
+    // the error, so a call above it keeps its hints.
+    harness.addTest("MYT-535 parameter hints above a lexer error", []() {
+        const std::string src =
+            "function draw(int width, int height): void { }\n"
+            "draw(10, 20);\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        docMgr->updateDocument("file:///t.mt", src + ")\n", 2);
+        InlayHintHandler handler(docMgr.get());
+
+        auto hints = handler.handleInlayHint("file:///t.mt", fullDoc());
+        require(countHintsWithLabel(hints, "width:", InlayHintKind::Parameter) == 1,
+            "expected 'width:' hint above the stray )");
+        require(countHintsWithLabel(hints, "height:", InlayHintKind::Parameter) == 1,
+            "expected 'height:' hint above the stray )");
+    });
 }
 
 } // namespace mtype::lsp::test

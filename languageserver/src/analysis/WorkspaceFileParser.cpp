@@ -2,6 +2,7 @@
 
 #include "../DocumentManager.hpp"  // full definition of SymbolLocationInfo
 #include "../utils/MemoryFileReader.hpp"
+#include "BestEffortLexer.hpp"
 #include "SymbolRegistrationVisitor.hpp"
 #include "TypeGraphExtractor.hpp"
 
@@ -130,35 +131,6 @@ namespace mtype::lsp::analysis
             }
             return parseProgram(fileUri, content);
         }
-
-        // The parser keeps only a short lookahead, so ranges need the token
-        // list lexed again from the same content, as DocumentManager does.
-        // Best-effort: a lexer error keeps the tokens read so far. Only the
-        // tokens' type, length and location are used afterwards; their
-        // string views die with the lexer.
-        std::vector<token::Token> lexTokens(const std::string& fileUri,
-                                            const std::string& content)
-        {
-            std::vector<token::Token> tokens;
-            try
-            {
-                auto reader = std::make_unique<MemoryFileReader>();
-                reader->setContent(fileUri, content);
-                lexer::Lexer lex(fileUri, std::move(reader));
-
-                token::Token tok;
-                do
-                {
-                    tok = lex.getNextToken();
-                    tokens.push_back(tok);
-                } while (tok.type != token::TokenType::END);
-            }
-            catch (const std::exception&)
-            {
-                // keep what was lexed; ranges degrade to the fallbacks
-            }
-            return tokens;
-        }
     } // namespace
 
     std::optional<ParsedWorkspaceFile> WorkspaceFileParser::parse(const std::string& fileUri,
@@ -174,7 +146,11 @@ namespace mtype::lsp::analysis
             ParsedWorkspaceFile parsed;
             parsed.symbols = collectSymbols(program.get(), fileUri); // raw AST, before Lombok
             program = withLombok(std::move(program), fileUri, content);
-            const auto tokens = lexTokens(fileUri, content);
+            // The parser keeps only a short lookahead, so ranges need the
+            // token list lexed again, as DocumentManager does. On a lexer
+            // error the tokens read so far are kept and ranges degrade to the
+            // fallbacks; only their type, length and location are used.
+            const auto tokens = lexBestEffort(fileUri, content).tokens;
             parsed.types = TypeGraphExtractor::extract(program.get(), content, tokens, fileUri);
             return parsed;
         }

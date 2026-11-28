@@ -44,8 +44,8 @@ struct Document {
 
     // State
     // True once a parse has RUN — also after a failed one, which keeps the
-    // last good AST and re-registers it. Whether the current text parsed is
-    // lastParseSucceeded.
+    // last good AST and re-registers it, lexer errors included (MYT-535).
+    // Whether the current text parsed is lastParseSucceeded.
     bool isParsed = false;
     // MYT-428 — the current `content` parsed: `ast` and `environment` are
     // its own, not the last good parse's (or empty, if it never parsed).
@@ -57,7 +57,15 @@ struct Document {
     // emit precise locations and codes without ever string-parsing
     // an exception's `what()`.
     std::vector<diagnostics::Diagnostic> diagnostics;
+    // The current `content`'s tokens. After a lexer error, only those before
+    // it, with no trailing END (MYT-535): see tokensCoverContent().
     std::vector<token::Token> tokens;
+
+    // MYT-535 — whether `tokens` lexed all of `content`. A feature that must
+    // see every occurrence of a name (rename) can't trust a partial list.
+    bool tokensCoverContent() const {
+        return !tokens.empty() && tokens.back().type == token::TokenType::END;
+    }
 
     // Symbol location tracking for go-to-definition
     std::unordered_map<std::string, SymbolLocationInfo> symbolLocations;

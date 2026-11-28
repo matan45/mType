@@ -452,6 +452,57 @@ void RenameHandlerTestSuite::registerTests(LspTestHarness& harness) {
                     + std::to_string(totalEdits(res.edit)));
         }
     });
+
+    // ---- MYT-535: a lexer error stops the token list occurrences come from ----
+
+    harness.addTest("MYT-535 rejects rename in a file with a lexer error", []() {
+        const std::string src =
+            "int count = 5;\n"
+            "print(count);\n";
+        auto docMgr = makeDocManager("file:///test.mt", src);
+        docMgr->updateDocument("file:///test.mt", src + ")\nprint(count);\n", 2);
+        RenameHandler handler(docMgr.get());
+
+        auto prep = handler.prepareRename("file:///test.mt", {0, 4});
+        require(!prep.ok, "prepareRename must refuse: the count below the ) would be missed");
+        auto res = handler.rename("file:///test.mt", {0, 4}, "total");
+        require(!res.ok, "rename must refuse: the count below the ) would be missed");
+    });
+
+    harness.addTest("MYT-535 rejects a cross-file rename when another file hides an occurrence", []() {
+        const std::string srcA =
+            "class Foo {\n"
+            "    public constructor() {}\n"
+            "}\n";
+        const std::string srcB =
+            "Foo x;\n"
+            "Foo y = new Foo();\n";
+        auto f = makeTwoFileFixture("file:///a.mt", srcA, "file:///b.mt", srcB);
+        f.docMgr->updateDocument("file:///b.mt", "Foo x;\n)\nFoo y = new Foo();\n", 2);
+        RenameHandler handler(f.docMgr.get());
+
+        auto res = handler.rename("file:///a.mt", {0, 6}, "Bar");
+        require(!res.ok, "b.mt's Foo below the ) would be left behind");
+        require(res.error.find("b.mt") != std::string::npos,
+            "the error names the broken file: " + res.error);
+    });
+
+    harness.addTest("MYT-535 a broken file that never mentions the name doesn't block a rename", []() {
+        const std::string srcA =
+            "class Foo {\n"
+            "    public constructor() {}\n"
+            "}\n"
+            "Foo a = new Foo();\n";
+        auto f = makeTwoFileFixture("file:///a.mt", srcA, "file:///b.mt", "int z = 1;\n");
+        f.docMgr->updateDocument("file:///b.mt", "int z = 1;\n)\n", 2);
+        RenameHandler handler(f.docMgr.get());
+
+        auto res = handler.rename("file:///a.mt", {0, 6}, "Bar");
+        require(res.ok, "b.mt has no Foo to miss: " + res.error);
+        require(editsFor(res.edit, "file:///b.mt") == nullptr, "no edits in b.mt");
+        require(totalEdits(res.edit) == 3,
+            "the declaration and both uses in a.mt, got " + std::to_string(totalEdits(res.edit)));
+    });
 }
 
 } // namespace mtype::lsp::test
