@@ -284,6 +284,7 @@ UpdateResult DocumentManager::updateDocument(const std::string& uri, const std::
     it->second->content = content;
     it->second->version = version;
     it->second->isParsed = false;
+    it->second->lastParseSucceeded = false;
     parseDocument(uri);
     return UpdateResult::Applied;
 }
@@ -503,10 +504,12 @@ void DocumentManager::parseDocument(const std::string& uri) {
         }
 
         doc->isParsed = true;
+        doc->lastParseSucceeded = parseSucceeded;
 
     } catch (const std::exception& e) {
         doc->diagnostics.push_back(diagnostics::fromException(e));
         doc->isParsed = false;
+        doc->lastParseSucceeded = false;
     }
 }
 

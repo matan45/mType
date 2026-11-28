@@ -4,6 +4,8 @@
 #include "internal/MemberReceiverText.hpp"
 
 #include "../utils/ProjectConfigProvider.hpp"
+#include "../analysis/CompletionParse.hpp"
+#include "../analysis/CompletionReceiver.hpp"
 #include "../analysis/WorkspaceSymbolIndex.hpp"
 #include "../../../mType/diagnostics/IdentifierEnumerator.hpp"
 #include "../../../mType/environment/Environment.hpp"
@@ -87,7 +89,7 @@ namespace mtype::lsp
         std::string trimmedBefore = textBeforeCursor;
         trimTrailingWhitespace(trimmedBefore);
 
-        if (auto items = tryMemberCompletions(uri, position, trimmedBefore,
+        if (auto items = tryMemberCompletions(uri, position, doc->content, trimmedBefore,
                                               typedPrefix, followedByOpenParen)) {
             return std::move(*items);
         }
@@ -101,9 +103,33 @@ namespace mtype::lsp
     }
 
     std::optional<std::vector<CompletionItem>> CompletionHandler::tryMemberCompletions(
-        const std::string& uri, const Position& position,
+        const std::string& uri, const Position& position, const std::string& content,
         const std::string& trimmedBefore, const std::string& typedPrefix,
         bool followedByOpenParen)
+    {
+        const auto caret = analysis::caretOffset(content, position.line, position.character);
+        const auto op = caret ? internal::memberOperatorBeforeCaret(content, *caret) : std::nullopt;
+        if (!op) return std::nullopt;
+
+        // MYT-428 — the caret's CompletionParse has already delimited the
+        // receiver, whatever expression it is and however many lines it
+        // spans; the AST, not the line text, decides it is a member position.
+        std::optional<std::vector<CompletionItem>> items;
+        if (const auto context = scopeProvider_->contextAt(uri, position)) {
+            const auto receiver = analysis::completionReceiverOf(context->parse.placeholder());
+            if (!receiver) return std::nullopt;
+            items = memberCompletionProvider_->getReceiverCompletions(uri, position, *receiver, *context);
+            if (!items && op->receiverEndsInIdentifier) items.emplace();
+        } else {
+            items = textMemberCompletions(uri, position, trimmedBefore, typedPrefix);
+        }
+        if (!items) return std::nullopt;
+        return finishMemberItems(std::move(*items), position, typedPrefix, followedByOpenParen);
+    }
+
+    std::optional<std::vector<CompletionItem>> CompletionHandler::textMemberCompletions(
+        const std::string& uri, const Position& position,
+        const std::string& trimmedBefore, const std::string& typedPrefix)
     {
         auto match = internal::findMemberOperator(trimmedBefore, typedPrefix);
         if (!match) return std::nullopt;
@@ -113,24 +139,21 @@ namespace mtype::lsp
         // before the operator is the pre-MYT-496 fallback.
         const auto receiver = internal::receiverBeforeOperator(
             match->trimmed, match->operatorPos, match->isStaticAccess);
-        if (receiver.chainText.empty() && receiver.identifier.empty()) return std::nullopt;
-
-        // MYT-427 — a local or parameter receiver resolves through the caret's
-        // scope in the current text; null falls back to the last good parse.
-        // A bare `Class::` receiver is a class name, never a binding.
-        const bool receiverMayBeBinding = !match->isStaticAccess || !receiver.chainText.empty();
-        const auto context = receiverMayBeBinding ? scopeProvider_->contextAt(uri, position) : nullptr;
-        const analysis::CompletionScope* scope = context ? &context->scope : nullptr;
-        std::optional<std::vector<CompletionItem>> chained;
         if (!receiver.chainText.empty()) {
-            chained = memberCompletionProvider_->getChainedMemberCompletions(
-                uri, receiver.chainText, position, scope);
+            if (auto chained = memberCompletionProvider_->getChainedMemberCompletions(
+                    uri, receiver.chainText, position)) {
+                return chained;
+            }
         }
-        if (!chained && receiver.identifier.empty()) return std::nullopt;
+        if (receiver.identifier.empty()) return std::nullopt;
+        return memberCompletionProvider_->getMemberCompletions(
+            uri, receiver.identifier, position.line, match->isStaticAccess);
+    }
 
-        auto items = chained ? std::move(*chained)
-                             : memberCompletionProvider_->getMemberCompletions(
-                                   uri, receiver.identifier, position.line, match->isStaticAccess, scope);
+    std::vector<CompletionItem> CompletionHandler::finishMemberItems(
+        std::vector<CompletionItem> items, const Position& position,
+        const std::string& typedPrefix, bool followedByOpenParen) const
+    {
         applyFuzzyFilter(items, typedPrefix);
         stripCallSnippets(items, followedByOpenParen);
         internal::applyReplacementEdit(items, position, typedPrefix);

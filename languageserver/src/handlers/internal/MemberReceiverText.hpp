@@ -42,4 +42,23 @@ namespace mtype::lsp::internal
     MemberReceiver receiverBeforeOperator(const std::string& trimmed,
                                           std::size_t operatorPos,
                                           bool isStaticAccess);
+
+    // MYT-428 — a member operator (`.`, `?.`, `::`) before the identifier the
+    // caret sits after, looking back across whitespace AND line breaks
+    // (`b\n    .get()\n    .|`, `h.\n    |`), so whether the request is a
+    // member completion isn't decided by the caret's line alone. The caret's
+    // CompletionParse then confirms it and delimits the receiver.
+    struct OperatorBeforeCaret
+    {
+        bool isStaticAccess = false;  // `::`
+        // The receiver's text ends in an identifier character (`d.`, `this.`,
+        // `h.apple.`) rather than `)`, `]` or a quote. An untypable receiver
+        // then completes to an empty list, any other to the general list —
+        // the line-text rule (an identifier right before the operator).
+        bool receiverEndsInIdentifier = false;
+    };
+
+    // `caret` is a byte offset into `content` (analysis::caretOffset).
+    std::optional<OperatorBeforeCaret> memberOperatorBeforeCaret(const std::string& content,
+                                                                 std::size_t caret);
 }

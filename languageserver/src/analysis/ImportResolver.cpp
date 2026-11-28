@@ -1,4 +1,5 @@
 #include "ImportResolver.hpp"
+#include "EnvironmentMerge.hpp"
 #include "SymbolRegistrationVisitor.hpp"
 #include "../utils/MemoryFileReader.hpp"
 #include "../utils/UriUtils.hpp"
@@ -115,34 +116,6 @@ void collectDeclaredTypeNames(const ast::ASTNode* root,
     }
 }
 
-// Copies classes, interfaces and functions. A class or interface the
-// target already has is overwritten; a function is appended as another
-// overload. So merge into a fresh environment, or functions pile up.
-void registerAll(const environment::Environment& from, environment::Environment& to) {
-    if (auto classes = from.getClassRegistry()) {
-        for (const auto& name : classes->getAllItemNames()) {
-            if (auto def = classes->findClass(name)) {
-                try { to.registerClass(name, def); } catch (...) {}
-            }
-        }
-    }
-    if (auto interfaces = from.getInterfaceRegistry()) {
-        for (const auto& [name, def] : interfaces->getAllInterfaces()) {
-            try { to.registerInterface(name, def); } catch (...) {}
-        }
-    }
-    if (auto functions = from.getFunctionRegistry()) {
-        // FunctionRegistry keeps its own overload map; the base registry's
-        // getAllItemNames() is always empty, which hid every imported
-        // function (MYT-426).
-        for (const auto& name : functions->getAllFunctionNames()) {
-            for (const auto& def : functions->getAllFunctionOverloads(name)) {
-                try { to.registerFunction(name, def); } catch (...) {}
-            }
-        }
-    }
-}
-
 } // namespace
 
 ImportResolver::ImportResolver() {
@@ -249,7 +222,7 @@ bool ImportResolver::mergeFile(const std::string& path, MergeTarget& target,
         return false; // unreadable or unparsable
     }
 
-    registerAll(*entry->env, *target.env);
+    analysis::registerAll(*entry->env, *target.env);
     for (const auto& [name, location] : entry->locations) {
         target.locations[name] = location;
     }

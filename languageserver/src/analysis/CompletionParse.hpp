@@ -55,6 +55,11 @@ namespace mtype::lsp::analysis
     // variant parses with the placeholder in a reference position.
     std::optional<CompletionParseResult> parseForCompletion(const std::string& text, int line, int character);
 
+    // Byte offset of the 0-based LSP (line, character) in `text`, clamped to
+    // the end of the line (before a CRLF's '\r'); nullopt past the end of the
+    // text. The caret parseForCompletion splices at.
+    std::optional<std::size_t> caretOffset(const std::string& text, int line, int character);
+
     // True when `node` names the placeholder in a reference position:
     // VariableNode, MemberAccessNode / SuperMemberAccessNode member,
     // MethodCallNode / SuperMethodCallNode method, FunctionCallNode function.

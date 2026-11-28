@@ -9,6 +9,10 @@
 #include "../../mType/ast/nodes/expressions/TernaryExpNode.hpp"
 #include "../../mType/ast/nodes/classes/MethodCallNode.hpp"
 #include "../../mType/ast/nodes/classes/NewNode.hpp"
+#include "../../mType/ast/nodes/classes/SuperMemberAccessNode.hpp"
+#include "../../mType/ast/nodes/classes/SuperMethodCallNode.hpp"
+#include "../../mType/ast/nodes/expressions/CastExpression.hpp"
+#include "../../mType/ast/nodes/functions/FunctionCallNode.hpp"
 #include "TestFixtures.hpp"
 
 namespace mtype::lsp::test {
@@ -691,6 +695,101 @@ void ReceiverTypeResolverTestSuite::registerTests(LspTestHarness& harness) {
             "other(Motor engine): the parameter shadows the field");
         require(!ReceiverTypeResolver(doc->environment, &doc->ast, 13, 9).bareFieldHit("Engine"),
             "a class name is never a bare field");
+    });
+
+    // === MYT-428: super, cast and Cls::m() receivers ===
+
+    harness.addTest("MYT-428 super.m() and super.f type through the extends bindings", []() {
+        const char* src =
+            "class Box<T> {\n"                                         // 0
+            "    public T value;\n"                                    // 1
+            "    public function get(): T { return this.value; }\n"    // 2
+            "}\n"                                                      // 3
+            "class Apple {}\n"                                         // 4
+            "class AppleBox extends Box<Apple> {\n"                    // 5
+            "    public function peek(): void {\n"                     // 6
+            "        Apple a = super.get();\n"                         // 7
+            "        Apple b = super.value;\n"                         // 8
+            "    }\n"                                                  // 9
+            "}\n";                                                     // 10
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+        const auto* call = findFirst<ast::nodes::classes::SuperMethodCallNode>(doc->ast);
+        const auto* field = findFirst<ast::nodes::classes::SuperMemberAccessNode>(doc->ast);
+        require(call != nullptr && field != nullptr, "expected super.get() and super.value");
+
+        ReceiverTypeResolver resolver(doc->environment, &doc->ast, 7, 20);
+        require(resolver.resolveTypeName(call) == "Apple",
+            "super.get() is Box<Apple>'s get(): Apple, got '" + resolver.resolveTypeName(call) + "'");
+        require(resolver.resolveTypeName(field) == "Apple",
+            "super.value is Box<Apple>'s T value, got '" + resolver.resolveTypeName(field) + "'");
+    });
+
+    harness.addTest("MYT-428 super outside a class stays unresolved", []() {
+        const char* src =
+            "class Apple {}\n"                                         // 0
+            "function f(): void {\n"                                   // 1
+            "    Apple a = super.get();\n"                             // 2
+            "}\n";                                                     // 3
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+        const auto* call = findFirst<ast::nodes::classes::SuperMethodCallNode>(doc->ast);
+        require(call != nullptr, "expected super.get()");
+        ReceiverTypeResolver resolver(doc->environment, &doc->ast, 2, 20);
+        require(resolver.resolveTypeName(call).empty(), "no enclosing class: no parent to type against");
+    });
+
+    harness.addTest("MYT-428 a cast types as its target type", []() {
+        const char* src =
+            "class Apple {\n"                                          // 0
+            "    public function crunch(): void {}\n"                  // 1
+            "}\n"                                                      // 2
+            "function peel(Object o): void {\n"                        // 3
+            "    ((Apple) o).crunch();\n"                              // 4
+            "}\n";                                                     // 5
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+        const auto* cast = findFirst<ast::nodes::expressions::CastExpression>(doc->ast);
+        require(cast != nullptr, "expected ((Apple) o)");
+        ReceiverTypeResolver resolver(doc->environment, &doc->ast, 4, 10);
+        require(resolver.resolveTypeName(cast) == "Apple", "((Apple) o) is an Apple");
+    });
+
+    harness.addTest("MYT-428 a generic cast keeps its type arguments", []() {
+        const char* src =
+            "class Apple {}\n"                                         // 0
+            "class Box<T> {}\n"                                        // 1
+            "function peel(Object o): void {\n"                        // 2
+            "    Box<Apple> b = (Box<Apple>) o;\n"                     // 3
+            "}\n";                                                     // 4
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+        const auto* cast = findFirst<ast::nodes::expressions::CastExpression>(doc->ast);
+        require(cast != nullptr, "expected (Box<Apple>) o");
+        ReceiverTypeResolver resolver(doc->environment, &doc->ast, 3, 20);
+        require(resolver.resolveTypeName(cast) == "Box<Apple>",
+            "(Box<Apple>) o keeps Box<Apple>, got '" + resolver.resolveTypeName(cast) + "'");
+    });
+
+    harness.addTest("MYT-428 Cls::m() types as the static method's return", []() {
+        const char* src =
+            "class Apple {}\n"                                                 // 0
+            "class App {\n"                                                    // 1
+            "    public static function make(): Apple { return new Apple(); }\n" // 2
+            "}\n"                                                              // 3
+            "Apple a = App::make();\n";                                        // 4
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+        const auto* call = findFirst<ast::nodes::functions::FunctionCallNode>(doc->ast);
+        require(call != nullptr && call->getFunctionName() == "App::make",
+            "expected App::make() to parse as the FunctionCallNode \"App::make\"");
+        ReceiverTypeResolver resolver(doc->environment, &doc->ast, 4, 15);
+        require(resolver.resolveTypeName(call) == "Apple", "App::make() returns Apple");
     });
 }
 

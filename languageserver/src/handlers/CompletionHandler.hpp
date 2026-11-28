@@ -57,12 +57,30 @@ namespace mtype::lsp
         // Per-context dispatch. Each returns `nullopt` to fall through to
         // the next context; a present value (possibly empty) means "this
         // context took the request and produced its definitive answer."
+        // MYT-428 — gated on a member operator before the caret (across
+        // lines); the receiver comes from the caret's CompletionParse, the
+        // line text being the fallback when no parse placed the caret.
         std::optional<std::vector<CompletionItem>> tryMemberCompletions(
             const std::string& uri,
             const Position& position,
+            const std::string& content,
             const std::string& trimmedBefore,
             const std::string& typedPrefix,
             bool followedByOpenParen);
+        // The pre-MYT-428 path (MYT-496 chain text, else the identifier
+        // before the operator on the caret's line). Unfiltered items.
+        std::optional<std::vector<CompletionItem>> textMemberCompletions(
+            const std::string& uri,
+            const Position& position,
+            const std::string& trimmedBefore,
+            const std::string& typedPrefix);
+        // Fuzzy filter, snippet stripping, replacement edit and sort — the
+        // same tail for both member paths.
+        std::vector<CompletionItem> finishMemberItems(
+            std::vector<CompletionItem> items,
+            const Position& position,
+            const std::string& typedPrefix,
+            bool followedByOpenParen) const;
         std::optional<std::vector<CompletionItem>> tryAnnotationCompletions(
             const std::string& uri,
             const Position& position,

@@ -119,6 +119,35 @@ namespace mtype::lsp::internal
             }
             return start >= 1 && text[start - 1] == '.' ? 1 : 0;
         }
+
+        std::size_t skipSpaceBack(const std::string& text, std::size_t pos)
+        {
+            while (pos > 0 && std::isspace(static_cast<unsigned char>(text[pos - 1]))) --pos;
+            return pos;
+        }
+    }
+
+    std::optional<OperatorBeforeCaret> memberOperatorBeforeCaret(const std::string& content,
+                                                                 std::size_t caret)
+    {
+        std::size_t pos = std::min(caret, content.size());
+        while (pos > 0 && isIdentifierChar(content[pos - 1])) --pos;  // the typed prefix
+        pos = skipSpaceBack(content, pos);
+
+        OperatorBeforeCaret op;
+        std::size_t receiverEnd = 0;
+        if (pos >= 2 && content.compare(pos - 2, 2, "::") == 0) {
+            op.isStaticAccess = true;
+            receiverEnd = pos - 2;
+        } else if (pos >= 1 && content[pos - 1] == '.') {
+            receiverEnd = pos - 1;
+            if (receiverEnd > 0 && content[receiverEnd - 1] == '?') --receiverEnd;  // `foo?.`
+        } else {
+            return std::nullopt;
+        }
+        receiverEnd = skipSpaceBack(content, receiverEnd);
+        op.receiverEndsInIdentifier = receiverEnd > 0 && isIdentifierChar(content[receiverEnd - 1]);
+        return op;
     }
 
     std::optional<MemberOperatorMatch> findMemberOperator(

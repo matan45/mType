@@ -9,9 +9,12 @@
 #include "../analysis/CompletionScope.hpp"
 #include "../utils/LSPTypes.hpp"
 
+namespace environment { class Environment; }
+
 namespace mtype::lsp
 {
     class DocumentManager;
+    struct Document;
 
     // MYT-427 — the caret's completion parse and the scope resolved from it.
     // `scope` borrows `parse.roots`; keep the whole context alive while using
@@ -20,6 +23,11 @@ namespace mtype::lsp
     {
         analysis::CompletionParseResult parse;
         analysis::CompletionScope scope;
+        // MYT-428 — the environment `scope` was resolved against and member
+        // completion types the receiver with: the document's own, or (overlayId
+        // != 0) one built from `parse` so classes in the current text are seen.
+        std::shared_ptr<environment::Environment> environment;
+        std::uint64_t overlayId = 0;
     };
 
     // Builds and caches the CompletionContext at a caret: one slot per
@@ -51,8 +59,11 @@ namespace mtype::lsp
         };
 
         void dropClosedDocuments();
+        void attachEnvironment(CompletionContext& context, const Document& doc);
 
         DocumentManager* documentManager_;
         std::unordered_map<std::string, Slot> slots_;
+        // Source of CompletionContext::overlayId: unique per built overlay.
+        std::uint64_t overlayCount_ = 0;
     };
 }

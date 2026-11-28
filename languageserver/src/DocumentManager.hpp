@@ -43,7 +43,13 @@ struct Document {
     std::vector<std::unique_ptr<ast::ASTNode>> ast;
 
     // State
+    // True once a parse has RUN — also after a failed one, which keeps the
+    // last good AST and re-registers it. Whether the current text parsed is
+    // lastParseSucceeded.
     bool isParsed = false;
+    // MYT-428 — the current `content` parsed: `ast` and `environment` are
+    // its own, not the last good parse's (or empty, if it never parsed).
+    bool lastParseSucceeded = false;
     // MYT-35 — diagnostics are stored as the shared core model. Both
     // parser and semantic-analysis exceptions get converted at the
     // catch site (DocumentManager::parseDocument) via

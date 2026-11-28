@@ -11,9 +11,12 @@
 #include "../../../mType/ast/nodes/expressions/VariableNode.hpp"
 #include "../../../mType/ast/nodes/expressions/IndexAccessNode.hpp"
 #include "../../../mType/ast/nodes/expressions/TernaryExpNode.hpp"
+#include "../../../mType/ast/nodes/expressions/CastExpression.hpp"
 #include "../../../mType/ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../mType/ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../mType/ast/nodes/classes/NewNode.hpp"
+#include "../../../mType/ast/nodes/classes/SuperMemberAccessNode.hpp"
+#include "../../../mType/ast/nodes/classes/SuperMethodCallNode.hpp"
 #include "../../../mType/ast/nodes/classes/ClassNode.hpp"
 #include "../../../mType/ast/nodes/classes/MethodNode.hpp"
 #include "../../../mType/ast/nodes/classes/ConstructorNode.hpp"
@@ -57,17 +60,6 @@ std::string baseName(const types::UnifiedTypePtr& ut) {
 types::UnifiedTypePtr substituted(const types::UnifiedTypePtr& type,
                                   const analysis::TypeArgMap& typeArgs) {
     return analysis::substituteTypeArgs(type, typeArgs);
-}
-
-// Coarse overload disambiguation: the first (most-derived) hit whose arity
-// matches the call, else the first hit. Generic-arg inference is out of
-// scope (MYT-359).
-const analysis::MethodHit& pickByArity(const std::vector<analysis::MethodHit>& hits,
-                                       size_t argCount) {
-    for (const auto& hit : hits) {
-        if (hit.params.size() == argCount) return hit;
-    }
-    return hits.front();
 }
 
 // Field type of `owner.member` through the hierarchy. Static access looks
@@ -219,6 +211,15 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolve(const ast::ASTNode* receiver
     if (auto* n = dynamic_cast<const ast::nodes::classes::NewNode*>(receiver)) {
         return resolveNew(*n);
     }
+    if (auto* n = dynamic_cast<const ast::nodes::classes::SuperMemberAccessNode*>(receiver)) {
+        return resolveSuperMemberAccess(*n);
+    }
+    if (auto* n = dynamic_cast<const ast::nodes::classes::SuperMethodCallNode*>(receiver)) {
+        return resolveSuperMethodCall(*n);
+    }
+    if (auto* n = dynamic_cast<const ast::nodes::expressions::CastExpression*>(receiver)) {
+        return resolveCast(*n);
+    }
     return nullptr;
 }
 
@@ -250,38 +251,6 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolveMemberAccess(
     return memberFieldType(*env_, ownerType, node.getMemberName(), node.getIsStaticAccess());
 }
 
-types::UnifiedTypePtr ReceiverTypeResolver::resolveMethodCall(
-    const ast::nodes::classes::MethodCallNode& node) const {
-    if (!env_) return nullptr;
-
-    const std::string ownerClass = resolveTypeName(node.getObject());
-    if (ownerClass.empty()) return nullptr;
-
-    // MYT-425 — own, inherited, implicit-Object and (for interface receivers,
-    // MYT-362) extended-interface methods. Fall back to the other scope to
-    // mirror DocumentManager's handling of upper-case receivers whose method
-    // is actually instance-side (or vice versa).
-    const analysis::TypeHierarchy hierarchy(*env_);
-    const auto primary = node.getIsStaticCall() ? analysis::MemberScope::Static
-                                                : analysis::MemberScope::Instance;
-    const auto secondary = node.getIsStaticCall() ? analysis::MemberScope::Instance
-                                                  : analysis::MemberScope::Static;
-    auto hits = hierarchy.methodsNamed(ownerClass, node.getMethodName(), primary);
-    if (hits.empty()) hits = hierarchy.methodsNamed(ownerClass, node.getMethodName(), secondary);
-    if (hits.empty()) return nullptr;
-
-    const auto& chosen = pickByArity(hits, node.getArguments().size());
-    return substituted(chosen.declaredReturn, chosen.typeArgs);
-}
-
-types::UnifiedTypePtr ReceiverTypeResolver::resolveFunctionCall(
-    const ast::nodes::functions::FunctionCallNode& node) const {
-    if (!env_) return nullptr;
-    auto func = env_->findFunction(node.getFunctionName());
-    if (!func) return nullptr;
-    return func->getUnifiedReturnType();
-}
-
 types::UnifiedTypePtr ReceiverTypeResolver::resolveIndexAccess(
     const ast::nodes::expressions::IndexAccessNode& node) const {
     // MYT-496 — arrays only. The compiler emits ARRAY_GET for every index
@@ -303,6 +272,28 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolveTernary(
 types::UnifiedTypePtr ReceiverTypeResolver::resolveNew(
     const ast::nodes::classes::NewNode& node) const {
     return analysis::unifiedTypeFromTypeName(node.getClassName());
+}
+
+// MYT-428 — `super.f` reads the parent's instance field, its generic
+// parameters bound from the `extends` clause (`super` of `IntBox extends
+// Box<Int>` is `Box<Int>`).
+types::UnifiedTypePtr ReceiverTypeResolver::resolveSuperMemberAccess(
+    const ast::nodes::classes::SuperMemberAccessNode& node) const {
+    if (!env_) return nullptr;
+    const std::string parent = superTypeName();
+    if (parent.empty()) return nullptr;
+    return memberFieldType(*env_, parent, node.getMemberName(), /*preferStatic=*/false);
+}
+
+// MYT-428 — `((Foo) x)` is a Foo whatever `x` is (the compiler checks the
+// cast, not the LSP).
+types::UnifiedTypePtr ReceiverTypeResolver::resolveCast(
+    const ast::nodes::expressions::CastExpression& node) const {
+    return analysis::unifiedTypeOf(node.getTargetType());
+}
+
+std::string ReceiverTypeResolver::superTypeName() const {
+    return analysis::typeNameOf(thisOrSuperType(enclosingClassNode(), "super"));
 }
 
 types::UnifiedTypePtr ReceiverTypeResolver::lookupVariableType(

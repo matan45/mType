@@ -53,22 +53,6 @@ namespace mtype::lsp::analysis
             }
         }
 
-        // Byte offset of the 0-based (line, character), clamped to the end of
-        // the line (before a CRLF's '\r'); nullopt past the end of the text.
-        std::optional<std::size_t> caretOffset(const std::string& text, int line, int character)
-        {
-            if (line < 0 || character < 0) return std::nullopt;
-            std::size_t lineStart = 0;
-            for (int i = 0; i < line; ++i) {
-                const std::size_t newline = text.find('\n', lineStart);
-                if (newline == std::string::npos) return std::nullopt;
-                lineStart = newline + 1;
-            }
-            std::size_t lineEnd = std::min(text.find('\n', lineStart), text.size());
-            if (lineEnd > lineStart && text[lineEnd - 1] == '\r') --lineEnd;
-            return std::min(lineStart + static_cast<std::size_t>(character), lineEnd);
-        }
-
         bool isIdentifierChar(char c)
         {
             return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
@@ -158,6 +142,20 @@ namespace mtype::lsp::analysis
             if (result.path.empty()) return std::nullopt;
             return result;
         }
+    }
+
+    std::optional<std::size_t> caretOffset(const std::string& text, int line, int character)
+    {
+        if (line < 0 || character < 0) return std::nullopt;
+        std::size_t lineStart = 0;
+        for (int i = 0; i < line; ++i) {
+            const std::size_t newline = text.find('\n', lineStart);
+            if (newline == std::string::npos) return std::nullopt;
+            lineStart = newline + 1;
+        }
+        std::size_t lineEnd = std::min(text.find('\n', lineStart), text.size());
+        if (lineEnd > lineStart && text[lineEnd - 1] == '\r') --lineEnd;
+        return std::min(lineStart + static_cast<std::size_t>(character), lineEnd);
     }
 
     bool namesCompletionPlaceholder(const ast::ASTNode* node)

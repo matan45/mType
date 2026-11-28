@@ -1,13 +1,16 @@
 #include "MemberCompletionProvider.hpp"
 
+#include "CompletionScopeProvider.hpp"
 #include "internal/CompletionHelpers.hpp"
 #include "internal/MemberVisibility.hpp"
 
+#include "../analysis/CompletionReceiver.hpp"
 #include "../analysis/ReceiverExpression.hpp"
 #include "../analysis/ReceiverTypeResolver.hpp"
 #include "../analysis/TypeHierarchy.hpp"
 #include "../analysis/TypeNames.hpp"
 
+#include "../../../mType/ast/nodes/classes/ClassNode.hpp"
 #include "../../../mType/environment/Environment.hpp"
 #include "../../../mType/environment/registry/ClassDefinition.hpp"
 
@@ -36,14 +39,13 @@ namespace mtype::lsp
             const std::string& objectName,
             int line,
             bool isStaticAccess,
-            const std::string& enclosingClass,
-            const analysis::CompletionScope* scope)
+            const std::string& enclosingClass)
         {
             if (isStaticAccess) return TypeHierarchy::baseName(objectName);
             if (objectName == "this") return enclosingClass;
             if (objectName == "super") return hierarchy.superTypeOf(enclosingClass);
-            if (!doc.isParsed && !scope) return {};
-            const ReceiverTypeResolver resolver(doc.environment, &doc.ast, line, /*cursorCol*/ 0, scope);
+            if (!doc.isParsed) return {};
+            const ReceiverTypeResolver resolver(doc.environment, &doc.ast, line, /*cursorCol*/ 0);
             return analysis::typeNameOf(resolver.lookupVariableType(objectName));
         }
 
@@ -137,12 +139,53 @@ namespace mtype::lsp
     MemberCompletionProvider::MemberCompletionProvider(DocumentManager* docMgr)
         : documentManager_(docMgr) {}
 
+    std::vector<CompletionItem> MemberCompletionProvider::getMembersOfType(
+        const std::string& uri,
+        const std::string& type,
+        const analysis::TypeArgMap& typeArgs,
+        bool isStatic,
+        const std::string& enclosingClass,
+        const CompletionContext* context)
+    {
+        auto doc = documentManager_->getDocument(uri);
+        if (!doc) return {};
+        const auto env = context && context->environment ? context->environment : doc->environment;
+        if (!env) return {};
+
+        const TypeHierarchy hierarchy(*env);
+        return completeMembersOf(*doc, uri, hierarchy, analysis::substituteTypeName(type, typeArgs),
+                                 enclosingClass, isStatic, context ? context->overlayId : 0);
+    }
+
+    std::optional<std::vector<CompletionItem>> MemberCompletionProvider::getReceiverCompletions(
+        const std::string& uri,
+        const Position& position,
+        const analysis::CompletionReceiver& receiver,
+        const CompletionContext& context)
+    {
+        auto doc = documentManager_->getDocument(uri);
+        if (!doc) return std::nullopt;
+        const auto env = context.environment ? context.environment : doc->environment;
+        if (!env) return std::nullopt;
+
+        // MYT-428 — the receiver node comes from the caret's own parse, so it
+        // is typed against that parse's scope, and `this` / `super` and the
+        // access context use its exact enclosing class rather than a regex.
+        const ReceiverTypeResolver resolver(env, &context.parse.roots,
+                                            position.line, position.character, &context.scope);
+        const std::string type = analysis::receiverTypeName(receiver, resolver);
+        if (type.empty()) return std::nullopt;
+
+        const auto* cls = context.scope.enclosingClass;
+        return getMembersOfType(uri, type, /*typeArgs*/ {}, receiver.isStatic,
+                                cls ? cls->getClassName() : std::string{}, &context);
+    }
+
     std::vector<CompletionItem> MemberCompletionProvider::getMemberCompletions(
         const std::string& uri,
         const std::string& objectName,
         int line,
-        bool isStaticAccess,
-        const analysis::CompletionScope* scope)
+        bool isStaticAccess)
     {
         auto doc = documentManager_->getDocument(uri);
         if (!doc || !doc->environment) return {};
@@ -152,25 +195,24 @@ namespace mtype::lsp
         const TypeHierarchy hierarchy(*doc->environment);
         const std::string enclosingClass = internal::inferEnclosingClass(doc->content, line);
         const std::string varType = resolveTargetType(
-            *doc, hierarchy, objectName, line, isStaticAccess, enclosingClass, scope);
+            *doc, hierarchy, objectName, line, isStaticAccess, enclosingClass);
         return completeMembersOf(*doc, uri, hierarchy, varType, enclosingClass, isStaticAccess);
     }
 
     std::optional<std::vector<CompletionItem>> MemberCompletionProvider::getChainedMemberCompletions(
         const std::string& uri,
         const std::string& expressionText,
-        const Position& position,
-        const analysis::CompletionScope* scope)
+        const Position& position)
     {
         auto doc = documentManager_->getDocument(uri);
         if (!doc || !doc->environment) return std::nullopt;
 
         // MYT-496 — `b.get().`, `apples[0].`, `h.apple.`: type the receiver
-        // expression the way hover does (ReceiverTypeResolver), resolving
-        // locals against the caret's scope (MYT-427), else the last good parse.
+        // expression the way hover does (ReceiverTypeResolver), against the
+        // last good parse.
         const std::string varType = analysis::resolveReceiverExpressionType(
             expressionText, doc->environment, doc->isParsed ? &doc->ast : nullptr,
-            position.line, position.character, scope);
+            position.line, position.character, /*scope*/ nullptr);
         if (varType.empty()) return std::nullopt;
 
         const TypeHierarchy hierarchy(*doc->environment);
@@ -184,19 +226,23 @@ namespace mtype::lsp
         const TypeHierarchy& hierarchy,
         const std::string& varType,
         const std::string& enclosingClass,
-        bool isStaticAccess)
+        bool isStaticAccess,
+        std::uint64_t overlayId)
     {
         if (varType.empty() || !hierarchy.isKnownType(varType)) return {};
 
         // Member completions for `obj.` / `Class::` are pure with respect to
-        // (uri, parse, accessKind, varType, enclosingClass) — the enclosing
-        // class decides private/protected visibility, and varType carries its
-        // generic arguments, so `Box<Int>` and `Box<String>` don't share an
-        // entry. The parse generation, not the version, keys the entry: a
-        // re-parse after an imported file changed keeps the version but has
-        // fresh members (MYT-426). The dropdown fires on every keystroke
-        // after the trigger, so caching saves the walk.
+        // (uri, parse, environment, accessKind, varType, enclosingClass) — the
+        // enclosing class decides private/protected visibility, and varType
+        // carries its generic arguments, so `Box<Int>` and `Box<String>` don't
+        // share an entry. The parse generation, not the version, keys the
+        // entry: a re-parse after an imported file changed keeps the version
+        // but has fresh members (MYT-426). A completion context's own
+        // environment (MYT-428) is a different answer for the same
+        // generation. The dropdown fires on every keystroke after the
+        // trigger, so caching saves the walk.
         const std::string cacheKey = uri + "|g" + std::to_string(doc.parseGeneration)
+            + (overlayId != 0 ? "|o" + std::to_string(overlayId) : std::string{})
             + (isStaticAccess ? "|s|" : "|i|") + varType + "|" + enclosingClass;
         if (auto it = memberCache_.find(cacheKey);
             it != memberCache_.end() && it->second.parseGeneration == doc.parseGeneration) {

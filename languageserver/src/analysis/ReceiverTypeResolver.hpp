@@ -13,12 +13,15 @@ namespace ast::nodes::expressions {
     class VariableNode;
     class IndexAccessNode;
     class TernaryExpNode;
+    class CastExpression;
 }
 namespace ast::nodes::classes {
     class ClassNode;
     class MemberAccessNode;
     class MethodCallNode;
     class NewNode;
+    class SuperMemberAccessNode;
+    class SuperMethodCallNode;
 }
 namespace ast::nodes::functions { class FunctionCallNode; }
 namespace environment { class Environment; }
@@ -46,6 +49,8 @@ namespace mtype::lsp {
 //     falls back to walking the document AST for local-variable / parameter
 //     declarations by line. Then the enclosing class's own or inherited
 //     fields for a bare name read inside a method or constructor body (MYT-497)
+//   - Types `super.f`, `super.m()`, `((Foo) x)` and `Cls::m()` receivers, the
+//     shapes a CompletionParse hands member completion (MYT-428)
 //
 // Returns nullptr when the receiver shape isn't handled (caller falls back to
 // the existing direct-symbol lookup paths in DocumentManager).
@@ -99,6 +104,14 @@ private:
     types::UnifiedTypePtr resolveIndexAccess(const ast::nodes::expressions::IndexAccessNode& node) const;
     types::UnifiedTypePtr resolveTernary(const ast::nodes::expressions::TernaryExpNode& node) const;
     types::UnifiedTypePtr resolveNew(const ast::nodes::classes::NewNode& node) const;
+    // MYT-428 — `super.f`, `super.m()` and `((Foo) x)`. The call resolvers
+    // live in ReceiverTypeResolver_Calls.cpp.
+    types::UnifiedTypePtr resolveSuperMemberAccess(const ast::nodes::classes::SuperMemberAccessNode& node) const;
+    types::UnifiedTypePtr resolveSuperMethodCall(const ast::nodes::classes::SuperMethodCallNode& node) const;
+    types::UnifiedTypePtr resolveCast(const ast::nodes::expressions::CastExpression& node) const;
+    // The enclosing class's `extends` clause as a receiver spelling
+    // ("Box<Int>"), "Object" without one, "" outside a class.
+    std::string superTypeName() const;
 
     // Internal helpers for lookupVariableType's fallback chain.
     types::UnifiedTypePtr findLocalDeclType(const std::string& name) const;

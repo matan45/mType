@@ -1,8 +1,13 @@
 #include "CompletionHandlerTestSuite.hpp"
 
 #include "../src/handlers/CompletionHandler.hpp"
+#include "../src/handlers/MemberCompletionProvider.hpp"
 #include "../src/DocumentManager.hpp"
+#include "../src/analysis/CompletionParse.hpp"
 #include "../src/analysis/WorkspaceSymbolIndex.hpp"
+#include "../../mType/environment/Environment.hpp"
+#include "../../mType/environment/registry/ClassDefinition.hpp"
+#include "../../mType/environment/registry/ClassRegistry.hpp"
 #include "../src/utils/LSPTypes.hpp"
 #include "../src/utils/UriUtils.hpp"
 #include "CompletionTestHelpers.hpp"
@@ -696,6 +701,419 @@ void registerImportFreshnessTests(LspTestHarness& harness) {
         docMgr.openDocument(uri, kDogUser, 1); // reopened at the same version
         require(hasItemWithLabel(handler.handleCompletion(uri, {2, 2}), "fetch"),
             "the reopened document's fetch() must be listed");
+    });
+}
+
+// =====================================================================
+// MYT-428 — the member receiver is the node the caret's CompletionParse
+// puts before the placeholder, typed with ReceiverTypeResolver: any
+// expression, across lines. The editor flow throughout: the document
+// parsed, then the user typed the half-finished line (completeAfterEdit).
+// =====================================================================
+
+const char* kReceiverClasses =
+    "class Apple {\n"                                                        // 0
+    "    public function crunch(): void {}\n"                                // 1
+    "}\n"                                                                    // 2
+    "class Holder {\n"                                                       // 3
+    "    public Apple apple;\n"                                              // 4
+    "    public static Apple spare;\n"                                       // 5
+    "    public function make(): Apple { return new Apple(); }\n"           // 6
+    "    public static function create(): Apple { return new Apple(); }\n"  // 7
+    "    public function all(): Apple[] { Apple[] xs = new Apple[2]; return xs; }\n"  // 8
+    "}\n"                                                                    // 9
+    "class Base {\n"                                                         // 10
+    "    public Apple seed;\n"                                               // 11
+    "    protected function guarded(): void {}\n"                            // 12
+    "    public function make(): Apple { return new Apple(); }\n"           // 13
+    "}\n";                                                                   // 14
+
+// kReceiverClasses + `goodTail` parsed, then edited to kReceiverClasses +
+// `brokenTail` (one `|` caret), which doesn't parse.
+std::vector<CompletionItem> completeReceiverMidEdit(const std::string& uri,
+                                                    const std::string& goodTail,
+                                                    const std::string& brokenTail) {
+    return completeAfterEdit(uri, std::string(kReceiverClasses) + goodTail,
+                             std::string(kReceiverClasses) + brokenTail);
+}
+
+// A Kid extends Base whose run() body is `body` (one statement line).
+std::string kidRunning(const std::string& body) {
+    return "class Kid extends Base {\n"
+           "    public function run(): void {\n"
+           "        " + body + "\n"
+           "    }\n"
+           "}\n";
+}
+
+bool isAppleList(const std::vector<CompletionItem>& items) {
+    return hasItemWithLabel(items, "crunch") && !hasItemWithLabel(items, "class");
+}
+
+void registerMyt428ReceiverTests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-428 call receiver h.make(). lists the return type's members mid-edit", []() {
+        auto items = completeReceiverMidEdit("file:///test/r_call.mt",
+            "Holder h = new Holder();\nh.make().crunch();\n",
+            "Holder h = new Holder();\nh.make().|\n");
+        require(isAppleList(items), "h.make() is an Apple: crunch() expected, not the general list");
+        require(!hasItemWithLabel(items, "make"), "Holder's own members must not be listed");
+    });
+
+    harness.addTest("MYT-428 this.f. lists the field type's members mid-edit", []() {
+        const std::string user =
+            "class User {\n"
+            "    public Apple apple;\n"
+            "    public function run(): void {\n"
+            "        %BODY%\n"
+            "    }\n"
+            "}\n";
+        auto with = [&](const std::string& body) {
+            std::string s = user;
+            s.replace(s.find("%BODY%"), 6, body);
+            return s;
+        };
+        auto items = completeReceiverMidEdit("file:///test/r_this_field.mt",
+            with("this.apple.crunch();"), with("this.apple.|"));
+        require(isAppleList(items), "this.apple is an Apple: crunch() expected");
+    });
+
+    harness.addTest("MYT-428 xs[0]. lists the element's members mid-edit", []() {
+        auto items = completeReceiverMidEdit("file:///test/r_index.mt",
+            "Apple[] apples = new Apple[2];\napples[0].crunch();\n",
+            "Apple[] apples = new Apple[2];\napples[0].|\n");
+        require(isAppleList(items), "apples[0] is an Apple: crunch() expected");
+        require(!hasItemWithLabel(items, "length"), "an element is not an array");
+    });
+
+    harness.addTest("MYT-428 new Foo(). lists the class's members mid-edit", []() {
+        auto items = completeReceiverMidEdit("file:///test/r_new.mt",
+            "new Apple().crunch();\n", "new Apple().|\n");
+        require(isAppleList(items), "new Apple() is an Apple: crunch() expected");
+    });
+
+    harness.addTest("MYT-428 super. lists the parent's members mid-edit", []() {
+        auto items = completeReceiverMidEdit("file:///test/r_super.mt",
+            kidRunning("super.guarded();"), kidRunning("super.|"));
+        require(hasItemWithLabel(items, "guarded"), "Base's protected guarded() is visible from Kid");
+        require(hasItemWithLabel(items, "make") && hasItemWithLabel(items, "seed"), "Base's public members");
+        require(!hasItemWithLabel(items, "run") && !hasItemWithLabel(items, "class"),
+            "super. lists Base, not Kid's own run() or the general list");
+    });
+
+    harness.addTest("MYT-428 super.m(). lists the parent method's return type members", []() {
+        auto items = completeReceiverMidEdit("file:///test/r_super_call.mt",
+            kidRunning("super.make().crunch();"), kidRunning("super.make().|"));
+        require(isAppleList(items), "super.make() is an Apple: crunch() expected");
+    });
+
+    harness.addTest("MYT-428 super.f. lists the parent field's type members", []() {
+        auto items = completeReceiverMidEdit("file:///test/r_super_field.mt",
+            kidRunning("super.seed.crunch();"), kidRunning("super.seed.|"));
+        require(isAppleList(items), "super.seed is an Apple: crunch() expected");
+    });
+
+    harness.addTest("MYT-428 Cls::field. lists the static field type's members mid-edit", []() {
+        auto items = completeReceiverMidEdit("file:///test/r_static_field.mt",
+            "Holder::spare.crunch();\n", "Holder::spare.|\n");
+        require(isAppleList(items), "Holder::spare is an Apple: crunch() expected");
+    });
+
+    harness.addTest("MYT-428 Cls:: lists the class's statics mid-edit", []() {
+        auto items = completeReceiverMidEdit("file:///test/r_static.mt",
+            "Holder::create();\n", "Holder::|\n");
+        require(hasItemWithLabel(items, "create") && hasItemWithLabel(items, "spare"),
+            "Holder:: lists the static create() and spare");
+        require(!hasItemWithLabel(items, "make") && !hasItemWithLabel(items, "apple"),
+            "instance members are not listed on Holder::");
+    });
+
+    harness.addTest("MYT-428 Cls::m(). lists the static method's return type members", []() {
+        auto items = completeReceiverMidEdit("file:///test/r_static_call.mt",
+            "Holder::create().crunch();\n", "Holder::create().|\n");
+        require(isAppleList(items), "Holder::create() is an Apple: crunch() expected");
+    });
+
+    harness.addTest("MYT-428 a cast receiver ((Foo) x). lists the cast type's members", []() {
+        auto items = completeReceiverMidEdit("file:///test/r_cast.mt",
+            "function peel(Object o): void {\n    ((Apple) o).crunch();\n}\n",
+            "function peel(Object o): void {\n    ((Apple) o).|\n}\n");
+        require(isAppleList(items), "((Apple) o) is an Apple: crunch() expected");
+    });
+
+    harness.addTest("MYT-428 a multi-line chain whose . starts the line completes", []() {
+        auto items = completeReceiverMidEdit("file:///test/r_multiline.mt",
+            "Holder h = new Holder();\nh\n    .make()\n    .crunch();\n",
+            "Holder h = new Holder();\nh\n    .make()\n    .|\n");
+        require(isAppleList(items), "h.make() across lines is an Apple: crunch() expected");
+    });
+
+    harness.addTest("MYT-428 a multi-line chain completes in a document that parses", []() {
+        // No overlay here: the whole text parses, so only the AST receiver
+        // (not the caret's line, `    .`) can find `h.make()`.
+        auto items = completeMarked("file:///test/r_multiline_parsed.mt",
+            std::string(kReceiverClasses) +
+            "Holder h = new Holder();\nh\n    .make()\n    .|crunch();\n");
+        require(isAppleList(items), "h.make() across lines is an Apple: crunch() expected");
+    });
+
+    harness.addTest("MYT-428 a caret on the line after `h.` lists h's members", []() {
+        auto items = completeReceiverMidEdit("file:///test/r_next_line.mt",
+            "Holder h = new Holder();\nh.make();\n",
+            "Holder h = new Holder();\nh.\n    |\n");
+        require(hasItemWithLabel(items, "make") && hasItemWithLabel(items, "apple"),
+            "h. on the previous line: Holder's members expected");
+        require(!hasItemWithLabel(items, "class"), "a member list, not the general list");
+    });
+
+    harness.addTest("MYT-428 a typed prefix after a chain filters and replaces it", []() {
+        auto items = completeReceiverMidEdit("file:///test/r_prefix.mt",
+            "Holder h = new Holder();\nh.make().crunch();\n",
+            "Holder h = new Holder();\nh.make().cr|\n");
+        const auto* crunch = findItemWithLabel(items, "crunch");
+        require(crunch != nullptr, "crunch() matches the typed `cr`");
+        require(crunch->textEdit.has_value(), "the item replaces the typed prefix");
+        require(crunch->textEdit->range.start.character == 9 && crunch->textEdit->range.end.character == 11,
+            "the edit covers exactly `cr` (columns 9-11)");
+    });
+}
+
+// MYT-428 AC — generic T resolves for method return types and for-each
+// loops (TypeNames spellings + substituteTypeArgs; mid-edit).
+const char* kListInterface =
+    "interface List<T> {\n"
+    "    function get(int index): T;\n"
+    "}\n";
+
+void registerMyt428GenericTests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-428 Box<Apple> b; b.get(). resolves T to Apple mid-edit", []() {
+        auto items = completeReceiverMidEdit("file:///test/g_box_get.mt",
+            std::string(kBoxClass) + "Box<Apple> b = new Box<Apple>();\nb.get().crunch();\n",
+            std::string(kBoxClass) + "Box<Apple> b = new Box<Apple>();\nb.get().|\n");
+        require(isAppleList(items), "b.get() is an Apple: crunch() expected");
+    });
+
+    harness.addTest("MYT-428 Box<Apple> b. shows get(): Apple mid-edit", []() {
+        auto items = completeReceiverMidEdit("file:///test/g_box_detail.mt",
+            std::string(kBoxClass) + "Box<Apple> b = new Box<Apple>();\nb.get();\n",
+            std::string(kBoxClass) + "Box<Apple> b = new Box<Apple>();\nb.|\n");
+        require(detailContains(findItemWithLabel(items, "get"), "Box.get(): Apple"),
+            "get(): T on a Box<Apple> renders Apple");
+    });
+
+    harness.addTest("MYT-428 a for-each variable over List<Apple> lists Apple's members", []() {
+        const std::string head = std::string(kListInterface) +
+            "function eat(List<Apple> xs): void {\n"
+            "    for (Apple a : xs) {\n";
+        const std::string tail = "    }\n}\n";
+        auto items = completeReceiverMidEdit("file:///test/g_foreach.mt",
+            head + "        a.crunch();\n" + tail, head + "        a.|\n" + tail);
+        require(isAppleList(items), "a is an Apple: crunch() expected");
+    });
+
+    harness.addTest("MYT-428 xs.get(0). on a List<Apple> parameter resolves T", []() {
+        const std::string head = std::string(kListInterface) + "function eat(List<Apple> xs): void {\n";
+        auto items = completeReceiverMidEdit("file:///test/g_list_get.mt",
+            head + "    xs.get(0).crunch();\n}\n", head + "    xs.get(0).|\n}\n");
+        require(isAppleList(items), "xs.get(0) is an Apple: crunch() expected");
+    });
+
+    harness.addTest("MYT-428 a for-each Box<Apple> variable substitutes its own T", []() {
+        const std::string head = std::string(kBoxClass) +
+            "function open(Box<Apple>[] boxes): void {\n"
+            "    for (Box<Apple> b : boxes) {\n";
+        const std::string tail = "    }\n}\n";
+        auto items = completeReceiverMidEdit("file:///test/g_foreach_box.mt",
+            head + "        b.get().crunch();\n" + tail, head + "        b.get().|\n" + tail);
+        require(isAppleList(items), "b.get() is an Apple: crunch() expected");
+    });
+
+    harness.addTest("MYT-428 array receivers list length only, also from a call", []() {
+        auto local = completeReceiverMidEdit("file:///test/g_array_local.mt",
+            "Apple[] apples = new Apple[2];\nint n = apples.length;\n",
+            "Apple[] apples = new Apple[2];\napples.|\n");
+        require(hasItemWithLabel(local, "length") && !hasItemWithLabel(local, "crunch"),
+            "Apple[] lists length, not its element's crunch()");
+
+        auto call = completeReceiverMidEdit("file:///test/g_array_call.mt",
+            "Holder h = new Holder();\nint n = h.all().length;\n",
+            "Holder h = new Holder();\nh.all().|\n");
+        require(hasItemWithLabel(call, "length") && !hasItemWithLabel(call, "crunch"),
+            "h.all() is an Apple[]: length only");
+    });
+}
+
+// The empty-vs-general rule and the line-text fallback are unchanged.
+void registerMyt428RegressionTests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-428 an untypable call receiver still gives the general list", []() {
+        auto items = completeReceiverMidEdit("file:///test/x_unknown_call.mt",
+            "int z = 1;\n", "unknownFn().|\n");
+        require(hasItemWithLabel(items, "class"), "`)` before the operator: the general list");
+    });
+
+    harness.addTest("MYT-428 an unknown identifier receiver gives an empty list", []() {
+        auto items = completeReceiverMidEdit("file:///test/x_unknown_name.mt",
+            "int z = 1;\n", "missing.|\n");
+        require(items.empty(), "an identifier before the operator: no members, no general list");
+    });
+
+    harness.addTest("MYT-428 an untypable chain doesn't fall back to a same-named local", []() {
+        auto items = completeReceiverMidEdit("file:///test/x_chain_local.mt",
+            "Apple apple = new Apple();\n", "Apple apple = new Apple();\nmystery.apple.|\n");
+        require(items.empty(), "mystery.apple is untypable; the local `apple` must not answer for it");
+    });
+
+    harness.addTest("MYT-428 without a completion parse the line text still completes", []() {
+        // An upper-case name at the start of a statement reads as a
+        // declaration (StatementTypeDetector), so every CompletionParse
+        // variant fails; the MYT-496 line-text path answers from the last
+        // good parse.
+        const std::string declared = "Apple[] Apples = new Apple[2];\n";
+        const auto marked = withCaret(std::string(kReceiverClasses) + declared + "Apples[0].|\n");
+        require(!analysis::parseForCompletion(marked.text, marked.caret.line, marked.caret.character),
+            "precondition: no completion parse");
+        auto items = completeReceiverMidEdit("file:///test/x_no_parse.mt",
+            declared + "int n = Apples.length;\n", declared + "Apples[0].|\n");
+        require(isAppleList(items), "the last good parse still types Apples[0]");
+    });
+}
+
+// =====================================================================
+// MYT-428 — while the text doesn't parse, member completion types against
+// an environment built from the caret's CompletionParse, so classes and
+// members written in the current text are seen.
+// =====================================================================
+
+void registerMyt428OverlayTests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-428 a never-parsed document sees its own classes", []() {
+        const std::string uri = "file:///test/o_never.mt";
+        const auto source = withCaret(std::string(kReceiverClasses) + "Holder h = new Holder();\nh.|\n");
+        auto docMgr = makeDocManager(uri, source.text);
+        CompletionHandler handler(docMgr.get());
+        auto items = handler.handleCompletion(uri, source.caret);
+        require(hasItemWithLabel(items, "make") && hasItemWithLabel(items, "apple"),
+            "Holder is declared in the current text: its members expected");
+
+        const auto* doc = docMgr->getDocument(uri);
+        require(doc && !doc->lastParseSucceeded, "precondition: the document never parsed");
+        require(doc->environment->getClassRegistry()->findClass("Holder") == nullptr,
+            "the completion environment must not leak into the document's");
+    });
+
+    harness.addTest("MYT-428 a never-parsed document's Cls:: lists its statics", []() {
+        auto items = completeMarked("file:///test/o_never_static.mt",
+            std::string(kReceiverClasses) + "Holder::|\n");
+        require(hasItemWithLabel(items, "create") && hasItemWithLabel(items, "spare"),
+            "Holder's statics from the current text");
+    });
+
+    harness.addTest("MYT-428 a member added since the last good parse is listed", []() {
+        const std::string uri = "file:///test/o_added.mt";
+        const auto broken = withCaret(kDogBarkFetch + "Dog d = new Dog();\nd.|\n");
+        auto docMgr = makeDocManager(uri, kDogBark + "Dog d = new Dog();\nd.bark();\n");
+        require(docMgr->updateDocument(uri, broken.text, 2) == UpdateResult::Applied, "edit applies");
+        CompletionHandler handler(docMgr.get());
+        auto items = handler.handleCompletion(uri, broken.caret);
+        require(hasItemWithLabel(items, "fetch") && hasItemWithLabel(items, "bark"),
+            "the current text's Dog has fetch()");
+
+        auto dog = docMgr->getDocument(uri)->environment->getClassRegistry()->findClass("Dog");
+        require(dog && !dog->hasMethod("fetch"),
+            "the document keeps the last good parse's Dog");
+    });
+
+    harness.addTest("MYT-428 a cut-and-closed parse keeps the members below the caret", []() {
+        const std::string head =
+            "class Dog {\n"
+            "    public function bark(): void {}\n"
+            "    public function run(): void {\n";
+        const std::string tail =
+            "    }\n"
+            "    public function fetch(): void {}\n"
+            "}\n";
+        const std::string broken = head + "        this.|\n" + tail + "function broken( {\n";
+        const auto marked = withCaret(broken);
+        const auto parse = analysis::parseForCompletion(marked.text, marked.caret.line, marked.caret.character);
+        require(parse && parse->variant == analysis::CompletionVariant::CutAndClose,
+            "precondition: only CutAndClose parses");
+
+        auto items = completeAfterEdit("file:///test/o_cut.mt", head + "        this.bark();\n" + tail, broken);
+        require(hasItemWithLabel(items, "fetch"),
+            "fetch() was cut from the parse; the last good Dog still has it");
+        require(hasItemWithLabel(items, "bark"), "bark() above the caret");
+    });
+
+    harness.addTest("MYT-428 a never-parsed cut-and-closed class still lists what's above the caret", []() {
+        auto items = completeMarked("file:///test/o_cut_never.mt",
+            "class Dog {\n"
+            "    public function bark(): void {}\n"
+            "    public function run(): void {\n"
+            "        this.|\n"
+            "    }\n"
+            "}\n"
+            "function broken( {\n");
+        require(hasItemWithLabel(items, "bark") && hasItemWithLabel(items, "run"),
+            "the cut Dog's members above the caret");
+    });
+
+    harness.addTest("MYT-428 Lombok members of a class in the current text are listed", []() {
+        auto items = completeMarked("file:///test/o_lombok.mt",
+            "@Getter\n"
+            "class Person {\n"
+            "    private int age;\n"
+            "}\n"
+            "Person p = new Person();\n"
+            "p.|\n");
+        require(hasItemWithLabel(items, "getAge"), "the synthesized getAge() of the current text's Person");
+    });
+}
+
+// MYT-428 AC — getMembersOfType(type, typeArgs, isStatic, enclosingClass).
+const char* kVaultClass =
+    "class Vault {\n"
+    "    private int secret;\n"
+    "    public static int count;\n"
+    "    public function open(): void {}\n"
+    "    public static function build(): Vault { return new Vault(); }\n"
+    "}\n";
+
+void registerMyt428MembersOfTypeTests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-428 getMembersOfType binds typeArgs, keeps spelled arguments", []() {
+        const std::string uri = "file:///test/m_generic.mt";
+        auto docMgr = makeDocManager(uri, std::string(kAppleClass) + kBoxClass);
+        MemberCompletionProvider provider(docMgr.get());
+        auto bound = provider.getMembersOfType(uri, "Box<T>", {{"T", "Apple"}}, false, "");
+        require(detailContains(findItemWithLabel(bound, "get"), "Box.get(): Apple"), "T bound by typeArgs");
+        auto spelled = provider.getMembersOfType(uri, "Box<Apple>", {}, false, "");
+        require(detailContains(findItemWithLabel(spelled, "get"), "Box.get(): Apple"), "T bound by the spelling");
+    });
+
+    harness.addTest("MYT-428 getMembersOfType honours static scope and visibility", []() {
+        const std::string uri = "file:///test/m_vault.mt";
+        auto docMgr = makeDocManager(uri, kVaultClass);
+        MemberCompletionProvider provider(docMgr.get());
+        auto statics = provider.getMembersOfType(uri, "Vault", {}, true, "");
+        require(hasItemWithLabel(statics, "build") && hasItemWithLabel(statics, "count"), "statics listed");
+        require(!hasItemWithLabel(statics, "open"), "no instance members on a static query");
+
+        auto outside = provider.getMembersOfType(uri, "Vault", {}, false, "");
+        require(hasItemWithLabel(outside, "open") && !hasItemWithLabel(outside, "secret"),
+            "the private secret is hidden outside Vault");
+        auto inside = provider.getMembersOfType(uri, "Vault", {}, false, "Vault");
+        require(hasItemWithLabel(inside, "secret"), "the private secret is visible inside Vault");
+    });
+
+    harness.addTest("MYT-428 getMembersOfType: arrays list length, unknown types nothing", []() {
+        const std::string uri = "file:///test/m_array.mt";
+        auto docMgr = makeDocManager(uri, kAppleClass);
+        MemberCompletionProvider provider(docMgr.get());
+        auto array = provider.getMembersOfType(uri, "Apple[]", {}, false, "");
+        require(hasItemWithLabel(array, "length") && !hasItemWithLabel(array, "crunch"), "Apple[]: length only");
+        require(provider.getMembersOfType(uri, "Nope", {}, false, "").empty(), "an unknown type has no members");
     });
 }
 
@@ -1403,6 +1821,14 @@ function topLevelFn(): void {}
 
     // MYT-426 — fresh members after an imported file changes.
     registerImportFreshnessTests(harness);
+
+    // MYT-428 — receivers from the completion parse, generics, the
+    // current-text environment, getMembersOfType.
+    registerMyt428ReceiverTests(harness);
+    registerMyt428GenericTests(harness);
+    registerMyt428RegressionTests(harness);
+    registerMyt428OverlayTests(harness);
+    registerMyt428MembersOfTypeTests(harness);
 }
 
 } // namespace mtype::lsp::test

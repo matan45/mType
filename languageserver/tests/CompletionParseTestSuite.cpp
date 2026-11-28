@@ -2,6 +2,7 @@
 
 #include "../src/analysis/AstPositionIndex.hpp"
 #include "../src/analysis/CompletionParse.hpp"
+#include "../src/analysis/CompletionReceiver.hpp"
 #include "../src/handlers/CompletionHandler.hpp"
 #include "../../mType/ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../mType/ast/nodes/classes/SuperMemberAccessNode.hpp"
@@ -296,6 +297,84 @@ void registerLatencyTests(LspTestHarness& harness) {
     });
 }
 
+// MYT-428 — completionReceiverOf: what member completion lists the members
+// of, read off the placeholder node. The receiver borrows the parse's AST,
+// so both travel together.
+struct ParsedReceiver {
+    std::optional<CompletionParseResult> parse;
+    std::optional<analysis::CompletionReceiver> receiver;
+
+    const analysis::CompletionReceiver* operator->() const { return &*receiver; }
+    explicit operator bool() const { return receiver.has_value(); }
+};
+
+ParsedReceiver receiverAt(const std::string& marked) {
+    ParsedReceiver out;
+    out.parse = parseMarked(marked);
+    require(out.parse.has_value(), "the fixture should parse with the placeholder");
+    out.receiver = analysis::completionReceiverOf(out.parse->placeholder());
+    return out;
+}
+
+std::string inMain(const std::string& body) {
+    return std::string(kDogClass) + "function main(): void {\n    Dog d = new Dog();\n    " + body + "\n}\n";
+}
+
+void registerReceiverTests(LspTestHarness& harness) {
+    using Kind = analysis::CompletionReceiver::Kind;
+
+    harness.addTest("MYT-428 `d.` is an expression receiver: the variable d", []() {
+        auto receiver = receiverAt(inMain("d.|"));
+        require(receiver && receiver->kind == Kind::Expression && !receiver->isStatic, "expected an expression");
+        const auto* object = dynamic_cast<const ast::nodes::expressions::VariableNode*>(receiver->expression);
+        require(object && object->getName() == "d", "the receiver should be `d`");
+    });
+
+    harness.addTest("MYT-428 `f().` is an expression receiver: the call", []() {
+        auto receiver = receiverAt(inMain("f().|"));
+        require(receiver && receiver->kind == Kind::Expression, "expected an expression");
+        require(dynamic_cast<const ast::nodes::functions::FunctionCallNode*>(receiver->expression) != nullptr,
+            "the receiver should be the call f()");
+    });
+
+    harness.addTest("MYT-428 `d.ba|` and `d.|(...)` keep d as the receiver", []() {
+        auto prefixed = receiverAt(inMain("d.ba|"));
+        require(prefixed && prefixed->kind == Kind::Expression
+                && dynamic_cast<const ast::nodes::expressions::VariableNode*>(prefixed->expression),
+            "a typed prefix still has d as the receiver");
+        auto called = receiverAt(inMain("d.|();"));
+        require(called && called->kind == Kind::Expression
+                && dynamic_cast<const ast::nodes::expressions::VariableNode*>(called->expression),
+            "a placeholder method call still has d as the receiver");
+    });
+
+    harness.addTest("MYT-428 `App::` and `App::cr|` are static-class receivers", []() {
+        auto bare = receiverAt(inMain("App::|"));
+        require(bare && bare->kind == Kind::StaticClass && bare->className == "App" && bare->isStatic,
+            "App:: lists App's statics");
+        auto prefixed = receiverAt(inMain("App::cr|"));
+        require(prefixed && prefixed->kind == Kind::StaticClass && prefixed->className == "App",
+            "App::cr keeps App as the class");
+        auto called = receiverAt(inMain("App::|();"));
+        require(called && called->kind == Kind::StaticClass && called->className == "App",
+            "App::P() is a FunctionCallNode named \"App::P\"; still App");
+    });
+
+    harness.addTest("MYT-428 `super.` and `super.|()` are super receivers", []() {
+        const std::string animal = "class Animal {\n    public function speak(): void {}\n}\n"
+            "class Dog2 extends Animal {\n    public function bark(): void {\n        ";
+        auto member = receiverAt(animal + "super.|\n    }\n}\n");
+        require(member && member->kind == Kind::Super, "super. is a super receiver");
+        auto call = receiverAt(animal + "super.|();\n    }\n}\n");
+        require(call && call->kind == Kind::Super, "super.P() is a super receiver too");
+    });
+
+    harness.addTest("MYT-428 a bare name or a call argument is not a member position", []() {
+        require(!receiverAt(inMain("x|")), "a bare identifier has no receiver");
+        require(!receiverAt(inMain("foo(|")), "a call argument has no receiver");
+    });
+}
+
 } // namespace
 
 void CompletionParseTestSuite::registerTests(LspTestHarness& harness) {
@@ -309,6 +388,8 @@ void CompletionParseTestSuite::registerTests(LspTestHarness& harness) {
     registerSideEffectTests(harness);
     // === LATENCY ===
     registerLatencyTests(harness);
+    // === RECEIVERS (MYT-428) ===
+    registerReceiverTests(harness);
 }
 
 } // namespace mtype::lsp::test
