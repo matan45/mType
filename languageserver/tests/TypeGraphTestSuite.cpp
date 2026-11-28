@@ -376,7 +376,9 @@ void registerFreshnessTests(LspTestHarness& harness) {
         require(sameRange(getter->nameRange, person.nameRange) && sameRange(getter->declRange, person.nameRange),
             "a generated member points at its class's name");
 
-        const auto* builder = memberNamed(graph.membersOf("Config"), "builder");
+        // Named: memberNamed points into the vector it is given.
+        const auto configMembers = graph.membersOf("Config");
+        const auto* builder = memberNamed(configMembers, "builder");
         require(builder && builder->isSynthetic, "@Builder's builder() is a synthetic member");
         require(graph.findTypes("ConfigBuilder").empty(), "generated builder classes are not types");
         require(index.findByName("ConfigBuilder").empty(), "nor workspace symbols");

@@ -10,9 +10,12 @@ using json = nlohmann::json;
 
 namespace mtype::lsp {
 
+// Scalars are zero-initialized: a default-constructed Position, Range or
+// TextEdit must serialize the same way every time (CodeActionMerger keys
+// on the edit's JSON).
 struct Position {
-    int line;
-    int character;
+    int line = 0;
+    int character = 0;
 
     NLOHMANN_DEFINE_TYPE_INTRUSIVE(Position, line, character)
 };
@@ -48,7 +51,7 @@ struct TextDocumentIdentifier {
 struct TextDocumentItem {
     std::string uri;
     std::string languageId;
-    int version;
+    int version = 0;
     std::string text;
 
     NLOHMANN_DEFINE_TYPE_INTRUSIVE(TextDocumentItem, uri, languageId, version, text)
@@ -56,7 +59,7 @@ struct TextDocumentItem {
 
 struct VersionedTextDocumentIdentifier {
     std::string uri;
-    int version;
+    int version = 0;
 
     NLOHMANN_DEFINE_TYPE_INTRUSIVE(VersionedTextDocumentIdentifier, uri, version)
 };
@@ -89,7 +92,7 @@ struct TextEdit {
 
 struct CompletionItem {
     std::string label;
-    int kind; // CompletionItemKind
+    int kind = 0; // CompletionItemKind
     std::optional<std::string> detail;
     std::optional<std::string> documentation;
     std::optional<std::string> insertText;
@@ -179,7 +182,7 @@ inline void from_json(const json& j, DiagnosticRelatedInformation& dri) {
 
 struct Diagnostic {
     Range range;
-    int severity; // DiagnosticSeverity
+    int severity = 0; // DiagnosticSeverity
     std::string message;
     std::optional<std::string> source;
 
