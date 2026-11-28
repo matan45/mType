@@ -4,6 +4,8 @@
 #include "TestFixtures.hpp"
 
 #include <algorithm>
+#include <memory>
+#include <string>
 #include <vector>
 
 namespace mtype::lsp::test {
@@ -152,6 +154,36 @@ void InterfaceHierarchyWalkerTestSuite::registerTests(LspTestHarness& harness) {
         require(sawP, "walk from Q must reach parent P");
         require(boundT == "Impl",
             "expected T bound to Impl, got '" + boundT + "'");
+    });
+
+    // MYT-497 — the parent clause substitutes structurally. The engine's
+    // resolveGenericType splits at the first '[' and turned `B<List<T[]>>`
+    // into `B<List<>[]>>`. The engine parser drops '[' / ']' from `extends`
+    // clauses (MYT-499), so the clause is registered by hand here.
+    harness.addTest("MYT-497 parent clause with a nested array argument substitutes structurally", []() {
+        auto docMgr = makeDocManager("file:///t.mt",
+            "interface B<U> {\n"
+            "    function take(U u): void;\n"
+            "}\n"
+            "interface A<T> {\n"
+            "}\n");
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+        auto registry = doc->environment->getInterfaceRegistry();
+        auto a = registry->findInterface("A");
+        require(a != nullptr && a->getGenericParameters().size() == 1, "A<T> must parse with one parameter");
+        registry->registerInterface("A2", std::make_shared<runtimeTypes::klass::InterfaceDefinition>(
+            "A2", a->getGenericParameters(), std::vector<std::string>{"B<List<T[]>>"}));
+
+        ::types::TypeSubstitutionService subst;
+        std::string boundU;
+        analysis::walkInterfaceHierarchy("A2<Int>", registry, subst,
+            [&](const auto& iface, const auto& substitutions) {
+                if (iface.getName() != "B") return;
+                auto it = substitutions.find("U");
+                if (it != substitutions.end()) boundU = it->second;
+            });
+        require(boundU == "List<Int[]>", "expected U bound to List<Int[]>, got '" + boundU + "'");
     });
 }
 

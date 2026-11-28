@@ -8,6 +8,7 @@
 namespace ast { class ASTNode; }
 namespace ast::nodes::classes {
     class ClassNode;
+    class MemberAccessNode;
     class MethodCallNode;
     class SuperMethodCallNode;
 }
@@ -37,6 +38,21 @@ bool walkAst(const ast::ASTNode* node,
 bool walkAst(const std::vector<std::unique_ptr<ast::ASTNode>>& roots,
              const std::function<bool(const ast::ASTNode*)>& visit);
 
+// MYT-427 — calls `fn(child)` for each direct, non-null child of `node` in
+// source order, and returns true as soon as `fn` does. This is the single
+// definition of "the children of a node" behind walkAst and findPathTo
+// (AstPositionIndex_Children.cpp). A constructor's `: super(...)` initializer
+// is a child, visited before its body.
+bool forEachChild(const ast::ASTNode* node,
+                  const std::function<bool(const ast::ASTNode*)>& fn);
+
+// MYT-427 — the chain of nodes from a root down to the first node (preorder)
+// for which `match` returns true, both ends included. Empty when nothing
+// matches. CompletionParse uses it to find the caret placeholder's ancestors.
+std::vector<const ast::ASTNode*> findPathTo(
+    const std::vector<std::unique_ptr<ast::ASTNode>>& roots,
+    const std::function<bool(const ast::ASTNode*)>& match);
+
 // Finds the MethodCallNode whose method-name token sits at LSP (line, col)
 // (both 0-based) and whose method name matches `methodName`. Returns null
 // when no such call is found. Caller is expected to treat the returned
@@ -45,6 +61,16 @@ const ast::nodes::classes::MethodCallNode* findMethodCallAt(
     const std::vector<std::unique_ptr<ast::ASTNode>>& roots,
     int line, int col,
     const std::string& methodName);
+
+// MYT-496 — same shape as findMethodCallAt for a field read (`obj.field`,
+// `obj?.field`). The parser anchors MemberAccessNode at the member-name token
+// too (ExpressionParser.cpp parseMemberAccess). The left-hand side of a plain
+// assignment (`obj.f = v`) is NOT a MemberAccessNode — MemberAssignmentNode
+// discards it and is anchored at the `=` — so it never matches here.
+const ast::nodes::classes::MemberAccessNode* findMemberAccessAt(
+    const std::vector<std::unique_ptr<ast::ASTNode>>& roots,
+    int line, int col,
+    const std::string& memberName);
 
 // Same shape as findMethodCallAt for `super.method(...)` calls.
 const ast::nodes::classes::SuperMethodCallNode* findSuperMethodCallAt(

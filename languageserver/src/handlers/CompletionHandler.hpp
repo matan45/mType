@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -10,6 +11,7 @@
 #include "../DocumentManager.hpp"
 #include "AutoImportCompletionProvider.hpp"
 #include "CompletionResolver.hpp"
+#include "CompletionScopeProvider.hpp"
 #include "MemberCompletionProvider.hpp"
 #include "PathCompletionHandler.hpp"
 
@@ -56,12 +58,30 @@ namespace mtype::lsp
         // Per-context dispatch. Each returns `nullopt` to fall through to
         // the next context; a present value (possibly empty) means "this
         // context took the request and produced its definitive answer."
+        // MYT-428 — gated on a member operator before the caret (across
+        // lines); the receiver comes from the caret's CompletionParse, the
+        // line text being the fallback when no parse placed the caret.
         std::optional<std::vector<CompletionItem>> tryMemberCompletions(
             const std::string& uri,
             const Position& position,
+            const std::string& content,
             const std::string& trimmedBefore,
             const std::string& typedPrefix,
             bool followedByOpenParen);
+        // The pre-MYT-428 path (MYT-496 chain text, else the identifier
+        // before the operator on the caret's line). Unfiltered items.
+        std::optional<std::vector<CompletionItem>> textMemberCompletions(
+            const std::string& uri,
+            const Position& position,
+            const std::string& trimmedBefore,
+            const std::string& typedPrefix);
+        // Fuzzy filter, snippet stripping, replacement edit and sort — the
+        // same tail for both member paths.
+        std::vector<CompletionItem> finishMemberItems(
+            std::vector<CompletionItem> items,
+            const Position& position,
+            const std::string& typedPrefix,
+            bool followedByOpenParen) const;
         std::optional<std::vector<CompletionItem>> tryAnnotationCompletions(
             const std::string& uri,
             const Position& position,
@@ -81,22 +101,33 @@ namespace mtype::lsp
         // (Pure-static catalogues — keywords/builtins/collections — live
         // as free functions in internal::CompletionHelpers.)
         std::vector<CompletionItem> getTypeCompletions(const std::string& uri) const;
-        std::vector<CompletionItem> getAnnotationCompletions(const std::string& uri) const;
+        // MYT-533 — `@`, `extends` and `implements` read the current text's
+        // declarations (CompletionScopeProvider::currentTextEnvironment).
+        std::vector<CompletionItem> getAnnotationCompletions(const std::string& uri,
+                                                             const Position& position) const;
 
-        // Environment-driven identifier completions.
-        std::vector<CompletionItem> getIdentifierCompletions(const std::string& uri) const;
-        std::vector<CompletionItem> getClassCompletions(const std::string& uri) const;
-        std::vector<CompletionItem> getInterfaceCompletions(const std::string& uri) const;
+        // Identifier completions: the caret's scope (MYT-427), then the
+        // environment's pools (CompletionHandler_Identifiers.cpp).
+        std::vector<CompletionItem> getIdentifierCompletions(const std::string& uri,
+                                                             const Position& position) const;
+        std::vector<CompletionItem> getClassCompletions(const std::string& uri,
+                                                        const Position& position) const;
+        std::vector<CompletionItem> getInterfaceCompletions(const std::string& uri,
+                                                            const Position& position) const;
 
         // Per-kind sub-helpers for getIdentifierCompletions (kept under
         // the 50-line method cap). `seen` is shared across them so the
         // same symbol isn't surfaced twice across overlapping pools.
+        void addScopeItems(std::vector<CompletionItem>& items,
+                           const analysis::CompletionScope& scope,
+                           std::unordered_set<std::string>& seen) const;
         void addVariableItems(std::vector<CompletionItem>& items,
                               const environment::Environment& env,
                               std::unordered_set<std::string>& seen) const;
         void addFunctionItems(std::vector<CompletionItem>& items,
                               const environment::Environment& env,
                               const std::string& uri,
+                              std::uint64_t overlayId,
                               std::unordered_set<std::string>& seen) const;
         void addClassItems(std::vector<CompletionItem>& items,
                            const environment::Environment& env,
@@ -129,6 +160,10 @@ namespace mtype::lsp
         std::unique_ptr<PathCompletionHandler> pathCompletionHandler_;
         std::unique_ptr<MemberCompletionProvider> memberCompletionProvider_;
         std::unique_ptr<AutoImportCompletionProvider> autoImportProvider_;
+        // MYT-427 — the caret's completion parse + scope, shared by the member
+        // and general paths of a request. Declared (so constructed) before
+        // completionResolver_, which borrows it to find overlays (MYT-533).
+        std::unique_ptr<CompletionScopeProvider> scopeProvider_;
         std::unique_ptr<CompletionResolver> completionResolver_;
     };
 }

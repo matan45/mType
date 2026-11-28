@@ -4,6 +4,7 @@
 #include "../../services/ImportManager.hpp"
 #include "../../environment/registry/ExportRegistry.hpp"
 #include "../../environment/registry/AnnotationDefinition.hpp"
+#include "../../environment/registry/AnnotationDefinitionFactory.hpp"
 #include "../../environment/registry/AnnotationParamSchema.hpp"
 #include "../../environment/registry/AnnotationRegistry.hpp"
 #include "../../errors/TypeException.hpp"
@@ -155,22 +156,8 @@ namespace vm::compiler
         if (annotationRegistry->hasAnnotation(node->getName())) return value::Value();
 
         // Register at runtime for the validation/reflection passes.
-        auto def = std::make_shared<runtimeTypes::klass::AnnotationDefinition>(node->getName(), false);
-        for (const auto& declParam : node->getParams())
-        {
-            runtimeTypes::klass::AnnotationParamSchema schema;
-            schema.name          = declParam.name;
-            schema.declaredType  = declParam.declaredType;
-            schema.defaultValue  = declParam.defaultValue;
-            schema.nullable      = declParam.nullable;
-            schema.isArray       = declParam.isArray;
-            def->addParam(std::move(schema));
-        }
-        for (const auto& meta : node->getMetaAnnotations())
-        {
-            if (meta) def->addMetaAnnotation(meta);
-        }
-        annotationRegistry->registerAnnotation(node->getName(), def);
+        annotationRegistry->registerAnnotation(node->getName(),
+                                               runtimeTypes::klass::annotationDefinitionOf(*node));
 
         // Also serialize into the bytecode program (.mtc v5+ section) so the
         // declaration survives compile-to-file round-trips.

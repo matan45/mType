@@ -2,6 +2,10 @@
 #include "../src/handlers/ReferencesHandler.hpp"
 #include "../src/DocumentManager.hpp"
 #include "TestFixtures.hpp"
+#include "TempDir.hpp"
+#include "../src/analysis/WorkspaceSymbolIndex.hpp"
+#include "../src/utils/UriUtils.hpp"
+#include "../../mType/environment/registry/ClassDefinition.hpp"
 
 namespace mtype::lsp::test {
 
@@ -299,6 +303,111 @@ void ReferencesHandlerTestSuite::registerTests(LspTestHarness& harness) {
             require(r.range.start.line != 16,
                 "Other.withAge() call at line 16 should not be matched by chained Builder.withAge reference search");
         }
+    });
+
+    // MYT-496 — overrides through a generic parent, and calls on a subclass
+    // receiver that inherits (doesn't override) the method.
+    harness.addTest("MYT-496 override search follows a generic parent", []() {
+        const std::string source =
+            "class Box<T> {\n"                                // line 0
+            "    public function run(): void {}\n"            // line 1
+            "}\n"                                             // line 2
+            "class IntBox extends Box<Int> {\n"               // line 3
+            "    public function run(): void {}\n"            // line 4
+            "}\n"                                             // line 5
+            "IntBox ib = new IntBox();\n"                     // line 6
+            "ib.run();\n";                                    // line 7
+        auto docMgr = makeDocManager("file:///generic.mt", source);
+        ReferencesHandler handler(docMgr.get());
+
+        auto refs = handler.handleReferences("file:///generic.mt", {1, 21}, true);
+        bool sawOverride = false;
+        bool sawCall = false;
+        for (const auto& r : refs) {
+            if (r.range.start.line == 4) sawOverride = true;
+            if (r.range.start.line == 7) sawCall = true;
+        }
+        require(sawOverride, "IntBox.run (extends Box<Int>) override declaration missing");
+        require(sawCall, "ib.run() call missing");
+    });
+
+    harness.addTest("MYT-496 a call through a subclass receiver matches the inherited declaration", []() {
+        const std::string source =
+            "class Base {\n"                                  // line 0
+            "    public function run(): void {}\n"            // line 1
+            "}\n"                                             // line 2
+            "class Derived extends Base {\n"                  // line 3
+            "}\n"                                             // line 4
+            "Derived d = new Derived();\n"                    // line 5
+            "d.run();\n";                                     // line 6
+        auto docMgr = makeDocManager("file:///inherited.mt", source);
+        ReferencesHandler handler(docMgr.get());
+
+        auto refs = handler.handleReferences("file:///inherited.mt", {1, 21}, true);
+        bool sawCall = false;
+        for (const auto& r : refs) {
+            if (r.range.start.line == 6) sawCall = true;
+        }
+        require(sawCall, "d.run() calls the inherited Base.run and must be found");
+    });
+
+    // MYT-426 — Find References loads unopened workspace files from disk.
+    // Those copies must not stand in for the file's disk text afterwards.
+    harness.addTest("MYT-426 files loaded for references don't hide later disk changes", []() {
+        TempDir dir;
+        dir.createFile("Dog.mt", "class Dog {\n    public function bark(): void {}\n}\n");
+        const std::string mainSrc =
+            "import { Dog } from \"./Dog.mt\";\n"           // line 0
+            "Dog d = new Dog();\n";                         // line 1
+        dir.createFile("main.mt", mainSrc);
+        auto index = std::make_shared<analysis::WorkspaceSymbolIndex>();
+        index->buildFromWorkspace(dir.path());
+        const std::string mainUri = UriUtils::filePathToUri((fs::path(dir.path()) / "main.mt").string());
+        const std::string dogUri = UriUtils::filePathToUri((fs::path(dir.path()) / "Dog.mt").string());
+
+        DocumentManager docMgr;
+        docMgr.openDocument(mainUri, mainSrc, 1);
+        ReferencesHandler handler(&docMgr, index);
+        handler.handleReferences(mainUri, {1, 0}, true);
+        require(docMgr.getDocument(dogUri) != nullptr, "precondition: Dog.mt was loaded from disk");
+
+        dir.createFile("Dog.mt",
+            "class Dog {\n    public function bark(): void {}\n    public function fetch(): void {}\n}\n");
+        docMgr.importFileChanged(dogUri, /*existenceChanged*/ false);
+        docMgr.updateDocument(mainUri, mainSrc, 2);
+        auto dog = docMgr.getDocument(mainUri)->environment->getClassRegistry()->findClass("Dog");
+        require(dog && dog->hasMethod("fetch"), "main.mt must import Dog.mt's disk text, not the loaded copy");
+    });
+
+    // MYT-535 — after a lexer error the document keeps its last good parse,
+    // so the receiver of `f.value()` is still typed: the search stays
+    // class-scoped instead of falling back to the method name alone.
+    harness.addTest("MYT-535 method search stays class-scoped after a lexer error", []() {
+        const std::string source =
+            "class Foo {\n"                                       // line 0
+            "    public function value(): int { return 1; }\n"    // line 1
+            "}\n"                                                 // line 2
+            "class Bar {\n"                                       // line 3
+            "    public function value(): int { return 2; }\n"    // line 4
+            "}\n"                                                 // line 5
+            "Foo f = new Foo();\n"                                // line 6
+            "Bar b = new Bar();\n"                                // line 7
+            "int x = f.value();\n"                                // line 8
+            "int y = b.value();\n";                               // line 9
+
+        auto docMgr = makeDocManager("file:///scoped.mt", source);
+        docMgr->updateDocument("file:///scoped.mt", source + ")\n", 2);
+        ReferencesHandler handler(docMgr.get());
+
+        auto refs = handler.handleReferences("file:///scoped.mt", {1, 21}, true);
+        int fooCallRefs = 0;
+        int barCallRefs = 0;
+        for (const auto& r : refs) {
+            if (r.range.start.line == 8) fooCallRefs++;
+            if (r.range.start.line == 9) barCallRefs++;
+        }
+        require(fooCallRefs >= 1, "expected f.value() call to be included");
+        require(barCallRefs == 0, "b.value() must not be matched by Foo.value search");
     });
 }
 

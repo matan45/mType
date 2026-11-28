@@ -1,0 +1,14 @@
+# graphify exclusions (on top of .gitignore)
+
+# third-party
+vendor/
+languageserver/vendor/
+
+# tooling / data, not project code
+.agents/
+.claude/
+.perf-baselines/
+website/
+
+# test fixture data (.json etc.); C++ suites under mType/tests/ stay in
+mType/tests/testFiles/

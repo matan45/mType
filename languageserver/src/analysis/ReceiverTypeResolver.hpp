@@ -1,9 +1,11 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "MemberHits.hpp"
 #include "../../../mType/types/UnifiedType.hpp"
 
 namespace ast { class ASTNode; }
@@ -11,14 +13,19 @@ namespace ast::nodes::expressions {
     class VariableNode;
     class IndexAccessNode;
     class TernaryExpNode;
+    class CastExpression;
 }
 namespace ast::nodes::classes {
+    class ClassNode;
     class MemberAccessNode;
     class MethodCallNode;
     class NewNode;
+    class SuperMemberAccessNode;
+    class SuperMethodCallNode;
 }
 namespace ast::nodes::functions { class FunctionCallNode; }
 namespace environment { class Environment; }
+namespace mtype::lsp::analysis { struct CompletionScope; }
 
 // Namespace stays `mtype::lsp` (not `mtype::lsp::analysis`) so the engine-side
 // `::analysis::*` references elsewhere in the LSP code don't get shadowed.
@@ -34,17 +41,28 @@ namespace mtype::lsp {
 //   - Pulls field types from FieldDefinition::getUnifiedType()        (MYT-357)
 //   - Pulls method return types from MethodDefinition::getUnifiedReturnType()
 //   - Pulls free-function return types from FunctionDefinition::getUnifiedReturnType()  (MYT-359, this ticket)
-//   - Falls back to walking the document AST for local-variable / parameter
-//     declarations the LSP environment doesn't track per-scope.
+//   - Finds fields and methods through analysis::TypeHierarchy, so inherited,
+//     interface and implicit-Object members resolve, with the declaring
+//     type's generic params substituted from `extends`/`implements` (MYT-425)
+//   - Takes locals and parameters from an optional CompletionScope, the
+//     caret's exact scope from a CompletionParse (MYT-427); without one it
+//     falls back to walking the document AST for local-variable / parameter
+//     declarations by line. Then the enclosing class's own or inherited
+//     fields for a bare name read inside a method or constructor body (MYT-497)
+//   - Types `super.f`, `super.m()`, `((Foo) x)` and `Cls::m()` receivers, the
+//     shapes a CompletionParse hands member completion (MYT-428)
 //
 // Returns nullptr when the receiver shape isn't handled (caller falls back to
 // the existing direct-symbol lookup paths in DocumentManager).
 class ReceiverTypeResolver {
 public:
+    // `scope` (MYT-427, optional, borrowed) replaces the line-based local,
+    // parameter, enclosing-class and enclosing-callable lookups when given.
     ReceiverTypeResolver(std::shared_ptr<environment::Environment> env,
                          const std::vector<std::unique_ptr<ast::ASTNode>>* documentAst,
                          int cursorLine = 0,
-                         int cursorCol = 0);
+                         int cursorCol = 0,
+                         const analysis::CompletionScope* scope = nullptr);
 
     types::UnifiedTypePtr resolve(const ast::ASTNode* receiver) const;
 
@@ -54,11 +72,39 @@ public:
     // currently key into symbolLocations by class name.
     std::string resolveName(const ast::ASTNode* receiver) const;
 
+    // MYT-496 — the full resolved spelling ("Box<Int>", "Foo[]", "Bar?"),
+    // what analysis::TypeHierarchy needs to bind the receiver's own generic
+    // arguments and to tell arrays apart. "" if resolution fails. Never use
+    // it as a symbolLocations key — that is resolveName's job.
+    std::string resolveTypeName(const ast::ASTNode* receiver) const;
+
     // Look up a bare variable / class-name's declared type. Public so the
     // legacy DocumentManager::getVariableType API (called from
     // MemberCompletionProvider, SignatureHelpHandler, ReferencesHandler) can
     // route through the same resolver without spinning up a synthetic AST.
+    // Order: `this` / `super`, a class name, `Class::field`, a local or a
+    // parameter (the scope's innermost binding when a scope is given), a
+    // field of the enclosing class (MYT-497), a global.
     types::UnifiedTypePtr lookupVariableType(const std::string& name) const;
+
+    // MYT-497 — `name` read bare (no `this.`) inside a method or constructor
+    // body as a field of the enclosing class, own or inherited, with the
+    // `extends` bindings in `typeArgs`. Mirrors the compiler
+    // (ExpressionCompiler::compileVariable): instance fields only outside
+    // static methods, statics from anywhere, and never a parent's private
+    // field (the runtime rejects it). nullopt when a class name, a local or a
+    // parameter of that name wins, or the cursor isn't inside a class member.
+    std::optional<analysis::FieldHit> bareFieldHit(const std::string& name) const;
+
+    // MYT-533 — a receiver typed by a type parameter of the enclosing method,
+    // function or class, erased to what its members are looked up on: the
+    // first `extends` bound, else Object (the compiler dispatches a call on a
+    // `T` receiver by name at runtime, and Object's methods always exist).
+    // Follows `T extends U` chains and keeps `?`; any other type, and a name
+    // the enclosing declarations don't declare, comes back unchanged.
+    // resolveName / resolveTypeName apply it; resolve() keeps the declared
+    // `T` for display.
+    types::UnifiedTypePtr eraseTypeParameter(types::UnifiedTypePtr type) const;
 
 private:
     types::UnifiedTypePtr resolveVariable(const ast::nodes::expressions::VariableNode& node) const;
@@ -68,29 +114,40 @@ private:
     types::UnifiedTypePtr resolveIndexAccess(const ast::nodes::expressions::IndexAccessNode& node) const;
     types::UnifiedTypePtr resolveTernary(const ast::nodes::expressions::TernaryExpNode& node) const;
     types::UnifiedTypePtr resolveNew(const ast::nodes::classes::NewNode& node) const;
-
-    // MYT-362 — interface-side fallback for resolveMethodCall. Walks the
-    // interface and its `extends` parents, returning the matching method
-    // signature's return type. Preferred-match: argCount equals; otherwise
-    // first method by name.
-    types::UnifiedTypePtr resolveInterfaceMethodReturn(
-        const std::string& interfaceName,
-        const std::string& methodName,
-        size_t argCount) const;
+    // MYT-428 — `super.f`, `super.m()` and `((Foo) x)`. The call resolvers
+    // live in ReceiverTypeResolver_Calls.cpp.
+    types::UnifiedTypePtr resolveSuperMemberAccess(const ast::nodes::classes::SuperMemberAccessNode& node) const;
+    types::UnifiedTypePtr resolveSuperMethodCall(const ast::nodes::classes::SuperMethodCallNode& node) const;
+    types::UnifiedTypePtr resolveCast(const ast::nodes::expressions::CastExpression& node) const;
+    // The enclosing class's `extends` clause as a receiver spelling
+    // ("Box<Int>"), "Object" without one, "" outside a class.
+    std::string superTypeName() const;
 
     // Internal helpers for lookupVariableType's fallback chain.
     types::UnifiedTypePtr findLocalDeclType(const std::string& name) const;
     types::UnifiedTypePtr findParamType(const std::string& name) const;
+    // bareFieldHit without the shadowing checks (lookupVariableType has
+    // already tried classes, locals and parameters by then).
+    std::optional<analysis::FieldHit> enclosingFieldHit(const std::string& name) const;
+    // The scope's class when a scope is given, else the line-based finder.
+    const ast::nodes::classes::ClassNode* enclosingClassNode() const;
+
+    // The class and callable enclosing the cursor: the scope's exactly when a
+    // scope is given (either may be null), else the line-based finders, the
+    // class only while the cursor is inside its extent. Found once per
+    // resolver (an AST walk each without a scope).
+    struct EnclosingMembers {
+        const ast::nodes::classes::ClassNode* cls = nullptr;
+        const ast::ASTNode* callable = nullptr;
+    };
+    const EnclosingMembers& enclosingMembers() const;
 
     std::shared_ptr<environment::Environment> env_;
     const std::vector<std::unique_ptr<ast::ASTNode>>* documentAst_;
     int cursorLine_;
     int cursorCol_;
+    const analysis::CompletionScope* scope_;
+    mutable std::optional<EnclosingMembers> enclosingMembers_;
 };
-
-// Helper: build a UnifiedType from a className string that may carry a `[]`
-// array suffix (e.g., "Foo[]" → arrayOf(classType("Foo"))). Returns nullptr
-// for empty input. Exposed for unit tests.
-types::UnifiedTypePtr unifiedTypeFromClassName(const std::string& className);
 
 }  // namespace mtype::lsp

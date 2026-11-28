@@ -587,5 +587,47 @@ namespace tests::testSuite
                     passPath + "crtpSelfReferential.mt");
         addOutputVerificationTest("Empty Generic Array",
                     passPath + "emptyGenericArray.mt");
+
+        // === MYT-533: type-parameter receivers (what LSP completion mirrors) ===
+        addOutputVerificationTest("Type Param Receiver Object Methods",
+                    passPath + "typeParamReceiverObjectMethods.mt");
+        addOutputVerificationTest("Type Param Bound Receiver",
+                    passPath + "typeParamBoundReceiver.mt");
+
+        // === MYT-534: multi-letter type-parameter names (Item, Elem, T1) ===
+        // A type parameter is recognised by its declaration, not by being a
+        // single uppercase letter: receivers, locals and arguments typed by
+        // `Item`/`Elem`/`T1` behave like `T` (the MYT-533 tests above are the
+        // single-letter controls).
+        addOutputVerificationTest("Multi-Letter Class Type Param Receiver",
+                    passPath + "typeParamMultiLetterClassReceiver.mt");
+        addOutputVerificationTest("Multi-Letter Method Type Param Receiver",
+                    passPath + "typeParamMultiLetterMethodReceiver.mt");
+        addOutputVerificationTest("Multi-Letter Function Type Param Receiver",
+                    passPath + "typeParamMultiLetterFunctionReceiver.mt");
+        addOutputVerificationTest("Alphanumeric Type Param Receiver",
+                    passPath + "typeParamAlphanumericReceiver.mt");
+        addOutputVerificationTest("Multi-Letter Type Param This Field Receiver",
+                    passPath + "typeParamMultiLetterThisFieldReceiver.mt");
+        addOutputVerificationTest("Multi-Letter Type Param Lambda Receiver",
+                    passPath + "typeParamMultiLetterLambdaReceiver.mt");
+        addOutputVerificationTest("Multi-Letter Type Param Returned Receiver",
+                    passPath + "typeParamMultiLetterReturnedReceiver.mt");
+        addOutputVerificationTest("Multi-Letter Type Param Inherited Return",
+                    passPath + "typeParamMultiLetterInheritedReturn.mt");
+        addOutputVerificationTest("Multi-Letter Type Param Array Return",
+                    passPath + "typeParamMultiLetterArrayReturn.mt");
+        addOutputVerificationTest("Multi-Letter Type Param Local Declaration",
+                    passPath + "typeParamMultiLetterLocalDeclaration.mt");
+        addOutputVerificationTest("Multi-Letter Type Param As Argument",
+                    passPath + "typeParamMultiLetterAsArgument.mt");
+        addTestFromFile("Multi-Letter Undeclared Receiver Type Rejected",
+                    errorPath + "typeParamMultiLetterUndeclaredReceiver.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Class or interface 'Widget' not found");
+        addTestFromFile("Method Type Param Scope Does Not Leak",
+                    errorPath + "typeParamMethodScopeDoesNotLeak.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Class or interface 'Elem' not found");
     }
 }

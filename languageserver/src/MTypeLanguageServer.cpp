@@ -1,4 +1,5 @@
 #include "MTypeLanguageServer.hpp"
+#include "handlers/CompletionRequest.hpp"
 #include "utils/UriUtils.hpp"
 #include "version/Version.hpp"
 #include <algorithm>
@@ -335,9 +336,11 @@ namespace mtype::lsp
                     // echoes back so the server can rehydrate identity
                     // without recomputing the full completion list.
                     {"resolveProvider", true},
-                    // `@` triggers annotation completion; `:` covers
-                    // both type annotations and the `::` static-member
-                    // operator.
+                    // `@` triggers annotation completion (and `@alias`
+                    // inside import paths); `"` and `/` trigger import-path
+                    // completion; `:` is for the `::` static-member
+                    // operator — the editor client fires it only as `::`
+                    // and only outside comments/strings (MYT-424).
                     {"triggerCharacters", json::array({".", ":", "\"", "/", "@"})}
                 }
             },
@@ -429,10 +432,17 @@ namespace mtype::lsp
 
         // Keep the workspace symbol index in sync with the newly-parsed
         // document so the missing-import quick fix can surface symbols
-        // defined in files that have just been opened. Use the buffer
-        // overload so unsaved changes (LSP can reopen a dirty document)
-        // are visible to the index immediately.
-        if (workspaceIndex_) workspaceIndex_->reindexFile(uri, text);
+        // defined in files that have just been opened. The buffer is
+        // indexed directly so unsaved changes (LSP can reopen a dirty
+        // document) are visible immediately, and the index treats the
+        // file as owned by it: disk events leave it alone until close
+        // (MYT-432). Cancelling first stops a revert queued by a didClose
+        // moments ago from overwriting this buffer.
+        if (workspaceIndex_)
+        {
+            cancelDebounced(uri);
+            workspaceIndex_->openFile(uri, text);
+        }
     }
 
     void MTypeLanguageServer::handleDidChangeTextDocument(const json& params)
@@ -445,23 +455,34 @@ namespace mtype::lsp
         if (contentChanges.is_array() && !contentChanges.empty())
         {
             std::string text = contentChanges[0]["text"];
-            documentManager_->updateDocument(uri, text, version);
+            if (documentManager_->updateDocument(uri, text, version) == UpdateResult::Stale)
+            {
+                // Not newer than what we hold (MYT-422): applying it would revert newer text, and
+                // reindexing it would feed the workspace index old content. Drop it.
+                const Document* doc = documentManager_->getDocument(uri);
+                std::cerr << "[mtype-lsp] ignoring stale didChange for " << uri << " v" << version
+                          << " (have v" << (doc != nullptr ? doc->version : -1) << ")\n";
+                return;
+            }
             diagnosticsHandler_->publishDiagnostics(uri);
             // Refresh the workspace index entries for this file.
             // Debounced so a typing burst only fires one reindex after the
             // user pauses (full lex+parse on every keystroke is wasteful).
             // The buffer is captured by value so the index sees the user's
             // unsaved changes, not whatever happens to be on disk.
-            scheduleDebouncedReindex(uri, text);
+            scheduleDebounced(uri, [uri, text](analysis::WorkspaceSymbolIndex& idx) {
+                idx.reindexFile(uri, text);
+            });
         }
     }
 
-    void MTypeLanguageServer::scheduleDebouncedReindex(const std::string& uri,
-                                                       const std::string& content)
+    void MTypeLanguageServer::scheduleDebounced(
+        const std::string& uri,
+        std::function<void(analysis::WorkspaceSymbolIndex&)> work)
     {
         if (!workspaceIndex_) return;
 
-        // Capture-by-value: shared_ptrs, a uint64, and the buffer. No
+        // Capture-by-value: shared_ptrs, a uint64, and the work item. No
         // `this` capture so an in-flight task survives LSP destruction
         // without dangling.
         auto debouncer = reindexDebouncer_;
@@ -472,30 +493,48 @@ namespace mtype::lsp
             version = ++debouncer->versions[uri];
         }
 
-        std::thread([uri, content, version, debouncer, idx]()
+        std::thread([uri, work = std::move(work), version, debouncer, idx]()
         {
             std::this_thread::sleep_for(kReindexDebounceWindow);
+            // Check and work under one lock (MYT-426): otherwise a didOpen
+            // landing between them can't cancel a queued revertToDisk, which
+            // then runs after openFile and takes the reopened buffer's
+            // ownership away. Lock order is debouncer -> index -> type graph;
+            // the main thread never holds an index lock while it takes this
+            // one, so this can't deadlock. It waits at most for one reindex.
+            std::lock_guard<std::mutex> lock(debouncer->mutex);
+            auto it = debouncer->versions.find(uri);
+            if (it == debouncer->versions.end() || it->second != version)
             {
-                std::lock_guard<std::mutex> lock(debouncer->mutex);
-                auto it = debouncer->versions.find(uri);
-                if (it == debouncer->versions.end() || it->second != version)
-                {
-                    return;  // a newer change came in; this task is stale.
-                }
+                return;  // a newer request came in; this task is stale.
             }
-            // Buffer overload — workspace index sees the live editor
-            // content, not whatever's on disk.
-            idx->reindexFile(uri, content);
+            work(*idx);
         }).detach();
+    }
+
+    void MTypeLanguageServer::cancelDebounced(const std::string& uri)
+    {
+        std::lock_guard<std::mutex> lock(reindexDebouncer_->mutex);
+        ++reindexDebouncer_->versions[uri];
     }
 
     void MTypeLanguageServer::handleDidCloseTextDocument(const json& params)
     {
         std::string uri = params["textDocument"]["uri"];
-        documentManager_->closeDocument(uri);
-        // Drop entries for closed documents so the index doesn't
-        // accumulate stale data when the editor closes a file.
-        if (workspaceIndex_) workspaceIndex_->invalidateFile(uri);
+        const bool importersSawUnsavedText = documentManager_->closeDocument(uri);
+        // MYT-447 — the file still exists on disk, so closing its tab must
+        // not remove its symbols (that hid them from Ctrl+T and Add import).
+        // Rebuild them from disk instead. Going through the debouncer also
+        // cancels any still-queued reindex of the unsaved buffer.
+        scheduleDebounced(uri, [uri](analysis::WorkspaceSymbolIndex& idx) {
+            idx.revertToDisk(uri);
+        });
+        // MYT-426 — documents importing the closed file read its unsaved
+        // text; discarding it sends no watched-file event, so refresh here.
+        if (importersSawUnsavedText)
+        {
+            refreshOpenDocuments();
+        }
     }
 
     void MTypeLanguageServer::handleDidChangeWatchedFiles(const json& params)
@@ -515,18 +554,10 @@ namespace mtype::lsp
                     projectConfigChanged = true;
                 }
 
-                if (!workspaceIndex_ || !isMtFileUri(uri)) continue;
+                if (!isMtFileUri(uri)) continue;
 
                 mtFilesChanged = true;
-                const int type = change.value("type", 2);
-                if (type == 3)
-                {
-                    workspaceIndex_->invalidateFile(uri);
-                }
-                else
-                {
-                    workspaceIndex_->reindexFile(uri);
-                }
+                applyMtFileChange(uri, change.value("type", 2));
             }
         }
 
@@ -538,6 +569,38 @@ namespace mtype::lsp
 
         if (!mtFilesChanged && !projectConfigReloaded) return;
 
+        // An alias may have moved: every parsed import may now resolve
+        // elsewhere; without this, unresolved-type diagnostics would keep
+        // flagging a type until the server restarted (MYT-440).
+        if (projectConfigReloaded)
+        {
+            documentManager_->clearImportCache();
+        }
+        refreshOpenDocuments();
+    }
+
+    void MTypeLanguageServer::applyMtFileChange(const std::string& uri, int type)
+    {
+        // MYT-426 — a content change (2) drops only this file's parsed
+        // import; a create (1) or delete (3) can change what other imports
+        // resolve to, so it drops them all.
+        documentManager_->importFileChanged(uri, type != 2);
+
+        if (!workspaceIndex_) return;
+        // Files open in the editor are skipped by the index itself:
+        // their buffer takes precedence over disk (MYT-432).
+        if (type == 3)
+        {
+            workspaceIndex_->invalidateFile(uri);
+        }
+        else
+        {
+            workspaceIndex_->reindexFile(uri);
+        }
+    }
+
+    void MTypeLanguageServer::refreshOpenDocuments()
+    {
         // doc->diagnostics is the cached parse output; without a reparse
         // the previous import-not-found error survives even after the
         // alias map or workspace file set changes. publishDiagnostics
@@ -551,18 +614,14 @@ namespace mtype::lsp
 
     void MTypeLanguageServer::handleCompletion(const json& id, const json& params)
     {
-        std::string uri = params["textDocument"]["uri"];
-        Position position = params["position"];
-
-        auto items = completionHandler_->handleCompletion(uri, position);
-
-        json jsonItems = json::array();
-        for (const auto& item : items)
-        {
-            jsonItems.push_back(item.toJson());
-        }
-
-        sendResponse(id, jsonItems);
+        // Always answered (MYT-424): malformed params or a handler exception
+        // reply `[]` instead of leaving the client's request pending forever.
+        sendResponse(id, completionResponse(params,
+            [this](const std::string& uri, const Position& position)
+            {
+                return completionHandler_->handleCompletion(uri, position);
+            },
+            std::cerr));
     }
 
     void MTypeLanguageServer::handleCompletionItemResolve(const json& id, const json& params)
@@ -890,8 +949,9 @@ namespace mtype::lsp
     void MTypeLanguageServer::handleWorkspaceSymbol(const json& id, const json& params)
     {
         // `workspace/symbol` returns a flat SymbolInformation[] of
-        // top-level declarations matching `query`. Empty query is
-        // legal per spec and returns the full (capped) symbol set.
+        // top-level declarations. Empty query is legal per spec and
+        // returns every symbol, sorted and capped at 256 (MYT-447);
+        // otherwise `query` is a case-insensitive name prefix.
         // Same defensive shape as handleDocumentSymbol: extract `query`
         // tolerantly (missing or non-string → empty) and serialise an
         // empty array on any exception so a malformed request can't

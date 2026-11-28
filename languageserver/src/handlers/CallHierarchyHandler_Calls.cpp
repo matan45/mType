@@ -37,8 +37,11 @@ std::vector<BodyEntry> bodiesForItem(const ItemId& id, DocumentManager* mgr) {
     } else if (id.kind == kKindConstructor) {
         auto [cls, uri] = findClassEverywhere(mgr, id.className);
         if (cls) {
+            // MYT-497 — the ConstructorNode itself: CallWalker walks its body
+            // AND its `: super(...)` initializer, so the parent's constructor
+            // is an outgoing call like any `new P()` in the body.
             for (auto* c : collectConstructors(cls)) {
-                if (auto* b = c->getBodyPtr()) out.push_back({uri, id.className, b});
+                if (c->getBodyPtr() || c->getSuperInitializer()) out.push_back({uri, id.className, c});
             }
         }
     }
@@ -194,12 +197,12 @@ std::vector<CallHierarchyIncomingCall> collectIncoming(const ItemId& itemId,
                     });
                     walker.walk(body);
                 }
-                // Constructors.
+                // Constructors: CallWalker walks the body and the `: super(...)`
+                // initializer (MYT-497 — the same walk outgoing calls use).
                 for (const auto& c : cls->getConstructors()) {
                     auto* cn = dynamic_cast<nc::ConstructorNode*>(c.get());
                     if (!cn) continue;
-                    auto* body = cn->getBodyPtr();
-                    if (!body) continue;
+                    if (!cn->getBodyPtr() && !cn->getSuperInitializer()) continue;
                     CallerKey key{kKindConstructor, className, ""};
                     CallHierarchyItem callerItem;
                     bool itemBuilt = false;
@@ -216,24 +219,7 @@ std::vector<CallHierarchyIncomingCall> collectIncoming(const ItemId& itemId,
                             recordCall(key, callerItem, r);
                         }
                     });
-                    walker.walk(body);
-                    // Super-constructor initializer (the `: super(...)` clause).
-                    if (auto* sup = cn->getSuperInitializer()) {
-                        CallWalker initWalker([&](::ast::ASTNode* call) {
-                            for (const auto& t : resolveCall(call, mgr, className)) {
-                                if (!resolvedTargetMatchesItem(t, itemId)) continue;
-                                if (!itemBuilt) {
-                                    auto cs = collectConstructors(cls);
-                                    callerItem = itemForConstructor(uri, className, cn,
-                                        static_cast<int>(cs.size() ? cs.size() : 1));
-                                    itemBuilt = true;
-                                }
-                                auto [nm, r] = callFromRange(call, doc);
-                                recordCall(key, callerItem, r);
-                            }
-                        });
-                        initWalker.walk(sup);
-                    }
+                    walker.walk(cn);
                 }
             }
         }

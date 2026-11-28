@@ -24,10 +24,15 @@
 #include "../../mType/optimizer/base/OptimizationContext.hpp"
 #include "../../mType/optimizer/OptimizationConfig.hpp"
 #include "analysis/ImportResolver.hpp"
+#include "analysis/UnresolvedTypeAnalyzer.hpp"
+#include "analysis/BestEffortLexer.hpp"
 #include "analysis/ReceiverTypeResolver.hpp"
-#include "analysis/AstPositionIndex.hpp"
 #include "analysis/InterfaceHierarchyWalker.hpp"
+#include "analysis/TypeHierarchy.hpp"
+#include "analysis/MemberAtCursor.hpp"
+#include "analysis/MemberHoverText.hpp"
 #include "utils/ProjectConfigProvider.hpp"
+#include "utils/UriUtils.hpp"
 #include <sstream>
 #include <algorithm>
 #include <regex>
@@ -86,20 +91,17 @@ void collectInterfaceSignatures(
                 substituted.name = sig.name;
                 substituted.genericParameters = sig.genericParameters;
 
+                // MYT-496 — analysis::substituteTypeName, not the engine's
+                // resolveGenericType (which mangles `List<T[]>`).
                 if (sig.returnType) {
-                    std::string resolved = substitutions.empty()
-                        ? sig.returnType->toString()
-                        : subst.resolveGenericType(sig.returnType->toString(), substitutions);
-                    substituted.returnType = ::types::UnifiedType::classType(resolved);
+                    substituted.returnType = ::types::UnifiedType::classType(
+                        analysis::substituteTypeName(sig.returnType->toString(), substitutions));
                 }
-
                 for (const auto& [pname, ptype] : sig.parameters) {
                     ::types::UnifiedTypePtr newType;
                     if (ptype) {
-                        std::string resolved = substitutions.empty()
-                            ? ptype->toString()
-                            : subst.resolveGenericType(ptype->toString(), substitutions);
-                        newType = ::types::UnifiedType::classType(resolved);
+                        newType = ::types::UnifiedType::classType(
+                            analysis::substituteTypeName(ptype->toString(), substitutions));
                     }
                     substituted.parameters.emplace_back(pname, newType);
                 }
@@ -223,6 +225,18 @@ std::vector<diagnostics::Diagnostic> findMissingInterfaceMethodDiagnostics(const
     return out;
 }
 
+std::optional<DocumentManager::SymbolLocation> lookupSymbolLocation(
+    const Document& doc, const std::string& key)
+{
+    auto it = doc.symbolLocations.find(key);
+    if (it == doc.symbolLocations.end()) return std::nullopt;
+    DocumentManager::SymbolLocation result;
+    result.uri = it->second.uri;
+    result.line = it->second.line;
+    result.column = it->second.column;
+    return result;
+}
+
 } // namespace
 
 DocumentManager::DocumentManager() {
@@ -239,30 +253,63 @@ void DocumentManager::setProjectConfig(std::shared_ptr<ProjectConfigProvider> co
 }
 
 void DocumentManager::openDocument(const std::string& uri, const std::string& content, int version) {
+    // From their next parse on, documents importing this file read this
+    // text instead of the disk version (MYT-426).
+    importResolver_->setOpenBuffer(UriUtils::uriToFilePath(uri), content);
+    addDocument(uri, content, version, /*diskSnapshot*/ false);
+}
+
+void DocumentManager::openDiskSnapshot(const std::string& uri, const std::string& content) {
+    addDocument(uri, content, 1, /*diskSnapshot*/ true);
+}
+
+void DocumentManager::addDocument(const std::string& uri, const std::string& content, int version,
+                                  bool diskSnapshot) {
     auto doc = std::make_unique<Document>();
     doc->uri = uri;
     doc->content = content;
     doc->version = version;
+    doc->diskSnapshot = diskSnapshot;
 
     documents_[uri] = std::move(doc);
     parseDocument(uri);
 }
 
-void DocumentManager::updateDocument(const std::string& uri, const std::string& content, int version) {
+UpdateResult DocumentManager::updateDocument(const std::string& uri, const std::string& content, int version) {
     auto it = documents_.find(uri);
-    if (it != documents_.end()) {
-        it->second->content = content;
-        it->second->version = version;
-        it->second->isParsed = false;
-        parseDocument(uri);
+    if (it == documents_.end()) return UpdateResult::NotOpen;
+    if (version <= it->second->version) return UpdateResult::Stale;
+    if (!it->second->diskSnapshot) {
+        importResolver_->setOpenBuffer(UriUtils::uriToFilePath(uri), content);
+    }
+    it->second->content = content;
+    it->second->version = version;
+    it->second->isParsed = false;
+    it->second->lastParseSucceeded = false;
+    parseDocument(uri);
+    return UpdateResult::Applied;
+}
+
+void DocumentManager::clearImportCache() {
+    if (importResolver_) {
+        importResolver_->clearCache();
     }
 }
 
-void DocumentManager::closeDocument(const std::string& uri) {
+void DocumentManager::importFileChanged(const std::string& uri, bool existenceChanged) {
+    importResolver_->fileChangedOnDisk(UriUtils::uriToFilePath(uri), existenceChanged);
+}
+
+bool DocumentManager::closeDocument(const std::string& uri) {
     // Drop the file's cached source so a stale snippet can't show up if
     // the same URI is reopened with different content.
     diagnostics::SourceFileCache::instance().invalidate(uri);
-    documents_.erase(uri);
+    auto it = documents_.find(uri);
+    if (it == documents_.end()) return false;
+    const bool editorBuffer = !it->second->diskSnapshot;
+    documents_.erase(it);
+    // Imports go back to disk; report whether importers saw unsaved text.
+    return editorBuffer && importResolver_->clearOpenBuffer(UriUtils::uriToFilePath(uri));
 }
 
 Document* DocumentManager::getDocument(const std::string& uri) {
@@ -317,21 +364,20 @@ void DocumentManager::parseDocument(const std::string& uri) {
         auto fileReader = std::make_unique<MemoryFileReader>();
         fileReader->setContent(uri, doc->content);
 
-        // Create lexer with our custom file reader
+        // The parser holds a reference to the lexer: drop it first, so a
+        // failed construction below can't leave it bound to a dead lexer.
+        doc->parser.reset();
         doc->lexer = std::make_unique<Lexer>(uri, std::move(fileReader));
-
-        // Note: Parser takes ownership of ImportManager, but we need to keep a reference
-        // For LSP, we'll use a per-document ImportManager for now
-        auto docImportManager = std::make_unique<ImportManager>();
-
-        // Create parser with the lexer
-        doc->parser = std::make_unique<Parser>(*doc->lexer, std::move(docImportManager));
 
         // Try to parse the document to get new AST
         std::vector<std::unique_ptr<ast::ASTNode>> newAst;
         bool parseSucceeded = false;
 
         try {
+            // Inside the try (MYT-535): the parser lexes its first token on
+            // construction, so a lexer error there is a failed parse too.
+            // It takes ownership of a per-document ImportManager.
+            doc->parser = std::make_unique<Parser>(*doc->lexer, std::make_unique<ImportManager>());
             auto program = doc->parser->parseProgram();
             if (program) {
                 newAst.push_back(std::move(program));
@@ -341,18 +387,19 @@ void DocumentManager::parseDocument(const std::string& uri) {
             doc->diagnostics.push_back(diagnostics::fromException(e));
         }
 
-        // Only update AST and environment if parsing succeeded
+        // Only a successful parse replaces the AST; a failed one keeps the
+        // last good AST. The environment is always fresh (MYT-426): a failed
+        // parse re-registers the last good AST below, so the imports merged
+        // afterwards replace stale definitions instead of piling up on them.
         if (parseSucceeded && !newAst.empty()) {
             doc->ast = std::move(newAst);
-
-            // Create environment for semantic analysis
-            doc->environment = EnvironmentBuilder::createDefault();
-        } else if (!doc->environment) {
-            // First parse and it failed - create empty environment
-            doc->environment = EnvironmentBuilder::createDefault();
         }
+        doc->environment = EnvironmentBuilder::createDefault();
+        doc->symbolLocations.clear();
+        doc->parseGeneration = ++parseCount_;
 
-        // Build symbol tables from AST using symbol registration (only if we have new AST)
+        // Build symbol tables from AST using symbol registration
+        bool registrationOk = false;
         try {
             if (parseSucceeded && !doc->ast.empty()) {
                 // Run Lombok synthesis on the parsed AST FIRST so the members it
@@ -363,31 +410,26 @@ void DocumentManager::parseDocument(const std::string& uri) {
                 // optimizer, so we invoke just this pass directly here. It
                 // mutates each ProgramNode in place (and appends builder
                 // classes), exactly what the symbol-registration walk below
-                // consumes.
-                {
-                    optimizer::OptimizationConfig lombokCfg;
-                    optimizer::base::OptimizationContext lombokCtx(doc->environment, lombokCfg);
-                    optimizer::passes::LombokSynthesisPass lombokPass;
-                    for (auto& node : doc->ast) {
-                        if (node) node = lombokPass.optimize(std::move(node), lombokCtx);
-                    }
+                // consumes. A failed parse's retained AST already went
+                // through it, so it runs on a new AST only.
+                optimizer::OptimizationConfig lombokCfg;
+                optimizer::base::OptimizationContext lombokCtx(doc->environment, lombokCfg);
+                optimizer::passes::LombokSynthesisPass lombokPass;
+                for (auto& node : doc->ast) {
+                    if (node) node = lombokPass.optimize(std::move(node), lombokCtx);
                 }
-
-                // Create symbol registration visitor
-                auto visitor = std::make_unique<SymbolRegistrationVisitor>(doc->environment);
-
-                // Traverse AST to register all symbols
-                for (const auto& node : doc->ast) {
-                    if (node) {
-                        visitor->processProgram(node.get(), uri);
-                    }
-                }
-
-                // Store symbol locations for go-to-definition
-                doc->symbolLocations = visitor->getSymbolLocations();
             }
+
+            // Register all symbols (and their locations, for go-to-definition)
+            // from the new AST, or from the last good one after a failed parse.
+            doc->symbolLocations =
+                SymbolRegistrationVisitor::registerPrograms(doc->ast, uri, doc->environment);
+            registrationOk = parseSucceeded && !doc->ast.empty();
         } catch (const std::exception& e) {
-            doc->diagnostics.push_back(diagnostics::fromException(e));
+            // The last good AST's registration errors were reported by its own parse.
+            if (parseSucceeded) {
+                doc->diagnostics.push_back(diagnostics::fromException(e));
+            }
         }
 
         // MYT-50 LSP parity — run the missing-@Override checker against
@@ -421,10 +463,12 @@ void DocumentManager::parseDocument(const std::string& uri) {
             }
         }
 
-        // Resolve and parse imported files to get their symbols
+        // Resolve and parse imported files (transitively) to get their
+        // symbols. The summary records whether every import resolved.
+        doc->importSummary = ImportSummary{};
         if (doc->environment && importResolver_) {
             try {
-                importResolver_->resolveImports(doc, this);
+                doc->importSummary = importResolver_->resolveImports(doc, parseSucceeded);
             } catch (const std::exception&) {
                 // Silently ignore import resolution errors
             }
@@ -438,23 +482,35 @@ void DocumentManager::parseDocument(const std::string& uri) {
             }
         }
 
-        // Tokenize for token-based features (keep for completion)
-        // Re-create lexer for tokenization
-        auto tokenFileReader = std::make_unique<MemoryFileReader>();
-        tokenFileReader->setContent(uri, doc->content);
-        auto tokenLexer = std::make_unique<Lexer>(uri, std::move(tokenFileReader));
+        // Tokenize for token-based features. MYT-535: a lexer error keeps the
+        // tokens before it and leaves the last good AST in place, as a parser
+        // error does. The parse usually met the same error and reported it;
+        // it doesn't when it stopped first (an earlier parser error, the
+        // statement cap) or a speculative peek swallowed it.
+        auto lexed = analysis::lexBestEffort(uri, doc->content);
+        doc->tokens = std::move(lexed.tokens);
+        if (lexed.error) {
+            analysis::appendUnlessReported(doc->diagnostics, std::move(*lexed.error));
+        }
 
-        Token token;
-        do {
-            token = tokenLexer->getNextToken();
-            doc->tokens.push_back(token);
-        } while (token.type != TokenType::END);
+        // MYT-440 — unresolved-type diagnostics. Only for a clean parse whose
+        // imports all resolved: otherwise a type might come from a file the
+        // LS couldn't read, and a false squiggle is worse than none. It
+        // places them by token, so it needs every token (MYT-535).
+        if (parseSucceeded && registrationOk && doc->importSummary.complete
+            && doc->tokensCoverContent()) {
+            for (auto& d : UnresolvedTypeAnalyzer::analyze(*doc)) {
+                doc->diagnostics.push_back(std::move(d));
+            }
+        }
 
         doc->isParsed = true;
+        doc->lastParseSucceeded = parseSucceeded;
 
     } catch (const std::exception& e) {
         doc->diagnostics.push_back(diagnostics::fromException(e));
         doc->isParsed = false;
+        doc->lastParseSucceeded = false;
     }
 }
 
@@ -592,81 +648,33 @@ std::optional<DocumentManager::SymbolLocation> DocumentManager::findDefinition(
 
             if (!className.empty()) {
                 // Look for ClassName.memberName in symbol locations (static members use same format)
-                std::string memberKey = className + "." + symbolName;
-
-                auto it = doc->symbolLocations.find(memberKey);
-                if (it != doc->symbolLocations.end()) {
-                    const auto& symbolLoc = it->second;
-                    SymbolLocation result;
-                    result.uri = symbolLoc.uri;
-                    result.line = symbolLoc.line;
-                    result.column = symbolLoc.column;
+                if (auto result = lookupSymbolLocation(*doc, className + "." + symbolName)) {
                     return result;
                 }
             }
         }
     }
 
-    // MYT-359 — method-call receiver resolution. Locate the call expression
-    // at the cursor via AstPositionIndex, then type its receiver subtree with
-    // ReceiverTypeResolver. This subsumes the MYT-358 inline `Class::field
-    // .method()` block and the regex-driven inferVariableType call that used
-    // to live here, and adds support for `obj.field.method()`, `getFoo()
-    // .play()`, `arr[0].play()`, and `(cond ? a : b).play()` chains.
-    if (auto* call = findMethodCallAt(doc->ast, line, character, symbolName)) {
-        ReceiverTypeResolver resolver(doc->environment, &doc->ast, line, character);
-        std::string varType = resolver.resolveName(call->getObject());
-        if (!varType.empty()) {
-            std::string methodKey = varType + "." + symbolName;
-            auto it = doc->symbolLocations.find(methodKey);
-            if (it != doc->symbolLocations.end()) {
-                const auto& symbolLoc = it->second;
-                SymbolLocation result;
-                result.uri = symbolLoc.uri;
-                result.line = symbolLoc.line;
-                result.column = symbolLoc.column;
-                return result;
-            }
-        }
-    }
-
-    if (findSuperMethodCallAt(doc->ast, line, character, symbolName)) {
-        if (auto* cls = findEnclosingClass(doc->ast, line, character)) {
-            if (auto classReg = doc->environment->getClassRegistry()) {
-                auto current = classReg->findClass(cls->getClassName());
-                constexpr int kMaxInheritanceWalk = 32;
-                int depth = 0;
-                while (current && current->hasParentClass() && depth++ < kMaxInheritanceWalk) {
-                    current = classReg->findClass(current->getParentClassName());
-                    if (!current) break;
-                    std::string methodKey = current->getName() + "." + symbolName;
-                    auto it = doc->symbolLocations.find(methodKey);
-                    if (it != doc->symbolLocations.end()) {
-                        const auto& symbolLoc = it->second;
-                        SymbolLocation result;
-                        result.uri = symbolLoc.uri;
-                        result.line = symbolLoc.line;
-                        result.column = symbolLoc.column;
-                        return result;
-                    }
-                }
-            }
-        }
-        return std::nullopt;
+    // MYT-359 / MYT-425 / MYT-496 — `obj.m()`, `obj.f`, `super.m()`; MYT-497 —
+    // `obj.f = v`, `super.f`, a bare field inside a method. The
+    // receiver is typed through the AST (chains like `getFoo().play()`,
+    // `arr[0].play()`, `(c ? a : b).play()` included), then the member's
+    // DECLARING type is found through the hierarchy: symbolLocations are keyed
+    // "Owner.member", so inherited and extended-interface members land on
+    // their declaration, imported ones too (ImportResolver merges locations).
+    // A known owner without a location (implicit Object / Array members) and
+    // an unresolved `super` stop here rather than jump to a same-named symbol.
+    if (auto target = analysis::memberAtCursor(doc->environment, doc->ast, doc->tokens, line, character, symbolName)) {
+        const std::string owner =
+            analysis::declaringOwner(analysis::TypeHierarchy(*doc->environment), *target);
+        if (!owner.empty()) return lookupSymbolLocation(*doc, owner + "." + symbolName);
+        if (target->fromSuper) return std::nullopt;
+        const std::string receiver = analysis::TypeHierarchy::baseName(target->receiverType);
+        if (auto result = lookupSymbolLocation(*doc, receiver + "." + symbolName)) return result;
     }
 
     // Fall back to looking up the symbol directly (for classes, interfaces, functions)
-    auto it = doc->symbolLocations.find(symbolName);
-    if (it != doc->symbolLocations.end()) {
-        const auto& symbolLoc = it->second;
-        SymbolLocation result;
-        result.uri = symbolLoc.uri;
-        result.line = symbolLoc.line;
-        result.column = symbolLoc.column;
-        return result;
-    }
-
-    return std::nullopt;
+    return lookupSymbolLocation(*doc, symbolName);
 }
 
 std::string DocumentManager::renderValueTypeName(
@@ -805,40 +813,34 @@ std::string DocumentManager::formatFunctionSignature(
     return out;
 }
 
-std::string DocumentManager::formatMethodSignature(
-    const std::string& ownerClass,
-    const runtimeTypes::klass::MethodDefinition& m) const {
-    std::string out;
-    out += std::string(ast::accessModifierToString(m.getAccessModifier())) + " ";
-    if (m.isStatic()) out += "static ";
-    if (m.getIsAsync()) out += "async ";
-    if (m.isAbstract()) out += "abstract ";
-    if (m.isFinal()) out += "final ";
-    out += ownerClass + "::" + m.getName() + "(";
-
-    const auto& params = m.getParameters();
-    size_t startIdx = 0;
-    // Skip implicit leading `this` parameter on instance methods (matches
-    // InlayHintHandler's lookup convention).
-    if (!m.isStatic() && !params.empty() && params.front().first == "this") {
-        startIdx = 1;
+// MYT-359 / MYT-425 / MYT-496 — member hover. The AST path types the
+// receiver even where classifyCallContext's text walk can't (`getFoo().play()`,
+// `arr[0].play()`, `(c ? a : b).play()`) and keeps the receiver's generic
+// arguments, so the hover shows substituted types. The text context is the
+// fallback for parse-recovery cases without an AST node (upper-case `Foo.x`)
+// and for `Class::x`, which parses as one VariableNode. nullopt: not a member
+// site, keep looking; "": a `super.m()` that resolves to nothing — stop
+// rather than show a same-named free function.
+std::optional<std::string> DocumentManager::memberHoverAt(
+    const Document& doc, const CallContext& ctx, int line, int character,
+    const std::string& symbolName) const {
+    const analysis::TypeHierarchy hierarchy(*doc.environment);
+    if (auto target = analysis::memberAtCursor(doc.environment, doc.ast, doc.tokens, line, character, symbolName)) {
+        std::string text = analysis::memberHover(hierarchy, *target);
+        if (!text.empty() || target->fromSuper) return text;
     }
-    bool first = true;
-    for (size_t i = startIdx; i < params.size(); ++i) {
-        if (!first) out += ", ";
-        first = false;
-        out += params[i].second.toString() + " " + params[i].first;
+    const bool isStatic = ctx.kind == CallContext::Kind::StaticMethod;
+    const bool upperReceiver = ctx.kind == CallContext::Kind::Method && !ctx.receiver.empty()
+        && std::isupper(static_cast<unsigned char>(ctx.receiver.front()));
+    if ((isStatic && !ctx.receiver.empty()) || upperReceiver) {
+        analysis::MemberTarget target;
+        target.receiverType = ctx.receiver;
+        target.name = symbolName;
+        target.isStatic = isStatic;
+        std::string text = analysis::memberHover(hierarchy, target);
+        if (!text.empty()) return text;
     }
-    out += ") : ";
-
-    // Prefer the unified return type when present (carries class names);
-    // fall back to the basic ValueType switch when only the legacy field is set.
-    if (auto unifiedRet = m.getUnifiedReturnType()) {
-        out += unifiedRet->toString();
-    } else {
-        out += renderValueTypeName(m.getReturnType(), "");
-    }
-    return out;
+    return std::nullopt;
 }
 
 std::string DocumentManager::formatConstructorSignature(
@@ -911,7 +913,7 @@ std::string DocumentManager::formatClassHover(
         if (it == instanceMethods.end()) continue;
         for (const auto& m : it->second) {
             if (!m || m->isSynthetic()) continue;
-            methodLines.push_back(formatMethodSignature(cls.getName(), *m));
+            methodLines.push_back(analysis::formatMethodHover(analysis::makeMethodHit(cls.getName(), m, {})));
         }
     }
     for (size_t i = 0; i < methodLines.size(); ++i) {
@@ -1007,84 +1009,11 @@ std::optional<std::string> DocumentManager::getTypeInfo(
             }
         }
 
-        // `obj.method(...)` — MYT-359: type the receiver via the AST-based
-        // ReceiverTypeResolver. Gate on findMethodCallAt finding a call at
-        // the cursor (not on ctx.kind), because classifyCallContext's text
-        // walk-left returns Bare when the receiver ends in `)`, `]`, or `:`
-        // (i.e., `getFoo().play()`, `arr[0].play()`, `(c?a:b).play()`),
-        // even though the AST has a perfectly good MethodCallNode there.
-        // The "upper-case receiver = class" heuristic stays as a graceful
-        // fallback for parse-recovery cases where the AST node isn't found.
+        // `obj.m()`, `obj.f`, `super.m()`, `Class::m` / `Class::f`.
         if (classReg) {
-            std::string receiverType;
-            if (auto* call = findMethodCallAt(doc->ast, line, character, symbolName)) {
-                ReceiverTypeResolver resolver(doc->environment, &doc->ast, line, character);
-                receiverType = resolver.resolveName(call->getObject());
-            }
-            if (receiverType.empty() && ctx.kind == CallContext::Kind::Method
-                && !ctx.receiver.empty()
-                && std::isupper(static_cast<unsigned char>(ctx.receiver.front()))) {
-                receiverType = ctx.receiver;
-            }
-            if (!receiverType.empty()) {
-                auto lt = receiverType.find('<');
-                if (lt != std::string::npos) receiverType = receiverType.substr(0, lt);
-                auto cls = classReg->findClass(receiverType);
-                if (cls) {
-                    auto overloads = cls->getAllInstanceMethodOverloads(symbolName);
-                    if (overloads.empty()) {
-                        overloads = cls->getAllStaticMethodOverloads(symbolName);
-                    }
-                    std::string out;
-                    for (const auto& m : overloads) {
-                        if (!m) continue;
-                        if (!out.empty()) out += "\n";
-                        out += formatMethodSignature(cls->getName(), *m);
-                    }
-                    if (!out.empty()) return out;
-                }
-
-                // Receiver typed as an interface (e.g. `Function mult = ...; mult.apply(x);`).
-                // ClassRegistry misses these — fall back to InterfaceRegistry and
-                // render any matching abstract method signature.
-                if (auto iface = doc->environment->findInterface(receiverType)) {
-                    std::string out;
-                    for (const auto& sig : iface->getMethodSignatures()) {
-                        if (sig.name != symbolName) continue;
-                        std::string line = iface->getName() + "::" + sig.name + "(";
-                        for (size_t i = 0; i < sig.parameters.size(); ++i) {
-                            if (i > 0) line += ", ";
-                            const auto& [pname, ptype] = sig.parameters[i];
-                            std::string typeStr = ptype ? ptype->toString() : std::string("?");
-                            line += typeStr + " " + pname;
-                        }
-                        line += ")";
-                        if (sig.returnType) line += " : " + sig.returnType->toString();
-                        if (!out.empty()) out += "\n";
-                        out += line;
-                    }
-                    if (!out.empty()) return out;
-                }
-            }
-        }
-
-        // `Class::method(...)` — static-method lookup; fall back to instance
-        // lookup in case the receiver was upper-case but the method is
-        // actually instance-side.
-        if (ctx.kind == CallContext::Kind::StaticMethod && classReg && !ctx.receiver.empty()) {
-            auto cls = classReg->findClass(ctx.receiver);
-            if (cls) {
-                auto overloads = cls->getAllStaticMethodOverloads(symbolName);
-                if (overloads.empty()) {
-                    overloads = cls->getAllInstanceMethodOverloads(symbolName);
-                }
-                std::string out;
-                for (const auto& m : overloads) {
-                    if (!m) continue;
-                    if (!out.empty()) out += "\n";
-                    out += formatMethodSignature(cls->getName(), *m);
-                }
-                if (!out.empty()) return out;
+            if (auto member = memberHoverAt(*doc, ctx, line, character, symbolName)) {
+                if (member->empty()) return std::nullopt;
+                return member;
             }
         }
 
@@ -1185,7 +1114,9 @@ std::string DocumentManager::getVariableType(const std::string& uri, const std::
     // Route through the same AST-based ReceiverTypeResolver used by F12 /
     // hover so all four LSP paths agree on what a name's type is.
     ReceiverTypeResolver resolver(doc->environment, &doc->ast, line, /*cursorCol*/ 0);
-    auto ut = resolver.lookupVariableType(varName);
+    // MYT-533 — every caller looks members up on the result (signature help,
+    // references), so a `T` variable erases to its bound.
+    auto ut = resolver.eraseTypeParameter(resolver.lookupVariableType(varName));
     if (!ut) return "";
     // Mirror the legacy callers' expectation of an unwrapped base class name
     // (they each strip outer `<...>` themselves; arrays are unwrapped here).

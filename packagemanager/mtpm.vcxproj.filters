@@ -33,6 +33,9 @@
     <ClInclude Include="..\mType\project\ProjectConfigParser.hpp">
       <Filter>mType\project</Filter>
     </ClInclude>
+    <ClInclude Include="..\mType\project\XmlEntityCodec.hpp">
+      <Filter>mType\project</Filter>
+    </ClInclude>
     <ClInclude Include="..\mType\project\XmlParser.hpp">
       <Filter>mType\project</Filter>
     </ClInclude>
@@ -84,6 +87,9 @@
       <Filter>mType\project</Filter>
     </ClCompile>
     <ClCompile Include="..\mType\project\ProjectConfigParser.cpp">
+      <Filter>mType\project</Filter>
+    </ClCompile>
+    <ClCompile Include="..\mType\project\XmlEntityCodec.cpp">
       <Filter>mType\project</Filter>
     </ClCompile>
     <ClCompile Include="..\mType\project\XmlParser.cpp">

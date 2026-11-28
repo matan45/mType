@@ -116,6 +116,14 @@ private:
     std::vector<Range> collectOccurrencesInDoc(const Document* doc,
                                                 const std::string& name) const;
 
+    // MYT-535 — occurrences come from Document::tokens, which stop at a
+    // lexer error. Fails (writing `error`) when a document in `uris` didn't
+    // lex to the end and its text mentions `name`: renaming only the part
+    // before the error would silently leave the rest behind.
+    bool scannedDocumentsLexFully(const std::vector<std::string>& uris,
+                                  const std::string& name,
+                                  std::string& error) const;
+
     // Convert a token's 1-based source location to an LSP-style 0-based
     // Range. Token lexeme length is taken from stringValue.
     static Range tokenRange(const token::Token& tok);

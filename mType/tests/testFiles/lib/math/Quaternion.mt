@@ -2,6 +2,10 @@
 // Represents rotations without gimbal lock
 // Format: q = w + xi + yj + zk (w is the scalar part, xyz is the vector part)
 
+import { Vec3f } from "Vec3f.mt";
+import { Matrix3f } from "Matrix3f.mt";
+import { Matrix4f } from "Matrix4f.mt";
+
 public value class Quaternion {
     public float x;
     public float y;
@@ -334,9 +338,9 @@ public value class Quaternion {
     }
 
     // Create rotation from one vector to another
-    public static function fromToRotation(Vec3f from, Vec3f to): Quaternion {
-        Vec3f fromNorm = from.normalize();
-        Vec3f toNorm = to.normalize();
+    public static function fromToRotation(Vec3f fromDir, Vec3f toDir): Quaternion {
+        Vec3f fromNorm = fromDir.normalize();
+        Vec3f toNorm = toDir.normalize();
 
         float d = fromNorm.dot(toNorm);
 

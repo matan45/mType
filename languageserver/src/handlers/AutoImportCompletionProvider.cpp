@@ -80,10 +80,14 @@ namespace mtype::lsp
         if (matches.empty()) return items;
 
         // Names already surfaced by the in-scope enumeration — skip them
-        // so the dropdown doesn't double-list the same symbol.
+        // so the dropdown doesn't double-list the same symbol. Locals and
+        // parameters (MYT-427) never name an importable symbol, and the
+        // comparison is case-insensitive: a local `helper` must not hide
+        // the `Helper` auto-import.
         std::unordered_set<std::string> existingLabels;
         existingLabels.reserve(existingItems.size());
         for (const auto& item : existingItems) {
+            if (item.kind == static_cast<int>(CompletionItemKind::Variable)) continue;
             existingLabels.insert(utils::toLowerAscii(item.label));
         }
 

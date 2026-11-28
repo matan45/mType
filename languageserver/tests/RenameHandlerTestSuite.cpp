@@ -386,6 +386,123 @@ void RenameHandlerTestSuite::registerTests(LspTestHarness& harness) {
         auto prep = handler.prepareRename("file:///unknown.mt", {0, 0});
         require(!prep.ok, "prepareRename should reject unknown URI");
     });
+
+    // MYT-496 — `extends Box<Int>` names class Box: the override set must
+    // be built from base names (TypeHierarchy::parentOf), in both directions.
+    harness.addTest("MYT-496 renames a method overridden through a generic parent", []() {
+        const std::string src =
+            "class Box<T> {\n"                                  // 0
+            "    public function get(): int { return 1; }\n"    // 1
+            "}\n"                                               // 2
+            "class IntBox extends Box<Int> {\n"                 // 3
+            "    public function get(): int { return 2; }\n"    // 4
+            "}\n";                                              // 5
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        RenameHandler handler(docMgr.get());
+
+        auto res = handler.rename("file:///t.mt", {1, 21}, "fetch");
+        require(res.ok, "rename from Box.get should reach the IntBox override: " + res.error);
+        require(totalEdits(res.edit) == 2,
+            "expected both get declarations renamed, got " + std::to_string(totalEdits(res.edit)));
+    });
+
+    harness.addTest("MYT-496 rename from the generic subclass reaches the parent", []() {
+        const std::string src =
+            "class Box<T> {\n"                                  // 0
+            "    public function get(): int { return 1; }\n"    // 1
+            "}\n"                                               // 2
+            "class IntBox extends Box<Int> {\n"                 // 3
+            "    public function get(): int { return 2; }\n"    // 4
+            "}\n";                                              // 5
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        RenameHandler handler(docMgr.get());
+
+        auto res = handler.rename("file:///t.mt", {4, 21}, "fetch");
+        require(res.ok, "rename from IntBox.get should reach Box.get: " + res.error);
+        require(totalEdits(res.edit) == 2,
+            "expected both get declarations renamed, got " + std::to_string(totalEdits(res.edit)));
+    });
+
+    // MYT-497 — a bare field read and a field write now resolve to the field
+    // (go-to-definition), so F2 on either is the same member rename as F2 on
+    // the declaration.
+    harness.addTest("MYT-497 rename from a bare field or a field write matches the declaration", []() {
+        const std::string src =
+            "class Engine {\n"                                  // 0
+            "    public function start(int power): void {}\n"   // 1
+            "}\n"                                               // 2
+            "class Holder<T> {\n"                               // 3
+            "    protected T engine;\n"                         // 4 ('engine' 16-21)
+            "}\n"                                               // 5
+            "class Car extends Holder<Engine> {\n"              // 6
+            "    public function go(): void {\n"                // 7
+            "        engine.start(1);\n"                        // 8 ('engine' 8-13)
+            "        this.engine = new Engine();\n"             // 9 ('engine' 13-18)
+            "    }\n"                                           // 10
+            "}\n";                                              // 11
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        RenameHandler handler(docMgr.get());
+
+        for (const Position at : {Position{4, 18}, Position{8, 10}, Position{9, 15}}) {
+            auto res = handler.rename("file:///t.mt", at, "motor");
+            const std::string where = std::to_string(at.line) + ":" + std::to_string(at.character);
+            require(res.ok, "rename from " + where + " should succeed: " + res.error);
+            require(totalEdits(res.edit) == 3,
+                "rename from " + where + ": declaration + bare read + write, got "
+                    + std::to_string(totalEdits(res.edit)));
+        }
+    });
+
+    // ---- MYT-535: a lexer error stops the token list occurrences come from ----
+
+    harness.addTest("MYT-535 rejects rename in a file with a lexer error", []() {
+        const std::string src =
+            "int count = 5;\n"
+            "print(count);\n";
+        auto docMgr = makeDocManager("file:///test.mt", src);
+        docMgr->updateDocument("file:///test.mt", src + ")\nprint(count);\n", 2);
+        RenameHandler handler(docMgr.get());
+
+        auto prep = handler.prepareRename("file:///test.mt", {0, 4});
+        require(!prep.ok, "prepareRename must refuse: the count below the ) would be missed");
+        auto res = handler.rename("file:///test.mt", {0, 4}, "total");
+        require(!res.ok, "rename must refuse: the count below the ) would be missed");
+    });
+
+    harness.addTest("MYT-535 rejects a cross-file rename when another file hides an occurrence", []() {
+        const std::string srcA =
+            "class Foo {\n"
+            "    public constructor() {}\n"
+            "}\n";
+        const std::string srcB =
+            "Foo x;\n"
+            "Foo y = new Foo();\n";
+        auto f = makeTwoFileFixture("file:///a.mt", srcA, "file:///b.mt", srcB);
+        f.docMgr->updateDocument("file:///b.mt", "Foo x;\n)\nFoo y = new Foo();\n", 2);
+        RenameHandler handler(f.docMgr.get());
+
+        auto res = handler.rename("file:///a.mt", {0, 6}, "Bar");
+        require(!res.ok, "b.mt's Foo below the ) would be left behind");
+        require(res.error.find("b.mt") != std::string::npos,
+            "the error names the broken file: " + res.error);
+    });
+
+    harness.addTest("MYT-535 a broken file that never mentions the name doesn't block a rename", []() {
+        const std::string srcA =
+            "class Foo {\n"
+            "    public constructor() {}\n"
+            "}\n"
+            "Foo a = new Foo();\n";
+        auto f = makeTwoFileFixture("file:///a.mt", srcA, "file:///b.mt", "int z = 1;\n");
+        f.docMgr->updateDocument("file:///b.mt", "int z = 1;\n)\n", 2);
+        RenameHandler handler(f.docMgr.get());
+
+        auto res = handler.rename("file:///a.mt", {0, 6}, "Bar");
+        require(res.ok, "b.mt has no Foo to miss: " + res.error);
+        require(editsFor(res.edit, "file:///b.mt") == nullptr, "no edits in b.mt");
+        require(totalEdits(res.edit) == 3,
+            "the declaration and both uses in a.mt, got " + std::to_string(totalEdits(res.edit)));
+    });
 }
 
 } // namespace mtype::lsp::test

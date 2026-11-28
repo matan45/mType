@@ -800,6 +800,170 @@ void InlayHintHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(countHintsWithLabel(hints, "height:", InlayHintKind::Parameter) == 1,
             "expected 'height:' hint for literal arg");
     });
+
+    // MYT-496 — parameter names come from TypeHierarchy, so inherited and
+    // extended-interface methods get hints, and a chained receiver is typed
+    // through the substituted inherited return type.
+    harness.addTest("MYT-496 parameter hints on an inherited method", []() {
+        const std::string src =
+            "class Mover {\n"
+            "    public constructor() {}\n"
+            "    public function move(int dx, int dy): void { }\n"
+            "}\n"
+            "class Car extends Mover {\n"
+            "    public constructor() {}\n"
+            "}\n"
+            "Car c = new Car();\n"
+            "c.move(1, 2);\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        InlayHintHandler handler(docMgr.get());
+
+        auto hints = handler.handleInlayHint("file:///t.mt", fullDoc());
+        require(countHintsWithLabel(hints, "dx:", InlayHintKind::Parameter) == 1,
+            "expected 'dx:' on an inherited method call");
+        require(countHintsWithLabel(hints, "dy:", InlayHintKind::Parameter) == 1,
+            "expected 'dy:' on an inherited method call");
+    });
+
+    harness.addTest("MYT-496 parameter hints on an extended-interface method", []() {
+        const std::string src =
+            "interface Named {\n"
+            "    function rename(string newName): void;\n"
+            "}\n"
+            "interface Shape extends Named {\n"
+            "    function area(): int;\n"
+            "}\n"
+            "class Sq implements Shape {\n"
+            "    public constructor() {}\n"
+            "    public function rename(string newName): void {}\n"
+            "    public function area(): int { return 1; }\n"
+            "}\n"
+            "Shape s = new Sq();\n"
+            "s.rename(\"a\");\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        InlayHintHandler handler(docMgr.get());
+
+        auto hints = handler.handleInlayHint("file:///t.mt", fullDoc());
+        require(countHintsWithLabel(hints, "newName:", InlayHintKind::Parameter) == 1,
+            "Shape extends Named: rename's 'newName:' hint expected");
+    });
+
+    harness.addTest("MYT-496 chained hints use the substituted inherited return type", []() {
+        const std::string src =
+            "class Apple {\n"
+            "    public constructor() {}\n"
+            "    public function slice(int pieces): void {}\n"
+            "}\n"
+            "class Box<T> {\n"
+            "    public constructor() {}\n"
+            "    public function get(): T { return null; }\n"
+            "}\n"
+            "class AppleBox extends Box<Apple> {\n"
+            "    public constructor() {}\n"
+            "}\n"
+            "AppleBox ab = new AppleBox();\n"
+            "ab.get().slice(4);\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        InlayHintHandler handler(docMgr.get());
+
+        auto hints = handler.handleInlayHint("file:///t.mt", fullDoc());
+        require(countHintsWithLabel(hints, "pieces:", InlayHintKind::Parameter) == 1,
+            "ab.get() is an Apple (T bound by extends Box<Apple>): 'pieces:' expected");
+    });
+
+    // === MYT-497: receivers the `Type name` token pair can't type ===
+
+    harness.addTest("MYT-497 parameter hints on a receiver declared with generic arguments", []() {
+        const std::string src =
+            "class Box<T> {\n"
+            "    public constructor() {}\n"
+            "    public function put(T v): void {}\n"
+            "}\n"
+            "Box<Int> b = new Box<Int>();\n"
+            "b.put(1);\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        InlayHintHandler handler(docMgr.get());
+
+        auto hints = handler.handleInlayHint("file:///t.mt", fullDoc());
+        require(countHintsWithLabel(hints, "v:", InlayHintKind::Parameter) == 1,
+            "`Box<Int> b` (the token before b is `>`) still types b: 'v:' expected");
+    });
+
+    harness.addTest("MYT-497 parameter hints on this.method()", []() {
+        const std::string src =
+            "class Box<T> {\n"
+            "    public constructor() {}\n"
+            "    public function put(T v): void {}\n"
+            "    public function fill(): void {\n"
+            "        this.put(null);\n"
+            "    }\n"
+            "}\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        InlayHintHandler handler(docMgr.get());
+
+        auto hints = handler.handleInlayHint("file:///t.mt", fullDoc());
+        require(countHintsWithLabel(hints, "v:", InlayHintKind::Parameter) == 1,
+            "this is the enclosing Box: 'v:' expected");
+    });
+
+    harness.addTest("MYT-497 parameter hints through a bare inherited generic field", []() {
+        const std::string src =
+            "class Engine {\n"
+            "    public constructor() {}\n"
+            "    public function start(int power): void {}\n"
+            "}\n"
+            "class Holder<T> {\n"
+            "    protected T engine;\n"
+            "}\n"
+            "class Car extends Holder<Engine> {\n"
+            "    public function go(): void {\n"
+            "        engine.start(1);\n"
+            "    }\n"
+            "}\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        InlayHintHandler handler(docMgr.get());
+
+        auto hints = handler.handleInlayHint("file:///t.mt", fullDoc());
+        require(countHintsWithLabel(hints, "power:", InlayHintKind::Parameter) == 1,
+            "`T engine` names a generic parameter; the field is an Engine: 'power:' expected");
+    });
+
+    harness.addTest("MYT-497 chained hints from a receiver declared with generic arguments", []() {
+        const std::string src =
+            "class Apple {\n"
+            "    public constructor() {}\n"
+            "    public function slice(int pieces): void {}\n"
+            "}\n"
+            "class Box<T> {\n"
+            "    public constructor() {}\n"
+            "    public function get(): T { return null; }\n"
+            "}\n"
+            "Box<Apple> b = new Box<Apple>();\n"
+            "b.get().slice(4);\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        InlayHintHandler handler(docMgr.get());
+
+        auto hints = handler.handleInlayHint("file:///t.mt", fullDoc());
+        require(countHintsWithLabel(hints, "pieces:", InlayHintKind::Parameter) == 1,
+            "b.get() is an Apple (b keeps Box<Apple>): 'pieces:' expected");
+    });
+
+    // MYT-535 — a lexer error keeps the last good parse; the tokens stop at
+    // the error, so a call above it keeps its hints.
+    harness.addTest("MYT-535 parameter hints above a lexer error", []() {
+        const std::string src =
+            "function draw(int width, int height): void { }\n"
+            "draw(10, 20);\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        docMgr->updateDocument("file:///t.mt", src + ")\n", 2);
+        InlayHintHandler handler(docMgr.get());
+
+        auto hints = handler.handleInlayHint("file:///t.mt", fullDoc());
+        require(countHintsWithLabel(hints, "width:", InlayHintKind::Parameter) == 1,
+            "expected 'width:' hint above the stray )");
+        require(countHintsWithLabel(hints, "height:", InlayHintKind::Parameter) == 1,
+            "expected 'height:' hint above the stray )");
+    });
 }
 
 } // namespace mtype::lsp::test

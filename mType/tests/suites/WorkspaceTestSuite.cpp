@@ -11,6 +11,14 @@ namespace tests::testSuite
 {
     using namespace testFramework;
 
+    namespace
+    {
+        void require(bool cond, const std::string& msg)
+        {
+            if (!cond) throw std::runtime_error(msg);
+        }
+    }
+
     void WorkspaceTestSuite::setupTests()
     {
         // =============================================
@@ -83,17 +91,21 @@ namespace tests::testSuite
         addCallbackTest("Duplicate member names rejected", "", [](services::ScriptAPI&) {
             project::WorkspaceConfigParser parser;
 
+            // The "nothing thrown" check sits outside the try: throwing it inside
+            // would be caught below, and its own text contains "duplicate".
+            bool threw = false;
             try
             {
                 auto config = parser.parse("mType/tests/testFiles/workspace/duplicateNames/DuplicateNames.mtworkspace");
-                throw std::runtime_error("Expected exception for duplicate names, but parsing succeeded");
             }
             catch (const std::runtime_error& e)
             {
+                threw = true;
                 std::string msg = e.what();
-                if (msg.find("Duplicate") == std::string::npos && msg.find("duplicate") == std::string::npos)
-                    throw std::runtime_error("Expected 'duplicate' in error message, got: " + msg);
+                require(msg.find("Duplicate") != std::string::npos || msg.find("duplicate") != std::string::npos,
+                        "Expected 'duplicate' in error message, got: " + msg);
             }
+            require(threw, "Expected exception for duplicate names, but parsing succeeded");
         });
 
         addCallbackTest("Missing member directory rejected", "", [](services::ScriptAPI&) {
@@ -431,5 +443,7 @@ namespace tests::testSuite
             if (config->resolvedSourceFiles.empty())
                 throw std::runtime_error("Expected resolved source files, got none");
         });
+
+        setupXmlEntityTests();
     }
 }

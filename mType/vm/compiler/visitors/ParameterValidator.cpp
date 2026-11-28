@@ -1,5 +1,6 @@
 #include "ParameterValidator.hpp"
 #include <cstddef>
+#include "GenericScopeHelper.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../errors/EnvironmentException.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
@@ -271,10 +272,14 @@ namespace vm::compiler::visitors
 
                         // PHASE 4: Allow generic type parameters to pass validation
                         // If argClassName is a single uppercase letter (T, E, K, V, R, etc.), it's likely a generic type parameter
-                        // These will be bound to concrete types at call time, so allow them through
+                        // These will be bound to concrete types at call time, so allow them through.
+                        // MYT-534: so is any type parameter declared in scope, whatever
+                        // its spelling (Item, Elem, T1); the bound is checked at instantiation.
                         bool isGenericTypeParameter = (argClassName.length() <= 2 &&
                                                        !argClassName.empty() &&
-                                                       std::isupper(argClassName[0]));
+                                                       std::isupper(argClassName[0])) ||
+                                                      isTypeParamInScope(ctx,
+                                                          ::types::TypeConversionUtils::stripNullable(argClassName));
 
                         // Check if argClassName is assignable to expectedType (inheritance)
                         if (!isGenericTypeParameter && !ctx.typeValidator.isClassCompatible(argClassName, resolvedExpectedType))

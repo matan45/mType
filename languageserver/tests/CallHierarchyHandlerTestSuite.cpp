@@ -478,6 +478,120 @@ void CallHierarchyHandlerTestSuite::registerTests(LspTestHarness& harness) {
         auto calls = h.handleOutgoing(stale);
         require(calls.empty(), "item with no identity data must yield empty");
     });
+
+    // MYT-496 — `extends P<Int>` names class P for super resolution.
+    harness.addTest("MYT-496 outgoingCalls_superCall_genericParent", []() {
+        auto docMgr = makeDocManager("file:///t.mt",
+            "class P<T> {\n"
+            "    public function s(): void {}\n"
+            "}\n"
+            "class C extends P<Int> {\n"
+            "    public function go(): void { super.s(); }\n"
+            "}\n");
+        CallHierarchyHandler h(docMgr.get());
+        auto calls = h.handleOutgoing(makeItem("method", "C", "go"));
+        require(hasOutgoingTo(calls, "method", "P", "s"),
+                "super.s() under extends P<Int> must resolve to P::s");
+    });
+
+    harness.addTest("MYT-496 incomingCalls_superCall_genericParent", []() {
+        auto docMgr = makeDocManager("file:///t.mt",
+            "class P<T> {\n"
+            "    public function s(): void {}\n"
+            "}\n"
+            "class C extends P<Int> {\n"
+            "    public function go(): void { super.s(); }\n"
+            "}\n");
+        CallHierarchyHandler h(docMgr.get());
+        auto calls = h.handleIncoming(makeItem("method", "P", "s"));
+        require(hasIncomingFrom(calls, "method", "C", "go"),
+                "C::go calls P::s through super under extends P<Int>");
+    });
+
+    // The `: super(...)` initializer is a call site in both directions
+    // (MYT-497 added the outgoing side; see the MYT-497 tests below).
+    harness.addTest("MYT-496 incomingCalls_superConstructor_genericParent", []() {
+        auto docMgr = makeDocManager("file:///t.mt",
+            "class P<T> {\n"
+            "    public constructor() {}\n"
+            "}\n"
+            "class C extends P<Int> {\n"
+            "    public constructor() : super() {}\n"
+            "}\n");
+        CallHierarchyHandler h(docMgr.get());
+        auto calls = h.handleIncoming(makeItem("constructor", "P", ""));
+        const bool fromChild = std::any_of(calls.begin(), calls.end(), [](const CallHierarchyIncomingCall& c) {
+            return itemKind(c.from) == "constructor" && itemClass(c.from) == "C";
+        });
+        require(fromChild, "C's `: super()` under extends P<Int> must target P's constructor, not 'P<Int>'");
+    });
+
+    // ---- MYT-497: outgoing calls walk the `: super(...)` initializer ----
+
+    harness.addTest("MYT-497 outgoingCalls_superConstructor_plainParent", []() {
+        auto docMgr = makeDocManager("file:///t.mt",
+            "class P {\n"
+            "    public constructor(int n) {}\n"
+            "}\n"
+            "class C extends P {\n"
+            "    public constructor() : super(1) {}\n"
+            "}\n");
+        CallHierarchyHandler h(docMgr.get());
+        auto calls = h.handleOutgoing(makeItem("constructor", "C", ""));
+        require(hasOutgoingTo(calls, "constructor", "P", ""),
+                "C's `: super(1)` must list P's constructor as an outgoing call");
+        auto it = std::find_if(calls.begin(), calls.end(), [](const CallHierarchyOutgoingCall& c) {
+            return itemKind(c.to) == "constructor" && itemClass(c.to) == "P";
+        });
+        require(it != calls.end() && it->fromRanges.size() == 1, "one fromRange for the initializer");
+        const Range& r = it->fromRanges.front();
+        // "    public constructor() : super(1) {}" — `super` at columns 27..32.
+        require(r.start.line == 4 && r.start.character == 27 && r.end.line == 4 && r.end.character == 32,
+                "fromRange must cover the `super` keyword, got " + std::to_string(r.start.line) + ":"
+                    + std::to_string(r.start.character) + "-" + std::to_string(r.end.character));
+    });
+
+    harness.addTest("MYT-497 outgoingCalls_superConstructor_genericParent", []() {
+        auto docMgr = makeDocManager("file:///t.mt",
+            "class P<T> {\n"
+            "    public constructor() {}\n"
+            "}\n"
+            "class C extends P<Int> {\n"
+            "    public constructor() : super() {}\n"
+            "}\n");
+        CallHierarchyHandler h(docMgr.get());
+        auto calls = h.handleOutgoing(makeItem("constructor", "C", ""));
+        require(hasOutgoingTo(calls, "constructor", "P", ""),
+                "extends P<Int>: the outgoing target is P's constructor by base name");
+    });
+
+    harness.addTest("MYT-497 outgoingCalls_superConstructor_argumentCallsToo", []() {
+        auto docMgr = makeDocManager("file:///t.mt",
+            "function make(): int { return 1; }\n"
+            "class P {\n"
+            "    public constructor(int n) {}\n"
+            "}\n"
+            "class C extends P {\n"
+            "    public constructor() : super(make()) {}\n"
+            "}\n");
+        CallHierarchyHandler h(docMgr.get());
+        auto calls = h.handleOutgoing(makeItem("constructor", "C", ""));
+        require(hasOutgoingTo(calls, "constructor", "P", ""), "P's constructor via `: super(make())`");
+        require(hasOutgoingTo(calls, "function", "", "make"), "make() inside the initializer's arguments");
+    });
+
+    harness.addTest("MYT-497 outgoingCalls_superConstructor_parentWithoutConstructor", []() {
+        auto docMgr = makeDocManager("file:///t.mt",
+            "class P {\n"
+            "}\n"
+            "class C extends P {\n"
+            "    public constructor() : super() {}\n"
+            "}\n");
+        CallHierarchyHandler h(docMgr.get());
+        auto calls = h.handleOutgoing(makeItem("constructor", "C", ""));
+        require(!hasOutgoingTo(calls, "constructor", "P", ""),
+                "a parent without a declared constructor has no item to point at (stub dropped)");
+    });
 }
 
 } // namespace mtype::lsp::test

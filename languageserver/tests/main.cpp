@@ -6,13 +6,17 @@
 #include "UriUtilsTestSuite.hpp"
 #include "LspDiagnosticConverterTestSuite.hpp"
 #include "FormattingHandlerTestSuite.hpp"
+#include "SourceSegmenterTestSuite.hpp"
 
 // Phase 2: Core component suites
+#include "BestEffortLexerTestSuite.hpp"
 #include "DocumentManagerTestSuite.hpp"
 #include "WorkspaceSymbolIndexTestSuite.hpp"
+#include "TypeGraphTestSuite.hpp"
 
 // Phase 3: Handler suites
 #include "CompletionHandlerTestSuite.hpp"
+#include "CompletionRequestTestSuite.hpp"
 #include "CodeActionHandlerTestSuite.hpp"
 #include "HoverHandlerTestSuite.hpp"
 #include "DefinitionHandlerTestSuite.hpp"
@@ -32,12 +36,19 @@
 #include "ReceiverTypeResolverTestSuite.hpp"
 #include "AstPositionIndexTestSuite.hpp"
 #include "InterfaceHierarchyWalkerTestSuite.hpp"
+#include "TypeHierarchyTestSuite.hpp"
+#include "CompletionParseTestSuite.hpp"
+#include "ScopeResolverTestSuite.hpp"
 
 // Phase 5: Filesystem-dependent suites
 #include "PathCompletionHandlerTestSuite.hpp"
 #include "MtFileWalkerTestSuite.hpp"
 #include "ProjectConfigProviderTestSuite.hpp"
 #include "ImportResolverTestSuite.hpp"
+#include "FormattingCorpusTestSuite.hpp"
+#include "UnresolvedTypeAnalyzerTestSuite.hpp"
+#include "UnresolvedTypeSweepTestSuite.hpp"
+#include "MissingImportEndToEndTestSuite.hpp"
 
 // Phase 6: Server smoke test
 #include "MTypeLanguageServerTestSuite.hpp"
@@ -75,13 +86,17 @@ int main(int argc, char* argv[]) {
     RUN_SUITE("uriutils", "UriUtils Tests", UriUtilsTestSuite)
     RUN_SUITE("diagnosticconverter", "LspDiagnosticConverter Tests", LspDiagnosticConverterTestSuite)
     RUN_SUITE("formatting", "FormattingHandler Tests", FormattingHandlerTestSuite)
+    RUN_SUITE("sourcesegmenter", "SourceSegmenter Tests", SourceSegmenterTestSuite)
 
     // Phase 2: Core components
+    RUN_SUITE("besteffortlexer", "BestEffortLexer Tests", BestEffortLexerTestSuite)
     RUN_SUITE("documentmanager", "DocumentManager Tests", DocumentManagerTestSuite)
     RUN_SUITE("workspacesymbolindex", "WorkspaceSymbolIndex Tests", WorkspaceSymbolIndexTestSuite)
+    RUN_SUITE("typegraph", "TypeGraph Tests", TypeGraphTestSuite)
 
     // Phase 3: Handlers
     RUN_SUITE("completion", "CompletionHandler Tests", CompletionHandlerTestSuite)
+    RUN_SUITE("completionrequest", "CompletionRequest Tests", CompletionRequestTestSuite)
     RUN_SUITE("codeaction", "CodeActionHandler Tests", CodeActionHandlerTestSuite)
     RUN_SUITE("hover", "HoverHandler Tests", HoverHandlerTestSuite)
     RUN_SUITE("definition", "DefinitionHandler Tests", DefinitionHandlerTestSuite)
@@ -101,12 +116,19 @@ int main(int argc, char* argv[]) {
     RUN_SUITE("receivertyperesolver", "ReceiverTypeResolver Tests", ReceiverTypeResolverTestSuite)
     RUN_SUITE("astpositionindex", "AstPositionIndex Tests", AstPositionIndexTestSuite)
     RUN_SUITE("interfacehierarchy", "InterfaceHierarchyWalker Tests", InterfaceHierarchyWalkerTestSuite)
+    RUN_SUITE("typehierarchy", "TypeHierarchy Tests", TypeHierarchyTestSuite)
+    RUN_SUITE("completionparse", "CompletionParse Tests", CompletionParseTestSuite)
+    RUN_SUITE("scoperesolver", "ScopeResolver Tests", ScopeResolverTestSuite)
 
     // Phase 5: Filesystem-dependent
     RUN_SUITE("pathcompletion", "PathCompletionHandler Tests", PathCompletionHandlerTestSuite)
     RUN_SUITE("mtfilewalker", "MtFileWalker Tests", MtFileWalkerTestSuite)
     RUN_SUITE("projectconfig", "ProjectConfigProvider Tests", ProjectConfigProviderTestSuite)
     RUN_SUITE("importresolver", "ImportResolver Tests", ImportResolverTestSuite)
+    RUN_SUITE("formattingcorpus", "Formatting Corpus Tests", FormattingCorpusTestSuite)
+    RUN_SUITE("unresolvedtypes", "Unresolved Type Diagnostics Tests", UnresolvedTypeAnalyzerTestSuite)
+    RUN_SUITE("unresolvedtypesweep", "Unresolved Type Sweep Tests", UnresolvedTypeSweepTestSuite)
+    RUN_SUITE("missingimporte2e", "Missing Import End-to-End Tests", MissingImportEndToEndTestSuite)
 
     // Phase 6: Server smoke test
     RUN_SUITE("server", "MTypeLanguageServer Tests", MTypeLanguageServerTestSuite)

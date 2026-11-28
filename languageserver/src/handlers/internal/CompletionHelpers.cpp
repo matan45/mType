@@ -2,8 +2,6 @@
 
 #include "../../utils/StringUtils.hpp"
 #include "../../../../mType/ast/AccessModifier.hpp"
-#include "../../../../mType/environment/registry/FieldDefinition.hpp"
-#include "../../../../mType/environment/registry/MethodDefinition.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -57,8 +55,13 @@ namespace mtype::lsp::internal
         std::size_t stableIndex = 0;
         for (auto& item : items) {
             std::ostringstream sort;
+            // MYT-497 — `PP_DD_label_IIII`: within one priority, a member's
+            // hierarchy depth ranks the receiver's own members first
+            // (labels are unique within a kind, so a tie-break after the
+            // label would never show).
             sort << std::setw(2) << std::setfill('0')
                  << completionPriority(item, typedPrefix) << "_"
+                 << std::setw(2) << std::setfill('0') << item.hierarchyDepth << "_"
                  << toLowerAscii(item.label) << "_"
                  << std::setw(4) << std::setfill('0') << stableIndex++;
             item.sortText = sort.str();
@@ -138,34 +141,49 @@ namespace mtype::lsp::internal
         }
     }
 
-    std::string methodDetail(
-        const std::shared_ptr<runtimeTypes::klass::MethodDefinition>& method,
-        const std::string& owner,
-        std::size_t overloadCount,
-        bool isStatic)
+    std::string methodHitDetail(const analysis::MethodHit& hit, std::size_t overloadCount)
     {
-        std::string detail = std::string(ast::accessModifierToString(method->getAccessModifier())) + " ";
-        if (isStatic) detail += "static ";
-        detail += owner + "." + method->getName() + "(";
-        detail += formatParameters(method->getParametersWithTypes());
-        detail += "): ";
-        detail += valueTypeToString(method->getReturnType());
+        std::string detail = std::string(ast::accessModifierToString(hit.access)) + " ";
+        if (hit.isStatic) detail += "static ";
+        detail += hit.owner + "." + hit.name + "(";
+        for (std::size_t i = 0; i < hit.params.size(); ++i) {
+            if (i > 0) detail += ", ";
+            detail += hit.params[i].second + " " + hit.params[i].first;
+        }
+        detail += ")";
+        if (!hit.returnType.empty()) detail += ": " + hit.returnType;
         if (overloadCount > 1) {
             detail += " (" + std::to_string(overloadCount) + " overloads)";
         }
         return detail;
     }
 
-    std::string fieldDetail(
-        const std::shared_ptr<runtimeTypes::klass::FieldDefinition>& field,
-        const std::string& owner,
-        bool isStatic)
+    std::string fieldHitDetail(const analysis::FieldHit& hit)
     {
-        std::string detail = std::string(ast::accessModifierToString(field->getAccessModifier())) + " ";
-        if (isStatic) detail += "static ";
-        detail += owner + " field: ";
-        detail += valueTypeToString(field->getType());
+        std::string detail = std::string(ast::accessModifierToString(hit.access)) + " ";
+        if (hit.isStatic) detail += "static ";
+        detail += hit.owner + " field: " + hit.type;
         return detail;
+    }
+
+    namespace
+    {
+        // Only `.first` (the parameter name) feeds the snippet, so both
+        // parameter shapes share one body.
+        template <typename ParamList>
+        std::string buildCallSnippetFrom(const std::string& name, const ParamList& params)
+        {
+            std::string snippet = name + "(";
+            for (std::size_t i = 0; i < params.size(); ++i) {
+                if (i > 0) snippet += ", ";
+                const std::string& paramName = params[i].first;
+                snippet += "${" + std::to_string(i + 1) + ":";
+                snippet += paramName.empty() ? ("p" + std::to_string(i + 1)) : paramName;
+                snippet += "}";
+            }
+            snippet += ")$0";
+            return snippet;
+        }
     }
 
     // Builds a callable snippet body so accepting a function/method
@@ -175,16 +193,14 @@ namespace mtype::lsp::internal
         const std::string& name,
         const std::vector<std::pair<std::string, value::ParameterType>>& params)
     {
-        std::string snippet = name + "(";
-        for (std::size_t i = 0; i < params.size(); ++i) {
-            if (i > 0) snippet += ", ";
-            const std::string& paramName = params[i].first;
-            snippet += "${" + std::to_string(i + 1) + ":";
-            snippet += paramName.empty() ? ("p" + std::to_string(i + 1)) : paramName;
-            snippet += "}";
-        }
-        snippet += ")$0";
-        return snippet;
+        return buildCallSnippetFrom(name, params);
+    }
+
+    std::string buildCallSnippet(
+        const std::string& name,
+        const std::vector<std::pair<std::string, std::string>>& params)
+    {
+        return buildCallSnippetFrom(name, params);
     }
 
     bool cursorFollowedByOpenParen(const std::string& textAfterCursor)
@@ -200,7 +216,10 @@ namespace mtype::lsp::internal
                           const std::string& uri,
                           const std::string& kind,
                           const std::string& owner,
-                          const std::string& name)
+                          const std::string& name,
+                          const std::string& receiver,
+                          const std::string& enclosing,
+                          std::uint64_t overlayId)
     {
         json data = {
             {"uri", uri},
@@ -208,6 +227,9 @@ namespace mtype::lsp::internal
             {"name", name}
         };
         if (!owner.empty()) data["owner"] = owner;
+        if (!receiver.empty()) data["receiver"] = receiver;
+        if (!enclosing.empty()) data["enclosing"] = enclosing;
+        if (overlayId != 0) data["overlay"] = overlayId;
         item.data = std::move(data);
     }
 

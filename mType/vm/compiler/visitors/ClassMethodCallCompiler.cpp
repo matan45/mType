@@ -47,6 +47,32 @@ namespace vm::compiler::visitors
         ctx.emitter.emitWithLocation(bytecode::OpCode::BIND_TYPE_ARGS, operands, node);
     }
 
+    void ClassCompiler::validateReceiverMethodExists(const std::string& objectClassName,
+                                                     const std::string& methodName,
+                                                     size_t argCount,
+                                                     const ast::SourceLocation& location)
+    {
+        if (objectClassName.empty() || !ctx.compileTimeValidator)
+        {
+            return;
+        }
+
+        // "Box<String>?" -> "Box"
+        std::string baseClassName = ::types::TypeConversionUtils::extractBaseTypeName(
+            ::types::TypeConversionUtils::stripNullable(objectClassName));
+
+        // MYT-534: a type parameter declared in scope is not a registry class;
+        // the call resolves by name on the receiver's runtime class. The
+        // validator's own single-letter skip stays as the fallback for
+        // parameter names that leak out of their declaring scope.
+        if (isTypeParamInScope(ctx, baseClassName))
+        {
+            return;
+        }
+
+        ctx.compileTimeValidator->validateInstanceMethodExists(baseClassName, methodName, argCount, location);
+    }
+
     void ClassCompiler::compileStaticMethodCall(ast::MethodCallNode* node)
     {
         std::string methodName = node->getMethodName();

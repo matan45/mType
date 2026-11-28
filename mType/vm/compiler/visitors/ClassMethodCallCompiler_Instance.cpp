@@ -252,16 +252,7 @@ namespace vm::compiler::visitors
             }
 
             // Validate instance method exists at compile time
-            if (!objectClassName.empty() && ctx.compileTimeValidator)
-            {
-                std::string baseClassName = ::types::TypeConversionUtils::stripNullable(objectClassName);
-                size_t anglePos = baseClassName.find('<');
-                if (anglePos != std::string::npos)
-                {
-                    baseClassName = baseClassName.substr(0, anglePos);
-                }
-                ctx.compileTimeValidator->validateInstanceMethodExists(baseClassName, methodName, arguments.size(), node->getLocation());
-            }
+            validateReceiverMethodExists(objectClassName, methodName, arguments.size(), node->getLocation());
 
             // Validate parameter count and types for instance methods
             if (!objectClassName.empty())

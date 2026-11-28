@@ -1,0 +1,328 @@
+#include "TypeHierarchy.hpp"
+
+#include "ImplicitArrayClass.hpp"
+#include "ImplicitObjectClass.hpp"
+#include "InterfaceHierarchyWalker.hpp"
+#include "TypeNames.hpp"
+
+#include "../../../mType/environment/Environment.hpp"
+#include "../../../mType/environment/registry/ClassDefinition.hpp"
+#include "../../../mType/environment/registry/ClassRegistry.hpp"
+#include "../../../mType/environment/registry/InterfaceDefinition.hpp"
+#include "../../../mType/environment/registry/InterfaceRegistry.hpp"
+#include "../../../mType/types/TypeSubstitutionService.hpp"
+
+#include <algorithm>
+
+namespace mtype::lsp::analysis
+{
+    namespace
+    {
+        std::string trimmed(const std::string& text)
+        {
+            const auto first = text.find_first_not_of(" \t");
+            if (first == std::string::npos) return {};
+            const auto last = text.find_last_not_of(" \t");
+            return text.substr(first, last - first + 1);
+        }
+
+        std::string withoutNullable(std::string typeName)
+        {
+            while (!typeName.empty() && typeName.back() == '?') typeName.pop_back();
+            return typeName;
+        }
+
+        // Object, and the implicit Array (which deliberately does not reach
+        // Object — see ImplicitArrayClass.hpp), end every class walk.
+        bool isHierarchyRoot(const runtimeTypes::klass::ClassDefinition& cls)
+        {
+            return cls.getName() == kObjectClassName || &cls == implicitArrayClass().get();
+        }
+    }
+
+    TypeHierarchy::TypeHierarchy(std::shared_ptr<environment::registry::ClassRegistry> classes,
+                                 std::shared_ptr<runtimeTypes::klass::InterfaceRegistry> interfaces)
+        : classes_(std::move(classes)), interfaces_(std::move(interfaces)) {}
+
+    TypeHierarchy::TypeHierarchy(const environment::Environment& environment)
+        : TypeHierarchy(environment.getClassRegistry(), environment.getInterfaceRegistry()) {}
+
+    std::string TypeHierarchy::baseName(const std::string& typeName)
+    {
+        std::string base = withoutNullable(typeName);
+        if (auto angle = base.find('<'); angle != std::string::npos) base.resize(angle);
+        return trimmed(base);
+    }
+
+    std::shared_ptr<const runtimeTypes::klass::ClassDefinition>
+    TypeHierarchy::findClass(const std::string& name) const
+    {
+        // Before baseName: "Box<Int>[]" must not be cut down to "Box".
+        if (isArrayTypeName(name)) return implicitArrayClass();
+        const std::string base = baseName(name);
+        if (base.empty()) return nullptr;
+        if (classes_) {
+            if (auto cls = classes_->findClass(base)) return cls;
+        }
+        if (base == kObjectClassName) return implicitObjectClass();
+        return nullptr;
+    }
+
+    std::shared_ptr<const runtimeTypes::klass::InterfaceDefinition>
+    TypeHierarchy::findInterface(const std::string& name) const
+    {
+        const std::string base = baseName(name);
+        if (base.empty() || !interfaces_) return nullptr;
+        return interfaces_->findInterface(base);
+    }
+
+    bool TypeHierarchy::isKnownType(const std::string& name) const
+    {
+        return findClass(name) != nullptr || findInterface(name) != nullptr;
+    }
+
+    std::string TypeHierarchy::parentOf(const std::string& className) const
+    {
+        auto cls = findClass(className);
+        if (!cls || isHierarchyRoot(*cls)) return {};
+        if (!cls->hasParentClass()) return kObjectClassName;
+        return baseName(cls->getParentClassName());
+    }
+
+    std::string TypeHierarchy::superTypeOf(const std::string& className) const
+    {
+        auto cls = findClass(className);
+        if (!cls || isHierarchyRoot(*cls)) return {};
+        if (!cls->hasParentClass()) return kObjectClassName;
+        // Bind the class's own arguments first, so `Mid<Apple>` (declared
+        // `class Mid<X> extends Box<X>`) yields `Box<Apple>`; seen unbound
+        // (`this`'s class inside its own body) the clause stays `Box<X>`.
+        const ::types::TypeSubstitutionService subst;
+        const TypeArgMap typeArgs = bindTypeArgs(*cls, subst.extractTypeArguments(withoutNullable(className)));
+        return trimmed(substituteTypeName(cls->getParentClassName(), typeArgs));
+    }
+
+    bool TypeHierarchy::isSameOrSubclass(const std::string& candidate, const std::string& ancestor) const
+    {
+        const std::string target = baseName(ancestor);
+        if (target.empty()) return false;
+        bool found = false;
+        forEachClass(candidate, [&](const ClassLink& link) {
+            found = link.cls->getName() == target;
+            return !found;
+        });
+        return found;
+    }
+
+    TypeArgMap TypeHierarchy::bindTypeArgs(const runtimeTypes::klass::ClassDefinition& cls,
+                                           const std::vector<std::string>& args) const
+    {
+        // Positional, up to the shorter list — what the compiler does
+        // (ClassRegistrar_Metadata.cpp parseAndStoreTypeSubstitutions).
+        TypeArgMap bound;
+        const auto& params = cls.getGenericParameters();
+        const std::size_t count = std::min(params.size(), args.size());
+        for (std::size_t i = 0; i < count; ++i) {
+            bound[params[i].name] = args[i];
+        }
+        return bound;
+    }
+
+    std::pair<std::string, TypeArgMap> TypeHierarchy::parentLink(
+        const runtimeTypes::klass::ClassDefinition& cls, const TypeArgMap& typeArgs) const
+    {
+        if (!cls.hasParentClass()) return {kObjectClassName, {}};
+
+        // Resolve the `extends` clause against the child's own bindings first,
+        // so `Mid<X> extends Box<X>` seen as `Mid<Apple>` reaches `Box<Apple>`.
+        const ::types::TypeSubstitutionService subst;
+        const auto [rawBase, args] =
+            subst.parseGenericTypeName(substituteTypeName(cls.getParentClassName(), typeArgs));
+        const std::string parentName = baseName(rawBase);
+        auto parent = findClass(parentName);
+        if (!parent) return {parentName, {}};
+        return {parentName, bindTypeArgs(*parent, args)};
+    }
+
+    void TypeHierarchy::forEachClass(const std::string& className, const ClassVisitor& visit) const
+    {
+        auto cls = findClass(className);
+        if (!cls) return;
+        std::string name = cls->getName();
+
+        const ::types::TypeSubstitutionService subst;
+        TypeArgMap typeArgs = bindTypeArgs(*cls, subst.extractTypeArguments(withoutNullable(className)));
+        std::unordered_set<std::string> seen;
+
+        for (int depth = 0; cls && depth <= kMaxDepth; ++depth) {
+            if (!seen.insert(name).second) return;  // inheritance cycle
+            if (!visit(ClassLink{cls, typeArgs, depth})) return;
+            if (isHierarchyRoot(*cls)) return;
+
+            auto [parentName, parentArgs] = parentLink(*cls, typeArgs);
+            cls = findClass(parentName);
+            if (!cls) {
+                // Unresolved parent: every class is still an Object.
+                parentName = kObjectClassName;
+                parentArgs.clear();
+                cls = findClass(parentName);
+            }
+            name = std::move(parentName);
+            typeArgs = std::move(parentArgs);
+        }
+    }
+
+    void TypeHierarchy::forEachInterface(const std::string& interfaceType, const InterfaceVisitor& visit) const
+    {
+        if (!interfaces_) return;
+
+        // walkInterfaceHierarchy visits parents before children and re-visits
+        // a diamond's shared ancestor. Keeping each interface's first visit
+        // and reversing gives "every interface before what it extends".
+        std::vector<InterfaceLink> order;
+        std::unordered_set<std::string> seen;
+        const ::types::TypeSubstitutionService subst;
+        walkInterfaceHierarchy(withoutNullable(interfaceType), interfaces_, subst,
+            [&](const runtimeTypes::klass::InterfaceDefinition& iface,
+                const std::unordered_map<std::string, std::string>& substitutions) {
+                if (seen.insert(iface.getName()).second) {
+                    order.push_back(InterfaceLink{&iface, substitutions});
+                }
+            });
+        for (auto it = order.rbegin(); it != order.rend(); ++it) {
+            visit(*it);
+        }
+    }
+
+    void TypeHierarchy::forEachInterfaceOf(const std::string& className, const InterfaceVisitor& visit) const
+    {
+        std::unordered_set<std::string> seen;
+        forEachClass(className, [&](const ClassLink& link) {
+            for (const auto& raw : link.cls->getImplementedInterfaces()) {
+                forEachInterface(substituteTypeName(raw, link.typeArgs), [&](const InterfaceLink& iface) {
+                    if (seen.insert(iface.iface->getName()).second) visit(iface);
+                });
+            }
+            return true;
+        });
+    }
+
+    void TypeHierarchy::appendClassMethods(const std::string& receiverType, MemberScope scope,
+                                           std::vector<MethodHit>& out,
+                                           std::unordered_set<std::string>& seen) const
+    {
+        const bool isStatic = scope == MemberScope::Static;
+        forEachClass(receiverType, [&](const ClassLink& link) {
+            const auto& cls = *link.cls;
+            const auto& methodsByName = isStatic ? cls.getStaticMethods() : cls.getInstanceMethods();
+            const auto& order = isStatic ? cls.getStaticMethodOrder() : cls.getInstanceMethodOrder();
+            for (const auto& methodName : order) {
+                auto it = methodsByName.find(methodName);
+                if (it == methodsByName.end()) continue;
+                for (const auto& method : it->second) {
+                    if (!method) continue;
+                    MethodHit hit = makeMethodHit(cls.getName(), method, link.typeArgs);
+                    hit.depth = link.depth;
+                    if (seen.insert(overrideKey(hit)).second) out.push_back(std::move(hit));
+                }
+            }
+            return !isStatic;  // statics: the receiver class only
+        });
+    }
+
+    void TypeHierarchy::appendInterfaceMethods(const InterfaceLink& link, int depth,
+                                               std::vector<MethodHit>& out,
+                                               std::unordered_set<std::string>& seen)
+    {
+        for (const auto& signature : link.iface->getMethodSignatures()) {
+            MethodHit hit = makeSignatureHit(link.iface->getName(), signature, link.typeArgs);
+            hit.depth = depth;
+            if (seen.insert(overrideKey(hit)).second) out.push_back(std::move(hit));
+        }
+    }
+
+    std::vector<MethodHit> TypeHierarchy::methods(const std::string& receiverType, MemberScope scope) const
+    {
+        std::vector<MethodHit> out;
+        std::unordered_set<std::string> seen;
+
+        if (auto cls = findClass(receiverType)) {
+            appendClassMethods(receiverType, scope, out, seen);
+            // MYT-425 AC: abstract classes also list the interface methods
+            // they haven't implemented (an implemented one collapses into the
+            // class's own declaration via the override key). MYT-497: ranked
+            // after the whole class chain, Object included.
+            if (scope == MemberScope::Instance && cls->isAbstract()) {
+                forEachInterfaceOf(receiverType, [&](const InterfaceLink& link) {
+                    appendInterfaceMethods(link, kMaxDepth + 1, out, seen);
+                });
+            }
+            return out;
+        }
+        if (scope == MemberScope::Instance) {
+            // MYT-497: the receiver interface's own signatures rank first.
+            const std::string own = baseName(receiverType);
+            forEachInterface(receiverType, [&](const InterfaceLink& link) {
+                appendInterfaceMethods(link, link.iface->getName() == own ? 0 : 1, out, seen);
+            });
+        }
+        return out;
+    }
+
+    std::vector<MethodHit> TypeHierarchy::methodsNamed(const std::string& receiverType,
+                                                       const std::string& name,
+                                                       MemberScope scope) const
+    {
+        std::vector<MethodHit> named;
+        for (auto& hit : methods(receiverType, scope)) {
+            if (hit.name == name) named.push_back(std::move(hit));
+        }
+        return named;
+    }
+
+    std::vector<FieldHit> TypeHierarchy::fields(const std::string& receiverType, MemberScope scope) const
+    {
+        std::vector<FieldHit> out;
+        std::unordered_set<std::string> seen;
+        const bool isStatic = scope == MemberScope::Static;
+        forEachClass(receiverType, [&](const ClassLink& link) {
+            const auto& cls = *link.cls;
+            const auto& fieldsByName = isStatic ? cls.getStaticFields() : cls.getInstanceFields();
+            const auto& order = isStatic ? cls.getStaticFieldOrder() : cls.getInstanceFieldOrder();
+            for (const auto& fieldName : order) {
+                auto it = fieldsByName.find(fieldName);
+                if (it == fieldsByName.end() || !it->second) continue;
+                // A redeclared field shadows the parent's: most-derived wins.
+                if (seen.insert(fieldName).second) {
+                    FieldHit hit = makeFieldHit(cls.getName(), it->second, link.typeArgs);
+                    hit.depth = link.depth;
+                    out.push_back(std::move(hit));
+                }
+            }
+            return !isStatic;
+        });
+        return out;
+    }
+
+    std::optional<FieldHit> TypeHierarchy::fieldNamed(const std::string& receiverType,
+                                                      const std::string& name,
+                                                      MemberScope scope) const
+    {
+        for (auto& hit : fields(receiverType, scope)) {
+            if (hit.name == name) return std::move(hit);
+        }
+        return std::nullopt;
+    }
+
+    std::string TypeHierarchy::declaringTypeOf(const std::string& receiverType, const std::string& member) const
+    {
+        for (const auto scope : {MemberScope::Instance, MemberScope::Static}) {
+            auto hits = methodsNamed(receiverType, member, scope);
+            if (!hits.empty()) return hits.front().owner;
+        }
+        for (const auto scope : {MemberScope::Instance, MemberScope::Static}) {
+            if (auto field = fieldNamed(receiverType, member, scope)) return field->owner;
+        }
+        return {};
+    }
+}

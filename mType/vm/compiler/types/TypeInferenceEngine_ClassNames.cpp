@@ -265,7 +265,8 @@ namespace vm::compiler::types
                 funcMetadata->returnType,
                 methodCall,
                 funcMetadata->genericTypeParameters);
-            if (isUnresolvedGenericReturnTypeName(returnType)) {
+            if (isUnresolvedGenericReturnTypeName(returnType) ||
+                isReceiverTypeParameterName(returnType, className)) {
                 return "";
             }
             value::ValueType classifiedType = classifyReturnTypeName(returnType);
@@ -279,7 +280,10 @@ namespace vm::compiler::types
         auto methodDef = resolveEnvironmentMethodCall(methodCall);
         if (methodDef) {
             std::string returnType = getMethodDefinitionReturnTypeName(methodDef, methodCall);
-            if (isUnresolvedGenericReturnTypeName(returnType)) {
+            // MYT-534: a return typed by the receiver's own (or an ancestor's)
+            // type parameter is unknown here, whatever the parameter's spelling.
+            if (isUnresolvedGenericReturnTypeName(returnType) ||
+                isReceiverTypeParameterName(returnType, className)) {
                 return "";
             }
             value::ValueType classifiedType = classifyReturnTypeName(returnType);

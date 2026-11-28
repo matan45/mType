@@ -7,6 +7,9 @@
 #include "../../../mType/ast/nodes/classes/InterfaceNode.hpp"
 #include "../../../mType/ast/nodes/classes/ConstructorNode.hpp"
 #include "../../../mType/ast/nodes/functions/FunctionNode.hpp"
+#include "../../../mType/ast/nodes/annotations/AnnotationDeclarationNode.hpp"
+#include "../../../mType/environment/registry/AnnotationDefinitionFactory.hpp"
+#include "../../../mType/environment/registry/AnnotationRegistry.hpp"
 #include "../../../mType/environment/registry/ClassDefinition.hpp"
 #include "../../../mType/environment/registry/MethodDefinition.hpp"
 #include "../../../mType/environment/registry/FieldDefinition.hpp"
@@ -15,11 +18,90 @@
 #include "../../../mType/environment/registry/FunctionDefinition.hpp"
 #include "../../../mType/value/ValueType.hpp"
 #include "../../../mType/types/UnifiedType.hpp"
+#include "TypeNames.hpp"
 
 namespace mtype::lsp {
 
+namespace {
+
+using DeclaredParams = std::vector<std::pair<std::string, std::shared_ptr<ast::GenericType>>>;
+using ParamList = std::vector<std::pair<std::string, value::ParameterType>>;
+using UnifiedParamList = std::vector<std::pair<std::string, types::UnifiedTypePtr>>;
+
+// MYT-357 / MYT-496 — every registered type keeps its FULL declared spelling
+// ("Box<Int>", "List<T[]>", "Foo[]", "Bar?"), not just the base name, so a
+// member typed `List<T>` can substitute to `List<Int>` and array parameters
+// stay arrays. Class methods, fields, interface signatures and free
+// functions all go through analysis::TypeNames: the interface-conformance
+// diagnostic (DocumentManager.cpp) compares the two sides by toString(), so
+// they must be built the same way.
+void declaredParams(const DeclaredParams& declared, ParamList& params, UnifiedParamList& unified) {
+    for (const auto& [paramName, genericType] : declared) {
+        params.emplace_back(paramName, analysis::parameterTypeOf(genericType.get()));
+        unified.emplace_back(paramName, analysis::unifiedTypeOf(genericType.get()));
+    }
+}
+
+std::shared_ptr<runtimeTypes::klass::MethodDefinition> buildMethodDefinition(
+    const ast::nodes::classes::MethodNode& node) {
+    ParamList params;
+    UnifiedParamList unifiedParams;
+    declaredParams(node.getGenericParameters(), params, unifiedParams);
+    return std::make_shared<runtimeTypes::klass::MethodDefinition>(
+        node.getName(),
+        node.getReturnType(),
+        params,
+        node.getBody(),
+        node.getIsStatic(),
+        analysis::unifiedTypeOf(node.getGenericReturnType().get()),
+        unifiedParams,
+        std::vector<ast::GenericTypeParameter>{},
+        std::unordered_map<std::string, std::string>{},
+        node.getAccessModifier());
+}
+
+// The UnifiedType lets hover / ReceiverTypeResolver resolve the declared
+// class of OBJECT-typed fields (`Class::field.method()`, MYT-357).
+std::shared_ptr<runtimeTypes::klass::FieldDefinition> buildFieldDefinition(
+    const ast::nodes::classes::FieldNode& node) {
+    return std::make_shared<runtimeTypes::klass::FieldDefinition>(
+        node.getName(),
+        node.getType(),
+        analysis::unifiedTypeOf(node.getGenericType().get()),
+        value::Value{},  // Empty value for LSP (std::variant with monostate)
+        node.getIsStatic(),
+        node.getIsFinal(),
+        node.getAccessModifier());
+}
+
+runtimeTypes::klass::MethodSignature buildSignature(const ast::nodes::functions::FunctionNode& node) {
+    runtimeTypes::klass::MethodSignature signature;
+    signature.name = node.getName();
+    signature.returnType = analysis::unifiedTypeOf(node.getGenericReturnType().get());
+    for (const auto& [paramName, paramGenericType] : node.getGenericParameters()) {
+        signature.parameters.emplace_back(paramName, analysis::unifiedTypeOf(paramGenericType.get()));
+    }
+    signature.genericParameters = node.getGenericTypeParameters();
+    return signature;
+}
+
+}  // namespace
+
 SymbolRegistrationVisitor::SymbolRegistrationVisitor(std::shared_ptr<environment::Environment> env)
     : environment_(env) {
+}
+
+std::unordered_map<std::string, SymbolLocationInfo> SymbolRegistrationVisitor::registerPrograms(
+    const std::vector<std::unique_ptr<ast::ASTNode>>& programs,
+    const std::string& uri,
+    std::shared_ptr<environment::Environment> env) {
+    SymbolRegistrationVisitor visitor(std::move(env));
+    for (const auto& program : programs) {
+        if (program) {
+            visitor.processProgram(program.get(), uri);
+        }
+    }
+    return visitor.symbolLocations_;
 }
 
 void SymbolRegistrationVisitor::processProgram(ast::ASTNode* programNode, const std::string& uri) {
@@ -59,182 +141,110 @@ void SymbolRegistrationVisitor::processStatement(ast::ASTNode* node) {
         processFunctionNode(functionNode);
         return;
     }
+
+    if (auto* annotation = dynamic_cast<ast::nodes::annotations::AnnotationDeclarationNode*>(node)) {
+        processAnnotationDeclaration(*annotation);
+        return;
+    }
+}
+
+// MYT-533 - `annotation Foo { ... }`, registered the way the compiler does
+// (BytecodeCompiler::visitAnnotationDeclarationNode): never over a name the
+// registry already has, which keeps the built-ins Environment::initialize
+// registered.
+void SymbolRegistrationVisitor::processAnnotationDeclaration(
+    const ast::nodes::annotations::AnnotationDeclarationNode& node) {
+    auto registry = environment_ ? environment_->getAnnotationRegistry() : nullptr;
+    if (!registry || registry->hasAnnotation(node.getName())) return;
+    registry->registerAnnotation(node.getName(), runtimeTypes::klass::annotationDefinitionOf(node));
+}
+
+void SymbolRegistrationVisitor::recordSymbol(const std::string& key,
+                                             const errors::SourceLocation& location,
+                                             const std::string& owner) {
+    symbolLocations_[key] = SymbolLocationInfo{
+        currentUri_,
+        location.getLine() - 1,    // Convert 1-based to 0-based for LSP
+        location.getColumn() - 1,
+        owner                      // declaring class; "" for top-level symbols
+    };
+}
+
+void SymbolRegistrationVisitor::registerMethods(const ast::nodes::classes::ClassNode& classNode,
+                                                runtimeTypes::klass::ClassDefinition& classDef) {
+    const auto& className = classNode.getClassName();
+    for (const auto& method : classNode.getMethods()) {
+        auto* methodNode = dynamic_cast<ast::nodes::classes::MethodNode*>(method.get());
+        if (!methodNode) continue;
+
+        auto methodDef = buildMethodDefinition(*methodNode);
+        if (methodNode->getIsStatic()) {
+            classDef.addStaticMethod(methodNode->getName(), methodDef);
+        } else {
+            classDef.addInstanceMethod(methodNode->getName(), methodDef);
+        }
+        // Key format: "ClassName.methodName"
+        recordSymbol(className + "." + methodNode->getName(), methodNode->getLocation(), className);
+    }
+}
+
+void SymbolRegistrationVisitor::registerFields(const ast::nodes::classes::ClassNode& classNode,
+                                               runtimeTypes::klass::ClassDefinition& classDef) {
+    const auto& className = classNode.getClassName();
+    for (const auto& field : classNode.getFields()) {
+        auto* fieldNode = dynamic_cast<ast::nodes::classes::FieldNode*>(field.get());
+        if (!fieldNode) continue;
+
+        auto fieldDef = buildFieldDefinition(*fieldNode);
+        if (fieldNode->getIsStatic()) {
+            classDef.addStaticField(fieldNode->getName(), fieldDef);
+        } else {
+            classDef.addInstanceField(fieldNode->getName(), fieldDef);
+        }
+        // Key format: "ClassName.fieldName"
+        recordSymbol(className + "." + fieldNode->getName(), fieldNode->getLocation(), className);
+    }
 }
 
 void SymbolRegistrationVisitor::processClassNode(ast::ASTNode* node) {
     auto* classNode = dynamic_cast<ast::nodes::classes::ClassNode*>(node);
-    if (!classNode || !environment_) return;
+    if (!classNode || !environment_ || !environment_->getClassRegistry()) return;
 
     const auto& className = classNode->getClassName();
+    try {
+        auto classDef = std::make_shared<runtimeTypes::klass::ClassDefinition>(
+            className,
+            classNode->getGenericParameters());
+        classDef->setFinal(classNode->isFinal());
+        classDef->setAbstract(classNode->isAbstract());
 
-    // Register class in the environment's class registry
-    if (environment_->getClassRegistry()) {
-        try {
-            // Create a basic class definition for the LSP
-            auto classDef = std::make_shared<runtimeTypes::klass::ClassDefinition>(
-                className,
-                classNode->getGenericParameters());
-
-            // Set final and abstract modifiers
-            classDef->setFinal(classNode->isFinal());
-            classDef->setAbstract(classNode->isAbstract());
-
-            // Set parent class if exists
-            if (classNode->hasParentClass()) {
-                classDef->setParentClassName(classNode->getParentClassName());
-            }
-
-            // Register interfaces
-            for (const auto& interfaceName : classNode->getImplementedInterfaces()) {
-                classDef->addImplementedInterface(interfaceName);
-            }
-
-            // Register methods in the ClassDefinition
-            for (const auto& method : classNode->getMethods()) {
-                auto* methodNode = dynamic_cast<ast::nodes::classes::MethodNode*>(method.get());
-                if (methodNode) {
-                    const auto& methodName = methodNode->getName();
-                    const auto& methodLoc = methodNode->getLocation();
-
-                    // MYT-357 — build parameter + return types that carry class
-                    // names (not just ValueType). `GenericType::isGenericParameter()`
-                    // returns true for BOTH real generic params (T, E) and user
-                    // class names (SoundBuffer) because both are stored as
-                    // strings in the variant — so checking that flag alone
-                    // loses the class name. Read getBaseTypeName() instead and
-                    // route to ParameterType::forClass for the name path.
-                    std::vector<std::pair<std::string, value::ParameterType>> params;
-                    std::vector<std::pair<std::string, types::UnifiedTypePtr>> unifiedParams;
-                    for (const auto& [paramName, genericType] : methodNode->getGenericParameters()) {
-                        value::ParameterType pt = genericType
-                            ? (genericType->isGenericParameter()
-                                ? value::ParameterType::forClass(genericType->getBaseTypeName())
-                                : value::ParameterType(genericType->getConcreteType()))
-                            : value::ParameterType(value::ValueType::VOID);
-                        params.emplace_back(paramName, pt);
-
-                        types::UnifiedTypePtr ut;
-                        if (genericType) {
-                            std::string n = genericType->getBaseTypeName();
-                            if (!n.empty()) ut = types::UnifiedType::classType(n);
-                        }
-                        unifiedParams.emplace_back(paramName, ut);
-                    }
-
-                    types::UnifiedTypePtr retUnified;
-                    if (auto genRet = methodNode->getGenericReturnType()) {
-                        std::string n = genRet->getBaseTypeName();
-                        if (!n.empty()) retUnified = types::UnifiedType::classType(n);
-                    }
-
-                    auto methodDef = std::make_shared<runtimeTypes::klass::MethodDefinition>(
-                        methodName,
-                        methodNode->getReturnType(),
-                        params,
-                        methodNode->getBody(),
-                        methodNode->getIsStatic(),
-                        retUnified,
-                        unifiedParams,
-                        std::vector<ast::GenericTypeParameter>{},
-                        std::unordered_map<std::string, std::string>{},
-                        methodNode->getAccessModifier()
-                    );
-
-                    // Add to class definition
-                    if (methodNode->getIsStatic()) {
-                        classDef->addStaticMethod(methodName, methodDef);
-                    } else {
-                        classDef->addInstanceMethod(methodName, methodDef);
-                    }
-
-                    // Store method location with class context
-                    // Key format: "ClassName.methodName"
-                    std::string methodKey = className + "." + methodName;
-                    symbolLocations_[methodKey] = SymbolLocationInfo{
-                        currentUri_,
-                        methodLoc.getLine() - 1,  // Convert to 0-based
-                        methodLoc.getColumn() - 1,
-                        className  // Track which class this method belongs to
-                    };
-                }
-            }
-
-            // Register fields in the ClassDefinition
-            for (const auto& field : classNode->getFields()) {
-                auto* fieldNode = dynamic_cast<ast::nodes::classes::FieldNode*>(field.get());
-                if (fieldNode) {
-                    const auto& fieldName = fieldNode->getName();
-                    const auto& fieldLoc = fieldNode->getLocation();
-
-                    // MYT-357 — populate UnifiedType so hover can resolve the
-                    // declared class for OBJECT-typed fields. Without this,
-                    // `Class::field.method()` hover can't determine which
-                    // class owns `method`.
-                    types::UnifiedTypePtr fieldUnifiedType;
-                    if (auto gt = fieldNode->getGenericType()) {
-                        std::string baseName = gt->getBaseTypeName();
-                        if (!baseName.empty()) {
-                            fieldUnifiedType = types::UnifiedType::classType(baseName);
-                        }
-                    }
-
-                    // Create a FieldDefinition for LSP purposes
-                    auto fieldDef = std::make_shared<runtimeTypes::klass::FieldDefinition>(
-                        fieldName,
-                        fieldNode->getType(),
-                        fieldUnifiedType,
-                        value::Value{},  // Empty value for LSP (std::variant with monostate)
-                        fieldNode->getIsStatic(),
-                        fieldNode->getIsFinal(),
-                        fieldNode->getAccessModifier()  // Use actual access modifier from field
-                    );
-
-                    // Add to class definition
-                    if (fieldNode->getIsStatic()) {
-                        classDef->addStaticField(fieldName, fieldDef);
-                    } else {
-                        classDef->addInstanceField(fieldName, fieldDef);
-                    }
-
-                    // Store field location with class context
-                    // Key format: "ClassName.fieldName"
-                    std::string fieldKey = className + "." + fieldName;
-                    symbolLocations_[fieldKey] = SymbolLocationInfo{
-                        currentUri_,
-                        fieldLoc.getLine() - 1,  // Convert to 0-based
-                        fieldLoc.getColumn() - 1,
-                        className  // Track which class this field belongs to
-                    };
-                }
-            }
-
-            // MYT-357 — register constructors so hover/sig-help can resolve
-            // `new Foo(...)` to a real ConstructorDefinition with params.
-            for (const auto& ctorNode : classNode->getConstructors()) {
-                auto* ctor = dynamic_cast<ast::nodes::classes::ConstructorNode*>(ctorNode.get());
-                if (!ctor) continue;
-                auto ctorDef = std::make_shared<runtimeTypes::klass::ConstructorDefinition>(
-                    ctor->getParametersWithTypes(),
-                    ctor->getBody(),
-                    ctor->getAccessModifier()
-                );
-                classDef->addConstructor(ctorDef);
-            }
-
-            environment_->registerClass(className, classDef);
-
-            // Track symbol location for the class
-            const auto& location = classNode->getLocation();
-            symbolLocations_[className] = SymbolLocationInfo{
-                currentUri_,
-                location.getLine() - 1,  // Convert 1-based to 0-based for LSP
-                location.getColumn() - 1,  // Convert 1-based to 0-based for LSP
-                ""  // Empty className for top-level symbols
-            };
-
-        } catch (const std::exception&) {
-            // Silently ignore registration errors in LSP mode
+        // The parent is recorded by NAME only (with its generic arguments);
+        // the LSP never links it — see analysis/TypeHierarchy.hpp.
+        if (classNode->hasParentClass()) {
+            classDef->setParentClassName(classNode->getParentClassName());
         }
+        for (const auto& interfaceName : classNode->getImplementedInterfaces()) {
+            classDef->addImplementedInterface(interfaceName);
+        }
+
+        registerMethods(*classNode, *classDef);
+        registerFields(*classNode, *classDef);
+
+        // MYT-357 — register constructors so hover/sig-help can resolve
+        // `new Foo(...)` to a real ConstructorDefinition with params.
+        for (const auto& ctorNode : classNode->getConstructors()) {
+            auto* ctor = dynamic_cast<ast::nodes::classes::ConstructorNode*>(ctorNode.get());
+            if (!ctor) continue;
+            classDef->addConstructor(std::make_shared<runtimeTypes::klass::ConstructorDefinition>(
+                ctor->getParametersWithTypes(),
+                ctor->getBody(),
+                ctor->getAccessModifier()));
+        }
+
+        environment_->registerClass(className, classDef);
+        recordSymbol(className, classNode->getLocation(), "");
+    } catch (const std::exception&) {
+        // Silently ignore registration errors in LSP mode
     }
 }
 
@@ -263,54 +273,21 @@ void SymbolRegistrationVisitor::processInterfaceNode(ast::ASTNode* node) {
                 // Cast to FunctionNode to extract method signature details
                 auto* functionNode = dynamic_cast<ast::nodes::functions::FunctionNode*>(method.get());
                 if (functionNode) {
-                    runtimeTypes::klass::MethodSignature signature;
-                    signature.name = functionNode->getName();
-
-                    // Convert GenericType to UnifiedType for LSP compatibility
-                    auto genericRetType = functionNode->getGenericReturnType();
-                    if (genericRetType) {
-                        signature.returnType = types::UnifiedType::classType(genericRetType->getBaseTypeName());
-                    }
-
-                    // Convert generic parameters to UnifiedType pairs
-                    for (const auto& [paramName, paramGenericType] : functionNode->getGenericParameters()) {
-                        types::UnifiedTypePtr paramType;
-                        if (paramGenericType) {
-                            paramType = types::UnifiedType::classType(paramGenericType->getBaseTypeName());
-                        }
-                        signature.parameters.emplace_back(paramName, paramType);
-                    }
-
-                    signature.genericParameters = functionNode->getGenericTypeParameters();
-
-                    interfaceDef->addMethodSignature(signature);
+                    interfaceDef->addMethodSignature(buildSignature(*functionNode));
 
                     // MYT-362 — emit `InterfaceName.methodName` symbolLocations
                     // entry so DocumentManager::findDefinition's `methodKey`
                     // lookup hits for chained calls whose receiver type is
                     // an interface. Mirrors processClassNode's class-method
                     // branch above.
-                    const auto& methodLoc = functionNode->getLocation();
-                    std::string methodKey = interfaceName + "." + functionNode->getName();
-                    symbolLocations_[methodKey] = SymbolLocationInfo{
-                        currentUri_,
-                        methodLoc.getLine() - 1,
-                        methodLoc.getColumn() - 1,
-                        interfaceName
-                    };
+                    recordSymbol(interfaceName + "." + functionNode->getName(),
+                                 functionNode->getLocation(), interfaceName);
                 }
             }
 
             environment_->registerInterface(interfaceName, interfaceDef);
 
-            // Track symbol location
-            const auto& location = interfaceNode->getLocation();
-            symbolLocations_[interfaceName] = SymbolLocationInfo{
-                currentUri_,
-                location.getLine() - 1,  // Convert 1-based to 0-based for LSP
-                location.getColumn() - 1,  // Convert 1-based to 0-based for LSP
-                ""  // Empty className for top-level symbols
-            };
+            recordSymbol(interfaceName, interfaceNode->getLocation(), "");
 
         } catch (const std::exception&) {
             // Silently ignore registration errors in LSP mode
@@ -329,10 +306,12 @@ void SymbolRegistrationVisitor::processFunctionNode(ast::ASTNode* node) {
         try {
             // MYT-357 — pass returnClassName when the function returns an
             // object type so hover can render the class name instead of "object".
+            // MYT-496 — the full spelling ("List<Int>"), like every other
+            // registered type; this one is display-only.
             std::string retClassName;
             if (functionNode->getReturnType() == value::ValueType::OBJECT) {
                 if (auto genRet = functionNode->getGenericReturnType()) {
-                    retClassName = genRet->getBaseTypeName();
+                    retClassName = genRet->toString();
                 }
             }
             auto funcDef = std::make_shared<runtimeTypes::global::FunctionDefinition>(
@@ -346,23 +325,13 @@ void SymbolRegistrationVisitor::processFunctionNode(ast::ASTNode* node) {
 
             // MYT-359 — attach UnifiedType so ReceiverTypeResolver can chain
             // off `getFoo().method()` without re-parsing the declaration.
-            if (auto genRet = functionNode->getGenericReturnType()) {
-                std::string n = genRet->getBaseTypeName();
-                if (!n.empty()) {
-                    funcDef->setUnifiedReturnType(types::UnifiedType::classType(n));
-                }
+            if (auto unifiedRet = analysis::unifiedTypeOf(functionNode->getGenericReturnType().get())) {
+                funcDef->setUnifiedReturnType(unifiedRet);
             }
 
             environment_->registerFunction(functionName, funcDef);
 
-            // Track symbol location
-            const auto& location = functionNode->getLocation();
-            symbolLocations_[functionName] = SymbolLocationInfo{
-                currentUri_,
-                location.getLine() - 1,  // Convert 1-based to 0-based for LSP
-                location.getColumn() - 1,  // Convert 1-based to 0-based for LSP
-                ""  // Empty className for top-level symbols
-            };
+            recordSymbol(functionName, functionNode->getLocation(), "");
 
         } catch (const std::exception&) {
             // Silently ignore registration errors in LSP mode

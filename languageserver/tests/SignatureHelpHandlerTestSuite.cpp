@@ -100,6 +100,27 @@ void SignatureHelpHandlerTestSuite::registerTests(LspTestHarness& harness) {
             "constructor should have 2 parameters");
     });
 
+    harness.addTest("MYT-533 signature help on a T receiver's method", []() {
+        const std::string source =
+            "class Fruit {\n"                                  // 0
+            "    public function crunch(int bites): void {}\n" // 1
+            "}\n"                                              // 2
+            "class Bag<T extends Fruit> {\n"                   // 3
+            "    public T item;\n"                             // 4
+            "    public function m(): void {\n"                // 5
+            "        item.crunch(2);\n"                        // 6
+            "    }\n"                                          // 7
+            "}\n";                                             // 8
+        auto docMgr = makeDocManager("file:///test.mt", source);
+        SignatureHelpHandler handler(docMgr.get());
+        // Line 6: "        item.crunch(2);" -- col 20 is right after "item.crunch("
+        auto result = handler.handleSignatureHelp("file:///test.mt", {6, 20});
+        require(result.has_value() && !result->signatures.empty(), "expected crunch's signature on a T receiver");
+        require(result->signatures[0].name == "crunch",
+            "expected signature name 'crunch', got '" + result->signatures[0].name + "'");
+        require(result->signatures[0].parameters.size() == 1, "crunch takes one parameter");
+    });
+
     harness.addTest("finds method signature through safe-navigation call", []() {
         // MYT-374: `p?.move(` must resolve the method signature just like
         // `p.move(` — the receiver extractor steps over the `?` of `?.`.
@@ -156,6 +177,28 @@ void SignatureHelpHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(result.has_value(), "expected signature help for print() with nested call");
         require(result->activeParameter == 1,
             "should be on parameter 1 after nested call, got " + std::to_string(result->activeParameter));
+    });
+
+    // MYT-535 — a lexer error keeps the last good parse, so `p`'s type
+    // still resolves (getVariableType used to give up: isParsed was false).
+    harness.addTest("MYT-535 method signature survives a lexer error elsewhere", []() {
+        const std::string source =
+            "class Point {\n"
+            "    public function move(int dx, int dy): void {\n"
+            "    }\n"
+            "}\n"
+            "Point p = new Point();\n"
+            "p?.move(1, 2);\n";
+
+        auto docMgr = makeDocManager("file:///test.mt", source);
+        docMgr->updateDocument("file:///test.mt", source + ")\n", 2);
+        SignatureHelpHandler handler(docMgr.get());
+
+        auto result = handler.handleSignatureHelp("file:///test.mt", {5, 8});
+        require(result.has_value() && !result->signatures.empty(),
+            "expected signature help for p?.move() after a stray )");
+        require(result->signatures[0].name == "move",
+            "expected 'move', got '" + result->signatures[0].name + "'");
     });
 }
 

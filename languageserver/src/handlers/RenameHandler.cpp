@@ -10,7 +10,10 @@
 #include "../../../mType/environment/registry/ClassRegistry.hpp"
 #include "../../../mType/environment/registry/ClassDefinition.hpp"
 #include "../../../mType/token/TokenType.hpp"
+#include "../analysis/ImplicitObjectClass.hpp"
+#include "../analysis/TypeHierarchy.hpp"
 #include "../utils/LSPUtils.hpp"
+#include "../utils/UriUtils.hpp"
 
 namespace mtype::lsp {
 
@@ -106,6 +109,12 @@ bool RenameHandler::classifyTarget(const std::string& uri,
     }
     if (!doc->isParsed) {
         error = "document not yet parsed";
+        return false;
+    }
+    // MYT-535 — a lexer error leaves the document parsed (its last good AST)
+    // but its tokens end at the error, so occurrences below it can't be found.
+    if (!doc->tokensCoverContent()) {
+        error = "cannot rename: a syntax error stops this file from being read to the end; fix it first";
         return false;
     }
 
@@ -232,76 +241,72 @@ bool RenameHandler::classifyTarget(const std::string& uri,
     return true;
 }
 
+namespace {
+using ParentLinks = std::unordered_map<std::string, std::string>;
+
+// child -> parent over every open document's registry, by base name. The LSP
+// never links parents (no registerInheritance, so the InheritanceTracker
+// can't answer) and a raw getParentClassName() keeps `Box<Int>`, which never
+// matched `Box` (MYT-496): resolve through analysis::TypeHierarchy. Implicit
+// Object parents are left out — Object is always in the override set.
+ParentLinks parentLinks(const DocumentManager& documents) {
+    ParentLinks childToParent;
+    for (const auto& fileUri : documents.getAllOpenUris()) {
+        const Document* doc = documents.getDocument(fileUri);
+        if (!doc || !doc->environment) continue;
+        auto reg = doc->environment->getClassRegistry();
+        if (!reg) continue;
+        const analysis::TypeHierarchy hierarchy(*doc->environment);
+        for (const auto& name : reg->getAllItemNames()) {
+            std::string parent = hierarchy.parentOf(name);
+            if (!parent.empty() && parent != analysis::kObjectClassName) {
+                childToParent[name] = std::move(parent);
+            }
+        }
+    }
+    return childToParent;
+}
+
+// declaringClass -> parent -> grandparent, with a cycle guard.
+void addAncestors(const ParentLinks& links, const std::string& start, std::set<std::string>& out) {
+    std::string cur = start;
+    std::unordered_set<std::string> seen;
+    while (!cur.empty() && seen.insert(cur).second) {
+        auto it = links.find(cur);
+        if (it == links.end()) break;
+        out.insert(it->second);
+        cur = it->second;
+    }
+}
+
+// DFS over the inverted links.
+void addDescendants(const ParentLinks& links, const std::string& start, std::set<std::string>& out) {
+    std::unordered_map<std::string, std::vector<std::string>> parentToChildren;
+    for (const auto& [child, parent] : links) parentToChildren[parent].push_back(child);
+    std::vector<std::string> stack = { start };
+    while (!stack.empty()) {
+        auto cur = std::move(stack.back());
+        stack.pop_back();
+        auto it = parentToChildren.find(cur);
+        if (it == parentToChildren.end()) continue;
+        for (const auto& child : it->second) {
+            if (out.insert(child).second) stack.push_back(child);
+        }
+    }
+}
+
+}  // namespace
+
 std::vector<std::string> RenameHandler::collectOverrideSet(
     const std::string& declaringClass) const
 {
-    std::set<std::string> set;
     if (declaringClass.empty()) return {};
-    set.insert(declaringClass);
-    // Every mType class implicitly extends Object, so renaming a method
-    // declared in Object's transitive chain is always a "this-class"
-    // rename rather than a cross-class collision.
-    set.insert("Object");
-
-    // The LSP's SymbolRegistrationVisitor does NOT call
-    // ClassRegistry::registerInheritance, so the registry's
-    // InheritanceTracker can't answer getInheritanceChain or
-    // getChildClasses. Walk the parent links directly off
-    // ClassDefinition::parentClassName instead. Union the view from
-    // every open document's registry.
-    auto allClasses = [&]() {
-        std::unordered_map<std::string, std::string> childToParent;
-        for (const auto& fileUri : documentManager_->getAllOpenUris()) {
-            const Document* doc = documentManager_->getDocument(fileUri);
-            if (!doc || !doc->environment) continue;
-            auto reg = doc->environment->getClassRegistry();
-            if (!reg) continue;
-            for (const auto& name : reg->getAllItemNames()) {
-                auto cls = reg->findClass(name);
-                if (!cls) continue;
-                const auto& parent = cls->getParentClassName();
-                if (!parent.empty()) {
-                    childToParent[name] = parent;
-                }
-            }
-        }
-        return childToParent;
-    }();
-
-    // Ancestors: walk up declaringClass → parent → grandparent until
-    // empty or we revisit (defensive cycle guard).
-    {
-        std::string cur = declaringClass;
-        std::unordered_set<std::string> seen;
-        while (!cur.empty() && seen.insert(cur).second) {
-            auto it = allClasses.find(cur);
-            if (it == allClasses.end()) break;
-            set.insert(it->second);
-            cur = it->second;
-        }
-    }
-
-    // Descendants: invert the child→parent map and DFS from
-    // declaringClass.
-    std::unordered_map<std::string, std::vector<std::string>> parentToChildren;
-    for (const auto& [child, parent] : allClasses) {
-        parentToChildren[parent].push_back(child);
-    }
-    {
-        std::vector<std::string> stack = { declaringClass };
-        while (!stack.empty()) {
-            auto cur = std::move(stack.back());
-            stack.pop_back();
-            auto it = parentToChildren.find(cur);
-            if (it == parentToChildren.end()) continue;
-            for (const auto& child : it->second) {
-                if (set.insert(child).second) {
-                    stack.push_back(child);
-                }
-            }
-        }
-    }
-
+    // Every class implicitly extends Object, so a method in Object's chain is
+    // always a "this-class" rename, never a cross-class collision.
+    std::set<std::string> set = { declaringClass, analysis::kObjectClassName };
+    const ParentLinks links = parentLinks(*documentManager_);
+    addAncestors(links, declaringClass, set);
+    addDescendants(links, declaringClass, set);
     return { set.begin(), set.end() };
 }
 
@@ -445,6 +450,23 @@ std::vector<Range> RenameHandler::collectOccurrencesInDoc(
     return out;
 }
 
+bool RenameHandler::scannedDocumentsLexFully(
+    const std::vector<std::string>& uris,
+    const std::string& name,
+    std::string& error) const
+{
+    for (const auto& u : uris) {
+        const Document* d = documentManager_->getDocument(u);
+        if (!d || d->tokensCoverContent()) continue;
+        // A broken file that never mentions the name can't hide an occurrence.
+        if (d->content.find(name) == std::string::npos) continue;
+        error = "cannot rename '" + name + "': " + UriUtils::uriToFilePath(u) +
+                " has a syntax error that hides part of its text; fix it first";
+        return false;
+    }
+    return true;
+}
+
 RenameHandler::PrepareResult RenameHandler::prepareRename(
     const std::string& uri,
     const Position& position)
@@ -538,6 +560,11 @@ RenameHandler::RenameResult RenameHandler::rename(
             set.insert(u);
         }
         uris.assign(set.begin(), set.end());
+    }
+    if (!scannedDocumentsLexFully(uris, info.name, err)) {
+        res.ok = false;
+        res.error = err;
+        return res;
     }
 
     WorkspaceEdit edit;

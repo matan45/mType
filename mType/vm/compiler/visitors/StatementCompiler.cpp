@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "StatementCleanup.hpp"
+#include "GenericScopeHelper.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/UndefinedException.hpp"
 #include "../validation/CompileTimeValidator.hpp"
@@ -43,7 +44,11 @@ namespace vm::compiler::visitors
         {
             std::string className = node->getClassName();
             bool isArrayType = className.find("[]") != std::string::npos;
-            bool isGenericParam = (className.length() == 1 && std::isupper(className[0]));
+            // MYT-534: a type parameter declared in scope (any spelling: Item,
+            // Elem, T1) is not a class to look up; the single-letter shape
+            // stays as the fallback for names that leak out of their scope.
+            bool isGenericParam = (className.length() == 1 && std::isupper(className[0])) ||
+                                  isTypeParamInScope(ctx, className);
 
             if (!isArrayType && !isGenericParam)
             {

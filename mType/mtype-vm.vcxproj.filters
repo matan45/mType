@@ -566,6 +566,9 @@
     <ClCompile Include="vm\compiler\types\TypeInferenceEngine_Nullable.cpp">
       <Filter>vm\compiler\types</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\types\TypeInferenceEngine_TypeParams.cpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\types\TypeNameValidator.cpp">
       <Filter>vm\compiler\types</Filter>
     </ClCompile>

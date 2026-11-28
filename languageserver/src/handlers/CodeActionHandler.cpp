@@ -1,4 +1,5 @@
 #include "CodeActionHandler.hpp"
+#include "CodeActionMerger.hpp"
 #include "AccessorCodegen.hpp"
 #include "LifecycleCodegen.hpp"
 #include "../analysis/WorkspaceSymbolIndex.hpp"
@@ -16,6 +17,8 @@
 #include "../../../mType/types/TypeSubstitutionService.hpp"
 #include "../../../mType/util/ImportScan.hpp"
 #include "../analysis/InterfaceHierarchyWalker.hpp"
+#include "../analysis/MemberHits.hpp"
+#include "../analysis/TypeHierarchy.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -146,6 +149,35 @@ std::unordered_set<std::string> extractClassGenericParams(
     return params;
 }
 
+std::string getLine(const std::string& content, int lineNumber);
+
+bool isIdentifier(const std::string& text) {
+    if (text.empty()) return false;
+    const auto first = static_cast<unsigned char>(text.front());
+    if (std::isalpha(first) == 0 && text.front() != '_') return false;
+    return std::all_of(text.begin(), text.end(), [](char c) {
+        return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
+    });
+}
+
+// MYT-445 — the type name a missing-import diagnostic is about. The
+// unresolved-type analyzer (MYT-440) carries it in data.missingName;
+// producers that don't fall back to the identifier at the range start.
+std::string missingIdentifier(const std::string& content,
+                              const mtype::lsp::Diagnostic& diagnostic) {
+    if (diagnostic.data && diagnostic.data->is_object()
+        && diagnostic.data->contains("missingName")) {
+        const auto& name = (*diagnostic.data)["missingName"];
+        if (name.is_string() && isIdentifier(name.get<std::string>())) {
+            return name.get<std::string>();
+        }
+    }
+    const std::string line = getLine(content, diagnostic.range.start.line);
+    const auto [wordStart, wordEnd] = wordRangeAt(line, diagnostic.range.start.character);
+    if (wordEnd <= wordStart) return "";
+    return line.substr(wordStart, wordEnd - wordStart);
+}
+
 // Pick line `lineNumber` (0-based) out of a document's content.
 // Returns an empty string if the line is out of range.
 std::string getLine(const std::string& content, int lineNumber) {
@@ -170,6 +202,23 @@ std::string getLine(const std::string& content, int lineNumber) {
     return "";
 }
 
+// Lifecycle hooks an ANCESTOR already declares (a Behaviour-style base) are
+// accepted by the validator, so they must not be scaffolded. MYT-496 — by
+// name via TypeHierarchy: the LSP never links `getParentClass()`.
+std::unordered_set<std::string> inheritedLifecycleHooks(const environment::Environment& env,
+                                                        const std::string& className) {
+    std::unordered_set<std::string> hooks;
+    mtype::lsp::analysis::TypeHierarchy(env).forEachClass(
+        className, [&](const mtype::lsp::analysis::ClassLink& link) {
+            if (link.depth == 0) return true;  // own hooks: buildLifecycleBody
+            for (const char* hook : {"onStart", "onUpdate", "onDestroy"}) {
+                if (link.cls->hasMethod(hook)) hooks.insert(hook);
+            }
+            return true;
+        });
+    return hooks;
+}
+
 std::string trimTypeBaseName(const std::string& name) {
     const size_t generic = name.find('<');
     return generic == std::string::npos ? name : name.substr(0, generic);
@@ -180,10 +229,9 @@ std::string renderType(
     const std::unordered_map<std::string, std::string>& substitutions)
 {
     if (!type) return "void";
-    const std::string rendered = type->toString();
-    auto it = substitutions.find(rendered);
-    if (it != substitutions.end()) return it->second;
-    return rendered;
+    // MYT-496 — structural: registered types now keep their generic
+    // arguments, so `List<T>` must substitute to `List<String>` too.
+    return mtype::lsp::analysis::substituteTypeName(type->toString(), substitutions);
 }
 
 std::string methodSignatureKey(
@@ -473,7 +521,9 @@ std::vector<CodeAction> CodeActionHandler::handleCodeAction(
     auto lifecycleActions = generateLifecycleMethodsAction(uri, range.start.line);
     actions.insert(actions.end(), lifecycleActions.begin(), lifecycleActions.end());
 
-    return actions;
+    // MYT-445 — the editor sends every diagnostic on the line, so a type used
+    // twice there (`Circle c = new Circle();`) would offer the same import twice.
+    return CodeActionMerger::mergeDuplicates(std::move(actions));
 }
 
 std::vector<CodeAction> CodeActionHandler::generateFixesForDiagnostic(
@@ -482,10 +532,12 @@ std::vector<CodeAction> CodeActionHandler::generateFixesForDiagnostic(
 ) {
     std::vector<CodeAction> actions;
 
-    // MYT-47 — missing-import quick fix. Diagnostics produced by
-    // ClassNotFoundException / UndefinedException carry their source
-    // exception type in `data.exceptionType`. Try the workspace
-    // symbol index first; the typo fix below remains as a fallback.
+    // MYT-47 — missing-import quick fix. The language server's
+    // unresolved-type analyzer (MYT-440) tags its MT-E1003 diagnostics with
+    // `data.exceptionType` "ClassNotFoundException" plus `data.missingName`;
+    // "UndefinedException" is the compiler's form of the same error. Try
+    // the workspace symbol index first; the typo fix below remains as a
+    // fallback.
     if (diagnostic.data
         && diagnostic.data->is_object()
         && diagnostic.data->contains("exceptionType"))
@@ -544,14 +596,7 @@ std::vector<CodeAction> CodeActionHandler::generateMissingImportFixes(
     auto doc = documentManager_->getDocument(uri);
     if (!doc) return actions;
 
-    // Extract the missing identifier from the source line at the
-    // diagnostic's anchor. Reuses the same word-extraction helpers as
-    // the typo fix.
-    const std::string line = getLine(doc->content, diagnostic.range.start.line);
-    const auto [wordStart, wordEnd] =
-        wordRangeAt(line, diagnostic.range.start.character);
-    if (wordEnd <= wordStart) return actions;
-    const std::string identifier = line.substr(wordStart, wordEnd - wordStart);
+    const std::string identifier = missingIdentifier(doc->content, diagnostic);
     if (identifier.empty()) return actions;
 
     // Short-block until the initial workspace scan is populated. Without
@@ -1106,28 +1151,10 @@ std::vector<CodeAction> CodeActionHandler::generateLifecycleMethodsAction(
         return actions;
     }
 
-    // Hooks provided by an ancestor (e.g. a Behaviour-style base class) are
-    // accepted by the validator and must not be scaffolded. Resolve the parent
-    // chain through the document's linked class registry; when the parent
-    // isn't resolvable (unopened import, parse error) the set stays empty and
-    // the action scaffolds everything, as before.
-    std::unordered_set<std::string> inheritedHooks;
-    if (doc->environment) {
-        if (auto classRegistry = doc->environment->getClassRegistry()) {
-            auto classDef = classRegistry->findClass(target->node->getClassName());
-            auto parent = classDef ? classDef->getParentClass() : nullptr;
-            int depth = 0;
-            while (parent && depth < 20) {
-                for (const char* hook : {"onStart", "onUpdate", "onDestroy"}) {
-                    if (parent->hasMethod(hook)) {
-                        inheritedHooks.insert(hook);
-                    }
-                }
-                parent = parent->getParentClass();
-                ++depth;
-            }
-        }
-    }
+    // An unresolvable parent (unopened import, parse error) scaffolds all.
+    const auto inheritedHooks = doc->environment
+        ? inheritedLifecycleHooks(*doc->environment, target->node->getClassName())
+        : std::unordered_set<std::string>{};
 
     const std::string body = lifecyclegen::buildLifecycleBody(*target->node, inheritedHooks);
     if (body.empty()) {

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../DocumentManager.hpp"
+#include "../analysis/TypeHierarchy.hpp"
 #include "../utils/LSPTypes.hpp"
 #include "../../../mType/ast/nodes/functions/FunctionNode.hpp"
 #include "../../../mType/ast/nodes/functions/FunctionCallNode.hpp"
@@ -192,6 +193,7 @@ inline std::vector<nc::ConstructorNode*> collectConstructors(nc::ClassNode* cls)
 // Walk inheritance chain looking for the nearest ancestor that defines
 // `methodName`. Returns (ancestor class node, uri) on the first match.
 // Returns {nullptr, ""} on no match or broken chain (Q9: no fallback).
+// MYT-496 — parents by base name: `extends P<Int>` names class `P`.
 inline std::pair<nc::ClassNode*, std::string> resolveSuperMethod(DocumentManager* mgr,
                                                                  const std::string& startClass,
                                                                  const std::string& methodName) {
@@ -201,13 +203,25 @@ inline std::pair<nc::ClassNode*, std::string> resolveSuperMethod(DocumentManager
         visited.insert(current);
         auto [cls, uri] = findClassEverywhere(mgr, current);
         if (!cls || !cls->hasParentClass()) return {nullptr, ""};
-        std::string parent = cls->getParentClassName();
+        std::string parent = analysis::TypeHierarchy::baseName(cls->getParentClassName());
         auto [pcls, puri] = findClassEverywhere(mgr, parent);
         if (!pcls) return {nullptr, ""};
         if (!collectMethodsByName(pcls, methodName).empty()) return {pcls, puri};
         current = parent;
     }
     return {nullptr, ""};
+}
+
+// MYT-496 — the class/interface declaring `method` as seen from
+// `receiverType` in `docUri`'s environment, so a call on a subclass receiver
+// keys by the inherited declaration ("Base.run", not "Derived.run");
+// `receiverType` itself when nothing declares it.
+inline std::string declaringOwnerOf(DocumentManager* mgr, const std::string& docUri,
+                                    const std::string& receiverType, const std::string& method) {
+    const Document* doc = mgr ? mgr->getDocument(docUri) : nullptr;
+    if (!doc || !doc->environment) return receiverType;
+    std::string owner = analysis::TypeHierarchy(*doc->environment).declaringTypeOf(receiverType, method);
+    return owner.empty() ? receiverType : owner;
 }
 
 // Locate the parent class that owns a constructor across all open docs.
@@ -339,7 +353,8 @@ inline std::vector<ResolvedTarget> resolveCall(::ast::ASTNode* call,
         if (!enclosingClass.empty()) {
             auto [cls, uri] = findClassEverywhere(mgr, enclosingClass);
             if (cls && cls->hasParentClass()) {
-                out.push_back({kKindConstructor, cls->getParentClassName(), ""});
+                out.push_back({kKindConstructor,
+                               analysis::TypeHierarchy::baseName(cls->getParentClassName()), ""});
             }
         }
         return out;

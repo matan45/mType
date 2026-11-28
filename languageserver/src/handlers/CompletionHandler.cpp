@@ -1,17 +1,19 @@
 #include "CompletionHandler.hpp"
 
 #include "internal/CompletionHelpers.hpp"
+#include "internal/MemberReceiverText.hpp"
 
 #include "../utils/ProjectConfigProvider.hpp"
+#include "../analysis/CompletionParse.hpp"
+#include "../analysis/CompletionReceiver.hpp"
 #include "../analysis/WorkspaceSymbolIndex.hpp"
 #include "../../../mType/diagnostics/IdentifierEnumerator.hpp"
 #include "../../../mType/environment/Environment.hpp"
 #include "../../../mType/environment/registry/AnnotationRegistry.hpp"
-#include "../../../mType/environment/registry/FunctionRegistry.hpp"
-#include "../../../mType/environment/registry/InterfaceRegistry.hpp"
 #include "../../../mType/util/EditDistance.hpp"
 #include "../../../mType/util/TokenExtraction.hpp"
 
+#include "../utils/SourceSegmenter.hpp"
 #include "../utils/StringUtils.hpp"
 
 #include <algorithm>
@@ -48,64 +50,13 @@ namespace mtype::lsp
             }
         }
 
-        // Detects the member-access operator (`::` or `.`) at the end of
-        // `trimmed`. If the cursor sits mid-identifier just after a
-        // member operator (`foo.ba|r`), the typed prefix has eaten the
-        // partial token; strip it from `trimmed` so the operator can be
-        // re-located. Returns std::nullopt when no operator is found.
-        struct MemberOperatorMatch
+        // MYT-533 — the caret sits inside a string literal or a comment (an
+        // interpolation hole `$"{…}"` is code). A position past the text
+        // counts as code, as it always has.
+        bool caretInStringOrComment(const std::string& content, const Position& position)
         {
-            std::string trimmed;
-            std::size_t operatorPos;
-            bool isStaticAccess;
-        };
-
-        std::optional<MemberOperatorMatch> findMemberOperator(
-            std::string trimmed, const std::string& typedPrefix)
-        {
-            if (trimmed.length() >= 2 && trimmed.substr(trimmed.length() - 2) == "::") {
-                const std::size_t pos = trimmed.length() - 2;
-                return MemberOperatorMatch{ std::move(trimmed), pos, true };
-            }
-            if (!trimmed.empty() && trimmed.back() == '.') {
-                const std::size_t pos = trimmed.length() - 1;
-                return MemberOperatorMatch{ std::move(trimmed), pos, false };
-            }
-            if (typedPrefix.empty() || trimmed.length() <= typedPrefix.length()) {
-                return std::nullopt;
-            }
-            std::string beforeTyped =
-                trimmed.substr(0, trimmed.length() - typedPrefix.length());
-            if (beforeTyped.length() >= 2
-                && beforeTyped.substr(beforeTyped.length() - 2) == "::") {
-                const std::size_t pos = beforeTyped.length() - 2;
-                return MemberOperatorMatch{ std::move(beforeTyped), pos, true };
-            }
-            if (!beforeTyped.empty() && beforeTyped.back() == '.') {
-                const std::size_t pos = beforeTyped.length() - 1;
-                return MemberOperatorMatch{ std::move(beforeTyped), pos, false };
-            }
-            return std::nullopt;
-        }
-
-        // Walks backwards from `operatorPos` to find the start of the
-        // identifier that owns the member operator.
-        std::string identifierBeforeOperator(
-            const std::string& trimmed, std::size_t operatorPos)
-        {
-            std::size_t end = operatorPos;
-            // Safe navigation (`foo?.bar`): the member operator is `?.`, so the
-            // receiver identifier ends before the `?`, not the `.`.
-            if (end > 0 && trimmed[end - 1] == '?') {
-                --end;
-            }
-            std::size_t start = end;
-            while (start > 0
-                   && (std::isalnum(static_cast<unsigned char>(trimmed[start - 1]))
-                       || trimmed[start - 1] == '_')) {
-                --start;
-            }
-            return trimmed.substr(start, end - start);
+            const auto caret = analysis::caretOffset(content, position.line, position.character);
+            return caret && utils::segmentKindAt(content, *caret) != utils::SegmentKind::Code;
         }
     }
 
@@ -117,7 +68,8 @@ namespace mtype::lsp
           pathCompletionHandler_(std::make_unique<PathCompletionHandler>(docMgr)),
           memberCompletionProvider_(std::make_unique<MemberCompletionProvider>(docMgr)),
           autoImportProvider_(std::make_unique<AutoImportCompletionProvider>(docMgr, workspaceIndex_)),
-          completionResolver_(std::make_unique<CompletionResolver>(docMgr)) {}
+          scopeProvider_(std::make_unique<CompletionScopeProvider>(docMgr)),
+          completionResolver_(std::make_unique<CompletionResolver>(docMgr, scopeProvider_.get())) {}
 
     void CompletionHandler::setProjectConfig(std::shared_ptr<ProjectConfigProvider> config)
     {
@@ -137,6 +89,10 @@ namespace mtype::lsp
 
         auto doc = documentManager_->getDocument(uri);
         if (!doc) return {};
+        // MYT-533 — import-path strings were completed above; nothing else
+        // completes inside a string or a comment (members, `@`, the general
+        // list): a definitive empty answer, not a fall-through.
+        if (caretInStringOrComment(doc->content, position)) return {};
 
         const std::string currentLine = getLineAtPosition(doc->content, position);
         const auto [textBeforeCursor, textAfterCursor] = splitLineAtCursor(currentLine, position);
@@ -147,7 +103,7 @@ namespace mtype::lsp
         std::string trimmedBefore = textBeforeCursor;
         trimTrailingWhitespace(trimmedBefore);
 
-        if (auto items = tryMemberCompletions(uri, position, trimmedBefore,
+        if (auto items = tryMemberCompletions(uri, position, doc->content, trimmedBefore,
                                               typedPrefix, followedByOpenParen)) {
             return std::move(*items);
         }
@@ -161,19 +117,57 @@ namespace mtype::lsp
     }
 
     std::optional<std::vector<CompletionItem>> CompletionHandler::tryMemberCompletions(
-        const std::string& uri, const Position& position,
+        const std::string& uri, const Position& position, const std::string& content,
         const std::string& trimmedBefore, const std::string& typedPrefix,
         bool followedByOpenParen)
     {
-        auto match = findMemberOperator(trimmedBefore, typedPrefix);
+        const auto caret = analysis::caretOffset(content, position.line, position.character);
+        const auto op = caret ? internal::memberOperatorBeforeCaret(content, *caret) : std::nullopt;
+        if (!op) return std::nullopt;
+
+        // MYT-428 — the caret's CompletionParse has already delimited the
+        // receiver, whatever expression it is and however many lines it
+        // spans; the AST, not the line text, decides it is a member position.
+        std::optional<std::vector<CompletionItem>> items;
+        if (const auto context = scopeProvider_->contextAt(uri, position)) {
+            const auto receiver = analysis::completionReceiverOf(context->parse.placeholder());
+            if (!receiver) return std::nullopt;
+            items = memberCompletionProvider_->getReceiverCompletions(uri, position, *receiver, *context);
+            if (!items && op->receiverEndsInIdentifier) items.emplace();
+        } else {
+            items = textMemberCompletions(uri, position, trimmedBefore, typedPrefix);
+        }
+        if (!items) return std::nullopt;
+        return finishMemberItems(std::move(*items), position, typedPrefix, followedByOpenParen);
+    }
+
+    std::optional<std::vector<CompletionItem>> CompletionHandler::textMemberCompletions(
+        const std::string& uri, const Position& position,
+        const std::string& trimmedBefore, const std::string& typedPrefix)
+    {
+        auto match = internal::findMemberOperator(trimmedBefore, typedPrefix);
         if (!match) return std::nullopt;
 
-        const std::string identifier =
-            identifierBeforeOperator(match->trimmed, match->operatorPos);
-        if (identifier.empty()) return std::nullopt;
+        // MYT-496 — a chain receiver (`b.get().`, `a[0].`, `h.apple.`) is
+        // typed as an expression; if that fails, the bare identifier right
+        // before the operator is the pre-MYT-496 fallback.
+        const auto receiver = internal::receiverBeforeOperator(
+            match->trimmed, match->operatorPos, match->isStaticAccess);
+        if (!receiver.chainText.empty()) {
+            if (auto chained = memberCompletionProvider_->getChainedMemberCompletions(
+                    uri, receiver.chainText, position)) {
+                return chained;
+            }
+        }
+        if (receiver.identifier.empty()) return std::nullopt;
+        return memberCompletionProvider_->getMemberCompletions(
+            uri, receiver.identifier, position.line, match->isStaticAccess);
+    }
 
-        auto items = memberCompletionProvider_->getMemberCompletions(
-            uri, identifier, position.line, match->isStaticAccess);
+    std::vector<CompletionItem> CompletionHandler::finishMemberItems(
+        std::vector<CompletionItem> items, const Position& position,
+        const std::string& typedPrefix, bool followedByOpenParen) const
+    {
         applyFuzzyFilter(items, typedPrefix);
         stripCallSnippets(items, followedByOpenParen);
         internal::applyReplacementEdit(items, position, typedPrefix);
@@ -189,7 +183,7 @@ namespace mtype::lsp
         if (!internal::textEndsInAnnotationTrigger(textBeforeCursor, partial)) {
             return std::nullopt;
         }
-        auto annotations = getAnnotationCompletions(uri);
+        auto annotations = getAnnotationCompletions(uri, position);
         applyFuzzyFilter(annotations, partial);
         internal::applyReplacementEdit(annotations, position, partial);
         internal::sortCompletions(annotations, partial);
@@ -202,14 +196,14 @@ namespace mtype::lsp
     {
         std::string partial;
         if (internal::textEndsInInheritanceKeyword(textBeforeCursor, "implements", partial)) {
-            auto interfaces = getInterfaceCompletions(uri);
+            auto interfaces = getInterfaceCompletions(uri, position);
             applyFuzzyFilter(interfaces, partial);
             internal::applyReplacementEdit(interfaces, position, partial);
             internal::sortCompletions(interfaces, partial);
             return interfaces;
         }
         if (internal::textEndsInInheritanceKeyword(textBeforeCursor, "extends", partial)) {
-            auto classes = getClassCompletions(uri);
+            auto classes = getClassCompletions(uri, position);
             applyFuzzyFilter(classes, partial);
             internal::applyReplacementEdit(classes, position, partial);
             internal::sortCompletions(classes, partial);
@@ -234,7 +228,7 @@ namespace mtype::lsp
         append(getTypeCompletions(uri));
         append(internal::builtinCompletions());
         append(internal::collectionCompletions());
-        append(getIdentifierCompletions(uri));
+        append(getIdentifierCompletions(uri, position));
 
         // Filter the in-scope pool before adding auto-import items so
         // workspace matches aren't fighting in-scope matches for the
@@ -331,19 +325,20 @@ namespace mtype::lsp
     }
 
     std::vector<CompletionItem> CompletionHandler::getAnnotationCompletions(
-        const std::string& uri) const
+        const std::string& uri, const Position& position) const
     {
         std::vector<CompletionItem> items;
-        auto doc = documentManager_->getDocument(uri);
-        if (!doc || !doc->environment) return items;
+        const auto env = scopeProvider_->currentTextEnvironment(uri, position.line);
+        if (!env.environment) return items;
 
-        auto registry = doc->environment->getAnnotationRegistry();
+        auto registry = env.environment->getAnnotationRegistry();
         if (!registry) return items;
 
         // Built-ins (Override / Script / EntryPoint / Throw / Retention /
         // Target / Inherited) are pre-registered by BuiltInAnnotations at
         // Environment::initialize, so a single registry walk covers both
-        // built-ins and any user-declared annotations.
+        // built-ins and the user-declared annotations SymbolRegistrationVisitor
+        // registers (MYT-533).
         const auto names = registry->getAllItemNames();
         items.reserve(names.size());
         for (const auto& name : names) {
@@ -353,132 +348,22 @@ namespace mtype::lsp
             item.detail = "annotation";
             item.insertText = name;
             item.filterText = name;
-            internal::stampResolveData(item, uri, "annotation", /*owner=*/"", name);
+            internal::stampResolveData(item, uri, "annotation", /*owner=*/"", name,
+                                       /*receiver=*/{}, /*enclosing=*/{}, env.overlayId);
             items.push_back(std::move(item));
         }
         return items;
-    }
-
-    std::vector<CompletionItem> CompletionHandler::getIdentifierCompletions(
-        const std::string& uri) const
-    {
-        std::vector<CompletionItem> items;
-        auto doc = documentManager_->getDocument(uri);
-        if (!doc || !doc->environment) return items;
-
-        const auto& env = *doc->environment;
-        // Shared dedup set so the same name isn't surfaced twice across
-        // overlapping pools (variable + class with same casing is rare,
-        // but the guard is cheap).
-        std::unordered_set<std::string> seen;
-        addVariableItems(items, env, seen);
-        addFunctionItems(items, env, uri, seen);
-        addClassItems(items, env, seen);
-        addInterfaceItems(items, env, seen);
-        return items;
-    }
-
-    void CompletionHandler::addVariableItems(
-        std::vector<CompletionItem>& items,
-        const environment::Environment& env,
-        std::unordered_set<std::string>& seen) const
-    {
-        auto variables = diagnostics::IdentifierEnumerator::visibleVariables(&env);
-        for (const auto& name : variables) {
-            if (!seen.insert(name).second) continue;
-            CompletionItem item;
-            item.label = name;
-            item.kind = static_cast<int>(CompletionItemKind::Variable);
-            item.detail = "variable";
-            item.insertText = name;
-            items.push_back(std::move(item));
-        }
-    }
-
-    void CompletionHandler::addFunctionItems(
-        std::vector<CompletionItem>& items,
-        const environment::Environment& env,
-        const std::string& uri,
-        std::unordered_set<std::string>& seen) const
-    {
-        auto functions = diagnostics::IdentifierEnumerator::visibleFunctions(&env);
-        auto registry = env.getFunctionRegistry();
-        for (const auto& name : functions) {
-            if (!seen.insert(name).second) continue;
-            CompletionItem item;
-            item.label = name;
-            item.kind = static_cast<int>(CompletionItemKind::Function);
-            item.detail = "function";
-            item.insertText = name;
-            item.filterText = name;
-            if (registry) {
-                if (auto fn = registry->findFunction(name)) {
-                    std::string returnType = internal::valueTypeToString(fn->getReturnType());
-                    if (fn->getReturnType() == value::ValueType::OBJECT
-                        && !fn->getReturnClassName().empty()) {
-                        returnType = fn->getReturnClassName();
-                    }
-                    const auto& params = fn->getParametersWithTypes();
-                    item.detail = name + "(" + internal::formatParameters(params)
-                        + "): " + returnType;
-                    item.insertText = internal::buildCallSnippet(name, params);
-                    item.insertTextFormat = internal::kSnippetInsertTextFormat;
-                }
-            }
-            internal::attachCallCommitChars(item);
-            internal::stampResolveData(item, uri, "function", /*owner=*/"", name);
-            items.push_back(std::move(item));
-        }
-    }
-
-    void CompletionHandler::addClassItems(
-        std::vector<CompletionItem>& items,
-        const environment::Environment& env,
-        std::unordered_set<std::string>& seen) const
-    {
-        auto classes = diagnostics::IdentifierEnumerator::visibleClasses(&env);
-        for (const auto& name : classes) {
-            if (!seen.insert(name).second) continue;
-            CompletionItem item;
-            item.label = name;
-            item.kind = static_cast<int>(CompletionItemKind::Class);
-            item.detail = "class";
-            item.insertText = name;
-            items.push_back(std::move(item));
-        }
-    }
-
-    void CompletionHandler::addInterfaceItems(
-        std::vector<CompletionItem>& items,
-        const environment::Environment& env,
-        std::unordered_set<std::string>& seen) const
-    {
-        // Interfaces aren't covered by IdentifierEnumerator; walk the
-        // registry directly. Same source the standalone
-        // getInterfaceCompletions uses.
-        auto interfaceRegistry = env.getInterfaceRegistry();
-        if (!interfaceRegistry) return;
-        const auto& allInterfaces = interfaceRegistry->getAllInterfaces();
-        for (const auto& [name, def] : allInterfaces) {
-            if (!seen.insert(name).second) continue;
-            CompletionItem item;
-            item.label = name;
-            item.kind = static_cast<int>(CompletionItemKind::Interface);
-            item.detail = "interface";
-            item.insertText = name;
-            items.push_back(std::move(item));
-        }
     }
 
     std::vector<CompletionItem> CompletionHandler::getClassCompletions(
-        const std::string& uri) const
+        const std::string& uri, const Position& position) const
     {
         std::vector<CompletionItem> items;
-        auto doc = documentManager_->getDocument(uri);
-        if (!doc || !doc->environment) return items;
+        const auto env = scopeProvider_->currentTextEnvironment(uri, position.line);
+        if (!env.environment) return items;
 
         auto classNames =
-            diagnostics::IdentifierEnumerator::visibleClasses(doc->environment.get());
+            diagnostics::IdentifierEnumerator::visibleClasses(env.environment.get());
         for (const auto& className : classNames) {
             CompletionItem item;
             item.label = className;
@@ -491,16 +376,16 @@ namespace mtype::lsp
     }
 
     std::vector<CompletionItem> CompletionHandler::getInterfaceCompletions(
-        const std::string& uri) const
+        const std::string& uri, const Position& position) const
     {
         std::vector<CompletionItem> items;
-        auto doc = documentManager_->getDocument(uri);
-        if (!doc || !doc->environment) return items;
+        const auto env = scopeProvider_->currentTextEnvironment(uri, position.line);
+        if (!env.environment) return items;
 
         // Route through IdentifierEnumerator so the visibility rules match
         // getClassCompletions / getIdentifierCompletions exactly.
         auto interfaceNames =
-            diagnostics::IdentifierEnumerator::visibleInterfaces(doc->environment.get());
+            diagnostics::IdentifierEnumerator::visibleInterfaces(env.environment.get());
         for (const auto& interfaceName : interfaceNames) {
             CompletionItem item;
             item.label = interfaceName;

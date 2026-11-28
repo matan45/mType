@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <future>
 #include <memory>
 #include <mutex>
@@ -50,6 +51,12 @@ private:
     // MYT-309 — re-merge mt_modules aliases and refresh open-doc diagnostics
     // when `mtpkg.json` files appear/disappear under mt_modules/.
     void handleDidChangeWatchedFiles(const json& params);
+    // One `.mt` watched-file event (type 1 created, 2 changed, 3 deleted):
+    // drops the stale parsed import and updates the workspace index.
+    void applyMtFileChange(const std::string& uri, int type);
+    // Re-parse every open document and republish its diagnostics, after the
+    // imports they see changed (a file on disk, or a closed unsaved buffer).
+    void refreshOpenDocuments();
     void handleCompletion(const json& id, const json& params);
     void handleCompletionItemResolve(const json& id, const json& params);
     void handleHover(const json& id, const json& params);
@@ -119,7 +126,19 @@ private:
     };
     std::shared_ptr<ReindexDebouncer> reindexDebouncer_;
 
-    void scheduleDebouncedReindex(const std::string& uri, const std::string& content);
+    // Run `work` against the workspace index once `uri` has been quiet for
+    // the debounce window. A newer call for the same URI supersedes any task
+    // still waiting, so the last request wins (e.g. a close cancels a queued
+    // reindex of the unsaved buffer). The version check and `work` run under
+    // the debouncer mutex together, so a superseding call either cancels the
+    // task or waits for it to finish (MYT-426).
+    void scheduleDebounced(const std::string& uri,
+                           std::function<void(analysis::WorkspaceSymbolIndex&)> work);
+
+    // Supersede any task still waiting for `uri` without queuing a new one.
+    // didOpen calls it so a revert queued by a just-preceding didClose
+    // can't overwrite the reopened buffer (MYT-432).
+    void cancelDebounced(const std::string& uri);
 
     bool shouldExit_ = false;
 };
