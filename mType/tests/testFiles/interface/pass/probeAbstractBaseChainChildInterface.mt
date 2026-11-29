@@ -4,9 +4,9 @@
 // interface (Coll) come from the first base.
 // Design element: `AbstractList<T> extends AbstractCollection<T> implements
 // List<T>` (MYT-573).
-// Note: this compiles because the implements-check only walks the child
-// interface's OWN signatures; see probeChildInterfaceParentMethodsUnchecked.
-// (MYT-595; fixing it also needs MYT-594 or this shape stops compiling.)
+// AbstractLst is checked against the whole Lst closure (MYT-595): it declares
+// only `get`, and Coll's `size` (abstract) and `isBlank` (concrete) are
+// inherited from AbstractColl, which satisfies the check (MYT-594).
 
 import * from "../../lib/primitives/Int.mt";
 

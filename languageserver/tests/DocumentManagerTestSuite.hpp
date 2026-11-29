@@ -10,4 +10,8 @@ public:
 // MYT-535 — lexer errors keep the last good parse and are reported once
 // (DocumentManagerTestSuite_Myt535.cpp).
 void registerMyt535DocumentManagerTests(LspTestHarness& harness);
+
+// MYT-594 — the missing-interface-method diagnostic counts inherited methods
+// (DocumentManagerTestSuite_Myt594.cpp).
+void registerMyt594DocumentManagerTests(LspTestHarness& harness);
 } // namespace mtype::lsp::test

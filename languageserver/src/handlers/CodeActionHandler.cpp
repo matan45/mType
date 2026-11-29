@@ -16,6 +16,7 @@
 #include "../../../mType/environment/registry/MethodDefinition.hpp"
 #include "../../../mType/types/TypeSubstitutionService.hpp"
 #include "../../../mType/util/ImportScan.hpp"
+#include "../analysis/InterfaceConformance.hpp"
 #include "../analysis/InterfaceHierarchyWalker.hpp"
 #include "../analysis/MemberHits.hpp"
 #include "../analysis/TypeHierarchy.hpp"
@@ -382,10 +383,13 @@ std::unordered_set<std::string> collectClassGenericParams(
     return params;
 }
 
+// MYT-594 — `ownerArgs` maps the declaring class's type parameters into the
+// implementing class's scope (empty for the class's own methods).
 bool existingMethodMatches(
     const runtimeTypes::klass::MethodDefinition& method,
     const MethodSignature& sig,
-    const std::unordered_map<std::string, std::string>& substitutions)
+    const std::unordered_map<std::string, std::string>& substitutions,
+    const mtype::lsp::analysis::TypeArgMap& ownerArgs)
 {
     if (method.getName() != sig.name) return false;
     if (method.getParameters().size() != sig.parameters.size()) return false;
@@ -395,7 +399,9 @@ bool existingMethodMatches(
         for (size_t i = 0; i < sig.parameters.size(); ++i) {
             if (!existingUnifiedParams[i].second) continue;
             const std::string expected = renderType(sig.parameters[i].second, substitutions);
-            if (existingUnifiedParams[i].second->toString() != expected) {
+            const std::string existing = mtype::lsp::analysis::substituteTypeName(
+                existingUnifiedParams[i].second->toString(), ownerArgs);
+            if (existing != expected) {
                 return false;
             }
         }
@@ -404,18 +410,20 @@ bool existingMethodMatches(
     return true;
 }
 
+// MYT-594 — a method the class inherits satisfies the interface too, so it is
+// not offered as a stub; an inherited ABSTRACT method does not, for a concrete
+// class (same rule as the missing-method diagnostic).
 bool classHasMethod(
+    const mtype::lsp::analysis::TypeHierarchy& hierarchy,
     const runtimeTypes::klass::ClassDefinition& cls,
     const RequiredMethod& required)
 {
     if (!required.signature) return true;
-    const auto overloads = cls.getAllInstanceMethodOverloads(required.signature->name);
-    for (const auto& method : overloads) {
-        if (method && existingMethodMatches(*method, *required.signature, required.substitutions)) {
-            return true;
-        }
-    }
-    return false;
+    return mtype::lsp::analysis::classChainProvides(hierarchy, cls, required.signature->name,
+        [&required](const runtimeTypes::klass::MethodDefinition& method,
+                    const mtype::lsp::analysis::TypeArgMap& ownerArgs) {
+            return existingMethodMatches(method, *required.signature, required.substitutions, ownerArgs);
+        });
 }
 
 std::string buildMethodStub(
@@ -953,10 +961,11 @@ std::vector<CodeAction> CodeActionHandler::getImplementInterfaceActions(
             emittedMethodKeys);
     }
 
+    const mtype::lsp::analysis::TypeHierarchy hierarchy(*doc->environment);
     std::vector<RequiredMethod> missingMethods;
     for (const auto& required : requiredMethods) {
         if (!required.signature) continue;
-        if (!classHasMethod(*classDef, required)) {
+        if (!classHasMethod(hierarchy, *classDef, required)) {
             missingMethods.push_back(required);
         }
     }

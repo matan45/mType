@@ -164,9 +164,8 @@ namespace parser
         // Parse optional generic type parameters
         if (tokenStream.current().type == TokenType::LESS)
         {
-            tokenStream.advance(); // consume '<'
-            genericParams = parseGenericTypeParameters();
-            tokenStream.expectGreaterForGeneric(); // consume '>' (handles >> for nested generics in constraints)
+            GenericParameterParser genericParser(tokenStream, context);
+            genericParams = genericParser.parseDelimitedTypeParameters();
 
             // Validate generic parameter count limit
             if (genericParams.size() > constants::MAX_GENERIC_PARAMETERS)
@@ -296,12 +295,6 @@ namespace parser
         tokenStream.advance();
     }
 
-    std::vector<GenericTypeParameter> InterfaceParser::parseGenericTypeParameters()
-    {
-        GenericParameterParser genericParser(tokenStream, context);
-        return genericParser.parseGenericTypeParameters();
-    }
-
     // ============================================================
     // Method signature (absorbed from InterfaceMethodSignatureParser)
     // ============================================================
@@ -326,18 +319,14 @@ namespace parser
             tokenStream.advance();
         }
 
+        // MYT-593: the shared closer handles a `>>` token that also closes the
+        // last parameter's bound (`<K extends Comparable<K>>`, and the spaced
+        // `<K extends Comparable<K> >`, which the lexer also turns into `>>`).
         std::vector<ast::GenericTypeParameter> methodGenericParameters;
         if (tokenStream.current().type == TokenType::LESS)
         {
-            tokenStream.advance();
             GenericParameterParser genericParser(tokenStream, context);
-            methodGenericParameters = genericParser.parseGenericTypeParameters();
-
-            if (tokenStream.current().type != TokenType::GREATER)
-            {
-                throw ParseException("Expected '>' after generic type parameters", tokenStream.current().location);
-            }
-            tokenStream.advance();
+            methodGenericParameters = genericParser.parseDelimitedTypeParameters();
         }
 
         if (tokenStream.current().type != TokenType::IDENTIFIER)

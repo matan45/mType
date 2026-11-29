@@ -24,6 +24,13 @@ namespace parser
         std::vector<GenericTypeParameter> parseGenericTypeParameters();
         GenericTypeParameter parseGenericTypeParameter();
 
+        /// Parses a full declaration-site type parameter list `< ... >`.
+        /// Precondition: the current token is `<`. The closer goes through
+        /// TokenStream::expectGreaterForGeneric, so a `>>` token that also
+        /// closes the last parameter's bound (`<K extends Comparable<K>>`) is
+        /// handled (MYT-593).
+        std::vector<GenericTypeParameter> parseDelimitedTypeParameters();
+
     private:
         std::string parseNestedGenericConstraint();
         void validateGenericParameterName(const std::string& paramName);

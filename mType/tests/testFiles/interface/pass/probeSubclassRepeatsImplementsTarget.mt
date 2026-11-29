@@ -1,9 +1,9 @@
-// MYT-565 probe 2 TARGET (registered skipped): the desired behaviour for a
-// concrete subclass that repeats `implements Coll<T>` while inheriting
-// `isBlank` from its abstract base. It should compile and behave exactly like
-// probe 1. Today it fails with "Class 'ArrayColl' must implement method
-// 'isBlank'" (pinned by interface/error/probeSubclassRepeatsImplements.mt).
-// Un-skip when MYT-594 lands (implements-check honours inherited methods).
+// MYT-565 probe 2 TARGET (fixed by MYT-594): a concrete subclass that repeats
+// `implements Coll<T>` while inheriting `isBlank` from its abstract base. It
+// compiles and behaves exactly like probe 1. Before MYT-594 it failed with
+// "Class 'ArrayColl' must implement method 'isBlank'", because the
+// implements-check only looked at the class's own methods and ran before the
+// parent class was linked.
 
 import * from "../../lib/primitives/Int.mt";
 

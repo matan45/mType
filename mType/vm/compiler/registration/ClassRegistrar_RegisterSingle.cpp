@@ -82,9 +82,8 @@ namespace vm::compiler::registration
 
         classRegistry->registerClass(className, classDef);
 
-        if (interfaceRegistrar && !classDef->getImplementedInterfaces().empty()) {
-            interfaceRegistrar->validateInterfaceImplementations(classDef, classNode);
-        }
+        // MYT-594: the implements-check needs the linked parent chain, so it
+        // runs after linking (ClassRegistrar::validateImplementedInterfaces).
 
         auto classMetadata = extractClassMetadata(classNode);
         program.registerClass(classMetadata);

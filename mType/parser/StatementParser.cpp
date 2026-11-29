@@ -973,10 +973,8 @@ namespace parser
         std::vector<GenericTypeParameter> functionGenericParameters;
         if (tokenStream.check(TokenType::LESS))
         {
-            tokenStream.advance();
             GenericParameterParser genericParser(tokenStream, context);
-            functionGenericParameters = genericParser.parseGenericTypeParameters();
-            tokenStream.expectGreaterForGeneric();
+            functionGenericParameters = genericParser.parseDelimitedTypeParameters();
         }
 
         if (!tokenStream.check(TokenType::IDENTIFIER))

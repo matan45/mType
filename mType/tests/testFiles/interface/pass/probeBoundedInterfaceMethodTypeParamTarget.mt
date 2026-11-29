@@ -1,9 +1,10 @@
-// MYT-565 probe 6 TARGET (registered skipped): the desired behaviour for a
-// bounded method type parameter on an interface method written without a
-// space: `<K extends Comparable<K>>`. Today the interface fails to parse with
-// "Expected '>' after generic type parameters" (pinned by
-// interface/error/probeBoundedInterfaceMethodTypeParam.mt). Un-skip when the
-// interface-method parser accepts the `>>` token (MYT-593).
+// MYT-565 probe 6 TARGET (fixed by MYT-593): a bounded method type parameter
+// on an interface method written without a space: `<K extends Comparable<K>>`.
+// The bound's closing `>` and the list's closing `>` lex as one `>>` token.
+// Before MYT-593 the interface-method parser checked for a literal `>` and
+// failed with "Expected '>' after generic type parameters"; it now uses the
+// same `>>`-aware closer as class methods. The spaced form `<K ... <K> >` is
+// probeBoundedInterfaceMethodTypeParamSpaced.mt.
 
 import * from "../../lib/interfaces/Comparable.mt";
 

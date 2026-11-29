@@ -329,6 +329,9 @@ namespace vm::compiler
     void BytecodeCompiler::linkParentClasses(ast::ASTNode* node)
     {
         classRegistrar.linkParentClasses(node);
+        // MYT-594/595: the implements-check needs every parent link and its
+        // type substitutions in place, including for imported classes.
+        classRegistrar.validateImplementedInterfaces(node);
     }
 
     void BytecodeCompiler::applyImportAliases(ast::ASTNode* node)

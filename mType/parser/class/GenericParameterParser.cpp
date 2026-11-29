@@ -108,6 +108,14 @@ namespace parser
         return parameters;
     }
 
+    std::vector<GenericTypeParameter> GenericParameterParser::parseDelimitedTypeParameters()
+    {
+        tokenStream.advance(); // consume '<'
+        std::vector<GenericTypeParameter> parameters = parseGenericTypeParameters();
+        tokenStream.expectGreaterForGeneric(); // consume '>' (or the pending half of '>>')
+        return parameters;
+    }
+
     GenericTypeParameter GenericParameterParser::parseGenericTypeParameter()
     {
         // Expect an identifier for the type parameter name

@@ -10825,6 +10825,24 @@
     <None Include="tests\testFiles\interface\error\extendsFinalInterface.mt">
       <Filter>testFiles\interface\error</Filter>
     </None>
+    <None Include="tests\testFiles\interface\error\implementsAbstractClassMissingParentInterfaceMethod.mt">
+      <Filter>testFiles\interface\error</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\error\implementsConcreteInheritsOnlyAbstract.mt">
+      <Filter>testFiles\interface\error</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\error\implementsGrandparentInterfaceMethodMissing.mt">
+      <Filter>testFiles\interface\error</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\error\implementsInheritedMethodNotPublic.mt">
+      <Filter>testFiles\interface\error</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\error\implementsInheritedMethodWrongReturnType.mt">
+      <Filter>testFiles\interface\error</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\error\implementsParentInterfaceParamTypeMismatch.mt">
+      <Filter>testFiles\interface\error</Filter>
+    </None>
     <None Include="tests\testFiles\interface\error\incompleteInterfaceImplementation.mt">
       <Filter>testFiles\interface\error</Filter>
     </None>
@@ -10853,6 +10871,9 @@
       <Filter>testFiles\interface\error</Filter>
     </None>
     <None Include="tests\testFiles\interface\error\interfaceInvalidCast.mt">
+      <Filter>testFiles\interface\error</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\error\interfaceMethodBoundedTypeParamExtraGreater.mt">
       <Filter>testFiles\interface\error</Filter>
     </None>
     <None Include="tests\testFiles\interface\error\interfaceMethodConflictChain.mt">
@@ -10888,10 +10909,7 @@
     <None Include="tests\testFiles\interface\error\parameterTypeMismatch.mt">
       <Filter>testFiles\interface\error</Filter>
     </None>
-    <None Include="tests\testFiles\interface\error\probeBoundedInterfaceMethodTypeParam.mt">
-      <Filter>testFiles\interface\error</Filter>
-    </None>
-    <None Include="tests\testFiles\interface\error\probeBoundedInterfaceMethodTypeParamSpaced.mt">
+    <None Include="tests\testFiles\interface\error\probeChildInterfaceParentMethodMissing.mt">
       <Filter>testFiles\interface\error</Filter>
     </None>
     <None Include="tests\testFiles\interface\error\probeDuplicateTypeName.mt">
@@ -10907,9 +10925,6 @@
       <Filter>testFiles\interface\error</Filter>
     </None>
     <None Include="tests\testFiles\interface\error\probeNullableReturnClassReceiverChecked.mt">
-      <Filter>testFiles\interface\error</Filter>
-    </None>
-    <None Include="tests\testFiles\interface\error\probeSubclassRepeatsImplements.mt">
       <Filter>testFiles\interface\error</Filter>
     </None>
     <None Include="tests\testFiles\interface\error\returnTypeMismatch.mt">
@@ -11041,6 +11056,54 @@
     <None Include="tests\testFiles\interface\pass\implementFinalInterface.mt">
       <Filter>testFiles\interface\pass</Filter>
     </None>
+    <None Include="tests\testFiles\interface\pass\implementsArrayTypeArgSubstitution.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\implementsArrayTypeArgSubstitution.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\implementsChildDeclaredBeforeParent.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\implementsChildDeclaredBeforeParent.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\implementsInheritedConcreteTypeArg.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\implementsInheritedConcreteTypeArg.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\implementsInheritedFromGrandparent.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\implementsInheritedFromGrandparent.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\implementsInheritedRenamedTypeParam.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\implementsInheritedRenamedTypeParam.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\implementsParentInterfaceConcreteArgs.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\implementsParentInterfaceConcreteArgs.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\implementsParentInterfaceDiamondGeneric.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\implementsParentInterfaceDiamondGeneric.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\implementsSatisfiedByObjectMethod.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\implementsSatisfiedByObjectMethod.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
     <None Include="tests\testFiles\interface\pass\interfaceAbstractPartialImplementation.expected">
       <Filter>testFiles\interface\pass</Filter>
     </None>
@@ -11165,6 +11228,18 @@
       <Filter>testFiles\interface\pass</Filter>
     </None>
     <None Include="tests\testFiles\interface\pass\interfaceManyImplementations.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\interfaceMethodBoundedLastOfTwoTypeParams.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\interfaceMethodBoundedLastOfTwoTypeParams.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\interfaceMethodBoundedThenNestedGeneric.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\interfaceMethodBoundedThenNestedGeneric.mt">
       <Filter>testFiles\interface\pass</Filter>
     </None>
     <None Include="tests\testFiles\interface\pass\interfaceMethodLevelGenerics.expected">
@@ -11374,6 +11449,12 @@
     <None Include="tests\testFiles\interface\pass\probeAbstractBaseRenamedTypeParam.mt">
       <Filter>testFiles\interface\pass</Filter>
     </None>
+    <None Include="tests\testFiles\interface\pass\probeBoundedInterfaceMethodTypeParamSpaced.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeBoundedInterfaceMethodTypeParamSpaced.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
     <None Include="tests\testFiles\interface\pass\probeBoundedInterfaceMethodTypeParamTarget.expected">
       <Filter>testFiles\interface\pass</Filter>
     </None>
@@ -11384,12 +11465,6 @@
       <Filter>testFiles\interface\pass</Filter>
     </None>
     <None Include="tests\testFiles\interface\pass\probeBoundedInterfaceMethodTypeParamUnbounded.mt">
-      <Filter>testFiles\interface\pass</Filter>
-    </None>
-    <None Include="tests\testFiles\interface\pass\probeChildInterfaceParentMethodsUnchecked.expected">
-      <Filter>testFiles\interface\pass</Filter>
-    </None>
-    <None Include="tests\testFiles\interface\pass\probeChildInterfaceParentMethodsUnchecked.mt">
       <Filter>testFiles\interface\pass</Filter>
     </None>
     <None Include="tests\testFiles\interface\pass\probeDuplicateTypeNameShadowed.expected">

@@ -542,6 +542,9 @@
     <ClCompile Include="vm\compiler\registration\InterfaceRegistrar.cpp">
       <Filter>vm\compiler\registration</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\registration\InterfaceRegistrar_Implements.cpp">
+      <Filter>vm\compiler\registration</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\types\ExpectedTypeContext.cpp">
       <Filter>vm\compiler\types</Filter>
     </ClCompile>

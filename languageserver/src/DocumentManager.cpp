@@ -27,7 +27,7 @@
 #include "analysis/UnresolvedTypeAnalyzer.hpp"
 #include "analysis/BestEffortLexer.hpp"
 #include "analysis/ReceiverTypeResolver.hpp"
-#include "analysis/InterfaceHierarchyWalker.hpp"
+#include "analysis/InterfaceConformance.hpp"
 #include "analysis/TypeHierarchy.hpp"
 #include "analysis/MemberAtCursor.hpp"
 #include "analysis/MemberHoverText.hpp"
@@ -48,125 +48,40 @@ namespace mtype::lsp {
 
 namespace {
 
-// MYT-361 — strip whitespace so generic-arg formatting differences
-// ("List<String, Int>" vs "List<String,Int>") don't break equality.
-std::string normalizeTypeString(const std::string& typeStr)
+// MYT-361/594 — one MissingInterfaceMethod diagnostic per required signature
+// (the whole interface closure, substituted) that neither the class nor one of
+// its ancestor classes provides.
+void appendMissingInterfaceMethods(
+    const ast::nodes::classes::ClassNode& classNode,
+    const runtimeTypes::klass::ClassDefinition& classDef,
+    const std::shared_ptr<runtimeTypes::klass::InterfaceRegistry>& interfaceRegistry,
+    const analysis::TypeHierarchy& hierarchy,
+    const ::types::TypeSubstitutionService& subst,
+    std::vector<diagnostics::Diagnostic>& out)
 {
-    std::string normalized;
-    normalized.reserve(typeStr.size());
-    for (char c : typeStr) {
-        if (c != ' ') normalized += c;
-    }
-    return normalized;
-}
-
-std::string typeToString(const ::types::UnifiedTypePtr& type)
-{
-    return type ? type->toString() : std::string();
-}
-
-// MYT-361 — when collecting an interface's required method signatures for the
-// implements-check, substitute the interface's type parameters with the
-// concrete arguments from the `implements` clause. e.g. given
-//   interface Predicate<T> { test(T t): bool; }
-//   class P implements Predicate<int> { ... }
-// the required signature should be `test(int): bool`, not `test(T): bool`.
-// Hierarchy traversal lives in analysis::walkInterfaceHierarchy; this just
-// shapes each visited iface into a substituted MethodSignature.
-void collectInterfaceSignatures(
-    const std::string& interfaceName,
-    const std::shared_ptr<runtimeTypes::klass::InterfaceRegistry>& registry,
-    std::vector<runtimeTypes::klass::MethodSignature>& out,
-    std::unordered_set<std::string>& emitted,
-    const ::types::TypeSubstitutionService& subst)
-{
-    analysis::walkInterfaceHierarchy(interfaceName, registry, subst,
-        [&](const runtimeTypes::klass::InterfaceDefinition& iface,
-            const std::unordered_map<std::string, std::string>& substitutions) {
-            for (const auto& sig : iface.getMethodSignatures()) {
-                const std::string key = sig.name + "/" + std::to_string(sig.parameters.size());
-                if (!emitted.insert(key).second) continue;
-
-                runtimeTypes::klass::MethodSignature substituted;
-                substituted.name = sig.name;
-                substituted.genericParameters = sig.genericParameters;
-
-                // MYT-496 — analysis::substituteTypeName, not the engine's
-                // resolveGenericType (which mangles `List<T[]>`).
-                if (sig.returnType) {
-                    substituted.returnType = ::types::UnifiedType::classType(
-                        analysis::substituteTypeName(sig.returnType->toString(), substitutions));
-                }
-                for (const auto& [pname, ptype] : sig.parameters) {
-                    ::types::UnifiedTypePtr newType;
-                    if (ptype) {
-                        newType = ::types::UnifiedType::classType(
-                            analysis::substituteTypeName(ptype->toString(), substitutions));
-                    }
-                    substituted.parameters.emplace_back(pname, newType);
-                }
-
-                out.push_back(std::move(substituted));
-            }
-        });
-}
-
-// MYT-361 — for each candidate overload of `sig.name` on the class, compare
-// parameter types and return type against the (already-substituted) interface
-// signature. Returns true if any overload satisfies the signature.
-//
-// `this` handling: the LSP path and the compiler path build MethodDefinitions
-// differently — the compiler-side ClassRegistrar prepends a `this` parameter,
-// while the LSP's SymbolRegistrationVisitor stores only user-declared params.
-// We detect a leading `this` by either name or by the candidate having exactly
-// one more parameter than the interface signature, and strip it before
-// comparison.
-bool overloadMatchesSignature(
-    const std::shared_ptr<runtimeTypes::klass::MethodDefinition>& candidate,
-    const runtimeTypes::klass::MethodSignature& sig)
-{
-    if (!candidate) return false;
-
-    const auto& candidateParams = candidate->getParameters();
-    size_t paramOffset = 0;
-    size_t userParamCount = candidateParams.size();
-
-    if (!candidateParams.empty()
-        && (candidateParams.front().first == "this"
-            || (!candidate->isStatic() && userParamCount == sig.parameters.size() + 1))) {
-        paramOffset = 1;
-        userParamCount--;
+    std::vector<runtimeTypes::klass::MethodSignature> required;
+    std::unordered_set<std::string> emitted;
+    for (const auto& interfaceName : classNode.getImplementedInterfaces()) {
+        analysis::collectInterfaceSignatures(interfaceName, interfaceRegistry,
+            required, emitted, subst);
     }
 
-    if (userParamCount != sig.parameters.size()) return false;
+    for (const auto& sig : required) {
+        const bool provided = analysis::classChainProvides(hierarchy, classDef, sig.name,
+            [&sig](const runtimeTypes::klass::MethodDefinition& candidate,
+                   const analysis::TypeArgMap& ownerArgs) {
+                return analysis::overloadMatchesSignature(candidate, sig, ownerArgs);
+            });
+        if (provided) continue;
 
-    const auto& unifiedParams = candidate->getUnifiedParameters();
-    for (size_t i = 0; i < sig.parameters.size(); ++i) {
-        const size_t srcIdx = i + paramOffset;
-        std::string candidateType;
-        if (srcIdx < unifiedParams.size() && unifiedParams[srcIdx].second) {
-            candidateType = unifiedParams[srcIdx].second->toString();
-        } else if (srcIdx < candidateParams.size()) {
-            candidateType = ::types::TypeConversionUtils::getTypeDisplayName(
-                candidateParams[srcIdx].second);
-        }
-
-        if (normalizeTypeString(candidateType)
-            != normalizeTypeString(typeToString(sig.parameters[i].second))) {
-            return false;
-        }
+        out.push_back(
+            diagnostics::DiagnosticBuilder(diagnostics::codes::InheritanceError)
+                .withMessage("class '" + classNode.getClassName()
+                    + "' must implement interface method '" + sig.name + "'")
+                .withPrimary(classNode.getLocation(), "missing interface method")
+                .withSourceException("MissingInterfaceMethod")
+                .build());
     }
-
-    std::string candidateReturn;
-    if (candidate->getUnifiedReturnType()) {
-        candidateReturn = candidate->getUnifiedReturnType()->toString();
-    } else {
-        candidateReturn = ::types::TypeConversionUtils::getTypeDisplayName(
-            candidate->getReturnType());
-    }
-
-    return normalizeTypeString(candidateReturn)
-        == normalizeTypeString(typeToString(sig.returnType));
 }
 
 std::vector<diagnostics::Diagnostic> findMissingInterfaceMethodDiagnostics(const Document& doc)
@@ -179,6 +94,8 @@ std::vector<diagnostics::Diagnostic> findMissingInterfaceMethodDiagnostics(const
     if (!classRegistry || !interfaceRegistry) return out;
 
     ::types::TypeSubstitutionService subst;
+    // MYT-594 — walks parents by name; the LSP never links them.
+    const analysis::TypeHierarchy hierarchy(*doc.environment);
 
     for (const auto& root : doc.ast) {
         auto* program = dynamic_cast<ast::nodes::statements::ProgramNode*>(root.get());
@@ -186,39 +103,13 @@ std::vector<diagnostics::Diagnostic> findMissingInterfaceMethodDiagnostics(const
 
         for (const auto& statement : program->getStatements()) {
             auto* classNode = dynamic_cast<ast::nodes::classes::ClassNode*>(statement.get());
-            if (!classNode) continue;
-            const auto& interfaces = classNode->getImplementedInterfaces();
-            if (interfaces.empty()) continue;
+            if (!classNode || classNode->getImplementedInterfaces().empty()) continue;
 
             auto classDef = classRegistry->findClass(classNode->getClassName());
             if (!classDef) continue;
 
-            std::vector<runtimeTypes::klass::MethodSignature> required;
-            std::unordered_set<std::string> emitted;
-            for (const auto& interfaceName : interfaces) {
-                collectInterfaceSignatures(interfaceName, interfaceRegistry,
-                    required, emitted, subst);
-            }
-
-            for (const auto& sig : required) {
-                const auto& overloads = classDef->getAllInstanceMethodOverloads(sig.name);
-                bool matched = false;
-                for (const auto& candidate : overloads) {
-                    if (overloadMatchesSignature(candidate, sig)) {
-                        matched = true;
-                        break;
-                    }
-                }
-                if (matched) continue;
-
-                out.push_back(
-                    diagnostics::DiagnosticBuilder(diagnostics::codes::InheritanceError)
-                        .withMessage("class '" + classNode->getClassName()
-                            + "' must implement interface method '" + sig.name + "'")
-                        .withPrimary(classNode->getLocation(), "missing interface method")
-                        .withSourceException("MissingInterfaceMethod")
-                        .build());
-            }
+            appendMissingInterfaceMethods(*classNode, *classDef, interfaceRegistry,
+                hierarchy, subst, out);
         }
     }
 

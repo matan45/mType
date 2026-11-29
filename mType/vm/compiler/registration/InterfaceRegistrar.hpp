@@ -4,12 +4,15 @@
 #include "../../../errors/SourceLocation.hpp"
 #include "../../../environment/Environment.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
+#include "../../../environment/registry/InterfaceDefinition.hpp"
+#include "../../../environment/registry/MethodDefinition.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 #include <memory>
 #include <string>
 #include <vector>
 #include <utility>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace vm::compiler::registration
 {
@@ -33,15 +36,90 @@ namespace vm::compiler::registration
         // Traverse AST and register all interfaces
         void registerInterfaces(ast::ASTNode* node);
 
-        // Interface implementation validation
+        // Interface implementation validation (InterfaceRegistrar_Implements.cpp).
+        // Needs the class's parent chain linked: methods inherited from base
+        // classes satisfy the interface (MYT-594), and every interface reached
+        // through `extends` is checked too (MYT-595).
         void validateInterfaceImplementations(
             std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDef,
             ast::ClassNode* classNode
         );
 
     private:
+        using SubstitutionMap = std::unordered_map<std::string, std::string>;
+        using ClassDefPtr = std::shared_ptr<runtimeTypes::klass::ClassDefinition>;
+
+        // One interface the class must satisfy. `substitutions` binds the
+        // interface's own type parameters, in the implementing class's scope.
+        struct RequiredInterface
+        {
+            std::shared_ptr<runtimeTypes::klass::InterfaceDefinition> def;
+            SubstitutionMap substitutions;
+            std::string displayName;  // e.g. "Coll<T>"
+            std::string viaName;      // the direct `implements` entry; empty when direct
+        };
+
+        // The method that provides an interface method: the class's own, or the
+        // nearest ancestor's. `classScope` maps the declaring class's type
+        // parameters into the implementing class's scope (empty when own).
+        struct ImplementingMethod
+        {
+            std::shared_ptr<runtimeTypes::klass::MethodDefinition> method;
+            ClassDefPtr declaringClass;
+            SubstitutionMap classScope;
+            bool inherited = false;
+        };
+
         std::shared_ptr<environment::Environment> environment;
         ::types::TypeSubstitutionService& typeSubstitutionService;
+
+        // Implements-check helpers (InterfaceRegistrar_Implements.cpp)
+        RequiredInterface resolveImplementsEntry(
+            const std::string& entry,
+            const ast::SourceLocation& classLocation
+        ) const;
+        void appendParentInterfaces(
+            const RequiredInterface& node,
+            std::vector<RequiredInterface>& out,
+            std::unordered_set<std::string>& seen,
+            int depth
+        ) const;
+        ImplementingMethod findImplementingMethod(
+            const ClassDefPtr& classDef,
+            const std::string& methodName
+        ) const;
+        SubstitutionMap composeIntoClassScope(
+            const SubstitutionMap& parentMap,
+            const SubstitutionMap& scope
+        ) const;
+        void validateRequiredMethods(
+            const ClassDefPtr& classDef,
+            ast::ClassNode* classNode,
+            const RequiredInterface& required
+        ) const;
+        void validateRequiredMethod(
+            const ClassDefPtr& classDef,
+            ast::ClassNode* classNode,
+            const RequiredInterface& required,
+            const runtimeTypes::klass::MethodSignature& signature
+        ) const;
+        void validateReturnType(
+            const ClassDefPtr& classDef,
+            const RequiredInterface& required,
+            const runtimeTypes::klass::MethodSignature& signature,
+            const ImplementingMethod& impl,
+            const std::string& suffix,
+            const ast::SourceLocation& location
+        ) const;
+        void validateParameters(
+            const ClassDefPtr& classDef,
+            const RequiredInterface& required,
+            const runtimeTypes::klass::MethodSignature& signature,
+            const ImplementingMethod& impl,
+            const std::string& suffix,
+            const ast::SourceLocation& location
+        ) const;
+        std::string toClassScope(const ImplementingMethod& impl, const std::string& typeName) const;
 
         // Helper methods
         std::pair<std::string, std::vector<std::string>> parseGenericInterfaceName(

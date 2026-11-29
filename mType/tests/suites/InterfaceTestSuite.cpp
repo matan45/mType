@@ -380,21 +380,15 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-565 Probe 2b Abstract Base Chain With Child Interface",
                         passPath + "probeAbstractBaseChainChildInterface.mt");
 
-        // Probe 2: subclass repeats `implements` while inheriting a method (MYT-594)
-        // tripwire: flips when MYT-594 lands; then un-skip the target below
-        addTestFromFile("MYT-565 Probe 2 Subclass Repeats Implements Rejected",
-                        errorPath + "probeSubclassRepeatsImplements.mt",
-                        TestType::ERROR_EXPECTED,
-                        "Class 'ArrayColl' must implement method 'isBlank'");
-        addSkippedTest("MYT-565 Probe 2 Target Subclass Repeats Implements",
-                        "MYT-565 target, blocked by MYT-594 (implements-check ignores inherited "
-                        "methods). Un-skip as addOutputVerificationTest on "
-                        + passPath + "probeSubclassRepeatsImplementsTarget.mt");
+        // Probe 2: subclass repeats `implements` while inheriting a method (fixed by MYT-594)
+        addOutputVerificationTest("MYT-565 Probe 2 Target Subclass Repeats Implements",
+                        passPath + "probeSubclassRepeatsImplementsTarget.mt");
 
-        // Probe 2c: parent-interface methods are not checked (MYT-595)
-        // tripwire: flips to a compile error when MYT-595 lands; then move to error/
-        addOutputVerificationTest("MYT-565 Probe 2c Child Interface Parent Methods Unchecked",
-                        passPath + "probeChildInterfaceParentMethodsUnchecked.mt");
+        // Probe 2c: parent-interface methods are checked (fixed by MYT-595)
+        addTestFromFile("MYT-565 Probe 2c Child Interface Parent Method Missing Rejected",
+                        errorPath + "probeChildInterfaceParentMethodMissing.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class 'HalfLst' must implement method 'size' from interface 'Coll<T>' (via 'Lst<T>')");
 
         // Probe 4/4b: same-name interface methods of different arity (MYT-581)
         // tripwires: flip when MYT-581 lands; then un-skip the target (MYT-581 AC7)
@@ -411,21 +405,11 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED,
                         "Method 'add' in class 'ArrPile' has 2 parameters but interface");
 
-        // Probe 6: bounded method type parameter on an interface method (MYT-593)
-        // tripwires: flip when MYT-593 lands; then un-skip the target below
-        addTestFromFile("MYT-565 Probe 6 Bounded Interface Method Type Param Rejected",
-                        errorPath + "probeBoundedInterfaceMethodTypeParam.mt",
-                        TestType::ERROR_EXPECTED,
-                        "Expected '>' after generic type parameters");
-        addTestFromFile("MYT-565 Probe 6b Spaced Bounded Interface Method Type Param Rejected",
-                        errorPath + "probeBoundedInterfaceMethodTypeParamSpaced.mt",
-                        TestType::ERROR_EXPECTED,
-                        "Expected '>' after generic type parameters");
-        addSkippedTest("MYT-565 Probe 6 Target Bounded Interface Method Type Param",
-                        "MYT-565 target, blocked by MYT-593 (interface-method type params with a "
-                        "generic bound on the last parameter fail to parse). Un-skip as "
-                        "addOutputVerificationTest on "
-                        + passPath + "probeBoundedInterfaceMethodTypeParamTarget.mt");
+        // Probe 6: bounded method type parameter on an interface method (fixed by MYT-593)
+        addOutputVerificationTest("MYT-565 Probe 6 Target Bounded Interface Method Type Param",
+                        passPath + "probeBoundedInterfaceMethodTypeParamTarget.mt");
+        addOutputVerificationTest("MYT-565 Probe 6b Spaced Bounded Interface Method Type Param",
+                        passPath + "probeBoundedInterfaceMethodTypeParamSpaced.mt");
         addOutputVerificationTest("MYT-565 Probe 6c Unbounded Interface Method Workaround",
                         passPath + "probeBoundedInterfaceMethodTypeParamUnbounded.mt");
 
@@ -465,5 +449,59 @@ namespace tests::testSuite
                         "Interface 'Comparable' expects 1 type arguments but got 0");
         addOutputVerificationTest("MYT-565 Probe 10b Duplicate Generic Comparable Silently Ignored",
                         passPath + "probeDuplicateTypeNameShadowed.mt");
+
+        // === MYT-593: generic bound on an interface method's type parameters ===
+        addOutputVerificationTest("MYT-593 Bounded Last Of Two Interface Method Type Params",
+                        passPath + "interfaceMethodBoundedLastOfTwoTypeParams.mt");
+        addOutputVerificationTest("MYT-593 Nested Generics Parse After Bounded Interface Method",
+                        passPath + "interfaceMethodBoundedThenNestedGeneric.mt");
+        addTestFromFile("MYT-593 Extra Closing Angle After Bounded Type Param Rejected",
+                        errorPath + "interfaceMethodBoundedTypeParamExtraGreater.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Expected method name");
+
+        // === MYT-594: inherited methods satisfy the implements-check ===
+        addOutputVerificationTest("MYT-594 Inherited Method With Renamed Type Param",
+                        passPath + "implementsInheritedRenamedTypeParam.mt");
+        addOutputVerificationTest("MYT-594 Inherited Method From Grandparent",
+                        passPath + "implementsInheritedFromGrandparent.mt");
+        addOutputVerificationTest("MYT-594 Inherited Method With Concrete Type Arg",
+                        passPath + "implementsInheritedConcreteTypeArg.mt");
+        addOutputVerificationTest("MYT-594 Implementing Class Declared Before Its Parents",
+                        passPath + "implementsChildDeclaredBeforeParent.mt");
+        addOutputVerificationTest("MYT-594 Interface Satisfied By Object Method",
+                        passPath + "implementsSatisfiedByObjectMethod.mt");
+        addTestFromFile("MYT-594 Inherited Method Wrong Return Type Rejected",
+                        errorPath + "implementsInheritedMethodWrongReturnType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'size' in class 'Sub' has return type 'string' but interface 'Sized' requires 'int' (inherited from 'Base')");
+        addTestFromFile("MYT-594 Inherited Private Method Rejected",
+                        errorPath + "implementsInheritedMethodNotPublic.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'size' in class 'Sub' must be public when implementing interface 'Sized'");
+        addTestFromFile("MYT-594 Concrete Class With Only Abstract Provider Rejected",
+                        errorPath + "implementsConcreteInheritsOnlyAbstract.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class 'Leaf' must implement method 'size' from interface 'Sized'");
+
+        // === MYT-595: the implements-check covers the parent-interface closure ===
+        addOutputVerificationTest("MYT-595 Parent Interface With Concrete Type Args",
+                        passPath + "implementsParentInterfaceConcreteArgs.mt");
+        addOutputVerificationTest("MYT-595 Generic Diamond Parent Interface Checked Once",
+                        passPath + "implementsParentInterfaceDiamondGeneric.mt");
+        addOutputVerificationTest("MYT-595 Array Type Arg Substituted Through Parent Interface",
+                        passPath + "implementsArrayTypeArgSubstitution.mt");
+        addTestFromFile("MYT-595 Grandparent Interface Method Missing Rejected",
+                        errorPath + "implementsGrandparentInterfaceMethodMissing.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class 'X' must implement method 'a' from interface 'A' (via 'C')");
+        addTestFromFile("MYT-595 Parent Interface Param Type Mismatch Rejected",
+                        errorPath + "implementsParentInterfaceParamTypeMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "but interface 'Sink<Apple>' requires 'Apple' (via 'FruitSink')");
+        addTestFromFile("MYT-595 Abstract Class Missing Parent Interface Method Rejected",
+                        errorPath + "implementsAbstractClassMissingParentInterfaceMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class 'AbstractLst' must implement method 'size' from interface 'Coll<T>' (via 'Lst<T>')");
     }
 }

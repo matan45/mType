@@ -349,6 +349,9 @@ void DocumentManagerTestSuite::registerTests(LspTestHarness& harness) {
 
     // MYT-535 — lexer errors.
     registerMyt535DocumentManagerTests(harness);
+
+    // MYT-594 — inherited methods satisfy the implements-check.
+    registerMyt594DocumentManagerTests(harness);
 }
 
 } // namespace mtype::lsp::test
