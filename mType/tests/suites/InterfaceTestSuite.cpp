@@ -362,5 +362,108 @@ namespace tests::testSuite
                 require(!interp.classImplementsInterface("GreeterBase", "IFarewell"),
                         "unrelated interface must stay false on the base class too");
             });
+
+        // === MYT-565: capability probes for the collections/Stream design (spike) ===
+        // Each probe pins what the compiler accepts today for a shape the
+        // MYT-573/576/578/581 designs rely on. Verdicts are recorded on MYT-565.
+        // - "Target" fixtures hold the DESIRED behaviour and are registered
+        //   skipped; un-skip them when the blocking ticket lands.
+        // - "tripwire" fixtures pin TODAY's behaviour (error message or output)
+        //   and flip red when it changes; then un-skip the target / re-pin.
+
+        // Probe 1/1b/2b: generic abstract bases implementing generic interfaces (MYT-573)
+        addOutputVerificationTest("MYT-565 Probe 1 Generic Abstract Base Implements Interface",
+                        passPath + "probeGenericAbstractBaseInterface.mt");
+        // tripwire: line 2 flips to true when inherited interface args are substituted
+        addOutputVerificationTest("MYT-565 Probe 1b Abstract Base Renamed Type Param",
+                        passPath + "probeAbstractBaseRenamedTypeParam.mt");
+        addOutputVerificationTest("MYT-565 Probe 2b Abstract Base Chain With Child Interface",
+                        passPath + "probeAbstractBaseChainChildInterface.mt");
+
+        // Probe 2: subclass repeats `implements` while inheriting a method (MYT-594)
+        // tripwire: flips when MYT-594 lands; then un-skip the target below
+        addTestFromFile("MYT-565 Probe 2 Subclass Repeats Implements Rejected",
+                        errorPath + "probeSubclassRepeatsImplements.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class 'ArrayColl' must implement method 'isBlank'");
+        addSkippedTest("MYT-565 Probe 2 Target Subclass Repeats Implements",
+                        "MYT-565 target, blocked by MYT-594 (implements-check ignores inherited "
+                        "methods). Un-skip as addOutputVerificationTest on "
+                        + passPath + "probeSubclassRepeatsImplementsTarget.mt");
+
+        // Probe 2c: parent-interface methods are not checked (MYT-595)
+        // tripwire: flips to a compile error when MYT-595 lands; then move to error/
+        addOutputVerificationTest("MYT-565 Probe 2c Child Interface Parent Methods Unchecked",
+                        passPath + "probeChildInterfaceParentMethodsUnchecked.mt");
+
+        // Probe 4/4b: same-name interface methods of different arity (MYT-581)
+        // tripwires: flip when MYT-581 lands; then un-skip the target (MYT-581 AC7)
+        addTestFromFile("MYT-565 Probe 4 Interface Arity Overload Rejected",
+                        errorPath + "probeInterfaceArityOverload.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'put' in class 'SumAcc' has 1 parameters but interface");
+        addSkippedTest("MYT-565 Probe 4 Target Interface Arity Overload",
+                        "MYT-565 target, blocked by MYT-581 (implements-check compares only the "
+                        "first same-name overload). Un-skip as addOutputVerificationTest on "
+                        + passPath + "probeInterfaceArityOverloadTarget.mt");
+        addTestFromFile("MYT-565 Probe 4b Extra Overload Declared First Rejected",
+                        errorPath + "probeExtraOverloadDeclaredFirst.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'add' in class 'ArrPile' has 2 parameters but interface");
+
+        // Probe 6: bounded method type parameter on an interface method (MYT-593)
+        // tripwires: flip when MYT-593 lands; then un-skip the target below
+        addTestFromFile("MYT-565 Probe 6 Bounded Interface Method Type Param Rejected",
+                        errorPath + "probeBoundedInterfaceMethodTypeParam.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Expected '>' after generic type parameters");
+        addTestFromFile("MYT-565 Probe 6b Spaced Bounded Interface Method Type Param Rejected",
+                        errorPath + "probeBoundedInterfaceMethodTypeParamSpaced.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Expected '>' after generic type parameters");
+        addSkippedTest("MYT-565 Probe 6 Target Bounded Interface Method Type Param",
+                        "MYT-565 target, blocked by MYT-593 (interface-method type params with a "
+                        "generic bound on the last parameter fail to parse). Un-skip as "
+                        "addOutputVerificationTest on "
+                        + passPath + "probeBoundedInterfaceMethodTypeParamTarget.mt");
+        addOutputVerificationTest("MYT-565 Probe 6c Unbounded Interface Method Workaround",
+                        passPath + "probeBoundedInterfaceMethodTypeParamUnbounded.mt");
+
+        // Probe 7: nullable `T?` results through interface receivers (MYT-596)
+        addOutputVerificationTest("MYT-565 Probe 7 Nullable Return Via Interface Narrowed",
+                        passPath + "probeNullableReturnViaInterface.mt");
+        // tripwires: flip to compile errors when MYT-596 lands; then move to error/
+        addOutputVerificationTest("MYT-565 Probe 7c Nullable Return Via Interface Unchecked",
+                        passPath + "probeNullableReturnInterfaceUnchecked.mt");
+        addOutputVerificationTest("MYT-565 Probe 7e Nullable Return Via Generic Class Unchecked",
+                        passPath + "probeNullableReturnGenericClassUnchecked.mt");
+        addOutputVerificationTest("MYT-565 Probe 7d Nullable Return Impl Widened Accepted",
+                        passPath + "probeNullableReturnImplWidenedAccepted.mt");
+        // control: non-generic class receivers ARE checked
+        addTestFromFile("MYT-565 Probe 7 Control Nullable Return Class Receiver Checked",
+                        errorPath + "probeNullableReturnClassReceiverChecked.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot call method 'getValue' on nullable receiver");
+
+        // Probe 9: lambda on a parent-interface method via a child-interface receiver (MYT-581 AC2)
+        addOutputVerificationTest("MYT-565 Probe 9 Lambda On Parent Interface Method",
+                        passPath + "probeLambdaOnParentInterfaceMethod.mt");
+        // tripwire: flips to a compile error when child receivers walk parent signatures
+        addOutputVerificationTest("MYT-565 Probe 9u Lambda Via Child Interface Untyped",
+                        passPath + "probeLambdaOnParentInterfaceUntyped.mt");
+        // control: via the parent-interface receiver the lambda IS typed
+        addTestFromFile("MYT-565 Probe 9 Control Lambda Via Parent Interface Typed",
+                        errorPath + "probeLambdaOnParentInterfaceTypedViaParent.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'noSuchMethod' not found in class 'Int'");
+
+        // Probe 10: script redefines an interface the import closure defines (MYT-598)
+        // tripwires: flip when MYT-598 lands; then re-pin to the duplicate-declaration message
+        addTestFromFile("MYT-565 Probe 10 Duplicate Non-Generic Comparable Rejected",
+                        errorPath + "probeDuplicateTypeName.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Interface 'Comparable' expects 1 type arguments but got 0");
+        addOutputVerificationTest("MYT-565 Probe 10b Duplicate Generic Comparable Silently Ignored",
+                        passPath + "probeDuplicateTypeNameShadowed.mt");
     }
 }

@@ -4555,6 +4555,9 @@
     <None Include="tests\testFiles\class\error\privateStaticMethodInheritance.mt">
       <Filter>testFiles\class\error</Filter>
     </None>
+    <None Include="tests\testFiles\class\error\probeInheritedFieldRead.mt">
+      <Filter>testFiles\class\error</Filter>
+    </None>
     <None Include="tests\testFiles\class\error\protectedInterfaceMethod.mt">
       <Filter>testFiles\class\error</Filter>
     </None>
@@ -5186,6 +5189,12 @@
       <Filter>testFiles\class\pass</Filter>
     </None>
     <None Include="tests\testFiles\class\pass\polymorphism.mt">
+      <Filter>testFiles\class\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\class\pass\probeInheritedFieldWriteBareShadows.expected">
+      <Filter>testFiles\class\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\class\pass\probeInheritedFieldWriteBareShadows.mt">
       <Filter>testFiles\class\pass</Filter>
     </None>
     <None Include="tests\testFiles\class\pass\protectedAccessInSubclass.expected">
@@ -8164,6 +8173,12 @@
     <None Include="tests\testFiles\generics\error\primitiveStringType.mt">
       <Filter>testFiles\generics\error</Filter>
     </None>
+    <None Include="tests\testFiles\generics\error\probeInterfaceGenericMethodTypeArgUnbound.mt">
+      <Filter>testFiles\generics\error</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\error\probeTypeParamInferredClassReceiver.mt">
+      <Filter>testFiles\generics\error</Filter>
+    </None>
     <None Include="tests\testFiles\generics\error\recursiveTypeBounds.mt">
       <Filter>testFiles\generics\error</Filter>
     </None>
@@ -8822,6 +8837,42 @@
       <Filter>testFiles\generics\pass</Filter>
     </None>
     <None Include="tests\testFiles\generics\pass\partialInferenceCombined.mt">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\probeBoundNotEnforced.expected">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\probeBoundNotEnforced.mt">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\probeInterfaceGenericMethodWrongTypeArgCount.expected">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\probeInterfaceGenericMethodWrongTypeArgCount.mt">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\probeNaturalOrderInGenericClass.expected">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\probeNaturalOrderInGenericClass.mt">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\probeTypeParamExplicitArgument.expected">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\probeTypeParamExplicitArgument.mt">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\probeTypeParamInferredFromArgument.expected">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\probeTypeParamInferredFromArgument.mt">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\probeValueClassGenericInterface.expected">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\probeValueClassGenericInterface.mt">
       <Filter>testFiles\generics\pass</Filter>
     </None>
     <None Include="tests\testFiles\generics\pass\recursiveListOfList.expected">
@@ -10837,6 +10888,30 @@
     <None Include="tests\testFiles\interface\error\parameterTypeMismatch.mt">
       <Filter>testFiles\interface\error</Filter>
     </None>
+    <None Include="tests\testFiles\interface\error\probeBoundedInterfaceMethodTypeParam.mt">
+      <Filter>testFiles\interface\error</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\error\probeBoundedInterfaceMethodTypeParamSpaced.mt">
+      <Filter>testFiles\interface\error</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\error\probeDuplicateTypeName.mt">
+      <Filter>testFiles\interface\error</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\error\probeExtraOverloadDeclaredFirst.mt">
+      <Filter>testFiles\interface\error</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\error\probeInterfaceArityOverload.mt">
+      <Filter>testFiles\interface\error</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\error\probeLambdaOnParentInterfaceTypedViaParent.mt">
+      <Filter>testFiles\interface\error</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\error\probeNullableReturnClassReceiverChecked.mt">
+      <Filter>testFiles\interface\error</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\error\probeSubclassRepeatsImplements.mt">
+      <Filter>testFiles\interface\error</Filter>
+    </None>
     <None Include="tests\testFiles\interface\error\returnTypeMismatch.mt">
       <Filter>testFiles\interface\error</Filter>
     </None>
@@ -11285,6 +11360,96 @@
       <Filter>testFiles\interface\pass</Filter>
     </None>
     <None Include="tests\testFiles\interface\pass\multipleInterfaceImplementation.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeAbstractBaseChainChildInterface.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeAbstractBaseChainChildInterface.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeAbstractBaseRenamedTypeParam.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeAbstractBaseRenamedTypeParam.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeBoundedInterfaceMethodTypeParamTarget.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeBoundedInterfaceMethodTypeParamTarget.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeBoundedInterfaceMethodTypeParamUnbounded.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeBoundedInterfaceMethodTypeParamUnbounded.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeChildInterfaceParentMethodsUnchecked.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeChildInterfaceParentMethodsUnchecked.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeDuplicateTypeNameShadowed.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeDuplicateTypeNameShadowed.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeGenericAbstractBaseInterface.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeGenericAbstractBaseInterface.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeInterfaceArityOverloadTarget.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeInterfaceArityOverloadTarget.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeLambdaOnParentInterfaceMethod.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeLambdaOnParentInterfaceMethod.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeLambdaOnParentInterfaceUntyped.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeLambdaOnParentInterfaceUntyped.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeNullableReturnGenericClassUnchecked.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeNullableReturnGenericClassUnchecked.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeNullableReturnImplWidenedAccepted.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeNullableReturnImplWidenedAccepted.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeNullableReturnInterfaceUnchecked.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeNullableReturnInterfaceUnchecked.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeNullableReturnViaInterface.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeNullableReturnViaInterface.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeSubclassRepeatsImplementsTarget.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\probeSubclassRepeatsImplementsTarget.mt">
       <Filter>testFiles\interface\pass</Filter>
     </None>
     <None Include="tests\testFiles\interpolation\error\emptyInterpolation.mt">

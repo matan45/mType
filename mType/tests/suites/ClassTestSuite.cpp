@@ -638,5 +638,17 @@ namespace tests::testSuite
                         passPath + "fieldShadowingParent.mt");
         addOutputVerificationTest("Static Field In Abstract Class",
                         passPath + "staticFieldInAbstractClass.mt");
+
+        // === MYT-565: capability probes for the collections/Stream design (spike) ===
+        // Probe 3: field inherited from a GENERIC parent, by bare name (MYT-498).
+        // Backs the MYT-573 rule "abstract bases declare no fields". The
+        // `this.field` half is covered by genericInheritance.mt above.
+        // tripwires: both flip when MYT-498 lands (read prints 3; write prints 99 / 99)
+        addTestFromFile("MYT-565 Probe 3 Inherited Generic Field Bare Read Rejected",
+                        errorPath + "probeInheritedFieldRead.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Variable 'baseCount' is not defined");
+        addOutputVerificationTest("MYT-565 Probe 3w Inherited Generic Field Bare Write Shadows",
+                        passPath + "probeInheritedFieldWriteBareShadows.mt");
     }
 }

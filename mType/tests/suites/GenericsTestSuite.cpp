@@ -629,5 +629,37 @@ namespace tests::testSuite
                     errorPath + "typeParamMethodScopeDoesNotLeak.mt",
                     TestType::ERROR_EXPECTED,
                     "Class or interface 'Elem' not found");
+
+        // === MYT-565: capability probes for the collections/Stream design (spike) ===
+        // Verdicts are recorded on MYT-565. "tripwire" fixtures pin TODAY's
+        // behaviour and flip red when it changes.
+
+        // Probe 5: value class implementing Comparable<Self>, natural ordering (MYT-576)
+        addOutputVerificationTest("MYT-565 Probe 5 Value Class Implements Generic Interface",
+                    passPath + "probeValueClassGenericInterface.mt");
+        // tripwire: flips to a compile error when MYT-43 enforces bounds
+        addOutputVerificationTest("MYT-565 Probe 5b Bound Not Enforced",
+                    passPath + "probeBoundNotEnforced.mt");
+        // tripwire: line 2 flips to true when MYT-576 makes Int implement Comparable<Int>
+        addOutputVerificationTest("MYT-565 Probe 5c Natural Order In Generic Class",
+                    passPath + "probeNaturalOrderInGenericClass.mt");
+
+        // Probe 8: method type param appearing only in an argument type (collect, MYT-578)
+        addOutputVerificationTest("MYT-565 Probe 8a Explicit Type Arg Via Interface",
+                    passPath + "probeTypeParamExplicitArgument.mt");
+        addOutputVerificationTest("MYT-565 Probe 8 Type Arg Omitted Via Interface",
+                    passPath + "probeTypeParamInferredFromArgument.mt");
+        // tripwire: flips when method type-argument inference lands
+        addTestFromFile("MYT-565 Probe 8c Type Arg Omitted Via Class Rejected",
+                    errorPath + "probeTypeParamInferredClassReceiver.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Generic method 'drainTo' requires explicit type arguments");
+        // tripwires: flip when MYT-597 lands (interface-receiver type args validated and bound)
+        addOutputVerificationTest("MYT-565 Probe 8e Wrong Type Arg Count Via Interface Accepted",
+                    passPath + "probeInterfaceGenericMethodWrongTypeArgCount.mt");
+        addTestFromFile("MYT-565 Probe 8f Type Arg Unbound Via Interface",
+                    errorPath + "probeInterfaceGenericMethodTypeArgUnbound.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Type parameter 'R' is not bound in this context");
     }
 }
