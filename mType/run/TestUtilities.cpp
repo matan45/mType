@@ -373,6 +373,7 @@ int runAllTests(constants::ExecutionMode execMode, bool jitEnabled)
     int totalErrors   = 0;
     int totalTests    = 0;
     int totalPassed   = 0;
+    int totalSkipped  = 0;
 
     struct FailedTest
     {
@@ -397,6 +398,7 @@ int runAllTests(constants::ExecutionMode execMode, bool jitEnabled)
         totalPassed   += r.passedTests;
         totalFailures += r.failedTests;
         totalErrors   += r.errorTests;
+        totalSkipped  += r.skippedTests;
 
         // Snapshot any failed/errored tests per-suite so the final summary
         // can list them without forcing a search through the per-suite
@@ -430,6 +432,7 @@ int runAllTests(constants::ExecutionMode execMode, bool jitEnabled)
     std::cout << "  Passed:  " << totalPassed << "\n";
     std::cout << "  Failed:  " << totalFailures << "\n";
     std::cout << "  Errors:  " << totalErrors << "\n";
+    std::cout << "  Skipped: " << totalSkipped << "\n";
 
     if (!failedTests.empty())
     {
