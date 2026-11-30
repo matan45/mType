@@ -5,6 +5,7 @@
 #include "../../../errors/TypeException.hpp"
 #include "../../../ast/nodes/classes/NewNode.hpp"
 #include "../../../ast/nodes/expressions/ArrayLiteralNode.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -128,8 +129,9 @@ namespace vm::compiler::visitors
                     // literals while still rejecting `Animal[] = new Dog[]` (which
                     // is a NewArrayCreation, not an ArrayLiteral).
                     auto* arrayLit = dynamic_cast<ast::nodes::expressions::ArrayLiteralNode*>(value);
-                    if (arrayLit && varClassName.find("[]") != std::string::npos) {
-                        std::string declaredElementType = varClassName.substr(0, varClassName.find("[]"));
+                    if (arrayLit && ::types::TypeConversionUtils::hasArraySuffix(varClassName)) {
+                        std::string declaredElementType =
+                            ::types::TypeConversionUtils::arrayElementTypeName(varClassName);
                         const auto& elements = arrayLit->getElements();
 
                         // Apply target-type retype only when every element is a
@@ -161,6 +163,9 @@ namespace vm::compiler::visitors
                         }
                     }
 
+                    if (dynamic_cast<ast::NewNode*>(value)) {
+                        ctx.typeValidator.validateNewTypeArguments(varClassName, valueClassName, node->getLocation());
+                    }
                     ctx.typeValidator.validateAssignment(varType, varClassName, valueType,
                                                          valueClassName, isNullValue, node->getLocation(),
                                                          node->isNullableType());

@@ -1,5 +1,6 @@
 #include "ParserUtils.hpp"
 #include <algorithm>
+#include <cctype>
 #include "../TokenStream.hpp"
 #include "../../ast/ASTNode.hpp"
 #include "../../ast/nodes/expressions/BinaryExpNode.hpp"
@@ -109,75 +110,137 @@ namespace parser
 
         while (depth > 0 && !stream.isAtEnd())
         {
-            if (stream.current().type == TokenType::LESS)
+            const TokenType type = stream.current().type;
+            if (type == TokenType::LESS)
             {
                 depth++;
                 result += "<";
                 stream.advance();
             }
-            else if (stream.current().type == TokenType::GREATER)
+            else if (type == TokenType::GREATER || type == TokenType::RIGHT_SHIFT)
             {
-                depth--;
-                result += ">";
-                stream.advance();
-            }
-            else if (stream.current().type == TokenType::RIGHT_SHIFT)
-            {
-                if (depth == 1)
-                {
-                    depth--;
-                    result += ">";
-                    stream.expectGreaterForGeneric();
-                }
-                else
-                {
-                    depth -= 2;
-                    result += ">>";
-                    stream.advance();
-                }
-            }
-            else if (stream.current().type == TokenType::IDENTIFIER)
-            {
-                result += std::string(stream.current().stringValue);
-                stream.advance();
-            }
-            else if (stream.current().type == TokenType::COMMA)
-            {
-                result += ",";
-                stream.advance();
-            }
-            else if (stream.current().type == TokenType::SCOPE)
-            {
-                result += "::";
-                stream.advance();
-            }
-            else if (stream.current().type == TokenType::VOID)
-            {
-                result += "void";
-                stream.advance();
-            }
-            else if (stream.current().type == TokenType::INT)
-            {
-                throwPrimitiveInGeneric(stream, "int", "Int");
-            }
-            else if (stream.current().type == TokenType::FLOAT)
-            {
-                throwPrimitiveInGeneric(stream, "float", "Float");
-            }
-            else if (stream.current().type == TokenType::BOOL)
-            {
-                throwPrimitiveInGeneric(stream, "bool", "Bool");
-            }
-            else if (stream.current().type == TokenType::STRING_TYPE)
-            {
-                throwPrimitiveInGeneric(stream, "string", "String");
+                appendClosingAngle(stream, result, depth);
             }
             else
             {
-                stream.advance();
+                appendGenericArgumentToken(stream, result);
             }
         }
 
         return result;
+    }
+
+    void ParserUtils::appendClosingAngle(TokenStream& stream, std::string& result, int& depth)
+    {
+        using namespace token;
+
+        if (stream.current().type == TokenType::GREATER)
+        {
+            depth--;
+            result += ">";
+            stream.advance();
+            return;
+        }
+
+        // RIGHT_SHIFT: at depth 1 only one '>' closes this expression; the
+        // other half is left pending on the stream for the caller.
+        if (depth == 1)
+        {
+            depth--;
+            result += ">";
+            stream.expectGreaterForGeneric();
+        }
+        else
+        {
+            depth -= 2;
+            result += ">>";
+            stream.advance();
+        }
+    }
+
+    void ParserUtils::appendGenericArgumentToken(TokenStream& stream, std::string& result)
+    {
+        using namespace token;
+        using namespace errors;
+
+        switch (stream.current().type)
+        {
+        case TokenType::IDENTIFIER:
+            result += std::string(stream.current().stringValue);
+            break;
+        case TokenType::COMMA:
+            result += ",";
+            break;
+        case TokenType::SCOPE:
+            result += "::";
+            break;
+        case TokenType::VOID:
+            result += "void";
+            break;
+        case TokenType::LBRACKET:
+            appendArraySuffix(stream, result);
+            return;
+        case TokenType::QUESTION:
+            // MYT-596: this textual form does not carry nullable type
+            // arguments yet, so `?` is consumed and dropped (as it always was).
+            break;
+        case TokenType::INT:
+            appendPrimitiveArrayElement(stream, result, "int", "Int");
+            return;
+        case TokenType::FLOAT:
+            appendPrimitiveArrayElement(stream, result, "float", "Float");
+            return;
+        case TokenType::BOOL:
+            appendPrimitiveArrayElement(stream, result, "bool", "Bool");
+            return;
+        case TokenType::STRING_TYPE:
+            appendPrimitiveArrayElement(stream, result, "string", "String");
+            return;
+        default:
+            // MYT-599: unknown tokens used to be skipped silently, so
+            // `new Bx<123>()` became the diamond form `Bx<>`.
+            throw ParseException(
+                "Unexpected token in generic type arguments: expected a type name, ',', '[]' or '>'",
+                stream.location());
+        }
+        stream.advance();
+    }
+
+    void ParserUtils::appendArraySuffix(TokenStream& stream, std::string& result)
+    {
+        using namespace token;
+        using namespace errors;
+
+        // `[]` must follow a type: a name, a closing '>' or another `[]`.
+        const char last = result.back();
+        if (!(std::isalnum(static_cast<unsigned char>(last)) || last == '_' || last == '>' || last == ']'))
+        {
+            throw ParseException("Expected a type name before '[]' in generic type arguments",
+                                 stream.location());
+        }
+
+        stream.advance(); // consume '['
+        if (stream.current().type != TokenType::RBRACKET)
+        {
+            throw ParseException("Expected ']' after '[' in generic type arguments", stream.location());
+        }
+        stream.advance(); // consume ']'
+        result += "[]";
+    }
+
+    void ParserUtils::appendPrimitiveArrayElement(
+        TokenStream& stream,
+        std::string& result,
+        std::string_view primitiveName,
+        std::string_view boxedName)
+    {
+        // MYT-599: `int[]` is an array, which is an object, so it is a valid
+        // type argument (TypeParser already accepts it). A bare primitive is not.
+        if (stream.peek().type != token::TokenType::LBRACKET)
+        {
+            throwPrimitiveInGeneric(stream, primitiveName, boxedName);
+        }
+        result += primitiveName;
+        stream.advance();
     }
 }

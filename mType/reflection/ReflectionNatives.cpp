@@ -32,6 +32,7 @@ namespace reflection
         nativeRegistry->registerNativeFunction("__reflect_isGenericClass", { nullptr, __reflect_isGenericClass });
         nativeRegistry->registerNativeFunction("__reflect_getTypeParameters", { nullptr, __reflect_getTypeParameters });
         nativeRegistry->registerNativeFunction("__reflect_getTypeArguments", { nullptr, __reflect_getTypeArguments });
+        nativeRegistry->registerNativeFunction("__reflect_isClosed", { nullptr, __reflect_isClosed });
         nativeRegistry->registerNativeFunction("__reflect_getClassModifiers", { nullptr, __reflect_getClassModifiers });
         nativeRegistry->registerNativeFunction("__reflect_getName", { nullptr, __reflect_getName });
         nativeRegistry->registerNativeFunction("__reflect_getRawName", { nullptr, __reflect_getRawName });

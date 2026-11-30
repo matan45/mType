@@ -7,6 +7,7 @@
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../errors/TypeException.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -64,7 +65,8 @@ namespace vm::compiler::visitors
         // Also check if type inference reports this as an array type (e.g., "T[]", "Int[]", "String[]")
         if (!isArrayType) {
             std::string collectionClassName = ctx.typeInference.inferExpressionClassName(node->getCollection());
-            if (collectionClassName.find("[]") != std::string::npos) {
+            // MYT-599: `ArrayList<Num[]>` is a list, not an array.
+            if (::types::TypeConversionUtils::hasArraySuffix(collectionClassName)) {
                 isArrayType = true;
             }
         }

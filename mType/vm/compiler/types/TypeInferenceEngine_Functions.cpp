@@ -153,7 +153,7 @@ namespace vm::compiler::types
             if (returnType == "string") return value::ValueType::STRING;
             if (returnType == "bool") return value::ValueType::BOOL;
             if (returnType == "void") return value::ValueType::VOID;
-            if (returnType.find("[]") != std::string::npos ||
+            if (::types::TypeConversionUtils::hasArraySuffix(returnType) ||
                 returnType.find("Array<") == 0) {
                 return value::ValueType::ARRAY;
             }
@@ -382,26 +382,8 @@ namespace vm::compiler::types
             return returnType;
         }
 
-        size_t arrayPos = returnType.find('[');
-        if (arrayPos != std::string::npos)
-        {
-            std::string elementType = returnType.substr(0, arrayPos);
-            std::string arrayDimensions = returnType.substr(arrayPos);
-            auto it = substitutions.find(elementType);
-            if (it != substitutions.end())
-            {
-                return it->second + arrayDimensions;
-            }
-            return returnType;
-        }
-
-        auto it = substitutions.find(returnType);
-        if (it != substitutions.end())
-        {
-            return it->second;
-        }
-
-        return returnType;
+        auto substituted = substituteMethodTypeParameter(returnType, substitutions);
+        return substituted ? *substituted : returnType;
     }
 
     std::string TypeInferenceEngine::getMethodDefinitionReturnTypeName(
@@ -447,7 +429,7 @@ namespace vm::compiler::types
         if (normalized == "string") return value::ValueType::STRING;
         if (normalized == "bool") return value::ValueType::BOOL;
         if (normalized == "void") return value::ValueType::VOID;
-        if (normalized.find("[]") != std::string::npos ||
+        if (::types::TypeConversionUtils::hasArraySuffix(normalized) ||
             normalized.find("Array<") == 0) {
             return value::ValueType::ARRAY;
         }

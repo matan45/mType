@@ -144,7 +144,11 @@ namespace parser
 
                         typeArgs.push_back(typeArg);
 
-                        if (stream.check(TokenType::COMMA))
+                        // MYT-599: when a nested list closed with `>>` (as in
+                        // `HashSet<String>>, Wrapper<...>`), the second '>' is
+                        // pending on the stream and closes THIS list first; the
+                        // ',' after it belongs to the enclosing list.
+                        if (stream.check(TokenType::COMMA) && !stream.checkGreaterForGeneric())
                         {
                             stream.advance(); // consume ','
                         }

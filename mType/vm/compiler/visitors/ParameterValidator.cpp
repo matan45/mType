@@ -167,7 +167,7 @@ namespace vm::compiler::visitors
 
         // Skip validation for array types (like T[], E[], Array<T>, int[], etc.)
         if (resolvedExpectedType == "Array" || resolvedExpectedType.find("Array<") == 0 ||
-            resolvedExpectedType.find("[]") != std::string::npos)
+            ::types::TypeConversionUtils::hasArraySuffix(resolvedExpectedType))
         {
             // Check if argument is any array type
             if (argType == value::ValueType::ARRAY)
@@ -176,7 +176,7 @@ namespace vm::compiler::visitors
             }
             // Also check for object arrays (like Int[], String[] which are stored as objects)
             std::string argClassName = ctx.typeInference.inferExpressionClassName(argument);
-            if (argType == value::ValueType::OBJECT && argClassName.find("[]") != std::string::npos)
+            if (argType == value::ValueType::OBJECT && ::types::TypeConversionUtils::hasArraySuffix(argClassName))
             {
                 return; // Object array types are also acceptable
             }

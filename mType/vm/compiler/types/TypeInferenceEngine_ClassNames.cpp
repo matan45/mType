@@ -234,24 +234,9 @@ namespace vm::compiler::types
 
             if (!substitutions.empty())
             {
-                size_t arrayPos = returnType.find('[');
-                if (arrayPos != std::string::npos)
+                if (auto substituted = substituteMethodTypeParameter(returnType, substitutions))
                 {
-                    std::string elementType = returnType.substr(0, arrayPos);
-                    std::string arrayDimensions = returnType.substr(arrayPos);
-                    auto it = substitutions.find(elementType);
-                    if (it != substitutions.end())
-                    {
-                        return it->second + arrayDimensions;
-                    }
-                }
-                else
-                {
-                    auto it = substitutions.find(returnType);
-                    if (it != substitutions.end())
-                    {
-                        return it->second;
-                    }
+                    return *substituted;
                 }
             }
         }
@@ -467,5 +452,32 @@ namespace vm::compiler::types
         }
 
         return "";
+    }
+
+    std::optional<std::string> TypeInferenceEngine::substituteMethodTypeParameter(
+        const std::string& returnType,
+        const std::unordered_map<std::string, std::string>& substitutions)
+    {
+        const bool nullable = ::types::TypeConversionUtils::isNullableType(returnType);
+        auto [elementType, dimensions] = ::types::ArrayTypeParser::parseArrayTypeName(
+            ::types::TypeConversionUtils::stripNullable(returnType));
+
+        if (dimensions == 0)
+        {
+            // Not an array: only the exact name substitutes ("T?" is not "T").
+            auto it = substitutions.find(returnType);
+            if (it == substitutions.end())
+            {
+                return std::nullopt;
+            }
+            return it->second;
+        }
+
+        auto it = substitutions.find(elementType);
+        if (it == substitutions.end())
+        {
+            return std::nullopt;
+        }
+        return ::types::ArrayTypeParser::createArrayTypeName(it->second, dimensions) + (nullable ? "?" : "");
     }
 }

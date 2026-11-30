@@ -91,7 +91,7 @@ namespace vm::compiler::types
         }
 
         if (!typeName.empty() &&
-            (typeName.find("[]") != std::string::npos || typeName.find("Array<") == 0)) {
+            (::types::TypeConversionUtils::hasArraySuffix(typeName) || typeName.find("Array<") == 0)) {
             return value::ValueType::ARRAY;
         }
 
@@ -221,7 +221,8 @@ namespace vm::compiler::types
                     if (field->hasUnifiedType()) {
                         std::string fieldTypeName = field->getUnifiedType()->toString();
                         if (!fieldTypeName.empty() &&
-                            (fieldTypeName.find("[]") != std::string::npos || fieldTypeName.find("Array<") == 0)) {
+                            (::types::TypeConversionUtils::hasArraySuffix(fieldTypeName) ||
+                             fieldTypeName.find("Array<") == 0)) {
                             return value::ValueType::ARRAY;
                         }
                     }
@@ -237,7 +238,8 @@ namespace vm::compiler::types
                     if (method->getUnifiedReturnType()) {
                         std::string returnTypeName = method->getUnifiedReturnType()->toString();
                         if (!returnTypeName.empty() &&
-                            (returnTypeName.find("[]") != std::string::npos || returnTypeName.find("Array<") == 0)) {
+                            (::types::TypeConversionUtils::hasArraySuffix(returnTypeName) ||
+                             returnTypeName.find("Array<") == 0)) {
                             return value::ValueType::ARRAY;
                         }
                     }

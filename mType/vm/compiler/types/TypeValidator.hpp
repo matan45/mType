@@ -33,6 +33,16 @@ namespace vm::compiler::types
             bool isNullableTarget = true
         ) const;
 
+        // MYT-599: `Box<A> x = new Box<B>(...)` must name the same type
+        // arguments on both sides (compared without spaces and '?'). Bounded to
+        // a `new` of the declared class with explicit, non-diamond arguments;
+        // other positions do not compare generic arguments yet.
+        void validateNewTypeArguments(
+            const std::string& declaredClassName,
+            const std::string& newClassName,
+            const ast::SourceLocation& location
+        ) const;
+
         // Binary operation validation
         void validateBinaryOperation(
             value::ValueType leftType,

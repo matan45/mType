@@ -42,7 +42,7 @@ namespace vm::compiler::visitors
             if (typeName == "string") return value::ValueType::STRING;
             if (typeName == "bool") return value::ValueType::BOOL;
             if (typeName == "void") return value::ValueType::VOID;
-            if (typeName.find("Array<") == 0 || typeName.find("[]") != std::string::npos) {
+            if (typeName.find("Array<") == 0 || ::types::TypeConversionUtils::hasArraySuffix(typeName)) {
                 return value::ValueType::ARRAY;
             }
             return value::ValueType::OBJECT;
@@ -176,7 +176,7 @@ namespace vm::compiler::visitors
                     std::string actualClassName = ctx.typeInference.inferExpressionClassName(returnValue);
 
                     bool isGenericArrayReturn = (expectedReturnType == "Array" || expectedReturnType.find("Array<") == 0);
-                    bool isConcreteArrayReturn = actualClassName.find("[]") != std::string::npos;
+                    bool isConcreteArrayReturn = ::types::TypeConversionUtils::hasArraySuffix(actualClassName);
 
                     if (!(isGenericArrayReturn && isConcreteArrayReturn))
                     {
@@ -198,7 +198,7 @@ namespace vm::compiler::visitors
                     std::string actualClassName = ctx.typeInference.inferExpressionClassName(returnValue);
 
                     bool isGenericArrayReturn = (expectedReturnType == "Array" || expectedReturnType.find("Array<") == 0);
-                    bool isConcreteArrayReturn = actualClassName.find("[]") != std::string::npos;
+                    bool isConcreteArrayReturn = ::types::TypeConversionUtils::hasArraySuffix(actualClassName);
 
                     if (!(isGenericArrayReturn && isConcreteArrayReturn) && !actualClassName.empty())
                     {

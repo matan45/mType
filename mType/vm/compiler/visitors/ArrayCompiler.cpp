@@ -9,6 +9,7 @@
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../ast/nodes/classes/NewNode.hpp"
 #include "../../../errors/TypeException.hpp"
+#include "../../../types/TypeDescriptors.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -193,11 +194,11 @@ namespace vm::compiler::visitors
         if (arrayType == value::ValueType::ARRAY)
         {
             std::string arrayClassName = ctx.typeInference.inferExpressionClassName(node->getObject());
-            // Extract element type from array type (e.g., "Int[]" -> "Int")
-            size_t bracketPos = arrayClassName.find('[');
-            if (bracketPos != std::string::npos && arrayClassName.back() == ']')
+            // Extract element type from array type (e.g., "Int[]" -> "Int"). MYT-599:
+            // peel trailing `[]` only, so "Box<Int[]>[]" gives "Box<Int[]>".
+            auto [elementType, dimensions] = ::types::ArrayTypeParser::parseArrayTypeName(arrayClassName);
+            if (dimensions > 0)
             {
-                std::string elementType = arrayClassName.substr(0, bracketPos);
 
                 // Get value type information for validation
                 value::ValueType valueType = ctx.typeInference.inferExpressionType(node->getValue());

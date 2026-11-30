@@ -120,8 +120,7 @@ class Class {
     // True if this Class represents a closed (fully parameterized) generic
     // type — forName("Box<Int>") is closed; forName("Box") is not.
     public function isClosed(): bool {
-        int[] argHandles = __reflect_getTypeArguments(this._nativeHandle);
-        return argHandles.length > 0;
+        return __reflect_isClosed(this._nativeHandle);
     }
 
     // Get a public field by name (includes inherited fields)

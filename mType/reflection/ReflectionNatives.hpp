@@ -144,6 +144,17 @@ namespace reflection
         static value::Value __reflect_getTypeArguments(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
         /**
+         * @brief Whether a class handle is closed (bound to type arguments)
+         * args[0]: classHandle (int)
+         * Returns: bool
+         *
+         * True for closed handles such as Box<Int> or Box<Num[]>, false for open
+         * templates and non-generic classes. Unlike getTypeArguments it does not
+         * need a Class for each argument, so array arguments are fine (MYT-599).
+         */
+        static value::Value __reflect_isClosed(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+
+        /**
          * @brief Get class modifier flags
          * args[0]: classHandle (int)
          * Returns: int (modifier flags)

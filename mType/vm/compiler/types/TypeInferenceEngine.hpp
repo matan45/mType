@@ -12,6 +12,7 @@
 #include "NullNarrowingTracker.hpp"
 #include <string>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -176,6 +177,14 @@ namespace vm::compiler::types
             std::string returnType,
             ast::MethodCallNode* methodCall,
             const std::vector<std::string>& genericTypeParameters) const;
+
+        // MYT-599: substitute a method type parameter that is the whole return
+        // type ("T") or the element of an array return type ("T[][]", "T[]?").
+        // Only a trailing `[]` counts as array dimensions, so "Bx<U[]>" is not
+        // split at its first '['. nullopt when there is no substitution.
+        static std::optional<std::string> substituteMethodTypeParameter(
+            const std::string& returnType,
+            const std::unordered_map<std::string, std::string>& substitutions);
 
         std::string getMethodDefinitionReturnTypeName(
             const std::shared_ptr<runtimeTypes::klass::MethodDefinition>& method,

@@ -5,6 +5,7 @@
 #include "GenericScopeHelper.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/UndefinedException.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 #include "../validation/CompileTimeValidator.hpp"
 
 namespace vm::compiler::visitors
@@ -43,7 +44,7 @@ namespace vm::compiler::visitors
         if (varType == value::ValueType::OBJECT && !node->getClassName().empty())
         {
             std::string className = node->getClassName();
-            bool isArrayType = className.find("[]") != std::string::npos;
+            bool isArrayType = ::types::TypeConversionUtils::hasArraySuffix(className);
             // MYT-534: a type parameter declared in scope (any spelling: Item,
             // Elem, T1) is not a class to look up; the single-letter shape
             // stays as the fallback for names that leak out of their scope.

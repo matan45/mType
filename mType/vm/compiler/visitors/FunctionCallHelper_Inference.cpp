@@ -275,7 +275,7 @@ namespace vm::compiler::visitors
                 expectedType != "string" && expectedType != "bool" &&
                 expectedType != "void")
             {
-                bool expectedIsArray = (expectedType.find("[]") != std::string::npos ||
+                bool expectedIsArray = (::types::TypeConversionUtils::hasArraySuffix(expectedType) ||
                                        expectedType.find("Array<") == 0);
                 if (expectedIsArray && argType == value::ValueType::ARRAY)
                 {

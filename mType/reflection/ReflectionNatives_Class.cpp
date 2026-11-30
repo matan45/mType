@@ -7,6 +7,8 @@
 #include "../environment/registry/ClassRegistry.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../types/ReifiedTypeRegistry.hpp"
+#include "../types/TypeConversionUtils.hpp"
+#include "../types/TypeDescriptors.hpp"
 #include "../types/UnifiedType.hpp"
 #include "../value/InternedString.hpp"
 #include "../value/NativeArray.hpp"
@@ -118,6 +120,33 @@ namespace reflection
             return {std::move(base), std::move(args)};
         }
 
+        ::types::UnifiedTypePtr resolveToReifiedType(
+            const std::string& typeExpr,
+            const std::shared_ptr<environment::Environment>& env);
+
+        // MYT-599: an array type expression ("Num[]", "int[][]", "Box<Int>[]")
+        // as it appears inside type arguments (`Box<Num[]>`). Reflection has
+        // no Class for an array, but the closed generic around it still needs
+        // its argument as a reified type: the element resolves like any other
+        // type (or as a primitive) and is wrapped once per dimension.
+        ::types::UnifiedTypePtr resolveArrayType(
+            const std::string& elementExpr,
+            int dimensions,
+            const std::shared_ptr<environment::Environment>& env)
+        {
+            const value::ValueType elementValueType = ::types::TypeConversionUtils::stringToValueType(elementExpr);
+            ::types::UnifiedTypePtr type =
+                (elementValueType == value::ValueType::OBJECT || elementValueType == value::ValueType::VOID)
+                    ? resolveToReifiedType(elementExpr, env)
+                    : ::types::UnifiedType::primitive(elementValueType);
+
+            for (int i = 0; i < dimensions; ++i)
+            {
+                type = ::types::UnifiedType::arrayOf(type);
+            }
+            return env->getClassRegistry()->getReifiedTypeRegistry()->intern(type);
+        }
+
         // Recursively resolve a type expression string to a canonically-
         // interned UnifiedTypePtr. Verifies each subterm's base resolves so
         // errors surface at the precise missing-type level (e.g. "Class not
@@ -126,6 +155,12 @@ namespace reflection
             const std::string& typeExpr,
             const std::shared_ptr<environment::Environment>& env)
         {
+            auto [elementExpr, dimensions] = ::types::ArrayTypeParser::parseArrayTypeName(trim(typeExpr));
+            if (dimensions > 0)
+            {
+                return resolveArrayType(trim(elementExpr), dimensions, env);
+            }
+
             auto [baseName, argStrings] = parseTypeNameArgs(typeExpr);
 
             auto baseDef = env->findClass(baseName);
@@ -159,6 +194,15 @@ namespace reflection
         }
 
         auto& registry = ReflectionHandleRegistry::instance();
+
+        // MYT-599: arrays may appear inside type arguments ("Box<Num[]>"), but an
+        // array itself has no Class (every handle maps to a ClassDefinition).
+        if (::types::TypeConversionUtils::hasArraySuffix(trim(className)))
+        {
+            vm::runtime::utils::ErrorLocationHelper::throwUserException(
+                ctx.env, "ClassNotFoundException",
+                "Class not found: " + className + " (array classes are not supported by reflection yet)");
+        }
 
         // Closed (parameterized) form: e.g. "Box<Int>" or "Map<String, List<Int>>".
         // Parse, recursively resolve each type argument, intern through the

@@ -3,6 +3,8 @@
 #include <cstddef>
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
+#include "../../../types/TypeSubstitutionService.hpp"
+#include <vector>
 
 namespace vm::compiler::types
 {
@@ -181,7 +183,7 @@ namespace vm::compiler::types
             return;
 
         if ((varClass == "Array" || varClass.find("Array<") == 0) &&
-            valueClass.find("[]") != std::string::npos) {
+            ::types::TypeConversionUtils::hasArraySuffix(valueClass)) {
             return;
         }
 
@@ -202,12 +204,13 @@ namespace vm::compiler::types
         // against the declared element type and retypes the literal to the
         // declared array type before reaching this check (see
         // StatementCompiler.cpp ~line 892, MYT-137 target-type-guided inference).
-        bool varIsArray = (varClass.find("[]") != std::string::npos);
-        bool valueIsArray = (valueClass.find("[]") != std::string::npos);
+        // MYT-599: only a trailing `[]` makes an array; `Box<Int[]>` is a Box.
+        bool varIsArray = ::types::TypeConversionUtils::hasArraySuffix(varClass);
+        bool valueIsArray = ::types::TypeConversionUtils::hasArraySuffix(valueClass);
 
         if (varIsArray && valueIsArray) {
-            std::string varElementType = varClass.substr(0, varClass.find("[]"));
-            std::string valueElementType = valueClass.substr(0, valueClass.find("[]"));
+            std::string varElementType = ::types::TypeConversionUtils::arrayElementTypeName(varClass);
+            std::string valueElementType = ::types::TypeConversionUtils::arrayElementTypeName(valueClass);
 
             // Generic-arg whitespace is not load-bearing: the parser preserves
             // user-written spacing ("Pair<String, Int>") while UnifiedType /
@@ -242,6 +245,46 @@ namespace vm::compiler::types
                 "Type mismatch: cannot assign " + valueClassName + " to " + varClassName,
                 location
             );
+        }
+    }
+
+    void TypeValidator::validateNewTypeArguments(const std::string& declaredClassName,
+                                                 const std::string& newClassName,
+                                                 const ast::SourceLocation& location) const
+    {
+        const std::string declared = ::types::TypeConversionUtils::stripNullable(declaredClassName);
+        if (::types::TypeConversionUtils::hasArraySuffix(declared))
+        {
+            return; // an array target: validateAssignment reports the mismatch
+        }
+
+        ::types::TypeSubstitutionService service;
+        if (service.extractBaseTypeName(declared) != service.extractBaseTypeName(newClassName))
+        {
+            return; // a different class (subclass, interface): not compared here
+        }
+
+        const std::vector<std::string> declaredArgs = service.extractTypeArguments(declared);
+        const std::vector<std::string> newArgs = service.extractTypeArguments(newClassName);
+        if (declaredArgs.empty() || newArgs.empty() || declaredArgs.size() != newArgs.size())
+        {
+            return; // raw type, diamond `<>` or an arity error reported elsewhere
+        }
+
+        // The `new` path writes no spaces and drops `?` (MYT-596); the declared
+        // spelling keeps both, so neither is significant here.
+        auto normalize = [](std::string s) {
+            s.erase(std::remove_if(s.begin(), s.end(), [](char c) { return c == ' ' || c == '?'; }), s.end());
+            return s;
+        };
+        for (size_t i = 0; i < declaredArgs.size(); ++i)
+        {
+            if (normalize(declaredArgs[i]) != normalize(newArgs[i]))
+            {
+                throw errors::TypeException(
+                    "Type mismatch: cannot assign " + newClassName + " to " + declaredClassName,
+                    location);
+            }
         }
     }
 
@@ -332,10 +375,12 @@ namespace vm::compiler::types
         // Arrays may be tagged as ARRAY or OBJECT depending on context.
         bool varIsArray = (varType == value::ValueType::ARRAY) ||
                          (varType == value::ValueType::OBJECT && !varClassName.empty() &&
-                          (varClassName.find("[]") != std::string::npos || varClassName.find("Array<") == 0));
+                          (::types::TypeConversionUtils::hasArraySuffix(varClassName) ||
+                           varClassName.find("Array<") == 0));
         bool valueIsArray = (valueType == value::ValueType::ARRAY) ||
                            (valueType == value::ValueType::OBJECT && !valueClassName.empty() &&
-                            (valueClassName.find("[]") != std::string::npos || valueClassName.find("Array<") == 0));
+                            (::types::TypeConversionUtils::hasArraySuffix(valueClassName) ||
+                             valueClassName.find("Array<") == 0));
 
         if (varIsArray && valueIsArray) {
             if (!varClassName.empty() && !valueClassName.empty()) {

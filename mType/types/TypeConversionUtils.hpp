@@ -131,6 +131,23 @@ namespace types {
         static bool isNullableType(const std::string& typeName);
 
         /**
+         * MYT-599: whether a type name is an array type spelled with a `[]`
+         * suffix ("Num[]", "int[][]", "Box<Int>[]", "Num[]?"). A `[]` that only
+         * appears inside generic arguments ("Box<Num[]>") does not count; testing
+         * `find("[]")` anywhere in the name misclassified those as arrays.
+         * Callers that also accept the "Array<T>" spelling check it separately.
+         */
+        static bool hasArraySuffix(const std::string& typeName);
+
+        /**
+         * MYT-599: the element type of an array type name, with the trailing
+         * nullable '?' and every trailing `[]` removed ("Num[][]" -> "Num",
+         * "Box<Num[]>[]" -> "Box<Num[]>"). Returns the name without its '?' when
+         * it has no array suffix.
+         */
+        static std::string arrayElementTypeName(const std::string& typeName);
+
+        /**
          * Check whether a type name represents a generic type parameter
          * (single uppercase letter like T, K, V, E, R).
          */

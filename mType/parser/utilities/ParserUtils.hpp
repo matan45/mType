@@ -38,10 +38,30 @@ namespace parser
             std::string_view keywordName);
 
         /// @brief Parse a nested generic expression with depth tracking,
-        /// preserving the textual representation (e.g. "Map<String, List<Int>>").
+        /// preserving the textual representation with no space after commas
+        /// (e.g. "Map<String,List<Int[]>>"). Array suffixes are kept, `?` is
+        /// dropped (MYT-596), and any other unexpected token is a ParseException.
         [[nodiscard]] static std::string parseNestedGenericExpression(TokenStream& stream);
 
     private:
+        /// @brief Consume a '>' or '>>' and lower depth (a '>>' at depth 1
+        /// leaves its second half pending on the stream for the caller).
+        static void appendClosingAngle(TokenStream& stream, std::string& result, int& depth);
+
+        /// @brief Append one non-angle token of a type argument list, or throw.
+        static void appendGenericArgumentToken(TokenStream& stream, std::string& result);
+
+        /// @brief Consume `[` `]` after a type and append "[]".
+        static void appendArraySuffix(TokenStream& stream, std::string& result);
+
+        /// @brief Append a primitive keyword that starts an array type (`int[]`);
+        /// a bare primitive throws the shared primitive-in-generic error.
+        static void appendPrimitiveArrayElement(
+            TokenStream& stream,
+            std::string& result,
+            std::string_view primitiveName,
+            std::string_view boxedName);
+
         /// @brief Throw a uniform "primitive in generic argument" ParseException.
         /// Shared between parseNestedGenericExpression and TypeParser so error
         /// messages stay identical across `implements`/`extends`/constraint

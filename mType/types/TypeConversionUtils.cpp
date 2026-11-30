@@ -378,6 +378,16 @@ namespace types {
         return !typeName.empty() && typeName.back() == '?';
     }
 
+    bool TypeConversionUtils::hasArraySuffix(const std::string& typeName)
+    {
+        return ArrayTypeParser::parseArrayTypeName(stripNullable(typeName)).second > 0;
+    }
+
+    std::string TypeConversionUtils::arrayElementTypeName(const std::string& typeName)
+    {
+        return ArrayTypeParser::parseArrayTypeName(stripNullable(typeName)).first;
+    }
+
     bool TypeConversionUtils::isGenericTypeParameter(const std::string& typeName)
     {
         return typeName.length() == 1 && std::isupper(static_cast<unsigned char>(typeName[0]));

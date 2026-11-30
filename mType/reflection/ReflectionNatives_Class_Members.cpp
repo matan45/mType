@@ -103,6 +103,16 @@ namespace reflection
                 throw errors::RuntimeException("Invalid null type argument in reified type");
             }
 
+            // MYT-599: an array argument ("Box<Num[]>") has no ClassDefinition to
+            // hand out a Class for. Checked before isParameterized(), which is also
+            // true for arrays (their element is a type argument).
+            if (arg->isArray())
+            {
+                throw errors::RuntimeException(
+                    "Array type arguments are not supported by reflection yet: '" +
+                    arg->toCanonicalString() + "' in '" + reified->toCanonicalString() + "'");
+            }
+
             auto argBaseDef = ctx.env->findClass(arg->getName());
             if (!argBaseDef)
             {
@@ -124,6 +134,23 @@ namespace reflection
         }
 
         return result;
+    }
+
+    Value ReflectionNatives::__reflect_isClosed(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
+    {
+        validateArgCount(args, 1, "__reflect_isClosed");
+        int64_t classHandle = extractInt(args[0], "__reflect_isClosed", "classHandle");
+
+        auto& registry = ReflectionHandleRegistry::instance();
+        if (!registry.getClass(classHandle))
+        {
+            throw errors::RuntimeException("Invalid class handle");
+        }
+
+        // MYT-599: answered from the reified type alone, so a closed handle with
+        // an array argument (Box<Num[]>) is closed without minting argument handles.
+        auto reified = registry.getReifiedType(classHandle);
+        return reified != nullptr && !reified->getTypeArguments().empty();
     }
 
     Value ReflectionNatives::__reflect_getClassModifiers(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)

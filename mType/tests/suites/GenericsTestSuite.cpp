@@ -661,5 +661,55 @@ namespace tests::testSuite
                     errorPath + "probeInterfaceGenericMethodTypeArgUnbound.mt",
                     TestType::ERROR_EXPECTED,
                     "Type parameter 'R' is not bound in this context");
+
+        // === MYT-599: array type arguments in `new` (`new Bx<Num[]>(...)`) ===
+        // The generic-argument parser used to drop `[` and `]`, and the compiler
+        // treated any type name containing `[]` (e.g. `Bx<Num[]>`) as an array.
+        addOutputVerificationTest("MYT-599 Repro Assignment And Return",
+                    passPath + "myt599ReproBx.mt");
+        addOutputVerificationTest("MYT-599 Return From Call, Method And Field",
+                    passPath + "myt599ReturnInferredSources.mt");
+        addOutputVerificationTest("MYT-599 Argument Position",
+                    passPath + "myt599ArgumentPosition.mt");
+        addOutputVerificationTest("MYT-599 Element Access Through Getter",
+                    passPath + "myt599ElementAccess.mt");
+        addOutputVerificationTest("MYT-599 Two-Dimensional Array Type Arg",
+                    passPath + "myt599MultiDim.mt");
+        addOutputVerificationTest("MYT-599 Primitive Array Type Arg",
+                    passPath + "myt599PrimitiveArrayArg.mt");
+        addOutputVerificationTest("MYT-599 Array Type Arg Next To Plain Arg",
+                    passPath + "myt599MultiParamPair.mt");
+        addOutputVerificationTest("MYT-599 Type Param Array Inside Generic Function",
+                    passPath + "myt599GenericFunction.mt");
+        addOutputVerificationTest("MYT-599 Non-Escaping Local In Hot Loop",
+                    passPath + "myt599NonEscapingLocal.mt");
+        addOutputVerificationTest("MYT-599 IsClassOf Keeps Array Type Arg",
+                    passPath + "myt599IsClassOf.mt");
+        addOutputVerificationTest("MYT-599 For-Each Over ArrayList Of Arrays",
+                    passPath + "myt599ForEachArrayListOfArrays.mt");
+        addOutputVerificationTest("MYT-599 Implements With Array Type Arg",
+                    passPath + "myt599ImplementsArrayTypeArg.mt");
+        addOutputVerificationTest("MYT-599 Declared Type With >> Before Comma",
+                    passPath + "myt599DeclaredShiftBeforeComma.mt");
+        addTestFromFile("MYT-599 Declared And New Array Type Args Differ",
+                    errorPath + "myt599NewArrayArgMismatch.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Type mismatch: cannot assign Bx<Apple[]> to Bx<Pear[]>");
+        addTestFromFile("MYT-599 Second Type Arg Differs After Array Arg",
+                    errorPath + "myt599NewPairArrayArgMismatch.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Type mismatch: cannot assign Pair<Num[],Tag> to Pair<Num[], Num>");
+        addTestFromFile("MYT-599 Unclosed Bracket In Type Args",
+                    errorPath + "myt599MalformedArrayBracket.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Expected ']' after '['");
+        addTestFromFile("MYT-599 Unexpected Token In Type Args",
+                    errorPath + "myt599NumericTypeArg.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Unexpected token in generic type arguments");
+        addTestFromFile("MYT-599 Bare Primitive Type Arg Still Rejected",
+                    errorPath + "myt599NewBarePrimitive.mt",
+                    TestType::ERROR_EXPECTED,
+                    "cannot be used as generic type argument");
     }
 }

@@ -206,5 +206,13 @@ namespace tests::testSuite
         addTestFromFile("Reflect ForName Null Error",
                         errorPath + "reflectForNameNull.mt",
                         TestType::ERROR_EXPECTED);
+
+        // === MYT-599: array type arguments (`Box<Num[]>`) ===
+        addOutputVerificationTest("MYT-599 Array Type Arg Reflection",
+                        passPath + "myt599ArrayTypeArgReflection.mt");
+        addTestFromFile("MYT-599 GetTypeArguments On Array Arg Unsupported",
+                        errorPath + "myt599GetTypeArgumentsArrayArg.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array type arguments are not supported by reflection yet");
     }
 }
