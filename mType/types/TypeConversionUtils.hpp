@@ -148,6 +148,20 @@ namespace types {
         static std::string arrayElementTypeName(const std::string& typeName);
 
         /**
+         * MYT-600: the number of trailing `[]` after stripping a trailing '?'
+         * ("Num[][]" -> 2, "Box<Num[]>" -> 0).
+         */
+        static int arrayDimensionCount(const std::string& typeName);
+
+        /**
+         * MYT-600: removes exactly one trailing `[]` after stripping a trailing
+         * '?' ("Num[][]" -> "Num[]", "Num[]?" -> "Num"). Unlike
+         * arrayElementTypeName, the inner dimensions are kept. A name with no
+         * array suffix is returned without its '?'.
+         */
+        static std::string peelArrayDimension(const std::string& typeName);
+
+        /**
          * Check whether a type name represents a generic type parameter
          * (single uppercase letter like T, K, V, E, R).
          */

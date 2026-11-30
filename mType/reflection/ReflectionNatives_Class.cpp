@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <utility>
+#include "ReflectionArrayMirror.hpp"
 #include "ReflectionHandle.hpp"
 #include "../environment/registry/ClassRegistry.hpp"
 #include "../errors/RuntimeException.hpp"
@@ -16,6 +17,7 @@
 #include "../value/ObjectInstancePool.hpp"
 #include "../value/ValueShim.hpp"
 #include "../vm/runtime/utils/ErrorLocationHelper.hpp"
+#include "../vm/runtime/executors/TypeExecutor.hpp"
 
 namespace reflection
 {
@@ -195,13 +197,11 @@ namespace reflection
 
         auto& registry = ReflectionHandleRegistry::instance();
 
-        // MYT-599: arrays may appear inside type arguments ("Box<Num[]>"), but an
-        // array itself has no Class (every handle maps to a ClassDefinition).
+        // MYT-600: an array type ("Num[]", "int[][]", "Box<Int>[]") gets an array
+        // mirror. Its element must resolve like any other type name.
         if (::types::TypeConversionUtils::hasArraySuffix(trim(className)))
         {
-            vm::runtime::utils::ErrorLocationHelper::throwUserException(
-                ctx.env, "ClassNotFoundException",
-                "Class not found: " + className + " (array classes are not supported by reflection yet)");
+            return static_cast<int>(registry.getOrCreateArrayClassHandle(resolveToReifiedType(className, ctx.env)));
         }
 
         // Closed (parameterized) form: e.g. "Box<Int>" or "Map<String, List<Int>>".
@@ -245,6 +245,7 @@ namespace reflection
         auto classDef = registry.getClass(classHandle);
         if (!classDef)
         {
+            if (auto arrayType = array_mirror::typeOf(classHandle)) return array_mirror::rawName(arrayType);
             throw errors::RuntimeException("Invalid class handle");
         }
 
@@ -260,6 +261,7 @@ namespace reflection
         auto classDef = registry.getClass(classHandle);
         if (!classDef)
         {
+            if (array_mirror::typeOf(classHandle)) return static_cast<int>(array_mirror::objectHandle(ctx.env));
             throw errors::RuntimeException("Invalid class handle");
         }
 
@@ -288,6 +290,7 @@ namespace reflection
         auto classDef = registry.getClass(classHandle);
         if (!classDef)
         {
+            if (array_mirror::typeOf(classHandle)) return true;
             throw errors::RuntimeException("Invalid class handle");
         }
 
@@ -303,6 +306,7 @@ namespace reflection
         auto classDef = registry.getClass(classHandle);
         if (!classDef)
         {
+            if (array_mirror::typeOf(classHandle)) return true;
             throw errors::RuntimeException("Invalid class handle");
         }
 
@@ -317,6 +321,13 @@ namespace reflection
         if (isVoid(args[1]) || isNullType(args[1]))
         {
             return false;
+        }
+
+        // MYT-600: an array mirror answers with the runtime's array isClassOf
+        // (rank and element type), before the object-only early return.
+        if (auto arrayType = array_mirror::typeOf(classHandle))
+        {
+            return vm::runtime::TypeExecutor::checkInstanceOfByName(args[1], array_mirror::name(arrayType), ctx.env);
         }
 
         if (!isObject(args[1]))
@@ -340,6 +351,11 @@ namespace reflection
         validateArgCount(args, 2, "__reflect_isAssignableFrom");
         int64_t thisHandle = extractInt(args[0], "__reflect_isAssignableFrom", "thisClassHandle");
         int64_t otherHandle = extractInt(args[1], "__reflect_isAssignableFrom", "otherClassHandle");
+
+        if (array_mirror::typeOf(thisHandle) || array_mirror::typeOf(otherHandle))
+        {
+            return array_mirror::isAssignableFrom(thisHandle, otherHandle);
+        }
 
         auto& registry = ReflectionHandleRegistry::instance();
         auto thisClass = registry.getClass(thisHandle);
@@ -367,6 +383,7 @@ namespace reflection
         auto classDef = registry.getClass(classHandle);
         if (!classDef)
         {
+            if (auto arrayType = array_mirror::typeOf(classHandle)) throw errors::RuntimeException("Cannot instantiate array class: " + array_mirror::name(arrayType));
             throw errors::RuntimeException("Invalid class handle");
         }
 

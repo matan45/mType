@@ -519,5 +519,39 @@ namespace tests::testSuite
         // arrayDeclCovarianceStrict_error.mt is intentionally left
         // unregistered: it pins MYT-137 strict-invariance, which is blocked
         // on array-literal target-type inference. Flip on with MYT-137.
+
+        // === MYT-600: array dimension counts ===
+        addOutputVerificationTest("MYT-600 Nested Array Literals Gain Dimensions",
+                                  passPath + "myt600NestedArrayLiterals.mt");
+        addOutputVerificationTest("MYT-600 Row Of 2D Array Is An Array",
+                                  passPath + "myt600RowReadAndReturn.mt");
+        addTestFromFile("MYT-600 Assign Num[][] To Num[]",
+                        errorPath + "myt600DimTwoToOne.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array dimension mismatch: cannot assign Num[][] to Num[]");
+        addTestFromFile("MYT-600 Assign int[][] To int[]",
+                        errorPath + "myt600DimPrimitiveTwoToOne.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array dimension mismatch: cannot assign int[][] to int[]");
+        addTestFromFile("MYT-600 Assign Num[] To Num[][]",
+                        errorPath + "myt600DimOneToTwo.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array dimension mismatch: cannot assign Num[] to Num[][]");
+        addTestFromFile("MYT-600 Num Literal Into Num[][]",
+                        errorPath + "myt600DimLiteralElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array literal type mismatch: expected 'Num[]' but got 'Num'");
+        addTestFromFile("MYT-600 Num Stored Into Row Of Num[][]",
+                        errorPath + "myt600DimElementStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign object to array");
+        addTestFromFile("MYT-600 Num[][] Stored Into Row Of Num[][]",
+                        errorPath + "myt600DimRowStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array dimension mismatch: cannot assign Num[][] to Num[]");
+        addTestFromFile("MYT-600 Return Num[][] From Num[] Function",
+                        errorPath + "myt600DimReturn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array dimension mismatch: cannot assign Num[][] to Num[]");
     }
 }

@@ -5,6 +5,7 @@
 #include "../../bytecode/BytecodeProgram.hpp"
 #include "../../../environment/registry/ConstructorDefinition.hpp"
 #include <string>
+#include <unordered_set>
 #include <vector>
 #include <memory>
 
@@ -32,7 +33,8 @@ namespace vm::compiler::visitors
             const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
             const runtimeTypes::klass::ConstructorDefinition* constructor,
             const ast::SourceLocation& location,
-            const std::unordered_map<std::string, std::string>& genericTypeBindings = {});
+            const std::unordered_map<std::string, std::string>& genericTypeBindings = {},
+            const std::unordered_set<std::string>* classTypeParameters = nullptr);
 
     private:
         CompilerContext& ctx;
@@ -55,7 +57,12 @@ namespace vm::compiler::visitors
             const std::string& expectedType,
             ast::ASTNode* argument,
             const ast::SourceLocation& location,
-            bool isNullable = false);
+            bool isNullable = false,
+            const std::unordered_set<std::string>* calleeTypeParameters = nullptr);
+
+        std::unordered_set<std::string> collectCalleeTypeParameters(
+            const bytecode::BytecodeProgram::FunctionMetadata* methodMetadata,
+            const std::string& qualifiedName) const;
 
         bool validateGenericParameter(
             const std::string& methodName,

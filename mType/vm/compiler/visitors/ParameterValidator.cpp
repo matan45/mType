@@ -131,7 +131,8 @@ namespace vm::compiler::visitors
     void ParameterValidator::validateSingleParameterType(const std::string& methodName, size_t paramIndex,
                                                          const std::string& expectedType, ast::ASTNode* argument,
                                                          const ast::SourceLocation& location,
-                                                         bool isNullable)
+                                                         bool isNullable,
+                                                         const std::unordered_set<std::string>* calleeTypeParameters)
     {
         // Resolve generic type parameters if present
         std::string resolvedExpectedType = ctx.resolveGenericType(expectedType);
@@ -250,26 +251,6 @@ namespace vm::compiler::visitors
 
                     if (normalizedArg != normalizedExpected)
                     {
-                        // Strip generic parameters for comparison (List<int> -> List)
-                        std::string expectedBase = normalizedExpected;
-                        std::string argBase = normalizedArg;
-                        size_t expectedAngle = normalizedExpected.find('<');
-                        size_t argAngle = normalizedArg.find('<');
-                        if (expectedAngle != std::string::npos)
-                        {
-                            expectedBase = normalizedExpected.substr(0, expectedAngle);
-                        }
-                        if (argAngle != std::string::npos)
-                        {
-                            argBase = normalizedArg.substr(0, argAngle);
-                        }
-
-                        // If base types match, it's compatible (generic type parameters will be validated at runtime)
-                        if (expectedBase == argBase)
-                        {
-                            return; // Compatible generic types
-                        }
-
                         // PHASE 4: Allow generic type parameters to pass validation
                         // If argClassName is a single uppercase letter (T, E, K, V, R, etc.), it's likely a generic type parameter
                         // These will be bound to concrete types at call time, so allow them through.
@@ -281,8 +262,13 @@ namespace vm::compiler::visitors
                                                       isTypeParamInScope(ctx,
                                                           ::types::TypeConversionUtils::stripNullable(argClassName));
 
-                        // Check if argClassName is assignable to expectedType (inheritance)
-                        if (!isGenericTypeParameter && !ctx.typeValidator.isClassCompatible(argClassName, resolvedExpectedType))
+                        // MYT-600: the shared assignability rule. An argument of the
+                        // parameter's own class used to be accepted without comparing
+                        // its type arguments ("validated at runtime").
+                        if (!isGenericTypeParameter &&
+                            ctx.typeValidator.classifyObjectAssignment(resolvedExpectedType, argClassName,
+                                                                       calleeTypeParameters) !=
+                                types::TypeValidator::ObjectAssignability::Ok)
                         {
                             throw errors::TypeException(
                                 "Method '" + methodName + "' parameter " + std::to_string(paramIndex + 1) +
@@ -314,6 +300,9 @@ namespace vm::compiler::visitors
         // Validate parameter count
         validateParameterCount(methodName, methodMetadata, arguments.size(), location);
 
+        const std::unordered_set<std::string> calleeTypeParameters =
+            collectCalleeTypeParameters(methodMetadata, qualifiedName);
+
         // For instance methods, parameterTypes[0] is 'this', so we skip it
         size_t parameterTypeOffset = (!methodMetadata->isStatic && !methodMetadata->parameterTypes.empty()) ? 1 : 0;
 
@@ -334,14 +323,38 @@ namespace vm::compiler::visitors
             std::string expectedType = methodMetadata->parameterTypes[i + parameterTypeOffset];
             bool paramNullable = (i + parameterTypeOffset < methodMetadata->parameterNullable.size())
                                  ? methodMetadata->parameterNullable[i + parameterTypeOffset] : false;
-            validateSingleParameterType(methodName, i, expectedType, arguments[i].get(), location, paramNullable);
+            validateSingleParameterType(methodName, i, expectedType, arguments[i].get(), location, paramNullable,
+                                        &calleeTypeParameters);
         }
+    }
+
+    std::unordered_set<std::string> ParameterValidator::collectCalleeTypeParameters(
+        const bytecode::BytecodeProgram::FunctionMetadata* methodMetadata,
+        const std::string& qualifiedName) const
+    {
+        // MYT-600: the method's own type parameters and those of its class and
+        // ancestors. Bindings only substitute the innermost scope, so these
+        // names can reach the comparison unsubstituted; they are never
+        // concrete type arguments.
+        std::unordered_set<std::string> names(methodMetadata->genericTypeParameters.begin(),
+                                              methodMetadata->genericTypeParameters.end());
+        const std::string className = ::types::TypeConversionUtils::extractBaseTypeName(
+            qualifiedName.substr(0, qualifiedName.find("::")));
+        for (auto cls = ctx.env->findClass(className); cls; cls = cls->getParentClass())
+        {
+            for (const auto& param : cls->getGenericParameters())
+            {
+                names.insert(param.name);
+            }
+        }
+        return names;
     }
 
     void ParameterValidator::validateConstructorParameters(const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
                                                           const runtimeTypes::klass::ConstructorDefinition* constructor,
                                                           const ast::SourceLocation& location,
-                                                          const std::unordered_map<std::string, std::string>& genericTypeBindings)
+                                                          const std::unordered_map<std::string, std::string>& genericTypeBindings,
+                                                          const std::unordered_set<std::string>* classTypeParameters)
     {
         if (!constructor)
         {
@@ -435,8 +448,10 @@ namespace vm::compiler::visitors
 
                         if (normalizedArg != normalizedExpected)
                         {
-                            // Check if argClassName is assignable to expectedClass (inheritance/polymorphism)
-                            if (!ctx.typeValidator.isClassCompatible(argClassName, expectedClass))
+                            // MYT-600: the shared assignability rule (type arguments too).
+                            if (ctx.typeValidator.classifyObjectAssignment(expectedClass, argClassName,
+                                                                           classTypeParameters) !=
+                                types::TypeValidator::ObjectAssignability::Ok)
                             {
                                 if (!dynamic_cast<ast::NullNode*>(arguments[i].get()))
                                 {

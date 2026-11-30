@@ -19,8 +19,6 @@ namespace parser
         bool canParse(const TokenStream& stream) const override;
 
         // Public methods for coordinated parsing
-        std::string parseGenericParameters();
-        std::string parseGenericParameter();
         std::vector<GenericTypeParameter> parseGenericTypeParameters();
         GenericTypeParameter parseGenericTypeParameter();
 

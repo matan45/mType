@@ -1,6 +1,7 @@
 #include "ClassCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <unordered_set>
 #include "../validation/CompileTimeValidator.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
@@ -242,9 +243,14 @@ namespace vm::compiler::visitors
 
             // Build generic type bindings map (e.g., {T -> Int}) for parameter validation.
             const auto& genericParams = classDef->getGenericParameters();
-            for (size_t i = 0; i < genericParams.size() && i < typeArguments.size(); ++i)
+            std::unordered_set<std::string> classTypeParameters;
+            for (size_t i = 0; i < genericParams.size(); ++i)
             {
-                genericTypeBindings[genericParams[i].name] = typeArguments[i];
+                classTypeParameters.insert(genericParams[i].name);
+                if (i < typeArguments.size())
+                {
+                    genericTypeBindings[genericParams[i].name] = typeArguments[i];
+                }
             }
 
             // Try each ctor with matching parameter count and pick the first that validates.
@@ -256,7 +262,8 @@ namespace vm::compiler::visitors
                 if (constructor->getParameterCount() == arguments.size())
                 {
                     try {
-                        paramValidator->validateConstructorParameters(arguments, constructor.get(), node->getLocation(), genericTypeBindings);
+                        paramValidator->validateConstructorParameters(arguments, constructor.get(), node->getLocation(),
+                                                                      genericTypeBindings, &classTypeParameters);
                         matchingConstructor = constructor.get();
                         break;
                     }

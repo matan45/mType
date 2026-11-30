@@ -210,9 +210,34 @@ namespace tests::testSuite
         // === MYT-599: array type arguments (`Box<Num[]>`) ===
         addOutputVerificationTest("MYT-599 Array Type Arg Reflection",
                         passPath + "myt599ArrayTypeArgReflection.mt");
-        addTestFromFile("MYT-599 GetTypeArguments On Array Arg Unsupported",
-                        errorPath + "myt599GetTypeArgumentsArrayArg.mt",
+        // MYT-600 flipped this from an error pin to a pass test (array mirrors).
+        addOutputVerificationTest("MYT-599 GetTypeArguments On Array Arg",
+                        passPath + "myt599GetTypeArgumentsArrayArg.mt");
+
+        // === MYT-600: Class mirrors for array types ===
+        addOutputVerificationTest("MYT-600 Array Class ForName And Component Type",
+                        passPath + "myt600ArrayClassForName.mt");
+        addOutputVerificationTest("MYT-600 Array Class Identity And Names",
+                        passPath + "myt600ArrayClassIdentity.mt");
+        addOutputVerificationTest("MYT-600 Array Class Members",
+                        passPath + "myt600ArrayClassMembers.mt");
+        addOutputVerificationTest("MYT-600 Array Class Assignability",
+                        passPath + "myt600ArrayClassAssignability.mt");
+        addTestFromFile("MYT-600 Array Component Primitive Has No Mirror",
+                        errorPath + "myt600ArrayComponentPrimitive.mt",
                         TestType::ERROR_EXPECTED,
-                        "Array type arguments are not supported by reflection yet");
+                        "Primitive types have no Class mirror yet: 'int'");
+        addTestFromFile("MYT-600 Array Class Has No Fields",
+                        errorPath + "myt600ArrayGetField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Field not found: length");
+        addTestFromFile("MYT-600 Array Class Has No Constructors",
+                        errorPath + "myt600ArrayGetConstructor.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Constructor not found with 0 parameters");
+        addTestFromFile("MYT-600 Array Class Unknown Element",
+                        errorPath + "myt600ArrayForNameUnknownElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class not found: Nope");
     }
 }

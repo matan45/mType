@@ -91,6 +91,14 @@ namespace vm::compiler::types
             size_t argCount,
             const std::vector<std::unique_ptr<ast::ASTNode>>& arguments) const;
 
+        // Scores one overload candidate for findOverloadMetadata: arity first,
+        // then per-argument type compatibility. nullopt when it cannot accept
+        // the arguments.
+        std::optional<int> scoreOverloadCandidate(
+            const bytecode::BytecodeProgram::FunctionMetadata& overload,
+            size_t argCount,
+            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments) const;
+
         // Returns true when the function's declared return type is one of its
         // own generic type parameters (e.g. `<T> deserializeAs(...): T`) and no
         // outer binding can substitute it. Inference must report VOID/empty in
@@ -156,8 +164,8 @@ namespace vm::compiler::types
             value::ValueType rightType) const;
 
         // Resolve instance-method overload (className::methodName) by argument
-        // arity and type compatibility. Mirrors findOverloadMetadata for the
-        // method-call path; used by inferMethodCallClassName.
+        // arity and type compatibility: findOverloadMetadata on the qualified
+        // name. Used by inferMethodCallClassName.
         const bytecode::BytecodeProgram::FunctionMetadata* findInstanceMethodMetadata(
             const std::string& className,
             ast::MethodCallNode* methodCall) const;
@@ -178,13 +186,24 @@ namespace vm::compiler::types
             ast::MethodCallNode* methodCall,
             const std::vector<std::string>& genericTypeParameters) const;
 
-        // MYT-599: substitute a method type parameter that is the whole return
-        // type ("T") or the element of an array return type ("T[][]", "T[]?").
-        // Only a trailing `[]` counts as array dimensions, so "Bx<U[]>" is not
-        // split at its first '['. nullopt when there is no substitution.
+        // MYT-600: substitute method/function type parameters anywhere in a
+        // return type ("T", "T[][]", "Bx<U[]>", "Two<T, T[]>"). A bare "T?" is
+        // left alone. nullopt when nothing was substituted.
         static std::optional<std::string> substituteMethodTypeParameter(
             const std::string& returnType,
             const std::unordered_map<std::string, std::string>& substitutions);
+
+        // substituteMethodTypeParameter with the map built from a call's
+        // explicit type arguments (`m.f<Num>(...)`, `f<Num>(...)`).
+        static std::optional<std::string> substituteCallTypeArguments(
+            const std::string& returnType,
+            const std::vector<std::string>& genericTypeParameters,
+            const std::vector<std::string>& genericTypeArgs);
+
+        // MYT-600: true when an identifier inside typeName is one of the
+        // callee's type parameters with no active binding (e.g. "Bx<T>").
+        bool mentionsUnboundTypeParameter(const std::string& typeName,
+                                          const std::vector<std::string>& genericTypeParameters) const;
 
         std::string getMethodDefinitionReturnTypeName(
             const std::shared_ptr<runtimeTypes::klass::MethodDefinition>& method,

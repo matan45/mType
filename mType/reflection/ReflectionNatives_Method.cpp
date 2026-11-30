@@ -1,6 +1,7 @@
 #include "ReflectionNatives.hpp"
 #include <cstddef>
 #include <cstdint>
+#include "ReflectionArrayMirror.hpp"
 #include "ReflectionHandle.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../value/ObjectInstance.hpp"
@@ -29,6 +30,7 @@ namespace reflection
             auto classDef = handleRegistry.getClass(classHandle);
             if (!classDef)
             {
+                if (array_mirror::typeOf(classHandle)) throw errors::RuntimeException("Method not found: " + methodName);
                 throw errors::RuntimeException("Invalid class handle");
             }
 
@@ -120,6 +122,7 @@ namespace reflection
         auto classDef = handleRegistry.getClass(classHandle);
         if (!classDef)
         {
+            if (array_mirror::typeOf(classHandle)) return array_mirror::emptyHandleArray();
             throw errors::RuntimeException("Invalid class handle");
         }
 
@@ -383,6 +386,7 @@ namespace reflection
         auto classDef = registry.getClass(classHandle);
         if (!classDef)
         {
+            if (auto arrayType = array_mirror::typeOf(classHandle)) throw errors::RuntimeException("Array class '" + array_mirror::name(arrayType) + "' has no static methods");
             throw errors::RuntimeException("Invalid class handle");
         }
 

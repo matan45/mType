@@ -15,7 +15,9 @@ class Holder<T> {
     }
 }
 
-function checkHolder(Holder<Object> holder): void {
+// MYT-600: generic type arguments are invariant, so a Holder<Object> parameter no
+// longer accepts a Holder<String>; the bounded type parameter states the intent.
+function <T> checkHolder(Holder<T> holder): void {
     if (holder.hasData()) {
         print("Has data");
     } else {

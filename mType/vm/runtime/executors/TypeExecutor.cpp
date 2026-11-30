@@ -128,80 +128,101 @@ namespace vm::runtime
     void TypeExecutor::handleCastTypeParam(const bytecode::BytecodeProgram::Instruction& instr) {
         const std::string& paramName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
 
+        std::string resolved;
         try {
-            std::string resolved = resolveTypeParameter(paramName);
-            value::Value val = context.stackManager->pop();
-
-            if (resolved == "Int" || resolved == "int") {
-                context.stackManager->push(castToInt(val));
-            } else if (resolved == "Float" || resolved == "float") {
-                context.stackManager->push(castToFloat(val));
-            } else if (resolved == "String" || resolved == "string") {
-                context.stackManager->push(castToString(val));
-            } else if (resolved == "Bool" || resolved == "bool") {
-                context.stackManager->push(castToBool(val));
-            } else {
-                context.stackManager->push(castToObject(val, resolved));
-            }
+            resolved = resolveTypeParameter(paramName);
         } catch (const errors::RuntimeException&) {
             // Phase 1 generics: free generic functions don't have reified
             // type parameters at runtime — cast to an erased type parameter
             // is a no-op. Value is already on top of the stack.
+            return;
         }
+
+        // MYT-600: only an unresolvable T is a no-op. A failed cast used to be
+        // swallowed by the catch above AFTER the pop (a ClassCastException
+        // degrades to RuntimeException when lib/exceptions is not loaded),
+        // which dropped the value from the stack and hid the error.
+        value::Value val = context.stackManager->pop();
+
+        // MYT-600: T bound to an array type (`<Num[]>`) casts like `(Num[])`,
+        // never through castToObject.
+        if (val.tag() == value::ValueType::ARRAY) {
+            castArrayValue(val, resolved);
+            return;
+        }
+
+        if (resolved == "Int" || resolved == "int") {
+            context.stackManager->push(castToInt(val));
+        } else if (resolved == "Float" || resolved == "float") {
+            context.stackManager->push(castToFloat(val));
+        } else if (resolved == "String" || resolved == "string") {
+            context.stackManager->push(castToString(val));
+        } else if (resolved == "Bool" || resolved == "bool") {
+            context.stackManager->push(castToBool(val));
+        } else {
+            context.stackManager->push(castToObject(val, resolved));
+        }
+    }
+
+    // MYT-281: array values flow through Object slots and back.
+    // `(Object)arr` is an identity cast; `(T[])obj` is identity when the
+    // receiver matches (preserves NativeArray bridge), or an error when
+    // the narrow element type disagrees. Never funnel an array through
+    // castToObject — that would try to materialize an ObjectInstance.
+    // Shared by CAST and (MYT-600) CAST_TYPEPARAM with T bound to an array.
+    void TypeExecutor::castArrayValue(const value::Value& val, const std::string& targetTypeName) {
+        if (targetTypeName == "Object") {
+            context.stackManager->push(val);
+            return;
+        }
+        const bool targetIsArrayType =
+            targetTypeName.size() >= 2 &&
+            targetTypeName.compare(targetTypeName.size() - 2, 2, "[]") == 0;
+        if (targetIsArrayType) {
+            if (value::isNativeArray(val)) {
+                auto arr = value::asNativeArray(val);
+                std::string fullName = arr->getElementTypeName() + "[]";
+                if (fullName == targetTypeName) {
+                    context.stackManager->push(val);
+                    return;
+                }
+                utils::ErrorLocationHelper::throwUserException(context, environment,
+                    "ClassCastException",
+                    "cannot cast " + fullName + " to " + targetTypeName);
+            }
+            // MYT-281: multi-dim primitive arrays carry element type in
+            // defaultValue_'s tag and rank in dimensions_. Match strict —
+            // both rank and element type must agree. Sub-views inherit
+            // defaultValue_ with decremented rank, so a sub-array of
+            // `int[][][]` correctly matches `int[][]`.
+            std::string multiDimFullName = reconstructMultiArrayTypeName(val);
+            if (!multiDimFullName.empty()) {
+                if (multiDimFullName == targetTypeName) {
+                    context.stackManager->push(val);
+                    return;
+                }
+                utils::ErrorLocationHelper::throwUserException(context, environment,
+                    "ClassCastException",
+                    "cannot cast " + multiDimFullName + " to " + targetTypeName);
+            }
+            // Defaults we can't classify (monostate-defaulted arrays not
+            // produced by buildMultiArray) keep the prior pass-through.
+            context.stackManager->push(val);
+            return;
+        }
+        utils::ErrorLocationHelper::throwUserException(context, environment,
+            "ClassCastException",
+            "cannot cast array to " + targetTypeName);
     }
 
     void TypeExecutor::handleCast(const bytecode::BytecodeProgram::Instruction& instr) {
         const std::string& targetTypeName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
         value::Value val = context.stackManager->pop();
 
-        // MYT-281: array values flow through Object slots and back.
-        // `(Object)arr` is an identity cast; `(T[])obj` is identity when the
-        // receiver matches (preserves NativeArray bridge), or an error when
-        // the narrow element type disagrees. Never funnel an array through
-        // castToObject — that would try to materialize an ObjectInstance.
+        // MYT-281: arrays never go through castToObject.
         if (val.tag() == value::ValueType::ARRAY) {
-            if (targetTypeName == "Object") {
-                context.stackManager->push(val);
-                return;
-            }
-            const bool targetIsArrayType =
-                targetTypeName.size() >= 2 &&
-                targetTypeName.compare(targetTypeName.size() - 2, 2, "[]") == 0;
-            if (targetIsArrayType) {
-                if (value::isNativeArray(val)) {
-                    auto arr = value::asNativeArray(val);
-                    std::string fullName = arr->getElementTypeName() + "[]";
-                    if (fullName == targetTypeName) {
-                        context.stackManager->push(val);
-                        return;
-                    }
-                    utils::ErrorLocationHelper::throwUserException(context, environment,
-                        "ClassCastException",
-                        "cannot cast " + fullName + " to " + targetTypeName);
-                }
-                // MYT-281: multi-dim primitive arrays carry element type in
-                // defaultValue_'s tag and rank in dimensions_. Match strict —
-                // both rank and element type must agree. Sub-views inherit
-                // defaultValue_ with decremented rank, so a sub-array of
-                // `int[][][]` correctly matches `int[][]`.
-                std::string multiDimFullName = reconstructMultiArrayTypeName(val);
-                if (!multiDimFullName.empty()) {
-                    if (multiDimFullName == targetTypeName) {
-                        context.stackManager->push(val);
-                        return;
-                    }
-                    utils::ErrorLocationHelper::throwUserException(context, environment,
-                        "ClassCastException",
-                        "cannot cast " + multiDimFullName + " to " + targetTypeName);
-                }
-                // Defaults we can't classify (monostate-defaulted arrays not
-                // produced by buildMultiArray) keep the prior pass-through.
-                context.stackManager->push(val);
-                return;
-            }
-            utils::ErrorLocationHelper::throwUserException(context, environment,
-                "ClassCastException",
-                "cannot cast array to " + targetTypeName);
+            castArrayValue(val, targetTypeName);
+            return;
         }
 
         if (targetTypeName == "Int" || targetTypeName == "int") {

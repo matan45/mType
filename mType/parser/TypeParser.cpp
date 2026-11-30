@@ -148,7 +148,7 @@ namespace parser
                         // `HashSet<String>>, Wrapper<...>`), the second '>' is
                         // pending on the stream and closes THIS list first; the
                         // ',' after it belongs to the enclosing list.
-                        if (stream.check(TokenType::COMMA) && !stream.checkGreaterForGeneric())
+                        if (stream.checkInGenericList(TokenType::COMMA))
                         {
                             stream.advance(); // consume ','
                         }
@@ -177,8 +177,10 @@ namespace parser
         }
 
         // Now check for array brackets: int[], string[][], T[], etc.
+        // MYT-600: after a split `>>` the pending '>' closes the enclosing list
+        // first, so in `Bx<Bx<Num>>[]` the `[]` belongs to the outer type.
         int arrayDimensions = 0;
-        while (stream.check(TokenType::LBRACKET))
+        while (stream.checkInGenericList(TokenType::LBRACKET))
         {
             stream.advance(); // consume '['
             stream.expect(TokenType::RBRACKET); // consume ']'
@@ -201,8 +203,8 @@ namespace parser
             baseType = currentType;
         }
 
-        // Check for nullable type suffix '?'
-        if (stream.check(TokenType::QUESTION))
+        // Check for nullable type suffix '?' (MYT-600: same pending-'>' rule as `[]`)
+        if (stream.checkInGenericList(TokenType::QUESTION))
         {
             // Validate: primitive types cannot be nullable
             if (!baseType->isGenericParameter() && !baseType->isParameterized())

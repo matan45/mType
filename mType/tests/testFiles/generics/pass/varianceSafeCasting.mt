@@ -35,7 +35,9 @@ class Garage<T extends Vehicle> {
     }
 }
 
-function inspectGarage(Garage<Vehicle> garage): void {
+// MYT-600: generic type arguments are invariant, so a Garage<Vehicle> parameter no
+// longer accepts a Garage<Car>; the bounded type parameter states the intent.
+function <T extends Vehicle> inspectGarage(Garage<T> garage): void {
     print("Vehicle type: " + garage.inspect());
 }
 

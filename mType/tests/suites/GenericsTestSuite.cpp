@@ -711,5 +711,129 @@ namespace tests::testSuite
                     errorPath + "myt599NewBarePrimitive.mt",
                     TestType::ERROR_EXPECTED,
                     "cannot be used as generic type argument");
+
+        // === MYT-600: call-site type arguments (`>>` before ',', array types) ===
+        addOutputVerificationTest("MYT-600 Function Call >> Before Comma",
+                    passPath + "myt600ShiftCommaFunction.mt");
+        addOutputVerificationTest("MYT-600 Instance Method Call >> Before Comma",
+                    passPath + "myt600ShiftCommaMethod.mt");
+        addOutputVerificationTest("MYT-600 Static Method Call >> Before Comma",
+                    passPath + "myt600ShiftCommaStatic.mt");
+        addOutputVerificationTest("MYT-600 Call >>>> And Spaced > > Before Comma",
+                    passPath + "myt600ShiftCommaDeep.mt");
+        addOutputVerificationTest("MYT-600 Array Type Args At Function Call",
+                    passPath + "myt600CallSiteArrayTypeArgs.mt");
+        addOutputVerificationTest("MYT-600 Array Type Args At Method, Safe And Static Calls",
+                    passPath + "myt600CallSiteArrayTypeArgsMethod.mt");
+        addOutputVerificationTest("MYT-600 Declared Bx<Bx<Num>>[] Keeps Outer Array",
+                    passPath + "myt600DeclShiftArraySuffix.mt");
+        addOutputVerificationTest("MYT-600 Declared Bx<Bx<Num>>? Is Nullable",
+                    passPath + "myt600DeclShiftNullable.mt");
+        addOutputVerificationTest("MYT-600 Indexed Comparisons Still Parse",
+                    passPath + "myt600ComparisonsStillParse.mt");
+        addTestFromFile("MYT-600 Primitive Type Arg At Function Call",
+                    errorPath + "myt600PrimitiveTypeArgFunction.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Primitive type 'int' cannot be used as generic type argument");
+        addTestFromFile("MYT-600 Primitive Type Arg At Method Call",
+                    errorPath + "myt600PrimitiveTypeArgMethod.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Primitive type 'int' cannot be used as generic type argument");
+        addTestFromFile("MYT-600 Primitive Type Arg At Static Call",
+                    errorPath + "myt600PrimitiveTypeArgStatic.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Primitive type 'int' cannot be used as generic type argument");
+        addTestFromFile("MYT-600 Array Type Arg Counts As One Argument",
+                    errorPath + "myt600CallSiteArrayArity.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Function 'pairOf' expects 2 type argument(s) but got 1");
+        addTestFromFile("MYT-600 Unclosed Bracket In Call Type Args",
+                    errorPath + "myt600CallSiteUnclosedBracket.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Expected ']' after '['");
+
+        // === MYT-600: inferring T from T[] parameters ===
+        addOutputVerificationTest("MYT-600 Infer T From T[] Parameter",
+                    passPath + "myt600InferFromArrayParam.mt");
+        addOutputVerificationTest("MYT-600 Infer From Array Of Arrays",
+                    passPath + "myt600InferFromArrayOfArrays.mt");
+        addOutputVerificationTest("MYT-600 Infer Array Shapes Inside Generic Args",
+                    passPath + "myt600InferArrayInsideGeneric.mt");
+        addOutputVerificationTest("MYT-600 Infer T From T And T[] Agreeing",
+                    passPath + "myt600InferScalarAndArrayAgree.mt");
+        addOutputVerificationTest("MYT-600 Generic Function With int[] Parameter",
+                    passPath + "myt600GenericFnWithPrimitiveArrayParam.mt");
+        addTestFromFile("MYT-600 Infer Conflict Between T And T[]",
+                    errorPath + "myt600InferConflictScalarArray.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Type inference conflict for parameter 'T'");
+        addTestFromFile("MYT-600 Bx<T>[] Does Not Match A Single Bx<Num>",
+                    errorPath + "myt600InferBoxArrayFromBox.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Cannot infer type parameter(s) 'T' for function 'firstBoxed'");
+        addTestFromFile("MYT-600 T[] Does Not Bind To A Primitive Element",
+                    errorPath + "myt600InferFromPrimitiveArray.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Cannot infer type parameter(s) 'T' for function 'countAll'");
+
+        // === MYT-600: method type parameters inside generic return types ===
+        addOutputVerificationTest("MYT-600 Method Type Param Substituted Inside Return Type",
+                    passPath + "myt600MethodTypeParamInGenericReturn.mt");
+
+        // === MYT-600: generic type arguments are invariant in every position ===
+        // The variance*/erasure* fixtures above now express read-only use with
+        // bounded type parameters (or a raw type) instead of covariance.
+        addOutputVerificationTest("MYT-600 Invariance Keeps Legal Assignments",
+                    passPath + "myt600InvarianceAccepted.mt");
+        addOutputVerificationTest("MYT-600 Type Param Named Like A Class",
+                    passPath + "myt600TypeParamNamedLikeClass.mt");
+        addTestFromFile("MYT-600 Invariant Reassignment",
+                    errorPath + "myt600InvariantReassignment.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Type mismatch: cannot assign Bx<Apple[]> to Bx<Pear[]>");
+        addTestFromFile("MYT-600 Invariant Declaration From Variable",
+                    errorPath + "myt600InvariantDeclFromVariable.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Type mismatch: cannot assign Bx<Dog> to Bx<Animal>");
+        addTestFromFile("MYT-600 Invariant Return",
+                    errorPath + "myt600InvariantReturn.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Type mismatch: cannot assign Bx<Dog> to Bx<Animal>");
+        addTestFromFile("MYT-600 Invariant Function Argument",
+                    errorPath + "myt600InvariantFunctionArg.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Function 'countAnimals' parameter 1 expects Bx<Animal> but got Bx<Dog>");
+        addTestFromFile("MYT-600 Invariant Method Argument",
+                    errorPath + "myt600InvariantMethodArg.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Method 'keep' parameter 1 expects Bx<Animal> but got Bx<Dog>");
+        addTestFromFile("MYT-600 Invariant Constructor Argument",
+                    errorPath + "myt600InvariantConstructorArg.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Constructor parameter 1 expects Bx<Animal> but got Bx<Dog>");
+        addTestFromFile("MYT-600 Object Type Arg Is Not A Wildcard",
+                    errorPath + "myt600InvariantObjectTypeArg.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Function 'describe' parameter 1 expects Bx<Object> but got Bx<Num>");
+        addTestFromFile("MYT-600 Invariant Through Extends",
+                    errorPath + "myt600InvariantThroughExtends.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Type mismatch: cannot assign Child to Base<Tag>");
+        addTestFromFile("MYT-600 Invariant Through Interface Chain",
+                    errorPath + "myt600InvariantThroughInterfaces.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Type mismatch: cannot assign Cache to Repo<Num, Dog>");
+        addTestFromFile("MYT-600 Invariant Generic Method Result",
+                    errorPath + "myt600InvariantGenericMethodReturn.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Type mismatch: cannot assign Bx<Num[]> to Bx<Tag>");
+        addTestFromFile("MYT-600 Invariant Array Literal Element",
+                    errorPath + "myt600InvariantArrayLiteralElement.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Array literal type mismatch: expected 'Bx<Num>' but got 'Bx<Tag>'");
+        addTestFromFile("MYT-600 Invariant Promise Inner Type",
+                    errorPath + "myt600InvariantPromiseInner.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Type mismatch: cannot assign Bx<Tag> to Promise<Bx<Num>>");
     }
 }

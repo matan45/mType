@@ -1,6 +1,7 @@
 #include "ReflectionNatives.hpp"
 #include <cstddef>
 #include <cstdint>
+#include "ReflectionArrayMirror.hpp"
 #include "ReflectionHandle.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../types/UnifiedType.hpp"
@@ -22,6 +23,7 @@ namespace reflection
         auto classDef = registry.getClass(classHandle);
         if (!classDef)
         {
+            if (array_mirror::typeOf(classHandle)) return array_mirror::emptyStringArray();
             throw errors::RuntimeException("Invalid class handle");
         }
 
@@ -44,6 +46,7 @@ namespace reflection
         auto classDef = registry.getClass(classHandle);
         if (!classDef)
         {
+            if (array_mirror::typeOf(classHandle)) return false;
             throw errors::RuntimeException("Invalid class handle");
         }
 
@@ -59,6 +62,7 @@ namespace reflection
         auto classDef = registry.getClass(classHandle);
         if (!classDef)
         {
+            if (array_mirror::typeOf(classHandle)) return array_mirror::emptyStringArray();
             throw errors::RuntimeException("Invalid class handle");
         }
 
@@ -82,6 +86,7 @@ namespace reflection
         auto classDef = registry.getClass(classHandle);
         if (!classDef)
         {
+            if (array_mirror::typeOf(classHandle)) return array_mirror::emptyHandleArray();
             throw errors::RuntimeException("Invalid class handle");
         }
 
@@ -102,35 +107,9 @@ namespace reflection
             {
                 throw errors::RuntimeException("Invalid null type argument in reified type");
             }
-
-            // MYT-599: an array argument ("Box<Num[]>") has no ClassDefinition to
-            // hand out a Class for. Checked before isParameterized(), which is also
-            // true for arrays (their element is a type argument).
-            if (arg->isArray())
-            {
-                throw errors::RuntimeException(
-                    "Array type arguments are not supported by reflection yet: '" +
-                    arg->toCanonicalString() + "' in '" + reified->toCanonicalString() + "'");
-            }
-
-            auto argBaseDef = ctx.env->findClass(arg->getName());
-            if (!argBaseDef)
-            {
-                throw errors::RuntimeException("Class not found: " + arg->getName());
-            }
-
-            int64_t argHandle;
-            if (arg->isParameterized())
-            {
-                // Nested closed form (e.g. List<Int> inside Map<String,List<Int>>):
-                // mint a closed handle so the caller can recursively introspect.
-                argHandle = registry.getOrCreateClosedClassHandle(argBaseDef, arg);
-            }
-            else
-            {
-                argHandle = registry.getOrCreateClassHandle(argBaseDef);
-            }
-            result->set(static_cast<int>(i), argHandle);
+            // MYT-600: an array argument ("Box<Num[]>") gets an array mirror; a
+            // nested closed form gets a closed handle (array_mirror::mirrorHandleFor).
+            result->set(static_cast<int>(i), static_cast<int>(array_mirror::mirrorHandleFor(arg, ctx.env)));
         }
 
         return result;
@@ -144,6 +123,7 @@ namespace reflection
         auto& registry = ReflectionHandleRegistry::instance();
         if (!registry.getClass(classHandle))
         {
+            if (array_mirror::typeOf(classHandle)) return false;
             throw errors::RuntimeException("Invalid class handle");
         }
 
@@ -162,6 +142,7 @@ namespace reflection
         auto classDef = registry.getClass(classHandle);
         if (!classDef)
         {
+            if (array_mirror::typeOf(classHandle)) return array_mirror::ARRAY_CLASS_MODIFIERS;
             throw errors::RuntimeException("Invalid class handle");
         }
 
@@ -177,6 +158,7 @@ namespace reflection
         auto classDef = registry.getClass(classHandle);
         if (!classDef)
         {
+            if (auto arrayType = array_mirror::typeOf(classHandle)) return array_mirror::name(arrayType);
             throw errors::RuntimeException("Invalid class handle");
         }
 
@@ -199,11 +181,117 @@ namespace reflection
         auto classDef = registry.getClass(classHandle);
         if (!classDef)
         {
+            if (auto arrayType = array_mirror::typeOf(classHandle)) return array_mirror::rawName(arrayType);
             throw errors::RuntimeException("Invalid class handle");
         }
 
         // Raw name ALWAYS comes from the ClassDefinition, never rendered with
         // type arguments — matches ValueObject::getClassName().
         return classDef->getName();
+    }
+
+    Value ReflectionNatives::__reflect_getClassAnnotations(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
+    {
+        validateArgCount(args, 1, "__reflect_getClassAnnotations");
+        int64_t classHandle = extractInt(args[0], "__reflect_getClassAnnotations", "classHandle");
+
+        auto& handleRegistry = ReflectionHandleRegistry::instance();
+        auto classDef = handleRegistry.getClass(classHandle);
+        if (!classDef)
+        {
+            if (array_mirror::typeOf(classHandle)) return array_mirror::emptyHandleArray();
+            throw errors::RuntimeException("Invalid class handle");
+        }
+
+        const auto& annotations = classDef->getAnnotations();
+        std::vector<int> annotationHandles;
+
+        for (const auto& annotation : annotations)
+        {
+            int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName());
+            annotationHandles.push_back(static_cast<int>(handle));
+        }
+
+        auto result = std::make_shared<NativeArray>(annotationHandles.size(), ValueType::INT);
+        for (size_t i = 0; i < annotationHandles.size(); ++i)
+        {
+            result->set(static_cast<int>(i), annotationHandles[i]);
+        }
+
+        return result;
+    }
+
+    Value ReflectionNatives::__reflect_getClassAnnotation(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
+    {
+        validateArgCount(args, 2, "__reflect_getClassAnnotation");
+        int64_t classHandle = extractInt(args[0], "__reflect_getClassAnnotation", "classHandle");
+        std::string annotationName = extractString(args[1], "__reflect_getClassAnnotation", "annotationName");
+
+        auto& handleRegistry = ReflectionHandleRegistry::instance();
+        auto classDef = handleRegistry.getClass(classHandle);
+        if (!classDef)
+        {
+            if (array_mirror::typeOf(classHandle)) return static_cast<int>(0);
+            throw errors::RuntimeException("Invalid class handle");
+        }
+
+        auto annotation = classDef->getAnnotation(annotationName);
+        if (!annotation)
+        {
+            return static_cast<int>(0);
+        }
+
+        int64_t handle = handleRegistry.registerAnnotation(annotation, annotationName);
+        return static_cast<int>(handle);
+    }
+
+    Value ReflectionNatives::__reflect_hasClassAnnotation(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
+    {
+        validateArgCount(args, 2, "__reflect_hasClassAnnotation");
+        int64_t classHandle = extractInt(args[0], "__reflect_hasClassAnnotation", "classHandle");
+        std::string annotationName = extractString(args[1], "__reflect_hasClassAnnotation", "annotationName");
+
+        auto& handleRegistry = ReflectionHandleRegistry::instance();
+        auto classDef = handleRegistry.getClass(classHandle);
+        if (!classDef)
+        {
+            if (array_mirror::typeOf(classHandle)) return false;
+            throw errors::RuntimeException("Invalid class handle");
+        }
+
+        return classDef->hasAnnotation(annotationName);
+    }
+
+    Value ReflectionNatives::__reflect_isArray(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
+    {
+        validateArgCount(args, 1, "__reflect_isArray");
+        int64_t classHandle = extractInt(args[0], "__reflect_isArray", "classHandle");
+
+        if (array_mirror::typeOf(classHandle))
+        {
+            return true;
+        }
+        if (!ReflectionHandleRegistry::instance().getClass(classHandle))
+        {
+            throw errors::RuntimeException("Invalid class handle");
+        }
+        return false;
+    }
+
+    Value ReflectionNatives::__reflect_getComponentType(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
+    {
+        validateArgCount(args, 1, "__reflect_getComponentType");
+        int64_t classHandle = extractInt(args[0], "__reflect_getComponentType", "classHandle");
+
+        auto arrayType = array_mirror::typeOf(classHandle);
+        if (!arrayType)
+        {
+            if (!ReflectionHandleRegistry::instance().getClass(classHandle))
+            {
+                throw errors::RuntimeException("Invalid class handle");
+            }
+            return 0; // not an array: Class.getComponentType() returns null
+        }
+        return static_cast<int>(array_mirror::mirrorHandleFor(arrayType->getElementType(), ctx.env));
     }
 }

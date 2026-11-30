@@ -123,6 +123,11 @@ namespace parser
         return check(TokenType::GREATER) || check(TokenType::RIGHT_SHIFT);
     }
 
+    bool TokenStream::checkInGenericList(TokenType type) const noexcept
+    {
+        return !hasRightShiftPending && check(type);
+    }
+
     Token TokenStream::peek() const
     {
         return peekAhead(0);

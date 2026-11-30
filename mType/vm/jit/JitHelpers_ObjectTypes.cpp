@@ -4,6 +4,7 @@
 #include "../../value/ValueObject.hpp"
 #include "../runtime/utils/TypeArgResolution.hpp"
 #include "../runtime/VirtualMachine.hpp"
+#include "../runtime/executors/TypeExecutor.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include <cstdint>
@@ -115,6 +116,15 @@ namespace vm::jit
             return value::isBool(*val) ? 1 : 0;
         if (resolved == "String" || resolved == "string")
             return (value::isString(*val) || value::isInternedString(*val)) ? 1 : 0;
+
+        // MYT-600: T bound to an array type (`<Num[]>`, `<int[]>`). Use the
+        // interpreter's instanceof (rank + element type) so JIT and interpreter
+        // agree; the environment is only consulted for object receivers.
+        if (val->tag() == value::ValueType::ARRAY)
+        {
+            return vm::runtime::TypeExecutor::checkInstanceOfByName(
+                *val, resolved, ctx->vm ? ctx->vm->getEnvironment() : nullptr) ? 1 : 0;
+        }
 
         if (value::isAnyObject(*val))
         {

@@ -28,7 +28,9 @@ class Derived extends Base {
     }
 }
 
-function checkContainer(Container<Base> container): void {
+// MYT-600: generic type arguments are invariant, so a Container<Base> parameter no
+// longer accepts a Container<Derived>; the bounded type parameter states the intent.
+function <T extends Base> checkContainer(Container<T> container): void {
     if (container.hasData()) {
         print("Container has data");
     } else {

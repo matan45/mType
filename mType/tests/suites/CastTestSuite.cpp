@@ -448,5 +448,17 @@ namespace tests::testSuite
         addTestFromFile("Downcast Unrelated Types Error",
                         errorPath + "downcastUnrelatedTypes.mt",
                         TestType::ERROR_EXPECTED);
+
+        // === MYT-600: type parameters bound to array types at run time ===
+        addOutputVerificationTest("MYT-600 IsClassOf T With Array Type Arg",
+                        passPath + "myt600IsClassOfArrayTypeParam.mt");
+        addOutputVerificationTest("MYT-600 IsClassOf T With Array Type Arg HotLoop",
+                        passPath + "myt600IsClassOfArrayTypeParamHotLoop.mt");
+        addOutputVerificationTest("MYT-600 Cast To T With Array Type Arg",
+                        passPath + "myt600CastArrayTypeParam.mt");
+        addTestFromFile("MYT-600 Cast To T With Wrong Array Type Arg",
+                        errorPath + "myt600CastArrayTypeParamMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot cast Num[] to Tag[]");
     }
 }

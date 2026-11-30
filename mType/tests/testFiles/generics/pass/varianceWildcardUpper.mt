@@ -36,7 +36,9 @@ class Container<T extends Shape> {
     }
 }
 
-function printShape(Container<Shape> container): void {
+// MYT-600: generic type arguments are invariant, so a Container<Shape> parameter no
+// longer accepts a Container<Circle>; the bounded type parameter states the intent.
+function <T extends Shape> printShape(Container<T> container): void {
     Shape s = container.getItem();
     print(s.getName().toString());
 }

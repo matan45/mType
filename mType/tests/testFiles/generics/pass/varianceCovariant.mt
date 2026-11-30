@@ -31,7 +31,9 @@ class Producer<T> {
     }
 }
 
-function printAnimal(Producer<Animal> producer): void {
+// MYT-600: generic type arguments are invariant, so a Producer<Animal> parameter no
+// longer accepts a Producer<Dog>; the bounded type parameter states the intent.
+function <T extends Animal> printAnimal(Producer<T> producer): void {
     Animal animal = producer.getValue();
     print(animal.getName().toString());
 }

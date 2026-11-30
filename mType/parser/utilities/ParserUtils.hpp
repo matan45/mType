@@ -43,15 +43,8 @@ namespace parser
         /// dropped (MYT-596), and any other unexpected token is a ParseException.
         [[nodiscard]] static std::string parseNestedGenericExpression(TokenStream& stream);
 
-    private:
-        /// @brief Consume a '>' or '>>' and lower depth (a '>>' at depth 1
-        /// leaves its second half pending on the stream for the caller).
-        static void appendClosingAngle(TokenStream& stream, std::string& result, int& depth);
-
-        /// @brief Append one non-angle token of a type argument list, or throw.
-        static void appendGenericArgumentToken(TokenStream& stream, std::string& result);
-
-        /// @brief Consume `[` `]` after a type and append "[]".
+        /// @brief Consume `[` `]` after a type and append "[]". Shared with the
+        /// call-site type-argument parser (ExpressionParser, MYT-600).
         static void appendArraySuffix(TokenStream& stream, std::string& result);
 
         /// @brief Append a primitive keyword that starts an array type (`int[]`);
@@ -61,6 +54,14 @@ namespace parser
             std::string& result,
             std::string_view primitiveName,
             std::string_view boxedName);
+
+    private:
+        /// @brief Consume a '>' or '>>' and lower depth (a '>>' at depth 1
+        /// leaves its second half pending on the stream for the caller).
+        static void appendClosingAngle(TokenStream& stream, std::string& result, int& depth);
+
+        /// @brief Append one non-angle token of a type argument list, or throw.
+        static void appendGenericArgumentToken(TokenStream& stream, std::string& result);
 
         /// @brief Throw a uniform "primitive in generic argument" ParseException.
         /// Shared between parseNestedGenericExpression and TypeParser so error

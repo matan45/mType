@@ -27,6 +27,13 @@ class Animal {
     }
 }
 
+// MYT-600: generic type arguments are invariant, so `ReadOnlyBox<Animal> =
+// catBox` is rejected; reading through a bounded type parameter is the
+// covariant use.
+function <T extends Animal> readAnimal(ReadOnlyBox<T> box): Animal {
+    return box.getValue();
+}
+
 class Cat extends Animal {
     public constructor() : super(new String("Cat")) {
     }
@@ -37,8 +44,7 @@ function main(): void {
     catBox.setValue(new Cat());
 
     // Declaration-site variance allows covariant reading
-    ReadOnlyBox<Animal> animalBox = catBox;
-    Animal a = animalBox.getValue();
+    Animal a = readAnimal(catBox);
     print("Type: " + a.getType());
 }
 

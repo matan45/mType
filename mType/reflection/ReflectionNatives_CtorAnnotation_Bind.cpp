@@ -1,6 +1,7 @@
 #include "ReflectionNatives.hpp"
 #include <cstddef>
 #include <cstdint>
+#include "ReflectionArrayMirror.hpp"
 #include "ReflectionHandle.hpp"
 #include "../environment/Environment.hpp"
 #include "../errors/RuntimeException.hpp"
@@ -31,6 +32,7 @@ namespace reflection
         auto classDef = registry.getClass(classHandle);
         if (!classDef)
         {
+            if (auto arrayType = array_mirror::typeOf(classHandle)) throw errors::RuntimeException("Cannot instantiate array class: " + array_mirror::name(arrayType));
             throw errors::RuntimeException("Invalid class handle");
         }
 
@@ -65,75 +67,6 @@ namespace reflection
         }
 
         return ctx.vm->createObject(classDef->getName(), argsVec);
-    }
-
-    Value ReflectionNatives::__reflect_getClassAnnotations(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
-    {
-        validateArgCount(args, 1, "__reflect_getClassAnnotations");
-        int64_t classHandle = extractInt(args[0], "__reflect_getClassAnnotations", "classHandle");
-
-        auto& handleRegistry = ReflectionHandleRegistry::instance();
-        auto classDef = handleRegistry.getClass(classHandle);
-        if (!classDef)
-        {
-            throw errors::RuntimeException("Invalid class handle");
-        }
-
-        const auto& annotations = classDef->getAnnotations();
-        std::vector<int> annotationHandles;
-
-        for (const auto& annotation : annotations)
-        {
-            int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName());
-            annotationHandles.push_back(static_cast<int>(handle));
-        }
-
-        auto result = std::make_shared<NativeArray>(annotationHandles.size(), ValueType::INT);
-        for (size_t i = 0; i < annotationHandles.size(); ++i)
-        {
-            result->set(static_cast<int>(i), annotationHandles[i]);
-        }
-
-        return result;
-    }
-
-    Value ReflectionNatives::__reflect_getClassAnnotation(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
-    {
-        validateArgCount(args, 2, "__reflect_getClassAnnotation");
-        int64_t classHandle = extractInt(args[0], "__reflect_getClassAnnotation", "classHandle");
-        std::string annotationName = extractString(args[1], "__reflect_getClassAnnotation", "annotationName");
-
-        auto& handleRegistry = ReflectionHandleRegistry::instance();
-        auto classDef = handleRegistry.getClass(classHandle);
-        if (!classDef)
-        {
-            throw errors::RuntimeException("Invalid class handle");
-        }
-
-        auto annotation = classDef->getAnnotation(annotationName);
-        if (!annotation)
-        {
-            return static_cast<int>(0);
-        }
-
-        int64_t handle = handleRegistry.registerAnnotation(annotation, annotationName);
-        return static_cast<int>(handle);
-    }
-
-    Value ReflectionNatives::__reflect_hasClassAnnotation(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
-    {
-        validateArgCount(args, 2, "__reflect_hasClassAnnotation");
-        int64_t classHandle = extractInt(args[0], "__reflect_hasClassAnnotation", "classHandle");
-        std::string annotationName = extractString(args[1], "__reflect_hasClassAnnotation", "annotationName");
-
-        auto& handleRegistry = ReflectionHandleRegistry::instance();
-        auto classDef = handleRegistry.getClass(classHandle);
-        if (!classDef)
-        {
-            throw errors::RuntimeException("Invalid class handle");
-        }
-
-        return classDef->hasAnnotation(annotationName);
     }
 
     Value ReflectionNatives::__reflect_getMethodAnnotations(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)

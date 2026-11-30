@@ -6,6 +6,7 @@
 #include "../../types/TypeConversionUtils.hpp"
 #include "../../types/TypeConversionBridge.hpp"
 #include "analysis/NestedReferenceCollector.hpp"
+#include "visitors/GenericScopeHelper.hpp"
 #include <stdexcept>
 
 namespace
@@ -78,6 +79,11 @@ namespace vm::compiler
         typeInference.setGenericTypeBindingsStack(&context.genericTypeBindingStack);
         typeInference.setResolvedFunctionCallTypes(&context.resolvedFunctionCallTypes);
         typeInference.setNullNarrowingTracker(&context.nullNarrowing);
+        // MYT-600: generic-argument invariance treats type parameters in scope
+        // (class, method, function) as non-concrete, whatever their spelling.
+        typeValidator.setTypeParameterOracle([this](const std::string& name) {
+            return visitors::isTypeParamInScope(context, name);
+        });
 
         context.compileTimeValidator = compileTimeValidator.get();
         classRegistrar.setCompileTimeValidator(compileTimeValidator.get());

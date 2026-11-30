@@ -113,6 +113,31 @@ namespace vm::compiler::types
         ) const;
 
         /**
+         * Same base name, then each generic argument matched recursively
+         * (`Bx<T>` against `Bx<Num>`); no arguments on either side is a match.
+         */
+        bool matchGenericArguments(
+            const std::string& patternTrimmed,
+            const std::string& concreteTrimmed,
+            const std::unordered_set<std::string>& declaredTypeParams,
+            std::vector<TypeBinding>& bindings
+        ) const;
+
+        /**
+         * MYT-600: array shapes. `T[]` against `Num[]` peels one dimension
+         * from each side and matches the rest (T = Num); `T[]` against
+         * `Num[][]` binds T = Num[]. Both sides must be arrays. A primitive
+         * element (`T[]` against `int[]`) binds nothing: type arguments are
+         * objects only, so T stays uninferred.
+         */
+        bool matchArrayPattern(
+            const std::string& pattern,
+            const std::string& concrete,
+            const std::unordered_set<std::string>& declaredTypeParams,
+            std::vector<TypeBinding>& bindings
+        ) const;
+
+        /**
          * Merge new bindings with existing ones, detecting conflicts
          * Throws TypeException if conflicting bindings are found
          */

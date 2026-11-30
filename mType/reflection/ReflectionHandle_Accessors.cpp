@@ -57,6 +57,33 @@ namespace reflection
         return closedHandleReified.find(handle) != closedHandleReified.end();
     }
 
+    int64_t ReflectionHandleRegistry::getOrCreateArrayClassHandle(const ::types::UnifiedTypePtr& arrayType)
+    {
+        if (!arrayType || !arrayType->isArray())
+        {
+            throw std::invalid_argument("getOrCreateArrayClassHandle: an array type is required");
+        }
+
+        const std::string canonical = arrayType->toCanonicalString();
+        auto it = canonicalStringToHandle.find(canonical);
+        if (it != canonicalStringToHandle.end())
+        {
+            return it->second;
+        }
+
+        int64_t handle = nextHandle++;
+        arrayHandleTypes[handle] = arrayType;
+        canonicalStringToHandle[canonical] = handle;
+        handleTypeMap[handle] = HandleType::CLASS;
+        return handle;
+    }
+
+    ::types::UnifiedTypePtr ReflectionHandleRegistry::getArrayType(int64_t handle) const
+    {
+        auto it = arrayHandleTypes.find(handle);
+        return it != arrayHandleTypes.end() ? it->second : nullptr;
+    }
+
     const FieldHandleInfo* ReflectionHandleRegistry::getFieldInfo(int64_t handle) const
     {
         auto it = fieldHandles.find(handle);
@@ -184,6 +211,18 @@ namespace reflection
         {
         case HandleType::CLASS:
             {
+                // MYT-600: array handles live only in arrayHandleTypes.
+                auto arrayIt = arrayHandleTypes.find(handle);
+                if (arrayIt != arrayHandleTypes.end())
+                {
+                    if (arrayIt->second)
+                    {
+                        canonicalStringToHandle.erase(arrayIt->second->toCanonicalString());
+                    }
+                    arrayHandleTypes.erase(arrayIt);
+                    break;
+                }
+
                 // Erase closed-form entries first so we don't leave orphan
                 // side-map state if this handle was a parameterized closed form.
                 auto closedIt = closedHandleReified.find(handle);
@@ -325,6 +364,7 @@ namespace reflection
 
         closedHandleReified.clear();
         canonicalStringToHandle.clear();
+        arrayHandleTypes.clear();
 
         nextHandle = 1;
     }

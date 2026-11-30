@@ -1,0 +1,53 @@
+#pragma once
+#include <optional>
+#include <string>
+#include <unordered_set>
+#include "../../../environment/Environment.hpp"
+#include "../../../types/TypeSubstitutionService.hpp"
+
+namespace vm::compiler::types
+{
+    /**
+     * MYT-600: views a parameterized type as one of its supertypes, carrying the
+     * type arguments along `extends` / `implements`:
+     *   ArrayList<Num>          as List       -> List<Num>
+     *   StringIntCache          as Repository -> Repository<Int,String>
+     *   (StringIntCache implements CacheStore<String,Int,String>,
+     *    CacheStore<K,V,M> extends Repository<V,K>)
+     *
+     * Each step substitutes the step's declared type parameters with its
+     * arguments (TypeSubstitutionService::resolveGenericType), so the result is
+     * spelled without spaces after ','. nullopt when the target is not a
+     * supertype, or a step on the way is raw, has the wrong number of
+     * arguments, or names an unknown type: callers treat that as "unknown".
+     */
+    class SupertypeProjector
+    {
+    public:
+        explicit SupertypeProjector(const environment::Environment& environment);
+
+        std::optional<std::string> project(const std::string& sourceType, const std::string& targetBase) const;
+
+    private:
+        static constexpr int MAX_DEPTH = 32;
+
+        const environment::Environment& environment;
+        ::types::TypeSubstitutionService substitution;
+
+        std::optional<std::string> projectFrom(
+            const std::string& sourceType,
+            const std::string& targetBase,
+            std::unordered_set<std::string>& visited,
+            int depth) const;
+
+        // The source's declared type parameters bound to its arguments;
+        // nullopt when the arguments do not fit the parameters (raw use or
+        // an arity error).
+        std::optional<std::unordered_map<std::string, std::string>> bindParameters(
+            const std::string& baseName,
+            const std::vector<std::string>& arguments) const;
+
+        // Direct supertypes as declared ("AbstractList<E>", "List<E>").
+        std::vector<std::string> directSupertypes(const std::string& baseName) const;
+    };
+}

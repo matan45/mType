@@ -165,6 +165,9 @@
     <ClInclude Include="vm\compiler\types\NullNarrowingTracker.hpp">
       <Filter>vm\compiler\types</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\types\SupertypeProjector.hpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\types\TypeInferenceEngine.hpp">
       <Filter>vm\compiler\types</Filter>
     </ClInclude>
@@ -195,6 +198,9 @@
     <ClInclude Include="vm\compiler\visitors\ArrayCompiler.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\ArrayLiteralRetype.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\visitors\ClassCompiler.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
@@ -205,6 +211,9 @@
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
     <ClInclude Include="vm\compiler\visitors\ExpressionCompiler.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\FieldStoreCheck.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
     <ClInclude Include="vm\compiler\visitors\FunctionCallHelper.hpp">
@@ -554,6 +563,9 @@
     <ClCompile Include="vm\compiler\types\NullNarrowingTracker.cpp">
       <Filter>vm\compiler\types</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\types\SupertypeProjector.cpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\types\TypeInferenceEngine.cpp">
       <Filter>vm\compiler\types</Filter>
     </ClCompile>
@@ -569,6 +581,9 @@
     <ClCompile Include="vm\compiler\types\TypeInferenceEngine_Nullable.cpp">
       <Filter>vm\compiler\types</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\types\TypeInferenceEngine_Overloads.cpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\types\TypeInferenceEngine_TypeParams.cpp">
       <Filter>vm\compiler\types</Filter>
     </ClCompile>
@@ -576,6 +591,9 @@
       <Filter>vm\compiler\types</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\types\TypeValidator.cpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\types\TypeValidator_Generics.cpp">
       <Filter>vm\compiler\types</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\types\TypeValidator_Operations.cpp">
@@ -603,6 +621,9 @@
       <Filter>vm\compiler\variables</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\ArrayCompiler.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\ArrayLiteralRetype.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\ClassCompiler.cpp">
@@ -635,6 +656,9 @@
     <ClCompile Include="vm\compiler\visitors\ExpressionCompiler_BinaryOp.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\FieldStoreCheck.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\visitors\FunctionCallHelper.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
@@ -651,6 +675,9 @@
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\FunctionCompiler_Return.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\FunctionCompiler_ReturnEmit.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\GenericScopeHelper.cpp">

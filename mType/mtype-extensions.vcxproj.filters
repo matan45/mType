@@ -267,6 +267,9 @@
     <ClInclude Include="reflection\AnnotationInstanceFactory.hpp">
       <Filter>reflection</Filter>
     </ClInclude>
+    <ClInclude Include="reflection\ReflectionArrayMirror.hpp">
+      <Filter>reflection</Filter>
+    </ClInclude>
     <ClInclude Include="reflection\ReflectionHandle.hpp">
       <Filter>reflection</Filter>
     </ClInclude>
@@ -534,6 +537,9 @@
       <Filter>project\mtclib</Filter>
     </ClCompile>
     <ClCompile Include="reflection\AnnotationInstanceFactory.cpp">
+      <Filter>reflection</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\ReflectionArrayMirror.cpp">
       <Filter>reflection</Filter>
     </ClCompile>
     <ClCompile Include="reflection\ReflectionHandle.cpp">

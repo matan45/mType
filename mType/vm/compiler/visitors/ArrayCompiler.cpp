@@ -10,6 +10,7 @@
 #include "../../../ast/nodes/classes/NewNode.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeDescriptors.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -194,11 +195,12 @@ namespace vm::compiler::visitors
         if (arrayType == value::ValueType::ARRAY)
         {
             std::string arrayClassName = ctx.typeInference.inferExpressionClassName(node->getObject());
-            // Extract element type from array type (e.g., "Int[]" -> "Int"). MYT-599:
-            // peel trailing `[]` only, so "Box<Int[]>[]" gives "Box<Int[]>".
-            auto [elementType, dimensions] = ::types::ArrayTypeParser::parseArrayTypeName(arrayClassName);
-            if (dimensions > 0)
+            // Element type of the array ("Int[]" -> "Int"). MYT-599: peel a
+            // trailing `[]` only, so "Box<Int[]>[]" gives "Box<Int[]>". MYT-600:
+            // peel ONE dimension, so the element of "Num[][]" is "Num[]".
+            if (::types::TypeConversionUtils::hasArraySuffix(arrayClassName))
             {
+                std::string elementType = ::types::TypeConversionUtils::peelArrayDimension(arrayClassName);
 
                 // Get value type information for validation
                 value::ValueType valueType = ctx.typeInference.inferExpressionType(node->getValue());
@@ -237,15 +239,20 @@ namespace vm::compiler::visitors
                 // Skip validation if auto-boxing occurred (already validated above)
                 if (!autoBoxed)
                 {
-                    // Only validate for object array elements (not primitives)
+                    // Only validate for object and array elements (not primitives)
                     bool isPrimitiveArray = (elementType == "int" || elementType == "float" ||
                                             elementType == "bool" || elementType == "string");
+                    // MYT-600: a row of `Num[][]` is an array; rows are
+                    // validated too (`grid[0] = new Num(1)` used to compile).
+                    value::ValueType elementValueType = ::types::TypeConversionUtils::hasArraySuffix(elementType)
+                        ? value::ValueType::ARRAY : value::ValueType::OBJECT;
 
-                    if (!isPrimitiveArray && valueType == value::ValueType::OBJECT)
+                    if (!isPrimitiveArray &&
+                        (valueType == value::ValueType::OBJECT || valueType == value::ValueType::ARRAY))
                     {
                         // Use TypeValidator to check if value type is compatible with element type
                         ctx.typeValidator.validateAssignment(
-                            value::ValueType::OBJECT, elementType,  // Expected: array element type
+                            elementValueType, elementType,           // Expected: array element type
                             valueType, valueClassName,               // Actual: value being assigned
                             isNullValue, node->getLocation()
                         );

@@ -388,6 +388,21 @@ namespace types {
         return ArrayTypeParser::parseArrayTypeName(stripNullable(typeName)).first;
     }
 
+    int TypeConversionUtils::arrayDimensionCount(const std::string& typeName)
+    {
+        return ArrayTypeParser::parseArrayTypeName(stripNullable(typeName)).second;
+    }
+
+    std::string TypeConversionUtils::peelArrayDimension(const std::string& typeName)
+    {
+        auto [elementType, dimensions] = ArrayTypeParser::parseArrayTypeName(stripNullable(typeName));
+        if (dimensions == 0)
+        {
+            return elementType;
+        }
+        return ArrayTypeParser::createArrayTypeName(elementType, dimensions - 1);
+    }
+
     bool TypeConversionUtils::isGenericTypeParameter(const std::string& typeName)
     {
         return typeName.length() == 1 && std::isupper(static_cast<unsigned char>(typeName[0]));

@@ -17,8 +17,8 @@ function <T> wrapAll(T[] items): Bx<T[]> {
     return new Bx<T[]>(items);
 }
 
-// Explicit type argument: inferring T from a `T[]` parameter is a separate,
-// pre-existing limitation ("Cannot infer type parameter(s) 'T'").
+// Explicit type argument. (Inferring T from a `T[]` parameter works since
+// MYT-600; see myt600InferFromArrayParam / myt600InferArrayInsideGeneric.)
 Num[] a = [new Num(5), new Num(6)];
 Bx<Num[]> b = wrapAll<Num>(a);
 Num[] items = b.get();

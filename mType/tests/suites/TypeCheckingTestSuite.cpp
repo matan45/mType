@@ -464,5 +464,53 @@ namespace tests::testSuite
         addTestFromFile("Jagged Array Mismatch Error",
                         errorPath + "jaggedArrayMismatch.mt",
                         TestType::ERROR_EXPECTED);
+
+        // === MYT-600: writes to fields are type-checked ===
+        addOutputVerificationTest("MYT-600 Field Stores Accepted",
+                        passPath + "myt600FieldStoresAccepted.mt");
+        addTestFromFile("MYT-600 Field Store obj.f",
+                        errorPath + "myt600FieldMemberStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-600 Field Store Through Generic Receiver",
+                        errorPath + "myt600FieldGenericReceiver.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-600 Field Store Type Argument Mismatch",
+                        errorPath + "myt600FieldTypeArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Bx<Tag> to Bx<Num>");
+        addTestFromFile("MYT-600 Field Store this.f",
+                        errorPath + "myt600FieldThisStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-600 Field Store Unqualified",
+                        errorPath + "myt600FieldUnqualifiedStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-600 Field Store Inherited Unqualified",
+                        errorPath + "myt600FieldInheritedStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-600 Field Store super.f",
+                        errorPath + "myt600FieldSuperStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-600 Field Store C::F",
+                        errorPath + "myt600FieldStaticStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-600 Field Initializer",
+                        errorPath + "myt600FieldInitializer.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-600 Static Field Initializer",
+                        errorPath + "myt600FieldStaticInitializer.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-600 Field Store arr[i].f",
+                        errorPath + "myt600FieldArrayElementStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
     }
 }

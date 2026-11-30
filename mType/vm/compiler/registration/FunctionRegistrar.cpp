@@ -33,12 +33,14 @@ namespace vm::compiler::registration
             {
                 // Check if this arg is a declared type parameter (T, K, V, etc.)
                 // Don't use isGenericParameter() as it returns true for all string baseTypes (including class names)
-                // Instead, check if the base name is in declaredTypeParams
-                std::string argName = arg->getGenericName();
-                if (declaredTypeParams.find(argName) != declaredTypeParams.end() && !arg->isParameterized())
+                // Instead, check if the base name is in declaredTypeParams.
+                // MYT-600: a primitive element (`int[]` is Array<int>) has no
+                // name; getGenericName() throws on it.
+                if (arg->isGenericParameter() && !arg->isParameterized() &&
+                    declaredTypeParams.find(arg->getGenericName()) != declaredTypeParams.end())
                 {
                     // This is a simple type parameter like "T"
-                    usedParams.insert(argName);
+                    usedParams.insert(arg->getGenericName());
                 }
                 else
                 {

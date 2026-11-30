@@ -197,6 +197,12 @@ namespace reflection
         // automatically gives `forName("Box") != forName("Box<Int>")` for free.
         std::unordered_map<std::string, int64_t> canonicalStringToHandle;
 
+        // MYT-600: array Class handles -> interned array type. Not in
+        // classHandles (no ClassDefinition) nor closedHandleReified. Shares
+        // canonicalStringToHandle for deduplication ("Num[]" never collides
+        // with a class or closed-generic canonical string).
+        std::unordered_map<int64_t, ::types::UnifiedTypePtr> arrayHandleTypes;
+
         // ========== Private Helper Methods ==========
         static std::string makeFieldKey(int64_t classHandle, const std::string& fieldName);
         static std::string makeMethodKey(int64_t classHandle, const std::string& methodName,
@@ -307,6 +313,27 @@ namespace reflection
          * @return true if a reified type is associated with this handle
          */
         bool isClosedHandle(int64_t handle) const;
+
+        /**
+         * @brief MYT-600: get or create the Class handle of an array type
+         * ("Num[]", "int[][]", "Box<Int>[]").
+         *
+         * Array handles have no ClassDefinition: getClass() returns nullptr for
+         * them, so each native's existing null branch is where arrays are
+         * answered (see ReflectionArrayMirror). They are kept apart from
+         * closedHandleReified because an array type lists its element as a type
+         * argument, and the closed-generic paths would read it as one.
+         *
+         * @param arrayType An interned array type
+         * @return Existing or new handle (deduplicated by canonical string)
+         */
+        int64_t getOrCreateArrayClassHandle(const ::types::UnifiedTypePtr& arrayType);
+
+        /**
+         * @brief MYT-600: the array type behind an array Class handle
+         * @return nullptr for any other handle
+         */
+        ::types::UnifiedTypePtr getArrayType(int64_t handle) const;
 
         // ========== Field Handle Management ==========
 

@@ -1,4 +1,5 @@
 #include "ClassCompiler.hpp"
+#include "FieldStoreCheck.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
@@ -186,6 +187,8 @@ namespace vm::compiler::visitors
             indexAccessNode->getCollection()->accept(ctx.visitor);
             indexAccessNode->getIndex()->accept(ctx.visitor);
             node->getValue()->accept(ctx.visitor);
+            FieldStoreCheck(ctx).checkStore(ctx.typeInference.inferExpressionClassName(indexAccessNode),
+                                            memberName, node->getValue(), node->getLocation());
 
             size_t fieldNameIndex = ctx.program.getConstantPool().addString(memberName);
             ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_SET_FIELD, static_cast<uint64_t>(fieldNameIndex), node);
@@ -218,6 +221,8 @@ namespace vm::compiler::visitors
             }
 
             node->getValue()->accept(ctx.visitor);
+            FieldStoreCheck(ctx).checkStore(ctx.typeInference.inferExpressionClassName(receiverNode),
+                                            memberName, node->getValue(), node->getLocation());
 
             size_t fieldNameIndex = ctx.program.getConstantPool().addString(memberName);
             ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD, static_cast<uint64_t>(fieldNameIndex), node);
@@ -404,6 +409,14 @@ namespace vm::compiler::visitors
         }
 
         node->getValue()->accept(ctx.visitor);
+        if (ctx.currentClassNode)
+        {
+            if (auto currentClass = ctx.env->findClass(ctx.currentClassNode->getClassName()))
+            {
+                FieldStoreCheck(ctx).checkStore(currentClass->getParentClassName(), memberName,
+                                                node->getValue(), node->getLocation());
+            }
+        }
 
         std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
         size_t classNameIndex = ctx.program.getConstantPool().addString(currentClassName);

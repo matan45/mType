@@ -166,6 +166,10 @@ namespace vm::runtime
         // unbound parameter, etc.).
         std::string resolveTypeParameter(const std::string& paramName);
 
+        // Pushes `val` (an ARRAY) cast to targetTypeName, or throws
+        // ClassCastException. Shared by CAST and CAST_TYPEPARAM (MYT-600).
+        void castArrayValue(const value::Value& val, const std::string& targetTypeName);
+
         static std::string reconstructValueObjectFullType(
             const std::shared_ptr<value::ValueObject>& obj);
 

@@ -123,7 +123,19 @@ namespace vm::compiler::types
             if (funcMetadata->returnType != "int" && funcMetadata->returnType != "float" &&
                 funcMetadata->returnType != "string" && funcMetadata->returnType != "bool" &&
                 funcMetadata->returnType != "void" && funcMetadata->returnType != "object") {
-                return ::types::TypeConversionUtils::stripNullable(resolveGenericType(funcMetadata->returnType));
+                // MYT-600: explicit type arguments substitute anywhere in the
+                // return type (`Bx<T>`), and a type parameter left unbound
+                // makes the type unknown instead of leaking "Bx<Item>".
+                std::string returnType = funcMetadata->returnType;
+                if (auto substituted = substituteCallTypeArguments(
+                        returnType, funcMetadata->genericTypeParameters, funcCall->getGenericTypeArguments())) {
+                    returnType = *substituted;
+                }
+                std::string resolved = ::types::TypeConversionUtils::stripNullable(resolveGenericType(returnType));
+                if (mentionsUnboundTypeParameter(resolved, funcMetadata->genericTypeParameters)) {
+                    return "";
+                }
+                return resolved;
             }
         }
 
@@ -219,25 +231,14 @@ namespace vm::compiler::types
         const auto* funcMetadata = findInstanceMethodMetadata(className, methodCall);
 
         // Generic methods: substitute call-site type arguments into the return
-        // type (handles plain "T" and array forms like "T[]"/"T[][]").
+        // type, anywhere in it ("T", "T[]", "Bx<T[]>" - MYT-600).
         if (methodCall->hasGenericTypeArguments() && funcMetadata && !funcMetadata->genericTypeParameters.empty())
         {
-            const auto& genericTypeArgs = methodCall->getGenericTypeArguments();
-            const auto& genericTypeParams = funcMetadata->genericTypeParameters;
-            std::string returnType = funcMetadata->returnType;
-
-            std::unordered_map<std::string, std::string> substitutions;
-            for (size_t i = 0; i < genericTypeParams.size() && i < genericTypeArgs.size(); ++i)
+            if (auto substituted = substituteCallTypeArguments(
+                    funcMetadata->returnType, funcMetadata->genericTypeParameters,
+                    methodCall->getGenericTypeArguments()))
             {
-                substitutions[genericTypeParams[i]] = genericTypeArgs[i];
-            }
-
-            if (!substitutions.empty())
-            {
-                if (auto substituted = substituteMethodTypeParameter(returnType, substitutions))
-                {
-                    return *substituted;
-                }
+                return *substituted;
             }
         }
 
@@ -315,6 +316,12 @@ namespace vm::compiler::types
                 if (!elementClassName.empty()) {
                     return elementClassName + "[]";
                 }
+            }
+            // MYT-600: a nested literal (`[[1, 2], [3]]`) has array elements,
+            // so it gains a dimension; it used to fall through to "int[]".
+            if (elementType == value::ValueType::ARRAY) {
+                std::string elementClassName = inferExpressionClassName(elements[0].get());
+                return elementClassName.empty() ? "" : elementClassName + "[]";
             }
         }
         return "int[]";
@@ -452,32 +459,5 @@ namespace vm::compiler::types
         }
 
         return "";
-    }
-
-    std::optional<std::string> TypeInferenceEngine::substituteMethodTypeParameter(
-        const std::string& returnType,
-        const std::unordered_map<std::string, std::string>& substitutions)
-    {
-        const bool nullable = ::types::TypeConversionUtils::isNullableType(returnType);
-        auto [elementType, dimensions] = ::types::ArrayTypeParser::parseArrayTypeName(
-            ::types::TypeConversionUtils::stripNullable(returnType));
-
-        if (dimensions == 0)
-        {
-            // Not an array: only the exact name substitutes ("T?" is not "T").
-            auto it = substitutions.find(returnType);
-            if (it == substitutions.end())
-            {
-                return std::nullopt;
-            }
-            return it->second;
-        }
-
-        auto it = substitutions.find(elementType);
-        if (it == substitutions.end())
-        {
-            return std::nullopt;
-        }
-        return ::types::ArrayTypeParser::createArrayTypeName(it->second, dimensions) + (nullable ? "?" : "");
     }
 }

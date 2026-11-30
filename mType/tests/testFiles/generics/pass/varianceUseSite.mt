@@ -31,7 +31,9 @@ class Derived extends Base {
     }
 }
 
-function readBox(Box<Base> box): void {
+// MYT-600: generic type arguments are invariant, so a Box<Base> parameter no
+// longer accepts a Box<Derived>; the bounded type parameter states the intent.
+function <T extends Base> readBox(Box<T> box): void {
     Base b = box.getValue();
     print("Read: " + b.getId());
 }

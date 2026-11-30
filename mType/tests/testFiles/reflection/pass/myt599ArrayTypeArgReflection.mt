@@ -2,8 +2,8 @@
 // `new Box<Num[]>(...)` now keeps its `[]`, so getClass() asks Class.forName
 // for "Box<Num[]>". The array argument resolves to a reified array type
 // instead of a lookup of a class named "Num[]". getName(), isClosed() and
-// handle interning work. getTypeArguments() on an array argument is not
-// supported yet (see the myt599GetTypeArgumentsArrayArg error fixture).
+// handle interning work. getTypeArguments() on an array argument returns an
+// array mirror since MYT-600 (see myt599GetTypeArgumentsArrayArg).
 
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/primitives/Box.mt";

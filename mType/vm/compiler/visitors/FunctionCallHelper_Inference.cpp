@@ -239,6 +239,11 @@ namespace vm::compiler::visitors
             return;
         }
 
+        // The callee's own type parameters can survive substitution; they are
+        // never concrete type arguments.
+        const std::unordered_set<std::string> calleeTypeParameters(
+            funcMetadata->genericTypeParameters.begin(), funcMetadata->genericTypeParameters.end());
+
         for (size_t i = 0; i < arguments.size(); ++i)
         {
             std::string expectedType = funcMetadata->parameterTypes[i];
@@ -316,65 +321,18 @@ namespace vm::compiler::visitors
                 {
                     std::string argClassName = ctx.typeInference.inferExpressionClassName(arguments[i].get());
 
-                    // Normalize array types: "int[]" -> "Array<int>", "int[][]" -> "Array<Array<int>>".
-                    auto normalizeArrayType = [](const std::string& type) -> std::string
+                    // MYT-600: the shared assignability rule. A generic argument
+                    // of the parameter's own class used to be accepted without
+                    // comparing type arguments ("validates at runtime").
+                    if (!argClassName.empty() && !dynamic_cast<ast::NullNode*>(arguments[i].get()) &&
+                        ctx.typeValidator.classifyObjectAssignment(expectedType, argClassName, &calleeTypeParameters) !=
+                            types::TypeValidator::ObjectAssignability::Ok)
                     {
-                        std::string normalized = type;
-                        size_t arrayDepth = 0;
-
-                        while (normalized.length() >= 2 && normalized.substr(normalized.length() - 2) == "[]")
-                        {
-                            arrayDepth++;
-                            normalized = normalized.substr(0, normalized.length() - 2);
-                        }
-
-                        for (size_t i = 0; i < arrayDepth; ++i)
-                        {
-                            normalized = "Array<" + normalized + ">";
-                        }
-
-                        return normalized;
-                    };
-
-                    std::string normalizedArgClassName = normalizeArrayType(argClassName);
-                    std::string normalizedExpectedType = normalizeArrayType(expectedType);
-
-                    // Non-nullable values are always assignable to nullable parameters.
-                    normalizedExpectedType = ::types::TypeConversionUtils::stripNullable(normalizedExpectedType);
-
-                    if (!argClassName.empty() && normalizedArgClassName != normalizedExpectedType)
-                    {
-                        bool isGenericMatch = false;
-                        size_t expectedAngle = normalizedExpectedType.find('<');
-                        size_t argAngle = normalizedArgClassName.find('<');
-
-                        if (expectedAngle != std::string::npos && argAngle != std::string::npos)
-                        {
-                            // Both are generic types with the same base — argument
-                            // compatibility validates at runtime.
-                            std::string expectedBase = normalizedExpectedType.substr(0, expectedAngle);
-                            std::string argBase = normalizedArgClassName.substr(0, argAngle);
-                            if (expectedBase == argBase)
-                            {
-                                isGenericMatch = true;
-                            }
-                        }
-
-                        if (!isGenericMatch)
-                        {
-                            std::string resolvedExpected = ::types::TypeConversionUtils::stripNullable(expectedType);
-                            if (!ctx.typeValidator.isClassCompatible(argClassName, resolvedExpected))
-                            {
-                                if (!dynamic_cast<ast::NullNode*>(arguments[i].get()))
-                                {
-                                    throw errors::TypeException(
-                                        "Function '" + functionName + "' parameter " + std::to_string(i + 1) +
-                                        " expects " + expectedType + " but got " + argClassName,
-                                        node->getLocation()
-                                    );
-                                }
-                            }
-                        }
+                        throw errors::TypeException(
+                            "Function '" + functionName + "' parameter " + std::to_string(i + 1) +
+                            " expects " + expectedType + " but got " + argClassName,
+                            node->getLocation()
+                        );
                     }
                 }
             }

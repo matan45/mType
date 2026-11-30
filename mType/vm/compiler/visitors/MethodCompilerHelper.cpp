@@ -1,4 +1,5 @@
 #include "MethodCompilerHelper.hpp"
+#include "FieldStoreCheck.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
@@ -149,6 +150,8 @@ namespace vm::compiler::visitors
                     ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, 0u, fieldNode);
 
                     fieldNode->getInitialValue()->accept(ctx.visitor);
+                    FieldStoreCheck(ctx).checkStore(enclosingClassName, fieldNode->getName(),
+                                                    fieldNode->getInitialValue(), fieldNode->getLocation());
 
                     std::string fieldName = fieldNode->getName();
                     size_t fieldNameIndex = ctx.program.getConstantPool().addString(fieldName);

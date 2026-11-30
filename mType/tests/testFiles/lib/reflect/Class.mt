@@ -123,6 +123,22 @@ class Class {
         return __reflect_isClosed(this._nativeHandle);
     }
 
+    // MYT-600: true if this Class represents an array type ("Num[]", "int[][]").
+    public function isArray(): bool {
+        return __reflect_isArray(this._nativeHandle);
+    }
+
+    // MYT-600: the element type of an array Class ("Num[][]" -> "Num[]" -> "Num"),
+    // or null when this Class is not an array. A primitive element (`int[]`)
+    // throws: primitive types have no Class mirror yet.
+    public function getComponentType(): Class? {
+        int componentHandle = __reflect_getComponentType(this._nativeHandle);
+        if (componentHandle == 0) {
+            return null;
+        }
+        return new Class(componentHandle, __reflect_getName(componentHandle));
+    }
+
     // Get a public field by name (includes inherited fields)
     public function getField(string name): Field {
         int fieldHandle = __reflect_getField(this._nativeHandle, name, false);

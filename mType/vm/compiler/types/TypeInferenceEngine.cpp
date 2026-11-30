@@ -273,6 +273,8 @@ namespace vm::compiler::types
 
         if (!elementType.empty())
         {
+            // MYT-600: indexing `Num[][]` gives a `Num[]` row, an array.
+            if (::types::TypeConversionUtils::hasArraySuffix(elementType)) return value::ValueType::ARRAY;
             if (elementType == "int") return value::ValueType::INT;
             if (elementType == "float") return value::ValueType::FLOAT;
             if (elementType == "string") return value::ValueType::STRING;

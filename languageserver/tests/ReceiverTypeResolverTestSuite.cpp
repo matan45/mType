@@ -455,6 +455,27 @@ void ReceiverTypeResolverTestSuite::registerTests(LspTestHarness& harness) {
         require(name == "Box<Int[]>", "expected Box<Int[]>, got '" + name + "'");
     });
 
+    harness.addTest("MYT-600 call-site type argument keeps its array suffix", []() {
+        // `id<Int[]>(a)` was parsed as comparisons before MYT-600: the call-site
+        // type-argument parser accepted only names and nested `<...>`.
+        const char* src =
+            "function <T> id(T x): T {\n"                       // 0
+            "    return x;\n"                                   // 1
+            "}\n"                                               // 2
+            "Int[] a = new Int[2];\n"                           // 3
+            "Int[] b = id<Int[]>(a);\n";                        // 4
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr, "doc missing");
+
+        const auto* call = findFirst<ast::nodes::functions::FunctionCallNode>(doc->ast);
+        require(call != nullptr, "expected a FunctionCallNode in the AST");
+        const auto& typeArgs = call->getGenericTypeArguments();
+        require(typeArgs.size() == 1 && typeArgs[0] == "Int[]",
+            "expected type argument Int[], got " + std::to_string(typeArgs.size()) + " argument(s)" +
+            (typeArgs.empty() ? std::string() : " starting with '" + typeArgs[0] + "'"));
+    });
+
     harness.addTest("MYT-496 b.get() substitutes T from the receiver's declared type", []() {
         const char* src =
             "class Apple {\n"                                   // 0

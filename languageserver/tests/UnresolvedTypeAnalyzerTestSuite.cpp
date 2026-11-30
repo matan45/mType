@@ -98,6 +98,11 @@ void registerPositionTests(LspTestHarness& harness) {
     harness.addTest("nested generic argument", []() {
         requireOneAt("class Box<T> {}\nBox<Box<Circle>> b = null;\n", "Circle", 1, 8);
     });
+    harness.addTest("MYT-600 array type argument at a call site", []() {
+        // `id<Circle[]>(...)` did not parse before MYT-600, so nothing was flagged.
+        requireOneAt("function <T> id(T x): T {\n    return x;\n}\nObject o = id<Circle[]>(null);\n",
+                     "Circle", 3, 14);
+    });
     harness.addTest("catch type", []() {
         requireOneAt("try {\n} catch (Boom e) {\n}\n", "Boom", 1, 9);
     });
@@ -130,6 +135,11 @@ void registerExclusionTests(LspTestHarness& harness) {
     harness.addTest("primitives and arrays are not flagged", []() {
         requireNone(analyzeSource("int a = 1;\nfloat[] f = null;\nstring s = \"x\";\nbool b = true;\n"),
             "primitive types need no import");
+    });
+    harness.addTest("MYT-600 primitive array type argument at a call site is not flagged", []() {
+        requireNone(analyzeSource("function <T> id(T x): T {\n    return x;\n}\n"
+                                  "int[] xs = new int[1];\nObject o = id<int[]>(xs);\n"),
+            "int[] needs no import");
     });
     harness.addTest("wrapper types are not flagged", []() {
         requireNone(analyzeSource("Int i = null;\nString s = null;\nFloat f = null;\nBool b = null;\n"),

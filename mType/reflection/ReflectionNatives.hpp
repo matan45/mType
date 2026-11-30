@@ -155,6 +155,21 @@ namespace reflection
         static value::Value __reflect_isClosed(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
         /**
+         * @brief MYT-600: true if the handle is an array Class ("Num[]")
+         * args[0]: classHandle (int)
+         * Returns: bool
+         */
+        static value::Value __reflect_isArray(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+
+        /**
+         * @brief MYT-600: component type of an array Class ("Num[][]" -> "Num[]")
+         * args[0]: classHandle (int)
+         * Returns: int (component class handle; 0 when not an array). A
+         * primitive component (`int[]`) throws: primitives have no mirror yet.
+         */
+        static value::Value __reflect_getComponentType(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+
+        /**
          * @brief Get class modifier flags
          * args[0]: classHandle (int)
          * Returns: int (modifier flags)

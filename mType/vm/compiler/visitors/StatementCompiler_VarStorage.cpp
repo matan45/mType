@@ -1,4 +1,5 @@
 #include "StatementCompiler.hpp"
+#include "FieldStoreCheck.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
@@ -172,6 +173,9 @@ namespace vm::compiler::visitors
         // Static field assignment: ClassName::fieldName.
         if (name.find("::") != std::string::npos)
         {
+            const size_t scope = name.rfind("::");
+            FieldStoreCheck(ctx).checkStore(name.substr(0, scope), name.substr(scope + 2),
+                                            node->getValue(), node->getLocation());
             size_t nameIndex = ctx.program.getConstantPool().addString(name);
             ctx.emitter.emitWithLocation(bytecode::OpCode::SET_STATIC, static_cast<uint64_t>(nameIndex), node);
             return;
@@ -230,6 +234,9 @@ namespace vm::compiler::visitors
                             );
                         }
 
+                        FieldStoreCheck(ctx).checkStore(ctx.currentClassNode->getClassName(), name,
+                                                        node->getValue(), node->getLocation());
+
                         if (fieldNode->getIsStatic())
                         {
                             std::string qualifiedName = ctx.currentClassNode->getClassName() + "::" + name;
@@ -273,6 +280,9 @@ namespace vm::compiler::visitors
                                     node->getLocation()
                                 );
                             }
+
+                            FieldStoreCheck(ctx).checkStore(ctx.currentClassNode->getClassName(), name,
+                                                            node->getValue(), node->getLocation());
 
                             if (field->isStatic())
                             {

@@ -1,4 +1,5 @@
 #include "ClassCompiler.hpp"
+#include "FieldStoreCheck.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../analysis/DefiniteAssignmentAnalyzer.hpp"
@@ -108,6 +109,8 @@ namespace vm::compiler::visitors
             }
 
             fieldNode->getInitialValue()->accept(ctx.visitor);
+            FieldStoreCheck(ctx).checkStore(className, fieldNode->getName(),
+                                            fieldNode->getInitialValue(), fieldNode->getLocation());
 
             std::string qualifiedName = className + "::" + fieldNode->getName();
             size_t nameIndex = ctx.program.getConstantPool().addString(qualifiedName);

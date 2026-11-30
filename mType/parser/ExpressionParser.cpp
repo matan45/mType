@@ -728,6 +728,33 @@ namespace parser
         }
     }
 
+    namespace
+    {
+        bool isPrimitiveTypeKeyword(TokenType type)
+        {
+            return type == TokenType::INT || type == TokenType::FLOAT ||
+                   type == TokenType::BOOL || type == TokenType::STRING_TYPE;
+        }
+
+        // MYT-600: a `[` in a call-site type-argument list is only the `[]` of an
+        // array type, so it must directly follow a type (a name, a primitive
+        // keyword, a closing '>' or another `[]`). An index (`a < b[i] > (c)`)
+        // has something between the brackets and stays a comparison.
+        bool canPrecedeArraySuffix(TokenType previous)
+        {
+            return previous == TokenType::IDENTIFIER || isPrimitiveTypeKeyword(previous) ||
+                   previous == TokenType::RBRACKET || previous == TokenType::GREATER ||
+                   previous == TokenType::RIGHT_SHIFT;
+        }
+
+        // The `[` at `offset` is the `[]` of an array type argument.
+        bool isArraySuffixAt(const TokenStream& stream, size_t offset, TokenType previous)
+        {
+            return canPrecedeArraySuffix(previous) &&
+                   stream.peekAhead(offset + 1).type == TokenType::RBRACKET;
+        }
+    }
+
     bool ExpressionParser::isGenericFunctionCall()
     {
         if (!tokenStream.check(TokenType::LESS))
@@ -737,57 +764,36 @@ namespace parser
 
         try
         {
-            size_t offset = 1;
             int depth = 1;
-
-            while (depth > 0)
+            TokenType previous = TokenType::LESS;
+            for (size_t offset = 1; offset <= 100; ++offset)
             {
-                Token nextToken = tokenStream.peekAhead(offset);
-
-                if (nextToken.type == TokenType::END)
-                {
-                    return false;
-                }
-
-                if (nextToken.type == TokenType::LESS)
+                TokenType type = tokenStream.peekAhead(offset).type;
+                if (type == TokenType::LESS)
                 {
                     depth++;
                 }
-                else if (nextToken.type == TokenType::GREATER)
+                else if (type == TokenType::GREATER || type == TokenType::RIGHT_SHIFT)
                 {
-                    depth--;
-                    if (depth == 0)
+                    // A `>>` closing more lists than are open is a shift
+                    // (`f < A >> (y)`), not the end of the type arguments.
+                    depth -= (type == TokenType::GREATER) ? 1 : 2;
+                    if (depth <= 0)
                     {
-                        Token afterGreater = tokenStream.peekAhead(offset + 1);
-                        return afterGreater.type == TokenType::LPAREN;
+                        return depth == 0 && tokenStream.peekAhead(offset + 1).type == TokenType::LPAREN;
                     }
                 }
-                else if (nextToken.type == TokenType::RIGHT_SHIFT)
+                else if (type == TokenType::LBRACKET && isArraySuffixAt(tokenStream, offset, previous))
                 {
-                    depth -= 2;
-                    if (depth == 0)
-                    {
-                        Token afterRightShift = tokenStream.peekAhead(offset + 1);
-                        return afterRightShift.type == TokenType::LPAREN;
-                    }
-                    else if (depth < 0)
-                    {
-                        Token afterRightShift = tokenStream.peekAhead(offset + 1);
-                        return afterRightShift.type == TokenType::LPAREN;
-                    }
+                    type = TokenType::RBRACKET;
+                    ++offset; // the `]`
                 }
-                else if (nextToken.type != TokenType::IDENTIFIER &&
-                    nextToken.type != TokenType::COMMA)
+                else if (type != TokenType::IDENTIFIER && type != TokenType::COMMA &&
+                         !isPrimitiveTypeKeyword(type))
                 {
-                    return false;
+                    return false; // includes END and a `[` with an index
                 }
-
-                offset++;
-
-                if (offset > 100)
-                {
-                    return false;
-                }
+                previous = type;
             }
 
             return false;
@@ -1072,8 +1078,11 @@ namespace parser
 
         typeArgs.push_back(parseGenericTypeArgument());
 
-        while (tryConsumeToken(TokenType::COMMA))
+        // MYT-600: after a nested list closed with a split `>>`, the pending '>'
+        // closes this list first; the ',' belongs to the enclosing list.
+        while (tokenStream.checkInGenericList(TokenType::COMMA))
         {
+            tokenStream.advance();
             typeArgs.push_back(parseGenericTypeArgument());
         }
 
@@ -1104,11 +1113,44 @@ namespace parser
                 tokenStream.expectGreaterForGeneric();
                 typeArg += ">";
             }
-
-            return typeArg;
+        }
+        else if (!tryAppendPrimitiveArrayElement(typeArg))
+        {
+            throw ParseException("Expected type argument", tokenStream.current().location);
         }
 
-        throw ParseException("Expected type argument", tokenStream.current().location);
+        // MYT-600: array type arguments (`f<Num[]>`, `f<int[][]>`). A pending
+        // '>' from a split `>>` closes the list first, so in `f<Bx<Bx<Num>>[]>`
+        // the `[]` belongs to the outer `Bx`.
+        while (tokenStream.checkInGenericList(TokenType::LBRACKET))
+        {
+            ParserUtils::appendArraySuffix(tokenStream, typeArg);
+        }
+
+        return typeArg;
+    }
+
+    bool ExpressionParser::tryAppendPrimitiveArrayElement(std::string& typeArg)
+    {
+        // `int[]` is an object and a valid type argument; a bare `int` throws
+        // the shared "cannot be used as generic type argument" error.
+        switch (tokenStream.current().type)
+        {
+        case TokenType::INT:
+            ParserUtils::appendPrimitiveArrayElement(tokenStream, typeArg, "int", "Int");
+            return true;
+        case TokenType::FLOAT:
+            ParserUtils::appendPrimitiveArrayElement(tokenStream, typeArg, "float", "Float");
+            return true;
+        case TokenType::BOOL:
+            ParserUtils::appendPrimitiveArrayElement(tokenStream, typeArg, "bool", "Bool");
+            return true;
+        case TokenType::STRING_TYPE:
+            ParserUtils::appendPrimitiveArrayElement(tokenStream, typeArg, "string", "String");
+            return true;
+        default:
+            return false;
+        }
     }
 
     // ============================================================
