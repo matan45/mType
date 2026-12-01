@@ -25,11 +25,17 @@ namespace vm::jit
     bool emitInvokePrimitiveOps(JitEmissionState& s,
                                  const bytecode::BytecodeProgram::Instruction& instr);
 
+    // Defined in JitCompiler_ArithFloat.cpp (MYT-606).
+    bool emitIntToFloatOp(JitEmissionState& s);
+
     bool emitArithmeticOps(JitEmissionState& s,
                            const bytecode::BytecodeProgram::Instruction& instr)
     {
         switch (instr.opcode)
         {
+            case OpCode::INT_TO_FLOAT:
+                return emitIntToFloatOp(s);
+
             case OpCode::ADD_INT: case OpCode::SUB_INT:
             case OpCode::MUL_INT: case OpCode::DIV_INT:
             case OpCode::NEG: case OpCode::INC: case OpCode::DEC:

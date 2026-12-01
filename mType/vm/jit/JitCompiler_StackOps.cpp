@@ -29,6 +29,7 @@ namespace vm::jit
             static_cast<uint8_t>(OpCode::MUL_INT),
             static_cast<uint8_t>(OpCode::DIV_INT),
             static_cast<uint8_t>(OpCode::NEG),
+            static_cast<uint8_t>(OpCode::INT_TO_FLOAT),
             static_cast<uint8_t>(OpCode::INC),
             static_cast<uint8_t>(OpCode::DEC),
 

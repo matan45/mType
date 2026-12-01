@@ -203,7 +203,8 @@ namespace vm::bytecode
         CAST,               // Cast object to type
         CAST_TYPEPARAM,     // Cast object to a type parameter (operand: parameter name string index)
         CHECK_TYPE,         // Runtime type check
-        TYPE_CONVERT,       // Type conversion
+        INT_TO_FLOAT,       // MYT-606: widen an INT top-of-stack to FLOAT; any other
+                            // value is left unchanged (was the unused TYPE_CONVERT slot)
         GET_TYPE,           // Get type of value
 
         // === Array Operations (85-94) ===
@@ -568,7 +569,7 @@ namespace vm::bytecode
             case OpCode::CAST: return "CAST";
             case OpCode::CAST_TYPEPARAM: return "CAST_TYPEPARAM";
             case OpCode::CHECK_TYPE: return "CHECK_TYPE";
-            case OpCode::TYPE_CONVERT: return "TYPE_CONVERT";
+            case OpCode::INT_TO_FLOAT: return "INT_TO_FLOAT";
             case OpCode::GET_TYPE: return "GET_TYPE";
 
             case OpCode::NEW_ARRAY: return "NEW_ARRAY";

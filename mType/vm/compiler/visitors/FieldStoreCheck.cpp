@@ -2,7 +2,10 @@
 #include <cstddef>
 #include <unordered_map>
 #include "ArrayLiteralRetype.hpp"
+#include "ExpectedTypeScope.hpp"
 #include "GenericScopeHelper.hpp"
+#include "NumericWidening.hpp"
+#include "../../../ast/nodes/expressions/ArrayLiteralNode.hpp"
 #include "../types/SupertypeProjector.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
@@ -18,6 +21,51 @@ namespace vm::compiler::visitors
                                      const std::string& fieldName,
                                      ast::ASTNode* value,
                                      const ast::SourceLocation& location) const
+    {
+        validateStore(receiverType, fieldName, value, location);
+        emitWidening(receiverType, fieldName, value);
+    }
+
+    void FieldStoreCheck::emitWidening(const std::string& receiverType,
+                                       const std::string& fieldName,
+                                       ast::ASTNode* value) const
+    {
+        if (!value || receiverType.empty())
+        {
+            return;
+        }
+        if (auto target = resolveField(receiverType, fieldName))
+        {
+            NumericWidening::widenTo(ctx, target->type, value);
+        }
+    }
+
+    std::string FieldStoreCheck::fieldTypeName(const std::string& receiverType,
+                                               const std::string& fieldName) const
+    {
+        if (receiverType.empty())
+        {
+            return "";
+        }
+        auto target = resolveField(receiverType, fieldName);
+        return target ? target->typeName : "";
+    }
+
+    types::ExpectedTypeContext FieldStoreCheck::literalContext(const std::string& receiverType,
+                                                               const std::string& fieldName,
+                                                               ast::ASTNode* value) const
+    {
+        if (!dynamic_cast<ast::nodes::expressions::ArrayLiteralNode*>(value))
+        {
+            return types::ExpectedTypeContext::none();
+        }
+        return ExpectedTypeScope::forArrayLiteral(value, fieldTypeName(receiverType, fieldName));
+    }
+
+    void FieldStoreCheck::validateStore(const std::string& receiverType,
+                                        const std::string& fieldName,
+                                        ast::ASTNode* value,
+                                        const ast::SourceLocation& location) const
     {
         if (!value || receiverType.empty())
         {

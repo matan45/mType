@@ -3,6 +3,7 @@
 #include <cstdint>
 #include "JitEmissionState.hpp"
 #include "JitHelpers.hpp"
+#include "../runtime/utils/NumericCompare.hpp"
 #include <asmjit/x86.h>
 
 namespace vm::jit
@@ -12,7 +13,51 @@ namespace vm::jit
 
     namespace
     {
-        // Returns true if comparison was fully handled (both-boxed EQ/NE).
+        runtime::utils::NumericOrder toNumericOrder(CmpOp kind)
+        {
+            switch (kind) {
+                case CmpOp::LT: return runtime::utils::NumericOrder::LT;
+                case CmpOp::GT: return runtime::utils::NumericOrder::GT;
+                case CmpOp::LE: return runtime::utils::NumericOrder::LE;
+                default:        return runtime::utils::NumericOrder::GE;
+            }
+        }
+
+        // The boxed operand at `stackIdx`, as a Value*.
+        Gp emitBoxedOperandAddr(JitEmissionState& s, int stackIdx)
+        {
+            Gp addr = s.cc.new_gp64();
+            s.cc.lea(addr, Mem(s.boxedBase,
+                static_cast<int32_t>(stackIdx * JitEmissionState::VALUE_SIZE)));
+            return addr;
+        }
+
+        // MYT-606: an ordering comparison of two boxed values (e.g. two field
+        // loads), with the interpreter's rules (jit_compare_values). Both
+        // sides used to be unboxed as INT, which read a float as 0, so
+        // `h.r > g.r` on float fields was always false once compiled. A
+        // non-numeric operand leaves through the pending-exception exit.
+        void emitBoxedOrderCompare(JitEmissionState& s, CmpOp kind, Gp result)
+        {
+            auto& cc = s.cc;
+            Gp leftAddr = emitBoxedOperandAddr(s, s.stackDepth - 1);
+            Gp rightAddr = emitBoxedOperandAddr(s, s.stackDepth);
+            Gp order = cc.new_gp64();
+            cc.mov(order, static_cast<int64_t>(toNumericOrder(kind)));
+            InvokeNode* inv;
+            cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_compare_values),
+                      FuncSignature::build<int64_t, const value::Value*, const value::Value*,
+                                           int64_t, JitContext*>());
+            inv->set_arg(0, leftAddr);
+            inv->set_arg(1, rightAddr);
+            inv->set_arg(2, order);
+            inv->set_arg(3, s.ctxPtr);
+            inv->set_ret(0, result);
+            cc.cmp(result, kJitCompareError);
+            cc.je(pendingExceptionExitLabel(s));
+        }
+
+        // Returns true if comparison was fully handled (both-boxed).
         // Returns false if types were unboxed and caller should fall through
         // to primitive path.
         bool emitCmpBoxed(JitEmissionState& s, CmpOp kind, Gp result,
@@ -63,11 +108,8 @@ namespace vm::jit
                 return true;
             }
 
-            emitEnsureUnboxed(s, s.stackDepth - 1, lType, SlotType::INT);
-            emitEnsureUnboxed(s, s.stackDepth, rType, SlotType::INT);
-            lType = SlotType::INT;
-            rType = SlotType::INT;
-            return false;
+            emitBoxedOrderCompare(s, kind, result);
+            return true;
         }
 
         void emitCmpPrimitive(JitEmissionState& s, CmpOp kind, Gp result,

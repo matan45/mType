@@ -108,7 +108,7 @@ namespace vm::compiler::visitors
                 continue;
             }
 
-            fieldNode->getInitialValue()->accept(ctx.visitor);
+            compileFieldValue(className, fieldNode->getName(), fieldNode->getInitialValue());
             FieldStoreCheck(ctx).checkStore(className, fieldNode->getName(),
                                             fieldNode->getInitialValue(), fieldNode->getLocation());
 

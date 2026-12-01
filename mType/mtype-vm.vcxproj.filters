@@ -198,6 +198,9 @@
     <ClInclude Include="vm\compiler\visitors\ArrayCompiler.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\ArrayLiteralElementType.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\visitors\ArrayLiteralRetype.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
@@ -208,6 +211,9 @@
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
     <ClInclude Include="vm\compiler\visitors\ControlFlowCompiler.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\ExpectedTypeScope.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
     <ClInclude Include="vm\compiler\visitors\ExpressionCompiler.hpp">
@@ -231,6 +237,9 @@
     <ClInclude Include="vm\compiler\visitors\MethodCompilerHelper.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\NumericWidening.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\visitors\ParameterValidator.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
@@ -241,6 +250,9 @@
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
     <ClInclude Include="vm\compiler\visitors\TryStatementHelper.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\TypedArgumentCompiler.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
     <ClInclude Include="vm\optimization\BytecodeOptimizationConfig.hpp">
@@ -438,6 +450,9 @@
     <ClInclude Include="vm\runtime\utils\NullCheckUtils.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
+    <ClInclude Include="vm\runtime\utils\NumericCompare.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
     <ClInclude Include="vm\runtime\utils\TypeArgResolution.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
@@ -626,6 +641,9 @@
     <ClCompile Include="vm\compiler\visitors\ArrayCompiler.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\ArrayLiteralElementType.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\visitors\ArrayLiteralRetype.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
@@ -651,6 +669,9 @@
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\ControlFlowCompiler_Loops.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\ExpectedTypeScope.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\ExpressionCompiler.cpp">
@@ -695,6 +716,9 @@
     <ClCompile Include="vm\compiler\visitors\MethodCompilerHelper_Body.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\NumericWidening.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\visitors\ParameterValidator.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
@@ -720,6 +744,9 @@
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\TryStatementHelper_Finally.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\TypedArgumentCompiler.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\optimization\BytecodeOptimizationConfig.cpp">

@@ -68,6 +68,8 @@ namespace vm::runtime
             break;
         case OpCode::NEG: arithmeticExecutor->handleNeg();
             break;
+        case OpCode::INT_TO_FLOAT: arithmeticExecutor->handleIntToFloat();
+            break;
         case OpCode::INC: arithmeticExecutor->handleInc();
             break;
         case OpCode::DEC: arithmeticExecutor->handleDec();

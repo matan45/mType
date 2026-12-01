@@ -308,6 +308,10 @@ namespace vm::jit
     // JitCompiler_ObjectInstantiation.cpp). Used after helpers that stash an
     // error on ctx->pendingException.
     void emitPendingExceptionExit(JitEmissionState& s);
+    // The compile's pending-exception exit label (created on first use; bound
+    // by the function and OSR compiles). MYT-606: jumped to directly by
+    // helpers that report an error through their return value.
+    asmjit::Label pendingExceptionExitLabel(JitEmissionState& s);
     void emitGenericBinop(JitEmissionState& s, uint64_t helperFn,
                           SlotType lType, SlotType rType);
     void emitCmp(JitEmissionState& s, CmpOp kind);

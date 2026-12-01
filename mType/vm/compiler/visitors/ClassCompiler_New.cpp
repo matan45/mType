@@ -1,4 +1,6 @@
 #include "ClassCompiler.hpp"
+#include "ExpectedTypeScope.hpp"
+#include "NumericWidening.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <unordered_set>
@@ -6,10 +8,28 @@
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../errors/AbstractClassException.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 
 namespace vm::compiler::visitors
 {
+    namespace
+    {
+        // MYT-606: the declared type of constructor parameter `i` ("Animal[]"),
+        // with the class's type arguments substituted; "" when unknown.
+        std::string declaredParameterType(const runtimeTypes::klass::ConstructorDefinition* constructor, size_t i,
+                                          const std::unordered_map<std::string, std::string>& bindings)
+        {
+            if (!constructor || i >= constructor->getParameterCount())
+            {
+                return "";
+            }
+            const std::string declared = ::types::TypeConversionUtils::getTypeDisplayName(
+                constructor->getParametersWithTypes()[i].second);
+            return bindings.empty() ? declared : ::types::TypeSubstitutionService().resolveGenericType(declared, bindings);
+        }
+    }
+
     std::vector<std::string> ClassCompiler::parseAndValidateGenericTypeArguments(
         const std::string& fullClassName,
         const ast::SourceLocation& location)
@@ -159,7 +179,19 @@ namespace vm::compiler::visitors
                 }
             }
 
-            arguments[i]->accept(ctx.visitor);
+            {
+                // MYT-606: a literal argument is built as the parameter's array type.
+                ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArrayLiteral(
+                    arguments[i].get(), declaredParameterType(constructor, i, genericTypeBindings)));
+                arguments[i]->accept(ctx.visitor);
+            }
+
+            // MYT-606: an int argument to a float parameter is a float.
+            if (!needsAutoBoxing && constructor && i < constructor->getParameterCount())
+            {
+                NumericWidening::widenTo(ctx, constructor->getParametersWithTypes()[i].second.basicType,
+                                         arguments[i].get());
+            }
 
             if (needsAutoBoxing)
             {

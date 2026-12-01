@@ -1,4 +1,7 @@
 #include "FunctionCallHelper.hpp"
+#include "ExpectedTypeScope.hpp"
+#include "NumericWidening.hpp"
+#include "TypedArgumentCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../validation/CompileTimeValidator.hpp"
@@ -139,10 +142,9 @@ namespace vm::compiler::visitors
                         arguments.size(), node->getLocation());
                 }
 
-                for (const auto& arg : arguments)
-                {
-                    arg->accept(ctx.visitor);
-                }
+                // MYT-606: arguments typed by the method's parameters.
+                TypedArgumentCompiler::compile(ctx, arguments, TypedArgumentCompiler::classNodeMethodParameters(
+                    ctx.currentClassNode, functionName, arguments.size(), true));
 
                 emitBindTypeArgsIfNeeded(node);
 
@@ -164,10 +166,8 @@ namespace vm::compiler::visitors
                 // Instance method: push 'this' before arguments.
                 ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(0), node);
 
-                for (const auto& arg : arguments)
-                {
-                    arg->accept(ctx.visitor);
-                }
+                TypedArgumentCompiler::compile(ctx, arguments, TypedArgumentCompiler::classNodeMethodParameters(
+                    ctx.currentClassNode, functionName, arguments.size(), false));
 
                 emitBindTypeArgsIfNeeded(node);
 
@@ -212,6 +212,13 @@ namespace vm::compiler::visitors
                 value::ValueType expectedValueType = ::types::TypeConversionUtils::stringToValueType(expectedType);
 
                 compileArgumentWithAutoBoxing(arguments[i].get(), expectedType, expectedValueType);
+                // MYT-606: an int argument to a float parameter arrives as a
+                // float (compiled callees already widened on JIT entry; the
+                // interpreter did not). Natives convert their own arguments.
+                if (!funcMetadata->isNative)
+                {
+                    NumericWidening::widenTo(ctx, expectedValueType, arguments[i].get());
+                }
             }
             else
             {
@@ -349,18 +356,8 @@ namespace vm::compiler::visitors
         {
             // Lambdas need the target type to infer SAM parameter types when
             // passed directly as function arguments.
-            bool pushedExpectedType = false;
-            if (!::types::TypeConversionUtils::containsGenericTypeParameter(expectedTypeName))
-            {
-                types::ExpectedTypeContext expectedCtx(expectedType, expectedTypeName);
-                ctx.pushExpectedTypeContext(expectedCtx);
-                pushedExpectedType = true;
-            }
+            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArgument(argument, expectedTypeName));
             argument->accept(ctx.visitor);
-            if (pushedExpectedType)
-            {
-                ctx.popExpectedTypeContext();
-            }
             return;
         }
 
@@ -375,18 +372,8 @@ namespace vm::compiler::visitors
         {
             // Not a primitive literal; compile with the expected object type so
             // lambda arguments still receive target typing.
-            bool pushedExpectedType = false;
-            if (!::types::TypeConversionUtils::containsGenericTypeParameter(expectedTypeName))
-            {
-                types::ExpectedTypeContext expectedCtx(expectedType, expectedTypeName);
-                ctx.pushExpectedTypeContext(expectedCtx);
-                pushedExpectedType = true;
-            }
+            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArgument(argument, expectedTypeName));
             argument->accept(ctx.visitor);
-            if (pushedExpectedType)
-            {
-                ctx.popExpectedTypeContext();
-            }
             return;
         }
 

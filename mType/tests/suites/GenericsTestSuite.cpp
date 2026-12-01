@@ -731,6 +731,9 @@ namespace tests::testSuite
                     passPath + "myt600DeclShiftNullable.mt");
         addOutputVerificationTest("MYT-600 Indexed Comparisons Still Parse",
                     passPath + "myt600ComparisonsStillParse.mt");
+        // MYT-605: `Cls::X < y` is a comparison; `Cls::m<Num>(x)` is a call.
+        addOutputVerificationTest("MYT-605 Scope-Resolved Name Compared With <",
+                    passPath + "myt605ScopeComparison.mt");
         addTestFromFile("MYT-600 Primitive Type Arg At Function Call",
                     errorPath + "myt600PrimitiveTypeArgFunction.mt",
                     TestType::ERROR_EXPECTED,

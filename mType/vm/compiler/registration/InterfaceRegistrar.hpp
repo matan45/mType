@@ -88,10 +88,6 @@ namespace vm::compiler::registration
             const ClassDefPtr& classDef,
             const std::string& methodName
         ) const;
-        SubstitutionMap composeIntoClassScope(
-            const SubstitutionMap& parentMap,
-            const SubstitutionMap& scope
-        ) const;
         void validateRequiredMethods(
             const ClassDefPtr& classDef,
             ast::ClassNode* classNode,

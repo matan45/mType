@@ -142,6 +142,7 @@ namespace vm::optimization
 
             // Unary operations consume 1
             case OpCode::NEG:
+            case OpCode::INT_TO_FLOAT:
             case OpCode::NOT:
             case OpCode::POP:
             case OpCode::RETURN_VALUE:
@@ -218,6 +219,7 @@ namespace vm::optimization
             case OpCode::ARRAY_GET_ALIAS:
             case OpCode::ARRAY_GET_INT:
             case OpCode::NEG:
+            case OpCode::INT_TO_FLOAT:
             case OpCode::NOT:
             case OpCode::INC:
             case OpCode::DEC:

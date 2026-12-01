@@ -25,6 +25,9 @@ namespace vm::compiler::visitors
      * field declared `?`, or a bare type-parameter field whose parameter may
      * be nullable (MYT-280: unbounded, or a nullable constraint). Fields
      * whose declaration is not known (library metadata) accept null.
+     *
+     * MYT-606: a `float` field always receives a float: an int value is
+     * widened (NumericWidening) after the check.
      */
     class FieldStoreCheck
     {
@@ -33,11 +36,38 @@ namespace vm::compiler::visitors
 
         // `receiverType`: the receiver's static class name ("Bx<Num>", or the
         // current class for `this`, unqualified fields and initializers).
-        // `value` has already been compiled.
+        // `value` has already been compiled and is on top of the stack:
+        // validateStore, then emitWidening.
         void checkStore(const std::string& receiverType,
                         const std::string& fieldName,
                         ast::ASTNode* value,
                         const ast::SourceLocation& location) const;
+
+        // The assignability check alone; emits nothing.
+        void validateStore(const std::string& receiverType,
+                           const std::string& fieldName,
+                           ast::ASTNode* value,
+                           const ast::SourceLocation& location) const;
+
+        // MYT-606: widens the value on top of the stack when the field is a
+        // `float`.
+        void emitWidening(const std::string& receiverType,
+                          const std::string& fieldName,
+                          ast::ASTNode* value) const;
+
+        // MYT-606: the field's declared type seen through the receiver
+        // ("float", "Animal[]", "Num" for `T` on a `Bx<Num>`), or "" when the
+        // field is unknown. Usable before the value is compiled.
+        std::string fieldTypeName(const std::string& receiverType,
+                                  const std::string& fieldName) const;
+
+        // MYT-606: the expected-type context to compile `value` under before
+        // it is stored into the field: an array literal takes the field's
+        // element type (`h.pets = [new Dog()]` on an Animal[] field). Inactive
+        // for any other value.
+        types::ExpectedTypeContext literalContext(const std::string& receiverType,
+                                                  const std::string& fieldName,
+                                                  ast::ASTNode* value) const;
 
     private:
         using ClassPtr = std::shared_ptr<runtimeTypes::klass::ClassDefinition>;

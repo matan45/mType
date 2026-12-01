@@ -1,5 +1,7 @@
 #include "StatementCompiler.hpp"
+#include "ArrayLiteralRetype.hpp"
 #include "FieldStoreCheck.hpp"
+#include "NumericWidening.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
@@ -7,9 +9,18 @@
 #include "../../../errors/UndefinedException.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
+#include "../../../ast/nodes/expressions/VariableNode.hpp"
 
 namespace vm::compiler::visitors
 {
+    // MYT-606: `f = 2` on a float local, global or captured variable stores a
+    // float. Field writes widen in FieldStoreCheck instead.
+    void StatementCompiler::widenReassignedValue(ast::AssignmentNode* node)
+    {
+        ast::nodes::expressions::VariableNode target(node->getVariableName(), node->getLocation());
+        NumericWidening::widenTo(ctx, ctx.typeInference.inferExpressionType(&target), node->getValue());
+    }
+
     void StatementCompiler::validateReassignmentType(ast::AssignmentNode* node, const std::string& existingClassName)
     {
         auto* value = node->getValue();
@@ -36,7 +47,11 @@ namespace vm::compiler::visitors
         if (!valueClassName.empty() || valueType != value::ValueType::OBJECT)
         {
             std::string resolvedExistingClassName = ctx.resolveGenericType(existingClassName);
-            std::string resolvedValueClassName = ctx.resolveGenericType(valueClassName);
+            // MYT-606: `a = [new Dog()]` on an Animal[] is checked like the
+            // declaration `Animal[] a = [new Dog()]` (MYT-137).
+            std::string resolvedValueClassName = retypeArrayLiteralForTarget(
+                ctx.typeValidator, value, resolvedExistingClassName,
+                ctx.resolveGenericType(valueClassName), node->getLocation());
 
             ctx.typeValidator.validateAssignment(value::ValueType::OBJECT, resolvedExistingClassName,
                                                  valueType, resolvedValueClassName, isNullValue, node->getLocation(),
@@ -205,6 +220,7 @@ namespace vm::compiler::visitors
             size_t absoluteSlot = localSlot + ctx.functionFrameManager.currentFrame().localStartSlot;
             ctx.variableTracker.markVariableAsMutated(absoluteSlot);
 
+            widenReassignedValue(node);
             size_t nameIndex = ctx.program.getConstantPool().addString(name);
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL,
                                          static_cast<uint64_t>(localSlot),
@@ -300,6 +316,7 @@ namespace vm::compiler::visitors
             );
         }
 
+        widenReassignedValue(node);
         size_t nameIndex = ctx.program.getConstantPool().addString(name);
         ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_VAR, static_cast<uint64_t>(nameIndex), node);
     }

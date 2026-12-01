@@ -76,6 +76,7 @@ namespace vm::optimization::analysis
 
             // Unary operations: consume 1, produce 1
             case OpCode::NEG:
+            case OpCode::INT_TO_FLOAT:
             case OpCode::NOT:
             case OpCode::INC:
             case OpCode::DEC:

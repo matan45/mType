@@ -8,6 +8,9 @@
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/ValueObject.hpp"
 #include "../../value/StringPool.hpp"
+#include "../runtime/utils/NumericCompare.hpp"
+#include "../../errors/RuntimeException.hpp"
+#include <exception>
 #include <new>
 #include <string>
 
@@ -130,6 +133,14 @@ namespace vm::jit
             return 0.0;
         }
 
+        void jit_int_to_float_in_place(value::Value* val)
+        {
+            if (value::isInt(*val))
+            {
+                *val = static_cast<double>(value::asInt(*val));
+            }
+        }
+
         void jit_set_return_float(JitContext* ctx, double val)
         {
             ctx->returnValue = val;
@@ -211,6 +222,22 @@ namespace vm::jit
         }
 
     } // extern "C"
+
+    int64_t jit_compare_values(const value::Value* left, const value::Value* right,
+                               int64_t order, JitContext* ctx)
+    {
+        const auto numericOrder = static_cast<runtime::utils::NumericOrder>(order);
+        if (const auto result = runtime::utils::orderNumeric(*left, *right, numericOrder))
+        {
+            return *result ? 1 : 0;
+        }
+        static constexpr const char* kMessages[] = {
+            "LT requires numeric operands", "GT requires numeric operands",
+            "LE requires numeric operands", "GE requires numeric operands"};
+        ctx->pendingException = std::make_exception_ptr(
+            errors::RuntimeException(kMessages[static_cast<size_t>(numericOrder)]));
+        return kJitCompareError;
+    }
 
     namespace
     {

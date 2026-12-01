@@ -43,6 +43,10 @@ namespace vm::compiler::visitors
                                        ast::ASTNode* right,
                                        token::TokenType op);
 
+        void compileBinaryOperand(ast::ASTNode* operand, value::ValueType type,
+                                  const std::string& className, value::ValueType otherType,
+                                  token::TokenType op);
+
         // Flattens PLUS chains into a single STRING_BUILD when any operand is a string.
         bool tryEmitStringBuild(ast::BinaryOpNode* node);
         void flattenStringConcat(ast::ASTNode* node, std::vector<ast::ASTNode*>& segments);

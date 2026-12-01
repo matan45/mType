@@ -57,6 +57,8 @@ namespace vm::compiler::visitors
         void validateReassignmentType(ast::AssignmentNode* node, const std::string& existingClassName);
         bool compileAssignedValue(ast::AssignmentNode* node, ast::ASTNode* value,
                                   bool isReassignment, const std::string& existingClassName);
+        std::string reassignmentTargetType(ast::AssignmentNode* node, bool isReassignment,
+                                           const std::string& existingClassName) const;
         // Declaration (`T x = value`, value already compiled): validates the value
         // against the declared type and emits the auto-unbox call when a Box value
         // initializes a primitive variable.
@@ -65,6 +67,7 @@ namespace vm::compiler::visitors
                                       value::ValueType valueType, const std::string& valueClassName);
         void emitVariableDeclaration(ast::AssignmentNode* node);
         void emitVariableReassignment(ast::AssignmentNode* node, bool isReassignment);
+        void widenReassignedValue(ast::AssignmentNode* node);
 
         // Helper for lambda return type validation
         std::vector<ast::nodes::functions::ReturnNode*> collectReturnStatements(ast::ASTNode* node);

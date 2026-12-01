@@ -6,6 +6,7 @@
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ValueShim.hpp"
 #include "../utils/NullCheckUtils.hpp"
+#include "../utils/NumericCompare.hpp"
 
 namespace vm::runtime
 {
@@ -78,87 +79,24 @@ namespace vm::runtime
             context.stackManager->binaryReplaceTop(result);
         }
 
-        inline void handleLt() {
-            // unboxIfNeeded returns by value so subsequent stack mutation is safe.
-            value::Value unboxedLeft  = unboxIfNeeded(context.stackManager->peekRef(1));
-            value::Value unboxedRight = unboxIfNeeded(context.stackManager->peekRef(0));
-
-            bool result;
-            if (value::isInt(unboxedLeft) && value::isInt(unboxedRight)) {
-                result = (value::asInt(unboxedLeft) < value::asInt(unboxedRight));
-            } else if (value::isFloat(unboxedLeft) && value::isFloat(unboxedRight)) {
-                result = (value::asFloat(unboxedLeft) < value::asFloat(unboxedRight));
-            } else {
-                throw errors::RuntimeException("LT requires numeric operands");
-            }
-            context.stackManager->binaryReplaceTop(result);
-        }
-
-        inline void handleGt() {
-            value::Value unboxedLeft  = unboxIfNeeded(context.stackManager->peekRef(1));
-            value::Value unboxedRight = unboxIfNeeded(context.stackManager->peekRef(0));
-
-            bool result;
-            if (value::isInt(unboxedLeft) && value::isInt(unboxedRight)) {
-                result = (value::asInt(unboxedLeft) > value::asInt(unboxedRight));
-            } else if (value::isFloat(unboxedLeft) && value::isFloat(unboxedRight)) {
-                result = (value::asFloat(unboxedLeft) > value::asFloat(unboxedRight));
-            } else {
-                throw errors::RuntimeException("GT requires numeric operands");
-            }
-            context.stackManager->binaryReplaceTop(result);
-        }
-
-        inline void handleLe() {
-            value::Value unboxedLeft  = unboxIfNeeded(context.stackManager->peekRef(1));
-            value::Value unboxedRight = unboxIfNeeded(context.stackManager->peekRef(0));
-
-            bool result;
-            if (value::isInt(unboxedLeft) && value::isInt(unboxedRight)) {
-                result = (value::asInt(unboxedLeft) <= value::asInt(unboxedRight));
-            } else if (value::isFloat(unboxedLeft) && value::isFloat(unboxedRight)) {
-                result = (value::asFloat(unboxedLeft) <= value::asFloat(unboxedRight));
-            } else {
-                throw errors::RuntimeException("LE requires numeric operands");
-            }
-            context.stackManager->binaryReplaceTop(result);
-        }
-
-        inline void handleGe() {
-            value::Value unboxedLeft  = unboxIfNeeded(context.stackManager->peekRef(1));
-            value::Value unboxedRight = unboxIfNeeded(context.stackManager->peekRef(0));
-
-            bool result;
-            if (value::isInt(unboxedLeft) && value::isInt(unboxedRight)) {
-                result = (value::asInt(unboxedLeft) >= value::asInt(unboxedRight));
-            } else if (value::isFloat(unboxedLeft) && value::isFloat(unboxedRight)) {
-                result = (value::asFloat(unboxedLeft) >= value::asFloat(unboxedRight));
-            } else {
-                throw errors::RuntimeException("GE requires numeric operands");
-            }
-            context.stackManager->binaryReplaceTop(result);
-        }
+        // Two ints or two floats (boxes unboxed); the JIT's boxed comparisons
+        // share utils::orderNumeric (MYT-606). The compiler widens the int
+        // side of a mixed int/float comparison, so it never reaches here.
+        inline void handleLt() { handleOrder(utils::NumericOrder::LT, "LT requires numeric operands"); }
+        inline void handleGt() { handleOrder(utils::NumericOrder::GT, "GT requires numeric operands"); }
+        inline void handleLe() { handleOrder(utils::NumericOrder::LE, "LE requires numeric operands"); }
+        inline void handleGe() { handleOrder(utils::NumericOrder::GE, "GE requires numeric operands"); }
 
     private:
         ExecutionContext& context;
 
-        // Helper to auto-unbox wrapped types (Int, Float, Bool, String)
-        inline value::Value unboxIfNeeded(const value::Value& val) const {
-            // Auto-unbox boxed types (Int, Float, Bool, String) to primitives
-            if (value::isObject(val)) {
-                auto obj = value::asObject(val);
-                if (obj->getPrimitiveTag() != value::PrimitiveTypeTag::NONE) {
-                    return obj->getFieldValue("value");
-                }
+        inline void handleOrder(utils::NumericOrder order, const char* nonNumericMessage) {
+            const auto result = utils::orderNumeric(context.stackManager->peekRef(1),
+                                                    context.stackManager->peekRef(0), order);
+            if (!result) {
+                throw errors::RuntimeException(nonNumericMessage);
             }
-            // Auto-unbox value object boxed types (when boxing classes become value classes)
-            if (value::isValueObject(val)) {
-                auto obj = value::asValueObject(val);
-                if (obj->getPrimitiveTag() != value::PrimitiveTypeTag::NONE) {
-                    return obj->getFieldValue("value");
-                }
-            }
-            return val;
+            context.stackManager->binaryReplaceTop(*result);
         }
     };
 }

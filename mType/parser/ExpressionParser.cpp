@@ -369,6 +369,73 @@ namespace parser
     // Cast / instanceof (absorbed from CastParser)
     // ============================================================
 
+    namespace
+    {
+        bool isPrimitiveTypeKeyword(TokenType type)
+        {
+            return type == TokenType::INT || type == TokenType::FLOAT ||
+                   type == TokenType::BOOL || type == TokenType::STRING_TYPE;
+        }
+
+        // MYT-600: a `[` in a call-site type-argument list is only the `[]` of an
+        // array type, so it must directly follow a type (a name, a primitive
+        // keyword, a closing '>' or another `[]`). An index (`a < b[i] > (c)`)
+        // has something between the brackets and stays a comparison.
+        bool canPrecedeArraySuffix(TokenType previous)
+        {
+            return previous == TokenType::IDENTIFIER || isPrimitiveTypeKeyword(previous) ||
+                   previous == TokenType::RBRACKET || previous == TokenType::GREATER ||
+                   previous == TokenType::RIGHT_SHIFT;
+        }
+
+        // The `[` at `offset` is the `[]` of an array type argument.
+        bool isArraySuffixAt(const TokenStream& stream, size_t offset, TokenType previous)
+        {
+            return canPrecedeArraySuffix(previous) &&
+                   stream.peekAhead(offset + 1).type == TokenType::RBRACKET;
+        }
+
+        // MYT-605: the `[` at `offset` is an array suffix missing its `]`
+        // (`Ids::id<Num[>(a)`). No expression has a `[` followed by `>` or
+        // `,`, so this is a broken type-argument list, and the type-argument
+        // parser reports the missing `]` (the MYT-600 diagnostic).
+        bool isUnclosedArraySuffixAt(const TokenStream& stream, size_t offset, TokenType previous)
+        {
+            const TokenType next = stream.peekAhead(offset + 1).type;
+            return canPrecedeArraySuffix(previous) &&
+                   (next == TokenType::GREATER || next == TokenType::RIGHT_SHIFT || next == TokenType::COMMA);
+        }
+
+        // MYT-605: `(name)` is a cast only when an operand follows the `)`, as
+        // in Java. Otherwise it is a parenthesized expression: `n[1] > (i);`,
+        // `(i) + 1`, `f((i))`, `(obj).m()`. `-`, `+`, `++`, `--` and `[` are
+        // operators after a parenthesized name, so they never start a cast
+        // operand. `this` lexes as IDENTIFIER.
+        bool canStartCastOperand(TokenType type)
+        {
+            switch (type)
+            {
+            case TokenType::IDENTIFIER:
+            case TokenType::INT_NUMBER:
+            case TokenType::FLOAT_NUMBER:
+            case TokenType::STRING_LITERAL:
+            case TokenType::NULL_LITERAL:
+            case TokenType::TRUE:
+            case TokenType::FALSE:
+            case TokenType::INTERP_STRING_BEGIN:
+            case TokenType::LPAREN:
+            case TokenType::NEW:
+            case TokenType::NOT:
+            case TokenType::BITWISE_NOT:
+            case TokenType::AWAIT:
+            case TokenType::SUPER:
+                return true;
+            default:
+                return false;
+            }
+        }
+    }
+
     bool ExpressionParser::canParseCast() const
     {
         if (!tokenStream.check(TokenType::LPAREN))
@@ -403,7 +470,7 @@ namespace parser
 
             if (afterId.type == TokenType::RPAREN)
             {
-                return true;
+                return canStartCastOperand(tokenStream.peekAhead(3).type);
             }
 
             if (afterId.type == TokenType::LBRACKET)
@@ -652,8 +719,11 @@ namespace parser
         {
             auto parts = QualifiedNameParser::parseQualifiedIdentifierChain(tokenStream, varNode->getName());
 
+            // MYT-605: `Lim::MAX < n` is a comparison. Only a `<...>(` that
+            // reads as a type-argument list is a generic call (`Cls::m<Num>(x)`),
+            // the same lookahead the free-function and `.m<` paths use.
             std::vector<std::string> genericTypeArguments;
-            if (tokenStream.check(TokenType::LESS))
+            if (tokenStream.check(TokenType::LESS) && isGenericFunctionCall())
             {
                 tokenStream.advance();
                 genericTypeArguments = parseGenericTypeArguments();
@@ -728,33 +798,6 @@ namespace parser
         }
     }
 
-    namespace
-    {
-        bool isPrimitiveTypeKeyword(TokenType type)
-        {
-            return type == TokenType::INT || type == TokenType::FLOAT ||
-                   type == TokenType::BOOL || type == TokenType::STRING_TYPE;
-        }
-
-        // MYT-600: a `[` in a call-site type-argument list is only the `[]` of an
-        // array type, so it must directly follow a type (a name, a primitive
-        // keyword, a closing '>' or another `[]`). An index (`a < b[i] > (c)`)
-        // has something between the brackets and stays a comparison.
-        bool canPrecedeArraySuffix(TokenType previous)
-        {
-            return previous == TokenType::IDENTIFIER || isPrimitiveTypeKeyword(previous) ||
-                   previous == TokenType::RBRACKET || previous == TokenType::GREATER ||
-                   previous == TokenType::RIGHT_SHIFT;
-        }
-
-        // The `[` at `offset` is the `[]` of an array type argument.
-        bool isArraySuffixAt(const TokenStream& stream, size_t offset, TokenType previous)
-        {
-            return canPrecedeArraySuffix(previous) &&
-                   stream.peekAhead(offset + 1).type == TokenType::RBRACKET;
-        }
-    }
-
     bool ExpressionParser::isGenericFunctionCall()
     {
         if (!tokenStream.check(TokenType::LESS))
@@ -791,7 +834,9 @@ namespace parser
                 else if (type != TokenType::IDENTIFIER && type != TokenType::COMMA &&
                          !isPrimitiveTypeKeyword(type))
                 {
-                    return false; // includes END and a `[` with an index
+                    // An unclosed `Name[` is a broken type-argument list
+                    // (MYT-605); END, a `[` with an index, anything else is not.
+                    return type == TokenType::LBRACKET && isUnclosedArraySuffixAt(tokenStream, offset, previous);
                 }
                 previous = type;
             }

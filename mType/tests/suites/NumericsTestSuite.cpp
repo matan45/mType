@@ -118,5 +118,23 @@ namespace tests::testSuite
                         passPath + "int64MinDivMinusOne.mt");
         addOutputVerificationTest("Int64 Min Div/Mod Minus One Hot",
                         passPath + "int64MinDivModMinusOneHot.mt");
+
+        // === MYT-606: int into float slots, mixed int/float comparisons ===
+        addOutputVerificationTest("MYT-606 Int Stored Into Float Local Is A Float",
+                        passPath + "myt606FloatLocalFromInt.mt");
+        addOutputVerificationTest("MYT-606 Int Stored Into Float Field Is A Float",
+                        passPath + "myt606FloatFieldFromInt.mt");
+        addOutputVerificationTest("MYT-606 Int Returned, Passed Or Indexed As Float",
+                        passPath + "myt606FloatReturnArgsIndex.mt");
+        addOutputVerificationTest("MYT-606 Int Into Float Slots Hot",
+                        passPath + "myt606FloatFromIntHotLoop.mt");
+        addOutputVerificationTest("MYT-606 Float Slot Set From Int Prints As Float",
+                        passPath + "myt606FloatSlotPrintsAsFloat.mt");
+        addOutputVerificationTest("MYT-606 Int Args To super/this/In-Class Calls Are Floats",
+                        passPath + "myt606FloatArgsSuperThisInClass.mt");
+        addOutputVerificationTest("MYT-606 Mixed Int/Float Comparisons",
+                        passPath + "myt606MixedComparisons.mt");
+        addOutputVerificationTest("MYT-606 Mixed Int/Float Comparisons Hot",
+                        passPath + "myt606MixedComparisonsHotLoop.mt");
     }
 }

@@ -1,5 +1,7 @@
 #include "ClassCompiler.hpp"
+#include "ExpectedTypeScope.hpp"
 #include "FieldStoreCheck.hpp"
+#include "TypedArgumentCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
@@ -186,9 +188,9 @@ namespace vm::compiler::visitors
             auto* indexAccessNode = dynamic_cast<ast::IndexAccessNode*>(objectNode);
             indexAccessNode->getCollection()->accept(ctx.visitor);
             indexAccessNode->getIndex()->accept(ctx.visitor);
-            node->getValue()->accept(ctx.visitor);
-            FieldStoreCheck(ctx).checkStore(ctx.typeInference.inferExpressionClassName(indexAccessNode),
-                                            memberName, node->getValue(), node->getLocation());
+            const std::string receiverType = ctx.typeInference.inferExpressionClassName(indexAccessNode);
+            compileFieldValue(receiverType, memberName, node->getValue());
+            FieldStoreCheck(ctx).checkStore(receiverType, memberName, node->getValue(), node->getLocation());
 
             size_t fieldNameIndex = ctx.program.getConstantPool().addString(memberName);
             ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_SET_FIELD, static_cast<uint64_t>(fieldNameIndex), node);
@@ -220,9 +222,9 @@ namespace vm::compiler::visitors
                 safeJumpNull = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_NULL, node);
             }
 
-            node->getValue()->accept(ctx.visitor);
-            FieldStoreCheck(ctx).checkStore(ctx.typeInference.inferExpressionClassName(receiverNode),
-                                            memberName, node->getValue(), node->getLocation());
+            const std::string receiverType = ctx.typeInference.inferExpressionClassName(receiverNode);
+            compileFieldValue(receiverType, memberName, node->getValue());
+            FieldStoreCheck(ctx).checkStore(receiverType, memberName, node->getValue(), node->getLocation());
 
             size_t fieldNameIndex = ctx.program.getConstantPool().addString(memberName);
             ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD, static_cast<uint64_t>(fieldNameIndex), node);
@@ -243,6 +245,13 @@ namespace vm::compiler::visitors
         return std::monostate{};
     }
 
+    void ClassCompiler::compileFieldValue(const std::string& receiverType, const std::string& fieldName,
+                                          ast::ASTNode* value)
+    {
+        ExpectedTypeScope scope(ctx, FieldStoreCheck(ctx).literalContext(receiverType, fieldName, value));
+        value->accept(ctx.visitor);
+    }
+
     value::Value ClassCompiler::compileMethodCall(ast::MethodCallNode* node)
     {
         if (node->getIsStaticCall())
@@ -258,11 +267,11 @@ namespace vm::compiler::visitors
 
     value::Value ClassCompiler::compileSuperConstructorCall(ast::SuperConstructorCallNode* node)
     {
+        // MYT-606: arguments typed by the parent constructor's parameters.
         const auto& arguments = node->getArguments();
-        for (const auto& arg : arguments)
-        {
-            arg->accept(ctx.visitor);
-        }
+        auto currentClass = ctx.currentClassNode ? ctx.env->findClass(ctx.currentClassNode->getClassName()) : nullptr;
+        TypedArgumentCompiler::compile(ctx, arguments, TypedArgumentCompiler::constructorParameters(
+            currentClass ? currentClass->getParentClass() : nullptr, arguments.size()));
 
         std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
         size_t classNameIndex = ctx.program.getConstantPool().addString(currentClassName);
@@ -275,11 +284,11 @@ namespace vm::compiler::visitors
 
     value::Value ClassCompiler::compileThisConstructorCall(ast::ThisConstructorCallNode* node)
     {
+        // MYT-606: arguments typed by the called constructor's parameters.
         const auto& arguments = node->getArguments();
-        for (const auto& arg : arguments)
-        {
-            arg->accept(ctx.visitor);
-        }
+        TypedArgumentCompiler::compile(ctx, arguments, TypedArgumentCompiler::constructorParameters(
+            ctx.currentClassNode ? ctx.env->findClass(ctx.currentClassNode->getClassName()) : nullptr,
+            arguments.size()));
 
         std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
         size_t classNameIndex = ctx.program.getConstantPool().addString(currentClassName);
@@ -319,11 +328,11 @@ namespace vm::compiler::visitors
             }
         }
 
+        // MYT-606: arguments typed by the parent method's parameters.
         const auto& arguments = node->getArguments();
-        for (const auto& arg : arguments)
-        {
-            arg->accept(ctx.visitor);
-        }
+        auto currentClass = ctx.currentClassNode ? ctx.env->findClass(ctx.currentClassNode->getClassName()) : nullptr;
+        TypedArgumentCompiler::compile(ctx, arguments, TypedArgumentCompiler::methodParameters(
+            currentClass ? currentClass->getParentClass() : nullptr, methodName, arguments.size()));
 
         std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
         size_t classNameIndex = ctx.program.getConstantPool().addString(currentClassName);
@@ -408,14 +417,12 @@ namespace vm::compiler::visitors
             }
         }
 
-        node->getValue()->accept(ctx.visitor);
-        if (ctx.currentClassNode)
+        auto currentClass = ctx.currentClassNode ? ctx.env->findClass(ctx.currentClassNode->getClassName()) : nullptr;
+        const std::string parentType = currentClass ? currentClass->getParentClassName() : "";
+        compileFieldValue(parentType, memberName, node->getValue());
+        if (currentClass)
         {
-            if (auto currentClass = ctx.env->findClass(ctx.currentClassNode->getClassName()))
-            {
-                FieldStoreCheck(ctx).checkStore(currentClass->getParentClassName(), memberName,
-                                                node->getValue(), node->getLocation());
-            }
+            FieldStoreCheck(ctx).checkStore(parentType, memberName, node->getValue(), node->getLocation());
         }
 
         std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";

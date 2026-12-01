@@ -52,6 +52,9 @@ namespace vm::jit
         void jit_gc_safepoint();
 
         double jit_unbox_float(const value::Value* val);
+        // MYT-606: INT_TO_FLOAT on a boxed slot. Only an INT changes;
+        // anything else is left as is (mirrors ArithmeticExecutor).
+        void jit_int_to_float_in_place(value::Value* val);
         void jit_set_return_float(JitContext* ctx, double val);
 
         void jit_box_int(value::Value* dest, int64_t val);
@@ -64,6 +67,14 @@ namespace vm::jit
         void jit_value_destroy(value::Value* dest);
         int64_t jit_values_equal(const value::Value* left, const value::Value* right);
     }
+
+    // MYT-606: an ordering comparison of two boxed values (`order` is a
+    // runtime::utils::NumericOrder) with the interpreter's rules
+    // (utils::orderNumeric). Returns 0 or 1; returns kJitCompareError after
+    // stashing the interpreter's error on ctx->pendingException otherwise.
+    constexpr int64_t kJitCompareError = 2;
+    int64_t jit_compare_values(const value::Value* left, const value::Value* right,
+                               int64_t order, JitContext* ctx);
 
     void jit_call_function(JitContext* ctx, uint32_t nameIndex, size_t argCount);
     // IC-aware variant for CALL_STATIC: caches resolved FunctionMetadata at

@@ -3,6 +3,9 @@
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
 #include "ArrayLiteralRetype.hpp"
+#include "ExpectedTypeScope.hpp"
+#include "FieldStoreCheck.hpp"
+#include "NumericWidening.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -79,21 +82,39 @@ namespace vm::compiler::visitors
             return true;
         }
 
-        bool pushedContext = false;
-        if (varType != value::ValueType::VOID)
-        {
-            types::ExpectedTypeContext expectedCtx(varType, targetClassName);
-            ctx.pushExpectedTypeContext(expectedCtx);
-            pushedContext = true;
-        }
-
+        // A declaration compiles its value under the declared type. MYT-606:
+        // a reassignment does so only for an array literal, which then takes
+        // the target's element type (`a = [new Dog()]` on an Animal[]).
+        const types::ExpectedTypeContext expected = varType != value::ValueType::VOID
+            ? types::ExpectedTypeContext(varType, targetClassName)
+            : ExpectedTypeScope::forArrayLiteral(value, reassignmentTargetType(node, isReassignment,
+                                                                              existingClassName));
+        ExpectedTypeScope scope(ctx, expected);
         value->accept(ctx.visitor);
-
-        if (pushedContext)
-        {
-            ctx.popExpectedTypeContext();
-        }
         return false;
+    }
+
+    // The declared type of what `name = value` stores to, in emission order:
+    // a static field (`C::f`), the local or global found by
+    // detectReassignment, else a field of the current class. "" if unknown.
+    std::string StatementCompiler::reassignmentTargetType(ast::AssignmentNode* node, bool isReassignment,
+                                                          const std::string& existingClassName) const
+    {
+        const std::string& name = node->getVariableName();
+        const size_t scope = name.rfind("::");
+        if (scope != std::string::npos)
+        {
+            return FieldStoreCheck(ctx).fieldTypeName(name.substr(0, scope), name.substr(scope + 2));
+        }
+        if (isReassignment)
+        {
+            return existingClassName;
+        }
+        if (ctx.currentClassNode && findAssignableField(name))
+        {
+            return FieldStoreCheck(ctx).fieldTypeName(ctx.currentClassNode->getClassName(), name);
+        }
+        return "";
     }
 
     void StatementCompiler::validateDeclarationValue(ast::AssignmentNode* node, ast::ASTNode* value, bool autoBoxed)
@@ -130,6 +151,11 @@ namespace vm::compiler::visitors
         if (!autoBoxed && varType != value::ValueType::OBJECT)
         {
             emitDeclarationAutoUnbox(value, varType, valueType, valueClassName);
+        }
+        // MYT-606: `float f = 2;` holds a float.
+        if (!autoBoxed)
+        {
+            NumericWidening::widenTo(ctx, varType, value);
         }
     }
 

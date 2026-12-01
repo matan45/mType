@@ -55,6 +55,14 @@ namespace vm::compiler::visitors
         // receive an OBJECT in a primitive-tagged slot.
         bool tryEmitReturnAutoUnboxing(ast::ASTNode* returnValue);
 
+        // The declared return type without `?`, unwrapped from Promise<...>
+        // in an async function; "" outside a function or for `auto`.
+        std::string effectiveReturnType() const;
+
+        // The returned value: auto-boxed or auto-unboxed when that applies,
+        // otherwise compiled for the return type (MYT-606).
+        void compileReturnValue(ast::ASTNode* returnValue);
+
         // Helper methods for compileLambda
         std::vector<variables::VariableTracker::LocalVariable> captureScopeVariables();
         std::vector<std::string> setupLambdaFrame(ast::LambdaNode* node,

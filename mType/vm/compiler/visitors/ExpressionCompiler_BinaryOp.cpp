@@ -11,6 +11,7 @@
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/NewNode.hpp"
 #include "../types/NullConditionFacts.hpp"
+#include "NumericWidening.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -131,48 +132,47 @@ namespace vm::compiler::visitors
         ctx.typeValidator.validateBinaryOperation(leftType, leftClassName, rightType, rightClassName, op, leftIsNull, rightIsNull, node->getLocation());
 
         // Compile operands for other operators
-        node->getLeft()->accept(ctx.visitor);
+        compileBinaryOperand(node->getLeft(), leftType, leftClassName, rightType, op);
+        compileBinaryOperand(node->getRight(), rightType, rightClassName, leftType, op);
 
-        // Auto-unbox left operand for comparison operators if it's Int or Float
-        bool isComparisonOp = (op == token::TokenType::LESS || op == token::TokenType::GREATER ||
-                              op == token::TokenType::LESS_EQUALS || op == token::TokenType::GREATER_EQUALS);
-        if (isComparisonOp && leftType == value::ValueType::OBJECT)
-        {
-            std::string leftClassName = ctx.typeInference.inferExpressionClassName(node->getLeft());
-            if (leftClassName == "Int" || leftClassName == "Float")
-            {
-                size_t getValueIndex = ctx.program.getConstantPool().addString("getValue");
-                ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD,
-                                             static_cast<uint64_t>(getValueIndex),
-                                             0u, node->getLeft());
-            }
-        }
-
-        node->getRight()->accept(ctx.visitor);
-
-        // Auto-unbox right operand for comparison operators if it's Int or Float
-        if (isComparisonOp && rightType == value::ValueType::OBJECT)
-        {
-            std::string rightClassName = ctx.typeInference.inferExpressionClassName(node->getRight());
-            if (rightClassName == "Int" || rightClassName == "Float")
-            {
-                size_t getValueIndex = ctx.program.getConstantPool().addString("getValue");
-                ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD,
-                                             static_cast<uint64_t>(getValueIndex),
-                                             0u, node->getRight());
-            }
-        }
-
-        // Emit appropriate opcode with type specialization
+        // Emit appropriate opcode with type specialization. MYT-606: a mixed
+        // int/float operation had its int operand widened, so it is a float one.
         auto spec = emission::ArithmeticSpecialization::NONE;
         if (leftType == value::ValueType::INT && rightType == value::ValueType::INT)
             spec = emission::ArithmeticSpecialization::INT;
-        else if (leftType == value::ValueType::FLOAT && rightType == value::ValueType::FLOAT)
+        else if ((leftType == value::ValueType::FLOAT && rightType == value::ValueType::FLOAT) ||
+                 (NumericWidening::widensMixedOperands(op) && NumericWidening::isMixedIntFloat(leftType, rightType)))
             spec = emission::ArithmeticSpecialization::FLOAT;
         bytecode::OpCode opcode = ctx.emitter.getBinaryOpCode(op, spec);
         ctx.emitter.emitWithLocation(opcode, node);
 
         return std::monostate{};
+    }
+
+    // Compiles one operand of a non-overloaded binary operator. An ordering
+    // comparison unboxes an Int/Float operand. MYT-606: in a comparison or
+    // + - * /, an int operand facing a float is widened.
+    void ExpressionCompiler::compileBinaryOperand(ast::ASTNode* operand, value::ValueType type,
+                                                  const std::string& className, value::ValueType otherType,
+                                                  token::TokenType op)
+    {
+        operand->accept(ctx.visitor);
+
+        const bool isOrdering = (op == token::TokenType::LESS || op == token::TokenType::GREATER ||
+                                 op == token::TokenType::LESS_EQUALS || op == token::TokenType::GREATER_EQUALS);
+        if (isOrdering && type == value::ValueType::OBJECT && (className == "Int" || className == "Float"))
+        {
+            size_t getValueIndex = ctx.program.getConstantPool().addString("getValue");
+            ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD,
+                                         static_cast<uint64_t>(getValueIndex),
+                                         0u, operand);
+        }
+
+        if (NumericWidening::widensMixedOperands(op) && type == value::ValueType::INT &&
+            otherType == value::ValueType::FLOAT)
+        {
+            NumericWidening::emitIntToFloat(ctx, operand);
+        }
     }
 
     bool ExpressionCompiler::tryEmitOperatorOverloading(ast::BinaryOpNode* node,

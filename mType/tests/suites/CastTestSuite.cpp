@@ -276,6 +276,11 @@ namespace tests::testSuite
                         passPath + "castNullToNullable_pass.mt");
         addOutputVerificationTest("Paren Ternary Not Misparsed As Cast",
                         passPath + "parenTernaryNotCast_pass.mt");
+        // MYT-605: `(name)` is a cast only when an operand follows the `)`.
+        addOutputVerificationTest("MYT-605 Parenthesized Name Is Not A Cast",
+                        passPath + "myt605ParenIdentNotCast.mt");
+        addOutputVerificationTest("MYT-605 Real Casts Still Parse",
+                        passPath + "myt605RealCastsStillParse.mt");
 
         // ====================================
         // NEW EDGE CASE TESTS (70 tests)
@@ -485,5 +490,9 @@ namespace tests::testSuite
                         errorPath + "myt601CastFailsInsideCompiledMethodCaller.mt",
                         TestType::ERROR_EXPECTED,
                         "User exception thrown: Exception");
+
+        // === MYT-606: array literals carry their element type ===
+        addOutputVerificationTest("MYT-606 Literal Array Casts Back And Answers isClassOf T",
+                        passPath + "myt606LiteralCastBack.mt");
     }
 }

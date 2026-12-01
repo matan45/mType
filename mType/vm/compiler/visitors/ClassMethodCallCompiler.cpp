@@ -1,4 +1,6 @@
 #include "ClassCompiler.hpp"
+#include "ExpectedTypeScope.hpp"
+#include "NumericWidening.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <set>
@@ -229,29 +231,21 @@ namespace vm::compiler::visitors
 
                 if (!autoBoxed)
                 {
-                    bool pushedExpectedType = false;
+                    std::string expectedType;
                     if (methodMetadata && !methodMetadata->isNative)
                     {
                         size_t paramOffset = (!methodMetadata->isStatic && !methodMetadata->parameterTypes.empty()) ? 1 : 0;
                         if (i + paramOffset < methodMetadata->parameterTypes.size())
                         {
-                            std::string expectedType = ctx.resolveGenericType(methodMetadata->parameterTypes[i + paramOffset]);
-                            value::ValueType expectedValueType = ::types::TypeConversionUtils::stringToValueType(expectedType);
-                            if (expectedValueType == value::ValueType::OBJECT && !expectedType.empty() &&
-                                !::types::TypeConversionUtils::containsGenericTypeParameter(expectedType))
-                            {
-                                ctx.pushExpectedTypeContext(types::ExpectedTypeContext(expectedValueType, expectedType));
-                                pushedExpectedType = true;
-                            }
+                            expectedType = ctx.resolveGenericType(methodMetadata->parameterTypes[i + paramOffset]);
                         }
                     }
-
-                    arguments[i]->accept(ctx.visitor);
-
-                    if (pushedExpectedType)
                     {
-                        ctx.popExpectedTypeContext();
+                        ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArgument(arguments[i].get(), expectedType));
+                        arguments[i]->accept(ctx.visitor);
                     }
+                    // MYT-606: an int argument to a float parameter is a float.
+                    NumericWidening::widenTo(ctx, expectedType, arguments[i].get());
                 }
             }
 

@@ -52,17 +52,29 @@ namespace vm::compiler::types
             return std::nullopt;
         }
 
-        for (const auto& supertype : directSupertypes(baseName))
+        for (const auto& supertype : substitutedSupertypes(baseName, *bindings))
         {
-            std::string substituted = bindings->empty()
-                ? supertype
-                : substitution.resolveGenericType(supertype, *bindings);
-            if (auto projected = projectFrom(substituted, targetBase, visited, depth + 1))
+            if (auto projected = projectFrom(supertype, targetBase, visited, depth + 1))
             {
                 return projected;
             }
         }
         return std::nullopt;
+    }
+
+    std::vector<std::string> SupertypeProjector::substitutedSupertypes(
+        const std::string& baseName,
+        const std::unordered_map<std::string, std::string>& bindings) const
+    {
+        std::vector<std::string> supertypes = directSupertypes(baseName);
+        if (!bindings.empty())
+        {
+            for (auto& supertype : supertypes)
+            {
+                supertype = substitution.resolveGenericType(supertype, bindings);
+            }
+        }
+        return supertypes;
     }
 
     std::optional<std::unordered_map<std::string, std::string>> SupertypeProjector::bindParameters(

@@ -570,5 +570,13 @@ namespace tests::testSuite
                         errorPath + "myt604CtorNullableParamDeref.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot access field 'v' on nullable receiver");
+
+        // === MYT-606: int and float literal elements join to float[] ===
+        addOutputVerificationTest("MYT-606 Int/Float Literal Is A float[]",
+                        passPath + "myt606LiteralIntFloatJoin.mt");
+        addTestFromFile("MYT-606 Int/Float Literal Rejected For int[]",
+                        errorPath + "myt606IntArrayFromFloatLiteral.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign float[] to int[]");
     }
 }

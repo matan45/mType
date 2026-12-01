@@ -77,6 +77,20 @@ namespace vm::runtime
             }
         }
 
+        // MYT-606: a value stored into (or compared as) a float is a float.
+        // Only an INT changes; anything else (already FLOAT, a boxed value,
+        // null) is left as is, so the compiler may emit this for values whose
+        // static type is unknown.
+        inline void handleIntToFloat() {
+            if (context.stackManager->empty()) {
+                throw errors::RuntimeException("Stack underflow: INT_TO_FLOAT requires 1 value");
+            }
+            const auto& val = context.stackManager->peekRef(0);
+            if (value::isInt(val)) {
+                context.stackManager->replaceTop(static_cast<double>(value::asInt(val)));
+            }
+        }
+
         inline void handleInc() {
             if (context.stackManager->empty()) {
                 throw errors::RuntimeException("Stack underflow: INC requires 1 value");

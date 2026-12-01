@@ -79,6 +79,11 @@ namespace vm::compiler::visitors
         // Check if receiver expression is known to be non-nullable
         bool isReceiverNonNullable(ast::ASTNode* receiverNode);
 
+        // MYT-606: compiles a value stored into `receiverType`'s field; an
+        // array literal takes the field's element type.
+        void compileFieldValue(const std::string& receiverType, const std::string& fieldName,
+                               ast::ASTNode* value);
+
         // Phase 2 (allocation perf): intersect definite-assignment sets across
         // all constructors of the class and push the result onto ClassDefinition.
         void computeSkipDefaultInitFields(ast::ClassNode* node);

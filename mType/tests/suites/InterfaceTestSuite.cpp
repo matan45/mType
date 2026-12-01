@@ -503,5 +503,9 @@ namespace tests::testSuite
                         errorPath + "implementsAbstractClassMissingParentInterfaceMethod.mt",
                         TestType::ERROR_EXPECTED,
                         "Class 'AbstractLst' must implement method 'size' from interface 'Coll<T>' (via 'Lst<T>')");
+
+        // === MYT-607: the implements-check substitutes through SupertypeProjector ===
+        addOutputVerificationTest("MYT-607 Inherited Method Through Swapped Type Parameters",
+                        passPath + "myt607InheritedSwappedTypeParams.mt");
     }
 }

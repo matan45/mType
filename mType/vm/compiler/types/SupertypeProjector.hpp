@@ -37,6 +37,24 @@ namespace vm::compiler::types
             const std::string& receiverType,
             const std::string& ownerBase) const;
 
+        // The one substitution step every supertype walk shares (MYT-607:
+        // also InterfaceRegistrar's implements-check).
+        //
+        // The type's declared type parameters bound to its arguments; nullopt
+        // for an unknown type or when the arguments do not fit the parameters
+        // (raw use or an arity error).
+        std::optional<std::unordered_map<std::string, std::string>> bindParameters(
+            const std::string& baseName,
+            const std::vector<std::string>& arguments) const;
+
+        // The type's direct supertypes with `bindings` substituted in
+        // ("AbstractList<E>" with {E: Num} -> "AbstractList<Num>"). A class
+        // lists its parent first, then its `implements`; an interface its
+        // `extends`. Empty bindings return the supertypes as declared.
+        std::vector<std::string> substitutedSupertypes(
+            const std::string& baseName,
+            const std::unordered_map<std::string, std::string>& bindings) const;
+
     private:
         static constexpr int MAX_DEPTH = 32;
 
@@ -48,13 +66,6 @@ namespace vm::compiler::types
             const std::string& targetBase,
             std::unordered_set<std::string>& visited,
             int depth) const;
-
-        // The source's declared type parameters bound to its arguments;
-        // nullopt when the arguments do not fit the parameters (raw use or
-        // an arity error).
-        std::optional<std::unordered_map<std::string, std::string>> bindParameters(
-            const std::string& baseName,
-            const std::vector<std::string>& arguments) const;
 
         // Direct supertypes as declared ("AbstractList<E>", "List<E>").
         std::vector<std::string> directSupertypes(const std::string& baseName) const;

@@ -4,6 +4,7 @@
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
+#include "../types/SupertypeProjector.hpp"
 
 // The implements-check (MYT-594/595). Runs after parent classes are linked:
 // - every method of the interface's full `extends` closure is required, with
@@ -12,6 +13,11 @@
 //   parameters mapped into the implementing class's scope (MYT-594).
 // Method lookup is by name, most-derived declaring class first, first overload
 // (the pre-existing rule; same-name overloads are MYT-581's seam).
+//
+// MYT-607: the type-argument substitution itself is SupertypeProjector's
+// (bindParameters / substitutedSupertypes / ownerBindings), shared with the
+// assignability checks. This file keeps only the walk's policy: its error
+// reporting, its order, and its "each interface once" de-duplication.
 
 namespace vm::compiler::registration
 {
@@ -40,6 +46,27 @@ namespace vm::compiler::registration
         std::string viaSuffix(const std::string& viaName)
         {
             return viaName.empty() ? std::string() : " (via '" + viaName + "')";
+        }
+
+        // The class as seen from inside itself: "Cls<T1,T2>", or "Cls" when
+        // it is not generic. Projecting it onto an ancestor gives the
+        // ancestor's type parameters in the class's own scope.
+        std::string selfType(const runtimeTypes::klass::ClassDefinition& classDef)
+        {
+            const auto& parameters = classDef.getGenericParameters();
+            std::string self = classDef.getName();
+            if (parameters.empty())
+            {
+                return self;
+            }
+            self += '<';
+            for (size_t i = 0; i < parameters.size(); ++i)
+            {
+                if (i > 0) self += ',';
+                self += parameters[i].name;
+            }
+            self += '>';
+            return self;
         }
 
         ast::SourceLocation findMethodLocation(
@@ -125,12 +152,12 @@ namespace vm::compiler::registration
             );
         }
 
+        // The arity was checked above, so the binding always exists.
+        const types::SupertypeProjector projector(*environment);
         RequiredInterface required;
         required.def = interfaceDef;
         required.displayName = entry;
-        for (size_t i = 0; i < interfaceGenericParams.size(); ++i) {
-            required.substitutions[interfaceGenericParams[i].name] = typeArguments[i];
-        }
+        required.substitutions = projector.bindParameters(baseInterfaceName, typeArguments).value_or(SubstitutionMap{});
         return required;
     }
 
@@ -144,10 +171,10 @@ namespace vm::compiler::registration
         if (depth >= kMaxInterfaceClosureDepth) return;
 
         auto interfaceRegistry = environment->getInterfaceRegistry();
-        for (const auto& parentEntry : node.def->getExtendedInterfaces())
+        const types::SupertypeProjector projector(*environment);
+        // "Coll<T>" in Lst's scope -> "Coll<Int>" in the class's scope.
+        for (const auto& resolved : projector.substitutedSupertypes(node.def->getName(), node.substitutions))
         {
-            // "Coll<T>" in Lst's scope -> "Coll<Int>" in the class's scope.
-            const std::string resolved = resolveGenericType(parentEntry, node.substitutions);
             if (!seen.insert(normalizeTypeString(resolved)).second) continue;
 
             auto [baseName, typeArguments] = parseGenericInterfaceName(resolved);
@@ -158,12 +185,9 @@ namespace vm::compiler::registration
             parent.def = parentDef;
             parent.displayName = resolved;
             parent.viaName = node.viaName.empty() ? node.displayName : node.viaName;
-            const auto& params = parentDef->getGenericParameters();
-            if (typeArguments.size() == params.size()) {
-                for (size_t i = 0; i < params.size(); ++i) {
-                    parent.substitutions[params[i].name] = typeArguments[i];
-                }
-            }
+            // A raw or wrong-arity `extends` leaves the parent's parameters
+            // unbound (written as declared); the walk still requires it.
+            parent.substitutions = projector.bindParameters(baseName, typeArguments).value_or(SubstitutionMap{});
 
             out.push_back(parent);
             // Recurse on the local copy: push_back may reallocate `out`.
@@ -178,37 +202,26 @@ namespace vm::compiler::registration
     {
         ImplementingMethod found;
         ClassDefPtr current = classDef;
-        SubstitutionMap scope;
         for (int depth = 0; current && depth <= kMaxClassChainDepth; ++depth)
         {
             if (auto method = current->getMethod(methodName)) {
                 found.method = method;
                 found.declaringClass = current;
-                found.classScope = std::move(scope);
                 found.inherited = (current != classDef);
+                if (found.inherited) {
+                    // The declaring class's type parameters in the class's
+                    // scope, e.g. ArrayColl<T> extends AbstractColl<T>:
+                    // {E -> T}. A raw `extends` on the way leaves them as
+                    // written (empty scope).
+                    found.classScope = types::SupertypeProjector(*environment)
+                        .ownerBindings(selfType(*classDef), current->getName())
+                        .value_or(SubstitutionMap{});
+                }
                 return found;
             }
-            // Map the parent's type parameters into the class's scope,
-            // e.g. ArrayColl<T> extends AbstractColl<T>: {E -> T}.
-            scope = composeIntoClassScope(current->getParentTypeSubstitutionMap(), scope);
             current = current->getParentClass();
         }
         return found;
-    }
-
-    InterfaceRegistrar::SubstitutionMap InterfaceRegistrar::composeIntoClassScope(
-        const SubstitutionMap& parentMap,
-        const SubstitutionMap& scope
-    ) const
-    {
-        // Replace, don't merge: the parent's methods only see the parent's own
-        // type parameters. A parameter with no mapping (raw `extends`) stays as
-        // written.
-        SubstitutionMap composed;
-        for (const auto& [param, argument] : parentMap) {
-            composed[param] = scope.empty() ? argument : resolveGenericType(argument, scope);
-        }
-        return composed;
     }
 
     void InterfaceRegistrar::validateRequiredMethods(

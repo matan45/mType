@@ -1,4 +1,6 @@
 #include "ClassCompiler.hpp"
+#include "ExpectedTypeScope.hpp"
+#include "NumericWidening.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../validation/CompileTimeValidator.hpp"
@@ -418,23 +420,15 @@ namespace vm::compiler::visitors
 
                 if (!autoBoxed)
                 {
-                    bool pushedExpectedType = false;
-                    if (hasExpectedType)
                     {
-                        value::ValueType expectedValueType = ::types::TypeConversionUtils::stringToValueType(expectedType);
-                        if (expectedValueType == value::ValueType::OBJECT && !expectedType.empty() &&
-                            !::types::TypeConversionUtils::containsGenericTypeParameter(expectedType))
-                        {
-                            ctx.pushExpectedTypeContext(types::ExpectedTypeContext(expectedValueType, expectedType));
-                            pushedExpectedType = true;
-                        }
+                        ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArgument(
+                            arguments[i].get(), hasExpectedType ? expectedType : ""));
+                        arguments[i]->accept(ctx.visitor);
                     }
-
-                    arguments[i]->accept(ctx.visitor);
-
-                    if (pushedExpectedType)
+                    // MYT-606: an int argument to a float parameter is a float.
+                    if (hasExpectedType && !baseClassName.empty() && !(methodMetadata && methodMetadata->isNative))
                     {
-                        ctx.popExpectedTypeContext();
+                        NumericWidening::widenTo(ctx, expectedType, arguments[i].get());
                     }
                 }
             }

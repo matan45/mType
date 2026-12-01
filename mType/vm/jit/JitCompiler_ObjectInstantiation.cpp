@@ -175,14 +175,20 @@ namespace vm::jit
     // after the codegen loop with a state-independent cleanup epilogue, so
     // the caller (or OSRManager, which rethrows before any write-back) sees
     // the pending exception on return.
+    asmjit::Label pendingExceptionExitLabel(JitEmissionState& s)
+    {
+        if (!s.hasAwaitDeoptExit)
+        {
+            s.functionDeoptExitLabel = s.cc.new_label();
+            s.hasAwaitDeoptExit = true;
+        }
+        return s.functionDeoptExitLabel;
+    }
+
     void emitPendingExceptionExit(JitEmissionState& s)
     {
         auto& cc = s.cc;
-        if (!s.hasAwaitDeoptExit)
-        {
-            s.functionDeoptExitLabel = cc.new_label();
-            s.hasAwaitDeoptExit = true;
-        }
+        const Label exitLabel = pendingExceptionExitLabel(s);
         InvokeNode* checkInv = nullptr;
         cc.invoke(Out(checkInv),
                   reinterpret_cast<uint64_t>(jit_has_pending_exception),
@@ -191,7 +197,7 @@ namespace vm::jit
         Gp pendingResult = cc.new_gp64();
         checkInv->set_ret(0, pendingResult);
         cc.test(pendingResult, pendingResult);
-        cc.jnz(s.functionDeoptExitLabel);
+        cc.jnz(exitLabel);
     }
 
     // AWAIT is shaped like CREATE_PROMISE: TOS holds the Value to resolve,

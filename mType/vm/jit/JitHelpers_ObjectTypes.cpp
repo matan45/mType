@@ -20,6 +20,12 @@ namespace vm::jit
     {
         const std::string& typeName = prog->getConstantPool().getString(typeIndex);
 
+        // MYT-606: arrays answer as in the interpreter (`Object`, or an exact
+        // `Elem[]` match); this helper used to report false for every array.
+        // The array check needs no environment.
+        if (val->tag() == value::ValueType::ARRAY)
+            return vm::runtime::TypeExecutor::checkInstanceOfByName(*val, typeName, nullptr) ? 1 : 0;
+
         if (typeName == "Int" || typeName == "int")
             return value::isInt(*val) ? 1 : 0;
         if (typeName == "Float" || typeName == "float")

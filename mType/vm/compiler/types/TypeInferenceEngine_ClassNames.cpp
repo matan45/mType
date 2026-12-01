@@ -320,8 +320,14 @@ namespace vm::compiler::types
             const auto& elements = arrayLit->getElements();
             value::ValueType elementType = inferExpressionType(elements[0].get());
 
-            if (elementType == value::ValueType::INT) return "int[]";
-            if (elementType == value::ValueType::FLOAT) return "float[]";
+            // MYT-606: int and float elements join to float, as the literal
+            // is built (`[1, 2.5]` is a float[]; it used to be an int[]).
+            if (elementType == value::ValueType::INT || elementType == value::ValueType::FLOAT) {
+                for (const auto& element : elements) {
+                    if (inferExpressionType(element.get()) == value::ValueType::FLOAT) return "float[]";
+                }
+                return elementType == value::ValueType::INT ? "int[]" : "float[]";
+            }
             if (elementType == value::ValueType::STRING) return "string[]";
             if (elementType == value::ValueType::BOOL) return "bool[]";
             if (elementType == value::ValueType::OBJECT) {

@@ -10,6 +10,9 @@
 #include "../../../ast/nodes/expressions/StringNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../ast/nodes/functions/ReturnNode.hpp"
+#include "ArrayLiteralRetype.hpp"
+#include "ExpectedTypeScope.hpp"
+#include "NumericWidening.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -185,6 +188,12 @@ namespace vm::compiler::visitors
 
                     if (!(isGenericArrayReturn && isConcreteArrayReturn) && !actualClassName.empty())
                     {
+                        // MYT-606: `return [new Dog()]` from an `Animal[]`
+                        // function is checked like the declaration
+                        // `Animal[] a = [new Dog()]` (MYT-137).
+                        actualClassName = retypeArrayLiteralForTarget(ctx.typeValidator, returnValue,
+                                                                      expectedReturnType, actualClassName,
+                                                                      node->getLocation());
                         bool isNullValue = ctx.typeInference.isEffectivelyNullLiteral(returnValue);
                         ctx.typeValidator.validateAssignment(
                             expectedType, expectedReturnType,
@@ -220,12 +229,7 @@ namespace vm::compiler::visitors
 
         if (returnValue)
         {
-            bool autoBoxed = tryEmitReturnAutoBoxing(returnValue);
-
-            if (!autoBoxed && !tryEmitReturnAutoUnboxing(returnValue))
-            {
-                returnValue->accept(ctx.visitor);
-            }
+            compileReturnValue(returnValue);
         }
 
         if (ctx.functionFrameManager.isInFunction())
@@ -337,24 +341,13 @@ namespace vm::compiler::visitors
             return false;
         }
 
-        std::string expectedReturnType = ctx.functionFrameManager.currentFrame().returnType;
-        if (expectedReturnType == "auto")
+        const std::string effectiveType = effectiveReturnType();
+        if (effectiveType.empty())
         {
             return false;
         }
 
-        expectedReturnType = ::types::TypeConversionUtils::stripNullable(expectedReturnType);
-        std::string effectiveReturnType = expectedReturnType;
-        if (ctx.functionFrameManager.currentFrame().isAsync)
-        {
-            std::string promiseInnerType;
-            if (unwrapAsyncPromiseReturn(expectedReturnType, promiseInnerType))
-            {
-                effectiveReturnType = promiseInnerType;
-            }
-        }
-
-        value::ValueType expectedType = declaredTypeToValueType(effectiveReturnType);
+        value::ValueType expectedType = declaredTypeToValueType(effectiveType);
         if (expectedType != value::ValueType::INT &&
             expectedType != value::ValueType::FLOAT &&
             expectedType != value::ValueType::BOOL &&
@@ -384,5 +377,41 @@ namespace vm::compiler::visitors
                                      0u,
                                      returnValue);
         return true;
+    }
+
+    void FunctionCompiler::compileReturnValue(ast::ASTNode* returnValue)
+    {
+        if (tryEmitReturnAutoBoxing(returnValue) || tryEmitReturnAutoUnboxing(returnValue))
+        {
+            return;
+        }
+        const std::string returnType = effectiveReturnType();
+        {
+            // MYT-606: a returned literal is built as the return type.
+            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArrayLiteral(returnValue, returnType));
+            returnValue->accept(ctx.visitor);
+        }
+        // MYT-606: `return 2;` from a float function returns a float.
+        NumericWidening::widenTo(ctx, returnType, returnValue);
+    }
+
+    std::string FunctionCompiler::effectiveReturnType() const
+    {
+        if (!ctx.functionFrameManager.isInFunction())
+        {
+            return "";
+        }
+        const auto& frame = ctx.functionFrameManager.currentFrame();
+        if (frame.returnType == "auto")
+        {
+            return "";
+        }
+        const std::string declared = ::types::TypeConversionUtils::stripNullable(frame.returnType);
+        std::string promiseInnerType;
+        if (frame.isAsync && unwrapAsyncPromiseReturn(declared, promiseInnerType))
+        {
+            return promiseInnerType;
+        }
+        return declared;
     }
 }

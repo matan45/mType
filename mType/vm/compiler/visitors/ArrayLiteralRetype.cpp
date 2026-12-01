@@ -14,13 +14,11 @@ namespace vm::compiler::visitors
     {
         // Retype only when every element is a NewNode we can validate here:
         // silently retyping a literal with a variable or call element would
-        // skip the type check for that element entirely.
+        // skip the type check for that element entirely. MYT-606: an empty
+        // literal has nothing to check, so `Num[] e = []` takes the target
+        // type (it used to be typed int[] and rejected).
         bool allElementsAreNew(const std::vector<std::unique_ptr<ast::ASTNode>>& elements)
         {
-            if (elements.empty())
-            {
-                return false;
-            }
             for (const auto& element : elements)
             {
                 if (!dynamic_cast<ast::NewNode*>(element.get()))

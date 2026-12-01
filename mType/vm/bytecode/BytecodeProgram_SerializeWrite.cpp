@@ -22,7 +22,10 @@ namespace vm::bytecode
         //   12: MYT-375 typed annotation array payloads.
         //   13: MYT-375 annotation schema default value type.
         //   14: MYT-380 serialized per-function local-variable names for debugger inspection.
-        constexpr uint32_t BYTECODE_FORMAT_VERSION = 14;
+        //   15: MYT-606 INT_TO_FLOAT (the unused TYPE_CONVERT slot) is emitted at
+        //       int-to-float stores and mixed comparisons; older .mtc files lack
+        //       those conversions, so they must be recompiled.
+        constexpr uint32_t BYTECODE_FORMAT_VERSION = 15;
     }
 
     std::string BytecodeProgram::disassemble() const {

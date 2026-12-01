@@ -30,6 +30,16 @@ namespace vm::runtime
         }
 
         value::ValueType elemType = ::types::TypeConversionUtils::stringToValueType(elementTypeName);
+
+        // MYT-606: an array literal of objects passes operand 1 = 1 for plain
+        // storage: SoA would copy the elements' fields on store and lose their
+        // identity. (jit_new_array never builds SoA either.)
+        if (instr.numOperands() >= 2 && instr.inlineOperands[1] == 1) {
+            context.stackManager->push(std::make_shared<value::NativeArray>(
+                static_cast<size_t>(size), elemType, elementTypeName));
+            return;
+        }
+
         // Use ArrayFactory for optimized array creation
         auto classRegistry = environment ? environment->getClassRegistry().get() : nullptr;
         auto array = mType::value::arrays::ArrayFactory::create1DArray(

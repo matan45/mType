@@ -1,4 +1,5 @@
 #include "MethodCompilerHelper.hpp"
+#include "ExpectedTypeScope.hpp"
 #include "FieldStoreCheck.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -150,9 +151,15 @@ namespace vm::compiler::visitors
                 {
                     ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, 0u, fieldNode);
 
-                    fieldNode->getInitialValue()->accept(ctx.visitor);
-                    FieldStoreCheck(ctx).checkStore(enclosingClassName, fieldNode->getName(),
-                                                    fieldNode->getInitialValue(), fieldNode->getLocation());
+                    FieldStoreCheck storeCheck(ctx);
+                    {
+                        // MYT-606: a literal initializer takes the field's type.
+                        ExpectedTypeScope scope(ctx, storeCheck.literalContext(
+                            enclosingClassName, fieldNode->getName(), fieldNode->getInitialValue()));
+                        fieldNode->getInitialValue()->accept(ctx.visitor);
+                    }
+                    storeCheck.checkStore(enclosingClassName, fieldNode->getName(),
+                                          fieldNode->getInitialValue(), fieldNode->getLocation());
 
                     std::string fieldName = fieldNode->getName();
                     size_t fieldNameIndex = ctx.program.getConstantPool().addString(fieldName);
@@ -369,12 +376,14 @@ namespace vm::compiler::visitors
                         // constructor can observe it even when the body later
                         // overwrites the field.
                         ast::nodes::expressions::VariableNode paramRef(paramName, node->getLocation());
-                        FieldStoreCheck(ctx).checkStore(className, paramName, &paramRef, node->getLocation());
+                        FieldStoreCheck storeCheck(ctx);
+                        storeCheck.validateStore(className, paramName, &paramRef, node->getLocation());
 
                         ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, 0u, node);
 
                         ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL,
                                                    static_cast<uint64_t>(i + 1), node);
+                        storeCheck.emitWidening(className, paramName, &paramRef);
 
                         size_t fieldNameIndex = ctx.program.getConstantPool().addString(paramName);
                         ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD,

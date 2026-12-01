@@ -577,5 +577,17 @@ namespace tests::testSuite
                         "Function 'takeNums' parameter 1 expects Num[] but got Num[][]");
         addOutputVerificationTest("MYT-602 Fitting Array Arguments Still Accepted",
                         passPath + "myt602ArrayArgsStillAccepted.mt");
+
+        // === MYT-606: array literals carry their element type ===
+        addOutputVerificationTest("MYT-606 Primitive Literals Carry Their Element Type",
+                        passPath + "myt606LiteralTagPrimitive.mt");
+        addOutputVerificationTest("MYT-606 Object Literals Take The Target Element Type",
+                        passPath + "myt606LiteralTagObjects.mt");
+        addOutputVerificationTest("MYT-606 Object Literal Keeps Element Identity At 16+",
+                        passPath + "myt606LiteralKeepsElementIdentity.mt");
+        addOutputVerificationTest("MYT-606 Array isClassOf In Compiled Code",
+                        passPath + "myt606LiteralIsClassOfHotLoop.mt");
+        addOutputVerificationTest("MYT-606 Constructor Literal Argument And Untyped Rows",
+                        passPath + "myt606LiteralCtorArgAndRows.mt");
     }
 }
