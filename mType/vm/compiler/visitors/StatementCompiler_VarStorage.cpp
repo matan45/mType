@@ -212,101 +212,42 @@ namespace vm::compiler::visitors
             return;
         }
 
-        // Check instance fields BEFORE treating as type-inferred local — fields
-        // would otherwise be incorrectly registered as local variables. The
-        // runtime classRegistry isn't populated yet at compile time, so walk
-        // the current ClassNode's AST directly.
-        if (ctx.currentClassNode && ctx.functionFrameManager.isInFunction())
+        // Check fields BEFORE treating as type-inferred local — fields would
+        // otherwise be incorrectly registered as local variables.
+        if (auto field = findAssignableField(name))
         {
-            const auto& fields = ctx.currentClassNode->getFields();
-            for (const auto& fieldPtr : fields)
+            const std::string& ownerName = field.ownField
+                ? ctx.currentClassNode->getClassName()
+                : field.declaringParent->getName();
+            const bool isFinal = field.ownField ? field.ownField->getIsFinal() : field.inheritedField->isFinal();
+            const bool isStatic = field.ownField ? field.ownField->getIsStatic() : field.inheritedField->isStatic();
+            if (isFinal)
             {
-                if (auto* fieldNode = dynamic_cast<ast::FieldNode*>(fieldPtr.get()))
-                {
-                    if (fieldNode->getName() == name)
-                    {
-                        if (fieldNode->getIsFinal())
-                        {
-                            throw errors::TypeException(
-                                "Cannot modify final field '" + name + "' of class '" +
-                                ctx.currentClassNode->getClassName() + "'",
-                                node->getLocation()
-                            );
-                        }
-
-                        FieldStoreCheck(ctx).checkStore(ctx.currentClassNode->getClassName(), name,
-                                                        node->getValue(), node->getLocation());
-
-                        if (fieldNode->getIsStatic())
-                        {
-                            std::string qualifiedName = ctx.currentClassNode->getClassName() + "::" + name;
-                            size_t nameIndex = ctx.program.getConstantPool().addString(qualifiedName);
-                            ctx.emitter.emitWithLocation(bytecode::OpCode::SET_STATIC, static_cast<uint64_t>(nameIndex),
-                                                         node);
-                            return;
-                        }
-                        else
-                        {
-                            // Instance field: LOAD_LOCAL 0 (this), value, SET_FIELD
-                            ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, 0u, node);
-                            ctx.emitter.emitWithLocation(bytecode::OpCode::SWAP, node);
-                            size_t fieldNameIndex = ctx.program.getConstantPool().addString(name);
-                            ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD,
-                                                         static_cast<uint64_t>(fieldNameIndex), node);
-                            return;
-                        }
-                    }
-                }
+                throw errors::TypeException(
+                    "Cannot modify final field '" + name + "' " +
+                    (field.ownField ? "of class '" : "inherited from class '") + ownerName + "'",
+                    node->getLocation()
+                );
             }
 
-            if (ctx.currentClassNode->hasParentClass())
+            FieldStoreCheck(ctx).checkStore(ctx.currentClassNode->getClassName(), name,
+                                            node->getValue(), node->getLocation());
+
+            if (isStatic)
             {
-                auto classRegistry = ctx.env->getClassRegistry();
-                if (classRegistry)
-                {
-                    std::string parentClassName = ctx.currentClassNode->getParentClassName();
-                    auto parentClass = classRegistry->findClass(parentClassName);
-
-                    while (parentClass)
-                    {
-                        auto field = parentClass->getField(name);
-                        if (field)
-                        {
-                            if (field->isFinal())
-                            {
-                                throw errors::TypeException(
-                                    "Cannot modify final field '" + name + "' inherited from class '" +
-                                    parentClass->getName() + "'",
-                                    node->getLocation()
-                                );
-                            }
-
-                            FieldStoreCheck(ctx).checkStore(ctx.currentClassNode->getClassName(), name,
-                                                            node->getValue(), node->getLocation());
-
-                            if (field->isStatic())
-                            {
-                                std::string qualifiedName = parentClass->getName() + "::" + name;
-                                size_t nameIndex = ctx.program.getConstantPool().addString(qualifiedName);
-                                ctx.emitter.emitWithLocation(bytecode::OpCode::SET_STATIC,
-                                                             static_cast<uint64_t>(nameIndex), node);
-                                return;
-                            }
-                            else
-                            {
-                                ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, 0u, node);
-                                ctx.emitter.emitWithLocation(bytecode::OpCode::SWAP, node);
-                                size_t fieldNameIndex = ctx.program.getConstantPool().addString(name);
-                                ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD,
-                                                             static_cast<uint64_t>(fieldNameIndex), node);
-                                return;
-                            }
-                        }
-
-                        parentClass = parentClass->hasParentClass() ? parentClass->getParentClass() : nullptr;
-                    }
-                }
+                std::string qualifiedName = ownerName + "::" + name;
+                size_t nameIndex = ctx.program.getConstantPool().addString(qualifiedName);
+                ctx.emitter.emitWithLocation(bytecode::OpCode::SET_STATIC, static_cast<uint64_t>(nameIndex),
+                                             node);
+                return;
             }
+            // Instance field: LOAD_LOCAL 0 (this), value, SET_FIELD
+            ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, 0u, node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::SWAP, node);
+            size_t fieldNameIndex = ctx.program.getConstantPool().addString(name);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD,
+                                         static_cast<uint64_t>(fieldNameIndex), node);
+            return;
         }
 
         // In a real function with no existing var and not a reassignment: new

@@ -1,4 +1,7 @@
 #include "FunctionCallHelper.hpp"
+#include "ArrayLiteralRetype.hpp"
+#include "ParameterValidator.hpp"
+#include "../../../environment/registry/TypeCatalog.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../../errors/TypeException.hpp"
@@ -179,6 +182,14 @@ namespace vm::compiler::visitors
                     typeBindings[binding.parameterName] = binding.concreteType;
                     continue;
                 }
+                // MYT-602: a primitive argument is auto-boxed into its Box
+                // class: `Box::create(true)` for a `Box<Bool>` binds T = Bool.
+                const auto catalog = ctx.env->getTypeCatalog();
+                if (catalog && !it->second.empty() && catalog->getBoxClassName(it->second) == binding.concreteType)
+                {
+                    typeBindings[binding.parameterName] = binding.concreteType;
+                    continue;
+                }
 
                 throw errors::TypeException(
                     "Type parameter '" + binding.parameterName +
@@ -190,29 +201,53 @@ namespace vm::compiler::visitors
         }
     }
 
+    std::string FunctionCallHelper::resolveStaticCallMetadataName(ast::FunctionCallNode* node,
+                                                                  const std::string& functionName)
+    {
+        std::string qualified = functionName;
+        if (qualified.rfind("this::", 0) == 0 && ctx.currentClassNode)
+        {
+            qualified = ctx.currentClassNode->getClassName() + qualified.substr(4);
+        }
+        const size_t scope = qualified.find("::");
+        const std::string className = qualified.substr(0, scope);
+        const std::string methodName = qualified.substr(scope + 2);
+        auto classDef = ctx.env->findClass(className);
+        if (!classDef)
+        {
+            return functionName;
+        }
+
+        return overloadResolver->resolveStaticMethodOverload(
+            className, methodName, node->getArguments(), node->getLocation());
+    }
+
     void FunctionCallHelper::validateFunctionParameters(ast::FunctionCallNode* node, const std::string& functionName,
+                                                        const std::string& resolvedFunctionName,
                                                         const std::vector<std::unique_ptr<ast::ASTNode>>& arguments)
     {
-        // Skip method calls (contain "::") — those validate via the method path.
+        // MYT-602: static calls (`Cls::m(x)`) are checked like method calls,
+        // against the resolved overload. They used to skip every check.
         if (functionName.find("::") != std::string::npos)
+        {
+            ParameterValidator(ctx).validateMethodParameters(functionName, resolvedFunctionName,
+                                                             arguments, node->getLocation());
+            return;
+        }
+
+        // MYT-602: an overloaded call is checked against the overload that
+        // resolution picked (its mangled name). The bare name holds whichever
+        // overload registered last, so only skip when no overload was picked
+        // (inside a class, or when the explicit-type-argument filter found
+        // none and resolution fell back to the bare name).
+        auto funcRegistry = ctx.env->getFunctionRegistry();
+        if (funcRegistry && resolvedFunctionName == functionName &&
+            funcRegistry->getAllFunctionOverloads(functionName).size() > 1)
         {
             return;
         }
 
-        // Multiple overloads: overload resolution handles selection; skip count/type
-        // checks here so we don't reject a call against the first overload's signature.
-        auto funcRegistry = ctx.env->getFunctionRegistry();
-        if (funcRegistry)
-        {
-            auto overloads = funcRegistry->getAllFunctionOverloads(functionName);
-
-            if (overloads.size() > 1)
-            {
-                return;
-            }
-        }
-
-        const auto* funcMetadata = ctx.program.getFunction(functionName);
+        const auto* funcMetadata = ctx.program.getFunction(resolvedFunctionName);
         if (!funcMetadata)
         {
             return;
@@ -284,6 +319,16 @@ namespace vm::compiler::visitors
                                        expectedType.find("Array<") == 0);
                 if (expectedIsArray && argType == value::ValueType::ARRAY)
                 {
+                    // MYT-602: same rule as an assignment (it used to accept any array).
+                    if (auto mismatch = mismatchedArrayArgument(ctx, arguments[i].get(), expectedType,
+                                                                &calleeTypeParameters, node->getLocation()))
+                    {
+                        throw errors::TypeException(
+                            "Function '" + functionName + "' parameter " + std::to_string(i + 1) +
+                            " expects " + expectedType + " but got " + *mismatch,
+                            node->getLocation()
+                        );
+                    }
                     continue;
                 }
 

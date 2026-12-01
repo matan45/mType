@@ -835,5 +835,84 @@ namespace tests::testSuite
                     errorPath + "myt600InvariantPromiseInner.mt",
                     TestType::ERROR_EXPECTED,
                     "Type mismatch: cannot assign Bx<Tag> to Promise<Bx<Num>>");
+
+        registerMyt603Tests();
+    }
+
+    // === MYT-603: generic type resolution gaps ===
+    void GenericsTestSuite::registerMyt603Tests()
+    {
+        // (4) a type argument that mentions the caller's T is substituted at
+        // run time, not bound as the literal "T[]" / "Bx<T>".
+        addOutputVerificationTest("MYT-603 Forward Array Type Argument",
+                                  passPath + "myt603ForwardArrayTypeArg.mt");
+        addOutputVerificationTest("MYT-603 Forward Generic Type Argument",
+                                  passPath + "myt603ForwardGenericTypeArg.mt");
+
+        // (3) a bare `T?` method return is substituted (still nullable).
+        addOutputVerificationTest("MYT-603 Nullable T Method Return",
+                                  passPath + "myt603NullableTReturn.mt");
+        addTestFromFile("MYT-603 Nullable T Method Return Mismatch",
+                        errorPath + "myt603NullableTReturnMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Num to Tag");
+
+        // (2) with explicit method type arguments, the receiver's class
+        // bindings stay visible to parameter checks and auto-boxing.
+        addOutputVerificationTest("MYT-603 Receiver And Method Bindings Merged",
+                                  passPath + "myt603MergedBindingsArg.mt");
+        addTestFromFile("MYT-603 Receiver Binding Checked With Method Type Args",
+                        errorPath + "myt603MergedBindingsMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'put2' parameter 1 expects Num but got Tag");
+
+        // (1) the receiver's type arguments are substituted into method
+        // returns and field reads, including inherited members.
+        addOutputVerificationTest("MYT-603 Receiver Type Arguments In Returns And Fields",
+                                  passPath + "myt603ReceiverSubstitution.mt");
+        addTestFromFile("MYT-603 Receiver Method Return Mismatch",
+                        errorPath + "myt603ReceiverReturnMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Num to Tag");
+        addTestFromFile("MYT-603 Receiver Field Read Mismatch",
+                        errorPath + "myt603FieldReadMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Num to Tag");
+        addTestFromFile("MYT-603 Inherited Method Return Mismatch",
+                        errorPath + "myt603InheritedReturnMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Num to Tag");
+        addTestFromFile("MYT-603 Inherited Generic Method Return Mismatch",
+                        errorPath + "myt603InheritedGenericReturnMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Wrap<Num> to Wrap<Tag>");
+        addOutputVerificationTest("MYT-603 Interface Receiver Type Arguments",
+                                  passPath + "myt603InterfaceReceiver.mt");
+        addTestFromFile("MYT-603 Interface Receiver Method Return Mismatch",
+                        errorPath + "myt603InterfaceReceiverMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Num to Tag");
+        registerMyt602StaticTests();
+    }
+
+    // === MYT-602 (3): generic static calls infer and check like functions ===
+    void GenericsTestSuite::registerMyt602StaticTests()
+    {
+        addOutputVerificationTest("MYT-602 Static Generic Call Infers T",
+                                  passPath + "myt602StaticInfer.mt");
+        addOutputVerificationTest("MYT-602 Static Generic Call Before Class Declaration",
+                                  passPath + "myt602StaticForwardRef.mt");
+        addTestFromFile("MYT-602 Static Generic Inference Conflicts With Declared Type",
+                        errorPath + "myt602StaticInferConflict.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type parameter 'T' inferred as 'Num' from arguments but expected type suggests 'Tag'");
+        addTestFromFile("MYT-602 Static Method Argument Mismatch",
+                        errorPath + "myt602StaticArgMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'S::f' parameter 1 expects Num but got Tag");
+        addTestFromFile("MYT-602 Static Method Explicit Type Argument Mismatch",
+                        errorPath + "myt602StaticExplicitArgMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'S::keep' parameter 1 expects Num but got Tag");
     }
 }

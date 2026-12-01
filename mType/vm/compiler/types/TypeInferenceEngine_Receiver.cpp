@@ -1,0 +1,169 @@
+#include "TypeInferenceEngine.hpp"
+#include <algorithm>
+#include <unordered_set>
+#include <vector>
+#include "SupertypeProjector.hpp"
+#include "../../../environment/registry/ClassDefinition.hpp"
+#include "../../../environment/registry/InterfaceDefinition.hpp"
+#include "../../../ast/nodes/classes/MethodCallNode.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
+#include "../../../types/TypeSubstitutionService.hpp"
+
+// MYT-603: receiver type arguments in member types. A method returning, or a
+// field declared as, the owner class's type parameter used to be untyped on a
+// parameterized receiver (`Bx<Num> b; b.get()` / `b.value`), so mismatches
+// went unchecked.
+namespace vm::compiler::types
+{
+    namespace
+    {
+        std::string withoutSpaces(std::string name)
+        {
+            name.erase(std::remove(name.begin(), name.end(), ' '), name.end());
+            return name;
+        }
+    }
+
+    std::string TypeInferenceEngine::applyReceiverTypeArguments(const std::string& declaredType,
+                                                                const std::string& receiverType,
+                                                                const std::string& ownerClass) const
+    {
+        if (ownerClass.empty() || !environment)
+        {
+            return declaredType;
+        }
+        auto bindings = SupertypeProjector(*environment).ownerBindings(
+            ::types::TypeConversionUtils::stripNullable(receiverType), ownerClass);
+        if (!bindings || bindings->empty())
+        {
+            return declaredType;
+        }
+        std::string substituted = ::types::TypeSubstitutionService().resolveGenericType(declaredType, *bindings);
+        if (withoutSpaces(substituted) == withoutSpaces(declaredType) ||
+            !namesOnlyKnownTypes(::types::TypeConversionUtils::stripNullable(substituted)))
+        {
+            return declaredType;
+        }
+        return substituted;
+    }
+
+    std::string TypeInferenceEngine::methodOwnerClassName(
+        const std::string& receiverType,
+        const std::shared_ptr<runtimeTypes::klass::MethodDefinition>& method) const
+    {
+        if (!method || !environment)
+        {
+            return "";
+        }
+        const std::string base = ::types::TypeConversionUtils::extractBaseTypeName(
+            ::types::TypeConversionUtils::stripNullable(receiverType));
+        for (auto cls = environment->findClass(base); cls; cls = cls->getParentClass())
+        {
+            for (const auto& overload : cls->getAllInstanceMethodOverloads(method->getName()))
+            {
+                if (overload == method)
+                {
+                    return cls->getName();
+                }
+            }
+        }
+        return "";
+    }
+
+    std::string TypeInferenceEngine::metadataOwnerClassName(
+        const bytecode::BytecodeProgram::FunctionMetadata* metadata)
+    {
+        if (!metadata)
+        {
+            return "";
+        }
+        const size_t scope = metadata->name.find("::");
+        return scope == std::string::npos ? "" : metadata->name.substr(0, scope);
+    }
+
+    bool TypeInferenceEngine::namesOnlyKnownTypes(const std::string& typeName) const
+    {
+        const auto identifiers = ::types::TypeConversionUtils::typeIdentifiers(typeName);
+        for (const auto& name : identifiers)
+        {
+            const bool primitive = name == "int" || name == "float" || name == "bool" || name == "string";
+            if (!primitive && !environment->findClass(name) && !environment->findInterface(name))
+            {
+                return false;
+            }
+        }
+        return !identifiers.empty();
+    }
+
+    std::optional<std::string> TypeInferenceEngine::receiverFieldTypeName(const std::string& receiverType,
+                                                                          const std::string& memberName,
+                                                                          value::ValueType* fieldType) const
+    {
+        const std::string receiver = ::types::TypeConversionUtils::stripNullable(receiverType);
+        auto classDef = environment->findClass(::types::TypeConversionUtils::extractBaseTypeName(receiver));
+        if (!classDef)
+        {
+            return std::nullopt;
+        }
+        auto owner = classDef->getFieldOwnerInHierarchy(memberName, classDef);
+        auto field = owner ? owner->getField(memberName) : nullptr;
+        if (!field || !field->hasUnifiedType())
+        {
+            return std::nullopt;
+        }
+        if (fieldType)
+        {
+            *fieldType = field->getType();
+        }
+
+        const std::string declared = ::types::TypeConversionUtils::stripNullable(field->getUnifiedType()->toString());
+        const std::string seen = ::types::TypeConversionUtils::stripNullable(
+            applyReceiverTypeArguments(declared, receiver, owner->getName()));
+        // A parameterized receiver or an inherited field used to be unknown
+        // here; it stays unknown unless the type is fully resolved.
+        const bool newlyReached = receiver.find('<') != std::string::npos || owner != classDef;
+        if (newlyReached && !namesOnlyKnownTypes(seen))
+        {
+            return std::nullopt;
+        }
+        return seen;
+    }
+
+    std::optional<std::string> TypeInferenceEngine::interfaceMethodReturnTypeName(
+        const std::string& receiverType,
+        ast::MethodCallNode* methodCall) const
+    {
+        const std::string receiver = ::types::TypeConversionUtils::stripNullable(receiverType);
+        std::vector<std::string> pending{::types::TypeConversionUtils::extractBaseTypeName(receiver)};
+        std::unordered_set<std::string> visited;
+        while (!pending.empty())
+        {
+            const std::string name = pending.back();
+            pending.pop_back();
+            auto iface = visited.insert(name).second ? environment->findInterface(name) : nullptr;
+            if (!iface)
+            {
+                continue;
+            }
+            if (const auto* sig = iface->findMethod(methodCall->getMethodName(), methodCall->getArgumentCount()))
+            {
+                if (!sig->genericParameters.empty() || !sig->returnType)
+                {
+                    return std::nullopt;
+                }
+                const std::string declared = sig->returnType->toString();
+                const std::string seen = applyReceiverTypeArguments(declared, receiver, name);
+                if (seen == declared)
+                {
+                    return std::nullopt;
+                }
+                return seen;
+            }
+            for (const auto& extended : iface->getExtendedInterfaces())
+            {
+                pending.push_back(::types::TypeConversionUtils::extractBaseTypeName(extended));
+            }
+        }
+        return std::nullopt;
+    }
+}

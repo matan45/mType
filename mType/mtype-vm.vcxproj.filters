@@ -584,6 +584,9 @@
     <ClCompile Include="vm\compiler\types\TypeInferenceEngine_Overloads.cpp">
       <Filter>vm\compiler\types</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\types\TypeInferenceEngine_Receiver.cpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\types\TypeInferenceEngine_TypeParams.cpp">
       <Filter>vm\compiler\types</Filter>
     </ClCompile>
@@ -693,6 +696,9 @@
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\ParameterValidator.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\ParameterValidator_Constructor.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\StatementCleanup.cpp">

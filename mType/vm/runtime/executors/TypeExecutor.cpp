@@ -98,16 +98,16 @@ namespace vm::runtime
             if (kind == bytecode::TypeArgValueKind::ForwardFromCaller) {
                 // Forward-from-caller depends on caller frame state — site is uncacheable.
                 allConcrete = false;
+                // MYT-603: substitutes inside composites (`T[]`, `Bx<T>`);
+                // an unbound bare name is left out (see resolveForwardedTypeArg).
+                std::optional<std::string> forwarded;
                 if (!context.callStack.empty()) {
-                    if (const auto* p = utils::resolveTypeParamInFrame(
-                            context.callStack.back(), rawValue)) {
-                        resolved = *p;
-                    } else {
-                        resolved = rawValue;
-                    }
-                } else {
-                    resolved = rawValue;
+                    forwarded = utils::resolveForwardedTypeArg(context.callStack.back(), rawValue);
                 }
+                if (!forwarded) {
+                    continue;
+                }
+                resolved = std::move(*forwarded);
             } else {
                 resolved = rawValue;
                 if (allConcrete) {
@@ -143,25 +143,51 @@ namespace vm::runtime
         // degrades to RuntimeException when lib/exceptions is not loaded),
         // which dropped the value from the stack and hid the error.
         value::Value val = context.stackManager->pop();
+        context.stackManager->push(castValueToTypeName(val, resolved));
+    }
 
-        // MYT-600: T bound to an array type (`<Num[]>`) casts like `(Num[])`,
-        // never through castToObject.
+    // MYT-601: one cast routine for CAST, CAST_TYPEPARAM and the JIT's
+    // jit_cast_typeparam, so a failing `(T) o` throws the same error in
+    // compiled code as in the interpreter.
+    value::Value TypeExecutor::castValueToTypeName(const value::Value& val, const std::string& targetTypeName) {
+        // MYT-281 / MYT-600: arrays never go through castToObject; T bound to
+        // an array type (`<Num[]>`) casts like `(Num[])`.
         if (val.tag() == value::ValueType::ARRAY) {
-            castArrayValue(val, resolved);
-            return;
+            return castArrayValue(val, targetTypeName);
         }
+        if (targetTypeName == "Int" || targetTypeName == "int") {
+            return castToInt(val);
+        }
+        if (targetTypeName == "Float" || targetTypeName == "float") {
+            return castToFloat(val);
+        }
+        if (targetTypeName == "String" || targetTypeName == "string") {
+            return castToString(val);
+        }
+        if (targetTypeName == "Bool" || targetTypeName == "bool") {
+            return castToBool(val);
+        }
+        return castToObject(val, targetTypeName);
+    }
 
-        if (resolved == "Int" || resolved == "int") {
-            context.stackManager->push(castToInt(val));
-        } else if (resolved == "Float" || resolved == "float") {
-            context.stackManager->push(castToFloat(val));
-        } else if (resolved == "String" || resolved == "string") {
-            context.stackManager->push(castToString(val));
-        } else if (resolved == "Bool" || resolved == "bool") {
-            context.stackManager->push(castToBool(val));
-        } else {
-            context.stackManager->push(castToObject(val, resolved));
+    value::Value TypeExecutor::castValueAt(const value::Value& val,
+                                           const std::string& targetTypeName,
+                                           const bytecode::BytecodeProgram* program,
+                                           size_t instructionPointer) {
+        // Cast errors read their source location from context.program /
+        // context.instructionPointer. Compiled code does not advance them, so
+        // point them at the JIT's cast site for the duration of the call.
+        struct LocationScope {
+            ExecutionContext& ctx;
+            const bytecode::BytecodeProgram* savedProgram;
+            size_t savedIp;
+            ~LocationScope() { ctx.program = savedProgram; ctx.instructionPointer = savedIp; }
+        } scope{context, context.program, context.instructionPointer};
+        if (program) {
+            context.program = program;
         }
+        context.instructionPointer = instructionPointer;
+        return castValueToTypeName(val, targetTypeName);
     }
 
     // MYT-281: array values flow through Object slots and back.
@@ -170,10 +196,9 @@ namespace vm::runtime
     // the narrow element type disagrees. Never funnel an array through
     // castToObject — that would try to materialize an ObjectInstance.
     // Shared by CAST and (MYT-600) CAST_TYPEPARAM with T bound to an array.
-    void TypeExecutor::castArrayValue(const value::Value& val, const std::string& targetTypeName) {
+    value::Value TypeExecutor::castArrayValue(const value::Value& val, const std::string& targetTypeName) {
         if (targetTypeName == "Object") {
-            context.stackManager->push(val);
-            return;
+            return val;
         }
         const bool targetIsArrayType =
             targetTypeName.size() >= 2 &&
@@ -183,8 +208,7 @@ namespace vm::runtime
                 auto arr = value::asNativeArray(val);
                 std::string fullName = arr->getElementTypeName() + "[]";
                 if (fullName == targetTypeName) {
-                    context.stackManager->push(val);
-                    return;
+                    return val;
                 }
                 utils::ErrorLocationHelper::throwUserException(context, environment,
                     "ClassCastException",
@@ -198,8 +222,7 @@ namespace vm::runtime
             std::string multiDimFullName = reconstructMultiArrayTypeName(val);
             if (!multiDimFullName.empty()) {
                 if (multiDimFullName == targetTypeName) {
-                    context.stackManager->push(val);
-                    return;
+                    return val;
                 }
                 utils::ErrorLocationHelper::throwUserException(context, environment,
                     "ClassCastException",
@@ -207,8 +230,7 @@ namespace vm::runtime
             }
             // Defaults we can't classify (monostate-defaulted arrays not
             // produced by buildMultiArray) keep the prior pass-through.
-            context.stackManager->push(val);
-            return;
+            return val;
         }
         utils::ErrorLocationHelper::throwUserException(context, environment,
             "ClassCastException",
@@ -218,28 +240,7 @@ namespace vm::runtime
     void TypeExecutor::handleCast(const bytecode::BytecodeProgram::Instruction& instr) {
         const std::string& targetTypeName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
         value::Value val = context.stackManager->pop();
-
-        // MYT-281: arrays never go through castToObject.
-        if (val.tag() == value::ValueType::ARRAY) {
-            castArrayValue(val, targetTypeName);
-            return;
-        }
-
-        if (targetTypeName == "Int" || targetTypeName == "int") {
-            context.stackManager->push(castToInt(val));
-        }
-        else if (targetTypeName == "Float" || targetTypeName == "float") {
-            context.stackManager->push(castToFloat(val));
-        }
-        else if (targetTypeName == "String" || targetTypeName == "string") {
-            context.stackManager->push(castToString(val));
-        }
-        else if (targetTypeName == "Bool" || targetTypeName == "bool") {
-            context.stackManager->push(castToBool(val));
-        }
-        else {
-            context.stackManager->push(castToObject(val, targetTypeName));
-        }
+        context.stackManager->push(castValueToTypeName(val, targetTypeName));
     }
 
     bool TypeExecutor::checkInstanceofPrimitive(const value::Value& val, const std::string& targetTypeName) {

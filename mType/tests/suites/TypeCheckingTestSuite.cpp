@@ -512,5 +512,63 @@ namespace tests::testSuite
                         errorPath + "myt600FieldArrayElementStore.mt",
                         TestType::ERROR_EXPECTED,
                         "Type mismatch: cannot assign Tag to Num");
+
+        // === MYT-604: a literal null needs a nullable field ===
+        addOutputVerificationTest("MYT-604 Null Into Nullable And Type-Parameter Fields",
+                        passPath + "myt604NullableFieldStores.mt");
+        addTestFromFile("MYT-604 Null Into Non-Nullable Field: Object Write",
+                        errorPath + "myt604NullIntoFieldObjWrite.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to non-nullable type");
+        addTestFromFile("MYT-604 Null Into Non-Nullable Field: this.f Write",
+                        errorPath + "myt604NullIntoFieldThisWrite.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to non-nullable type");
+        addTestFromFile("MYT-604 Null Into Non-Nullable Field: Unqualified Write",
+                        errorPath + "myt604NullIntoFieldUnqualified.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to non-nullable type");
+        addTestFromFile("MYT-604 Null Into Non-Nullable Field: Initializer",
+                        errorPath + "myt604NullIntoFieldInitializer.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to non-nullable type");
+        addTestFromFile("MYT-604 Null Into Non-Nullable Field: Static Field Write",
+                        errorPath + "myt604NullIntoStaticField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to non-nullable type");
+        addTestFromFile("MYT-604 Null Into Non-Nullable Field: Generic-Typed Field",
+                        errorPath + "myt604NullIntoGenericField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to non-nullable type");
+        addTestFromFile("MYT-604 Null Into Non-Nullable Field: Bounded Type Parameter Field",
+                        errorPath + "myt604NullIntoBoundedTypeParamField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to non-nullable type");
+
+        // === MYT-604: an unqualified write is checked against the field it stores to ===
+        addOutputVerificationTest("MYT-604 Field Write Not Checked Against Same-Named Global",
+                        passPath + "myt604FieldShadowsGlobalReassign.mt");
+        addOutputVerificationTest("MYT-604 Null Into Nullable Field Beside Same-Named Global",
+                        passPath + "myt604NullableFieldUnqualifiedNull.mt");
+        addTestFromFile("MYT-604 Field Write Mismatch Despite Same-Named Global",
+                        errorPath + "myt604FieldVsGlobalTypeMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Num to Tag");
+
+        // === MYT-604: constructor parameters are typed ===
+        addOutputVerificationTest("MYT-604 Typed Constructor Parameters",
+                        passPath + "myt604CtorTypedParams.mt");
+        addTestFromFile("MYT-604 Constructor Auto-Binding Type Mismatch",
+                        errorPath + "myt604CtorAutoBindMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-604 Constructor Parameter Into Field Mismatch",
+                        errorPath + "myt604CtorThisFieldMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-604 Nullable Constructor Parameter Dereference",
+                        errorPath + "myt604CtorNullableParamDeref.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'v' on nullable receiver");
     }
 }

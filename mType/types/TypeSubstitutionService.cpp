@@ -320,7 +320,13 @@ namespace types
         if (!typeName.empty() && typeName.back() == '?')
         {
             std::string baseType = typeName.substr(0, typeName.size() - 1);
-            return resolveGenericType(baseType, substitutions) + "?";
+            std::string resolved = resolveGenericType(baseType, substitutions);
+            // MYT-603: "T?" with T bound to "Num?" is "Num?", not "Num??".
+            if (!resolved.empty() && resolved.back() == '?')
+            {
+                return resolved;
+            }
+            return resolved + "?";
         }
 
         // Check if this is an array type (e.g., "T[]", "T[][]", "List<T>[]").

@@ -138,5 +138,13 @@ namespace tests::testSuite
                         passPath + "overloadStaticInArithmetic.mt");
         addOutputVerificationTest("Static Overload Nested As Arg",
                         passPath + "overloadStaticNestedAsArg.mt");
+
+        // === MYT-602: overloaded calls are checked against the picked overload ===
+        addTestFromFile("MYT-602 Overloaded Function Argument Mismatch",
+                        errorPath + "myt602OverloadedFnArgMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Function 'f' parameter 1 expects Bx<Num> but got Bx<Tag>");
+        addOutputVerificationTest("MYT-602 Explicit Array Type Argument Picks Overload",
+                        passPath + "myt602ExplicitArrayTypeArgOverload.mt");
     }
 }

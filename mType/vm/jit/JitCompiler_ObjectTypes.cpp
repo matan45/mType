@@ -61,6 +61,8 @@ namespace vm::jit
         if (isBoxedSlotType(vType))
             emitValueDestroy(s, s.stackDepth - 1);
         cc.mov(Mem(s.stackBase, (s.stackDepth - 1) * 8), result);
+        // MYT-601: an unbound type parameter stashes the interpreter's error.
+        emitPendingExceptionExit(s);
         s.slotTypes.push_back(SlotType::BOOL);
         return true;
     }
@@ -94,14 +96,22 @@ namespace vm::jit
         cc.lea(dest, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 1) * valueSize)));
         Gp idx = cc.new_gp64();
         cc.mov(idx, static_cast<int64_t>(paramNameIndex));
+        // MYT-601: the cast-site IP gives a failed cast the interpreter's
+        // source location.
+        Gp ipReg = cc.new_gp64();
+        cc.mov(ipReg, static_cast<int64_t>(s.currentIP));
         InvokeNode* inv;
         cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_cast_typeparam),
                   FuncSignature::build<void, value::Value*, const value::Value*,
-                      JitContext*, uint32_t>());
+                      JitContext*, uint32_t, uint64_t>());
         inv->set_arg(0, dest);
         inv->set_arg(1, srcAddr);
         inv->set_arg(2, s.ctxPtr);
         inv->set_arg(3, idx);
+        inv->set_arg(4, ipReg);
+        // MYT-601: a failed cast is stashed on pendingException; leave the
+        // compiled code instead of running on with the uncast value.
+        emitPendingExceptionExit(s);
         s.slotTypes.push_back(SlotType::BOXED);
         return true;
     }

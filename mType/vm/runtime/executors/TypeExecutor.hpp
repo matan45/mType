@@ -57,6 +57,26 @@ namespace vm::runtime
         void handleCast(const bytecode::BytecodeProgram::Instruction& instr);
         void handleCastTypeParam(const bytecode::BytecodeProgram::Instruction& instr);
 
+        // MYT-601: the cast behind CAST and CAST_TYPEPARAM, shared with the
+        // JIT's jit_cast_typeparam. Returns the cast value or throws the same
+        // ClassCastException / cast error as the interpreter.
+        value::Value castValueToTypeName(const value::Value& val, const std::string& targetTypeName);
+
+        // MYT-601: castValueToTypeName with the error location taken from
+        // (program, instructionPointer) instead of the interpreter's current
+        // instruction. Used by compiled code, which does not advance it.
+        value::Value castValueAt(const value::Value& val,
+                                 const std::string& targetTypeName,
+                                 const bytecode::BytecodeProgram* program,
+                                 size_t instructionPointer);
+
+        // Resolve a type-parameter name (e.g. "T") to its bound concrete type
+        // name by walking the call stack innermost-first. Throws a clean
+        // RuntimeException if the parameter cannot be resolved (empty stack,
+        // unbound parameter). MYT-601: public so the JIT helpers use the same
+        // walk as INSTANCEOF_TYPEPARAM / CAST_TYPEPARAM.
+        std::string resolveTypeParameter(const std::string& paramName);
+
         // MYT-228: stage method/free-function generic type-parameter
         // bindings into ExecutionContext::pendingTypeArgs. The very next
         // pushCallFrame consumes-and-clears that slot into the new
@@ -160,15 +180,9 @@ namespace vm::runtime
             const runtimeTypes::klass::InterfaceDefinition* ifaceDef,
             const std::string& substitutedParams);
 
-        // Resolve a type-parameter name (e.g. "T") to its bound concrete type
-        // name via the current receiver's generic bindings. Throws a clean
-        // RuntimeException if the parameter cannot be resolved (no this,
-        // unbound parameter, etc.).
-        std::string resolveTypeParameter(const std::string& paramName);
-
-        // Pushes `val` (an ARRAY) cast to targetTypeName, or throws
+        // Returns `val` (an ARRAY) cast to targetTypeName, or throws
         // ClassCastException. Shared by CAST and CAST_TYPEPARAM (MYT-600).
-        void castArrayValue(const value::Value& val, const std::string& targetTypeName);
+        value::Value castArrayValue(const value::Value& val, const std::string& targetTypeName);
 
         static std::string reconstructValueObjectFullType(
             const std::shared_ptr<value::ValueObject>& obj);

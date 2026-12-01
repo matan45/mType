@@ -187,22 +187,18 @@ namespace vm::compiler::types
     {
         std::string className = inferExpressionClassName(memberAccess->getObject());
         if (!className.empty()) {
+            // MYT-603: own or inherited field, seen through the receiver
+            // (`b.value` on a Bx<Num> is Num; it was unknown).
+            if (auto fieldTypeName = receiverFieldTypeName(className, memberAccess->getMemberName(), nullptr)) {
+                if (*fieldTypeName != "int" && *fieldTypeName != "float" &&
+                    *fieldTypeName != "string" && *fieldTypeName != "bool" &&
+                    *fieldTypeName != "void") {
+                    return *fieldTypeName;
+                }
+            }
             auto classDef = environment->findClass(className);
             if (classDef) {
                 std::string memberName = memberAccess->getMemberName();
-
-                auto field = classDef->getField(memberName);
-                if (field) {
-                    if (field->hasUnifiedType()) {
-                        std::string fieldTypeName = ::types::TypeConversionUtils::stripNullable(
-                            field->getUnifiedType()->toString());
-                        if (fieldTypeName != "int" && fieldTypeName != "float" &&
-                            fieldTypeName != "string" && fieldTypeName != "bool" &&
-                            fieldTypeName != "void") {
-                            return fieldTypeName;
-                        }
-                    }
-                }
 
                 auto method = classDef->getMethod(memberName);
                 if (method) {
@@ -238,7 +234,10 @@ namespace vm::compiler::types
                     funcMetadata->returnType, funcMetadata->genericTypeParameters,
                     methodCall->getGenericTypeArguments()))
             {
-                return *substituted;
+                // MYT-603: "T?" substitutes to "Num?"; the class is "Num".
+                // The receiver's class parameters are substituted too.
+                return ::types::TypeConversionUtils::stripNullable(applyReceiverTypeArguments(
+                    *substituted, className, metadataOwnerClassName(funcMetadata)));
             }
         }
 
@@ -247,10 +246,12 @@ namespace vm::compiler::types
              funcMetadata->genericTypeParameters.size() == methodCall->getGenericTypeArguments().size());
 
         if (funcMetadata && genericArityMatches && !funcMetadata->returnType.empty()) {
-            std::string returnType = applyGenericMethodReturnSubstitutions(
-                funcMetadata->returnType,
-                methodCall,
-                funcMetadata->genericTypeParameters);
+            std::string returnType = applyReceiverTypeArguments(
+                applyGenericMethodReturnSubstitutions(
+                    funcMetadata->returnType,
+                    methodCall,
+                    funcMetadata->genericTypeParameters),
+                className, metadataOwnerClassName(funcMetadata));
             if (isUnresolvedGenericReturnTypeName(returnType) ||
                 isReceiverTypeParameterName(returnType, className)) {
                 return "";
@@ -265,7 +266,10 @@ namespace vm::compiler::types
 
         auto methodDef = resolveEnvironmentMethodCall(methodCall);
         if (methodDef) {
-            std::string returnType = getMethodDefinitionReturnTypeName(methodDef, methodCall);
+            // MYT-603: seen through the receiver ("T" on a Bx<Num> is "Num").
+            std::string returnType = applyReceiverTypeArguments(
+                getMethodDefinitionReturnTypeName(methodDef, methodCall),
+                className, methodOwnerClassName(className, methodDef));
             // MYT-534: a return typed by the receiver's own (or an ancestor's)
             // type parameter is unknown here, whatever the parameter's spelling.
             if (isUnresolvedGenericReturnTypeName(returnType) ||
@@ -276,6 +280,15 @@ namespace vm::compiler::types
             std::string resolvedReturnType = ::types::TypeConversionUtils::stripNullable(resolveGenericType(returnType));
             if ((classifiedType == value::ValueType::OBJECT || classifiedType == value::ValueType::ARRAY) &&
                 resolvedReturnType != "object") {
+                return resolvedReturnType;
+            }
+        }
+
+        // MYT-603: an interface receiver (`List<Num> l; l.get(0)`).
+        if (auto interfaceReturn = interfaceMethodReturnTypeName(className, methodCall)) {
+            value::ValueType classifiedType = classifyReturnTypeName(*interfaceReturn);
+            std::string resolvedReturnType = ::types::TypeConversionUtils::stripNullable(*interfaceReturn);
+            if (classifiedType == value::ValueType::OBJECT || classifiedType == value::ValueType::ARRAY) {
                 return resolvedReturnType;
             }
         }

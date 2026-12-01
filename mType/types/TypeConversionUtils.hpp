@@ -174,6 +174,13 @@ namespace types {
          */
         static bool containsGenericTypeParameter(const std::string& typeName);
 
+        /**
+         * MYT-603: the identifiers of a type expression, in order
+         * ("Pair<T, Box<Num>>[]" -> Pair, T, Box, Num). Punctuation, spaces,
+         * `[]` and `?` are skipped.
+         */
+        static std::vector<std::string> typeIdentifiers(const std::string& typeName);
+
     private:
         /**
          * Handle conversion of generic type parameters

@@ -54,6 +54,31 @@ namespace vm::compiler::registration
         // Only nested parameters (inside type arguments) count
     }
 
+    std::vector<std::unordered_set<std::string>> computeParameterTypeParameterUsage(
+        const std::vector<std::pair<std::string, std::shared_ptr<ast::GenericType>>>& parameters,
+        const std::vector<ast::GenericTypeParameter>& typeParameters)
+    {
+        std::unordered_set<std::string> declaredTypeParams;
+        for (const auto& param : typeParameters)
+        {
+            declaredTypeParams.insert(param.name);
+        }
+
+        // PHASE 2 FIX: analyze GenericType objects directly instead of strings.
+        std::vector<std::unordered_set<std::string>> usage;
+        usage.reserve(parameters.size());
+        for (const auto& [name, type] : parameters)
+        {
+            std::unordered_set<std::string> usedParams;
+            if (type)
+            {
+                extractTypeParametersFromGenericType(type, declaredTypeParams, usedParams);
+            }
+            usage.push_back(std::move(usedParams));
+        }
+        return usage;
+    }
+
     FunctionRegistrar::FunctionRegistrar(
         std::shared_ptr<environment::Environment> env,
         bytecode::BytecodeProgram& prog)
@@ -235,26 +260,8 @@ namespace vm::compiler::registration
             }
 
             // PHASE 2: Analyze parameter types for nested generic inference
-            // Build set of declared type parameters for quick lookup
-            std::unordered_set<std::string> declaredTypeParams;
-            for (const auto& param : genericParams)
-            {
-                declaredTypeParams.insert(param.name);
-            }
-
-            // PHASE 2 FIX: Directly analyze GenericType objects instead of strings
-            // This is more robust than parsing string representations
-            const auto& genericParamTypes = functionNode->getGenericParameters();
-            for (size_t i = 0; i < genericParamTypes.size(); ++i)
-            {
-                const auto& paramPair = genericParamTypes[i];
-                std::unordered_set<std::string> usedParams;
-                if (paramPair.second)
-                {
-                    extractTypeParametersFromGenericType(paramPair.second, declaredTypeParams, usedParams);
-                }
-                metadata.parameterTypeParameterUsage.push_back(usedParams);
-            }
+            metadata.parameterTypeParameterUsage =
+                computeParameterTypeParameterUsage(functionNode->getGenericParameters(), genericParams);
         }
 
         // NOTE: @Throw annotation validation is deferred until after classes are registered

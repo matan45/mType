@@ -157,14 +157,10 @@ namespace vm::compiler::types
         const std::string& returnType,
         const std::unordered_map<std::string, std::string>& substitutions)
     {
-        // A bare nullable parameter ("T?") stays unsubstituted: the call site
-        // reports it as unknown rather than as a non-null class.
-        if (::types::TypeConversionUtils::isNullableType(returnType) &&
-            substitutions.count(::types::TypeConversionUtils::stripNullable(returnType)) > 0)
-        {
-            return std::nullopt;
-        }
-
+        // MYT-603: a bare nullable parameter ("T?") is substituted too
+        // ("Num?"). Callers strip the '?' from the class name; the call's
+        // nullability still comes from the declared "T?".
+        //
         // MYT-600: substitute anywhere in the type ("Bx<U[]>", "Two<T, T[]>"),
         // not only a whole "T" or the element of "T[]". The result spells
         // generic arguments without spaces ("Two<Num,Num[]>").

@@ -1,6 +1,5 @@
 #include "TypeValidator.hpp"
 #include <algorithm>
-#include <cctype>
 #include <cstddef>
 #include "SupertypeProjector.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -59,7 +58,7 @@ namespace vm::compiler::types
         if (::types::TypeConversionUtils::hasArraySuffix(varClass) &&
             ::types::TypeConversionUtils::hasArraySuffix(valueClass))
         {
-            return classifyArrayAssignment(varClass, valueClass);
+            return classifyArrayAssignment(varClass, valueClass, calleeTypeParameters);
         }
 
         const std::string baseVarClass = stripGenericParameters(normalizeArrayType(varClass));
@@ -77,12 +76,38 @@ namespace vm::compiler::types
 
     TypeValidator::ObjectAssignability TypeValidator::classifyArrayAssignment(
         const std::string& target,
-        const std::string& source) const
+        const std::string& source,
+        const std::unordered_set<std::string>* calleeTypeParameters) const
     {
+        auto stripSpaces = [](std::string s) {
+            s.erase(std::remove(s.begin(), s.end(), ' '), s.end());
+            return s;
+        };
+        const int targetDims = ::types::TypeConversionUtils::arrayDimensionCount(target);
+        const int sourceDims = ::types::TypeConversionUtils::arrayDimensionCount(source);
+        const std::string targetElement = stripSpaces(::types::TypeConversionUtils::arrayElementTypeName(target));
+        const std::string sourceElement = stripSpaces(::types::TypeConversionUtils::arrayElementTypeName(source));
+
+        // MYT-602: an element type that is not concrete (a type parameter, as
+        // in a `T[]` parameter) is judged like a MYT-600 generic argument: it
+        // never causes a mismatch by itself. It can still stand for an array,
+        // so it may absorb extra dimensions (`T[]` with T = Num[] is Num[][]),
+        // but never supply missing ones.
+        const bool targetConcrete = isConcreteTypeArgument(targetElement, calleeTypeParameters);
+        const bool sourceConcrete = isConcreteTypeArgument(sourceElement, calleeTypeParameters);
+        if (!targetConcrete || !sourceConcrete)
+        {
+            if (targetConcrete == sourceConcrete)
+            {
+                return ObjectAssignability::Ok;
+            }
+            const bool fits = targetConcrete ? targetDims >= sourceDims : sourceDims >= targetDims;
+            return fits ? ObjectAssignability::Ok : ObjectAssignability::ArrayDimensionMismatch;
+        }
+
         // MYT-600: the dimension count comes first; element types are compared
         // after peeling every `[]`.
-        if (::types::TypeConversionUtils::arrayDimensionCount(target) !=
-            ::types::TypeConversionUtils::arrayDimensionCount(source))
+        if (targetDims != sourceDims)
         {
             return ObjectAssignability::ArrayDimensionMismatch;
         }
@@ -90,12 +115,7 @@ namespace vm::compiler::types
         // MYT-137: strict array invariance. Element types must match exactly
         // (`Animal[] a = dogs` is rejected); spaces inside generic arguments
         // are cosmetic.
-        auto stripSpaces = [](std::string s) {
-            s.erase(std::remove(s.begin(), s.end(), ' '), s.end());
-            return s;
-        };
-        if (stripSpaces(::types::TypeConversionUtils::arrayElementTypeName(target)) !=
-            stripSpaces(::types::TypeConversionUtils::arrayElementTypeName(source)))
+        if (targetElement != sourceElement)
         {
             return ObjectAssignability::ArrayElementMismatch;
         }
@@ -146,21 +166,9 @@ namespace vm::compiler::types
     {
         // Concrete = every name in it is a known class or interface (or a
         // primitive array element) and none is a type parameter.
-        bool sawName = false;
-        std::string token;
-        for (size_t i = 0; i <= typeArgument.size(); ++i)
+        const auto identifiers = ::types::TypeConversionUtils::typeIdentifiers(typeArgument);
+        for (const auto& token : identifiers)
         {
-            const char c = (i < typeArgument.size()) ? typeArgument[i] : ' ';
-            if (std::isalnum(static_cast<unsigned char>(c)) || c == '_')
-            {
-                token += c;
-                continue;
-            }
-            if (token.empty())
-            {
-                continue;
-            }
-            sawName = true;
             const bool typeParameter =
                 ::types::TypeConversionUtils::isGenericTypeParameter(token) ||
                 (calleeTypeParameters && calleeTypeParameters->count(token) > 0) ||
@@ -171,8 +179,7 @@ namespace vm::compiler::types
             {
                 return false;
             }
-            token.clear();
         }
-        return sawName;
+        return !identifiers.empty();
     }
 }

@@ -167,6 +167,33 @@ namespace vm::jit
         return true;
     }
 
+    // MYT-601: post-invoke exit for helpers that stash an error on
+    // ctx->pendingException (failed calls, INSTANCEOF_TYPEPARAM /
+    // CAST_TYPEPARAM). Without it compiled code ran on with the failed
+    // call's placeholder result and crashed on the next dereference. Lazily
+    // allocates the shared exit label; emitFunctionBody / emitOSRBody bind it
+    // after the codegen loop with a state-independent cleanup epilogue, so
+    // the caller (or OSRManager, which rethrows before any write-back) sees
+    // the pending exception on return.
+    void emitPendingExceptionExit(JitEmissionState& s)
+    {
+        auto& cc = s.cc;
+        if (!s.hasAwaitDeoptExit)
+        {
+            s.functionDeoptExitLabel = cc.new_label();
+            s.hasAwaitDeoptExit = true;
+        }
+        InvokeNode* checkInv = nullptr;
+        cc.invoke(Out(checkInv),
+                  reinterpret_cast<uint64_t>(jit_has_pending_exception),
+                  FuncSignature::build<int64_t, const JitContext*>());
+        checkInv->set_arg(0, s.ctxPtr);
+        Gp pendingResult = cc.new_gp64();
+        checkInv->set_ret(0, pendingResult);
+        cc.test(pendingResult, pendingResult);
+        cc.jnz(s.functionDeoptExitLabel);
+    }
+
     // AWAIT is shaped like CREATE_PROMISE: TOS holds the Value to resolve,
     // helper rewrites it in place. The Phase 2a fast path inlines the
     // PROMISE_INT unwrap (the dominant bench case) so it skips both cc.invoke
@@ -224,30 +251,14 @@ namespace vm::jit
         inv->set_arg(1, valueAddr);
         inv->set_arg(2, ipReg);
 
-        // Post-invoke deopt-exit check. Lazily allocate the per-function exit
-        // label on first AWAIT; emitFunctionBody binds it after emitCodegenLoop.
+        // Post-invoke deopt-exit check.
         //
-        // OSR compilation skips this — compileLoopOSR has no emitFunctionBody
-        // pass, and the back-edge check at the next iteration detects
-        // pendingException and routes through osrExit. Subsequent helpers in
-        // the same iteration short-circuit via their own pendingException guard.
+        // OSR compilation skips this: compileLoopOSR resumes a deopted AWAIT
+        // through the back-edge check at the next iteration, which routes
+        // through osrExit. Subsequent helpers in the same iteration
+        // short-circuit via their own pendingException guard.
         if (!s.isOSRCompilation)
-        {
-            if (!s.hasAwaitDeoptExit)
-            {
-                s.functionDeoptExitLabel = cc.new_label();
-                s.hasAwaitDeoptExit = true;
-            }
-            InvokeNode* checkInv = nullptr;
-            cc.invoke(Out(checkInv),
-                      reinterpret_cast<uint64_t>(jit_has_pending_exception),
-                      FuncSignature::build<int64_t, const JitContext*>());
-            checkInv->set_arg(0, s.ctxPtr);
-            Gp pendingResult = cc.new_gp64();
-            checkInv->set_ret(0, pendingResult);
-            cc.test(pendingResult, pendingResult);
-            cc.jnz(s.functionDeoptExitLabel);
-        }
+            emitPendingExceptionExit(s);
 
         cc.bind(joinLabel);
 

@@ -16,6 +16,7 @@
 
 // Forward declarations for JIT
 namespace vm::jit {
+    struct JitContext;
     class JitProfiler;
     class JitCodeCache;
     class JitCompiler;
@@ -348,6 +349,9 @@ namespace vm::runtime
         // current top frame's typeArgBindings (jit_cast_typeparam,
         // jit_instanceof_typeparam, jit_bind_type_args).
         std::vector<CallFrame>& getCallStackMutable() { return callStack; }
+        // MYT-601: JIT type-parameter helpers resolve and cast through the
+        // interpreter's TypeExecutor so both tiers share one implementation.
+        TypeExecutor* getTypeExecutor() const { return typeExecutor.get(); }
         // MYT-228: write to ExecutionContext::pendingTypeArgs from JIT
         // helpers. The very next pushCallFrame consumes the slot. Defined
         // out-of-line in VirtualMachine.cpp to avoid pulling
@@ -555,6 +559,18 @@ namespace vm::runtime
         void tryFuseAddIntConst();
         void executeCallWithJit(const bytecode::BytecodeProgram::Instruction& instr);
         void executeCallFastWithJit(const bytecode::BytecodeProgram::Instruction& instr);
+        // MYT-601: shared body of executeCallWithJit / executeCallFastWithJit.
+        // Pops the arguments, runs the compiled callee (inside a call frame
+        // when BIND_TYPE_ARGS staged bindings for it) and pushes the result.
+        // Returns false when the callee deopted: the arguments are back on
+        // the operand stack, the bindings are staged again, and the caller
+        // must re-execute the call in the interpreter.
+        class CalleeFrameScope;
+        bool runCompiledCallee(void (*jitCode)(jit::JitContext*),
+                               size_t argCount,
+                               const bytecode::BytecodeProgram* activeProgram,
+                               const std::string& frameName,
+                               const std::string& qualifiedName);
         void executeAwait();
 
         // Helper methods (will be moved to utility classes)

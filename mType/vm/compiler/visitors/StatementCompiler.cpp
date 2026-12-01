@@ -3,6 +3,7 @@
 #include <cstdint>
 #include "StatementCleanup.hpp"
 #include "GenericScopeHelper.hpp"
+#include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/UndefinedException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -28,13 +29,55 @@ namespace vm::compiler::visitors
             }
         }
 
-        if (!isReassignment && ctx.globalRegistry.exists(name))
+        // MYT-604: emission stores an unqualified name into a field of the
+        // current class before it looks at globals, so a same-named global
+        // must not decide the value's type check (or its auto-boxing). The
+        // field write is checked by FieldStoreCheck in emission.
+        if (!isReassignment && ctx.globalRegistry.exists(name) && !findAssignableField(name))
         {
             isReassignment = true;
             existingClassName = ctx.globalRegistry.getClassName(name);
         }
 
         return isReassignment;
+    }
+
+    StatementCompiler::AssignableField StatementCompiler::findAssignableField(const std::string& name) const
+    {
+        AssignableField found;
+        // The runtime classRegistry isn't populated for the current class yet
+        // at compile time, so its own fields come from the ClassNode's AST.
+        if (!ctx.currentClassNode || !ctx.functionFrameManager.isInFunction())
+        {
+            return found;
+        }
+        for (const auto& fieldPtr : ctx.currentClassNode->getFields())
+        {
+            auto* fieldNode = dynamic_cast<ast::FieldNode*>(fieldPtr.get());
+            if (fieldNode && fieldNode->getName() == name)
+            {
+                found.ownField = fieldNode;
+                return found;
+            }
+        }
+
+        auto classRegistry = ctx.env->getClassRegistry();
+        if (!ctx.currentClassNode->hasParentClass() || !classRegistry)
+        {
+            return found;
+        }
+        auto parentClass = classRegistry->findClass(ctx.currentClassNode->getParentClassName());
+        while (parentClass)
+        {
+            if (auto field = parentClass->getField(name))
+            {
+                found.declaringParent = parentClass;
+                found.inheritedField = field;
+                return found;
+            }
+            parentClass = parentClass->hasParentClass() ? parentClass->getParentClass() : nullptr;
+        }
+        return found;
     }
 
     void StatementCompiler::validateClassOrInterfaceType(ast::AssignmentNode* node)

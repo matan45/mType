@@ -180,6 +180,9 @@ namespace vm::jit
         asmjit::x86::Gp tailCallCounter;  // MYT-226: per-frame depth counter
         bool selfTailCallEnabled = true;
 
+        // MYT-601: also the pending-exception exit for failed calls and
+        // type-parameter helpers (emitPendingExceptionExit), in function and
+        // OSR loop compiles; emitOSRBody binds it too.
         // MYT-268: per-function deopt-exit label for AWAIT bail-out.
         // jit_await stashes OSRDeoptException on ctx->pendingException
         // (the throw form crashed silently on Windows x64 — no PE unwind
@@ -300,6 +303,11 @@ namespace vm::jit
     SlotType popType(JitEmissionState& s);
     SlotType topType(const JitEmissionState& s);
     void emitCleanup(JitEmissionState& s);
+    // MYT-601: post-invoke jump to the compile's pending-exception exit
+    // (function and OSR loop compiles; defined in
+    // JitCompiler_ObjectInstantiation.cpp). Used after helpers that stash an
+    // error on ctx->pendingException.
+    void emitPendingExceptionExit(JitEmissionState& s);
     void emitGenericBinop(JitEmissionState& s, uint64_t helperFn,
                           SlotType lType, SlotType rType);
     void emitCmp(JitEmissionState& s, CmpOp kind);

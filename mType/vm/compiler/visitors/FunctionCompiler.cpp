@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "FunctionCallHelper.hpp"
+#include "GenericScopeHelper.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
@@ -241,21 +242,10 @@ namespace vm::compiler::visitors
     bool FunctionCompiler::isGenericParamWithPossiblyNullableInstantiation(
         const std::string& name) const
     {
-        // Returns 1 (may be nullable) if name is a generic param in scope with
-        // ANY nullable constraint or no constraints; 0 if all constraints are
-        // non-nullable; -1 if not found in this scope.
+        // 1 (may be nullable) / 0 (non-nullable) / -1 (not in this scope);
+        // shared with FieldStoreCheck (MYT-604).
         auto check = [&](const std::vector<ast::GenericTypeParameter>& params) -> int {
-            for (const auto& p : params)
-            {
-                if (p.name != name) continue;
-                if (p.constraints.empty()) return 1;
-                for (const auto& c : p.constraints)
-                {
-                    if (::types::TypeConversionUtils::isNullableType(c)) return 1;
-                }
-                return 0;
-            }
-            return -1;
+            return typeParamNullability(params, name);
         };
 
         if (ctx.currentFunctionNode && ctx.currentFunctionNode->isGeneric())

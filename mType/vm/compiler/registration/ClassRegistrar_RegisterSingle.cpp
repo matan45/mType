@@ -364,6 +364,16 @@ namespace vm::compiler::registration
                 fieldNode->getAccessModifier()
             );
 
+            // MYT-604: TypeConversionBridge drops the declared `?` (turning it
+            // on there would also enable read-side field null safety, MYT-596),
+            // so the field write check gets it from here.
+            if (const auto& genericType = fieldNode->getGenericType())
+            {
+                fieldDef->setDeclaredNullability(genericType->isNullable()
+                    ? runtimeTypes::klass::FieldNullability::Nullable
+                    : runtimeTypes::klass::FieldNullability::NonNull);
+            }
+
             // MYT-108: field annotations (drop SOURCE-retention per MYT-109).
             for (const auto& annotation : fieldNode->getAnnotations()) {
                 if (!annotation) continue;

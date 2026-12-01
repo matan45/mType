@@ -28,6 +28,15 @@ namespace vm::compiler::types
 
         std::optional<std::string> project(const std::string& sourceType, const std::string& targetBase) const;
 
+        // MYT-603: the type parameters of `ownerBase` bound to the arguments of
+        // `receiverType` viewed as `ownerBase`: "Bx<Num>" as Bx -> {T: Num};
+        // "Sub" (Sub extends Bx<Num>) as Bx -> {T: Num}. Used to substitute a
+        // member's declared type. nullopt for a raw receiver (`this` inside a
+        // generic class) or when ownerBase is not a supertype.
+        std::optional<std::unordered_map<std::string, std::string>> ownerBindings(
+            const std::string& receiverType,
+            const std::string& ownerBase) const;
+
     private:
         static constexpr int MAX_DEPTH = 32;
 

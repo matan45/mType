@@ -1,5 +1,6 @@
 #include "ClassRegistrar.hpp"
 #include "AnnotationRetention.hpp"
+#include "FunctionRegistrar.hpp"
 #include "../../MethodSignature.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../ast/nodes/classes/ConstructorNode.hpp"
@@ -126,22 +127,22 @@ namespace vm::compiler::registration
                 metadata.instanceMethods.push_back(methodMeta);
             }
 
-            // MYT-279: pre-register non-generic STATIC methods as callable
-            // functions so caller-side type inference (findOverloadMetadata)
-            // can resolve same-file Class::staticMethod() forward references.
+            // MYT-279: pre-register STATIC methods as callable functions so
+            // caller-side type inference (findOverloadMetadata) can resolve
+            // same-file Class::staticMethod() forward references.
             //
-            // Skipped intentionally:
-            //   * Instance methods — this.method() resolves via instanceMethods
-            //     above; shadowing with a placeholder would break generic
-            //     return inference (e.g. T[] toArray()).
-            //   * Generic static methods — setupGenericTypeBindings would
-            //     treat the placeholder as authoritative; mirroring
-            //     FunctionRegistrar's type-parameter-usage population here is
-            //     non-trivial. Generic forward refs are a follow-up.
+            // MYT-602: generic statics too, with their type parameters and
+            // FunctionRegistrar's type-parameter usage, so `Cls::m(x)` without
+            // type arguments infers T like a free generic function call
+            // (it used to bind nothing and skip every check).
+            //
+            // Skipped intentionally: instance methods — this.method() resolves
+            // via instanceMethods above; shadowing with a placeholder would
+            // break generic return inference (e.g. T[] toArray()).
             //
             // Shape mirrors collectMethodParameters so MethodCompilerHelper's
             // later overwrite (same qualified name) is byte-compatible.
-            if (method->getIsStatic() && !method->isGeneric())
+            if (method->getIsStatic())
             {
                 const std::string ownerClassName = classNode->getClassName();
 
@@ -193,6 +194,15 @@ namespace vm::compiler::registration
                 fm.isStatic          = true;
                 fm.isNative          = false;
                 fm.isAsync           = method->getIsAsync();
+                if (method->isGeneric())
+                {
+                    for (const auto& param : method->getGenericTypeParameters())
+                    {
+                        fm.genericTypeParameters.push_back(param.name);
+                    }
+                    fm.parameterTypeParameterUsage = computeParameterTypeParameterUsage(
+                        methodGenericParams, method->getGenericTypeParameters());
+                }
                 program.registerFunction(qualifiedName, fm);
                 program.registerFunction(bareQualifiedName, fm);
             }

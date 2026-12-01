@@ -1657,6 +1657,21 @@
     <None Include="tests\testFiles\arrays\error\myt600DimTwoToOne.mt">
       <Filter>testFiles\arrays\error</Filter>
     </None>
+    <None Include="tests\testFiles\arrays\error\myt602ArrayArgCtor.mt">
+      <Filter>testFiles\arrays\error</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\error\myt602ArrayArgDim.mt">
+      <Filter>testFiles\arrays\error</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\error\myt602ArrayArgFunction.mt">
+      <Filter>testFiles\arrays\error</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\error\myt602ArrayArgMethod.mt">
+      <Filter>testFiles\arrays\error</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\error\myt602ArrayArgObjectArray.mt">
+      <Filter>testFiles\arrays\error</Filter>
+    </None>
     <None Include="tests\testFiles\arrays\error\negativeArraySize.mt">
       <Filter>testFiles\arrays\error</Filter>
     </None>
@@ -2225,6 +2240,12 @@
       <Filter>testFiles\arrays\pass</Filter>
     </None>
     <None Include="tests\testFiles\arrays\pass\myt600RowReadAndReturn.mt">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt602ArrayArgsStillAccepted.expected">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt602ArrayArgsStillAccepted.mt">
       <Filter>testFiles\arrays\pass</Filter>
     </None>
     <None Include="tests\testFiles\arrays\pass\nDimensionalArrays.expected">
@@ -3598,6 +3619,15 @@
     <None Include="tests\testFiles\cast\error\myt600CastArrayTypeParamMismatch.mt">
       <Filter>testFiles\cast\error</Filter>
     </None>
+    <None Include="tests\testFiles\cast\error\myt601CastFailsInsideCompiledCaller.mt">
+      <Filter>testFiles\cast\error</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\error\myt601CastFailsInsideCompiledMethodCaller.mt">
+      <Filter>testFiles\cast\error</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\error\myt601CastFreeFnTypeParamMismatchHotLoop.mt">
+      <Filter>testFiles\cast\error</Filter>
+    </None>
     <None Include="tests\testFiles\cast\error\nullToPrimitiveCast.mt">
       <Filter>testFiles\cast\error</Filter>
     </None>
@@ -4346,6 +4376,30 @@
       <Filter>testFiles\cast\pass</Filter>
     </None>
     <None Include="tests\testFiles\cast\pass\myt600IsClassOfArrayTypeParamHotLoop.mt">
+      <Filter>testFiles\cast\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\pass\myt601CastFreeFnTypeParamHotLoop.expected">
+      <Filter>testFiles\cast\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\pass\myt601CastFreeFnTypeParamHotLoop.mt">
+      <Filter>testFiles\cast\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\pass\myt601IsClassOfFreeFnTypeParamHotLoop.expected">
+      <Filter>testFiles\cast\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\pass\myt601IsClassOfFreeFnTypeParamHotLoop.mt">
+      <Filter>testFiles\cast\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\pass\myt601JitCastTypeParamCaught.expected">
+      <Filter>testFiles\cast\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\pass\myt601JitCastTypeParamCaught.mt">
+      <Filter>testFiles\cast\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\pass\myt601JitInlinedGenericCallee.expected">
+      <Filter>testFiles\cast\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\pass\myt601JitInlinedGenericCallee.mt">
       <Filter>testFiles\cast\pass</Filter>
     </None>
     <None Include="tests\testFiles\cast\pass\nestedGenericCast.expected">
@@ -8269,6 +8323,36 @@
     <None Include="tests\testFiles\generics\error\myt600PrimitiveTypeArgStatic.mt">
       <Filter>testFiles\generics\error</Filter>
     </None>
+    <None Include="tests\testFiles\generics\error\myt602StaticArgMismatch.mt">
+      <Filter>testFiles\generics\error</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\error\myt602StaticExplicitArgMismatch.mt">
+      <Filter>testFiles\generics\error</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\error\myt602StaticInferConflict.mt">
+      <Filter>testFiles\generics\error</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\error\myt603FieldReadMismatch.mt">
+      <Filter>testFiles\generics\error</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\error\myt603InheritedGenericReturnMismatch.mt">
+      <Filter>testFiles\generics\error</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\error\myt603InheritedReturnMismatch.mt">
+      <Filter>testFiles\generics\error</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\error\myt603InterfaceReceiverMismatch.mt">
+      <Filter>testFiles\generics\error</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\error\myt603MergedBindingsMismatch.mt">
+      <Filter>testFiles\generics\error</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\error\myt603NullableTReturnMismatch.mt">
+      <Filter>testFiles\generics\error</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\error\myt603ReceiverReturnMismatch.mt">
+      <Filter>testFiles\generics\error</Filter>
+    </None>
     <None Include="tests\testFiles\generics\error\nestedInferenceConflict.mt">
       <Filter>testFiles\generics\error</Filter>
     </None>
@@ -9086,6 +9170,54 @@
       <Filter>testFiles\generics\pass</Filter>
     </None>
     <None Include="tests\testFiles\generics\pass\myt600TypeParamNamedLikeClass.mt">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt602StaticForwardRef.expected">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt602StaticForwardRef.mt">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt602StaticInfer.expected">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt602StaticInfer.mt">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt603ForwardArrayTypeArg.expected">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt603ForwardArrayTypeArg.mt">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt603ForwardGenericTypeArg.expected">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt603ForwardGenericTypeArg.mt">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt603InterfaceReceiver.expected">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt603InterfaceReceiver.mt">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt603MergedBindingsArg.expected">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt603MergedBindingsArg.mt">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt603NullableTReturn.expected">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt603NullableTReturn.mt">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt603ReceiverSubstitution.expected">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt603ReceiverSubstitution.mt">
       <Filter>testFiles\generics\pass</Filter>
     </None>
     <None Include="tests\testFiles\generics\pass\nestedGenericArrays.expected">
@@ -14014,6 +14146,9 @@
     <None Include="tests\testFiles\overloading\error\duplicateStaticMethodSignature.mt">
       <Filter>testFiles\overloading\error</Filter>
     </None>
+    <None Include="tests\testFiles\overloading\error\myt602OverloadedFnArgMismatch.mt">
+      <Filter>testFiles\overloading\error</Filter>
+    </None>
     <None Include="tests\testFiles\overloading\error\noMatchingOverload.mt">
       <Filter>testFiles\overloading\error</Filter>
     </None>
@@ -14102,6 +14237,12 @@
       <Filter>testFiles\overloading\pass</Filter>
     </None>
     <None Include="tests\testFiles\overloading\pass\multiParamMixedConversions.mt">
+      <Filter>testFiles\overloading\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\overloading\pass\myt602ExplicitArrayTypeArgOverload.expected">
+      <Filter>testFiles\overloading\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\overloading\pass\myt602ExplicitArrayTypeArgOverload.mt">
       <Filter>testFiles\overloading\pass</Filter>
     </None>
     <None Include="tests\testFiles\overloading\pass\nestedGenericsOverload.expected">
@@ -14260,7 +14401,16 @@
     <None Include="tests\testFiles\reflection\error\methodNotFound.mt">
       <Filter>testFiles\reflection\error</Filter>
     </None>
-    <None Include="tests\testFiles\reflection\error\myt599GetTypeArgumentsArrayArg.mt">
+    <None Include="tests\testFiles\reflection\error\myt600ArrayComponentPrimitive.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\error\myt600ArrayForNameUnknownElement.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\error\myt600ArrayGetConstructor.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\error\myt600ArrayGetField.mt">
       <Filter>testFiles\reflection\error</Filter>
     </None>
     <None Include="tests\testFiles\reflection\error\privateMethodAccess.mt">
@@ -14519,6 +14669,36 @@
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\myt599ArrayTypeArgReflection.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt599GetTypeArgumentsArrayArg.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt599GetTypeArgumentsArrayArg.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt600ArrayClassAssignability.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt600ArrayClassAssignability.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt600ArrayClassForName.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt600ArrayClassForName.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt600ArrayClassIdentity.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt600ArrayClassIdentity.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt600ArrayClassMembers.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt600ArrayClassMembers.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\newInstanceWithMultipleArgs.expected">
@@ -15073,7 +15253,7 @@
     <None Include="tests\testFiles\typeChecking\error\myt600FieldGenericReceiver.mt">
       <Filter>testFiles\typeChecking\error</Filter>
     </None>
-    <None Include="tests\testFiles\typeChecking\error\myt600FieldInheritedGenericParent.mt">
+    <None Include="tests\testFiles\typeChecking\error\myt600FieldInheritedStore.mt">
       <Filter>testFiles\typeChecking\error</Filter>
     </None>
     <None Include="tests\testFiles\typeChecking\error\myt600FieldInitializer.mt">
@@ -15098,6 +15278,39 @@
       <Filter>testFiles\typeChecking\error</Filter>
     </None>
     <None Include="tests\testFiles\typeChecking\error\myt600FieldUnqualifiedStore.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt604CtorAutoBindMismatch.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt604CtorNullableParamDeref.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt604CtorThisFieldMismatch.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt604FieldVsGlobalTypeMismatch.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt604NullIntoBoundedTypeParamField.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt604NullIntoFieldInitializer.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt604NullIntoFieldObjWrite.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt604NullIntoFieldThisWrite.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt604NullIntoFieldUnqualified.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt604NullIntoGenericField.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt604NullIntoStaticField.mt">
       <Filter>testFiles\typeChecking\error</Filter>
     </None>
     <None Include="tests\testFiles\typeChecking\error\namespaceReturnTypesMismatch.mt">
@@ -15352,16 +15565,34 @@
     <None Include="tests\testFiles\typeChecking\pass\myt393InlineInstanceMethodCallArgument.mt">
       <Filter>testFiles\typeChecking\pass</Filter>
     </None>
-    <None Include="tests\testFiles\typeChecking\pass\myt600FieldInheritedFromGenericParent.expected">
-      <Filter>testFiles\typeChecking\pass</Filter>
-    </None>
-    <None Include="tests\testFiles\typeChecking\pass\myt600FieldInheritedFromGenericParent.mt">
-      <Filter>testFiles\typeChecking\pass</Filter>
-    </None>
     <None Include="tests\testFiles\typeChecking\pass\myt600FieldStoresAccepted.expected">
       <Filter>testFiles\typeChecking\pass</Filter>
     </None>
     <None Include="tests\testFiles\typeChecking\pass\myt600FieldStoresAccepted.mt">
+      <Filter>testFiles\typeChecking\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\pass\myt604CtorTypedParams.expected">
+      <Filter>testFiles\typeChecking\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\pass\myt604CtorTypedParams.mt">
+      <Filter>testFiles\typeChecking\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\pass\myt604FieldShadowsGlobalReassign.expected">
+      <Filter>testFiles\typeChecking\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\pass\myt604FieldShadowsGlobalReassign.mt">
+      <Filter>testFiles\typeChecking\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\pass\myt604NullableFieldStores.expected">
+      <Filter>testFiles\typeChecking\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\pass\myt604NullableFieldStores.mt">
+      <Filter>testFiles\typeChecking\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\pass\myt604NullableFieldUnqualifiedNull.expected">
+      <Filter>testFiles\typeChecking\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\pass\myt604NullableFieldUnqualifiedNull.mt">
       <Filter>testFiles\typeChecking\pass</Filter>
     </None>
     <None Include="tests\testFiles\typeChecking\pass\nullAssignment.expected">

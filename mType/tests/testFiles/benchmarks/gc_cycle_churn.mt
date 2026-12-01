@@ -4,8 +4,8 @@
 
 class GCNode {
     public int value;
-    public GCNode next;
-    public GCNode other;
+    public GCNode? next;
+    public GCNode? other;
 
     public constructor(int value) {
         this.value = value;

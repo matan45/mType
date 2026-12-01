@@ -111,6 +111,16 @@ namespace vm::optimization
                 case OpCode::STRING_BUILD:
                     return InlineDecision::HAS_UNSUPPORTED_OPCODE;
 
+                // MYT-601: an inlined body has no call frame of its own, so a
+                // type parameter would resolve against the caller's frame
+                // (INSTANCEOF_TYPEPARAM / CAST_TYPEPARAM), and bindings staged
+                // for a nested call would land on whichever frame is pushed
+                // next (BIND_TYPE_ARGS). Covers methods using a class-level T.
+                case OpCode::INSTANCEOF_TYPEPARAM:
+                case OpCode::CAST_TYPEPARAM:
+                case OpCode::BIND_TYPE_ARGS:
+                    return InlineDecision::HAS_UNSUPPORTED_OPCODE;
+
                 // MYT-352: NEW_STACK is now inlineable. MYT-208 originally
                 // rejected it because the inlined NEW_STACK would push to the
                 // caller's stackObjects[] and the 32-slot per-frame cap would
@@ -201,6 +211,13 @@ namespace vm::optimization
 
         if (callee->instructionCount == 0)
             return InlineDecision::CALLEE_NOT_FOUND;
+
+        // MYT-601: a call to a generic function or method stages
+        // BIND_TYPE_ARGS for a frame that inlining never pushes; the bindings
+        // would be lost and leak into the next frame push, where they beat
+        // the receiver's class-level bindings. Keep generic callees out of line.
+        if (!callee->genericTypeParameters.empty())
+            return InlineDecision::UNKNOWN_SHAPE;
 
         const size_t sizeLimit = containsNewStack(program, *callee)
             ? INLINE_SCOPE_STACK_SIZE_LIMIT

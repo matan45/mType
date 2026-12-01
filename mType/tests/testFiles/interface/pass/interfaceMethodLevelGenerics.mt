@@ -24,7 +24,9 @@ class SimpleContainer implements Container {
     }
 
     public function <T> get(int index): T {
-        return this.items.get(index);
+        // MYT-603: items.get() is typed Int now (receiver ArrayList<Int>); an Int
+        // is not assignable to the method's T without a cast.
+        return (T) this.items.get(index);
     }
 
     public function <T, R> transform(T item, Function<T, R> mapper): R {

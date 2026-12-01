@@ -460,5 +460,30 @@ namespace tests::testSuite
                         errorPath + "myt600CastArrayTypeParamMismatch.mt",
                         TestType::ERROR_EXPECTED,
                         "cannot cast Num[] to Tag[]");
+
+        // === MYT-601: type parameters in JIT-compiled generic callees ===
+        // An uncaught cast error reports only "User exception thrown:
+        // Exception" (the cast message is not part of what()). On HEAD these
+        // fixtures either finished or failed with "Invalid binary operation".
+        addOutputVerificationTest("MYT-601 IsClassOf T In Free Generic Function HotLoop",
+                        passPath + "myt601IsClassOfFreeFnTypeParamHotLoop.mt");
+        addOutputVerificationTest("MYT-601 Cast To T In Free Generic Function HotLoop",
+                        passPath + "myt601CastFreeFnTypeParamHotLoop.mt");
+        addOutputVerificationTest("MYT-601 Generic And Type-Param Callees Not Inlined",
+                        passPath + "myt601JitInlinedGenericCallee.mt");
+        addOutputVerificationTest("MYT-601 Failed Cast To T In JIT Code Is Catchable",
+                        passPath + "myt601JitCastTypeParamCaught.mt");
+        addTestFromFile("MYT-601 Failed Cast To T In JIT Code Throws",
+                        errorPath + "myt601CastFreeFnTypeParamMismatchHotLoop.mt",
+                        TestType::ERROR_EXPECTED,
+                        "User exception thrown: Exception");
+        addTestFromFile("MYT-601 Failed Cast Stops Compiled Caller Function",
+                        errorPath + "myt601CastFailsInsideCompiledCaller.mt",
+                        TestType::ERROR_EXPECTED,
+                        "User exception thrown: Exception");
+        addTestFromFile("MYT-601 Failed Class-Level T Cast Stops Compiled Caller",
+                        errorPath + "myt601CastFailsInsideCompiledMethodCaller.mt",
+                        TestType::ERROR_EXPECTED,
+                        "User exception thrown: Exception");
     }
 }

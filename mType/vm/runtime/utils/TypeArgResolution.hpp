@@ -14,6 +14,8 @@
 // places. Centralising it here keeps the precedence rule consistent
 // (per-frame typeArgBindings beats receiver class-level bindings).
 
+#include <cctype>
+#include <optional>
 #include <string>
 #include <string_view>
 #include "../context/ExecutionContext.hpp"
@@ -61,5 +63,59 @@ namespace vm::runtime::utils
         }
 
         return nullptr;
+    }
+
+    // MYT-603: resolve a ForwardFromCaller type argument against the caller's
+    // frame. A bare name ("T") resolves like resolveTypeParamInFrame. In a
+    // composite ("T[]", "Bx<T>", "Pair<T, Tag>") every identifier bound in
+    // the frame is replaced and everything else, spacing included, is kept,
+    // so `inner<T[]>` from a caller with T = Num binds "Num[]".
+    //
+    // Returns nullopt for an unbound bare name: the binding is then left out
+    // rather than staged as the literal "T", which would shadow the callee's
+    // own frame walk and make `(U) x` cast to a class named "T".
+    inline std::optional<std::string> resolveForwardedTypeArg(
+        const CallFrame& frame,
+        const std::string& rawValue)
+    {
+        auto isIdentifierChar = [](char c) {
+            return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+        };
+
+        bool bareName = !rawValue.empty();
+        for (char c : rawValue)
+        {
+            bareName = bareName && isIdentifierChar(c);
+        }
+        if (bareName)
+        {
+            if (const auto* resolved = resolveTypeParamInFrame(frame, rawValue))
+            {
+                return *resolved;
+            }
+            return std::nullopt;
+        }
+
+        std::string out;
+        out.reserve(rawValue.size());
+        std::string token;
+        auto flush = [&]() {
+            if (token.empty()) return;
+            const auto* resolved = resolveTypeParamInFrame(frame, token);
+            out += resolved ? *resolved : token;
+            token.clear();
+        };
+        for (char c : rawValue)
+        {
+            if (isIdentifierChar(c))
+            {
+                token += c;
+                continue;
+            }
+            flush();
+            out += c;
+        }
+        flush();
+        return out;
     }
 }

@@ -208,6 +208,17 @@ namespace vm::compiler::types
     {
         std::string className = inferExpressionClassName(memberAccess->getObject());
         if (!className.empty()) {
+            // MYT-603: own or inherited field, seen through the receiver
+            // (`b.value` on a Bx<Num[]> is an array; it was unknown).
+            value::ValueType fieldType = value::ValueType::VOID;
+            if (auto fieldTypeName = receiverFieldTypeName(className, memberAccess->getMemberName(), &fieldType)) {
+                if (fieldType == value::ValueType::ARRAY ||
+                    ::types::TypeConversionUtils::hasArraySuffix(*fieldTypeName) ||
+                    fieldTypeName->find("Array<") == 0) {
+                    return value::ValueType::ARRAY;
+                }
+                return fieldType;
+            }
             auto classDef = environment->findClass(className);
             if (classDef) {
                 std::string memberName = memberAccess->getMemberName();
@@ -216,15 +227,6 @@ namespace vm::compiler::types
                 if (field) {
                     if (field->getType() == value::ValueType::ARRAY) {
                         return value::ValueType::ARRAY;
-                    }
-
-                    if (field->hasUnifiedType()) {
-                        std::string fieldTypeName = field->getUnifiedType()->toString();
-                        if (!fieldTypeName.empty() &&
-                            (::types::TypeConversionUtils::hasArraySuffix(fieldTypeName) ||
-                             fieldTypeName.find("Array<") == 0)) {
-                            return value::ValueType::ARRAY;
-                        }
                     }
                     return field->getType();
                 }

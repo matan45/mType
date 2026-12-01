@@ -4,6 +4,7 @@
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
+#include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../MethodSignature.hpp"
 
@@ -330,9 +331,16 @@ namespace vm::compiler::visitors
                                                     true);
         ctx.variableTracker.beginScope();
 
-        for (const auto& paramName : paramNames)
+        // MYT-604: `this` and the parameters are typed, as in methods and free
+        // functions (same declaration as FunctionCompiler), so constructor
+        // bodies get the same assignment, null-safety and operator checks.
+        // They used to be declared VOID with no class, which skipped them.
+        ctx.variableTracker.declareLocal("this", value::ValueType::OBJECT, className);
+        for (const auto& param : params)
         {
-            ctx.variableTracker.declareLocal(paramName, value::ValueType::VOID, "");
+            ctx.variableTracker.declareLocal(param.first, param.second.basicType,
+                                             param.second.className.value_or(""),
+                                             param.second.nullable);
         }
 
         ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
@@ -356,6 +364,13 @@ namespace vm::compiler::visitors
                     if (fieldNode && !fieldNode->getIsStatic() && !fieldNode->getIsFinal()
                         && fieldNode->getName() == paramName)
                     {
+                        // MYT-604: the auto-bound value must fit the field. It
+                        // is stored before super() runs, so a parent
+                        // constructor can observe it even when the body later
+                        // overwrites the field.
+                        ast::nodes::expressions::VariableNode paramRef(paramName, node->getLocation());
+                        FieldStoreCheck(ctx).checkStore(className, paramName, &paramRef, node->getLocation());
+
                         ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, 0u, node);
 
                         ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL,

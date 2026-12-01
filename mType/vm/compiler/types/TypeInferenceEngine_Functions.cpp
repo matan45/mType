@@ -46,10 +46,12 @@ namespace vm::compiler::types
                  funcMetadata->genericTypeParameters.size() == methodCall->getGenericTypeArguments().size());
 
             if (funcMetadata && genericArityMatches && !funcMetadata->returnType.empty()) {
-                std::string returnType = applyGenericMethodReturnSubstitutions(
-                    funcMetadata->returnType,
-                    methodCall,
-                    funcMetadata->genericTypeParameters);
+                std::string returnType = applyReceiverTypeArguments(
+                    applyGenericMethodReturnSubstitutions(
+                        funcMetadata->returnType,
+                        methodCall,
+                        funcMetadata->genericTypeParameters),
+                    className, metadataOwnerClassName(funcMetadata));
                 if (isUnresolvedGenericReturnTypeName(returnType))
                 {
                     return value::ValueType::VOID;
@@ -61,12 +63,24 @@ namespace vm::compiler::types
         auto methodDef = resolveEnvironmentMethodCall(methodCall);
         if (methodDef)
         {
-            std::string returnType = getMethodDefinitionReturnTypeName(methodDef, methodCall);
+            // MYT-603: seen through the receiver, as in inferMethodCallClassName.
+            std::string returnType = applyReceiverTypeArguments(
+                getMethodDefinitionReturnTypeName(methodDef, methodCall),
+                className, methodOwnerClassName(className, methodDef));
             if (isUnresolvedGenericReturnTypeName(returnType))
             {
                 return value::ValueType::VOID;
             }
             return classifyReturnTypeName(returnType);
+        }
+
+        // MYT-603: an interface receiver, as in inferMethodCallClassName.
+        if (!className.empty())
+        {
+            if (auto interfaceReturn = interfaceMethodReturnTypeName(className, methodCall))
+            {
+                return classifyReturnTypeName(*interfaceReturn);
+            }
         }
 
         return value::ValueType::VOID;

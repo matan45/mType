@@ -98,6 +98,14 @@ namespace vm::compiler::visitors
         // bindings is empty. Identical operand layout to
         // FunctionCallHelper::emitBindTypeArgsIfNeeded. Forward-from-caller
         // detection delegates to isTypeParamInScope (GenericScopeHelper.hpp).
+        // MYT-602: `S::m<A, B>(...)` explicit type arguments bound to the
+        // static method's type parameters (empty without type arguments).
+        std::unordered_map<std::string, std::string> staticCallTypeArgBindings(
+            ast::MethodCallNode* node,
+            const bytecode::BytecodeProgram::FunctionMetadata* methodMetadata,
+            const std::string& className,
+            const std::string& methodName) const;
+
         void emitBindTypeArgsForMethodCall(
             ast::ASTNode* node,
             const std::unordered_map<std::string, std::string>& bindings);

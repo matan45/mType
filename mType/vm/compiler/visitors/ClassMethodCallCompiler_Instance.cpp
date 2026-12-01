@@ -224,7 +224,20 @@ namespace vm::compiler::visitors
 
                 if (!methodGenericBindings.empty())
                 {
-                    ctx.pushGenericTypeBindings(methodGenericBindings);
+                    // MYT-603: CompilerContext::resolveGenericType reads only
+                    // the top map, so the method's map also carries the
+                    // receiver's bindings ({U: Tag} + {T: Num}). Otherwise the
+                    // receiver's T stays unsubstituted in expected parameter
+                    // types. A method type parameter cannot shadow a class one
+                    // (MethodCompilerHelper rejects it), so the merge is
+                    // unambiguous. BIND_TYPE_ARGS still stages only the
+                    // method's own bindings.
+                    auto visibleBindings = genericBindings;
+                    for (const auto& [param, arg] : methodGenericBindings)
+                    {
+                        visibleBindings[param] = arg;
+                    }
+                    ctx.pushGenericTypeBindings(visibleBindings);
                     hasMethodGenericBindings = true;
                 }
             }
@@ -276,7 +289,12 @@ namespace vm::compiler::visitors
                 );
             }
 
+            // MYT-602: the expected type of the whole expression is not the
+            // receiver's (`Stream<String> s = Streams::of(ints).map(...)`);
+            // hide it so return-context inference doesn't see it.
+            ctx.pushExpectedTypeContext(types::ExpectedTypeContext::none());
             node->getObject()->accept(ctx.visitor);
+            ctx.popExpectedTypeContext();
 
             // MYT-374: desugar obj?.method() to a DUP + JUMP_IF_NULL short-circuit.
             // On a null receiver: pop it and push null; otherwise compile args and
@@ -347,16 +365,8 @@ namespace vm::compiler::visitors
 
                 if (hasExpectedType)
                 {
-                    // Check method-level bindings first, then class-level bindings
-                    if (!methodGenericBindings.empty())
-                    {
-                        auto it = methodGenericBindings.find(expectedType);
-                        if (it != methodGenericBindings.end())
-                        {
-                            expectedType = it->second;
-                        }
-                    }
-                    // Resolve nested generic parameters too, e.g.
+                    // Method- and class-level bindings are both in the top
+                    // map (MYT-603); nested parameters resolve too, e.g.
                     // Predicate<T> on Stream<Int> -> Predicate<Int>.
                     expectedType = ctx.resolveGenericType(expectedType);
 

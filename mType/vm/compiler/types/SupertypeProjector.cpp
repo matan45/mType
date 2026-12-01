@@ -18,6 +18,18 @@ namespace vm::compiler::types
         return projectFrom(sourceType, targetBase, visited, 0);
     }
 
+    std::optional<std::unordered_map<std::string, std::string>> SupertypeProjector::ownerBindings(
+        const std::string& receiverType,
+        const std::string& ownerBase) const
+    {
+        auto projected = project(receiverType, ownerBase);
+        if (!projected)
+        {
+            return std::nullopt;
+        }
+        return bindParameters(ownerBase, substitution.extractTypeArguments(*projected));
+    }
+
     std::optional<std::string> SupertypeProjector::projectFrom(
         const std::string& sourceType,
         const std::string& targetBase,

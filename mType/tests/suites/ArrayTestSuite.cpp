@@ -553,5 +553,29 @@ namespace tests::testSuite
                         errorPath + "myt600DimReturn.mt",
                         TestType::ERROR_EXPECTED,
                         "Array dimension mismatch: cannot assign Num[][] to Num[]");
+
+        // === MYT-602: array arguments follow the assignment rule ===
+        addTestFromFile("MYT-602 Array Argument To Function",
+                        errorPath + "myt602ArrayArgFunction.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Function 'takeNums' parameter 1 expects Num[] but got Tag[]");
+        addTestFromFile("MYT-602 Array Argument To Object[] Parameter",
+                        errorPath + "myt602ArrayArgObjectArray.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Function 'size' parameter 1 expects Object[] but got Animal[]");
+        addTestFromFile("MYT-602 Array Argument To Method",
+                        errorPath + "myt602ArrayArgMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'take' parameter 1 expects Num[] but got Tag[]");
+        addTestFromFile("MYT-602 Array Argument To Constructor",
+                        errorPath + "myt602ArrayArgCtor.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Constructor parameter 1 expects Num[] but got Tag[]");
+        addTestFromFile("MYT-602 Array Argument Dimension Count",
+                        errorPath + "myt602ArrayArgDim.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Function 'takeNums' parameter 1 expects Num[] but got Num[][]");
+        addOutputVerificationTest("MYT-602 Fitting Array Arguments Still Accepted",
+                        passPath + "myt602ArrayArgsStillAccepted.mt");
     }
 }

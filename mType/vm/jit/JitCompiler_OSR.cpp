@@ -330,6 +330,18 @@ namespace vm::jit
 
         emitCleanup(s);
         cc.mov(byte_ptr(ctxPtr, offsetof(JitContext, hasReturnValue)), 0);
+
+        // MYT-601: pending-exception exit (emitPendingExceptionExit), bound
+        // as in emitFunctionBody. OSRManager rethrows the pending exception
+        // before reading any OSR state, so no locals write-back is needed.
+        if (s.hasAwaitDeoptExit)
+        {
+            cc.ret();
+            cc.bind(s.functionDeoptExitLabel);
+            emitCleanup(s);
+            cc.mov(byte_ptr(ctxPtr, offsetof(JitContext, hasReturnValue)), 0);
+            cc.ret();
+        }
         return true;
     }
 

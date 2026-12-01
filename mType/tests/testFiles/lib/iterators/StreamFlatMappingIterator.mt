@@ -12,8 +12,8 @@ import * from "../stream/Stream.mt";
 class StreamFlatMappingIterator<T, R> implements Iterator<R> {
     Iterator<T> source;
     Function<T, Stream<R>> mapper;
-    Iterator<R> currentInnerIterator;
-    Stream<R> currentInnerStream;
+    Iterator<R>? currentInnerIterator;
+    Stream<R>? currentInnerStream;
 
     public constructor(Iterator<T> source, Function<T, Stream<R>> mapper) {
         this.source = source;

@@ -397,6 +397,8 @@ namespace vm::jit
         callInv->set_arg(0, s.ctxPtr);
         callInv->set_arg(1, niReg);
         callInv->set_arg(2, acReg);
+        // MYT-601: a failed callee leaves no result; stop here.
+        emitPendingExceptionExit(s);
 
         if (returnType != "void")
             emitCallReturnValue(s, returnType, isPrimReturn);
@@ -474,6 +476,8 @@ namespace vm::jit
         callInv->set_arg(0, s.ctxPtr);
         callInv->set_arg(1, fiReg);
         callInv->set_arg(2, acReg);
+        // MYT-601: a failed callee leaves no result; stop here.
+        emitPendingExceptionExit(s);
 
         if (returnType != "void")
             emitCallReturnValue(s, returnType, isPrimReturn);

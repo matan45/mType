@@ -116,6 +116,7 @@ namespace vm::jit
         }
         if (!callee) return false;
         if (callee->isNative || callee->isAsync) return false;
+        if (!callee->genericTypeParameters.empty()) return false;  // MYT-601
         if (callee->instructionCount == 0) return false;
         if (!callee->exceptionTable.getEntries().empty()) return false;
         if (callee->returnType == "void") return false;
@@ -167,6 +168,10 @@ namespace vm::jit
                 case OpCode::GET_SUPER:
                 case OpCode::STRING_BUILD:
                 case OpCode::JUMP_IF_NULL:
+                // MYT-601: mirrors the InlineAnalysis type-parameter deny-list.
+                case OpCode::INSTANCEOF_TYPEPARAM:
+                case OpCode::CAST_TYPEPARAM:
+                case OpCode::BIND_TYPE_ARGS:
                     return false;
                 default:
                     break;

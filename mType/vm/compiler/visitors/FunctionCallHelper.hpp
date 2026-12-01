@@ -56,8 +56,18 @@ namespace vm::compiler::visitors
             const ast::SourceLocation& location
         );
 
+        // MYT-602: the metadata name of the static method a `Cls::m(args)`
+        // call resolves to (mangled, `$static`). Returns `functionName` when
+        // the class is unknown.
+        std::string resolveStaticCallMetadataName(ast::FunctionCallNode* node,
+                                                  const std::string& functionName);
+
+        // MYT-602: `resolvedFunctionName` is the overload picked by
+        // compileFunctionCall (a mangled name when the function is
+        // overloaded); its metadata is checked. Messages use `functionName`.
         void validateFunctionParameters(ast::FunctionCallNode* node, const std::string& functionName,
-                                       const std::vector<std::unique_ptr<ast::ASTNode>>& arguments);
+                                        const std::string& resolvedFunctionName,
+                                        const std::vector<std::unique_ptr<ast::ASTNode>>& arguments);
 
         void emitStaticMethodCall(ast::FunctionCallNode* node, const std::string& functionName,
                                  const std::vector<std::unique_ptr<ast::ASTNode>>& arguments);

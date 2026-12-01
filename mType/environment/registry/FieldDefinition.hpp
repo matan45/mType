@@ -11,6 +11,16 @@ namespace runtimeTypes::klass
 {
     using namespace value;
 
+    // MYT-604: whether a field was declared `?`. Only fields registered from
+    // source know it; fields loaded from .mtc / .mtcLib metadata (which do
+    // not record `?`) stay Unknown and are treated as nullable.
+    enum class FieldNullability : uint8_t
+    {
+        Unknown,
+        Nullable,
+        NonNull
+    };
+
     class FieldDefinition
     {
     private:
@@ -21,6 +31,9 @@ namespace runtimeTypes::klass
         bool isFinalField;
         bool isInitializedField; // Track if final field has been initialized
         ast::AccessModifier accessModifier;
+        // MYT-604. One byte after the uint8_t access modifier: it sits in the
+        // padding before unifiedType, so the layout is unchanged.
+        FieldNullability declaredNullability = FieldNullability::Unknown;
 
         // Type information for precise type handling (UnifiedType)
         ::types::UnifiedTypePtr unifiedType;
@@ -63,6 +76,9 @@ namespace runtimeTypes::klass
                 isInitializedField = true; // Mark as initialized when setting a final field
             }
         }
+
+        FieldNullability getDeclaredNullability() const { return declaredNullability; }
+        void setDeclaredNullability(FieldNullability nullability) { declaredNullability = nullability; }
 
         bool isStatic() const { return isStaticField; }
         void setStatic(bool stat) { isStaticField = stat; }

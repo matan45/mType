@@ -5,6 +5,7 @@
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../MethodSignature.hpp"
+#include "../registration/FunctionRegistrar.hpp"
 #include "../validation/ReturnPathValidator.hpp"
 #include "../types/TypeNameValidator.hpp"
 
@@ -230,6 +231,15 @@ namespace vm::compiler::visitors
             for (const auto& param : genericParams)
             {
                 metadata.genericTypeParameters.push_back(param.name);
+            }
+            // MYT-602: same as the ClassRegistrar pre-registration this
+            // overwrites. Statics only: an instance method's parameterTypes
+            // start with `this`, and only FunctionCallNode calls (free and
+            // static) consult the usage.
+            if (isStatic)
+            {
+                metadata.parameterTypeParameterUsage =
+                    registration::computeParameterTypeParameterUsage(node->getGenericParameters(), genericParams);
             }
         }
 

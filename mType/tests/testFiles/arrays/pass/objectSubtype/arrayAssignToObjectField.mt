@@ -2,7 +2,7 @@
 print("Testing array assigned to Object field");
 
 class Holder {
-    public Object data;
+    public Object? data;
 
     constructor() {
         data = null;

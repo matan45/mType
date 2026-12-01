@@ -1,4 +1,5 @@
 #include "ArrayLiteralRetype.hpp"
+#include "CompilerContext.hpp"
 #include <cstddef>
 #include <memory>
 #include <vector>
@@ -70,5 +71,27 @@ namespace vm::compiler::visitors
             }
         }
         return targetClassName;
+    }
+
+    std::optional<std::string> mismatchedArrayArgument(
+        CompilerContext& ctx,
+        ast::ASTNode* argument,
+        const std::string& expectedType,
+        const std::unordered_set<std::string>* calleeTypeParameters,
+        const ast::SourceLocation& location)
+    {
+        std::string argClassName = ctx.typeInference.inferExpressionClassName(argument);
+        if (argClassName.empty() || !::types::TypeConversionUtils::hasArraySuffix(argClassName))
+        {
+            return std::nullopt;
+        }
+        argClassName = retypeArrayLiteralForTarget(ctx.typeValidator, argument, expectedType,
+                                                   argClassName, location);
+        if (ctx.typeValidator.classifyObjectAssignment(expectedType, argClassName, calleeTypeParameters) ==
+            types::TypeValidator::ObjectAssignability::Ok)
+        {
+            return std::nullopt;
+        }
+        return argClassName;
     }
 }

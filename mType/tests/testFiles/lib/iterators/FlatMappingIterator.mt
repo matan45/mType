@@ -11,7 +11,7 @@ import * from "../functional/Function.mt";
 class FlatMappingIterator<T, R> implements Iterator<R> {
     Iterator<T> source;
     Function<T, Iterator<R>> mapper;
-    Iterator<R> currentInnerIterator;
+    Iterator<R>? currentInnerIterator;
 
     public constructor(Iterator<T> source, Function<T, Iterator<R>> mapper) {
         this.source = source;

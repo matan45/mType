@@ -67,54 +67,12 @@ namespace vm::compiler::overload
     std::vector<value::ParameterType> OverloadResolutionHelper::inferArgumentTypes(
         const std::vector<std::unique_ptr<ast::ASTNode>>& arguments)
     {
-        std::vector<value::ParameterType> argTypes;
-        argTypes.reserve(arguments.size());
-
-        for (const auto& arg : arguments)
-        {
-            // A literal `null` must be reported as NULL_TYPE, not OBJECT-untyped.
-            // Type inference can collapse `null` to OBJECT (no className), and the
-            // resolver's OBJECT-vs-OBJECT path then declares every typed-OBJECT
-            // overload INCOMPATIBLE — masking the real "null matches both" case
-            // as "no matching overload (object)". Forcing NULL_TYPE here lets the
-            // existing null → OBJECT EXACT_MATCH branch run, which keeps every
-            // viable overload alive so ambiguity detection can fire.
-            if (dynamic_cast<ast::NullNode*>(arg.get()))
-            {
-                argTypes.emplace_back(value::ParameterType(value::ValueType::NULL_TYPE));
-                continue;
-            }
-
-            value::ValueType basicType = ctx.typeInference.inferExpressionType(arg.get());
-
-            if (basicType == value::ValueType::OBJECT)
-            {
-                std::string className = ctx.typeInference.inferExpressionClassName(arg.get());
-
-                if (!className.empty())
-                {
-                    auto interfaceDef = ctx.env->findInterface(className);
-                    if (interfaceDef)
-                    {
-                        argTypes.emplace_back(value::ParameterType::forInterface(className));
-                    }
-                    else
-                    {
-                        argTypes.emplace_back(value::ParameterType::forClass(className));
-                    }
-                }
-                else
-                {
-                    argTypes.emplace_back(value::ParameterType(basicType));
-                }
-            }
-            else
-            {
-                argTypes.emplace_back(value::ParameterType(basicType));
-            }
-        }
-
-        return argTypes;
+        // MYT-602: one argument-typing rule for every overload path. The
+        // engine also names array arguments ("Num[]"), so `f<Num[]>(xs)`
+        // matches an overload's `Num[]` parameter instead of seeing "array".
+        // A literal `null` is NULL_TYPE, not OBJECT-untyped, which keeps
+        // every viable overload alive so ambiguity detection can fire.
+        return ctx.typeInference.inferArgumentParameterTypes(arguments);
     }
 
     std::string OverloadResolutionHelper::buildMangledMethodName(

@@ -66,6 +66,13 @@ namespace vm::compiler::types
         // Set current class context for field type inference
         void setCurrentClassContext(ast::ClassNode* classNode, bool isInstanceMethod);
 
+        // Overload-resolution argument types: NULL_TYPE for a literal null,
+        // class / interface / array names when known, else the value type.
+        // MYT-602: public so OverloadResolutionHelper uses the same rules
+        // (it lacked the array branch, so array arguments matched as "array").
+        std::vector<value::ParameterType> inferArgumentParameterTypes(
+            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments) const;
+
     private:
         const bytecode::BytecodeProgram& program;
         std::shared_ptr<environment::Environment> environment;
@@ -175,8 +182,37 @@ namespace vm::compiler::types
         // a normal VariableNode, while type inference needs the current class.
         std::string resolveMethodCallReceiverClassName(ast::MethodCallNode* methodCall) const;
 
-        std::vector<value::ParameterType> inferArgumentParameterTypes(
-            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments) const;
+        // MYT-603 (TypeInferenceEngine_Receiver.cpp): a member's declared type
+        // seen through the receiver ("T" on a Bx<Num> is "Num", also for
+        // members inherited from Bx<Num>). Returns `declaredType` unchanged
+        // when the receiver binds nothing (raw `this`) or the result would
+        // name anything but known classes, interfaces and primitives (an
+        // enclosing type parameter): callers then keep their old behavior.
+        std::string applyReceiverTypeArguments(const std::string& declaredType,
+                                               const std::string& receiverType,
+                                               const std::string& ownerClass) const;
+        // The class declaring `method`, walking up from the receiver's class.
+        std::string methodOwnerClassName(
+            const std::string& receiverType,
+            const std::shared_ptr<runtimeTypes::klass::MethodDefinition>& method) const;
+        // The class prefix of a method's metadata name ("Bx::get/..." -> "Bx").
+        static std::string metadataOwnerClassName(const bytecode::BytecodeProgram::FunctionMetadata* metadata);
+        bool namesOnlyKnownTypes(const std::string& typeName) const;
+        // The field `memberName` on the receiver (own or inherited) with its
+        // declared type seen through the receiver. Empty when the receiver's
+        // class or the field is unknown, or the type cannot be resolved for a
+        // parameterized receiver or an inherited field.
+        // An interface receiver's method (own or from an extended interface)
+        // whose declared return type mentions the interface's type
+        // parameters, seen through the receiver ("E" on a List<Num> is
+        // "Num"). nullopt otherwise (not an interface, not found, the method
+        // has its own type parameters, nothing substituted, or not fully
+        // resolved): interface calls stay untyped as before.
+        std::optional<std::string> interfaceMethodReturnTypeName(const std::string& receiverType,
+                                                                 ast::MethodCallNode* methodCall) const;
+        std::optional<std::string> receiverFieldTypeName(const std::string& receiverType,
+                                                         const std::string& memberName,
+                                                         value::ValueType* fieldType) const;
 
         std::shared_ptr<runtimeTypes::klass::MethodDefinition> resolveEnvironmentMethodCall(
             ast::MethodCallNode* methodCall) const;

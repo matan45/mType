@@ -24,7 +24,7 @@ class Account {
 }
 
 class Bank {
-    Account account;
+    Account? account;
 
     constructor() {
         account = null;

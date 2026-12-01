@@ -1,6 +1,9 @@
 #pragma once
 #include "CompilerContext.hpp"
 #include <cstddef>
+#include <memory>
+#include "../../../ast/nodes/classes/FieldNode.hpp"
+#include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../ast/nodes/statements/AssignmentNode.hpp"
 #include "../../../ast/nodes/statements/BlockNode.hpp"
 #include "../../../ast/nodes/statements/ProgramNode.hpp"
@@ -32,6 +35,19 @@ namespace vm::compiler::visitors
 
     private:
         CompilerContext& ctx;
+
+        // MYT-604: the field an unqualified `name = value` inside a method
+        // stores to: one declared by the current class (AST), else the
+        // nearest ancestor's (registry, looked up by the parent's raw name;
+        // MYT-498). Empty outside a class method or when no field matches.
+        struct AssignableField
+        {
+            ast::FieldNode* ownField = nullptr;
+            std::shared_ptr<runtimeTypes::klass::ClassDefinition> declaringParent;
+            std::shared_ptr<runtimeTypes::klass::FieldDefinition> inheritedField;
+            explicit operator bool() const { return ownField || inheritedField; }
+        };
+        AssignableField findAssignableField(const std::string& name) const;
 
         // Helper methods for compileAssignment
         bool detectReassignment(const std::string& name, std::string& existingClassName);

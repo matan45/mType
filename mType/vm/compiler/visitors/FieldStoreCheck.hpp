@@ -18,11 +18,13 @@ namespace vm::compiler::visitors
      * inherited field of `Child extends Base<Num>` is substituted the same way
      * (SupertypeProjector). The rule itself is TypeValidator::validateAssignment.
      *
-     * Conservative by design:
-     *  - an unknown value type, or a field / value type that mentions a type
-     *    parameter, is not checked;
-     *  - null is always accepted for object fields (field null safety is a
-     *    separate change).
+     * Conservative by design: an unknown value type, or a field / value type
+     * that mentions a type parameter, is not checked.
+     *
+     * MYT-604: a literal `null` (as for locals, only the literal) needs a
+     * field declared `?`, or a bare type-parameter field whose parameter may
+     * be nullable (MYT-280: unbounded, or a nullable constraint). Fields
+     * whose declaration is not known (library metadata) accept null.
      */
     class FieldStoreCheck
     {
@@ -43,8 +45,10 @@ namespace vm::compiler::visitors
         struct FieldTarget
         {
             value::ValueType type;
-            std::string typeName;
+            std::string typeName;     // declared type seen through the receiver
             ClassPtr owner;
+            std::string declaredName; // MYT-604: as declared, unsubstituted
+            runtimeTypes::klass::FieldNullability nullability;
         };
 
         CompilerContext& ctx;
@@ -55,5 +59,6 @@ namespace vm::compiler::visitors
                                               const ClassPtr& owner,
                                               const std::string& declaredType) const;
         bool mentionsTypeParameter(const std::string& typeName, const ClassPtr& owner) const;
+        bool acceptsNull(const FieldTarget& target) const;
     };
 }

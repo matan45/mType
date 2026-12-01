@@ -265,22 +265,24 @@ namespace vm::jit
     int64_t jit_instanceof(const value::Value* val,
                             const vm::bytecode::BytecodeProgram* prog,
                             uint32_t typeIndex);
-    // MYT-228: INSTANCEOF_TYPEPARAM JIT helper. Resolves the type-param
-    // name through CallFrame::typeArgBindings and the receiver's class-level
-    // bindings, then delegates to the same name-based instanceof check
-    // jit_instanceof uses. Replaces the previous broken path where
-    // INSTANCEOF_TYPEPARAM was routed to jit_instanceof directly (which
-    // would walk the class hierarchy looking for a class literally named
-    // "T" and always return 0).
+    // MYT-228 / MYT-601: INSTANCEOF_TYPEPARAM JIT helper. Resolves the
+    // type-param name with the interpreter's call-stack walk
+    // (TypeExecutor::resolveTypeParameter), then runs the interpreter's
+    // name-based instanceof. An unbound parameter stashes the interpreter's
+    // error on ctx->pendingException.
     int64_t jit_instanceof_typeparam(const value::Value* val,
                                       JitContext* ctx,
                                       uint32_t paramNameIndex);
     void jit_cast(value::Value* dest, const value::Value* src,
                    const vm::bytecode::BytecodeProgram* prog,
                    uint32_t typeIndex);
+    // MYT-601: CAST_TYPEPARAM JIT helper. Runs the interpreter's cast
+    // (TypeExecutor::castValueAt) with the error location at `ip`; a failed
+    // cast is stashed on ctx->pendingException.
     void jit_cast_typeparam(value::Value* dest, const value::Value* src,
                              JitContext* ctx,
-                             uint32_t paramNameIndex);
+                             uint32_t paramNameIndex,
+                             uint64_t ip);
     // MYT-228: BIND_TYPE_ARGS JIT helper. Mirrors
     // TypeExecutor::handleBindTypeArgs — reads the operand vector inline
     // from the instruction (passed via the BytecodeProgram + IP) and

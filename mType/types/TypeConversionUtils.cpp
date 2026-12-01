@@ -410,27 +410,38 @@ namespace types {
 
     bool TypeConversionUtils::containsGenericTypeParameter(const std::string& typeName)
     {
+        for (const auto& token : typeIdentifiers(typeName))
+        {
+            if (isGenericTypeParameter(token))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    std::vector<std::string> TypeConversionUtils::typeIdentifiers(const std::string& typeName)
+    {
+        std::vector<std::string> identifiers;
         std::string token;
         for (char ch : typeName)
         {
-            unsigned char c = static_cast<unsigned char>(ch);
-            if (std::isalnum(c) || ch == '_')
+            if (std::isalnum(static_cast<unsigned char>(ch)) || ch == '_')
             {
                 token.push_back(ch);
                 continue;
             }
-
             if (!token.empty())
             {
-                if (isGenericTypeParameter(token))
-                {
-                    return true;
-                }
+                identifiers.push_back(std::move(token));
                 token.clear();
             }
         }
-
-        return !token.empty() && isGenericTypeParameter(token);
+        if (!token.empty())
+        {
+            identifiers.push_back(std::move(token));
+        }
+        return identifiers;
     }
 
 } // namespace types

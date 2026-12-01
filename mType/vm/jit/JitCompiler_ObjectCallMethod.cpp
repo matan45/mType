@@ -51,6 +51,8 @@ namespace vm::jit
         callInv->set_arg(1, ipReg);
         callInv->set_arg(2, niReg);
         callInv->set_arg(3, acReg);
+        // MYT-601: a failed callee leaves no result; stop here.
+        emitPendingExceptionExit(s);
         emitReturnValueCopyBoxed(s);
         return true;
     }
@@ -106,6 +108,8 @@ namespace vm::jit
         callInv->set_arg(1, ipReg);
         callInv->set_arg(2, miReg);
         callInv->set_arg(3, acReg);
+        // MYT-601: a failed callee leaves no result; stop here.
+        emitPendingExceptionExit(s);
 
         emitReturnValueCopyBoxed(s);
     }
@@ -440,6 +444,8 @@ namespace vm::jit
                         dcInv->set_arg(2, progReg);
                         dcInv->set_arg(3, metaReg);
                         dcInv->set_arg(4, acReg);
+                        // MYT-601: a failed callee leaves no result; stop here.
+                        emitPendingExceptionExit(s);
                     }
                     emitReturnValueCopyBoxed(s);
                 }
@@ -640,6 +646,8 @@ namespace vm::jit
         dcInv->set_arg(2, progReg);
         dcInv->set_arg(3, metaReg);
         dcInv->set_arg(4, acReg);
+        // MYT-601: a failed callee leaves no result; stop here.
+        emitPendingExceptionExit(s);
     }
 
     static bool tryEmitDirectMethodCall(JitEmissionState& s,

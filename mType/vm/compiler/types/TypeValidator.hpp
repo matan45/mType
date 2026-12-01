@@ -103,7 +103,10 @@ namespace vm::compiler::types
         bool isConcreteTypeArgument(
             const std::string& typeArgument,
             const std::unordered_set<std::string>* calleeTypeParameters) const;
-        ObjectAssignability classifyArrayAssignment(const std::string& target, const std::string& source) const;
+        ObjectAssignability classifyArrayAssignment(
+            const std::string& target,
+            const std::string& source,
+            const std::unordered_set<std::string>* calleeTypeParameters) const;
 
         // Helper methods
         bool checkInterfaceHierarchy(

@@ -3,7 +3,7 @@
 
 class ChainNode {
     public int value;
-    public ChainNode next;
+    public ChainNode? next;
 
     public constructor(int value) {
         this.value = value;
