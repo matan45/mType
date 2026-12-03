@@ -1,0 +1,4 @@
+Cannot cast Cat to Dog: incompatible types in inheritance hierarchy
+ClassCastException: Cannot cast Cat to Dog: incompatible types in inheritance hierarchy
+299
+Cannot cast Cat to Dog: incompatible types in inheritance hierarchy

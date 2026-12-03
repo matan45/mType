@@ -180,5 +180,39 @@ namespace tests::testSuite
                         errorPath + "safeNavUnsafeContinuation_error.mt",
                         TestType::ERROR_EXPECTED,
                         "nullable receiver");
+
+        // === MYT-608: declared `?` on fields and method results; field-path narrowing ===
+        addOutputVerificationTest("MYT-608 Field Path Narrowing",
+                        passPath + "myt608FieldPathNarrowing.mt");
+        addOutputVerificationTest("MYT-608 Nullable Reads Via Local Copy Or Safe Navigation",
+                        passPath + "myt608NullableReadsCopyOrSafe.mt");
+        addTestFromFile("MYT-608 Nullable Field Dereference Rejected",
+                        errorPath + "myt608NullableFieldDeref.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'value' on nullable receiver");
+        addTestFromFile("MYT-608 Nullable Bare Field Method Call Rejected",
+                        errorPath + "myt608NullableBareFieldMethodCall.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot call method 'get' on nullable receiver");
+        addTestFromFile("MYT-608 Nullable Return Of A Later Method Rejected",
+                        errorPath + "myt608NullableMethodReturnDeclaredLater.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'value' on nullable receiver");
+        addTestFromFile("MYT-608 Field Narrowing Ends At A Store",
+                        errorPath + "myt608FieldNarrowingInvalidatedByStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'value' on nullable receiver");
+        addTestFromFile("MYT-608 Field Narrowing Ends At A Loop Store",
+                        errorPath + "myt608FieldNarrowingInvalidatedInLoop.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'value' on nullable receiver");
+        addTestFromFile("MYT-608 Field Narrowing Does Not Reach A Lambda",
+                        errorPath + "myt608LambdaNoOuterFieldNarrowing.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'value' on nullable receiver");
+        addTestFromFile("MYT-608 Local Narrowing Ends At A Store",
+                        errorPath + "myt608LocalNarrowingInvalidatedByStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'value' on nullable receiver");
     }
 }

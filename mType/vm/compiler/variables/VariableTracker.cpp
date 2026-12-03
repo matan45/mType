@@ -10,15 +10,22 @@ namespace vm::compiler::variables
 
     size_t VariableTracker::resolveLocal(const std::string& name, size_t startSlot) const
     {
+        const LocalVariable* local = findVisibleLocal(name, startSlot);
+        return local ? local->slot - startSlot : SIZE_MAX;  // Relative slot within this frame
+    }
+
+    const VariableTracker::LocalVariable* VariableTracker::findVisibleLocal(const std::string& name,
+                                                                           size_t startSlot) const
+    {
         // Search locals from the current function frame
         for (size_t i = locals.size(); i > 0; --i) {
             const LocalVariable& local = locals[i - 1];
             // Only consider locals from the current function (slot >= startSlot)
             if (local.slot >= startSlot && local.name == name) {
-                return local.slot - startSlot;  // Return relative slot within this frame
+                return &local;
             }
         }
-        return SIZE_MAX;  // Not found
+        return nullptr;  // Not found
     }
 
     void VariableTracker::declareLocal(const std::string& name, value::ValueType type, const std::string& className, bool isNullable, bool isFinal)

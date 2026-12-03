@@ -34,11 +34,7 @@ namespace vm::jit::detail
         cc.cmp(idx, arrLen);
         cc.jb(boundsOk);
 
-        InvokeNode* oobInv;
-        cc.invoke(Out(oobInv), reinterpret_cast<uint64_t>(jit_throw_array_oob),
-                  FuncSignature::build<void, int64_t, int64_t>());
-        oobInv->set_arg(0, idx);
-        oobInv->set_arg(1, arrLen);
+        emitArrayBoundsFault(s, arrAddr, idx);
 
         cc.bind(boundsOk);
 
@@ -100,11 +96,7 @@ namespace vm::jit::detail
         cc.cmp(idx, arrLen);
         cc.jb(boundsOk);
 
-        InvokeNode* oobInv;
-        cc.invoke(Out(oobInv), reinterpret_cast<uint64_t>(jit_throw_array_oob),
-                  FuncSignature::build<void, int64_t, int64_t>());
-        oobInv->set_arg(0, idx);
-        oobInv->set_arg(1, arrLen);
+        emitArrayBoundsFault(s, arrAddr, idx);
 
         cc.bind(boundsOk);
 
@@ -157,16 +149,25 @@ namespace vm::jit::detail
         cc.mov(pPtr, s.progPtr);
         Gp fnIdx = cc.new_gp64();
         cc.mov(fnIdx, static_cast<int64_t>(fieldNameIndex));
+        Gp ip = cc.new_gp64();
+        cc.mov(ip, static_cast<int64_t>(s.currentIP));
 
         InvokeNode* inv;
         cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_array_get_field),
-                  FuncSignature::build<void, value::Value*, const value::Value*,
-                      int64_t, const vm::bytecode::BytecodeProgram*, uint32_t>());
+                  FuncSignature::build<int64_t, value::Value*, const value::Value*,
+                      int64_t, const vm::bytecode::BytecodeProgram*, uint32_t,
+                      JitContext*, uint64_t>());
         inv->set_arg(0, dest);
         inv->set_arg(1, arrAddr);
         inv->set_arg(2, idx);
         inv->set_arg(3, pPtr);
         inv->set_arg(4, fnIdx);
+        inv->set_arg(5, s.ctxPtr);
+        inv->set_arg(6, ip);
+        // MYT-608: SoA element access is bounds-checked too.
+        Gp status = cc.new_gp64();
+        inv->set_ret(0, status);
+        emitStatusExit(s, status);
 
         Gp unboxAddr = cc.new_gp64();
         cc.lea(unboxAddr, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 2) * valueSize)));
@@ -204,17 +205,25 @@ namespace vm::jit::detail
         cc.mov(pPtr, s.progPtr);
         Gp fnIdx = cc.new_gp64();
         cc.mov(fnIdx, static_cast<int64_t>(fieldNameIndex));
+        Gp ip = cc.new_gp64();
+        cc.mov(ip, static_cast<int64_t>(s.currentIP));
 
         InvokeNode* inv;
         cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_array_set_field),
-                  FuncSignature::build<void, const value::Value*, int64_t,
+                  FuncSignature::build<int64_t, const value::Value*, int64_t,
                       const value::Value*,
-                      const vm::bytecode::BytecodeProgram*, uint32_t>());
+                      const vm::bytecode::BytecodeProgram*, uint32_t,
+                      JitContext*, uint64_t>());
         inv->set_arg(0, arrAddr);
         inv->set_arg(1, idx);
         inv->set_arg(2, newValAddr);
         inv->set_arg(3, pPtr);
         inv->set_arg(4, fnIdx);
+        inv->set_arg(5, s.ctxPtr);
+        inv->set_arg(6, ip);
+        Gp status = cc.new_gp64();
+        inv->set_ret(0, status);
+        emitStatusExit(s, status);
 
         if (isBoxedSlotType(valType))
             emitValueDestroy(s, s.stackDepth - 1);
@@ -266,11 +275,7 @@ namespace vm::jit::detail
         cc.cmp(idx, arrLen);
         cc.jb(boundsOk);
 
-        InvokeNode* oobInv;
-        cc.invoke(Out(oobInv), reinterpret_cast<uint64_t>(jit_throw_array_oob),
-                  FuncSignature::build<void, int64_t, int64_t>());
-        oobInv->set_arg(0, idx);
-        oobInv->set_arg(1, arrLen);
+        emitArrayBoundsFault(s, arrAddr, idx);
 
         cc.bind(boundsOk);
 
@@ -329,11 +334,7 @@ namespace vm::jit::detail
         cc.cmp(idx, arrLen);
         cc.jb(boundsOk);
 
-        InvokeNode* oobInv;
-        cc.invoke(Out(oobInv), reinterpret_cast<uint64_t>(jit_throw_array_oob),
-                  FuncSignature::build<void, int64_t, int64_t>());
-        oobInv->set_arg(0, idx);
-        oobInv->set_arg(1, arrLen);
+        emitArrayBoundsFault(s, arrAddr, idx);
 
         cc.bind(boundsOk);
 

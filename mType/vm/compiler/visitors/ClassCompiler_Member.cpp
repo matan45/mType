@@ -1,4 +1,6 @@
 #include "ClassCompiler.hpp"
+#include "../types/NullFactKey.hpp"
+#include "../overload/StaticMemberOwner.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "FieldStoreCheck.hpp"
 #include "TypedArgumentCompiler.hpp"
@@ -29,7 +31,9 @@ namespace vm::compiler::visitors
             } else {
                 qualifiedName = memberName;
             }
-            size_t fieldNameIndex = ctx.program.getConstantPool().addString(qualifiedName);
+            // MYT-608: read where the field is declared.
+            size_t fieldNameIndex = ctx.program.getConstantPool().addString(
+                overload::StaticMemberOwner::qualifiedStaticField(*ctx.env, qualifiedName));
             ctx.emitter.emitWithLocation(bytecode::OpCode::GET_STATIC, static_cast<uint64_t>(fieldNameIndex), node);
         }
         else
@@ -225,6 +229,11 @@ namespace vm::compiler::visitors
             const std::string receiverType = ctx.typeInference.inferExpressionClassName(receiverNode);
             compileFieldValue(receiverType, memberName, node->getValue());
             FieldStoreCheck(ctx).checkStore(receiverType, memberName, node->getValue(), node->getLocation());
+            // MYT-608: facts about the stored path (`this.f`, `x.f`) no longer hold.
+            if (auto key = types::NullFactKey::ofMember(receiverNode, memberName, safe))
+            {
+                ctx.nullNarrowing.invalidate(*key);
+            }
 
             size_t fieldNameIndex = ctx.program.getConstantPool().addString(memberName);
             ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD, static_cast<uint64_t>(fieldNameIndex), node);

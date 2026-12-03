@@ -1,4 +1,5 @@
 #include "FunctionCompiler.hpp"
+#include "../types/NullConditionFacts.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
@@ -288,6 +289,9 @@ namespace vm::compiler::visitors
         // is already set from the enclosing class/method compilation.
 
         auto* body = node->getBody();
+        // MYT-608: a lambda may run after a field changed, so only variable
+        // facts from outside hold in its body.
+        types::NullNarrowingBarrier outerFieldFacts(ctx.nullNarrowing, types::NullNarrowingTracker::Barrier::Paths);
         if (node->isExpressionLambda())
         {
             body->accept(ctx.visitor);

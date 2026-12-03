@@ -30,10 +30,26 @@ namespace errors
         explicit UserException(const value::Value& excValue,
                               const std::string& typeName,
                               const SourceLocation& loc = SourceLocation())
-            : ScriptException("User exception thrown: " + typeName, loc),
+            : ScriptException(describe(excValue, typeName), loc),
               exceptionValue(excValue),
               exceptionTypeName(typeName)
         {
+        }
+
+        /**
+         * MYT-608: "User exception thrown: <Type>: <message>". The message is
+         * the thrown instance's `message` field (or a string payload), so an
+         * uncaught exception says why it was thrown and error fixtures can pin
+         * the reason, not just the type.
+         */
+        static std::string describe(const value::Value& excValue, const std::string& typeName);
+
+        /** The thrown value's message: its `message` field, a string payload, or "". */
+        static std::string messageOf(const value::Value& excValue);
+
+        std::string getDetail() const
+        {
+            return messageOf(exceptionValue);
         }
 
         const value::Value& getExceptionValue() const

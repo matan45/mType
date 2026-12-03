@@ -1,4 +1,5 @@
 #include "MethodCompilerHelper.hpp"
+#include "../types/NullConditionFacts.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
@@ -148,6 +149,8 @@ namespace vm::compiler::visitors
 
         if (body && !fastEmitted)
         {
+            // MYT-608: no null fact from outside holds in the body.
+            types::NullNarrowingBarrier outerFacts(ctx.nullNarrowing, types::NullNarrowingTracker::Barrier::All);
             body->accept(ctx.visitor);
         }
 

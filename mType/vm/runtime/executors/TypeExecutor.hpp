@@ -101,9 +101,9 @@ namespace vm::runtime
         // For a new Box<Int>(...) instance returns "Box<Int>"; falls back to
         // the raw class name if the instance has no declared generic
         // parameters OR if its bindings are incomplete (partial / erased).
-        // Matches the exact spacing produced by ast::GenericType::toString()
-        // (", " after commas) so string equality against the compiler-emitted
-        // target name is valid. Public for reuse by the FFI (MYT-42).
+        // Spelled like ast::GenericType::toString() (", " after commas);
+        // subtype checks compare names without whitespace (MYT-610,
+        // RuntimeSubtypeChecker). Public for reuse by the FFI (MYT-42).
         // MYT-208: takes a raw ObjectInstance* so callers can pass either a
         // shared_ptr's .get() (OBJECT) or a borrowed STACK_OBJECT pointer
         // without re-wrapping. The function does not extend lifetime.
@@ -144,42 +144,6 @@ namespace vm::runtime
             const value::Value& val,
             const std::string& targetTypeName,
             environment::Environment* env);
-        // Shared matching logic for both ObjectInstance and ValueObject
-        // receivers (90% identical paths reduced to one implementation).
-        static bool matchClassAgainstTarget(
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDef,
-            const std::string& className,
-            const std::unordered_map<std::string, std::string>& objBindings,
-            const std::string& targetTypeName,
-            environment::Environment* env);
-
-        // MYT-367: shared interface-hierarchy walk for cast + instanceof.
-        // Walks classDef and its parent-class chain, iterating each
-        // implementedInterfaces entry. For parameterized targets it routes
-        // through substituteTypeExpression + checkInterfaceHierarchyParam
-        // (MYT-44 substitution); for raw targets it uses checkInterfaceHierarchy.
-        // Requires the receiver's generic bindings — empty bindings combined
-        // with a parameterized target fall through to the verbatim
-        // substituteTypeExpression fallback and reject correctly.
-        static bool matchInterfaceWalk(
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDef,
-            const std::unordered_map<std::string, std::string>& objBindings,
-            const std::string& targetTypeName,
-            environment::Environment* env);
-
-        // MYT-44 helpers for parameterized-interface matching. Promoted from
-        // anonymous-namespace to private statics so both _Instanceof.cpp and
-        // _Interface.cpp (which both walk the interface hierarchy) can share
-        // a single implementation without a private subheader.
-        static std::string trimString(const std::string& s);
-        static std::vector<std::string> splitTopLevelTypeArgs(const std::string& params);
-        static std::string substituteTypeExpression(
-            const std::string& expr,
-            const std::unordered_map<std::string, std::string>& bindings);
-        static std::unordered_map<std::string, std::string> rebindForInterface(
-            const runtimeTypes::klass::InterfaceDefinition* ifaceDef,
-            const std::string& substitutedParams);
-
         // Returns `val` (an ARRAY) cast to targetTypeName, or throws
         // ClassCastException. Shared by CAST and CAST_TYPEPARAM (MYT-600).
         value::Value castArrayValue(const value::Value& val, const std::string& targetTypeName);
@@ -198,27 +162,6 @@ namespace vm::runtime
         value::Value castToString(const value::Value& val);
         value::Value castToBool(const value::Value& val);
         value::Value castToObject(const value::Value& val, const std::string& targetTypeName);
-
-        // Interface hierarchy checking (raw mode — existing behavior)
-        static bool checkInterfaceHierarchy(
-            const std::string& interfaceName,
-            const std::string& targetInterface,
-            std::unordered_set<std::string>& visited,
-            environment::Environment* env
-        );
-
-        // Interface hierarchy checking (MYT-44 parameterized mode).
-        // Takes a pre-substituted `interfaceName` string (e.g. "SortedList<Int>")
-        // along with the bindings that produced it. At each recursion step the
-        // bindings are rebuilt against the NEW interface's declared parameters
-        // via rebindForInterface, so parameter names can differ across the chain.
-        static bool checkInterfaceHierarchyParam(
-            const std::string& interfaceName,
-            const std::string& targetInterface,
-            std::unordered_set<std::string>& visited,
-            const std::unordered_map<std::string, std::string>& bindings,
-            environment::Environment* env
-        );
 
         // Convert value to string representation
         std::string valueToString(const value::Value& val);

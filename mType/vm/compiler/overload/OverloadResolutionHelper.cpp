@@ -219,7 +219,11 @@ namespace vm::compiler::overload
 
         std::vector<value::ParameterType> argTypes = inferArgumentTypes(arguments);
 
-        auto result = OverloadResolver::resolveMethodOverload(filteredOverloads, argTypes, location, *ctx.env->getTypeCatalog());
+        // MYT-608: the class chain's type parameters are generic in the
+        // candidates' parameter types; any class (`Bx`) is compared as a class.
+        const auto typeParameters = OverloadResolver::classTypeParameters(classDef);
+        auto result = OverloadResolver::resolveMethodOverload(filteredOverloads, argTypes, location,
+                                                              *ctx.env->getTypeCatalog(), &typeParameters);
 
         if (result.isAmbiguous)
         {
@@ -252,6 +256,12 @@ namespace vm::compiler::overload
         }
 
         if (!result.hasViableCandidates || !result.selectedOverload)
+        {
+            result.selectedOverload = soleOverloadWithArity(filteredOverloads, argTypes.size(),
+                [](const runtimeTypes::klass::MethodDefinition& m) { return m.getUnifiedParameters().size(); });
+        }
+
+        if (!result.selectedOverload)
         {
             std::vector<std::string> argTypeStrings;
             for (const auto& argType : argTypes)

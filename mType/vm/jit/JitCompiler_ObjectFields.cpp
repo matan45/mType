@@ -170,16 +170,12 @@ namespace vm::jit
         cc.cmp(tagReg, static_cast<int32_t>(value::ValueType::BOOL));
         cc.ja(slowLabel);
 
-        // 5. Release the receiver slot's refcount before overwriting it.
-        emitValueDestroy(s, receiverIdx);
-
-        // 6. Raw 16-byte copy of the (primitive) field Value into the slot.
-        Gp destAddr = cc.new_gp64();
-        cc.lea(destAddr, Mem(s.boxedBase,
-                             static_cast<int32_t>(receiverIdx * valueSize)));
+        // 5. Read the (primitive) field Value while the receiver still holds
+        //    the object: releasing the receiver can free the object and its
+        //    field vector when the slot held the last reference (a field read
+        //    off a temporary, `new C().f`), so nothing is read after step 6.
         Vec tmp = cc.new_xmm();
         cc.movdqu(tmp, xmmword_ptr(srcAddr, 0));
-        cc.movdqu(xmmword_ptr(destAddr, 0), tmp);
 
         // Mirror primitive variant payload to stackBase[receiverIdx] so
         // primitive consumers see the unboxed value. The tag-check at step 4
@@ -197,9 +193,7 @@ namespace vm::jit
         Label readBool = cc.new_label();
         Label payloadDone = cc.new_label();
         Gp primPayload = cc.new_gp64();
-        Gp tagCheck = cc.new_gp32();
-        cc.movzx(tagCheck, byte_ptr(srcAddr, 0));
-        cc.cmp(tagCheck, static_cast<int32_t>(value::ValueType::BOOL));
+        cc.cmp(tagReg, static_cast<int32_t>(value::ValueType::BOOL));
         cc.je(readBool);
         cc.mov(primPayload, qword_ptr(srcAddr, 8));
         cc.jmp(payloadDone);
@@ -208,6 +202,14 @@ namespace vm::jit
         // of the underlying 64-bit register, giving a clean 0 or 1.
         cc.movzx(primPayload.r32(), byte_ptr(srcAddr, 8));
         cc.bind(payloadDone);
+
+        // 6. Release the receiver slot's refcount, then store the raw 16-byte
+        //    (primitive) field Value and its payload into the slot.
+        emitValueDestroy(s, receiverIdx);
+        Gp destAddr = cc.new_gp64();
+        cc.lea(destAddr, Mem(s.boxedBase,
+                             static_cast<int32_t>(receiverIdx * valueSize)));
+        cc.movdqu(xmmword_ptr(destAddr, 0), tmp);
         cc.mov(Mem(s.stackBase, receiverIdx * 8), primPayload);
 
         // 7. Bump the inline-hit counter (address baked at compile time).

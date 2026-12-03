@@ -171,7 +171,7 @@ namespace vm::runtime
             value::Value arrayVal = context.stackManager->pop();
             auto array = value::asNativeArray(arrayVal);
 
-            utils::ArrayBoundsChecker::checkBounds(context, environment, static_cast<int>(index), array->size(), "Array");
+            utils::ArrayBoundsChecker::checkBounds(context, environment, index, array->size(), "Array");
 
             size_t arrayIndex = static_cast<size_t>(index);
 
@@ -212,7 +212,7 @@ namespace vm::runtime
             value::Value arrayVal = context.stackManager->pop();
             auto array = value::asNativeArray(arrayVal);
 
-            utils::ArrayBoundsChecker::checkBounds(context, environment, static_cast<int>(index), array->size(), "Array");
+            utils::ArrayBoundsChecker::checkBounds(context, environment, index, array->size(), "Array");
 
             size_t arrayIndex = static_cast<size_t>(index);
 
@@ -251,6 +251,8 @@ namespace vm::runtime
             int64_t index = value::asInt(indexVal);
 
             const auto& array = value::asNativeArray(arrayVal);
+            // MYT-608: bounds-checked like every other element access.
+            utils::ArrayBoundsChecker::checkBounds(context, environment, index, array->size(), "Array");
             context.stackManager->push(array->getIntDirect(static_cast<size_t>(index)));
         }
 
@@ -265,6 +267,7 @@ namespace vm::runtime
             int64_t val = value::asInt(valToSet);
 
             const auto& array = value::asNativeArray(arrayVal);
+            utils::ArrayBoundsChecker::checkBounds(context, environment, index, array->size(), "Array");
             array->setIntDirect(static_cast<size_t>(index), val);
         }
 
@@ -297,28 +300,9 @@ namespace vm::runtime
         ExecutionContext& context;
         std::shared_ptr<environment::Environment> environment;
 
-        // Array creation helpers (out-of-line).
-        std::shared_ptr<value::NativeArray> createJaggedArray(
-            const std::vector<int64_t>& dimensions,
-            size_t dimIndex,
-            const std::string& elementTypeName,
-            size_t totalDimensions
-        );
-
-        std::shared_ptr<value::NativeArray> createNestedArray(
-            const std::vector<int64_t>& dimensions,
-            size_t dimIndex,
-            const std::string& elementTypeName
-        );
-
-        value::Value createPooledMultiDimensionalArray(
-            const std::vector<size_t>& dimensions,
-            const std::string& elementTypeName
-        );
-
         // Inlined helpers for the hot GET/SET dispatch paths.
         inline void getNativeArrayElement(const std::shared_ptr<value::NativeArray>& array, int64_t index, bool alias) {
-            utils::ArrayBoundsChecker::checkBounds(context, environment, static_cast<int>(index), array->size(), "Array");
+            utils::ArrayBoundsChecker::checkBounds(context, environment, index, array->size(), "Array");
 
             // MYT-303: a full object element load only escapes into a named local
             // when the consumer stores it. For transient consumers we keep SoA
@@ -341,7 +325,7 @@ namespace vm::runtime
         }
 
         inline void getFlatMultiArrayElement(const std::shared_ptr<value::FlatMultiArray>& flatArray, int64_t index) {
-            utils::ArrayBoundsChecker::checkBounds(context, environment, static_cast<int>(index), flatArray->size(), "FlatMultiArray");
+            utils::ArrayBoundsChecker::checkBounds(context, environment, index, flatArray->size(), "FlatMultiArray");
 
             // For multi-dimensional arrays, return sub-array; for 1D, return element.
             if (flatArray->getRank() > 1) {
@@ -352,7 +336,7 @@ namespace vm::runtime
         }
 
         inline void getSparseMultiArrayElement(const std::shared_ptr<value::SparseMultiArray>& sparseArray, int64_t index) {
-            utils::ArrayBoundsChecker::checkBounds(context, environment, static_cast<int>(index), sparseArray->size(), "SparseMultiArray");
+            utils::ArrayBoundsChecker::checkBounds(context, environment, index, sparseArray->size(), "SparseMultiArray");
 
             if (sparseArray->getRank() > 1) {
                 context.stackManager->push(value::Value(sparseArray->getSubArray(static_cast<size_t>(index))));
@@ -367,7 +351,7 @@ namespace vm::runtime
         void setNativeArrayElement(const std::shared_ptr<value::NativeArray>& array, int64_t index, const value::Value& valueToSet);
 
         inline void setFlatMultiArrayElement(const std::shared_ptr<value::FlatMultiArray>& flatArray, int64_t index, const value::Value& valueToSet) {
-            utils::ArrayBoundsChecker::checkBounds(context, environment, static_cast<int>(index), flatArray->size(), "FlatMultiArray");
+            utils::ArrayBoundsChecker::checkBounds(context, environment, index, flatArray->size(), "FlatMultiArray");
 
             if (flatArray->getRank() == 1) {
                 flatArray->set(static_cast<size_t>(index), valueToSet);
@@ -379,7 +363,7 @@ namespace vm::runtime
         }
 
         inline void setSparseMultiArrayElement(const std::shared_ptr<value::SparseMultiArray>& sparseArray, int64_t index, const value::Value& valueToSet) {
-            utils::ArrayBoundsChecker::checkBounds(context, environment, static_cast<int>(index), sparseArray->size(), "SparseMultiArray");
+            utils::ArrayBoundsChecker::checkBounds(context, environment, index, sparseArray->size(), "SparseMultiArray");
 
             if (sparseArray->getRank() == 1) {
                 std::vector<size_t> indices = {static_cast<size_t>(index)};

@@ -434,6 +434,122 @@ namespace parser
                 return false;
             }
         }
+
+        // How a type-argument list starting at a `<` ends.
+        enum class TypeArgsEnd
+        {
+            Closed,    // matching `>` found; `after` is the offset past it
+            Unclosed,  // `Name[` followed by `>` / `,`: a broken list (MYT-600)
+            NotTypeArgs
+        };
+
+        struct TypeArgsScan
+        {
+            TypeArgsEnd end = TypeArgsEnd::NotTypeArgs;
+            size_t after = 0;
+        };
+
+        // MYT-610: non-consuming scan of the type-argument list whose `<` is
+        // at peekAhead(lessOffset) (0 = the current token). Depth counts
+        // nested lists, a `>>` closes two (one closing more lists than are
+        // open is a shift), `[]` follows a type. Casts also accept a nullable
+        // argument (`List<Int?>`); call-site lists do not (MYT-596).
+        TypeArgsScan scanTypeArgumentList(const TokenStream& stream, size_t lessOffset,
+                                          bool allowNullableArguments)
+        {
+            int depth = 1;
+            TokenType previous = TokenType::LESS;
+            for (size_t offset = lessOffset + 1; offset <= lessOffset + 100; ++offset)
+            {
+                TokenType type = stream.peekAhead(offset).type;
+                if (type == TokenType::LESS)
+                {
+                    depth++;
+                }
+                else if (type == TokenType::GREATER || type == TokenType::RIGHT_SHIFT)
+                {
+                    depth -= (type == TokenType::GREATER) ? 1 : 2;
+                    if (depth <= 0)
+                    {
+                        return depth == 0 ? TypeArgsScan{TypeArgsEnd::Closed, offset + 1} : TypeArgsScan{};
+                    }
+                }
+                else if (type == TokenType::LBRACKET && isArraySuffixAt(stream, offset, previous))
+                {
+                    type = TokenType::RBRACKET;
+                    ++offset; // the `]`
+                }
+                else if (type == TokenType::QUESTION && allowNullableArguments &&
+                         (previous == TokenType::IDENTIFIER || previous == TokenType::GREATER ||
+                          previous == TokenType::RBRACKET || isPrimitiveTypeKeyword(previous)))
+                {
+                    // `Int?`: keep `previous` as the type it follows.
+                    continue;
+                }
+                else if (type != TokenType::IDENTIFIER && type != TokenType::COMMA &&
+                         !isPrimitiveTypeKeyword(type))
+                {
+                    // An unclosed `Name[` is a broken type-argument list
+                    // (MYT-605); END, a `[` with an index, anything else is not.
+                    const bool unclosed = type == TokenType::LBRACKET &&
+                                          isUnclosedArraySuffixAt(stream, offset, previous);
+                    return unclosed ? TypeArgsScan{TypeArgsEnd::Unclosed, 0} : TypeArgsScan{};
+                }
+                previous = type;
+            }
+            return {};
+        }
+
+        // MYT-610: the tokens after `(` (peekAhead(1) is a name) read as a
+        // type ending at its `)`: `Name`, `Name<...>`, `Name[]...`, `Name?`.
+        struct CastTypeScan
+        {
+            bool isType = false;
+            // Type arguments, `[]` or `?`: never an expression, so a cast
+            // whatever follows the `)` (javac's rule).
+            bool unambiguous = false;
+            size_t closeOffset = 0; // offset of the `)`
+        };
+
+        CastTypeScan scanCastType(const TokenStream& stream)
+        {
+            size_t offset = 2;
+            TokenType previous = TokenType::IDENTIFIER;
+            bool unambiguous = false;
+            if (stream.peekAhead(offset).type == TokenType::LESS)
+            {
+                const TypeArgsScan args = scanTypeArgumentList(stream, offset, /*allowNullableArguments=*/true);
+                if (args.end == TypeArgsEnd::Unclosed)
+                {
+                    // A broken type: commit so the type parser reports it.
+                    return {true, true, 0};
+                }
+                if (args.end != TypeArgsEnd::Closed)
+                {
+                    return {};
+                }
+                offset = args.after;
+                previous = TokenType::GREATER;
+                unambiguous = true;
+            }
+            while (stream.peekAhead(offset).type == TokenType::LBRACKET &&
+                   isArraySuffixAt(stream, offset, previous))
+            {
+                offset += 2;
+                previous = TokenType::RBRACKET;
+                unambiguous = true;
+            }
+            if (stream.peekAhead(offset).type == TokenType::QUESTION)
+            {
+                ++offset;
+                unambiguous = true;
+            }
+            if (stream.peekAhead(offset).type != TokenType::RPAREN)
+            {
+                return {};
+            }
+            return {true, unambiguous, offset};
+        }
     }
 
     bool ExpressionParser::canParseCast() const
@@ -466,43 +582,17 @@ namespace parser
 
         if (type == TokenType::IDENTIFIER)
         {
-            Token afterId = tokenStream.peekAhead(2);
-
-            if (afterId.type == TokenType::RPAREN)
+            // MYT-610: a cast needs a whole type up to its `)` (the uppercase
+            // `X<` / `X[` guess misread `(MAX < n)` and `(ARR[0])`). A plain
+            // `(name)` is a cast only before an operand (MYT-605); a type with
+            // arguments, `[]` or `?` always is. `(Name?)` is a cast so the
+            // nullable-cast diagnostic fires.
+            const CastTypeScan scan = scanCastType(tokenStream);
+            if (!scan.isType)
             {
-                return canStartCastOperand(tokenStream.peekAhead(3).type);
+                return false;
             }
-
-            if (afterId.type == TokenType::LBRACKET)
-            {
-                std::string idValue = std::string(nextToken.stringValue);
-                if (!idValue.empty() && std::isupper(idValue[0]))
-                {
-                    return true;
-                }
-            }
-
-            if (afterId.type == TokenType::LESS)
-            {
-                std::string idValue = std::string(nextToken.stringValue);
-                if (!idValue.empty() && std::isupper(idValue[0]))
-                {
-                    return true;
-                }
-            }
-
-            if (afterId.type == TokenType::QUESTION)
-            {
-                Token afterQuestion = tokenStream.peekAhead(3);
-                if (afterQuestion.type == TokenType::RPAREN)
-                {
-                    std::string idValue = std::string(nextToken.stringValue);
-                    if (!idValue.empty() && std::isupper(static_cast<unsigned char>(idValue[0])))
-                    {
-                        return true;
-                    }
-                }
-            }
+            return scan.unambiguous || canStartCastOperand(tokenStream.peekAhead(scan.closeOffset + 1).type);
         }
 
         return false;
@@ -734,7 +824,12 @@ namespace parser
             {
                 if (!genericTypeArguments.empty() && parts.size() >= 2)
                 {
-                    return parseGenericMethodCall(parts[0], parts[1], genericTypeArguments);
+                    // MYT-610: `A::B::m<X>(...)` calls `m` on `A::B`, like the
+                    // non-generic form; only parts[0] and parts[1] used to be
+                    // kept, which called `A::B<X>(...)` and dropped `m`.
+                    const std::vector<std::string> qualifier(parts.begin(), parts.end() - 1);
+                    return parseGenericMethodCall(QualifiedNameParser::buildQualifiedName(qualifier),
+                                                  parts.back(), genericTypeArguments);
                 }
                 else
                 {
@@ -807,41 +902,15 @@ namespace parser
 
         try
         {
-            int depth = 1;
-            TokenType previous = TokenType::LESS;
-            for (size_t offset = 1; offset <= 100; ++offset)
+            // A `>>` closing more lists than are open is a shift
+            // (`f < A >> (y)`), not the end of the type arguments; an unclosed
+            // `Name[` is a broken list the type-argument parser reports.
+            const TypeArgsScan args = scanTypeArgumentList(tokenStream, 0, /*allowNullableArguments=*/false);
+            if (args.end == TypeArgsEnd::Closed)
             {
-                TokenType type = tokenStream.peekAhead(offset).type;
-                if (type == TokenType::LESS)
-                {
-                    depth++;
-                }
-                else if (type == TokenType::GREATER || type == TokenType::RIGHT_SHIFT)
-                {
-                    // A `>>` closing more lists than are open is a shift
-                    // (`f < A >> (y)`), not the end of the type arguments.
-                    depth -= (type == TokenType::GREATER) ? 1 : 2;
-                    if (depth <= 0)
-                    {
-                        return depth == 0 && tokenStream.peekAhead(offset + 1).type == TokenType::LPAREN;
-                    }
-                }
-                else if (type == TokenType::LBRACKET && isArraySuffixAt(tokenStream, offset, previous))
-                {
-                    type = TokenType::RBRACKET;
-                    ++offset; // the `]`
-                }
-                else if (type != TokenType::IDENTIFIER && type != TokenType::COMMA &&
-                         !isPrimitiveTypeKeyword(type))
-                {
-                    // An unclosed `Name[` is a broken type-argument list
-                    // (MYT-605); END, a `[` with an index, anything else is not.
-                    return type == TokenType::LBRACKET && isUnclosedArraySuffixAt(tokenStream, offset, previous);
-                }
-                previous = type;
+                return tokenStream.peekAhead(args.after).type == TokenType::LPAREN;
             }
-
-            return false;
+            return args.end == TypeArgsEnd::Unclosed;
         }
         catch (...)
         {

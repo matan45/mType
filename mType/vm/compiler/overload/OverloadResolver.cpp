@@ -2,6 +2,7 @@
 #include <cstddef>
 #include "../../../environment/registry/TypeCatalog.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
+#include "../../../environment/registry/ClassDefinition.hpp"
 #include <algorithm>
 #include <climits>
 
@@ -122,23 +123,64 @@ namespace vm::compiler::overload
         return args;
     }
 
-    // Detects generic parameters (T, K, V): single uppercase letter, or
-    // two-letter uppercase-prefixed name not registered as a real type.
+    // MYT-608: a type parameter is a name the candidate or its scope declares
+    // (T, Item, T1). A registered class never is, even with a two-letter name:
+    // `Bx<Num>` used to match as a generic parameter (lowest priority) because
+    // user classes are not in the catalog's type map, and a longer class name
+    // then failed to resolve. An undeclared single uppercase letter that names
+    // no class still counts, as before.
     static bool isGenericParameter(const std::string& typeName,
-                                   const environment::registry::TypeCatalog& catalog) {
-        if (typeName.length() == 1 && std::isupper(typeName[0])) {
+                                   const environment::registry::TypeCatalog& catalog,
+                                   const OverloadResolver::TypeParameterNames* typeParameters) {
+        if (typeParameters && typeParameters->count(typeName)) {
             return true;
         }
-        if (typeName.length() == 2 && std::isupper(typeName[0]) && !catalog.hasType(typeName)) {
-            return true;
+        if (catalog.findClass(typeName)) {
+            return false;
         }
-        return false;
+        return typeName.length() == 1 && std::isupper(static_cast<unsigned char>(typeName[0]));
+    }
+
+    // MYT-608: steps from `child` up to `parent` along the registered classes'
+    // parent names; -1 when `parent` is not an ancestor. The catalog's
+    // inheritance tracker only records the built-ins (Int -> Object), so a
+    // user class never matched a parent-class parameter by inheritance: an
+    // overloaded call with a subclass argument reported "no matching
+    // overload" (single-letter classes only matched as "type parameters").
+    static int classInheritanceDistance(const environment::registry::TypeCatalog& catalog,
+                                        const std::string& child, const std::string& parent)
+    {
+        std::string current = child;
+        for (int distance = 0; distance < 64; ++distance) {
+            if (current == parent) {
+                return distance;
+            }
+            auto classDef = catalog.findClass(current);
+            if (!classDef || classDef->getParentClassName().empty()) {
+                break;
+            }
+            current = types::TypeConversionUtils::extractBaseTypeName(classDef->getParentClassName());
+        }
+        return catalog.getInheritanceDistance(child, parent);
+    }
+
+    OverloadResolver::TypeParameterNames OverloadResolver::classTypeParameters(
+        const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef)
+    {
+        TypeParameterNames names;
+        for (auto current = classDef; current; current = current->getParentClass()) {
+            for (const auto& param : current->getGenericParameters()) {
+                names.insert(param.name);
+            }
+        }
+        return names;
     }
 
     ConversionType OverloadResolver::getConversionType(
         const value::ParameterType& from,
         const value::ParameterType& to,
-        const environment::registry::TypeCatalog& catalog)
+        const environment::registry::TypeCatalog& catalog,
+        const TypeParameterNames* typeParameters)
     {
         // Generic-parameter check must precede exact match. Single capitals
         // like T/K/V should be detected before any other check so they get
@@ -152,7 +194,7 @@ namespace vm::compiler::overload
                 baseClassName = className.substr(0, anglePos);
             }
 
-            if (isGenericParameter(baseClassName, catalog)) {
+            if (isGenericParameter(baseClassName, catalog, typeParameters)) {
                 return ConversionType::GENERIC_PARAMETER;
             }
 
@@ -182,7 +224,7 @@ namespace vm::compiler::overload
                             const std::string& fromArg = fromArgs[i];
                             const std::string& toArg = toArgs[i];
 
-                            if (isGenericParameter(toArg, catalog)) {
+                            if (isGenericParameter(toArg, catalog, typeParameters)) {
                                 allExact = false;
                             } else if (fromArg == toArg) {
                                 // Exact on this argument.
@@ -236,7 +278,8 @@ namespace vm::compiler::overload
             if (from.isClass() && to.isClass()) {
                 std::string fromBase = types::TypeConversionUtils::stripNullable(from.getClassName());
                 std::string toBase = types::TypeConversionUtils::stripNullable(to.getClassName());
-                if (catalog.isSubtypeOf(fromBase, toBase)) {
+                if (catalog.isSubtypeOf(fromBase, toBase) ||
+                    classInheritanceDistance(catalog, fromBase, toBase) >= 0) {
                     return ConversionType::INHERITANCE;
                 }
                 // class -> interface fallback. FunctionNode::classifyParameterType
@@ -309,15 +352,16 @@ namespace vm::compiler::overload
         const std::string& parentType,
         const environment::registry::TypeCatalog& catalog)
     {
-        return catalog.getInheritanceDistance(childType, parentType);
+        return classInheritanceDistance(catalog, childType, parentType);
     }
 
     ParameterConversion OverloadResolver::analyzeParameterConversion(
         const value::ParameterType& argumentType,
         const value::ParameterType& parameterType,
-        const environment::registry::TypeCatalog& catalog)
+        const environment::registry::TypeCatalog& catalog,
+        const TypeParameterNames* typeParameters)
     {
-        ConversionType convType = getConversionType(argumentType, parameterType, catalog);
+        ConversionType convType = getConversionType(argumentType, parameterType, catalog, typeParameters);
 
         if (convType == ConversionType::INCOMPATIBLE) {
             return ParameterConversion(ConversionType::INCOMPATIBLE, 0);
@@ -340,7 +384,7 @@ namespace vm::compiler::overload
                     auto typeArgs = parseTypeArguments(paramClassName);
 
                     for (const auto& arg : typeArgs) {
-                        if (isGenericParameter(arg, catalog)) {
+                        if (isGenericParameter(arg, catalog, typeParameters)) {
                             distance++;
                         }
                     }
@@ -359,12 +403,13 @@ namespace vm::compiler::overload
     ParameterConversion OverloadResolver::analyzeParameterConversion(
         const std::string& argumentTypeName,
         const std::string& parameterTypeName,
-        const environment::registry::TypeCatalog& catalog)
+        const environment::registry::TypeCatalog& catalog,
+        const TypeParameterNames* typeParameters)
     {
         auto argType = typeNameToParameterType(argumentTypeName);
         auto paramType = typeNameToParameterType(parameterTypeName);
 
-        return analyzeParameterConversion(argType, paramType, catalog);
+        return analyzeParameterConversion(argType, paramType, catalog, typeParameters);
     }
 
     value::ParameterType OverloadResolver::typeNameToParameterType(const std::string& typeName)

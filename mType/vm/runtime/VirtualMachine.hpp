@@ -343,6 +343,8 @@ namespace vm::runtime
         void setDebuggingEnabled(bool enabled) { debuggingEnabled = enabled; }
         bool isDebuggingEnabled() const { return debuggingEnabled; }
         std::shared_ptr<environment::Environment> getEnvironment() const { return environment; }
+        // Hot-path access without the shared_ptr copy's atomic refcount (MYT-200).
+        environment::Environment* environmentPtr() const { return environment.get(); }
         const std::vector<CallFrame>& getCallStack() const { return callStack; }
         size_t getInstructionPointer() const { return instructionPointer; }
         // MYT-228: mutable access for JIT helpers that need to consult the
@@ -579,8 +581,6 @@ namespace vm::runtime
         value::Value performBinaryOp(const value::Value& left, const value::Value& right, bytecode::OpCode op);
         void checkStackUnderflow(size_t required) const;
         value::ValueType stringToValueType(const std::string& typeName);
-        std::shared_ptr<value::NativeArray> createJaggedArray(const std::vector<int>& dimensions, size_t dimIndex, const std::string& elementTypeName, size_t totalDimensions);
-        std::shared_ptr<value::NativeArray> createNestedArray(const std::vector<int>& dimensions, size_t dimIndex, const std::string& elementTypeName);
 
         // Stack operation helpers (temporary until moved to StackManager)
         void push(const value::Value& value);

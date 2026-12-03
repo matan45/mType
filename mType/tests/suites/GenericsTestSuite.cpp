@@ -917,5 +917,43 @@ namespace tests::testSuite
                         errorPath + "myt602StaticExplicitArgMismatch.mt",
                         TestType::ERROR_EXPECTED,
                         "Method 'S::keep' parameter 1 expects Num but got Tag");
+
+        // === MYT-610: one run-time subtype rule (RuntimeSubtypeChecker) ===
+        // isClassOf and interface casts project the receiver through
+        // extends / implements like the compiler (SupertypeProjector).
+        addOutputVerificationTest("MYT-610 isClassOf Ignores Type-Argument Spacing",
+                        passPath + "myt610IsClassOfSpacingCanonical.mt");
+        addOutputVerificationTest("MYT-610 isClassOf Parent Interface Uses Parent Bindings",
+                        passPath + "myt610IsClassOfParentInterfaceBindings.mt");
+        addOutputVerificationTest("MYT-610 isClassOf Parameterized Superclass Through Extends",
+                        passPath + "myt610IsClassOfSuperclassBindings.mt");
+        addOutputVerificationTest("MYT-610 isClassOf Raw Target Keeps Erasure",
+                        passPath + "myt610RawTargetErasure.mt");
+
+        // === MYT-610: `A::B::m<X>(...)` keeps the method name ===
+        addTestFromFile("MYT-610 Three-Part Generic Static Call Names The Qualifier",
+                        errorPath + "myt610ThreePartGenericStaticCall.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class or interface 'A::b' not found");
+        addTestFromFile("MYT-610 Three-Part Static Call Names The Qualifier",
+                        errorPath + "myt610ThreePartStaticCall.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class or interface 'A::b' not found");
+
+        // === MYT-608: declared two-letter type parameters stay generic ===
+        addOutputVerificationTest("MYT-608 Two-Letter Type Parameters Stay Generic",
+                        passPath + "myt608TwoLetterTypeParamsStayGeneric.mt");
+
+        // === MYT-608: inherited and unqualified generic statics are inferred ===
+        addTestFromFile("MYT-608 Inherited Generic Static Infers From Declaring Class",
+                        errorPath + "myt608GenericStaticViaSubclassInferConflict.mt",
+                        TestType::ERROR_EXPECTED,
+                        "inferred as 'Num' from arguments but expected type suggests 'Tag'");
+        addOutputVerificationTest("MYT-608 Unqualified Static Calls Compile As Qualified Ones",
+                        passPath + "myt608UnqualifiedStaticInfer.mt");
+        addTestFromFile("MYT-608 Unqualified Generic Static Call Infers Its Type Argument",
+                        errorPath + "myt608UnqualifiedStaticInferConflict.mt",
+                        TestType::ERROR_EXPECTED,
+                        "inferred as 'Num' from arguments but expected type suggests 'Tag'");
     }
 }

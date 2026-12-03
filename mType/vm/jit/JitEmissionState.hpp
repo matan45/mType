@@ -296,6 +296,10 @@ namespace vm::jit
                  int stackOff, SlotType type);
     void emitUnbox(JitEmissionState& s, asmjit::x86::Gp srcAddr,
                    int stackOff, SlotType type);
+    // MYT-609: a helper wrote a BOXED slot: mirror its primitive payload into
+    // stackBase (jit_unbox_int, 0 for non-numbers), as GET_FIELD does, so an
+    // emitter reading stackBase directly (array index, array size) sees it.
+    void emitMirrorBoxedPayload(JitEmissionState& s, int stackIdx);
     void emitEnsureUnboxed(JitEmissionState& s, int stackIdx,
                            SlotType type, SlotType targetType);
     void emitBoxOrCopy(JitEmissionState& s, asmjit::x86::Gp destAddr,
@@ -312,6 +316,25 @@ namespace vm::jit
     // by the function and OSR compiles). MYT-606: jumped to directly by
     // helpers that report an error through their return value.
     asmjit::Label pendingExceptionExitLabel(JitEmissionState& s);
+    // MYT-608: leave through the pending-exception exit when a helper's
+    // returned status is kJitFault (it already stored the error).
+    void emitStatusExit(JitEmissionState& s, asmjit::x86::Gp status);
+
+    // MYT-609: the unbox of a boxed operand of a typed arithmetic op (ADD_INT,
+    // MUL_FLOAT, ...) or of an INVOKE_INT_* / INVOKE_FLOAT_* op, exactly as the
+    // interpreter does it (jit_arith_unbox_*, jit_invoke_unbox_*): the payload
+    // into stackBase[stackIdx], an operand of another type to the
+    // pending-exception exit. A non-boxed slot is left as it is.
+    void emitArithUnboxed(JitEmissionState& s, int stackIdx, SlotType type, SlotType targetType, bool isLeft);
+    void emitInvokeUnboxed(JitEmissionState& s, int stackIdx, SlotType type, SlotType targetType);
+    // MYT-609: the interpreter quickened this generic op to a typed one
+    // (trySpecializeArithmetic): its operands are not typed, so it compiles as
+    // the generic op.
+    bool isQuickenedSite(const JitEmissionState& s);
+    // MYT-608: raise an interpreter-worded runtime error (JitRuntimeError) at
+    // s.currentIP and leave through the pending-exception exit. Emitted on
+    // the failing branch of an inline check; control does not come back.
+    void emitRuntimeErrorExit(JitEmissionState& s, JitRuntimeError kind);
     void emitGenericBinop(JitEmissionState& s, uint64_t helperFn,
                           SlotType lType, SlotType rType);
     void emitCmp(JitEmissionState& s, CmpOp kind);

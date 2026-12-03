@@ -349,9 +349,6 @@ private:
 
     // === Helper Methods — out-of-line in .cpp (ObjectInstancePool / ValueObject / StringPool / ClassDefinition) ===
 
-    int64_t unboxInt(const std::shared_ptr<runtimeTypes::klass::ObjectInstance>& obj);
-    double unboxFloat(const std::shared_ptr<runtimeTypes::klass::ObjectInstance>& obj);
-
     // Value-based unbox: handles both ObjectInstance and ValueObject
     int64_t unboxIntFromValue(const value::Value& val);
     double unboxFloatFromValue(const value::Value& val);

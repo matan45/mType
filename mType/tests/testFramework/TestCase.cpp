@@ -1,4 +1,5 @@
 #include "TestCase.hpp"
+#include "LauncherSearchPaths.hpp"
 #include <cstddef>
 #include "../../errors/UndefinedException.hpp"
 #include "../../errors/TypeException.hpp"
@@ -447,12 +448,7 @@ namespace tests::testFramework
 #endif
             // Try known build output paths relative to working directory
             std::string launcherPath;
-            std::vector<std::string> searchPaths = {
-                "bin/mType/Debug/x64/" + launcherName,
-                "bin/mType/Release/x64/" + launcherName,
-                "bin/" + launcherStem + "/Debug/x64/" + launcherName,
-                "bin/" + launcherStem + "/Release/x64/" + launcherName
-            };
+            const std::vector<std::string> searchPaths = ::tests::launcherSearchPaths(launcherStem, launcherName);
             for (const auto& candidate : searchPaths)
             {
                 if (std::filesystem::exists(candidate))

@@ -1,4 +1,5 @@
 #include "LibraryTestSuite.hpp"
+#include "../testFramework/LauncherSearchPaths.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../services/ScriptInterpreter.hpp"
@@ -1967,12 +1968,8 @@ namespace tests::testSuite
                 std::string launcherName = "mtype-launcher";
 #endif
                 std::string launcherPath;
-                std::vector<std::string> searchPaths = {
-                    "bin/mType/Debug/x64/" + launcherName,
-                    "bin/mType/Release/x64/" + launcherName,
-                    "bin/mtype-launcher/Debug/x64/" + launcherName,
-                    "bin/mtype-launcher/Release/x64/" + launcherName
-                };
+                const std::vector<std::string> searchPaths =
+                    ::tests::launcherSearchPaths("mtype-launcher", launcherName);
                 for (const auto& candidate : searchPaths) {
                     if (fs::exists(candidate)) {
                         launcherPath = candidate;
@@ -2111,12 +2108,8 @@ namespace tests::testSuite
                 std::string launcherName = "mtype-launcher";
 #endif
                 std::string launcherPath;
-                std::vector<std::string> searchPaths = {
-                    "bin/mType/Debug/x64/" + launcherName,
-                    "bin/mType/Release/x64/" + launcherName,
-                    "bin/mtype-launcher/Debug/x64/" + launcherName,
-                    "bin/mtype-launcher/Release/x64/" + launcherName
-                };
+                const std::vector<std::string> searchPaths =
+                    ::tests::launcherSearchPaths("mtype-launcher", launcherName);
                 for (const auto& candidate : searchPaths) {
                     if (fs::exists(candidate)) {
                         launcherPath = candidate;
@@ -2254,12 +2247,8 @@ namespace tests::testSuite
                 std::string launcherName = "mtype-launcher";
 #endif
                 std::string launcherPath;
-                std::vector<std::string> searchPaths = {
-                    "bin/mType/Debug/x64/" + launcherName,
-                    "bin/mType/Release/x64/" + launcherName,
-                    "bin/mtype-launcher/Debug/x64/" + launcherName,
-                    "bin/mtype-launcher/Release/x64/" + launcherName
-                };
+                const std::vector<std::string> searchPaths =
+                    ::tests::launcherSearchPaths("mtype-launcher", launcherName);
                 for (const auto& candidate : searchPaths) {
                     if (fs::exists(candidate)) { launcherPath = candidate; break; }
                 }

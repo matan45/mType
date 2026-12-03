@@ -1,5 +1,5 @@
 #include "TypeExecutor.hpp"
-#include <cctype>
+#include "../utils/RuntimeSubtypeChecker.hpp"
 #include "../utils/NullCheckUtils.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ValueShim.hpp"
@@ -8,182 +8,6 @@
 
 namespace vm::runtime
 {
-    // ============================================================
-    // MYT-44 helpers — promoted to private statics on TypeExecutor.
-    // Implement string-level substitution needed to discriminate
-    // `list isClassOf List<Int>` from `list isClassOf List<String>`,
-    // given that ClassDefinition::implementedInterfaces stores entries
-    // verbatim from the parser ("List<E>" where E references the
-    // declaring class's own type parameter).
-    // ============================================================
-
-    std::string TypeExecutor::trimString(const std::string& s)
-    {
-        size_t start = 0;
-        while (start < s.size() && std::isspace(static_cast<unsigned char>(s[start])))
-        {
-            ++start;
-        }
-        size_t end = s.size();
-        while (end > start && std::isspace(static_cast<unsigned char>(s[end - 1])))
-        {
-            --end;
-        }
-        return s.substr(start, end - start);
-    }
-
-    // Split a type-parameter list like "<Int, Map<K, V>>" into its top-level
-    // atoms. Tolerates both spacing conventions (parser emits no-space, see
-    // ParserUtils.cpp:208; GenericType::toString() emits with-space). Depth
-    // counter guarantees inner commas inside nested `<...>` do not split the
-    // outer list. Accepts either the bracketed form ("<...>") or the bare
-    // inner body. Empty/malformed input returns empty (defensive).
-    std::vector<std::string> TypeExecutor::splitTopLevelTypeArgs(const std::string& params)
-    {
-        std::string body = trimString(params);
-        if (body.empty())
-        {
-            return {};
-        }
-        if (body.front() == '<' && body.back() == '>')
-        {
-            body = body.substr(1, body.size() - 2);
-        }
-        body = trimString(body);
-        if (body.empty())
-        {
-            return {};
-        }
-
-        std::vector<std::string> atoms;
-        int depth = 0;
-        size_t argStart = 0;
-        for (size_t i = 0; i < body.size(); ++i)
-        {
-            char c = body[i];
-            if (c == '<')
-            {
-                ++depth;
-            }
-            else if (c == '>')
-            {
-                --depth;
-                if (depth < 0)
-                {
-                    return {};
-                }
-            }
-            else if (c == ',' && depth == 0)
-            {
-                std::string piece = trimString(body.substr(argStart, i - argStart));
-                if (!piece.empty())
-                {
-                    atoms.push_back(std::move(piece));
-                }
-                argStart = i + 1;
-            }
-        }
-
-        if (depth != 0)
-        {
-            return {};
-        }
-
-        std::string last = trimString(body.substr(argStart));
-        if (!last.empty())
-        {
-            atoms.push_back(std::move(last));
-        }
-        return atoms;
-    }
-
-    // Recursively substitute type-parameter names in a type expression using
-    // a bindings map like {"E": "Int"}. Output always uses ", " (with space)
-    // between top-level atoms so the result lines up with GenericType::
-    // toString() / MYT-41's buildParameterizedName spacing contract, enabling
-    // string equality against compiler-emitted target strings. Only leaf
-    // atoms are looked up; "List" stays a class name, only "E" is replaced.
-    // Unknown atoms left verbatim (matches buildParameterizedName fallback).
-    std::string TypeExecutor::substituteTypeExpression(
-        const std::string& expr,
-        const std::unordered_map<std::string, std::string>& bindings)
-    {
-        std::string trimmed = trimString(expr);
-        if (trimmed.empty())
-        {
-            return trimmed;
-        }
-
-        size_t genericStart = trimmed.find('<');
-        std::string base;
-        std::string params;
-        if (genericStart == std::string::npos)
-        {
-            base = trimmed;
-            params = "";
-        }
-        else
-        {
-            base = trimmed.substr(0, genericStart);
-            params = trimmed.substr(genericStart);
-        }
-
-        if (params.empty())
-        {
-            auto it = bindings.find(base);
-            if (it != bindings.end() && !it->second.empty())
-            {
-                return it->second;
-            }
-            return base;
-        }
-
-        std::vector<std::string> atoms = splitTopLevelTypeArgs(params);
-        std::string out = base;
-        out += "<";
-        for (size_t i = 0; i < atoms.size(); ++i)
-        {
-            if (i > 0) out += ", ";
-            out += substituteTypeExpression(atoms[i], bindings);
-        }
-        out += ">";
-        return out;
-    }
-
-    // Compute fresh bindings for recursion into an interface's extended-
-    // interfaces list. Rebind step makes interface-on-interface inheritance
-    // correct when parameter names differ across the chain. On arity mismatch
-    // (malformed input or raw extends), returns empty — callers interpret
-    // that as "bail out of parameterized recursion for this branch."
-    std::unordered_map<std::string, std::string> TypeExecutor::rebindForInterface(
-        const runtimeTypes::klass::InterfaceDefinition* ifaceDef,
-        const std::string& substitutedParams)
-    {
-        std::unordered_map<std::string, std::string> result;
-        if (!ifaceDef)
-        {
-            return result;
-        }
-
-        const auto& declaredParams = ifaceDef->getGenericParameters();
-        if (declaredParams.empty())
-        {
-            return result;
-        }
-
-        std::vector<std::string> atoms = splitTopLevelTypeArgs(substitutedParams);
-        if (atoms.size() != declaredParams.size())
-        {
-            return result;
-        }
-
-        for (size_t i = 0; i < declaredParams.size(); ++i)
-        {
-            result[declaredParams[i].name] = atoms[i];
-        }
-        return result;
-    }
-
     bool TypeExecutor::checkInstanceofObject(
         const value::Value& val,
         const std::string& targetTypeName,
@@ -233,14 +57,25 @@ namespace vm::runtime
         if (!obj) {
             return false;
         }
+        // MYT-610 (perf gate): a raw class target is decided by the
+        // superclass chain alone (RuntimeSubtypeChecker::reachesByName), so
+        // it needs no full type name. Rebuilding one made every miss in
+        // `if (a isClassOf Dog)` hot loops twice as slow.
+        const auto* classDef = obj->getClassDefinitionRaw();
+        if (classDef && targetTypeName.find('<') == std::string::npos) {
+            if (classDef->getName() == targetTypeName || classDef->isSubclassOf(targetTypeName)) {
+                return true;
+            }
+            if (env && env->findClass(targetTypeName)) {
+                return false;
+            }
+        }
         // Reconstruct FULL parameterized type ("Box<Int>") from runtime
         // bindings — classDef->getName() is the raw "Box" only (MYT-40
         // Option A). This is what enables `box isClassOf Box<Int>` to
         // discriminate from `Box<String>`.
-        std::string className = reconstructObjectFullType(obj);
-        return matchClassAgainstTarget(obj->getClassDefinition(), className,
-                                       obj->getGenericTypeBindings(),
-                                       targetTypeName, env);
+        return utils::RuntimeSubtypeChecker::isInstance(
+            *obj->getClassDefinition(), reconstructObjectFullType(obj), targetTypeName, env);
     }
 
     bool TypeExecutor::checkInstanceofValueObject(
@@ -255,119 +90,8 @@ namespace vm::runtime
         // Value classes can also be generic — mirror the ObjectInstance path.
         // Most value-class instances won't have bindings, so reconstruction
         // reduces to classDef->getName() in that case.
-        std::string className = reconstructValueObjectFullType(obj);
-        return matchClassAgainstTarget(obj->getClassDefinition(), className,
-                                       obj->getGenericTypeBindings(),
-                                       targetTypeName, env);
-    }
-
-    bool TypeExecutor::matchClassAgainstTarget(
-        std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDef,
-        const std::string& className,
-        const std::unordered_map<std::string, std::string>& objBindings,
-        const std::string& targetTypeName,
-        environment::Environment* env)
-    {
-        std::string baseClassName = ::types::TypeConversionUtils::extractBaseTypeName(className);
-        std::string baseTargetName = ::types::TypeConversionUtils::extractBaseTypeName(targetTypeName);
-
-        // Parameterized-target guard: if the target has type arguments, must
-        // NOT fall through to base-only match — else Box<String> would
-        // incorrectly satisfy `isClassOf Box<Int>`.
-        bool targetHasParams = (targetTypeName.find('<') != std::string::npos);
-
-        bool result = false;
-        if (className == targetTypeName) {
-            result = true;
-        } else if (!targetHasParams && baseClassName == baseTargetName) {
-            // Raw target — backward compat: `Box<Int> isClassOf Box` → true.
-            result = true;
-        }
-
-        if (!result) {
-            if (!targetHasParams) {
-                // Raw target — walk subclass chain by name, allow
-                // erased-to-base matches.
-                result = classDef->isSubclassOf(targetTypeName);
-                if (!result && baseTargetName != targetTypeName) {
-                    result = classDef->isSubclassOf(baseTargetName);
-                }
-            } else {
-                // Parameterized target — upcast only succeeds when base
-                // matches by inheritance AND type-argument strings agree.
-                // Propagating type arguments through `extends` is out of
-                // scope for v1.
-                std::string classParams;
-                size_t genericStart = className.find('<');
-                if (genericStart != std::string::npos) {
-                    classParams = className.substr(genericStart);
-                }
-                std::string targetParams = targetTypeName.substr(targetTypeName.find('<'));
-                if (classDef->isSubclassOf(baseTargetName) &&
-                    classParams == targetParams) {
-                    result = true;
-                }
-            }
-        }
-
-        // Check implemented interfaces via the shared MYT-367 helper. Both
-        // raw and parameterized paths live there; this site previously
-        // inlined the same logic but it now also serves the cast path.
-        if (!result) {
-            result = matchInterfaceWalk(classDef, objBindings, targetTypeName, env);
-        }
-
-        return result;
-    }
-
-    // MYT-367: lifted out of matchClassAgainstTarget so the cast path
-    // (TypeExecutor_Cast.cpp::castToObject) can route through the same
-    // parameterized-aware walk that instanceof already uses. Walking
-    // shape and target-arity discrimination is byte-equivalent to the
-    // previous inline copy — preserves the parent-class chain so a
-    // parameterized cast against an interface inherited from a parent
-    // class still matches.
-    bool TypeExecutor::matchInterfaceWalk(
-        std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDef,
-        const std::unordered_map<std::string, std::string>& objBindings,
-        const std::string& targetTypeName,
-        environment::Environment* env)
-    {
-        bool targetHasParams = (targetTypeName.find('<') != std::string::npos);
-        std::string baseTargetName =
-            ::types::TypeConversionUtils::extractBaseTypeName(targetTypeName);
-
-        auto currentClass = classDef;
-        while (currentClass) {
-            const auto& interfaces = currentClass->getImplementedInterfaces();
-            for (const auto& iface : interfaces) {
-                if (targetHasParams) {
-                    std::string substituted = substituteTypeExpression(iface, objBindings);
-                    if (substituted == targetTypeName) {
-                        return true;
-                    }
-                    std::unordered_set<std::string> visited;
-                    if (checkInterfaceHierarchyParam(
-                            substituted, targetTypeName, visited,
-                            objBindings, env)) {
-                        return true;
-                    }
-                } else {
-                    std::string baseIfaceName =
-                        ::types::TypeConversionUtils::extractBaseTypeName(iface);
-                    if (iface == targetTypeName || baseIfaceName == baseTargetName) {
-                        return true;
-                    }
-                    std::unordered_set<std::string> visited;
-                    if (checkInterfaceHierarchy(iface, targetTypeName, visited, env)) {
-                        return true;
-                    }
-                }
-            }
-            currentClass = currentClass->getParentClass();
-        }
-
-        return false;
+        return utils::RuntimeSubtypeChecker::isInstance(
+            *obj->getClassDefinition(), reconstructValueObjectFullType(obj), targetTypeName, env);
     }
 
     TypeExecutor::TypeComponents TypeExecutor::extractTypeComponents(const std::string& typeName) {

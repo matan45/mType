@@ -23,8 +23,8 @@ namespace vm::jit
         s.stackDepth--;
         SlotType rType = popType(s);
         SlotType lType = popType(s);
-        emitEnsureUnboxed(s, s.stackDepth, rType, SlotType::INT);
-        emitEnsureUnboxed(s, s.stackDepth - 1, lType, SlotType::INT);
+        emitInvokeUnboxed(s, s.stackDepth, rType, SlotType::INT);
+        emitInvokeUnboxed(s, s.stackDepth - 1, lType, SlotType::INT);
 
         if (op == OpCode::INVOKE_INT_DIV || op == OpCode::INVOKE_INT_MOD)
         {
@@ -33,9 +33,8 @@ namespace vm::jit
             cc.test(right, right);
             Label nz = cc.new_label();
             cc.jnz(nz);
-            InvokeNode* dz;
-            cc.invoke(Out(dz), reinterpret_cast<uint64_t>(jit_throw_div_by_zero),
-                      FuncSignature::build<void>());
+            emitRuntimeErrorExit(s, op == OpCode::INVOKE_INT_DIV
+                ? JitRuntimeError::IntDivideByZero : JitRuntimeError::IntModuloByZero);
             cc.bind(nz);
             Gp left = cc.new_gp64();
             cc.mov(left, Mem(s.stackBase, (s.stackDepth - 1) * 8));
@@ -143,7 +142,7 @@ namespace vm::jit
     {
         auto& cc = s.cc;
         SlotType rType = popType(s);
-        emitEnsureUnboxed(s, s.stackDepth - 1, rType, SlotType::INT);
+        emitInvokeUnboxed(s, s.stackDepth - 1, rType, SlotType::INT);
 
         if (op == OpCode::INVOKE_INT_NEG)
         {
@@ -169,7 +168,7 @@ namespace vm::jit
     bool emitInvokeIntGetValue(JitEmissionState& s)
     {
         SlotType rType = popType(s);
-        emitEnsureUnboxed(s, s.stackDepth - 1, rType, SlotType::INT);
+        emitInvokeUnboxed(s, s.stackDepth - 1, rType, SlotType::INT);
         s.slotTypes.push_back(SlotType::INT);
         return true;
     }

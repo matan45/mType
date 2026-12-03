@@ -81,14 +81,9 @@ public value class Float {
 
     // Type conversion
     public function toInt(): Int {
-        // Truncates toward zero
-        int intValue = 0;
-        if (this.value >= 0.0) {
-            intValue = this.value;  // Implicit cast truncates
-        } else {
-            intValue = this.value;
-        }
-        return new Int(intValue);
+        // Truncates toward zero. MYT-609: float -> int narrowing is explicit;
+        // the implicit store this used kept the float in the int variable.
+        return new Int((int) this.value);
     }
 
     // Utility methods (Object interface)

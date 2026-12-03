@@ -276,5 +276,9 @@ namespace tests::testSuite
         addTestFromFile("Lambda Capture Mutable Loop Var Error (MYT-215)",
                         errorPath + "lambdaCaptureMutableLoopVar.mt",
                         TestType::ERROR_EXPECTED);
+
+        // === MYT-609: a captured type-inferred local keeps its type ===
+        addOutputVerificationTest("MYT-609 Captured Inferred Local Widens In A Lambda",
+                        passPath + "myt609LambdaCapturedInferredLocal.mt");
     }
 }

@@ -7,6 +7,7 @@
 #include "../../value/ValueObject.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../runtime/utils/CheckedArithmetic.hpp"
+#include "../runtime/utils/GenericArithmetic.hpp"
 
 namespace vm::jit
 {
@@ -74,100 +75,75 @@ namespace vm::jit
         return false;
     }
 
-    static void performGenericBinop(value::Value* result,
-                                     const value::Value* left,
-                                     const value::Value* right,
-                                     char op)
+    // MYT-609: a generic ADD/SUB/MUL/DIV/MOD in compiled code: the numbers by
+    // the interpreter's own core (GenericArithmetic), errors as the pending
+    // exception (kJitFault), never thrown through JIT frames.
+    static int64_t performGenericBinop(value::Value* result,
+                                       const value::Value* left,
+                                       const value::Value* right,
+                                       vm::runtime::utils::GenericArithmetic::Op op,
+                                       JitContext* ctx, uint64_t ip)
     {
-        if (value::isInt(*left) && value::isInt(*right))
+        using GenericArithmetic = vm::runtime::utils::GenericArithmetic;
+        std::string error;
+        switch (GenericArithmetic::apply(op, *left, *right, *result, error))
         {
-            int64_t l = value::asInt(*left);
-            int64_t r = value::asInt(*right);
-            switch (op)
-            {
-                case '+': *result = l + r; return;
-                case '-': *result = l - r; return;
-                case '*': *result = l * r; return;
-                case '/':
-                    if (r == 0) throw errors::RuntimeException("Division by zero");
-                    *result = vm::runtime::utils::wrappingDiv64(l, r); return;
-                case '%':
-                    if (r == 0) throw errors::RuntimeException("Modulo by zero");
-                    *result = vm::runtime::utils::wrappingMod64(l, r); return;
-            }
+            case GenericArithmetic::Outcome::Done:
+                return kJitOk;
+            case GenericArithmetic::Outcome::Error:
+                return jit_raise_runtime_message(ctx, ip, error);
+            case GenericArithmetic::Outcome::NotNumbers:
+                break;
         }
-
-        bool leftIsNumeric = value::isFloat(*left) || value::isInt(*left);
-        bool rightIsNumeric = value::isFloat(*right) || value::isInt(*right);
-
-        if (leftIsNumeric && rightIsNumeric)
-        {
-            double l = value::isFloat(*left)
-                ? value::asFloat(*left)
-                : static_cast<double>(value::asInt(*left));
-            double r = value::isFloat(*right)
-                ? value::asFloat(*right)
-                : static_cast<double>(value::asInt(*right));
-
-            switch (op)
-            {
-                case '+': *result = l + r; return;
-                case '-': *result = l - r; return;
-                case '*': *result = l * r; return;
-                case '/':
-                    if (r == 0.0) throw errors::RuntimeException("Division by zero");
-                    *result = l / r; return;
-                case '%':
-                    throw errors::RuntimeException("Modulo not supported for float");
-            }
-        }
-
         // MYT-254: string concatenation for ADD with at least one string-like
-        // operand. Mirrors ArithmeticExecutor::performBinaryOp's string-concat
-        // path so JIT-compiled outer loops handle `"-" + (i % 13)` and similar
-        // mixed-type ADD chains the same way the interpreter does. Without
-        // this, the throw below was being caught into ctx->pendingException
-        // and the JIT loop continued with garbage, producing corrupted
-        // String VALUE_OBJECTs whose value field held the right operand's
-        // raw int (boxed_primitive_dispatch_hot.mt regression).
+        // operand, as ArithmeticExecutor::performBinaryOp does it. MYT-609: a
+        // String box counts as a string (`stringBox + 1` is "s1" in both tiers).
         // MYT-317: isAnyString covers STRING_INLINE alongside heap STRING.
-        if (op == '+' &&
-            (value::isAnyString(*left) || value::isAnyString(*right)))
+        if (op == GenericArithmetic::Op::Add)
         {
+            value::Value l;
+            value::Value r;
+            std::string unboxError;
+            GenericArithmetic::unbox(*left, l, unboxError, "left");
+            GenericArithmetic::unbox(*right, r, unboxError, "right");
             std::string ls, rs;
-            if (valueToStringForConcat(*left, ls) &&
-                valueToStringForConcat(*right, rs))
+            if ((value::isAnyString(l) || value::isAnyString(r)) &&
+                valueToStringForConcat(l, ls) && valueToStringForConcat(r, rs))
             {
                 *result = value::StringPool::getInstance().intern(ls + rs);
-                return;
+                return kJitOk;
             }
         }
-
-        throw errors::RuntimeException("Unsupported operand types for arithmetic");
+        return jit_raise_runtime_message(ctx, ip, "Invalid binary operation");
     }
 
-    void jit_generic_add(value::Value* result, const value::Value* left, const value::Value* right)
+    int64_t jit_generic_add(value::Value* result, const value::Value* left, const value::Value* right,
+                            JitContext* ctx, uint64_t ip)
     {
-        performGenericBinop(result, left, right, '+');
+        return performGenericBinop(result, left, right, vm::runtime::utils::GenericArithmetic::Op::Add, ctx, ip);
     }
 
-    void jit_generic_sub(value::Value* result, const value::Value* left, const value::Value* right)
+    int64_t jit_generic_sub(value::Value* result, const value::Value* left, const value::Value* right,
+                            JitContext* ctx, uint64_t ip)
     {
-        performGenericBinop(result, left, right, '-');
+        return performGenericBinop(result, left, right, vm::runtime::utils::GenericArithmetic::Op::Sub, ctx, ip);
     }
 
-    void jit_generic_mul(value::Value* result, const value::Value* left, const value::Value* right)
+    int64_t jit_generic_mul(value::Value* result, const value::Value* left, const value::Value* right,
+                            JitContext* ctx, uint64_t ip)
     {
-        performGenericBinop(result, left, right, '*');
+        return performGenericBinop(result, left, right, vm::runtime::utils::GenericArithmetic::Op::Mul, ctx, ip);
     }
 
-    void jit_generic_div(value::Value* result, const value::Value* left, const value::Value* right)
+    int64_t jit_generic_div(value::Value* result, const value::Value* left, const value::Value* right,
+                            JitContext* ctx, uint64_t ip)
     {
-        performGenericBinop(result, left, right, '/');
+        return performGenericBinop(result, left, right, vm::runtime::utils::GenericArithmetic::Op::Div, ctx, ip);
     }
 
-    void jit_generic_mod(value::Value* result, const value::Value* left, const value::Value* right)
+    int64_t jit_generic_mod(value::Value* result, const value::Value* left, const value::Value* right,
+                            JitContext* ctx, uint64_t ip)
     {
-        performGenericBinop(result, left, right, '%');
+        return performGenericBinop(result, left, right, vm::runtime::utils::GenericArithmetic::Op::Mod, ctx, ip);
     }
 }

@@ -160,8 +160,8 @@ namespace vm::compiler::visitors
 
                 if (paramType.basicType != argType)
                 {
-                    // Allow int to float conversion
-                    if (!(paramType.basicType == value::ValueType::FLOAT && argType == value::ValueType::INT))
+                    // MYT-610: the shared rule (int -> float widening).
+                    if (!::types::TypeConversionUtils::canImplicitlyConvert(argType, paramType.basicType))
                     {
                         throw errors::TypeException(
                             "Constructor parameter " + std::to_string(i + 1) +

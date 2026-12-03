@@ -113,8 +113,8 @@ namespace vm::compiler::types
             }
         }
 
-        std::string functionName = funcCall->getFunctionName();
-        const auto* funcMetadata = findOverloadMetadata(
+        std::string functionName = callNameInContext(funcCall);
+        const auto* funcMetadata = findCallMetadata(
             functionName,
             funcCall->getArgumentCount(),
             funcCall->getArguments());

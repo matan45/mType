@@ -79,14 +79,10 @@ namespace vm::compiler::types
         const std::string& source,
         const std::unordered_set<std::string>* calleeTypeParameters) const
     {
-        auto stripSpaces = [](std::string s) {
-            s.erase(std::remove(s.begin(), s.end(), ' '), s.end());
-            return s;
-        };
         const int targetDims = ::types::TypeConversionUtils::arrayDimensionCount(target);
         const int sourceDims = ::types::TypeConversionUtils::arrayDimensionCount(source);
-        const std::string targetElement = stripSpaces(::types::TypeConversionUtils::arrayElementTypeName(target));
-        const std::string sourceElement = stripSpaces(::types::TypeConversionUtils::arrayElementTypeName(source));
+        const std::string targetElement = ::types::TypeConversionUtils::canonicalTypeName(::types::TypeConversionUtils::arrayElementTypeName(target));
+        const std::string sourceElement = ::types::TypeConversionUtils::canonicalTypeName(::types::TypeConversionUtils::arrayElementTypeName(source));
 
         // MYT-602: an element type that is not concrete (a type parameter, as
         // in a `T[]` parameter) is judged like a MYT-600 generic argument: it

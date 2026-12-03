@@ -578,5 +578,47 @@ namespace tests::testSuite
                         errorPath + "myt606IntArrayFromFloatLiteral.mt",
                         TestType::ERROR_EXPECTED,
                         "cannot assign float[] to int[]");
+
+        // === MYT-608: a typed statement always declares (shadows a global) ===
+        addOutputVerificationTest("MYT-608 Typed Declaration Shadows A Global",
+                        passPath + "myt608TypedDeclShadowsGlobal.mt");
+        addTestFromFile("MYT-608 Same-Scope Redeclaration Still Rejected",
+                        errorPath + "myt608SameScopeRedeclare.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Variable 'a' is already defined in this scope");
+
+        // === MYT-609: type-inferred locals; every store checked against the declared type ===
+        addOutputVerificationTest("MYT-609 Inferred Locals Have Their Initializer's Type",
+                        passPath + "myt609InferredLocalTypes.mt");
+        addOutputVerificationTest("MYT-609 Interface Call Result Has Its Declared Type",
+                        passPath + "myt609InferredInterfaceCallLocal.mt");
+        addTestFromFile("MYT-609 Inferred Int Local Rejects A String",
+                        errorPath + "myt609InferredLocalStringStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign string to int");
+        addTestFromFile("MYT-609 Typed Int Local Rejects A String",
+                        errorPath + "myt609TypedLocalStringStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign string to int");
+        addTestFromFile("MYT-609 Int Global Rejects A String",
+                        errorPath + "myt609GlobalStringStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign string to int");
+        addTestFromFile("MYT-609 Float Store Into Int Local Rejected",
+                        errorPath + "myt609FloatToIntStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign float to int");
+        addTestFromFile("MYT-609 Inferred Object Local Keeps Its Class",
+                        errorPath + "myt609InferredLocalClassMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-609 Null Initializer Cannot Be Inferred",
+                        errorPath + "myt609InferNullLocal.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot infer type for local variable 'x'");
+        addTestFromFile("MYT-609 Void Call Initializer Cannot Be Inferred",
+                        errorPath + "myt609InferVoidCallLocal.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot infer type for local variable 'x'");
     }
 }

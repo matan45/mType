@@ -30,7 +30,9 @@ namespace vm::compiler::visitors
 
         std::string className;
         std::string methodName;
-        size_t colonPos = actualFunctionName.find("::");
+        // MYT-610: split at the LAST `::`, like the generic form and static
+        // fields (`A::B::m` is `m` on `A::B`).
+        size_t colonPos = actualFunctionName.rfind("::");
         if (colonPos != std::string::npos)
         {
             className = actualFunctionName.substr(0, colonPos);
@@ -50,10 +52,12 @@ namespace vm::compiler::visitors
                 className, methodName, arguments, node->getLocation());
         }
 
-        for (const auto& arg : arguments)
-        {
-            arg->accept(ctx.visitor);
-        }
+        // MYT-610: compiled against the resolved overload's parameters, so an
+        // int argument to a float parameter is widened (INT_TO_FLOAT) as on
+        // every other call path; it used to be compiled untyped.
+        TypedArgumentCompiler::compile(ctx, arguments,
+                                       staticCallParameterTypes(className, methodName, resolvedMethodName,
+                                                                arguments.size()));
 
         emitBindTypeArgsIfNeeded(node);
 
@@ -66,6 +70,29 @@ namespace vm::compiler::visitors
         ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_STATIC,
                                      static_cast<uint64_t>(nameIndex),
                                      static_cast<uint64_t>(arguments.size()), node);
+    }
+
+    std::vector<std::string> FunctionCallHelper::staticCallParameterTypes(const std::string& className,
+                                                                          const std::string& methodName,
+                                                                          const std::string& resolvedMethodName,
+                                                                          size_t argCount) const
+    {
+        if (const auto* metadata = ctx.program.getFunction(resolvedMethodName))
+        {
+            return metadata->parameterTypes;
+        }
+        // The class being compiled has no metadata for a method whose body
+        // comes later; its AST has the parameters (MYT-606).
+        if (ctx.currentClassNode && ctx.currentClassNode->getClassName() == className)
+        {
+            auto own = TypedArgumentCompiler::classNodeMethodParameters(ctx.currentClassNode, methodName,
+                                                                         argCount, true);
+            if (!own.empty())
+            {
+                return own;
+            }
+        }
+        return TypedArgumentCompiler::methodParameters(ctx.env->findClass(className), methodName, argCount);
     }
 
     void FunctionCallHelper::emitMethodCallInClassContext(ast::FunctionCallNode* node, const std::string& functionName,

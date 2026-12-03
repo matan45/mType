@@ -1,0 +1,33 @@
+#pragma once
+#include <cstddef>
+#include <optional>
+#include <string>
+#include "../../../ast/NodeClassesDeclaration.hpp"
+
+namespace environment { class Environment; }
+
+namespace vm::compiler::types
+{
+    /**
+     * MYT-608: an unqualified call inside a class names a static method the
+     * way its qualified form does. `keep(x)` in a method of S, where S or an
+     * ancestor declares a static `keep` taking one argument, is `S::keep(x)`:
+     * the same overload resolution (on the declaring class), type-argument
+     * inference and argument checks. It used to compile under the bare name,
+     * so a generic `T` stayed unbound and the arguments went unchecked, and an
+     * inherited static was "Function 'keep' not found". In an instance method
+     * an instance method of the same name and arity still wins (`this.m(x)`).
+     */
+    class UnqualifiedCallTarget
+    {
+    public:
+        // "S::name" when the call is a static method call; nullopt otherwise
+        // (an instance method, a free function, or not inside a method).
+        static std::optional<std::string> staticCall(const ast::ClassNode* classNode,
+                                                     bool inInstanceMethod,
+                                                     bool inStaticMethod,
+                                                     const environment::Environment& env,
+                                                     const std::string& name,
+                                                     size_t argCount);
+    };
+}

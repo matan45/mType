@@ -136,5 +136,55 @@ namespace tests::testSuite
                         passPath + "myt606MixedComparisons.mt");
         addOutputVerificationTest("MYT-606 Mixed Int/Float Comparisons Hot",
                         passPath + "myt606MixedComparisonsHotLoop.mt");
+
+        // === MYT-610: JIT float comparisons with NaN follow IEEE 754 ===
+        addOutputVerificationTest("MYT-610 NaN Comparisons In Compiled Code",
+                        passPath + "myt610NanComparisonsHotFn.mt");
+
+        // === MYT-608: JIT arithmetic faults are the interpreter's errors ===
+        addTestFromFile("MYT-608 JIT Integer Division By Zero",
+                        errorPath + "myt608JitDivByZeroHotFn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Division by zero");
+
+        // === MYT-610: int arguments to float method parameters widen ===
+        addOutputVerificationTest("MYT-610 Method Int Argument To Float Parameter",
+                        passPath + "myt610MethodIntArgToFloatParam.mt");
+
+        // === MYT-609: inferred locals widen at compile time; no implicit narrowing ===
+        addOutputVerificationTest("MYT-609 Inferred Local Widening In JIT Code",
+                        passPath + "myt609InferredLocalWideningHotLoop.mt");
+        addTestFromFile("MYT-609 Compound Int Plus Float Rejected",
+                        errorPath + "myt609CompoundIntPlusFloat.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign float to int");
+
+        // === MYT-609: typed arithmetic on boxed operands in JIT code; MYT-608 float div by zero ===
+        addOutputVerificationTest("MYT-609 JIT Float Field Times Int Hot Loop",
+                        passPath + "myt609JitFloatFieldPlusIntHotLoop.mt");
+        addOutputVerificationTest("MYT-609 JIT Int Field Arithmetic Hot Loop",
+                        passPath + "myt609JitIntFieldArithHotLoop.mt");
+        addTestFromFile("MYT-608 JIT Float Division By Zero",
+                        errorPath + "myt608JitFloatDivByZeroHotLoop.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Division by zero");
+
+        // === MYT-609: generic arithmetic is one core in both tiers; no int/float mixing at run time ===
+        addOutputVerificationTest("MYT-609 JIT Quickened Generic Add On Boxes",
+                        passPath + "myt609JitQuickenedGenericAddBoxes.mt");
+        addTestFromFile("MYT-609 Untyped Int Plus Float Rejected",
+                        errorPath + "myt609StrictMixedArithmetic.mt",
+                        TestType::ERROR_EXPECTED,
+                        "ADD requires operands of the same numeric type");
+        addTestFromFile("MYT-609 JIT Untyped Int Plus Float Rejected",
+                        errorPath + "myt609JitStrictMixedBoxes.mt",
+                        TestType::ERROR_EXPECTED,
+                        "ADD requires operands of the same numeric type");
+        addOutputVerificationTest("MYT-609 JIT Generic Op Result As Array Index",
+                        passPath + "myt609JitGenericOpBoxedIndex.mt");
+        addOutputVerificationTest("MYT-609 JIT String Box Concatenation",
+                        passPath + "myt609JitStringBoxConcat.mt");
+        addOutputVerificationTest("MYT-609 JIT Float Box Field Receiver",
+                        passPath + "myt609JitFloatBoxFieldReceiver.mt");
     }
 }

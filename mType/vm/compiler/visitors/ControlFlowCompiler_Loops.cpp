@@ -7,12 +7,15 @@
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../token/TokenType.hpp"
+#include "../types/NullAssignmentScan.hpp"
 #include "../types/NullConditionFacts.hpp"
 
 namespace vm::compiler::visitors
 {
     value::Value ControlFlowCompiler::compileWhile(ast::WhileNode* node)
     {
+        // MYT-608: what the loop assigns is unknown at its condition.
+        types::NullAssignmentScan::invalidateLoop(ctx.nullNarrowing, {node->getBody()});
         // Emit LOOP_START marker for optimization passes
         ctx.emitter.emitWithLocation(bytecode::OpCode::LOOP_START, node);
 
@@ -78,6 +81,8 @@ namespace vm::compiler::visitors
 
     value::Value ControlFlowCompiler::compileDoWhile(ast::DoWhileNode* node)
     {
+        // MYT-608: what the loop assigns is unknown at its next iteration.
+        types::NullAssignmentScan::invalidateLoop(ctx.nullNarrowing, {node->getBody()});
         ctx.emitter.emitWithLocation(bytecode::OpCode::LOOP_START, node);
 
         size_t loopStart = ctx.program.getCurrentOffset();
@@ -155,6 +160,9 @@ namespace vm::compiler::visitors
             node->getInitialization()->accept(ctx.visitor);
             statementCleanup::emitStatementCleanup(ctx, node->getInitialization(), offsetBefore);
         }
+
+        // MYT-608: what the loop assigns is unknown at its condition.
+        types::NullAssignmentScan::invalidateLoop(ctx.nullNarrowing, {node->getUpdate(), node->getBody()});
 
         ctx.emitter.emitWithLocation(bytecode::OpCode::LOOP_START, node);
 

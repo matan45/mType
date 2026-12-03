@@ -404,16 +404,6 @@ namespace vm::jit
         }
     }
 
-    void jit_throw_div_by_zero()
-    {
-        throw errors::RuntimeException("Division by zero");
-    }
-
-    void jit_throw_shift_out_of_range(int64_t /*count*/)
-    {
-        throw errors::RuntimeException("Shift amount must be between 0 and 63");
-    }
-
     void jit_throw_stack_overflow(size_t maxDepth)
     {
         std::ostringstream oss;

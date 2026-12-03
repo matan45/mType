@@ -1,5 +1,6 @@
 #include "ClassCompiler.hpp"
 #include "FieldStoreCheck.hpp"
+#include "TrivialConstructorMarker.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../analysis/DefiniteAssignmentAnalyzer.hpp"
@@ -159,76 +160,9 @@ namespace vm::compiler::visitors
 
     void ClassCompiler::markTrivialConstructors(ast::ClassNode* node)
     {
-        auto classDef = ctx.env->findClass(node->getClassName());
-        if (!classDef) return;
-
-        const auto& ctorNodes = node->getConstructors();
-        const auto& ctorDefs = classDef->getConstructors();
-
-        // Order must line up — ClassRegistrar adds each ctor in AST order. If they
-        // don't match (e.g., an implicit default ctor snuck in), bail rather than guess.
-        if (ctorNodes.size() != ctorDefs.size()) return;
-
-        for (size_t i = 0; i < ctorNodes.size(); ++i)
-        {
-            auto* ctor = dynamic_cast<ast::nodes::classes::ConstructorNode*>(ctorNodes[i].get());
-            if (!ctor) continue;
-            if (ctor->hasSuperInitializer()) continue;
-
-            std::vector<std::string> paramNames;
-            const auto& params = ctor->getParametersWithTypes();
-            paramNames.reserve(params.size());
-            for (const auto& p : params) paramNames.push_back(p.first);
-
-            auto trivial = analysis::DefiniteAssignmentAnalyzer::analyzeTrivialCtor(
-                ctor->getBodyPtr(), paramNames);
-            if (!trivial.has_value()) continue;
-
-            // Keep only assignments to this-class instance fields. Inherited fields
-            // could legitimately live on the slow path; we don't silently skip
-            // parent-side initialiser bytecode.
-            const auto& ownInstanceFields = classDef->getInstanceFields();
-            std::vector<std::pair<std::string, size_t>> filtered;
-            std::vector<std::pair<size_t, size_t>> indexed;
-            filtered.reserve(trivial->size());
-            indexed.reserve(trivial->size());
-            bool allOwned = true;
-            for (const auto& pr : *trivial)
-            {
-                if (ownInstanceFields.count(pr.first) == 0) { allOwned = false; break; }
-                size_t fieldIdx = classDef->getFieldIndex(pr.first);
-                if (fieldIdx == SIZE_MAX) { allOwned = false; break; }
-                filtered.push_back(pr);
-                indexed.emplace_back(fieldIdx, pr.second);
-            }
-            if (!allOwned) continue;
-
-            // Final instance fields with inline initializers (e.g. `final int CHANNELS
-            // = 32`) are set by the constructor's bytecode prologue. The trivial fast
-            // path skips the entire constructor bytecode, so those initialisations
-            // would be lost. Reject trivial classification when any final instance
-            // field exists in this class or its hierarchy.
-            bool hasFinalFields = false;
-            for (const auto& [fname, fdef] : ownInstanceFields)
-            {
-                if (fdef->isFinal()) { hasFinalFields = true; break; }
-            }
-            if (!hasFinalFields)
-            {
-                auto parent = classDef->getParentClass();
-                while (parent && !hasFinalFields)
-                {
-                    for (const auto& [fname, fdef] : parent->getInstanceFields())
-                    {
-                        if (fdef->isFinal()) { hasFinalFields = true; break; }
-                    }
-                    parent = parent->getParentClass();
-                }
-            }
-            if (hasFinalFields) continue;
-
-            ctorDefs[i]->setTrivialFieldAssignments(std::move(filtered), std::move(indexed));
-        }
+        // MYT-610: the rules (auto-bound parameters, initializers, widening,
+        // the implicit super()) live in TrivialConstructorMarker.
+        TrivialConstructorMarker::mark(*node, ctx.env->findClass(node->getClassName()));
     }
 
     void ClassCompiler::computeSkipDefaultInitFields(ast::ClassNode* node)

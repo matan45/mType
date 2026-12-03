@@ -1,9 +1,10 @@
 #include "TypeExecutor.hpp"
 #include <cstdint>
 #include "../utils/NullCheckUtils.hpp"
+#include "../utils/ErrorLocationHelper.hpp"
+#include "../utils/RuntimeSubtypeChecker.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ValueShim.hpp"
-#include "../../../errors/UserException.hpp"
 
 namespace vm::runtime
 {
@@ -143,9 +144,11 @@ namespace vm::runtime
             TypeComponents classComp = extractTypeComponents(className);
             TypeComponents targetComp = extractTypeComponents(targetTypeName);
 
+            // MYT-610: interface targets go through the shared subtype rule.
             bool canCast = checkExactMatch(className, targetTypeName, classComp, targetComp) ||
-                           matchInterfaceWalk(classDef, obj->getGenericTypeBindings(),
-                                              targetTypeName, environment.get());
+                           utils::RuntimeSubtypeChecker::isInstance(
+                               *classDef, reconstructValueObjectFullType(obj),
+                               targetTypeName, environment.get());
 
             if (canCast) {
                 return val;
@@ -174,8 +177,8 @@ namespace vm::runtime
         bool canCast = checkExactMatch(className, targetTypeName, classComp, targetComp) ||
                        checkUpcastMatch(classDef, targetTypeName, targetComp, classComp.baseName, classComp.typeParams) ||
                        checkDowncastMatch(classComp.baseName, targetComp.baseName, classComp.typeParams, targetComp.typeParams) ||
-                       matchInterfaceWalk(classDef, obj->getGenericTypeBindings(),
-                                          targetTypeName, environment.get());
+                       utils::RuntimeSubtypeChecker::isInstance(
+                           *classDef, reconstructObjectFullType(obj), targetTypeName, environment.get());
 
         if (canCast) {
             // Cast is a runtime type check — preserve the original Value's tag
@@ -193,14 +196,10 @@ namespace vm::runtime
     }
 
     void TypeExecutor::throwCastError(const std::string& message) {
-        auto* loc = context.program->getSourceLocation(context.instructionPointer);
-        errors::SourceLocation errorLoc = loc ?
-            errors::SourceLocation(loc->filename, loc->line, loc->column) :
-            errors::SourceLocation();
-
-        // UserException with type "Exception" so it can be caught by
-        // catch(Exception e). Future work could create a CastError exception
-        // class that extends Exception.
-        throw errors::UserException(message, "Exception", errorLoc);
+        // MYT-608: a real ClassCastException instance (falling back to
+        // RuntimeException, then Exception), so `catch (Exception e)` binds an
+        // object whose getMessage() is the cast message. It used to throw a
+        // bare string payload, which the catch variable then held.
+        utils::ErrorLocationHelper::throwUserException(context, environment, "ClassCastException", message);
     }
 }

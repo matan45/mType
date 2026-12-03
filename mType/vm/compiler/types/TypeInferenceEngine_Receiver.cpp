@@ -17,11 +17,6 @@ namespace vm::compiler::types
 {
     namespace
     {
-        std::string withoutSpaces(std::string name)
-        {
-            name.erase(std::remove(name.begin(), name.end(), ' '), name.end());
-            return name;
-        }
     }
 
     std::string TypeInferenceEngine::applyReceiverTypeArguments(const std::string& declaredType,
@@ -39,7 +34,8 @@ namespace vm::compiler::types
             return declaredType;
         }
         std::string substituted = ::types::TypeSubstitutionService().resolveGenericType(declaredType, *bindings);
-        if (withoutSpaces(substituted) == withoutSpaces(declaredType) ||
+        if (::types::TypeConversionUtils::canonicalTypeName(substituted) ==
+                ::types::TypeConversionUtils::canonicalTypeName(declaredType) ||
             !namesOnlyKnownTypes(::types::TypeConversionUtils::stripNullable(substituted)))
         {
             return declaredType;
@@ -155,7 +151,21 @@ namespace vm::compiler::types
                 const std::string seen = applyReceiverTypeArguments(declared, receiver, name);
                 if (seen == declared)
                 {
-                    return std::nullopt;
+                    // MYT-609: a return type naming none of the interface's
+                    // type parameters (`int` of IntFunction.apply) is the
+                    // call's type as declared; only a parameter the receiver
+                    // left unbound is unknown. It was always unknown, so
+                    // `x = fn.apply(1)` was an untyped local.
+                    std::vector<std::string> interfaceParams;
+                    for (const auto& param : iface->getGenericParameters())
+                    {
+                        interfaceParams.push_back(param.name);
+                    }
+                    if (!interfaceParams.empty() && mentionsUnboundTypeParameter(declared, interfaceParams))
+                    {
+                        return std::nullopt;
+                    }
+                    return declared;
                 }
                 return seen;
             }

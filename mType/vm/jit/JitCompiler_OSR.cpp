@@ -331,13 +331,20 @@ namespace vm::jit
         emitCleanup(s);
         cc.mov(byte_ptr(ctxPtr, offsetof(JitContext, hasReturnValue)), 0);
 
-        // MYT-601: pending-exception exit (emitPendingExceptionExit), bound
-        // as in emitFunctionBody. OSRManager rethrows the pending exception
-        // before reading any OSR state, so no locals write-back is needed.
+        // MYT-601/608: pending-exception exit, reached only by a jump from a
+        // failing helper (emitPendingExceptionExit / emitStatusExit), bound
+        // as in emitFunctionBody. STORE_LOCAL writes locals through to
+        // memory, so they are current at every such jump: write them back
+        // and flag the exit. OSRManager hands them to the interpreter before
+        // rethrowing, so a catch in this function sees the loop's state
+        // (it used to see the locals from OSR entry).
         if (s.hasAwaitDeoptExit)
         {
             cc.ret();
             cc.bind(s.functionDeoptExitLabel);
+            invalidateAllHints(s);
+            emitLocalsWriteBack(s);
+            cc.mov(byte_ptr(ctxPtr, offsetof(JitContext, osrFaultExit)), 1);
             emitCleanup(s);
             cc.mov(byte_ptr(ctxPtr, offsetof(JitContext, hasReturnValue)), 0);
             cc.ret();

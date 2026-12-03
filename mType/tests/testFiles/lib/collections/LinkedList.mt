@@ -33,8 +33,13 @@ class LinkedList<T> implements List<T>, Deque<T> {
             this.head = newNode;
             this.tail = newNode;
         } else {
-            newNode.prev = this.tail;
-            this.tail.next = newNode;
+            // MYT-608: a non-empty list has a tail, but the check is on head,
+            // so the nullable tail is read through a checked local.
+            Node<T>? last = this.tail;
+            if (last != null) {
+                newNode.prev = last;
+                last.next = newNode;
+            }
             this.tail = newNode;
         }
         this.count++;

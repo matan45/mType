@@ -165,11 +165,8 @@ namespace vm::compiler::types
         // not only a whole "T" or the element of "T[]". The result spells
         // generic arguments without spaces ("Two<Num,Num[]>").
         std::string substituted = ::types::TypeSubstitutionService().resolveGenericType(returnType, substitutions);
-        auto withoutSpaces = [](std::string name) {
-            name.erase(std::remove(name.begin(), name.end(), ' '), name.end());
-            return name;
-        };
-        if (withoutSpaces(substituted) == withoutSpaces(returnType))
+        if (::types::TypeConversionUtils::canonicalTypeName(substituted) ==
+            ::types::TypeConversionUtils::canonicalTypeName(returnType))
         {
             return std::nullopt;
         }

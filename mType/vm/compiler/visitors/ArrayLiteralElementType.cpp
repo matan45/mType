@@ -11,20 +11,6 @@ namespace vm::compiler::visitors
         using ::types::TypeConversionUtils;
         using ast::nodes::expressions::ArrayLiteralNode;
 
-        std::string withoutSpaces(const std::string& typeName)
-        {
-            std::string result;
-            result.reserve(typeName.size());
-            for (char c : typeName)
-            {
-                if (c != ' ')
-                {
-                    result += c;
-                }
-            }
-            return result;
-        }
-
         // The primitive a box class holds ("Int" -> INT); VOID for any other.
         value::ValueType boxedPrimitive(const std::string& className)
         {
@@ -75,7 +61,7 @@ namespace vm::compiler::visitors
         {
             return "";
         }
-        const std::string target = withoutSpaces(TypeConversionUtils::stripNullable(
+        const std::string target = TypeConversionUtils::canonicalTypeName(TypeConversionUtils::stripNullable(
             ctx.getCurrentExpectedTypeContext().expectedClassName));
         if (!TypeConversionUtils::hasArraySuffix(target))
         {
@@ -242,7 +228,7 @@ namespace vm::compiler::visitors
                 continue;
             }
             auto* newNode = dynamic_cast<ast::NewNode*>(element.get());
-            if (!newNode || withoutSpaces(newNode->getClassName()) != elementType)
+            if (!newNode || TypeConversionUtils::canonicalTypeName(newNode->getClassName()) != elementType)
             {
                 return false;
             }
@@ -252,6 +238,6 @@ namespace vm::compiler::visitors
 
     std::string ArrayLiteralElementType::staticClassName(ast::ASTNode* element) const
     {
-        return withoutSpaces(ctx.typeInference.inferExpressionClassName(element));
+        return TypeConversionUtils::canonicalTypeName(ctx.typeInference.inferExpressionClassName(element));
     }
 }

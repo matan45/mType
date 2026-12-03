@@ -70,6 +70,13 @@ namespace vm::compiler::visitors
             value::ValueType argType,
             const std::string& argTypeStr,
             size_t paramIndex,
-            const ast::SourceLocation& location);
+            const ast::SourceLocation& location,
+            const std::unordered_set<std::string>* calleeTypeParameters);
+
+        // MYT-608: `typeName` is a type parameter: declared by the callee or
+        // its class, or an undeclared single uppercase letter that names no
+        // class. A two-letter class (`Bx`) is a class.
+        bool isTypeParameterName(const std::string& typeName,
+                                 const std::unordered_set<std::string>* calleeTypeParameters) const;
     };
 }

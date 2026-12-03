@@ -374,7 +374,7 @@ namespace tests::testSuite
         // Probe 1/1b/2b: generic abstract bases implementing generic interfaces (MYT-573)
         addOutputVerificationTest("MYT-565 Probe 1 Generic Abstract Base Implements Interface",
                         passPath + "probeGenericAbstractBaseInterface.mt");
-        // tripwire: line 2 flips to true when inherited interface args are substituted
+        // tripwire flipped in MYT-610: inherited interface args are substituted
         addOutputVerificationTest("MYT-565 Probe 1b Abstract Base Renamed Type Param",
                         passPath + "probeAbstractBaseRenamedTypeParam.mt");
         addOutputVerificationTest("MYT-565 Probe 2b Abstract Base Chain With Child Interface",
@@ -416,11 +416,17 @@ namespace tests::testSuite
         // Probe 7: nullable `T?` results through interface receivers (MYT-596)
         addOutputVerificationTest("MYT-565 Probe 7 Nullable Return Via Interface Narrowed",
                         passPath + "probeNullableReturnViaInterface.mt");
-        // tripwires: flip to compile errors when MYT-596 lands; then move to error/
-        addOutputVerificationTest("MYT-565 Probe 7c Nullable Return Via Interface Unchecked",
-                        passPath + "probeNullableReturnInterfaceUnchecked.mt");
-        addOutputVerificationTest("MYT-565 Probe 7e Nullable Return Via Generic Class Unchecked",
-                        passPath + "probeNullableReturnGenericClassUnchecked.mt");
+        // MYT-608 flipped tripwires 7c and 7e: the `T?` result is checked
+        // through interface and generic class receivers.
+        addTestFromFile("MYT-565 Probe 7c Nullable Return Via Interface Checked",
+                        errorPath + "probeNullableReturnInterfaceUnchecked.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot call method 'getValue' on nullable receiver");
+        addTestFromFile("MYT-565 Probe 7e Nullable Return Via Generic Class Checked",
+                        errorPath + "probeNullableReturnGenericClassUnchecked.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot call method 'getValue' on nullable receiver");
+        // tripwire: flips to a compile error when the implements-check compares nullability
         addOutputVerificationTest("MYT-565 Probe 7d Nullable Return Impl Widened Accepted",
                         passPath + "probeNullableReturnImplWidenedAccepted.mt");
         // control: non-generic class receivers ARE checked

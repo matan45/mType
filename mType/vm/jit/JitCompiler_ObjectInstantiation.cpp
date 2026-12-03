@@ -185,6 +185,28 @@ namespace vm::jit
         return s.functionDeoptExitLabel;
     }
 
+    void emitStatusExit(JitEmissionState& s, Gp status)
+    {
+        s.cc.test(status, status);
+        s.cc.jnz(pendingExceptionExitLabel(s));
+    }
+
+    void emitRuntimeErrorExit(JitEmissionState& s, JitRuntimeError kind)
+    {
+        auto& cc = s.cc;
+        Gp ip = cc.new_gp64();
+        cc.mov(ip, static_cast<int64_t>(s.currentIP));
+        Gp kindReg = cc.new_gp64();
+        cc.mov(kindReg, static_cast<int64_t>(kind));
+        InvokeNode* inv = nullptr;
+        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_raise_runtime_error),
+                  FuncSignature::build<int64_t, JitContext*, uint64_t, uint32_t>());
+        inv->set_arg(0, s.ctxPtr);
+        inv->set_arg(1, ip);
+        inv->set_arg(2, kindReg);
+        cc.jmp(pendingExceptionExitLabel(s));
+    }
+
     void emitPendingExceptionExit(JitEmissionState& s)
     {
         auto& cc = s.cc;

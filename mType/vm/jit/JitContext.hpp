@@ -78,6 +78,11 @@ namespace vm::jit
         value::Value* osrOutputLocals = nullptr;
         size_t osrExitOffset = 0;
         bool osrExited = false;
+        // MYT-608: set by an OSR loop that left through its pending-exception
+        // exit after writing its current locals to osrOutputLocals, so a
+        // catch in the same function sees them (OSRManager_Unwind.cpp).
+        // Sits in osrExited's padding: JitContext's layout is unchanged.
+        bool osrFaultExit = false;
 
         // Exception propagation: JIT helpers catch exceptions and store them here
         // so they don't need to unwind through asmjit-generated frames (no SEH).

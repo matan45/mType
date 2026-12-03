@@ -1,0 +1,28 @@
+#pragma once
+#include <string>
+#include "../../../ast/NodeClassesDeclaration.hpp"
+#include "../../../value/ValueType.hpp"
+
+namespace vm::compiler::visitors
+{
+    struct CompilerContext;
+
+    /**
+     * MYT-609: the type a local declared without one (`x = value;` inside a
+     * function) takes from its initializer, like `var` in Java and C#: its
+     * static type, class (with type arguments) and nullability. Later stores
+     * are checked against it, and an int store into a float local is widened.
+     *
+     * A null initializer, or a call returning void, has no type to take and is
+     * rejected. An initializer the compiler cannot type (an unbound type
+     * parameter, an untyped lambda parameter) leaves the local untyped (VOID).
+     */
+    struct InferredLocalType
+    {
+        value::ValueType type = value::ValueType::VOID;
+        std::string className;
+        bool nullable = false;
+
+        static InferredLocalType of(CompilerContext& ctx, ast::AssignmentNode* node);
+    };
+}

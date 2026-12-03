@@ -442,19 +442,17 @@ namespace tests::testSuite
         // --- MYT-378 soundness: wrong-sibling cast after widening must throw ---
         // Widening a Dog into Object[]/Animal[] is allowed, but the fallback
         // must preserve the element's runtime class so narrowing to a sibling
-        // (Cat) still fails. The cast raises a UserException of type "Exception"
-        // (TypeExecutor_Cast.cpp:throwCastError); an uncaught one surfaces only
-        // as "User exception thrown: Exception" (UserException.hpp:33), so the
-        // specific message can't be pinned here — like castErrorMessage_error,
-        // ERROR_EXPECTED asserts the throw itself. The element's identity is
-        // positively verified by objectSlotArray_size16 (correct downcast +
-        // polymorphic dispatch).
+        // (Cat) still fails. MYT-608: the cast error carries its message, so
+        // it is pinned. The element's identity is positively verified by
+        // objectSlotArray_size16 (correct downcast + polymorphic dispatch).
         addTestFromFile("Object Element Cast Wrong Sibling",
                         errorPath + "objectSubtype/objectElementCastWrongSibling_error.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast Dog to Cat");
         addTestFromFile("Subtype Element Cast Wrong Sibling Size16",
                         errorPath + "objectSubtype/subtypeElementCastWrongSibling_size16_error.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast Dog to Cat");
 
         // Edge-case error tests — wrong-target casts after Object widening.
         addTestFromFile("Array Cast To Concrete Class",
@@ -589,5 +587,45 @@ namespace tests::testSuite
                         passPath + "myt606LiteralIsClassOfHotLoop.mt");
         addOutputVerificationTest("MYT-606 Constructor Literal Argument And Untyped Rows",
                         passPath + "myt606LiteralCtorArgAndRows.mt");
+
+        // === MYT-608: JIT array accesses are bounds-checked ===
+        // Errors are the interpreter's (class, message, location) in both
+        // modes; a fault in an OSR loop hands its current locals back.
+        addTestFromFile("MYT-608 JIT Array Read Out Of Bounds In Compiled Function",
+                        errorPath + "myt608JitArrayGetOobHotFn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array index out of bounds: 5 for array of size 2");
+        addTestFromFile("MYT-608 JIT Array Store With Negative Index",
+                        errorPath + "myt608JitArraySetOobHotFn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array index out of bounds: -1 for array of size 3");
+        addTestFromFile("MYT-608 JIT Multi-Dim Array Read Out Of Bounds In OSR Loop",
+                        errorPath + "myt608JitMultiDimOobHotLoop.mt",
+                        TestType::ERROR_EXPECTED,
+                        "FlatMultiArray index out of bounds: 3 for array of size 3");
+        addTestFromFile("MYT-608 Index Beyond Int32 Is Out Of Bounds",
+                        errorPath + "myt608IndexBeyondInt32.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array index out of bounds: 4294967297 for array of size 2");
+        addTestFromFile("MYT-608 JIT Negative Array Size",
+                        errorPath + "myt608JitNewArrayNegativeSizeHotFn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array size cannot be negative: -1");
+        addOutputVerificationTest("MYT-608 OSR Array Fault Caught With Current Locals",
+                        passPath + "myt608OsrArrayOobCaughtLocals.mt");
+        addOutputVerificationTest("MYT-608 JIT Array Fault Caught By Caller",
+                        passPath + "myt608JitArrayOobCaughtFunction.mt");
+        addOutputVerificationTest("MYT-608 JIT Multi-Dim Array Length",
+                        passPath + "myt608JitMultiDimLengthHotLoop.mt");
+        addOutputVerificationTest("MYT-608 JIT SoA Element Field Read Is Bounds-Checked",
+                        passPath + "myt608JitArrayFieldOobCaught.mt");
+
+        // === MYT-610: `new` multi-dim arrays are typed at every level ===
+        addOutputVerificationTest("MYT-610 New Multi-Dim Object Array Is Num[][]",
+                        passPath + "myt610JaggedArrayTypeNames.mt");
+        addOutputVerificationTest("MYT-610 Jagged, Primitive, 3-D And Generic Levels Typed",
+                        passPath + "myt610PartialJaggedAndGenericElement.mt");
+        addOutputVerificationTest("MYT-610 New Multi-Dim isClassOf In Compiled Code",
+                        passPath + "myt610NewMultiDimIsClassOfHot.mt");
     }
 }

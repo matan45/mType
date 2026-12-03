@@ -12,6 +12,10 @@ namespace vm::jit
     using namespace asmjit::x86;
     using OpCode = bytecode::OpCode;
 
+    // Defined in JitCompiler_ArithGeneric.cpp.
+    bool emitGenericArithmeticOps(JitEmissionState& s,
+                                  const bytecode::BytecodeProgram::Instruction& instr);
+
     bool emitFloatArithOps(JitEmissionState& s,
                             const bytecode::BytecodeProgram::Instruction& instr)
     {
@@ -22,14 +26,46 @@ namespace vm::jit
             instr.opcode != OpCode::DIV_FLOAT)
             return false;
 
+        // MYT-609: a quickened site (interpreter-specialized from the generic
+        // op) is untyped code: compile the generic op it came from.
+        if (isQuickenedSite(s))
+        {
+            auto generic = instr;
+            generic.opcode = instr.opcode == OpCode::ADD_FLOAT ? OpCode::ADD
+                           : instr.opcode == OpCode::SUB_FLOAT ? OpCode::SUB
+                           : instr.opcode == OpCode::MUL_FLOAT ? OpCode::MUL : OpCode::DIV;
+            return emitGenericArithmeticOps(s, generic);
+        }
         s.stackDepth--;
         SlotType rType = popType(s);
         SlotType lType = popType(s);
-        emitEnsureUnboxed(s, s.stackDepth, rType, SlotType::FLOAT);
-        emitEnsureUnboxed(s, s.stackDepth - 1, lType, SlotType::FLOAT);
+        // MYT-609: *_FLOAT operands are floats by static type; a raw INT/BOOL
+        // slot here has no static type and its bits are not a double. Leave
+        // the code to the interpreter.
+        if (isRawIntOrBool(lType) || isRawIntOrBool(rType))
+        {
+            s.compileFailed = true;
+            return true;
+        }
+        // MYT-609: an operand of another type is the interpreter's error.
+        emitArithUnboxed(s, s.stackDepth - 1, lType, SlotType::FLOAT, /*isLeft=*/true);
+        emitArithUnboxed(s, s.stackDepth, rType, SlotType::FLOAT, /*isLeft=*/false);
         // MYT-211: reg-reg FLOAT op + publish.
         Vec right = consumeXmmHint(s, s.stackDepth);
         Vec left = consumeXmmHint(s, s.stackDepth - 1);
+        if (instr.opcode == OpCode::DIV_FLOAT)
+        {
+            // MYT-608: the interpreter's DIV_FLOAT fails on a zero divisor
+            // ("Division by zero"); a bare divsd gave infinity.
+            Vec zero = cc.new_xmm();
+            cc.xorpd(zero, zero);
+            cc.ucomisd(right, zero);
+            Label nonZero = cc.new_label();
+            cc.jp(nonZero);   // unordered (NaN): no zero trap
+            cc.jne(nonZero);
+            emitRuntimeErrorExit(s, JitRuntimeError::DivisionByZero);
+            cc.bind(nonZero);
+        }
         if (instr.opcode == OpCode::ADD_FLOAT) cc.addsd(left, right);
         else if (instr.opcode == OpCode::SUB_FLOAT) cc.subsd(left, right);
         else if (instr.opcode == OpCode::MUL_FLOAT) cc.mulsd(left, right);

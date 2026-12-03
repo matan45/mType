@@ -229,6 +229,8 @@ namespace vm::compiler::registration
             if (methodNode->getGenericReturnType()) {
                 methodDef->setUnifiedReturnType(
                     ::types::TypeConversionBridge::toUnifiedType(methodNode->getGenericReturnType()));
+                // MYT-608: keep the declared `?` for read-side null checks.
+                methodDef->setReturnNullable(methodNode->getGenericReturnType()->isNullable());
             }
             {
                 std::vector<std::pair<std::string, ::types::UnifiedTypePtr>> convertedParams;

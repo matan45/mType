@@ -30,6 +30,9 @@ namespace vm::compiler::variables
 
         // Variable resolution
         size_t resolveLocal(const std::string& name, size_t startSlot) const;
+        // The innermost visible local of that name in the current function
+        // frame (slot >= startSlot), or nullptr. resolveLocal's lookup.
+        const LocalVariable* findVisibleLocal(const std::string& name, size_t startSlot) const;
 
         // Variable declaration
         void declareLocal(const std::string& name, value::ValueType type, const std::string& className = "", bool isNullable = false, bool isFinal = false);

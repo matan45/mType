@@ -49,6 +49,7 @@ namespace runtimeTypes::klass
 
         // Unified type information for runtime type resolution
         ::types::UnifiedTypePtr unifiedReturnType;
+        bool returnNullable = false;
         std::vector<std::pair<std::string, ::types::UnifiedTypePtr>> unifiedParameters;
         std::vector<ast::GenericTypeParameter> genericTypeParameters;
         // Store generic type parameter declarations (<T>, <K,V>)
@@ -175,6 +176,11 @@ namespace runtimeTypes::klass
         // Unified type information getters and setters
         ::types::UnifiedTypePtr getUnifiedReturnType() const { return unifiedReturnType; }
         void setUnifiedReturnType(::types::UnifiedTypePtr type) { unifiedReturnType = std::move(type); }
+
+        // MYT-608: the return type was declared `?` (the unified type drops it).
+        // Set for methods registered from source; false (unknown) otherwise.
+        bool isReturnNullable() const { return returnNullable; }
+        void setReturnNullable(bool nullable) { returnNullable = nullable; }
 
         const std::vector<std::pair<std::string, ::types::UnifiedTypePtr>>& getUnifiedParameters() const
         {

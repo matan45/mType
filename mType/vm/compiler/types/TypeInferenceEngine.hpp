@@ -49,6 +49,15 @@ namespace vm::compiler::types
         // Nullability inference - returns true if expression may evaluate to null
         bool inferExpressionNullable(ast::ASTNode* node) const;
 
+        // MYT-609: a call whose declared result is void (it has no value), as
+        // opposed to an expression of unknown type; both infer as VOID.
+        bool isVoidCall(ast::ASTNode* node) const;
+
+        // MYT-608: the one spelling of a null-fact key (NullFactKey): a key
+        // rooted at a bare field name of the current class (`f`, `f.g`) is
+        // spelled from `this`, so a check on `f` and a read of `this.f` meet.
+        std::string canonicalNullKey(const std::string& key) const;
+
         // Returns true if the expression is the null literal, possibly wrapped in
         // any number of cast expressions. Casts cannot launder null into a non-
         // nullable target — null-assignment validation must see through them.
@@ -64,7 +73,7 @@ namespace vm::compiler::types
         void setResolvedFunctionCallTypes(const std::unordered_map<const ast::ASTNode*, std::string>* cache);
 
         // Set current class context for field type inference
-        void setCurrentClassContext(ast::ClassNode* classNode, bool isInstanceMethod);
+        void setCurrentClassContext(ast::ClassNode* classNode, bool instanceMethod, bool staticMethod = false);
 
         // Overload-resolution argument types: NULL_TYPE for a literal null,
         // class / interface / array names when known, else the value type.
@@ -83,6 +92,7 @@ namespace vm::compiler::types
         const std::unordered_map<const ast::ASTNode*, std::string>* resolvedFunctionCallTypes = nullptr;  // PHASE 3
         ast::ClassNode* currentClassNode = nullptr;  // Current class context for field lookup
         bool inInstanceMethod = false;  // Whether we're in an instance method
+        bool inStaticMethod = false;    // MYT-608: whether we're in a static method
 
         // Helper to resolve generic types
         std::string resolveGenericType(const std::string& typeName) const;
@@ -94,6 +104,18 @@ namespace vm::compiler::types
         // Used by both static-call (FunctionCallNode) and instance-call
         // (MethodCallNode) type inference paths.
         const bytecode::BytecodeProgram::FunctionMetadata* findOverloadMetadata(
+            const std::string& callName,
+            size_t argCount,
+            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments) const;
+
+        // MYT-608: findOverloadMetadata for a call by name; a static
+        // `Cls::m(...)` that `Cls` inherits is looked up on the nearest
+        // ancestor declaring `m`, the class the call binds to.
+        // MYT-608: the name a function call resolves under: an unqualified
+        // static call inside a class is "S::m" (UnqualifiedCallTarget).
+        std::string callNameInContext(ast::FunctionCallNode* funcCall) const;
+
+        const bytecode::BytecodeProgram::FunctionMetadata* findCallMetadata(
             const std::string& callName,
             size_t argCount,
             const std::vector<std::unique_ptr<ast::ASTNode>>& arguments) const;
@@ -270,6 +292,13 @@ namespace vm::compiler::types
 
         // Per-node-kind nullable helpers for inferExpressionNullable
         bool inferVariableNullable(ast::VariableNode* varNode) const;
+        // MYT-608: inside a method, whether a bare name reading a field of the
+        // current class (own or inherited) was declared `?`; nullopt when the
+        // name is no such field.
+        std::optional<bool> currentClassFieldNullable(const std::string& name) const;
+        // MYT-608: the declared `?` of a method of an interface receiver.
+        std::optional<bool> interfaceMethodReturnNullable(const std::string& interfaceName,
+                                                          ast::MethodCallNode* methodCall) const;
         bool inferMethodCallNullable(ast::MethodCallNode* methodCall) const;
         bool inferMemberAccessNullable(ast::MemberAccessNode* memberAccess) const;
     };

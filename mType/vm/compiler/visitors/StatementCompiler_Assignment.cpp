@@ -15,8 +15,12 @@ namespace vm::compiler::visitors
         value::ValueType varType = node->getVariableType();
         auto* value = node->getValue();
 
-        std::string existingClassName;
-        bool isReassignment = detectReassignment(name, existingClassName);
+        // MYT-608: a statement with a type always declares a variable; a
+        // same-named global or outer local is shadowed, not reassigned.
+        const AssignmentTarget target = varType == value::ValueType::VOID
+            ? resolveAssignmentTarget(name) : AssignmentTarget{};
+        const bool isReassignment = target.isVariable();
+        const std::string existingClassName = isReassignment ? target.className : "";
 
         validateClassOrInterfaceType(node);
         validateLambdaAssignment(node, isReassignment, existingClassName);
@@ -30,7 +34,7 @@ namespace vm::compiler::visitors
 
             if (isReassignment)
             {
-                validateReassignmentType(node, existingClassName);
+                validateReassignmentType(node, target);
             }
             else if (varType != value::ValueType::VOID)
             {
@@ -48,7 +52,7 @@ namespace vm::compiler::visitors
         }
         else
         {
-            emitVariableReassignment(node, isReassignment);
+            emitVariableReassignment(node, target);
         }
 
         return std::monostate{};
@@ -94,9 +98,9 @@ namespace vm::compiler::visitors
         return false;
     }
 
-    // The declared type of what `name = value` stores to, in emission order:
-    // a static field (`C::f`), the local or global found by
-    // detectReassignment, else a field of the current class. "" if unknown.
+    // The declared type of what `name = value` stores to: a static field
+    // (`C::f`), the local or global resolveAssignmentTarget found, else a
+    // field of the current class. "" if unknown.
     std::string StatementCompiler::reassignmentTargetType(ast::AssignmentNode* node, bool isReassignment,
                                                           const std::string& existingClassName) const
     {

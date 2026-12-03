@@ -14,84 +14,128 @@
 
 namespace vm::jit
 {
-    int64_t jit_instanceof(const value::Value* val,
-                            const vm::bytecode::BytecodeProgram* prog,
-                            uint32_t typeIndex)
+    namespace
     {
-        const std::string& typeName = prog->getConstantPool().getString(typeIndex);
-
-        // MYT-606: arrays answer as in the interpreter (`Object`, or an exact
-        // `Elem[]` match); this helper used to report false for every array.
-        // The array check needs no environment.
-        if (val->tag() == value::ValueType::ARRAY)
-            return vm::runtime::TypeExecutor::checkInstanceOfByName(*val, typeName, nullptr) ? 1 : 0;
-
-        if (typeName == "Int" || typeName == "int")
-            return value::isInt(*val) ? 1 : 0;
-        if (typeName == "Float" || typeName == "float")
-            return value::isFloat(*val) ? 1 : 0;
-        if (typeName == "Bool" || typeName == "bool")
-            return value::isBool(*val) ? 1 : 0;
-        if (typeName == "String" || typeName == "string")
-            return (value::isString(*val) ||
-                    value::isInternedString(*val)) ? 1 : 0;
-
-        if (value::isAnyObject(*val))
+        bool isPrimitiveTypeName(const std::string& typeName)
         {
-            auto* raw = value::asObjectInstanceRaw(*val);
-            auto classDef = raw->getClassDefinition();
-            while (classDef)
-            {
-                if (classDef->getName() == typeName) return 1;
-                classDef = classDef->getParentClass();
-            }
+            return typeName == "Int" || typeName == "int" ||
+                   typeName == "Float" || typeName == "float" ||
+                   typeName == "Bool" || typeName == "bool" ||
+                   typeName == "String" || typeName == "string";
         }
 
-        if (value::isValueObject(*val))
+        // The interpreter's first acceptance test for an object against a
+        // raw class target: its class is the target or extends it (casts:
+        // checkExactMatch / checkUpcastMatch; instanceof: the erasure and
+        // superclass-chain rule). Primitive and box names are left out:
+        // those casts convert.
+        bool objectHasRawClassTarget(const value::Value& val, const std::string& typeName)
         {
-            auto valueObj = value::asValueObject(*val);
-            auto classDef = valueObj->getClassDefinition();
-            while (classDef)
-            {
-                if (classDef->getName() == typeName) return 1;
-                classDef = classDef->getParentClass();
-            }
+            if (!value::isAnyObject(val) || typeName.find('<') != std::string::npos ||
+                isPrimitiveTypeName(typeName))
+                return false;
+            const auto* obj = value::asObjectInstanceRaw(val);
+            if (!obj)
+                return false;
+            const auto* classDef = obj->getClassDefinitionRaw();
+            return classDef && (classDef->getName() == typeName || classDef->isSubclassOf(typeName));
         }
 
-        return 0;
+        // Numeric conversions copied from TypeExecutor::castToInt / castToFloat
+        // (and the bool identity); anything else goes to the interpreter.
+        bool primitiveCastFastPath(const value::Value& src, const std::string& typeName,
+                                   value::Value& out)
+        {
+            if (typeName == "Int" || typeName == "int")
+            {
+                if (value::isInt(src)) { out = src; return true; }
+                if (value::isFloat(src)) { out = static_cast<int64_t>(value::asFloat(src)); return true; }
+                if (value::isBool(src)) { out = value::asBool(src) ? int64_t{1} : int64_t{0}; return true; }
+                return false;
+            }
+            if (typeName == "Float" || typeName == "float")
+            {
+                if (value::isFloat(src)) { out = src; return true; }
+                if (value::isInt(src)) { out = static_cast<double>(value::asInt(src)); return true; }
+                return false;
+            }
+            if ((typeName == "Bool" || typeName == "bool") && value::isBool(src))
+            {
+                out = src;
+                return true;
+            }
+            return false;
+        }
     }
 
-    void jit_cast(value::Value* dest, const value::Value* src,
-                   const vm::bytecode::BytecodeProgram* prog,
-                   uint32_t typeIndex)
+    // MYT-610: the interpreter's instanceof (TypeExecutor::checkInstanceOfByName)
+    // for every receiver and target: interfaces, type arguments, inline
+    // strings and box classes. This used to walk raw class names only, so a
+    // hot `o isClassOf SomeInterface` turned false once compiled.
+    int64_t jit_instanceof(const value::Value* val, JitContext* ctx,
+                           const vm::bytecode::BytecodeProgram* prog,
+                           uint32_t typeIndex)
     {
+        const std::string& typeName = prog->getConstantPool().getString(typeIndex);
+        if (value::isAnyObject(*val) && typeName.find('<') == std::string::npos && !isPrimitiveTypeName(typeName))
+        {
+            const auto* obj = value::asObjectInstanceRaw(*val);
+            const auto* classDef = obj ? obj->getClassDefinitionRaw() : nullptr;
+            if (classDef && (classDef->getName() == typeName || classDef->isSubclassOf(typeName)))
+                return 1;
+            // MYT-610 (perf gate): a class target is reached only along the
+            // superclass chain just walked (RuntimeSubtypeChecker::reachesByName),
+            // so a miss on one is final; only interface targets take the full check.
+            auto* env = ctx->vm ? ctx->vm->environmentPtr() : nullptr;
+            if (classDef && env && env->findClass(typeName))
+                return 0;
+        }
+        return vm::runtime::TypeExecutor::checkInstanceOfByName(
+            *val, typeName, ctx->vm ? ctx->vm->getEnvironment() : nullptr) ? 1 : 0;
+    }
+
+    // MYT-608: the interpreter's cast (TypeExecutor::castValueAt) for every
+    // value and target; a failure is stored on ctx->pendingException and the
+    // emitter leaves the compiled code (kJitFault). This used to copy objects,
+    // strings and arrays through unchecked, so a failing `(Num) o` in hot code
+    // succeeded, and string/bool conversions were skipped.
+    int64_t jit_cast(value::Value* dest, const value::Value* src, JitContext* ctx,
+                     const vm::bytecode::BytecodeProgram* prog, uint32_t typeIndex,
+                     uint64_t ip)
+    {
+        if (ctx->pendingException)
+            return kJitFault;
         const std::string& targetType = prog->getConstantPool().getString(typeIndex);
-
-        if (targetType == "Int" || targetType == "int")
+        if (objectHasRawClassTarget(*src, targetType))
         {
-            if (value::isInt(*src))
-                { *dest = *src; return; }
-            if (value::isFloat(*src))
-                { *dest = static_cast<int64_t>(value::asFloat(*src)); return; }
-            if (value::isBool(*src))
-                { *dest = value::asBool(*src) ? static_cast<int64_t>(1) : static_cast<int64_t>(0); return; }
+            *dest = *src;
+            return kJitOk;
         }
-        else if (targetType == "Float" || targetType == "float")
+        value::Value converted;
+        if (primitiveCastFastPath(*src, targetType, converted))
         {
-            if (value::isFloat(*src))
-                { *dest = *src; return; }
-            if (value::isInt(*src))
-                { *dest = static_cast<double>(value::asInt(*src)); return; }
-        }
-        else if (targetType == "Bool" || targetType == "bool")
-        {
-            if (value::isBool(*src))
-                { *dest = *src; return; }
-            if (value::isInt(*src))
-                { *dest = (value::asInt(*src) != 0); return; }
+            *dest = std::move(converted);
+            return kJitOk;
         }
 
-        *dest = *src;
+        auto* typeExecutor = ctx->vm ? ctx->vm->getTypeExecutor() : nullptr;
+        if (!typeExecutor)
+        {
+            *dest = *src;
+            return kJitOk;
+        }
+        try
+        {
+            value::Value cast = typeExecutor->castValueAt(*src, targetType, prog,
+                                                          static_cast<size_t>(ip));
+            *dest = std::move(cast);
+            return kJitOk;
+        }
+        catch (...)
+        {
+            ctx->pendingException = std::current_exception();
+            return kJitFault;
+        }
     }
 
     // MYT-601: resolves the type parameter with the interpreter's own

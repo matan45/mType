@@ -34,12 +34,22 @@ namespace vm::jit::detail
         asmjit::x86::Gp infoAddr = cc.new_gp64();
         cc.lea(infoAddr, infoMem);
 
+        asmjit::x86::Gp ip = cc.new_gp64();
+        cc.mov(ip, static_cast<int64_t>(s.currentIP));
         asmjit::InvokeNode* extractInv;
         cc.invoke(asmjit::Out(extractInv),
                   reinterpret_cast<uint64_t>(jit_array_extract_info),
-                  asmjit::FuncSignature::build<void, const value::Value*, JitArrayInfo*>());
+                  asmjit::FuncSignature::build<int64_t, const value::Value*, JitArrayInfo*,
+                                               JitContext*, uint64_t>());
         extractInv->set_arg(0, arrAddr);
         extractInv->set_arg(1, infoAddr);
+        extractInv->set_arg(2, s.ctxPtr);
+        extractInv->set_arg(3, ip);
+        // MYT-608: a non-array raises "<OP>: Invalid array type" as in the
+        // interpreter (multi-dim arrays report their length, data = null).
+        asmjit::x86::Gp status = cc.new_gp64();
+        extractInv->set_ret(0, status);
+        emitStatusExit(s, status);
 
         dataPtr = cc.new_gp64();
         cc.mov(dataPtr, asmjit::x86::Mem(infoAddr, 0));   // JitArrayInfo::data
@@ -48,6 +58,26 @@ namespace vm::jit::detail
 
         if (cacheKey >= 0)
             s.arrayInfoCache[cacheKey] = {dataPtr, arrLen};
+    }
+
+    // MYT-608: the failing branch of an inline bounds check. Raises the
+    // interpreter's out-of-bounds error for `index` against the array at
+    // arrAddr and leaves through the pending-exception exit.
+    inline void emitArrayBoundsFault(JitEmissionState& s, asmjit::x86::Gp arrAddr,
+                                     asmjit::x86::Gp index)
+    {
+        auto& cc = s.cc;
+        asmjit::x86::Gp ip = cc.new_gp64();
+        cc.mov(ip, static_cast<int64_t>(s.currentIP));
+        asmjit::InvokeNode* inv;
+        cc.invoke(asmjit::Out(inv), reinterpret_cast<uint64_t>(jit_raise_array_error),
+                  asmjit::FuncSignature::build<int64_t, JitContext*, const value::Value*,
+                                               int64_t, uint64_t>());
+        inv->set_arg(0, s.ctxPtr);
+        inv->set_arg(1, arrAddr);
+        inv->set_arg(2, index);
+        inv->set_arg(3, ip);
+        cc.jmp(pendingExceptionExitLabel(s));
     }
 
     // emitArrayOps in JitCompiler_Arrays.cpp dispatches typed ops via this

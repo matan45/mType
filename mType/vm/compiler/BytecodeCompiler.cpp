@@ -79,6 +79,10 @@ namespace vm::compiler
         typeInference.setGenericTypeBindingsStack(&context.genericTypeBindingStack);
         typeInference.setResolvedFunctionCallTypes(&context.resolvedFunctionCallTypes);
         typeInference.setNullNarrowingTracker(&context.nullNarrowing);
+        // MYT-608: a bare field name and `this.f` are one null-fact key.
+        context.nullNarrowing.setKeyResolver([&inference = typeInference](const std::string& key) {
+            return inference.canonicalNullKey(key);
+        });
         // MYT-600: generic-argument invariance treats type parameters in scope
         // (class, method, function) as non-concrete, whatever their spelling.
         typeValidator.setTypeParameterOracle([this](const std::string& name) {

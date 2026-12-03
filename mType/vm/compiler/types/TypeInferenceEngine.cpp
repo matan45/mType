@@ -206,6 +206,11 @@ namespace vm::compiler::types
 
     value::ValueType TypeInferenceEngine::inferMemberAccessType(ast::MemberAccessNode* memberAccess) const
     {
+        // MYT-609: `.length` always compiles to ARRAY_LENGTH, an int
+        // (ClassCompiler::compileMemberAccess); it was unknown.
+        if (!memberAccess->getIsStaticAccess() && memberAccess->getMemberName() == "length") {
+            return value::ValueType::INT;
+        }
         std::string className = inferExpressionClassName(memberAccess->getObject());
         if (!className.empty()) {
             // MYT-603: own or inherited field, seen through the receiver
@@ -296,6 +301,12 @@ namespace vm::compiler::types
         if (trueType == falseType) {
             return trueType;
         }
+        // MYT-609: numeric promotion, as in Java and C#: `c ? 1 : 2.5` is a
+        // float, its int branch widened (ExpressionCompiler::compileTernaryOp).
+        if ((trueType == value::ValueType::INT && falseType == value::ValueType::FLOAT) ||
+            (trueType == value::ValueType::FLOAT && falseType == value::ValueType::INT)) {
+            return value::ValueType::FLOAT;
+        }
 
         return value::ValueType::VOID;
     }
@@ -373,10 +384,12 @@ namespace vm::compiler::types
         resolvedFunctionCallTypes = cache;
     }
 
-    void TypeInferenceEngine::setCurrentClassContext(ast::ClassNode* classNode, bool instanceMethod)
+    void TypeInferenceEngine::setCurrentClassContext(ast::ClassNode* classNode, bool instanceMethod,
+                                                     bool staticMethod)
     {
         currentClassNode = classNode;
         inInstanceMethod = instanceMethod;
+        inStaticMethod = staticMethod;
     }
 
     void TypeInferenceEngine::setNullNarrowingTracker(const NullNarrowingTracker* tracker)

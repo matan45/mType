@@ -112,6 +112,41 @@ namespace vm::jit
             return true;
         }
 
+        // MYT-610: IEEE comparison of two FLOAT slots, as the interpreter's
+        // orderNumeric / == do. ucomisd sets ZF, PF and CF for an unordered
+        // result (a NaN operand), so `<` and `<=` swap the operands and test
+        // seta / setae (false when CF is set), `==` also needs PF clear and
+        // `!=` is true when PF is set. setb / setbe / sete used to report
+        // true for NaN, and setne false.
+        void emitFloatCmp(JitEmissionState& s, CmpOp kind, Gp result)
+        {
+            auto& cc = s.cc;
+            Vec right = consumeXmmHint(s, s.stackDepth);
+            Vec left = consumeXmmHint(s, s.stackDepth - 1);
+            switch (kind)
+            {
+                case CmpOp::LT: cc.ucomisd(right, left); cc.seta(result.r8()); return;
+                case CmpOp::LE: cc.ucomisd(right, left); cc.setae(result.r8()); return;
+                case CmpOp::GT: cc.ucomisd(left, right); cc.seta(result.r8()); return;
+                case CmpOp::GE: cc.ucomisd(left, right); cc.setae(result.r8()); return;
+                case CmpOp::EQ: case CmpOp::NE: break;
+            }
+            Gp parity = cc.new_gp64();
+            cc.ucomisd(left, right);
+            if (kind == CmpOp::EQ)
+            {
+                cc.sete(result.r8());
+                cc.setnp(parity.r8());
+                cc.and_(result.r8(), parity.r8());
+            }
+            else
+            {
+                cc.setne(result.r8());
+                cc.setp(parity.r8());
+                cc.or_(result.r8(), parity.r8());
+            }
+        }
+
         void emitCmpPrimitive(JitEmissionState& s, CmpOp kind, Gp result,
                               SlotType lType, SlotType rType)
         {
@@ -119,17 +154,17 @@ namespace vm::jit
 
             if (lType == SlotType::FLOAT || rType == SlotType::FLOAT)
             {
-                Vec right = consumeXmmHint(s, s.stackDepth);
-                Vec left = consumeXmmHint(s, s.stackDepth - 1);
-                cc.ucomisd(left, right);
-                switch (kind) {
-                    case CmpOp::EQ: cc.sete(result.r8()); break;
-                    case CmpOp::NE: cc.setne(result.r8()); break;
-                    case CmpOp::LT: cc.setb(result.r8()); break;
-                    case CmpOp::GT: cc.seta(result.r8()); break;
-                    case CmpOp::LE: cc.setbe(result.r8()); break;
-                    case CmpOp::GE: cc.setae(result.r8()); break;
+                // MYT-609: the compiler widens the int side of a typed mixed
+                // comparison (INT_TO_FLOAT), so a raw INT/BOOL slot next to a
+                // FLOAT one has no static type. Its bits are not a double and
+                // mType does not compare int with float at run time: leave
+                // this code to the interpreter, which reports the error.
+                if (lType != rType)
+                {
+                    s.compileFailed = true;
+                    return;
                 }
+                emitFloatCmp(s, kind, result);
             }
             else
             {
@@ -171,12 +206,22 @@ namespace vm::jit
         cc.lea(resultAddr, Mem(s.ctxPtr, offsetof(JitContext, callArgs)
                                 + static_cast<int32_t>(2 * valueSize)));
 
+        // MYT-609: the helper (jit_generic_*) returns a status; an error is
+        // the interpreter's, left through the pending-exception exit.
+        Gp ipReg = cc.new_gp64();
+        cc.mov(ipReg, static_cast<int64_t>(s.currentIP));
         InvokeNode* inv;
         cc.invoke(Out(inv), helperFn,
-                  FuncSignature::build<void, value::Value*, const value::Value*, const value::Value*>());
+                  FuncSignature::build<int64_t, value::Value*, const value::Value*, const value::Value*,
+                                       JitContext*, uint64_t>());
         inv->set_arg(0, resultAddr);
         inv->set_arg(1, leftAddr);
         inv->set_arg(2, rightAddr);
+        inv->set_arg(3, s.ctxPtr);
+        inv->set_arg(4, ipReg);
+        Gp status = cc.new_gp64();
+        inv->set_ret(0, status);
+        emitStatusExit(s, status);
 
         // MYT-254: when either operand is string-like or BOXED, the helper
         // (jit_generic_add) may return a STRING value via the string-concat
@@ -200,6 +245,7 @@ namespace vm::jit
                       FuncSignature::build<void, value::Value*, const value::Value*>());
             cpInv->set_arg(0, destAddr);
             cpInv->set_arg(1, resultAddr);
+            emitMirrorBoxedPayload(s, s.stackDepth - 1);
             s.slotTypes.push_back(SlotType::BOXED);
         }
         else

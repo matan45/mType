@@ -15,8 +15,13 @@ class Database {
 
     // Public static method to get the singleton instance
     public static function getInstance(): Database {
+        // MYT-608: `instance` is declared `Database?` and a store does not narrow
+        // it, so the first call returns the new object; later calls pass the
+        // guard, which narrows `instance`.
         if (instance == null) {
-            instance = new Database();
+            Database created = new Database();
+            instance = created;
+            return created;
         }
         return instance;
     }

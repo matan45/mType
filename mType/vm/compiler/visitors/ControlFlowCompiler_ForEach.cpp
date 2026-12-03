@@ -1,4 +1,5 @@
 #include "ControlFlowCompiler.hpp"
+#include "../types/NullAssignmentScan.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "StatementCleanup.hpp"
@@ -13,6 +14,8 @@ namespace vm::compiler::visitors
 {
     value::Value ControlFlowCompiler::compileForEach(ast::ForEachNode* node)
     {
+        // MYT-608: what the loop assigns is unknown at its next iteration.
+        types::NullAssignmentScan::invalidateLoop(ctx.nullNarrowing, {node->getBody()});
         std::string varName = node->getVariableName();
         value::ValueType varType = node->getVariableType();
         const auto& varTypeInfo = node->getVariableTypeInfo();

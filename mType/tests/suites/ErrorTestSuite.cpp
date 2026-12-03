@@ -414,6 +414,11 @@ namespace tests::testSuite
                         errorPath + "errorUncaughtMain_error.mt",
                         TestType::ERROR_EXPECTED,
                         "MytUncaughtSentinel38");
+        // MYT-608: the uncaught error text names the exception's message too.
+        addTestFromFile("MYT-608 Uncaught Throw Shows Its Message",
+                        errorPath + "myt608UncaughtThrowShowsMessage.mt",
+                        TestType::ERROR_EXPECTED,
+                        "MytSentinel608: boom");
 
         // === THROW TESTS (5 tests) ===
         addOutputVerificationTest("Error Throw In Catch Different",

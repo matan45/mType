@@ -7,6 +7,8 @@
 #include "../../../environment/registry/MethodDefinition.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../overload/OverloadResolver.hpp"
+#include "UnqualifiedCallTarget.hpp"
+#include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 
 // Overload lookup for call-type inference: bytecode metadata by mangled name
 // (findOverloadMetadata) and environment method definitions resolved through
@@ -68,6 +70,46 @@ namespace vm::compiler::types
         }
 
         return bestMatch ? bestMatch : matchingOverloads[0];
+    }
+
+    std::string TypeInferenceEngine::callNameInContext(ast::FunctionCallNode* funcCall) const
+    {
+        const std::string& name = funcCall->getFunctionName();
+        if (environment)
+        {
+            if (auto qualified = UnqualifiedCallTarget::staticCall(currentClassNode, inInstanceMethod, inStaticMethod,
+                                                                   *environment, name, funcCall->getArgumentCount()))
+            {
+                return *qualified;
+            }
+        }
+        return name;
+    }
+
+    const bytecode::BytecodeProgram::FunctionMetadata* TypeInferenceEngine::findCallMetadata(
+        const std::string& callName,
+        size_t argCount,
+        const std::vector<std::unique_ptr<ast::ASTNode>>& arguments) const
+    {
+        if (const auto* metadata = findOverloadMetadata(callName, argCount, arguments)) {
+            return metadata;
+        }
+        const size_t scope = callName.rfind("::");
+        if (scope == std::string::npos || !environment) {
+            return nullptr;
+        }
+        const std::string methodName = callName.substr(scope + 2);
+        auto classDef = environment->findClass(
+            ::types::TypeConversionUtils::extractBaseTypeName(callName.substr(0, scope)));
+        for (auto current = classDef; current; current = current->getParentClass()) {
+            if (!current->getAllStaticMethodOverloads(methodName).empty()) {
+                // The receiver's own static hides its parents' (no metadata yet).
+                return current == classDef
+                    ? nullptr
+                    : findOverloadMetadata(current->getName() + "::" + methodName, argCount, arguments);
+            }
+        }
+        return nullptr;
     }
 
     std::optional<int> TypeInferenceEngine::scoreOverloadCandidate(
@@ -242,11 +284,14 @@ namespace vm::compiler::types
         }
 
         std::vector<value::ParameterType> argTypes = inferArgumentParameterTypes(methodCall->getArguments());
+        // MYT-608: the same type-parameter scope the compiler resolves with.
+        const auto typeParameters = overload::OverloadResolver::classTypeParameters(classDef);
         auto result = overload::OverloadResolver::resolveMethodOverload(
             overloads,
             argTypes,
             methodCall->getLocation(),
-            *catalog);
+            *catalog,
+            &typeParameters);
 
         if (!result.isAmbiguous && result.selectedOverload)
         {

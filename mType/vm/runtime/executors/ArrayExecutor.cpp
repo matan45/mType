@@ -110,34 +110,45 @@ namespace vm::runtime
         }
 
         // Jagged / object path - nested NativeArray structure.
+        // MYT-610: level d holds elements of type `elem` + "[]" x (total - d - 1),
+        // so the rows of `new Num[2][3]` are Num[] and the array itself is a
+        // Num[][] (isClassOf, casts). Outer and jagged levels used to be named
+        // "Array", so the whole array answered as Array[]. They are built
+        // directly: ArrayFactory would strip `<...>` from a "Bx<Num>[]" name
+        // and resolve Bx's class (SoA storage), which these levels never use.
+        auto levelElementName = [&](size_t dimIndex) {
+            std::string name = elementTypeName;
+            for (size_t k = dimIndex + 1; k < totalDimensions; ++k) {
+                name += "[]";
+            }
+            return name;
+        };
         std::function<std::shared_ptr<value::NativeArray>(size_t)> makeJagged =
             [&](size_t dimIndex) -> std::shared_ptr<value::NativeArray> {
                 if (dimIndex >= dimensions.size()) {
                     throw errors::RuntimeException(
                         "Invalid dimension index in jagged array creation");
                 }
-                int64_t currentDimSize = dimensions[dimIndex];
-                if (dimIndex == dimensions.size() - 1) {
-                    if (dimensions.size() == totalDimensions) {
-                        return mType::value::arrays::ArrayFactory::create1DArray(
-                            currentDimSize, elemType, elementTypeName, nullptr, classRegistry);
-                    }
+                const size_t currentDimSize = static_cast<size_t>(dimensions[dimIndex]);
+                if (dimIndex == totalDimensions - 1) {
                     return mType::value::arrays::ArrayFactory::create1DArray(
-                        currentDimSize, value::ValueType::OBJECT, "Array", nullptr, classRegistry);
+                        currentDimSize, elemType, elementTypeName, nullptr, classRegistry);
                 }
-                auto outerArray = mType::value::arrays::ArrayFactory::create1DArray(
-                    currentDimSize, value::ValueType::OBJECT, "Array", nullptr, classRegistry);
-                for (int i = 0; i < currentDimSize; ++i) {
-                    outerArray->set(i, makeJagged(dimIndex + 1));
+                auto level = std::make_shared<value::NativeArray>(
+                    currentDimSize, value::ValueType::OBJECT, levelElementName(dimIndex));
+                if (dimIndex + 1 < dimensions.size()) {
+                    for (size_t i = 0; i < currentDimSize; ++i) {
+                        level->set(i, makeJagged(dimIndex + 1));
+                    }
                 }
-                return outerArray;
+                return level;
             };
         return makeJagged(0);
     }
 
     void ArrayExecutor::setNativeArrayElement(const std::shared_ptr<value::NativeArray>& array, int64_t index, const value::Value& valueToSet) {
         // Bounds check
-        utils::ArrayBoundsChecker::checkBounds(context, environment, static_cast<int>(index), array->size(), "Array");
+        utils::ArrayBoundsChecker::checkBounds(context, environment, index, array->size(), "Array");
 
         // Type check for object arrays with generics
         if (array->getElementType() == value::ValueType::OBJECT) {
@@ -251,134 +262,5 @@ namespace vm::runtime
                 std::string(e.what())
             );
         }
-    }
-
-    std::shared_ptr<value::NativeArray> ArrayExecutor::createJaggedArray(
-        const std::vector<int64_t>& dimensions,
-        size_t dimIndex,
-        const std::string& elementTypeName,
-        size_t totalDimensions)
-    {
-        if (dimIndex >= dimensions.size()) {
-            utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                context,
-                "Invalid dimension index in jagged array creation"
-            );
-        }
-
-        int64_t currentDimSize = dimensions[dimIndex];
-
-        if (dimIndex == dimensions.size() - 1) {
-            auto classRegistry = environment ? environment->getClassRegistry().get() : nullptr;
-
-            if (dimensions.size() == totalDimensions) {
-                value::ValueType elemType = ::types::TypeConversionUtils::stringToValueType(elementTypeName);
-                return mType::value::arrays::ArrayFactory::create1DArray(
-                    currentDimSize,
-                    elemType,
-                    elementTypeName,
-                    nullptr,
-                    classRegistry
-                );
-            } else {
-                auto array = mType::value::arrays::ArrayFactory::create1DArray(
-                    currentDimSize,
-                    value::ValueType::OBJECT,
-                    "Array",
-                    nullptr,
-                    classRegistry
-                );
-                return array;
-            }
-        }
-        else {
-            auto classRegistry = environment ? environment->getClassRegistry().get() : nullptr;
-            auto outerArray = mType::value::arrays::ArrayFactory::create1DArray(
-                currentDimSize,
-                value::ValueType::OBJECT,
-                "Array",
-                nullptr,
-                classRegistry
-            );
-
-            for (int i = 0; i < currentDimSize; ++i) {
-                auto innerArray = createJaggedArray(dimensions, dimIndex + 1, elementTypeName, totalDimensions);
-                outerArray->set(i, innerArray);
-            }
-
-            return outerArray;
-        }
-    }
-
-    std::shared_ptr<value::NativeArray> ArrayExecutor::createNestedArray(
-        const std::vector<int64_t>& dimensions,
-        size_t dimIndex,
-        const std::string& elementTypeName)
-    {
-        if (dimIndex >= dimensions.size()) {
-            utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                context,
-                "Invalid dimension index in multi-dimensional array creation"
-            );
-        }
-
-        int64_t currentDimSize = dimensions[dimIndex];
-        auto classRegistry = environment ? environment->getClassRegistry().get() : nullptr;
-
-        if (dimIndex == dimensions.size() - 1) {
-            value::ValueType elemType = ::types::TypeConversionUtils::stringToValueType(elementTypeName);
-            return mType::value::arrays::ArrayFactory::create1DArray(
-                currentDimSize,
-                elemType,
-                elementTypeName,
-                nullptr,
-                classRegistry
-            );
-        }
-        else {
-            auto outerArray = mType::value::arrays::ArrayFactory::create1DArray(
-                currentDimSize,
-                value::ValueType::OBJECT,
-                "Array",
-                nullptr,
-                classRegistry
-            );
-
-            for (int i = 0; i < currentDimSize; ++i) {
-                auto innerArray = createNestedArray(dimensions, dimIndex + 1, elementTypeName);
-                outerArray->set(i, innerArray);
-            }
-
-            return outerArray;
-        }
-    }
-
-    value::Value ArrayExecutor::createPooledMultiDimensionalArray(
-        const std::vector<size_t>& dimensions,
-        const std::string& elementTypeName)
-    {
-        value::ValueType elemType = ::types::TypeConversionUtils::stringToValueType(elementTypeName);
-        value::Value defaultValue;
-
-        switch (elemType) {
-            case value::ValueType::INT:
-                defaultValue = 0;
-                break;
-            case value::ValueType::FLOAT:
-                defaultValue = 0.0;
-                break;
-            case value::ValueType::BOOL:
-                defaultValue = false;
-                break;
-            case value::ValueType::STRING:
-                defaultValue = std::string("");
-                break;
-            default:
-                defaultValue = nullptr;
-                break;
-        }
-
-        auto& pool = value::ArrayPool::getInstance();
-        return pool.acquireAdaptive(dimensions, defaultValue);
     }
 }

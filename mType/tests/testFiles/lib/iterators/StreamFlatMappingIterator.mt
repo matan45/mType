@@ -51,7 +51,13 @@ class StreamFlatMappingIterator<T, R> implements Iterator<R> {
             throw "No more elements in StreamFlatMappingIterator";
         }
 
-        return this.currentInnerIterator.next();
+        // MYT-608: hasNext() set the inner iterator, but a call does not
+        // narrow the nullable field, so it is read through a checked local.
+        Iterator<R>? inner = this.currentInnerIterator;
+        if (inner == null) {
+            throw "No more elements in StreamFlatMappingIterator";
+        }
+        return inner.next();
     }
 
     public function close(): void {

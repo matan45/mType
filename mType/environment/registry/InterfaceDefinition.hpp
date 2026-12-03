@@ -23,6 +23,7 @@ namespace runtimeTypes::klass {
     struct MethodSignature {
         std::string name;
         ::types::UnifiedTypePtr returnType;
+        bool returnNullable = false;  // MYT-608: declared `?` (returnType drops it)
         std::vector<std::pair<std::string, ::types::UnifiedTypePtr>> parameters;
         std::vector<ast::GenericTypeParameter> genericParameters;
     };

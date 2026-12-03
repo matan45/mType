@@ -1,4 +1,5 @@
 #include "PrimitiveMethodExecutor.hpp"
+#include "../utils/PrimitiveUnbox.hpp"
 #include <cstdint>
 #include <cassert>
 #include "../../../environment/registry/ClassDefinition.hpp"
@@ -13,75 +14,14 @@ namespace vm::runtime {
 // handleInvokeStringConcat) stay here because they pull in ValueObject,
 // ObjectInstancePool, StringPool, and ClassDefinition full types.
 
-int64_t PrimitiveMethodExecutor::unboxInt(const std::shared_ptr<runtimeTypes::klass::ObjectInstance>& obj) {
-    if (!obj) {
-        throw errors::RuntimeException("Cannot unbox null Int object");
-    }
-    obj->ensureFieldVector();
-    assert(obj->getClassDefinition()->getFieldIndex("value") == 0
-        && "Int class must have 'value' as first field (index 0)");
-    const value::Value& fieldValue = obj->getFieldByIndex(0);
-    if (!value::isInt(fieldValue)) {
-        throw errors::RuntimeException("Int object 'value' field is not an int");
-    }
-    return value::asInt(fieldValue);
-}
-
-double PrimitiveMethodExecutor::unboxFloat(const std::shared_ptr<runtimeTypes::klass::ObjectInstance>& obj) {
-    if (!obj) {
-        throw errors::RuntimeException("Cannot unbox null Float object");
-    }
-    obj->ensureFieldVector();
-    assert(obj->getClassDefinition()->getFieldIndex("value") == 0
-        && "Float class must have 'value' as first field (index 0)");
-    const value::Value& fieldValue = obj->getFieldByIndex(0);
-    if (!value::isFloat(fieldValue)) {
-        throw errors::RuntimeException("Float object 'value' field is not a float");
-    }
-    return value::asFloat(fieldValue);
-}
-
+// MYT-609: the strict Int/Float unbox lives in utils::PrimitiveUnbox, shared
+// with the JIT (jit_invoke_unbox_*).
 int64_t PrimitiveMethodExecutor::unboxIntFromValue(const value::Value& val) {
-    // Fast path: already a raw primitive (from lazy re-boxing)
-    if (value::isInt(val)) {
-        return value::asInt(val);
-    }
-    if (value::isValueObject(val)) {
-        auto obj = value::asValueObject(val);
-        if (!obj) throw errors::RuntimeException("Cannot unbox null Int value object");
-        assert(obj->getClassDefinition()->getFieldIndex("value") == 0
-            && "Int value class must have 'value' as first field (index 0)");
-        const value::Value& fieldValue = obj->getFieldByIndex(0);
-        if (!value::isInt(fieldValue)) {
-            throw errors::RuntimeException("Int value object 'value' field is not an int");
-        }
-        return value::asInt(fieldValue);
-    }
-    if (value::isObject(val)) {
-        return unboxInt(value::asObject(val));
-    }
-    throw errors::RuntimeException("Cannot unbox Int: unexpected value type");
+    return utils::PrimitiveUnbox::toInt(val);
 }
 
 double PrimitiveMethodExecutor::unboxFloatFromValue(const value::Value& val) {
-    if (value::isFloat(val)) {
-        return value::asFloat(val);
-    }
-    if (value::isValueObject(val)) {
-        auto obj = value::asValueObject(val);
-        if (!obj) throw errors::RuntimeException("Cannot unbox null Float value object");
-        assert(obj->getClassDefinition()->getFieldIndex("value") == 0
-            && "Float value class must have 'value' as first field (index 0)");
-        const value::Value& fieldValue = obj->getFieldByIndex(0);
-        if (!value::isFloat(fieldValue)) {
-            throw errors::RuntimeException("Float value object 'value' field is not a float");
-        }
-        return value::asFloat(fieldValue);
-    }
-    if (value::isObject(val)) {
-        return unboxFloat(value::asObject(val));
-    }
-    throw errors::RuntimeException("Cannot unbox Float: unexpected value type");
+    return utils::PrimitiveUnbox::toFloat(val);
 }
 
 bool PrimitiveMethodExecutor::unboxBoolFromValue(const value::Value& val) {

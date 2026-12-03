@@ -31,4 +31,10 @@ namespace vm::jit
                t == SlotType::ARRAY || t == SlotType::VALUE_OBJECT ||
                t == SlotType::BOXED || t == SlotType::STACK_OBJECT;
     }
+
+    // MYT-609: an unboxed integer-bit slot, never reinterpretable as a double.
+    inline bool isRawIntOrBool(SlotType t)
+    {
+        return t == SlotType::INT || t == SlotType::BOOL;
+    }
 }

@@ -1,4 +1,5 @@
 #include "ArithmeticExecutor.hpp"
+#include "../utils/GenericArithmetic.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <sstream>
@@ -9,33 +10,6 @@
 #include "../../../value/NativeArray.hpp"
 #include "../../../value/FlatMultiArray.hpp"
 #include "../../../value/SparseMultiArray.hpp"
-
-namespace
-{
-    // SECURITY: validate that an unboxed value's runtime variant matches
-    // the primitive tag advertised by the wrapper object. A mismatch means
-    // the box's "value" field has been mutated to a type that disagrees
-    // with its tag, which would otherwise let arithmetic execute on the
-    // wrong type and produce a type-confusion vulnerability.
-    inline bool matchesPrimitiveTag(const value::Value& v, value::PrimitiveTypeTag tag)
-    {
-        switch (tag)
-        {
-        case value::PrimitiveTypeTag::INT:
-            return value::isInt(v);
-        case value::PrimitiveTypeTag::FLOAT:
-            return value::isFloat(v);
-        case value::PrimitiveTypeTag::BOOL:
-            return value::isBool(v);
-        case value::PrimitiveTypeTag::STRING:
-            // MYT-317: STRING_INLINE is also a string-typed primitive.
-            return value::isAnyString(v);
-        case value::PrimitiveTypeTag::NONE:
-        default:
-            return true;
-        }
-    }
-}
 
 namespace vm::runtime
 {
@@ -66,90 +40,32 @@ namespace vm::runtime
 
     value::Value ArithmeticExecutor::performBinaryOp(const value::Value& left, const value::Value& right, bytecode::OpCode op) {
         using OpCode = bytecode::OpCode;
+        using GenericArithmetic = utils::GenericArithmetic;
 
-        // Auto-unbox boxed types (Int, Float, Bool, String) to primitives
-        value::Value unboxedLeft = left;
-        value::Value unboxedRight = right;
-
-        if (value::isObject(left)) {
-            auto obj = value::asObject(left);
-            auto tag = obj->getPrimitiveTag();
-            if (tag != value::PrimitiveTypeTag::NONE) {
-                unboxedLeft = obj->getFieldValue("value");
-                if (!matchesPrimitiveTag(unboxedLeft, tag)) {
-                    throw errors::RuntimeException("Unboxing tag/value mismatch on left operand");
-                }
-            }
+        // MYT-609: numbers are computed by the core the JIT shares
+        // (GenericArithmetic): boxes unwrapped, ints wrapping, and an int
+        // never combined with a float at run time.
+        GenericArithmetic::Op arithmeticOp;
+        bool isArithmetic = true;
+        switch (op) {
+            case OpCode::ADD: arithmeticOp = GenericArithmetic::Op::Add; break;
+            case OpCode::SUB: arithmeticOp = GenericArithmetic::Op::Sub; break;
+            case OpCode::MUL: arithmeticOp = GenericArithmetic::Op::Mul; break;
+            case OpCode::DIV: arithmeticOp = GenericArithmetic::Op::Div; break;
+            case OpCode::MOD: arithmeticOp = GenericArithmetic::Op::Mod; break;
+            default: arithmeticOp = GenericArithmetic::Op::Add; isArithmetic = false; break;
         }
-        else if (value::isValueObject(left)) {
-            auto obj = value::asValueObject(left);
-            auto tag = obj->getPrimitiveTag();
-            if (tag != value::PrimitiveTypeTag::NONE) {
-                unboxedLeft = obj->getFieldValue("value");
-                if (!matchesPrimitiveTag(unboxedLeft, tag)) {
-                    throw errors::RuntimeException("Unboxing tag/value mismatch on left operand");
-                }
-            }
-        }
-
-        if (value::isObject(right)) {
-            auto obj = value::asObject(right);
-            auto tag = obj->getPrimitiveTag();
-            if (tag != value::PrimitiveTypeTag::NONE) {
-                unboxedRight = obj->getFieldValue("value");
-                if (!matchesPrimitiveTag(unboxedRight, tag)) {
-                    throw errors::RuntimeException("Unboxing tag/value mismatch on right operand");
-                }
-            }
-        }
-        else if (value::isValueObject(right)) {
-            auto obj = value::asValueObject(right);
-            auto tag = obj->getPrimitiveTag();
-            if (tag != value::PrimitiveTypeTag::NONE) {
-                unboxedRight = obj->getFieldValue("value");
-                if (!matchesPrimitiveTag(unboxedRight, tag)) {
-                    throw errors::RuntimeException("Unboxing tag/value mismatch on right operand");
-                }
-            }
-        }
-
-        // Integer operations
-        if (value::isInt(unboxedLeft) && value::isInt(unboxedRight)) {
-            int64_t l = value::asInt(unboxedLeft);
-            int64_t r = value::asInt(unboxedRight);
-            switch (op) {
-                case OpCode::ADD: return utils::wrappingAdd64(l, r);
-                case OpCode::SUB: return utils::wrappingSub64(l, r);
-                case OpCode::MUL: return utils::wrappingMul64(l, r);
-                case OpCode::DIV:
-                    if (r == 0) {
-                        utils::ErrorLocationHelper::throwRuntimeError(context, "Division by zero");
-                    }
-                    return utils::wrappingDiv64(l, r);
-                case OpCode::MOD:
-                    if (r == 0) {
-                        utils::ErrorLocationHelper::throwRuntimeError(context, "Modulo by zero");
-                    }
-                    return utils::wrappingMod64(l, r);
-                default: break;
-            }
-        }
-
-        // Float operations
-        if ((value::isFloat(unboxedLeft) || value::isInt(unboxedLeft)) &&
-            (value::isFloat(unboxedRight) || value::isInt(unboxedRight))) {
-            double l = value::isFloat(unboxedLeft) ? value::asFloat(unboxedLeft) : static_cast<double>(value::asInt(unboxedLeft));
-            double r = value::isFloat(unboxedRight) ? value::asFloat(unboxedRight) : static_cast<double>(value::asInt(unboxedRight));
-            switch (op) {
-                case OpCode::ADD: return l + r;
-                case OpCode::SUB: return l - r;
-                case OpCode::MUL: return l * r;
-                case OpCode::DIV:
-                    if (r == 0.0) {
-                        utils::ErrorLocationHelper::throwRuntimeError(context, "Division by zero");
-                    }
-                    return l / r;
-                default: break;
+        if (isArithmetic) {
+            value::Value result;
+            std::string error;
+            switch (GenericArithmetic::apply(arithmeticOp, left, right, result, error)) {
+                case GenericArithmetic::Outcome::Done:
+                    return result;
+                case GenericArithmetic::Outcome::Error:
+                    utils::ErrorLocationHelper::throwRuntimeError(context, error);
+                    break;
+                case GenericArithmetic::Outcome::NotNumbers:
+                    break;
             }
         }
 

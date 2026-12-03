@@ -209,7 +209,9 @@ namespace vm::compiler::visitors
         {
             qualified = ctx.currentClassNode->getClassName() + qualified.substr(4);
         }
-        const size_t scope = qualified.find("::");
+        // MYT-610: the method is after the LAST `::` (`A::B::m` names `m`
+        // on `A::B`), as for static fields.
+        const size_t scope = qualified.rfind("::");
         const std::string className = qualified.substr(0, scope);
         const std::string methodName = qualified.substr(scope + 2);
         auto classDef = ctx.env->findClass(className);
@@ -381,10 +383,13 @@ namespace vm::compiler::visitors
                     }
                 }
             }
-            // Primitive types: exact match except int->float widening.
+            // Primitive types: exact match except int->float widening (MYT-610:
+            // the shared rule, TypeConversionUtils::canImplicitlyConvert).
             else if (expectedType != argTypeStr)
             {
-                if (!(expectedType == "float" && argTypeStr == "int"))
+                if (!::types::TypeConversionUtils::canImplicitlyConvert(
+                        ::types::TypeConversionUtils::stringToValueType(argTypeStr),
+                        ::types::TypeConversionUtils::stringToValueType(expectedType)))
                 {
                     throw errors::TypeException(
                         "Function '" + functionName + "' parameter " + std::to_string(i + 1) +

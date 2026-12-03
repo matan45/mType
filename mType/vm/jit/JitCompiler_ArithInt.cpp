@@ -13,6 +13,10 @@ namespace vm::jit
     using namespace asmjit::x86;
     using OpCode = bytecode::OpCode;
 
+    // Defined in JitCompiler_ArithGeneric.cpp.
+    bool emitGenericArithmeticOps(JitEmissionState& s,
+                                  const bytecode::BytecodeProgram::Instruction& instr);
+
     namespace
     {
         bool emitSimpleIntArithOps(JitEmissionState& s,
@@ -27,8 +31,9 @@ namespace vm::jit
             s.stackDepth--;
             SlotType rType = popType(s);
             SlotType lType = popType(s);
-            emitEnsureUnboxed(s, s.stackDepth, rType, SlotType::INT);
-            emitEnsureUnboxed(s, s.stackDepth - 1, lType, SlotType::INT);
+            // MYT-609: an operand of another type is the interpreter's error.
+            emitArithUnboxed(s, s.stackDepth - 1, lType, SlotType::INT, /*isLeft=*/true);
+            emitArithUnboxed(s, s.stackDepth, rType, SlotType::INT, /*isLeft=*/false);
             // MYT-211: reg-reg arith + memory store via publishGpHint.
             Gp right = consumeGpHint(s, s.stackDepth);
             Gp left = consumeGpHint(s, s.stackDepth - 1);
@@ -51,16 +56,15 @@ namespace vm::jit
             s.stackDepth--;
             SlotType rType = popType(s);
             SlotType lType = popType(s);
-            emitEnsureUnboxed(s, s.stackDepth, rType, SlotType::INT);
-            emitEnsureUnboxed(s, s.stackDepth - 1, lType, SlotType::INT);
+            // MYT-609: an operand of another type is the interpreter's error.
+            emitArithUnboxed(s, s.stackDepth - 1, lType, SlotType::INT, /*isLeft=*/true);
+            emitArithUnboxed(s, s.stackDepth, rType, SlotType::INT, /*isLeft=*/false);
             Gp right = consumeGpHint(s, s.stackDepth);
             Gp left = consumeGpHint(s, s.stackDepth - 1);
             cc.test(right, right);
             Label notZero = cc.new_label();
             cc.jnz(notZero);
-            InvokeNode* invDZ;
-            cc.invoke(Out(invDZ), reinterpret_cast<uint64_t>(jit_throw_div_by_zero),
-                      FuncSignature::build<void>());
+            emitRuntimeErrorExit(s, JitRuntimeError::DivisionByZero);
             cc.bind(notZero);
             Label normalDiv = cc.new_label();
             Label divDone = cc.new_label();
@@ -196,10 +200,7 @@ namespace vm::jit
             Label inRange = cc.new_label();
             cc.cmp(count, 63);
             cc.jbe(inRange);
-            InvokeNode* invOob;
-            cc.invoke(Out(invOob), reinterpret_cast<uint64_t>(jit_throw_shift_out_of_range),
-                      FuncSignature::build<void, int64_t>());
-            invOob->set_arg(0, count);
+            emitRuntimeErrorExit(s, JitRuntimeError::ShiftOutOfRange);
             cc.bind(inRange);
 
             if (opcode == OpCode::LEFT_SHIFT_OP)
@@ -216,6 +217,17 @@ namespace vm::jit
     bool emitIntArithmeticOps(JitEmissionState& s,
                               const bytecode::BytecodeProgram::Instruction& instr)
     {
+        // MYT-609: a quickened site (interpreter-specialized from the generic
+        // op) is untyped code: compile the generic op it came from.
+        if ((instr.opcode == OpCode::ADD_INT || instr.opcode == OpCode::SUB_INT ||
+             instr.opcode == OpCode::MUL_INT || instr.opcode == OpCode::DIV_INT) && isQuickenedSite(s))
+        {
+            auto generic = instr;
+            generic.opcode = instr.opcode == OpCode::ADD_INT ? OpCode::ADD
+                           : instr.opcode == OpCode::SUB_INT ? OpCode::SUB
+                           : instr.opcode == OpCode::MUL_INT ? OpCode::MUL : OpCode::DIV;
+            return emitGenericArithmeticOps(s, generic);
+        }
         switch (instr.opcode)
         {
             case OpCode::ADD_INT: case OpCode::SUB_INT: case OpCode::MUL_INT:

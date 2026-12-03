@@ -3,6 +3,7 @@
 #include "guards/DeoptimizationHandler.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../errors/RuntimeException.hpp"
+#include "../runtime/utils/BoxingUtils.hpp"
 #include "../runtime/utils/MethodResolver.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../runtime/VirtualMachine.hpp"
@@ -144,6 +145,17 @@ namespace vm::jit
         try
         {
             value::Value& objectValue = ctx->callArgs[0];
+
+            // MYT-609: a raw primitive receiver (lazy re-boxing: an Int/Float
+            // field or result held as the bare value) is boxed first, as the
+            // interpreter's CALL_METHOD does (ObjectExecutor::handleCallMethod).
+            // `acc + h.f` on a Float field calls getValue() on it; this failed
+            // ("cannot call method 'getValue'") and used to crash.
+            if (ctx->vm && (value::isInt(objectValue) || value::isFloat(objectValue) ||
+                            value::isBool(objectValue) || value::isAnyString(objectValue)))
+            {
+                objectValue = vm::runtime::utils::autoBoxPrimitive(objectValue, ctx->vm->getEnvironment());
+            }
 
             if (value::isLambda(objectValue))
             {

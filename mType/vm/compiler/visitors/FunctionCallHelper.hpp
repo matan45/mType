@@ -69,6 +69,12 @@ namespace vm::compiler::visitors
                                         const std::string& resolvedFunctionName,
                                         const std::vector<std::unique_ptr<ast::ASTNode>>& arguments);
 
+        // MYT-610: the parameter types a static call's arguments are compiled
+        // against: the resolved overload's metadata, else the declaration.
+        std::vector<std::string> staticCallParameterTypes(const std::string& className,
+                                                          const std::string& methodName,
+                                                          const std::string& resolvedMethodName,
+                                                          size_t argCount) const;
         void emitStaticMethodCall(ast::FunctionCallNode* node, const std::string& functionName,
                                  const std::vector<std::unique_ptr<ast::ASTNode>>& arguments);
 

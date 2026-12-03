@@ -467,9 +467,9 @@ namespace tests::testSuite
                         "cannot cast Num[] to Tag[]");
 
         // === MYT-601: type parameters in JIT-compiled generic callees ===
-        // An uncaught cast error reports only "User exception thrown:
-        // Exception" (the cast message is not part of what()). On HEAD these
-        // fixtures either finished or failed with "Invalid binary operation".
+        // MYT-608: a cast error now carries its message (these fixtures load no
+        // exception classes, so it is a plain runtime error). Before MYT-601
+        // they either finished or failed with "Invalid binary operation".
         addOutputVerificationTest("MYT-601 IsClassOf T In Free Generic Function HotLoop",
                         passPath + "myt601IsClassOfFreeFnTypeParamHotLoop.mt");
         addOutputVerificationTest("MYT-601 Cast To T In Free Generic Function HotLoop",
@@ -481,18 +481,48 @@ namespace tests::testSuite
         addTestFromFile("MYT-601 Failed Cast To T In JIT Code Throws",
                         errorPath + "myt601CastFreeFnTypeParamMismatchHotLoop.mt",
                         TestType::ERROR_EXPECTED,
-                        "User exception thrown: Exception");
+                        "Cannot cast Tag to Num");
         addTestFromFile("MYT-601 Failed Cast Stops Compiled Caller Function",
                         errorPath + "myt601CastFailsInsideCompiledCaller.mt",
                         TestType::ERROR_EXPECTED,
-                        "User exception thrown: Exception");
+                        "Cannot cast Tag to Num");
         addTestFromFile("MYT-601 Failed Class-Level T Cast Stops Compiled Caller",
                         errorPath + "myt601CastFailsInsideCompiledMethodCaller.mt",
                         TestType::ERROR_EXPECTED,
-                        "User exception thrown: Exception");
+                        "Cannot cast Tag to Num");
 
         // === MYT-606: array literals carry their element type ===
         addOutputVerificationTest("MYT-606 Literal Array Casts Back And Answers isClassOf T",
                         passPath + "myt606LiteralCastBack.mt");
+
+        // === MYT-608: cast failures are ClassCastException instances ===
+        addOutputVerificationTest("MYT-608 Failed Cast Is A Catchable ClassCastException",
+                        passPath + "myt608CastErrorIsClassCastException.mt");
+        addTestFromFile("MYT-608 Uncaught Cast Error Shows Its Message",
+                        errorPath + "myt608UncaughtCastShowsMessage.mt",
+                        TestType::ERROR_EXPECTED,
+                        "ClassCastException: Cannot cast Cat to Dog");
+
+        // === MYT-608 / MYT-610: JIT casts and isClassOf are the interpreter's ===
+        addOutputVerificationTest("MYT-610 Compiled isClassOf And Cast Against Interfaces",
+                        passPath + "myt610InstanceofInterfaceHotJit.mt");
+        addOutputVerificationTest("MYT-608 Compiled Failing Cast Is Caught",
+                        passPath + "myt608JitCastFailCaughtHotLoop.mt");
+        addTestFromFile("MYT-608 Compiled Failing Cast Stops The Script",
+                        errorPath + "myt608JitCastObjectMismatchHotLoop.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast Cat to Dog");
+        addOutputVerificationTest("MYT-608 Compiled Primitive Casts Convert",
+                        passPath + "myt608JitPrimitiveCastsHotLoop.mt");
+
+        // === MYT-610: a parenthesized name is a cast only around a whole type ===
+        addOutputVerificationTest("MYT-610 Uppercase Parenthesized Expressions Are Not Casts",
+                        passPath + "myt610ParenUppercaseNotCast.mt");
+        addOutputVerificationTest("MYT-610 Generic, Array And Primitive Casts Still Parse",
+                        passPath + "myt610RealCastsStillParse.mt");
+        addTestFromFile("MYT-610 Cast With Unclosed Bracket Reports The Bad Type",
+                        errorPath + "myt610CastUnclosedBracket.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Expected token type");
     }
 }

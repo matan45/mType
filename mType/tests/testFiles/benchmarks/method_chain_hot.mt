@@ -14,7 +14,8 @@ class ChainNode {
         this.next = n;
     }
 
-    public function nextNode(): ChainNode {
+    // MYT-608: the last node has no next, so the result is nullable.
+    public function nextNode(): ChainNode? {
         return this.next;
     }
 
@@ -32,7 +33,7 @@ class Chain {
 
     public function sumValues(): int {
         int total = 0;
-        ChainNode cur = this.head;
+        ChainNode? cur = this.head;
         while (cur != null) {
             total = total + cur.getValue();
             cur = cur.nextNode();

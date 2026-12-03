@@ -1,4 +1,5 @@
 #include "FunctionCallHelper.hpp"
+#include "../types/UnqualifiedCallTarget.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "GenericScopeHelper.hpp"
@@ -137,6 +138,16 @@ namespace vm::compiler::visitors
     {
         std::string functionName = node->getFunctionName();
         const auto& arguments = node->getArguments();
+
+        // MYT-608: an unqualified static call inside a class compiles as its
+        // qualified form `S::m(...)`, so it gets that path's overload
+        // resolution, type-argument inference and argument checks.
+        if (auto qualified = types::UnqualifiedCallTarget::staticCall(
+                ctx.currentClassNode, ctx.inInstanceMethod, ctx.inStaticMethod, *ctx.env,
+                functionName, arguments.size()))
+        {
+            functionName = *qualified;
+        }
 
         // Resolve overload FIRST for regular function calls — generic type binding
         // setup needs the mangled name to find the correct metadata.

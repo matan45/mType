@@ -96,12 +96,26 @@ namespace vm::compiler::visitors
         return normalized;
     }
 
+    bool ParameterValidator::isTypeParameterName(const std::string& typeName,
+                                                 const std::unordered_set<std::string>* calleeTypeParameters) const
+    {
+        if (calleeTypeParameters && calleeTypeParameters->count(typeName))
+        {
+            return true;
+        }
+        return typeName.length() == 1 && std::isupper(static_cast<unsigned char>(typeName[0])) &&
+               !ctx.env->findClass(typeName);
+    }
+
     bool ParameterValidator::validateGenericParameter(const std::string& methodName, const std::string& expectedType,
                                                       value::ValueType argType, const std::string& argTypeStr,
-                                                      size_t paramIndex, const ast::SourceLocation& location)
+                                                      size_t paramIndex, const ast::SourceLocation& location,
+                                                      const std::unordered_set<std::string>* calleeTypeParameters)
     {
-        // For unresolved generic type parameters (like K, V, T, E)
-        if (expectedType.length() > 2 || !std::isupper(expectedType[0]))
+        // For unresolved generic type parameters (like K, V, T, E). MYT-608:
+        // by declaration, not by spelling: a two-letter class parameter like
+        // `Bx` used to be taken for one, so its arguments went unchecked.
+        if (!isTypeParameterName(expectedType, calleeTypeParameters))
         {
             return false; // Not a generic parameter
         }
@@ -154,7 +168,8 @@ namespace vm::compiler::visitors
         }
 
         // Handle generic type parameters (T, K, V, E, etc.)
-        if (validateGenericParameter(methodName, resolvedExpectedType, argType, argTypeStr, paramIndex, location))
+        if (validateGenericParameter(methodName, resolvedExpectedType, argType, argTypeStr, paramIndex, location,
+                                     calleeTypeParameters))
         {
             return;
         }
@@ -204,8 +219,14 @@ namespace vm::compiler::visitors
 
         if (isPrimitive)
         {
-            // For primitive types, check exact match
-            if (argType != value::ValueType::OBJECT && argTypeStr != resolvedExpectedType)
+            // MYT-610: exact match or int -> float widening, the rule function
+            // and constructor arguments use (TypeConversionUtils::
+            // canImplicitlyConvert); the call site emits the INT_TO_FLOAT.
+            // Methods used to require an exact match.
+            const value::ValueType expectedPrimitive =
+                ::types::TypeConversionUtils::stringToValueType(resolvedExpectedType);
+            if (argType != value::ValueType::OBJECT &&
+                !::types::TypeConversionUtils::canImplicitlyConvert(argType, expectedPrimitive))
             {
                 if (!dynamic_cast<ast::NullNode*>(argument))
                 {
@@ -270,9 +291,9 @@ namespace vm::compiler::visitors
                         // These will be bound to concrete types at call time, so allow them through.
                         // MYT-534: so is any type parameter declared in scope, whatever
                         // its spelling (Item, Elem, T1); the bound is checked at instantiation.
-                        bool isGenericTypeParameter = (argClassName.length() <= 2 &&
-                                                       !argClassName.empty() &&
-                                                       std::isupper(argClassName[0])) ||
+                        // MYT-608: a two-letter argument class (`Bx`) is a class,
+                        // not a type parameter.
+                        bool isGenericTypeParameter = isTypeParameterName(argClassName, nullptr) ||
                                                       isTypeParamInScope(ctx,
                                                           ::types::TypeConversionUtils::stripNullable(argClassName));
 

@@ -67,6 +67,12 @@ namespace vm::jit
                            const OSRState& state,
                            vm::runtime::ExecutionContext& context);
 
+        // Resume the interpreter at the loop's back edge with `locals` (the
+        // locals at OSR entry, or the loop's current ones after a fault exit).
+        void resumeAtBackEdge(std::vector<value::Value> locals,
+                              const OSRState& state,
+                              vm::runtime::ExecutionContext& context);
+
         // Find LOOP_START and LOOP_END boundaries around a jump-back offset
         bool findLoopBoundaries(size_t jumpBackOffset,
                                const bytecode::BytecodeProgram& program,

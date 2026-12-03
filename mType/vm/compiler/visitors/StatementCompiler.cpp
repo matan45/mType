@@ -16,30 +16,46 @@ namespace vm::compiler::visitors
     {
     }
 
-    bool StatementCompiler::detectReassignment(const std::string& name, std::string& existingClassName)
+    AssignmentTarget StatementCompiler::resolveAssignmentTarget(const std::string& name) const
     {
-        bool isReassignment = false;
-
+        AssignmentTarget target;
+        if (name.find("::") != std::string::npos)
+        {
+            target.kind = AssignmentTarget::Kind::StaticField;
+            return target;
+        }
         if (ctx.functionFrameManager.isInFunction())
         {
-            existingClassName = ctx.variableTracker.getLocalClassNameByName(name);
-            if (!existingClassName.empty() || ctx.variableTracker.existsInCurrentScope(name))
+            const size_t startSlot = ctx.functionFrameManager.currentFrame().localStartSlot;
+            if (const auto* local = ctx.variableTracker.findVisibleLocal(name, startSlot))
             {
-                isReassignment = true;
+                target.kind = AssignmentTarget::Kind::Local;
+                target.type = local->type;
+                target.className = local->className;
+                target.nullable = local->isNullable;
+                target.relativeSlot = local->slot - startSlot;
+                return target;
             }
         }
-
-        // MYT-604: emission stores an unqualified name into a field of the
-        // current class before it looks at globals, so a same-named global
-        // must not decide the value's type check (or its auto-boxing). The
-        // field write is checked by FieldStoreCheck in emission.
-        if (!isReassignment && ctx.globalRegistry.exists(name) && !findAssignableField(name))
+        // MYT-604: a field of the current class before a same-named global.
+        if (findAssignableField(name))
         {
-            isReassignment = true;
-            existingClassName = ctx.globalRegistry.getClassName(name);
+            target.kind = AssignmentTarget::Kind::Field;
+            return target;
         }
-
-        return isReassignment;
+        if (ctx.globalRegistry.exists(name))
+        {
+            target.kind = AssignmentTarget::Kind::Global;
+            target.type = ctx.globalRegistry.getType(name);
+            target.className = ctx.globalRegistry.getClassName(name);
+            target.nullable = ctx.globalRegistry.isNullable(name);
+            return target;
+        }
+        // Global scope runs in a frame with an empty name.
+        const bool inFunction = ctx.functionFrameManager.isInFunction() &&
+                                !ctx.functionFrameManager.getCurrentFunctionName().empty();
+        target.kind = inFunction ? AssignmentTarget::Kind::NewLocal : AssignmentTarget::Kind::Undeclared;
+        return target;
     }
 
     StatementCompiler::AssignableField StatementCompiler::findAssignableField(const std::string& name) const

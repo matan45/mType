@@ -674,6 +674,9 @@
     <ClCompile Include="vm\jit\JitCompiler_Frame.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
+    <ClCompile Include="vm\jit\JitCompiler_GuardedUnbox.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
     <ClCompile Include="vm\jit\JitCompiler_Locals.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
@@ -725,7 +728,13 @@
     <ClCompile Include="vm\jit\JitHelpers_ArithmeticBoxed.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
+    <ClCompile Include="vm\jit\JitHelpers_ArrayErrors.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
     <ClCompile Include="vm\jit\JitHelpers_Arrays.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\jit\JitHelpers_CheckedUnbox.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
     <ClCompile Include="vm\jit\JitHelpers_Core.cpp">

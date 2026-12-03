@@ -1,4 +1,5 @@
 #include "FunctionCompiler.hpp"
+#include "../types/NullConditionFacts.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "FunctionCallHelper.hpp"
@@ -133,6 +134,8 @@ namespace vm::compiler::visitors
         auto* body = node->getBodyPtr();
         if (body)
         {
+            // MYT-608: no null fact from outside holds in the body.
+            types::NullNarrowingBarrier outerFacts(ctx.nullNarrowing, types::NullNarrowingTracker::Barrier::All);
             body->accept(ctx.visitor);
         }
 

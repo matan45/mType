@@ -1,4 +1,5 @@
 #pragma once
+#include "AssignmentTarget.hpp"
 #include "CompilerContext.hpp"
 #include <cstddef>
 #include <memory>
@@ -50,11 +51,15 @@ namespace vm::compiler::visitors
         AssignableField findAssignableField(const std::string& name) const;
 
         // Helper methods for compileAssignment
-        bool detectReassignment(const std::string& name, std::string& existingClassName);
+        // MYT-608/609: what an untyped `name = value` stores to, in the store's
+        // order: a static field, a local of the current frame, a field of the
+        // current class, a global, else a new type-inferred local (inside a
+        // function) or an error.
+        AssignmentTarget resolveAssignmentTarget(const std::string& name) const;
         void validateClassOrInterfaceType(ast::AssignmentNode* node);
         void validateLambdaAssignment(ast::AssignmentNode* node, bool isReassignment,
                                      const std::string& existingClassName);
-        void validateReassignmentType(ast::AssignmentNode* node, const std::string& existingClassName);
+        void validateReassignmentType(ast::AssignmentNode* node, const AssignmentTarget& target);
         bool compileAssignedValue(ast::AssignmentNode* node, ast::ASTNode* value,
                                   bool isReassignment, const std::string& existingClassName);
         std::string reassignmentTargetType(ast::AssignmentNode* node, bool isReassignment,
@@ -66,8 +71,14 @@ namespace vm::compiler::visitors
         void emitDeclarationAutoUnbox(ast::ASTNode* value, value::ValueType varType,
                                       value::ValueType valueType, const std::string& valueClassName);
         void emitVariableDeclaration(ast::AssignmentNode* node);
-        void emitVariableReassignment(ast::AssignmentNode* node, bool isReassignment);
-        void widenReassignedValue(ast::AssignmentNode* node);
+        void emitVariableReassignment(ast::AssignmentNode* node, const AssignmentTarget& target);
+        void emitStaticFieldStore(ast::AssignmentNode* node);
+        void emitLocalStore(ast::AssignmentNode* node, const AssignmentTarget& target);
+        void emitFieldStore(ast::AssignmentNode* node);
+        // A new local of the current frame, initialized from the value on the
+        // stack: a typed declaration in a function, or MYT-609's `x = value;`.
+        void declareAndStoreLocal(ast::AssignmentNode* node, value::ValueType type,
+                                  const std::string& className, bool nullable);
 
         // Helper for lambda return type validation
         std::vector<ast::nodes::functions::ReturnNode*> collectReturnStatements(ast::ASTNode* node);

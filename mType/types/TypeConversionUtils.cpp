@@ -318,6 +318,17 @@ namespace types {
         return typeName;
     }
 
+    std::string TypeConversionUtils::canonicalTypeName(const std::string& typeName) {
+        std::string canonical;
+        canonical.reserve(typeName.size());
+        for (char c : typeName) {
+            if (!std::isspace(static_cast<unsigned char>(c))) {
+                canonical += c;
+            }
+        }
+        return canonical;
+    }
+
     double TypeConversionUtils::calculateStringSimilarity(const std::string& str1, const std::string& str2) {
         // Optimized Levenshtein distance using single row (O(min(n,m)) space instead of O(n*m))
         const size_t len1 = str1.length();

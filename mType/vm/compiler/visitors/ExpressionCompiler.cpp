@@ -1,4 +1,7 @@
 #include "ExpressionCompiler.hpp"
+#include "NumericWidening.hpp"
+#include "../types/NullConditionFacts.hpp"
+#include "../overload/StaticMemberOwner.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "LiteralCompiler.hpp"
@@ -55,8 +58,11 @@ namespace vm::compiler::visitors
                 bool isLocal = (localSlot != SIZE_MAX);
 
                 // Load current value
+                // MYT-608: a static field binds to its declaring class.
+                const std::string staticName = isQualifiedStatic
+                    ? overload::StaticMemberOwner::qualifiedStaticField(*ctx.env, varName) : varName;
                 if (isQualifiedStatic) {
-                    size_t nameIndex = ctx.program.getConstantPool().addString(varName);
+                    size_t nameIndex = ctx.program.getConstantPool().addString(staticName);
                     ctx.emitter.emitWithLocation(bytecode::OpCode::GET_STATIC, static_cast<uint64_t>(nameIndex), node);
                 } else if (isLocal) {
                     ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(localSlot), node);
@@ -71,7 +77,7 @@ namespace vm::compiler::visitors
 
                 // Store back
                 if (isQualifiedStatic) {
-                    size_t nameIndex = ctx.program.getConstantPool().addString(varName);
+                    size_t nameIndex = ctx.program.getConstantPool().addString(staticName);
                     ctx.emitter.emitWithLocation(bytecode::OpCode::SET_STATIC, static_cast<uint64_t>(nameIndex), node);
                 } else if (isLocal) {
                     // MYT-247: reject ++/-- on a final local at compile time.
@@ -156,15 +162,30 @@ namespace vm::compiler::visitors
 
     value::Value ExpressionCompiler::compileTernaryOp(ast::TernaryOpNode* node)
     {
+        // MYT-609: an int branch facing a float one is widened, so both leave
+        // a float (TypeInferenceEngine::inferTernaryType).
+        const value::ValueType resultType = ctx.typeInference.inferExpressionType(node);
+
+        // MYT-608: a null check in the condition narrows each branch, as `if` does.
+        const types::NullConditionFacts facts = types::analyzeNullCondition(node->getCondition());
+
         node->getCondition()->accept(ctx.visitor);
 
         size_t falseJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
 
-        node->getTrueExpression()->accept(ctx.visitor);
+        {
+            types::ScopedNullNarrowing narrowing(ctx.nullNarrowing, facts.whenTrueNonNull);
+            node->getTrueExpression()->accept(ctx.visitor);
+            NumericWidening::widenTo(ctx, resultType, node->getTrueExpression());
+        }
         size_t endJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
 
         ctx.emitter.patchJump(falseJump);
-        node->getFalseExpression()->accept(ctx.visitor);
+        {
+            types::ScopedNullNarrowing narrowing(ctx.nullNarrowing, facts.whenFalseNonNull);
+            node->getFalseExpression()->accept(ctx.visitor);
+            NumericWidening::widenTo(ctx, resultType, node->getFalseExpression());
+        }
 
         ctx.emitter.patchJump(endJump);
         return std::monostate{};
@@ -174,9 +195,11 @@ namespace vm::compiler::visitors
     {
         std::string name = node->getName();
 
-        // Check if this is a qualified static access
+        // Check if this is a qualified static access. MYT-608: `Sub::COUNT`
+        // reads the field where it is declared (`Base::COUNT`).
         if (name.find("::") != std::string::npos) {
-            size_t nameIndex = ctx.program.getConstantPool().addString(name);
+            size_t nameIndex = ctx.program.getConstantPool().addString(
+                overload::StaticMemberOwner::qualifiedStaticField(*ctx.env, name));
             ctx.emitter.emitWithLocation(bytecode::OpCode::GET_STATIC, static_cast<uint64_t>(nameIndex), node);
             return std::monostate{};
         }

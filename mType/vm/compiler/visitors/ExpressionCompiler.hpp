@@ -43,6 +43,10 @@ namespace vm::compiler::visitors
                                        ast::ASTNode* right,
                                        token::TokenType op);
 
+        // MYT-609: the type a binary operand has once compiled: an ordering
+        // comparison unboxes an Int/Float operand to the int or float.
+        static value::ValueType operandType(value::ValueType type, const std::string& className,
+                                            token::TokenType op);
         void compileBinaryOperand(ast::ASTNode* operand, value::ValueType type,
                                   const std::string& className, value::ValueType otherType,
                                   token::TokenType op);

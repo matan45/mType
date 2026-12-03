@@ -8,8 +8,8 @@ namespace vm::compiler::types
 {
     value::ValueType TypeInferenceEngine::inferFunctionCallType(ast::FunctionCallNode* funcCall) const
     {
-        const auto* funcMetadata = findOverloadMetadata(
-            funcCall->getFunctionName(),
+        const auto* funcMetadata = findCallMetadata(
+            callNameInContext(funcCall),
             funcCall->getArgumentCount(),
             funcCall->getArguments());
         if (isUnboundGenericReturn(funcMetadata)) {
@@ -29,6 +29,21 @@ namespace vm::compiler::types
             return value::ValueType::OBJECT;
         }
         return value::ValueType::VOID;
+    }
+
+    bool TypeInferenceEngine::isVoidCall(ast::ASTNode* node) const
+    {
+        if (auto* funcCall = dynamic_cast<ast::FunctionCallNode*>(node)) {
+            const auto* metadata = findCallMetadata(
+                callNameInContext(funcCall), funcCall->getArgumentCount(), funcCall->getArguments());
+            return metadata && metadata->returnType == "void";
+        }
+        if (auto* methodCall = dynamic_cast<ast::MethodCallNode*>(node)) {
+            const std::string className = resolveMethodCallReceiverClassName(methodCall);
+            const auto* metadata = className.empty() ? nullptr : findInstanceMethodMetadata(className, methodCall);
+            return metadata && metadata->returnType == "void";
+        }
+        return false;
     }
 
     value::ValueType TypeInferenceEngine::inferMethodCallType(ast::MethodCallNode* methodCall) const

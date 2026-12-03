@@ -55,19 +55,34 @@ namespace vm::runtime::utils
         const std::string& typeName,
         const std::string& message)
     {
+        throwUserExceptionAt(context.program, context.instructionPointer, env, typeName, message);
+    }
+
+    void ErrorLocationHelper::throwUserExceptionAt(
+        const bytecode::BytecodeProgram* program,
+        size_t instructionPointer,
+        const std::shared_ptr<environment::Environment>& env,
+        const std::string& typeName,
+        const std::string& message)
+    {
+        const auto* loc = program ? program->getSourceLocation(instructionPointer) : nullptr;
+        errors::SourceLocation srcLoc;
+        if (loc)
+        {
+            srcLoc = errors::SourceLocation(loc->filename, loc->line, loc->column);
+        }
+
         auto classDef = resolveExceptionClass(env, typeName);
         if (!classDef)
         {
             // Nothing in lib/exceptions/ is loaded — preserve the old
             // abort behaviour by falling through to a bare RuntimeException
             // with source location attached.
-            throwRuntimeError(context, message);
-        }
-
-        errors::SourceLocation srcLoc;
-        if (auto* loc = context.program->getSourceLocation(context.instructionPointer))
-        {
-            srcLoc = errors::SourceLocation(loc->filename, loc->line, loc->column);
+            if (loc)
+            {
+                throw errors::RuntimeException(message, srcLoc);
+            }
+            throw errors::RuntimeException(message);
         }
         throwAsUserException(classDef, message, srcLoc);
     }

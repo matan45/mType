@@ -99,6 +99,8 @@ namespace vm::compiler::registration
                 if (functionNode->getGenericReturnType()) {
                     signature.returnType = ::types::TypeConversionBridge::toUnifiedType(
                         functionNode->getGenericReturnType());
+                    // MYT-608: keep the declared `?` for read-side null checks.
+                    signature.returnNullable = functionNode->getGenericReturnType()->isNullable();
                 } else {
                     signature.returnType = ::types::UnifiedType::classType(
                         ::types::TypeConversionUtils::getTypeDisplayName(functionNode->getReturnType()));

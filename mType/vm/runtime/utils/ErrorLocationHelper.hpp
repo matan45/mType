@@ -86,6 +86,19 @@ namespace vm::runtime::utils
             const std::string& message);
 
         /**
+         * MYT-608: the same bridge with an explicit program + instruction
+         * offset, for JIT helpers whose ExecutionContext does not track the
+         * compiled code's position. Location and exception class match what
+         * the interpreter raises at that instruction.
+         */
+        [[noreturn]] static void throwUserExceptionAt(
+            const bytecode::BytecodeProgram* program,
+            size_t instructionPointer,
+            const std::shared_ptr<environment::Environment>& env,
+            const std::string& typeName,
+            const std::string& message);
+
+        /**
          * Same bridge for native callers that hold an Environment but no
          * ExecutionContext (e.g. reflection / net natives). Source location
          * is left empty — the dispatch loop attaches the catch-site IP.

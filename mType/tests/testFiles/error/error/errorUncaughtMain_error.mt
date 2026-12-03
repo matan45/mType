@@ -5,7 +5,7 @@
 //
 // Test framework: registered with the new ERROR_EXPECTED + substring
 // overload (MYT-38). UserException::what() formats as
-// `"User exception thrown: <typeName>"` (UserException.hpp:33), so the
+// `"User exception thrown: <typeName>: <message>"` (MYT-608), so the
 // substring used to assert this test is the unique sentinel subclass
 // name "MytUncaughtSentinel38" — proving the runtime error came from
 // THIS throw and not from some unrelated parse/setup failure.

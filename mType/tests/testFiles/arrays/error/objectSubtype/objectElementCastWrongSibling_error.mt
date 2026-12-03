@@ -4,9 +4,8 @@
 // cast check fires correctly.
 //
 // The cast must throw (ERROR_EXPECTED) — confirming the fallback did not
-// silently coerce or lose the element's runtime identity. The uncaught cast
-// surfaces only as "User exception thrown: Exception", so the exact message
-// is not asserted here.
+// silently coerce or lose the element's runtime identity. The suite pins the
+// cast message (MYT-608).
 print("Testing wrong-sibling cast after Object widening");
 
 class Animal {

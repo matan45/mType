@@ -1,12 +1,10 @@
-// MYT-565 probe 1b (WORKS WITH LIMITS): the abstract base uses a different
-// type-parameter letter than one of its subclasses. Assignment to Coll<Int>
-// and calls work for both, but the runtime parameterized `isClassOf Coll<Int>`
-// is true only when the subclass reuses the base's letter: the inherited
-// implements string `Coll<E>` is substituted with the object's own bindings
-// only (TypeExecutor_Instanceof.cpp / ObjectInstanceHelper.cpp).
-// Design element: MYT-573 bases -> subclasses should reuse the base's letter.
-// Tripwire: line 2 flips to `true` when inherited interface args are
-// substituted through the extends chain.
+// MYT-565 probe 1b: the abstract base uses a different type-parameter letter
+// than one of its subclasses. Assignment to Coll<Int>, calls and the runtime
+// parameterized `isClassOf Coll<Int>` work for both. The tripwire (line 2)
+// flipped to `true` in MYT-610: inherited interface arguments are now
+// substituted through the extends chain (RuntimeSubtypeChecker); the
+// inherited `Coll<E>` used to be substituted with the object's own bindings,
+// so only a subclass reusing the base's letter matched.
 
 import * from "../../lib/primitives/Int.mt";
 
@@ -39,6 +37,6 @@ print(c.size());
 
 // Expected output:
 // true
-// false
+// true
 // true
 // 2

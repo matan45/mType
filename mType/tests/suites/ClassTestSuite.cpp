@@ -650,5 +650,29 @@ namespace tests::testSuite
                         "Variable 'baseCount' is not defined");
         addOutputVerificationTest("MYT-565 Probe 3w Inherited Generic Field Bare Write Shadows",
                         passPath + "probeInheritedFieldWriteBareShadows.mt");
+
+        // === MYT-608: statics bind to the declaring class; unqualified calls ===
+        addOutputVerificationTest("MYT-608 Static Methods And Fields Through A Subclass",
+                        passPath + "myt608StaticViaSubclass.mt");
+        addTestFromFile("MYT-608 Unqualified Static Call Arguments Are Checked",
+                        errorPath + "myt608UnqualifiedStaticArgMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'S::f' parameter 1 expects int but got string");
+
+        // === MYT-610: the trivial-constructor fast path matches the constructor's bytecode ===
+        addOutputVerificationTest("MYT-610 Trivial Constructor Binds Same-Named Parameters",
+                        passPath + "myt610TrivialCtorAutoBind.mt");
+        addOutputVerificationTest("MYT-610 Implicit Super Runs The Parent Constructor",
+                        passPath + "myt610TrivialCtorImplicitSuper.mt");
+        addOutputVerificationTest("MYT-610 Literal Field Initializers Run",
+                        passPath + "myt610TrivialCtorLiteralInitializer.mt");
+        addOutputVerificationTest("MYT-610 Non-Literal Field Initializers Run Per Instance",
+                        passPath + "myt610TrivialCtorNonLiteralInitializer.mt");
+        addOutputVerificationTest("MYT-610 Int Argument Widens Into A Float Field",
+                        passPath + "myt610TrivialCtorIntToFloatField.mt");
+        addOutputVerificationTest("MYT-610 Empty Parent Constructors Keep The Fast Path",
+                        passPath + "myt610TrivialCtorEmptyParentChain.mt");
+        addOutputVerificationTest("MYT-610 JIT Field Read Off A Temporary Object",
+                        passPath + "myt610JitFieldReadOffTemporary.mt");
     }
 }

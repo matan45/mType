@@ -118,6 +118,14 @@ namespace types {
         static std::string extractBaseTypeName(const std::string& typeName);
 
         /**
+         * MYT-610: a type name without whitespace ("Pair<Num, Tag>" ->
+         * "Pair<Num,Tag>"). Parser strings join type arguments with ",",
+         * GenericType::toString() and the runtime with ", "; type names are
+         * compared in this form.
+         */
+        static std::string canonicalTypeName(const std::string& typeName);
+
+        /**
          * Strip the trailing '?' nullable suffix from a type name.
          * Returns the input unchanged if it does not end with '?'.
          * @param typeName Type name potentially ending with '?' (e.g., "Box?")

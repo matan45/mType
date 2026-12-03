@@ -16,12 +16,15 @@ class LinkedListIterator<T> implements Iterator<T> {
     }
 
     public function next(): T {
-        if (!this.hasNext()) {
+        // MYT-608: hasNext() is this null check; read the nullable field
+        // through a checked local (a call does not narrow it).
+        Node<T>? node = this.currentNode;
+        if (node == null) {
             print("Error: No more elements in iterator");
             return null;
         }
-        T element = this.currentNode.data;
-        this.currentNode = this.currentNode.next;
+        T element = node.data;
+        this.currentNode = node.next;
         return element;
     }
 
