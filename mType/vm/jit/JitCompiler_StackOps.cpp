@@ -269,6 +269,8 @@ namespace vm::jit
                 cc.mov(tmp, static_cast<int64_t>(bits));
                 cc.mov(Mem(s.stackBase, s.stackDepth * 8), tmp);
                 s.slotTypes.push_back(SlotType::FLOAT);
+                // MYT-611: memory only; the slot's hint must not outlive it.
+                clearSlotHint(s, s.stackDepth);
                 s.stackDepth++;
                 return true;
             }

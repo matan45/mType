@@ -100,6 +100,8 @@ mType hello.mt
 # Compile + run cached
 mType --compile hello.mt
 mType --run-cached hello.mtc
+# A .mtc / .mtcLib file is tied to the bytecode format of the compiler that
+# wrote it; after upgrading mType, recompile (the loader reports the mismatch).
 
 # Multi-file project
 mType --init MyApp "src/**/*.mt"

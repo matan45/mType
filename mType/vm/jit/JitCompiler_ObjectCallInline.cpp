@@ -140,6 +140,9 @@ namespace vm::jit
         s.slotTypes.push_back(SlotType::BOXED);
         s.currentIP = callSiteIP;
         s.arrayInfoCache.clear();
+        // MYT-611: the inlined body and the slow path join here, each with
+        // its own registers; only memory is common to both.
+        invalidateAllHints(s);
     }
 
     // Stable storage for inlined-callee class names so the const char* baked
@@ -227,6 +230,7 @@ namespace vm::jit
                 s.arrayInfoCache.clear();
             }
 
+            dropDeadHints(s);
             const auto& cinstr = s.program.getInstruction(ip);
             s.currentIP = ip;
             if (cinstr.opcode == OpCode::PROFILE_ENTER)
@@ -450,6 +454,8 @@ namespace vm::jit
 
         cc.jmp(endLabel);
         cc.bind(endLabel);
+        // MYT-611: each return path arrives with its own registers.
+        invalidateAllHints(s);
 
         s.stackDepth = firstArgStackIdx + 1;
         s.slotTypes.resize(static_cast<size_t>(firstArgStackIdx));

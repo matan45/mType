@@ -148,6 +148,18 @@ namespace vm::bytecode
         classes.push_back(classMeta);
     }
 
+    void BytecodeProgram::markTrivialConstructor(const std::string& className, size_t constructorIndex,
+                                                 std::vector<std::pair<std::string, size_t>> copies) {
+        for (auto& classMeta : classes) {
+            if (classMeta.name == className && constructorIndex < classMeta.constructors.size()) {
+                auto& ctor = classMeta.constructors[constructorIndex];
+                ctor.trivial = true;
+                ctor.trivialAssignments = std::move(copies);
+                return;
+            }
+        }
+    }
+
     const std::vector<BytecodeProgram::ClassMetadata>& BytecodeProgram::getClasses() const {
         return classes;
     }

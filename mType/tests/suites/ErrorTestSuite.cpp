@@ -599,5 +599,23 @@ namespace tests::testSuite
                                   passPath + "throwAnnotatedMultipleTypes_pass.mt");
         addOutputVerificationTest("Throw Annotated Nested Finally Ordering",
                                   passPath + "throwAnnotatedNestedFinally_pass.mt");
+
+        // === MYT-611: errors raised in JIT-compiled code are reported, never thrown through its frames ===
+        addTestFromFile("MYT-611 JIT Tail-Call Loop Stack Overflow",
+                        errorPath + "myt611JitTailCallStackOverflow.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Stack overflow: Maximum call stack depth of 10000 exceeded");
+        addTestFromFile("MYT-611 JIT Method Deep Recursion Stack Overflow",
+                        errorPath + "myt611JitMethodDeepRecursion.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Stack overflow: Maximum call stack depth of 10000 exceeded");
+        addTestFromFile("MYT-611 JIT Field Read Through Unset Field",
+                        errorPath + "myt611JitFieldReadOnUnsetField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "GET_FIELD requires an object instance");
+        addTestFromFile("MYT-611 JIT Field Write Through Unset Field",
+                        errorPath + "myt611JitFieldWriteOnUnsetField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "SET_FIELD requires an object instance");
     }
 }

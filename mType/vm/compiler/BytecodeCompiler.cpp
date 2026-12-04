@@ -170,7 +170,11 @@ namespace vm::compiler
         }
 
         // Visit the root node to generate bytecode
-        root->accept(*this);
+        {
+            // MYT-611: top-level lambdas are analysed against the program.
+            visitors::EnclosingBodyScope topLevelBody(context, root);
+            root->accept(*this);
+        }
 
         // Publish the top-level local count before tearing the frame down —
         // OSR needs this to tier-up loops at script scope (the top-level
@@ -291,6 +295,9 @@ namespace vm::compiler
                     bytecode::BytecodeProgram::InterfaceMethodSignature sig;
                     sig.name = funcNode->getName();
                     sig.returnType = ::types::TypeConversionUtils::getTypeDisplayName(funcNode->getReturnType());
+                    // MYT-611 (.mtc v16): the declared `?` of the return type.
+                    sig.returnNullable = funcNode->getGenericReturnType() &&
+                                         funcNode->getGenericReturnType()->isNullable();
 
                     const auto& params = funcNode->getGenericParameters();
                     for (const auto& [paramName, genType] : params) {

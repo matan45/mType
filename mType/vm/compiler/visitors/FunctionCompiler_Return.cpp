@@ -191,7 +191,7 @@ namespace vm::compiler::visitors
                         // MYT-606: `return [new Dog()]` from an `Animal[]`
                         // function is checked like the declaration
                         // `Animal[] a = [new Dog()]` (MYT-137).
-                        actualClassName = retypeArrayLiteralForTarget(ctx.typeValidator, returnValue,
+                        actualClassName = retypeArrayLiteralForTarget(ctx, returnValue,
                                                                       expectedReturnType, actualClassName,
                                                                       node->getLocation());
                         bool isNullValue = ctx.typeInference.isEffectivelyNullLiteral(returnValue);

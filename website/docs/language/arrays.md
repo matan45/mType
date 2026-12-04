@@ -23,6 +23,8 @@ string[] words  = ["hello", "world"];
 
 The element type sits before the `[]`. Any type works as an element: primitives, classes, interfaces, generics, lambdas (via SAM-interface types).
 
+Every element of a literal is checked against the declared element type, at any depth: `int[][] g = [[1, 2], [3.5]]` is a compile error (`expected 'int' but got 'float' at index [1][0]`).
+
 ## Indexing
 
 Zero-based, with bounds checking:

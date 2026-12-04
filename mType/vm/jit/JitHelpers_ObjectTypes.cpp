@@ -26,7 +26,7 @@ namespace vm::jit
 
         // The interpreter's first acceptance test for an object against a
         // raw class target: its class is the target or extends it (casts:
-        // checkExactMatch / checkUpcastMatch; instanceof: the erasure and
+        // utils::CastCompatibility's raw rule; instanceof: the erasure and
         // superclass-chain rule). Primitive and box names are left out:
         // those casts convert.
         bool objectHasRawClassTarget(const value::Value& val, const std::string& typeName)

@@ -165,4 +165,42 @@ namespace vm::runtime::utils
         }
         return Outcome::NotNumbers;
     }
+
+    bool GenericArithmetic::applyUnary(UnaryOp op, const value::Value& operand, value::Value& result)
+    {
+        if (value::isInt(operand))
+        {
+            const int64_t v = value::asInt(operand);
+            switch (op)
+            {
+            case UnaryOp::Neg: result = wrappingNeg64(v); break;
+            case UnaryOp::Inc: result = wrappingAdd64(v, 1); break;
+            case UnaryOp::Dec: result = wrappingSub64(v, 1); break;
+            }
+            return true;
+        }
+        if (value::isFloat(operand))
+        {
+            const double v = value::asFloat(operand);
+            switch (op)
+            {
+            case UnaryOp::Neg: result = -v; break;
+            case UnaryOp::Inc: result = v + 1.0; break;
+            case UnaryOp::Dec: result = v - 1.0; break;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    const char* GenericArithmetic::unaryErrorMessage(UnaryOp op)
+    {
+        switch (op)
+        {
+        case UnaryOp::Neg: return "NEG requires numeric value";
+        case UnaryOp::Inc: return "INC requires numeric value";
+        case UnaryOp::Dec: return "DEC requires numeric value";
+        }
+        return "NEG requires numeric value";
+    }
 }

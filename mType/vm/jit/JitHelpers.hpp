@@ -67,6 +67,7 @@ namespace vm::jit
         void jit_locals_cleanup(value::Value* base, size_t count);
         void jit_value_destroy(value::Value* dest);
         int64_t jit_values_equal(const value::Value* left, const value::Value* right);
+        int64_t jit_values_not_equal(const value::Value* left, const value::Value* right);
     }
 
     // MYT-606: an ordering comparison of two boxed values (`order` is a
@@ -97,8 +98,19 @@ namespace vm::jit
                               JitContext* ctx, uint64_t ip);
     int64_t jit_generic_mod(value::Value* result, const value::Value* left, const value::Value* right,
                               JitContext* ctx, uint64_t ip);
+    // MYT-611: NEG / INC / DEC (a GenericArithmetic::UnaryOp) of a boxed
+    // operand, in place. Status; a non-numeric operand is the interpreter's
+    // "... requires numeric value" as the pending exception.
+    int64_t jit_generic_unary(value::Value* slot, int64_t op, JitContext* ctx, uint64_t ip);
 
-    void jit_throw_stack_overflow(size_t maxDepth);
+    // MYT-611: a self tail-call loop that ran past the call-stack limit.
+    // Stores the interpreter's stack-overflow error as the pending exception
+    // (it used to be thrown through JIT frames, which ended the process).
+    // funcMetadata is the looping function's FunctionMetadata (named in the trace).
+    int64_t jit_raise_stack_overflow(JitContext* ctx, const void* funcMetadata);
+    // The loaded-program index of `program`; the calling frame's when it is
+    // not among the loaded programs.
+    size_t jitProgramIndexOf(const JitContext* ctx, const bytecode::BytecodeProgram* program);
 
     // MYT-608: runtime errors raised from compiled code. Nothing is thrown
     // through generated frames (no unwind data): a helper stores the
@@ -122,6 +134,8 @@ namespace vm::jit
     // MYT-609: stores the interpreter's RuntimeException(message) at ip as the
     // pending exception; returns kJitFault.
     int64_t jit_raise_runtime_message(JitContext* ctx, uint64_t ip, const std::string& message);
+    // MYT-611: the same for the interpreter's TypeException(message).
+    int64_t jit_raise_type_message(JitContext* ctx, uint64_t ip, const std::string& message);
     // MYT-609: the unbox of a typed arithmetic op's (ADD_INT, MUL_FLOAT, ...)
     // boxed operand, as the interpreter's typed handler does it: the op's type
     // or its box, else the generic op's error. Status; payload into *out.
@@ -404,14 +418,18 @@ namespace vm::jit
         void jit_pop_inlined_class(JitContext* ctx);
     }
 
-    void jit_get_field_ic(value::Value* dest, const value::Value* object,
-                          JitContext* ctx, size_t bytecodeOffset,
-                          uint32_t fieldNameIndex, uint8_t flags = 0);
+    // MYT-611: both return kJitOk / kJitFault. A null or non-object receiver
+    // and an access violation are the interpreter's exceptions, stored on
+    // ctx->pendingException (they used to be thrown through JIT frames, or
+    // the receiver was dereferenced unchecked).
+    int64_t jit_get_field_ic(value::Value* dest, const value::Value* object,
+                             JitContext* ctx, size_t bytecodeOffset,
+                             uint32_t fieldNameIndex, uint8_t flags = 0);
 
-    void jit_set_field_ic(value::Value* destValue, const value::Value* object,
-                          const value::Value* newValue,
-                          JitContext* ctx, size_t bytecodeOffset,
-                          uint32_t fieldNameIndex, uint8_t flags = 0);
+    int64_t jit_set_field_ic(value::Value* destValue, const value::Value* object,
+                             const value::Value* newValue,
+                             JitContext* ctx, size_t bytecodeOffset,
+                             uint32_t fieldNameIndex, uint8_t flags = 0);
 
     // MYT-346: speculative-inline value-class temp materialisation. Used by
     // emitInlineLocalCopy when the inlined callee body writes its own field(s)

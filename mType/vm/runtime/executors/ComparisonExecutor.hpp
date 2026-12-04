@@ -7,6 +7,7 @@
 #include "../../../value/ValueShim.hpp"
 #include "../utils/NullCheckUtils.hpp"
 #include "../utils/NumericCompare.hpp"
+#include "../utils/ValueEquality.hpp"
 
 namespace vm::runtime
 {
@@ -27,55 +28,19 @@ namespace vm::runtime
         // single vector mutation via binaryReplaceTop. Operands are read through
         // peekRef (no copy), the boolean result overwrites the new top in place.
 
+        // MYT-611: `==` and `!=` are the rule the JIT shares (utils::valuesEqual /
+        // valuesNotEqual in ValueEquality.hpp).
         inline void handleEq() {
             const auto& right = context.stackManager->peekRef(0);
             const auto& left  = context.stackManager->peekRef(1);
-
-            bool result;
-            bool leftIsNull = utils::isNullValue(left);
-            bool rightIsNull = utils::isNullValue(right);
-
-            if (leftIsNull || rightIsNull) {
-                result = (leftIsNull && rightIsNull);
-            } else if (value::isValueObject(left) && value::isValueObject(right)) {
-                auto leftObj  = value::asValueObject(left);
-                auto rightObj = value::asValueObject(right);
-                result = leftObj->equals(*rightObj);
-            } else if (value::isString(left) && value::isInternedString(right)) {
-                result = (value::asInternedString(right) == value::asString(left));
-            } else if (value::isInternedString(left) && value::isString(right)) {
-                result = (value::asInternedString(left) == value::asString(right));
-            } else if (value::isBool(left) && value::isInt(right)) {
-                result = (static_cast<int>(value::asBool(left)) == value::asInt(right));
-            } else if (value::isInt(left) && value::isBool(right)) {
-                result = (value::asInt(left) == static_cast<int>(value::asBool(right)));
-            } else {
-                result = (left == right);
-            }
+            const bool result = utils::valuesEqual(left, right);
             context.stackManager->binaryReplaceTop(result);
         }
 
         inline void handleNe() {
             const auto& right = context.stackManager->peekRef(0);
             const auto& left  = context.stackManager->peekRef(1);
-
-            bool result;
-            bool leftIsNull = utils::isNullValue(left);
-            bool rightIsNull = utils::isNullValue(right);
-
-            if (leftIsNull || rightIsNull) {
-                result = !(leftIsNull && rightIsNull);
-            } else if (value::isValueObject(left) && value::isValueObject(right)) {
-                auto leftObj  = value::asValueObject(left);
-                auto rightObj = value::asValueObject(right);
-                result = !leftObj->equals(*rightObj);
-            } else if (value::isString(left) && value::isInternedString(right)) {
-                result = (value::asInternedString(right) != value::asString(left));
-            } else if (value::isInternedString(left) && value::isString(right)) {
-                result = (value::asInternedString(left) != value::asString(right));
-            } else {
-                result = (left != right);
-            }
+            const bool result = utils::valuesNotEqual(left, right);
             context.stackManager->binaryReplaceTop(result);
         }
 

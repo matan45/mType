@@ -197,6 +197,7 @@ namespace vm::jit
                 }
             }
 
+            dropDeadHints(s);
             const auto& instr = program.getInstruction(ip);
             s.currentIP = ip;
 

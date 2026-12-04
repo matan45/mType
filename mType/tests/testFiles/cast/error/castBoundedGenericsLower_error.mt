@@ -1,43 +1,24 @@
-import * from "../../lib/primitives/Int.mt";
-
-// Test cast with incompatible lower bound - should fail
+// Error: a Container<Animal> is not a Container<Dog>: nothing guarantees the
+// container holds a Dog. (MYT-611: this fixture used the unsupported `as`
+// operator and failed at parse time.)
 class Animal {
-    public function makeSound(): void {
-        print("Animal sound");
-    }
+    public constructor() {}
+    public function makeSound(): string { return "Animal sound"; }
 }
 
 class Dog extends Animal {
-    public function makeSound(): void {
-        print("Bark");
-    }
+    public constructor() {}
+    public function makeSound(): string { return "Bark"; }
 }
 
 class Container<T extends Animal> {
-    T item;
-
-    public function setItem(T newItem): void {
-        item = newItem;
-    }
-
-    public function getItem(): T {
-        return item;
-    }
+    public T item;
+    public constructor(T item) { this.item = item; }
+    public function getItem(): T { return this.item; }
 }
 
-function main(): void {
-    // Create container with Animal
-    Container<Animal> animalContainer = new Container<Animal>();
-    animalContainer.setItem(new Animal());
-
-    // ERROR: Cannot cast from Container<Animal> to Container<Dog>
-    // This violates type safety - we cannot guarantee the container holds a Dog
-    Container<Dog> dogContainer = animalContainer as Container<Dog>;
-
-    Dog dog = dogContainer.getItem();
-    dog.makeSound();
-
-    print("This should not execute");
-}
-
-main();
+Container<Animal> animalContainer = new Container<Animal>(new Animal());
+Object o = animalContainer;
+Container<Dog> dogContainer = (Container<Dog>) o;  // Error
+print(dogContainer.getItem().makeSound());
+print("This should not execute");

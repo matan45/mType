@@ -52,6 +52,16 @@ namespace vm::compiler::types
         // MYT-609: a call whose declared result is void (it has no value), as
         // opposed to an expression of unknown type; both infer as VOID.
         bool isVoidCall(ast::ASTNode* node) const;
+        std::string declaredMethodCallReturnType(ast::MethodCallNode* methodCall) const;
+
+        // MYT-611: the parameter types of the interface method a call on
+        // `receiverType` names (declared by that interface or one it
+        // extends), seen through the receiver's type arguments: `T` of
+        // Consumer<T>.accept is `Num` on a Consumer<Num>. An entry is ""
+        // when the type still names a type parameter. nullopt when the
+        // receiver is not an interface or has no such method.
+        std::optional<std::vector<std::string>> interfaceMethodParameterTypeNames(
+            const std::string& receiverType, const std::string& methodName, size_t argCount) const;
 
         // MYT-608: the one spelling of a null-fact key (NullFactKey): a key
         // rooted at a bare field name of the current class (`f`, `f.g`) is
@@ -180,6 +190,7 @@ namespace vm::compiler::types
             value::ValueType leftType,
             value::ValueType rightType,
             std::string& outLeftClassName) const;
+        std::string boxClassOfOperand(ast::ASTNode* operand, value::ValueType type) const;
 
         // Per-operator-category helpers for inferBinaryOperationType
         value::ValueType inferOverloadedBinaryType(token::TokenType op) const;
@@ -232,6 +243,13 @@ namespace vm::compiler::types
         // resolved): interface calls stay untyped as before.
         std::optional<std::string> interfaceMethodReturnTypeName(const std::string& receiverType,
                                                                  ast::MethodCallNode* methodCall) const;
+        struct InterfaceMethod
+        {
+            std::shared_ptr<runtimeTypes::klass::InterfaceDefinition> owner;
+            const runtimeTypes::klass::MethodSignature* signature;
+        };
+        InterfaceMethod findInterfaceMethod(const std::string& receiver, const std::string& methodName,
+                                            size_t argCount) const;
         std::optional<std::string> receiverFieldTypeName(const std::string& receiverType,
                                                          const std::string& memberName,
                                                          value::ValueType* fieldType) const;

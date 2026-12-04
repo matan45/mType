@@ -5,7 +5,9 @@ The 1.0.0 release is a stable-core release. The following advanced gaps are docu
 ## Language Semantics
 
 - Nested classes and nested interfaces are rejected at parse time (`mType/parser/ClassParser.cpp`, `mType/parser/InterfaceParser.cpp`).
-- Generic types are invariant on cast: `Container<Dog>` is not assignable to `Container<Animal>` even when `Dog extends Animal`. Use explicit covariant / contravariant declarations where supported.
+- Generic types are invariant on cast: `Container<Dog>` is not assignable to `Container<Animal>` even when `Dog extends Animal`, and a run-time cast between them throws `ClassCastException`. Type arguments that are not known at run time (an object created as `new Box<T>()` inside generic code) are not compared.
+- A null check made outside a lambda does not hold inside it when the captured variable can be assigned before the lambda runs. The mirror case is not detected yet: outer code keeps its null check on a variable after calling a lambda that assigns it, and fails at run time.
+- Lambdas created in a loop share the variables declared in the loop body (each iteration writes the same captured variable).
 - `isClassOf`-style runtime type checks are conservative in deeply nested generic cases where runtime generic identity cannot be proven precisely.
 - For-each loses the element type when the source expression's static type is `Object`. Affects nested `ArrayList<ArrayList<T>>`, multi-dimensional primitive arrays (`int[][]`), and ternary-result iterables. The compiler rejects with MT-E2007. Workaround: bind the source to a typed local before iterating.
 

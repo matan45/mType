@@ -300,6 +300,9 @@
     <ClInclude Include="services\ImportResolver.hpp">
       <Filter>services</Filter>
     </ClInclude>
+    <ClInclude Include="services\LoadedDefinitionFacts.hpp">
+      <Filter>services</Filter>
+    </ClInclude>
     <ClInclude Include="services\NativeFunctionRegistry.hpp">
       <Filter>services</Filter>
     </ClInclude>
@@ -600,6 +603,9 @@
       <Filter>services</Filter>
     </ClCompile>
     <ClCompile Include="services\ImportResolver.cpp">
+      <Filter>services</Filter>
+    </ClCompile>
+    <ClCompile Include="services\LoadedDefinitionFacts.cpp">
       <Filter>services</Filter>
     </ClCompile>
     <ClCompile Include="services\NativeFunctionRegistry.cpp">

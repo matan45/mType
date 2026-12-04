@@ -404,15 +404,6 @@ namespace vm::jit
         }
     }
 
-    void jit_throw_stack_overflow(size_t maxDepth)
-    {
-        std::ostringstream oss;
-        oss << "Stack overflow: Maximum call stack depth of "
-            << maxDepth << " exceeded.\n"
-            << "This may indicate infinite recursion (JIT tail-call loop).";
-        throw errors::RuntimeException(oss.str());
-    }
-
     void jit_value_copy(value::Value* dest, const value::Value* src)
     {
         *dest = *src;

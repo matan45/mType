@@ -69,21 +69,9 @@ namespace vm::jit
                                  const bytecode::BytecodeProgram::Instruction& instr)
     {
         auto& cc = s.cc;
-        constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
         uint32_t methodNameIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
         size_t argCount = instr.inlineOperands[1];
-        {
-            int objIdx = s.stackDepth - static_cast<int>(argCount) - 1;
-            Gp destAddr = cc.new_gp64();
-            cc.lea(destAddr, Mem(s.ctxPtr, offsetof(JitContext, callArgs)));
-            Gp srcAddr = cc.new_gp64();
-            cc.lea(srcAddr, Mem(s.boxedBase, static_cast<int32_t>(objIdx * valueSize)));
-            InvokeNode* cpInv;
-            cc.invoke(Out(cpInv), reinterpret_cast<uint64_t>(jit_value_copy),
-                      FuncSignature::build<void, value::Value*, const value::Value*>());
-            cpInv->set_arg(0, destAddr);
-            cpInv->set_arg(1, srcAddr);
-        }
+        emitMarshalReceiver(s, argCount);
         emitBoxCallArgs(s, argCount, 1);
         for (size_t i = 0; i < argCount; ++i)
         {
@@ -91,8 +79,9 @@ namespace vm::jit
             if (isBoxedSlotType(at))
                 emitValueDestroy(s, s.stackDepth - static_cast<int>(argCount) + static_cast<int>(i));
         }
-        popType(s);
-        emitValueDestroy(s, s.stackDepth - static_cast<int>(argCount) - 1);
+        // MYT-611: a primitive receiver left nothing in the boxed stack.
+        if (isBoxedSlotType(popType(s)))
+            emitValueDestroy(s, s.stackDepth - static_cast<int>(argCount) - 1);
         s.stackDepth -= static_cast<int>(argCount) + 1;
         Gp ipReg = cc.new_gp64();
         cc.mov(ipReg, static_cast<int64_t>(s.currentIP));
@@ -772,6 +761,13 @@ namespace vm::jit
         if (argCount + 1 > JitContext::MAX_CALL_ARGS)
         {
             s.compileFailed = true;
+            return true;
+        }
+        // MYT-611: a primitive receiver has no Value to guard or inline on;
+        // the generic path boxes it.
+        if (receiverIsPrimitiveSlot(s, argCount))
+        {
+            emitCallMethodOpGeneric(s, instr);
             return true;
         }
         if (tryEmitProtocolFastMethodCall(s, instr))

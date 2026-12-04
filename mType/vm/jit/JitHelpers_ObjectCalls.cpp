@@ -243,10 +243,6 @@ namespace vm::jit
 
             throw errors::RuntimeException("JIT: cannot call method '" + methodName + "'");
         }
-        catch (const OSRDeoptException&)
-        {
-            throw;
-        }
         catch (...)
         {
             ctx->pendingException = std::current_exception();

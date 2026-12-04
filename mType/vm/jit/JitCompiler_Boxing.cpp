@@ -94,6 +94,7 @@ namespace vm::jit
         Gp payload = cc.new_gp64();
         inv->set_ret(0, payload);
         cc.mov(Mem(s.stackBase, stackIdx * 8), payload);
+        clearSlotHint(s, stackIdx);  // MYT-611: memory only
     }
 
     void emitBoxOrCopy(JitEmissionState& s, Gp destAddr,

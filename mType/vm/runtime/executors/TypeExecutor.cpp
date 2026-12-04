@@ -155,6 +155,11 @@ namespace vm::runtime
         if (val.tag() == value::ValueType::ARRAY) {
             return castArrayValue(val, targetTypeName);
         }
+        // MYT-611: a primitive target unwraps a box of that primitive; the
+        // box class as a target (below) keeps the box.
+        if (auto unboxed = unboxForPrimitiveCast(val, targetTypeName)) {
+            return *unboxed;
+        }
         if (targetTypeName == "Int" || targetTypeName == "int") {
             return castToInt(val);
         }

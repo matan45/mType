@@ -11,9 +11,10 @@ namespace runtimeTypes::klass
 {
     using namespace value;
 
-    // MYT-604: whether a field was declared `?`. Only fields registered from
-    // source know it; fields loaded from .mtc / .mtcLib metadata (which do
-    // not record `?`) stay Unknown and are treated as nullable.
+    // MYT-604: whether a field was declared `?`. Fields registered from
+    // source know it, and so do fields loaded from .mtc / .mtcLib metadata
+    // since format v16 (MYT-611). A field built any other way stays Unknown
+    // and is treated as nullable.
     enum class FieldNullability : uint8_t
     {
         Unknown,

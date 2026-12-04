@@ -172,6 +172,13 @@ namespace vm::compiler::types
             case token::TokenType::BITWISE_XOR: opStr = "^"; break;
             case token::TokenType::LEFT_SHIFT: opStr = "<<"; break;
             case token::TokenType::RIGHT_SHIFT: opStr = ">>"; break;
+            // MYT-611: comparisons used to print as 'operator'.
+            case token::TokenType::LESS: opStr = "<"; break;
+            case token::TokenType::GREATER: opStr = ">"; break;
+            case token::TokenType::LESS_EQUALS: opStr = "<="; break;
+            case token::TokenType::GREATER_EQUALS: opStr = ">="; break;
+            case token::TokenType::EQUALS: opStr = "=="; break;
+            case token::TokenType::NOT_EQUALS: opStr = "!="; break;
             default: opStr = "operator"; break;
         }
 

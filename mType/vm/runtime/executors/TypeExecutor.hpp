@@ -8,6 +8,7 @@
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../value/ValueObject.hpp"
 #include <functional>
+#include <optional>
 #include <unordered_set>
 #include <vector>
 
@@ -166,19 +167,13 @@ namespace vm::runtime
         // Convert value to string representation
         std::string valueToString(const value::Value& val);
 
-        // Helper methods for castToObject
-        struct TypeComponents {
-            std::string baseName;
-            std::string typeParams;
-        };
-        static TypeComponents extractTypeComponents(const std::string& typeName);
-        bool checkExactMatch(const std::string& className, const std::string& targetTypeName,
-                            const TypeComponents& classComp, const TypeComponents& targetComp);
-        bool checkUpcastMatch(std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDef,
-                             const std::string& targetTypeName, const TypeComponents& targetComp,
-                             const std::string& baseClassName, const std::string& classTypeParams);
-        bool checkDowncastMatch(const std::string& baseClassName, const std::string& baseTargetName,
-                               const std::string& classTypeParams, const std::string& targetTypeParams);
+        // MYT-611: `(int) v`, `(float) v`, `(bool) v`, `(string) v` on an
+        // object: the primitive a matching box holds. Empty when the cast is
+        // left to the conversions above (a primitive source; any object or
+        // null to string).
+        std::optional<value::Value> unboxForPrimitiveCast(const value::Value& val,
+                                                          const std::string& targetTypeName);
+
         void throwIncompatibleCastError(const std::string& className, const std::string& targetTypeName);
         [[noreturn]] void throwCastError(const std::string& message);
     };

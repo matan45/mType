@@ -103,10 +103,17 @@ namespace tests::testSuite
         // === COLLECTION CASTING TESTS (4 tests) ===
         addOutputVerificationTest("Array Element Cast",
                         passPath + "arrayElementCast.mt");
-        addOutputVerificationTest("List Generic Cast",
-                        passPath + "listGenericCast.mt");
-        addOutputVerificationTest("Map Generic Cast",
-                        passPath + "mapGenericCast.mt");
+        // MYT-611: generic classes are invariant and class-target casts check
+        // type arguments, so these two covariant casts (ArrayList<Dog> to
+        // ArrayList<Animal>) moved from pass/ to error/.
+        addTestFromFile("List Generic Cast Is Invariant",
+                        errorPath + "listGenericCast.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast ArrayList<Dog> to ArrayList<Animal>");
+        addTestFromFile("Map Generic Cast Is Invariant",
+                        errorPath + "mapGenericCast.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast HashMap<Int, Dog> to HashMap<Int, Animal>");
         addOutputVerificationTest("Collection with Interface Cast",
                         passPath + "collectionInterfaceCast.mt");
 
@@ -121,7 +128,8 @@ namespace tests::testSuite
                         passPath + "nullCastInConditional.mt");
         addTestFromFile("Null to Primitive Cast Error",
                         errorPath + "nullToPrimitiveCast.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast null to int");
 
         // === isClassOf TESTS (9 tests) ===
         addOutputVerificationTest("isClassOf Primitive Types",
@@ -206,16 +214,22 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED);
         addTestFromFile("Invalid Object to Primitive Cast",
                         errorPath + "objectToPrimitiveCast.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast MyClass to int");
         addTestFromFile("Incompatible Class Cast",
                         errorPath + "incompatibleClassCast.mt",
                         TestType::ERROR_EXPECTED);
         addTestFromFile("Invalid Interface Cast",
                         errorPath + "invalidInterfaceCast.mt",
                         TestType::ERROR_EXPECTED);
+        // MYT-611: this and the three fixtures pinned below used syntax mType
+        // does not have (bare `import "x"`, `as`, `fn`, `let`), failed at
+        // parse time and so passed without reaching a cast. Rewritten and
+        // pinned to the cast error.
         addTestFromFile("Generic Type Mismatch Cast",
                         errorPath + "genericTypeMismatchCast.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast Box<Int> to Box<String>");
         // MYT-367: parameterized-interface cast with mismatched type arg
         // must still throw — guards the substitution fix against becoming
         // over-permissive.
@@ -351,10 +365,12 @@ namespace tests::testSuite
         // REMOVED - castGenericMethodInference_pass.mt (wildcards + advanced inference)
         addTestFromFile("Cast Bounded Generics Lower",
                         errorPath + "castBoundedGenericsLower_error.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast Container<Animal> to Container<Dog>");
         addTestFromFile("Cast Invariant Generic",
                         errorPath + "castInvariantGeneric_error.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast Container<Dog> to Container<Animal>");
         addOutputVerificationTest("Cast Nested Generic Double",
                         passPath + "castNestedGenericDouble_pass.mt");
         addOutputVerificationTest("Cast Nested Generic Triple",
@@ -390,7 +406,8 @@ namespace tests::testSuite
                         passPath + "castRuntimeTypeCheck_pass.mt");
         addTestFromFile("Cast Sibling Runtime",
                         errorPath + "castSiblingRuntime_error.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast ChildA to ChildB");
         addOutputVerificationTest("Cast Deep Hierarchy Upcast",
                         passPath + "castDeepHierarchyUpcast_pass.mt");
         addOutputVerificationTest("Cast Deep Hierarchy Downcast",
@@ -524,5 +541,37 @@ namespace tests::testSuite
                         errorPath + "myt610CastUnclosedBracket.mt",
                         TestType::ERROR_EXPECTED,
                         "Expected token type");
+
+        // === MYT-611: a cast fails when the object provably is not the target ===
+        addTestFromFile("MYT-611 Cast Parent Instance To Child",
+                        errorPath + "myt611CastParentToChild.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast Parent to Child");
+        addOutputVerificationTest("MYT-611 JIT Cast Parent Instance To Child Caught",
+                        passPath + "myt611CastParentToChildCaughtHotLoop.mt");
+        addTestFromFile("MYT-611 Cast Checks Type Arguments",
+                        errorPath + "myt611CastGenericArgMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast Box<Tag> to Box<Num>");
+        addOutputVerificationTest("MYT-611 JIT Cast Checks Type Arguments",
+                        passPath + "myt611CastGenericArgMismatchCaughtHotLoop.mt");
+        addOutputVerificationTest("MYT-611 Parameterized Cast Through Supertypes",
+                        passPath + "myt611CastGenericViaSupertype.mt");
+        addOutputVerificationTest("MYT-611 Unknown Type Arguments Fall Back To The Class",
+                        passPath + "myt611CastUnknownTypeArguments.mt");
+
+        // === MYT-611: a cast to a primitive unwraps a box held in an Object ===
+        addOutputVerificationTest("MYT-611 Cast Object Box To Primitive",
+                        passPath + "myt611CastObjectBoxToPrimitive.mt");
+        addOutputVerificationTest("MYT-611 JIT Cast Object Int Box To Int",
+                        passPath + "myt611CastObjectIntBoxToIntHotLoop.mt");
+        addTestFromFile("MYT-611 Cast Non-Box Object To Int",
+                        errorPath + "myt611CastNonBoxObjectToInt.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast Dog to int");
+        addTestFromFile("MYT-611 Cast Float Box To Int",
+                        errorPath + "myt611CastFloatBoxToInt.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast Float to int");
     }
 }

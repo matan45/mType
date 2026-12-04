@@ -54,6 +54,8 @@ print(d.getArea());
 
 The static type of `d` is `Drawable`; the runtime dispatches to `Circle.draw` and `Circle.getArea`.
 
+Arguments of a call through an interface are checked against the interface's signature, like a class method's: a parameter typed by the interface's type parameter takes the receiver's type argument (`accept(T v)` on a `Consumer<Num>` takes a `Num`), and a primitive is not an `Object`.
+
 ## Generic Interfaces
 
 Interfaces can take type parameters:

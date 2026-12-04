@@ -167,6 +167,10 @@ namespace vm::jit
                 size_t target = instr.inlineOperands[0];
                 s.stackDepth--;
                 popType(s);
+                // MYT-611: the condition is read from memory (after an inlined
+                // call its register is set on one path only), so its hint is
+                // dropped here, as POP drops its slot's.
+                dropDeadHints(s);
                 Gp cond = cc.new_gp64();
                 cc.mov(cond, Mem(s.stackBase, s.stackDepth * 8));
                 cc.test(cond, cond);
@@ -194,6 +198,7 @@ namespace vm::jit
                 size_t target = instr.inlineOperands[0];
                 s.stackDepth--;
                 popType(s);
+                dropDeadHints(s);  // MYT-611: as JUMP_IF_FALSE
                 Gp cond = cc.new_gp64();
                 cc.mov(cond, Mem(s.stackBase, s.stackDepth * 8));
                 cc.test(cond, cond);

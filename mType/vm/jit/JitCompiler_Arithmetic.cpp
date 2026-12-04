@@ -89,42 +89,30 @@ namespace vm::jit
 
             case OpCode::ADD_INT_CONST:
             {
-                // MYT-198: de-fuse at JIT time — emit equivalent of PUSH_INT
-                // (from fusedSlot) + ADD_INT. Implemented inline rather than
-                // through emitSimpleIntArithOps since the right operand is an
-                // immediate, not a stack slot.
-                // MYT-201: fused state lives on the side table; bail on
-                // compile failure if the entry is missing.
-                auto& cc = s.cc;
+                // MYT-198: de-fuse at JIT time. MYT-201: the fused state (the
+                // literal's constant-pool index) lives on the side table.
+                // MYT-611: the interpreter only fuses a generic `+` it
+                // quickened, so this is untyped code and compiles as what it
+                // came from: PUSH_INT literal, then the generic ADD (inline
+                // for two ints, the interpreter's rule for anything else).
+                // It used to coerce a boxed operand to an int, so `"s" + 1`
+                // was 1 here and "s1" in the interpreter, which un-fuses.
                 const auto* state = s.program.findCachedState(s.currentIP);
-                if (!state)
+                if (!state ||
+                    static_cast<size_t>(state->fusedSlot) >= s.program.getConstantPool().integers.size())
                 {
                     s.compileFailed = true;
                     return true;
                 }
-                size_t constIdx = static_cast<size_t>(state->fusedSlot);
-                if (constIdx >= s.program.getConstantPool().integers.size())
+                bytecode::BytecodeProgram::Instruction pushLiteral(
+                    OpCode::PUSH_INT, static_cast<uint64_t>(state->fusedSlot));
+                if (!emitCoreOps(s, pushLiteral))
                 {
                     s.compileFailed = true;
                     return true;
                 }
-                int64_t literal = s.program.getConstantPool().getInteger(constIdx);
-
-                // Unbox tos to INT if necessary (same pattern as
-                // emitSimpleIntArithOps). The interpreter won't have fused
-                // unless the site was stably int-typed, so this is the hot
-                // path; BOXED inputs still get coerced rather than bailing.
-                SlotType lType = popType(s);
-                emitEnsureUnboxed(s, s.stackDepth - 1, lType, SlotType::INT);
-
-                // MYT-211: reg-reg add of an immediate via consume+publish.
-                Gp left = consumeGpHint(s, s.stackDepth - 1);
-                Gp right = cc.new_gp64();
-                cc.mov(right, literal);
-                cc.add(left, right);
-                s.slotTypes.push_back(SlotType::INT);
-                publishGpHint(s, s.stackDepth - 1, left);
-                return true;
+                bytecode::BytecodeProgram::Instruction add(OpCode::ADD);
+                return emitGenericArithmeticOps(s, add);
             }
 
             case OpCode::ADD_FLOAT: case OpCode::SUB_FLOAT:

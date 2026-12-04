@@ -54,6 +54,12 @@ namespace vm::compiler::registration
             auto accessMod = field->getAccessModifier();
             fieldMeta.isPrivate = (accessMod == ast::AccessModifier::PRIVATE);
             fieldMeta.isProtected = (accessMod == ast::AccessModifier::PROTECTED);
+            // MYT-611 (.mtc v16): the declared `?`, as registerSingleClass records it.
+            if (const auto& genericType = field->getGenericType()) {
+                fieldMeta.nullability = static_cast<uint8_t>(genericType->isNullable()
+                    ? runtimeTypes::klass::FieldNullability::Nullable
+                    : runtimeTypes::klass::FieldNullability::NonNull);
+            }
 
             // MYT-108 / MYT-109: typed-arg annotations, SOURCE-retention stripped.
             for (const auto& annotationNode : field->getAnnotations()) {
@@ -86,6 +92,8 @@ namespace vm::compiler::registration
             methodMeta.isProtected = (accessMod == ast::AccessModifier::PROTECTED);
             methodMeta.isAbstract = method->isAbstract();
             methodMeta.startOffset = 0;
+            // MYT-611 (.mtc v16): the declared `?` of the return type.
+            methodMeta.returnNullable = method->getGenericReturnType() && method->getGenericReturnType()->isNullable();
 
             const auto& genericParams = method->getGenericParameters();
             for (const auto& [paramName, genType] : genericParams) {
@@ -214,6 +222,7 @@ namespace vm::compiler::registration
 
             bytecode::BytecodeProgram::ConstructorMetadata ctorMeta;
             ctorMeta.startOffset = 0;
+            ctorMeta.access = static_cast<uint8_t>(ctor->getAccessModifier());  // MYT-611 (.mtc v16)
 
             const auto& params = ctor->getParametersWithTypes();
             for (const auto& param : params) {
@@ -245,6 +254,17 @@ namespace vm::compiler::registration
             }
 
             metadata.constructors.push_back(ctorMeta);
+        }
+
+        // MYT-611 (.mtc v16): a class that declares no constructor still has
+        // one (registerSingleClass adds it; its bytecode runs the field
+        // initializers). Without a record, a loaded class had no constructor
+        // and `new P()` skipped the initializers.
+        if (classNode->getConstructors().empty()) {
+            bytecode::BytecodeProgram::ConstructorMetadata implicitCtor;
+            implicitCtor.startOffset = 0;
+            implicitCtor.access = static_cast<uint8_t>(ast::AccessModifier::PUBLIC);
+            metadata.constructors.push_back(implicitCtor);
         }
 
         return metadata;

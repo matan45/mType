@@ -67,6 +67,25 @@ namespace vm::runtime::utils
         }
 
         /**
+         * MYT-611: throwError with an explicit program + instruction offset,
+         * for JIT helpers (compiled code does not advance the context's
+         * instruction pointer). Same exception and location the interpreter
+         * raises at that instruction.
+         */
+        template<typename ExceptionType>
+        [[noreturn]] static void throwErrorAt(const bytecode::BytecodeProgram* program,
+                                              size_t instructionPointer, const std::string& message)
+        {
+            const auto* loc = program ? program->getSourceLocation(instructionPointer) : nullptr;
+            if (loc) {
+                errors::SourceLocation errorLoc(loc->filename, loc->line, loc->column);
+                throw ExceptionType(message, errorLoc);
+            } else {
+                throw ExceptionType(message);
+            }
+        }
+
+        /**
          * Construct an instance of the user-level Exception subclass `typeName`
          * (resolved through the running environment's ClassRegistry), populate
          * its `message` field, and throw it as `errors::UserException` so the

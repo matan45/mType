@@ -1,4 +1,5 @@
 #include "BytecodeService.hpp"
+#include "LoadedDefinitionFacts.hpp"
 #include <cstddef>
 #include "../validation/AnnotationValidator.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
@@ -55,6 +56,9 @@ namespace services
 
             classRegistry->registerClass(classMeta.name, classDef);
         }
+
+        // MYT-611: with every class populated and linked.
+        LoadedDefinitionFacts::restoreTrivialConstructors(classes, classMap);
     }
 
     std::shared_ptr<ast::nodes::annotations::AnnotationNode>
@@ -163,6 +167,7 @@ namespace services
                 runtimeTypes::klass::MethodSignature sig;
                 sig.name = methodMeta.name;
                 sig.returnType = ::types::UnifiedType::classType(methodMeta.returnType);
+                sig.returnNullable = methodMeta.returnNullable;  // MYT-611
 
                 for (size_t i = 0; i < methodMeta.parameterTypes.size(); ++i) {
                     std::string paramName = (i < methodMeta.parameterNames.size())
@@ -307,6 +312,8 @@ namespace services
                 accessMod
             );
 
+            LoadedDefinitionFacts::applyField(*fieldDef, fieldMeta);  // MYT-611
+
             // MYT-108: restore field annotations from bytecode metadata.
             for (const auto& annotData : fieldMeta.annotations) {
                 fieldDef->addAnnotation(buildAnnotationNodeFromMetadata(annotData));
@@ -375,6 +382,7 @@ namespace services
 
             methodDef->setAbstract(methodMeta.isAbstract);
             methodDef->setFinal(methodMeta.isFinal);
+            LoadedDefinitionFacts::applyMethod(*methodDef, methodMeta);  // MYT-611
 
             if (methodMeta.isAbstract) {
                 classDef->addAbstractMethod(methodMeta.name);
@@ -439,10 +447,11 @@ namespace services
                 }
             }
 
+            // MYT-611: the declared access (every loaded constructor was public).
             auto ctorDef = std::make_shared<ConstructorDefinition>(
                 params,
                 nullptr,
-                ast::AccessModifier::PUBLIC
+                LoadedDefinitionFacts::constructorAccess(ctorMeta)
             );
 
             // MYT-108: restore constructor annotations from bytecode metadata.

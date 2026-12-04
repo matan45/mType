@@ -37,6 +37,13 @@ namespace vm::compiler::types
         // Narrow a variable to non-null within the current scope
         void narrowToNonNull(const std::string& varName);
 
+        // MYT-611: the current scope (a lambda body's barrier) hides the
+        // facts enclosing scopes hold about these variables, or about every
+        // variable: a lambda runs later, when a variable assigned in between
+        // (analysis::LambdaCaptureStability) may be null again. Facts
+        // established inside the lambda are unaffected.
+        void hideOuterFacts(std::unordered_set<std::string> names, bool all);
+
         // Check if a variable has been narrowed to non-null
         bool isNarrowedNonNull(const std::string& varName) const;
 
@@ -58,6 +65,8 @@ namespace vm::compiler::types
         struct NarrowingScope {
             std::unordered_set<std::string> narrowedToNonNull;
             Barrier barrier = Barrier::None;
+            std::unordered_set<std::string> hiddenOuterNames;
+            bool hidesAllOuter = false;
         };
         std::vector<NarrowingScope> scopeStack;
         std::function<std::string(const std::string&)> keyResolver;

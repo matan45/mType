@@ -67,7 +67,7 @@ namespace vm::jit
         cc.mov(flagsReg, static_cast<int64_t>(instr.flags));
         InvokeNode* inv;
         cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_get_field_ic),
-                  FuncSignature::build<void, value::Value*, const value::Value*,
+                  FuncSignature::build<int64_t, value::Value*, const value::Value*,
                       JitContext*, size_t, uint32_t, uint8_t>());
         inv->set_arg(0, dest);
         inv->set_arg(1, objAddr);
@@ -75,6 +75,11 @@ namespace vm::jit
         inv->set_arg(3, ipReg);
         inv->set_arg(4, idx);
         inv->set_arg(5, flagsReg);
+        // MYT-611: a null or non-object receiver leaves the compiled code
+        // with the interpreter's error pending.
+        Gp status = cc.new_gp64();
+        inv->set_ret(0, status);
+        emitStatusExit(s, status);
 
         // Mirror primitive payload from boxedBase to stackBase so primitive
         // consumers (NOT/JUMP_IF_FALSE/JUMP_IF_TRUE/arith) read the right
@@ -275,7 +280,7 @@ namespace vm::jit
         cc.mov(flagsReg, static_cast<int64_t>(instr.flags));
         InvokeNode* inv;
         cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_set_field_ic),
-                  FuncSignature::build<void, value::Value*, const value::Value*,
+                  FuncSignature::build<int64_t, value::Value*, const value::Value*,
                       const value::Value*,
                       JitContext*, size_t, uint32_t, uint8_t>());
         inv->set_arg(0, dest);
@@ -285,6 +290,9 @@ namespace vm::jit
         inv->set_arg(4, ipReg);
         inv->set_arg(5, idx);
         inv->set_arg(6, flagsReg);
+        Gp status = cc.new_gp64();
+        inv->set_ret(0, status);
+        emitStatusExit(s, status);  // MYT-611: as the field read
     }
 
     // Speculative-inline SET_FIELD when the field IC is in monomorphic state

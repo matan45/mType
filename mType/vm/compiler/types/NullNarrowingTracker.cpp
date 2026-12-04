@@ -24,6 +24,15 @@ namespace vm::compiler::types
         }
     }
 
+    void NullNarrowingTracker::hideOuterFacts(std::unordered_set<std::string> names, bool all)
+    {
+        if (!scopeStack.empty())
+        {
+            scopeStack.back().hiddenOuterNames = std::move(names);
+            scopeStack.back().hidesAllOuter = all;
+        }
+    }
+
     void NullNarrowingTracker::ensureScope()
     {
         if (scopeStack.empty())
@@ -44,6 +53,10 @@ namespace vm::compiler::types
                 return true;
             }
             if (it->barrier == Barrier::All || (it->barrier == Barrier::Paths && isPath))
+            {
+                return false;
+            }
+            if (it->hidesAllOuter || it->hiddenOuterNames.count(key) > 0)
             {
                 return false;
             }

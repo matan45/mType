@@ -9,6 +9,7 @@
 #include "../../value/ValueObject.hpp"
 #include "../../value/StringPool.hpp"
 #include "../runtime/utils/NumericCompare.hpp"
+#include "../runtime/utils/ValueEquality.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include <exception>
 #include <new>
@@ -189,36 +190,17 @@ namespace vm::jit
             new (dest) value::Value(std::monostate{});
         }
 
+        // MYT-611: the interpreter's `==` and `!=` (utils::valuesEqual /
+        // valuesNotEqual). `!=` has its own entry: it is not `!(==)` for a
+        // bool against an int.
         int64_t jit_values_equal(const value::Value* left, const value::Value* right)
         {
-            auto isNull = [](const value::Value& v) {
-                return value::isVoid(v) ||
-                       value::isNullType(v);
-            };
+            return vm::runtime::utils::valuesEqual(*left, *right) ? 1 : 0;
+        }
 
-            if (isNull(*left) && isNull(*right)) return 1;
-            if (isNull(*left) || isNull(*right)) return 0;
-
-            // MYT-317: SSO-aware. Cross-kind equality between STRING and
-            // STRING_INLINE folds into a single string_view compare.
-            const bool leftString = value::isAnyString(*left);
-            const bool rightString = value::isAnyString(*right);
-            if (leftString || rightString)
-            {
-                if (!leftString || !rightString) return 0;
-                return value::asStringView(*left) == value::asStringView(*right) ? 1 : 0;
-            }
-
-            if (left->tag() != right->tag()) return 0;
-
-            if (value::isInt(*left))
-                return value::asInt(*left) == value::asInt(*right) ? 1 : 0;
-            if (value::isFloat(*left))
-                return value::asFloat(*left) == value::asFloat(*right) ? 1 : 0;
-            if (value::isBool(*left))
-                return value::asBool(*left) == value::asBool(*right) ? 1 : 0;
-
-            return 0;
+        int64_t jit_values_not_equal(const value::Value* left, const value::Value* right)
+        {
+            return vm::runtime::utils::valuesNotEqual(*left, *right) ? 1 : 0;
         }
 
     } // extern "C"

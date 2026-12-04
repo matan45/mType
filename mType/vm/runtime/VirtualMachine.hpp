@@ -594,6 +594,10 @@ namespace vm::runtime
         // owns a pool slot). All call sites use `pushCallFrame(std::move(frame))`.
         void pushCallFrame(CallFrame frame);
         void popCallStack();
+        // MYT-611: the stack-overflow error text for `overflowing`, the frame
+        // that did not fit. Shared by pushCallFrame and the JIT's self
+        // tail-call loop, whose looping function has no frame of its own.
+        std::string stackOverflowMessage(const CallFrame& overflowing) const;
 
         // JIT native depth tracking (public for JIT helpers access)
         static constexpr size_t MAX_JIT_NATIVE_DEPTH = 256;

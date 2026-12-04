@@ -86,4 +86,25 @@ namespace vm::compiler::types
         }
         return std::nullopt;
     }
+
+    const ast::MethodNode* UnqualifiedCallTarget::instanceMethod(const ast::ClassNode* classNode,
+                                                                 bool inInstanceMethod,
+                                                                 const std::string& name,
+                                                                 size_t argCount)
+    {
+        if (!classNode || !inInstanceMethod)
+        {
+            return nullptr;
+        }
+        for (const auto& method : classNode->getMethods())
+        {
+            const auto* methodNode = dynamic_cast<const ast::MethodNode*>(method.get());
+            if (methodNode && methodNode->getName() == name &&
+                methodNode->getParameterCount() == argCount && !methodNode->getIsStatic())
+            {
+                return methodNode;
+            }
+        }
+        return nullptr;
+    }
 }

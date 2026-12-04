@@ -48,5 +48,19 @@ namespace vm::runtime::utils
 
         // The error of an int meeting a float in `op`.
         static std::string mixedOperandsMessage(Op op);
+
+        enum class UnaryOp
+        {
+            Neg,
+            Inc,
+            Dec
+        };
+
+        // MYT-611: NEG, INC or DEC of an int (wrapping) or a float, as the
+        // interpreter's handlers compute it; boxes are not unwrapped. False
+        // when the operand is neither, which is unaryErrorMessage's error.
+        static bool applyUnary(UnaryOp op, const value::Value& operand, value::Value& result);
+
+        static const char* unaryErrorMessage(UnaryOp op);
     };
 }

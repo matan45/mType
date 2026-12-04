@@ -186,38 +186,7 @@ namespace vm::runtime
                 executionCtx->pendingTypeArgs.reset();
             }
 
-            std::ostringstream oss;
-            oss << "Stack overflow: Maximum call stack depth of "
-                << maxCallStackSize << " exceeded.\n";
-            oss << "This may indicate infinite recursion.\n";
-            oss << "Call stack trace (most recent call first):\n";
-
-            auto frameNameOf = [&](const CallFrame& f) -> const std::string& {
-                const bytecode::BytecodeProgram* p =
-                    (f.programIndex < loadedPrograms.size())
-                        ? loadedPrograms[f.programIndex]
-                        : program;
-                return p->getFrameName(f.functionName);
-            };
-            size_t startIdx = callStack.size() > 10 ? callStack.size() - 10 : 0;
-            for (size_t i = startIdx; i < callStack.size(); ++i)
-            {
-                oss << "  [" << i << "] " << frameNameOf(callStack[i]);
-                if (!callStack[i].definingClassName.empty())
-                {
-                    oss << " (in class " << callStack[i].definingClassName << ")";
-                }
-                oss << "\n";
-            }
-
-            oss << "  [" << callStack.size() << "] " << frameNameOf(frame);
-            if (!frame.definingClassName.empty())
-            {
-                oss << " (in class " << frame.definingClassName << ")";
-            }
-            oss << " <- stack overflow here\n";
-
-            throw errors::RuntimeException(oss.str());
+            throw errors::RuntimeException(stackOverflowMessage(frame));
         }
 
         // MYT-228: same consume-and-clear convention as
@@ -229,6 +198,36 @@ namespace vm::runtime
         }
 
         callStack.push_back(std::move(frame));
+    }
+
+    std::string VirtualMachine::stackOverflowMessage(const CallFrame& overflowing) const
+    {
+        std::ostringstream oss;
+        oss << "Stack overflow: Maximum call stack depth of "
+            << maxCallStackSize << " exceeded.\n";
+        oss << "This may indicate infinite recursion.\n";
+        oss << "Call stack trace (most recent call first):\n";
+
+        auto describe = [&](const CallFrame& f) {
+            const bytecode::BytecodeProgram* p =
+                (f.programIndex < loadedPrograms.size()) ? loadedPrograms[f.programIndex] : program;
+            oss << p->getFrameName(f.functionName);
+            if (!f.definingClassName.empty())
+            {
+                oss << " (in class " << f.definingClassName << ")";
+            }
+        };
+        const size_t startIdx = callStack.size() > 10 ? callStack.size() - 10 : 0;
+        for (size_t i = startIdx; i < callStack.size(); ++i)
+        {
+            oss << "  [" << i << "] ";
+            describe(callStack[i]);
+            oss << "\n";
+        }
+        oss << "  [" << callStack.size() << "] ";
+        describe(overflowing);
+        oss << " <- stack overflow here\n";
+        return oss.str();
     }
 
     void VirtualMachine::popCallStack()

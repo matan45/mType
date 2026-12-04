@@ -23,6 +23,7 @@ namespace tests::testSuite
     private:
         // Unit tests for foundation components
         void setupSerializationTests();
+        void setupFormatV16Tests();  // MYT-611 (LibraryTestSuite_FormatV16.cpp)
         void setupTypeSignatureTests();
         void setupDependencyResolverTests();
         void setupMtcLibBuilderTests();

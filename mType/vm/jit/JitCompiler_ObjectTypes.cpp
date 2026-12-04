@@ -117,6 +117,15 @@ namespace vm::jit
         return true;
     }
 
+    namespace
+    {
+        bool castCanYieldPrimitive(const std::string& targetType)
+        {
+            return targetType == "int" || targetType == "Int" || targetType == "float" || targetType == "Float" ||
+                   targetType == "bool" || targetType == "Bool" || targetType == "string" || targetType == "String";
+        }
+    }
+
     bool emitCastOp(JitEmissionState& s,
                     const bytecode::BytecodeProgram::Instruction& instr)
     {
@@ -150,7 +159,18 @@ namespace vm::jit
         // MYT-608: a failed cast leaves the compiled code with the
         // interpreter's ClassCastException pending.
         emitStatusExit(s, status);
-        emitMirrorBoxedPayload(s, s.stackDepth - 1);
+        // MYT-611: only a cast to a primitive or its box can leave a
+        // primitive, so only those refresh the primitive stack's copy of the
+        // slot; a class or interface target leaves an object (one helper call
+        // less per cast).
+        if (castCanYieldPrimitive(s.program.getConstantPool().getString(typeIndex)))
+        {
+            emitMirrorBoxedPayload(s, s.stackDepth - 1);
+        }
+        else
+        {
+            clearSlotHint(s, s.stackDepth - 1);
+        }
         s.slotTypes.push_back(SlotType::BOXED);
         return true;
     }

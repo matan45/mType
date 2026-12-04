@@ -14,6 +14,38 @@ namespace vm::jit
     using namespace asmjit;
     using namespace asmjit::x86;
 
+    bool receiverIsPrimitiveSlot(const JitEmissionState& s, size_t argCount)
+    {
+        const int index = s.stackDepth - static_cast<int>(argCount) - 1;
+        return index >= 0 && index < static_cast<int>(s.slotTypes.size()) &&
+               !isBoxedSlotType(s.slotTypes[index]);
+    }
+
+    // MYT-611: a primitive receiver is boxed from the primitive stack, as the
+    // interpreter's CALL_METHOD boxes it (ObjectExecutor::handleCallMethod).
+    // The receiver used to be read from the boxed stack whatever its slot
+    // type, where a primitive's slot holds no value: a compiled
+    // `x.toString()` on an int failed with "JIT: cannot call method".
+    void emitMarshalReceiver(JitEmissionState& s, size_t argCount)
+    {
+        auto& cc = s.cc;
+        const int index = s.stackDepth - static_cast<int>(argCount) - 1;
+        Gp destAddr = cc.new_gp64();
+        cc.lea(destAddr, Mem(s.ctxPtr, offsetof(JitContext, callArgs)));
+        if (receiverIsPrimitiveSlot(s, argCount))
+        {
+            emitBox(s, destAddr, index, s.slotTypes[index]);
+            return;
+        }
+        Gp srcAddr = cc.new_gp64();
+        cc.lea(srcAddr, Mem(s.boxedBase, static_cast<int32_t>(index * JitEmissionState::VALUE_SIZE)));
+        InvokeNode* copy;
+        cc.invoke(Out(copy), reinterpret_cast<uint64_t>(jit_value_copy),
+                  FuncSignature::build<void, value::Value*, const value::Value*>());
+        copy->set_arg(0, destAddr);
+        copy->set_arg(1, srcAddr);
+    }
+
     // Copy receiver + args from the caller's boxed operand stack into the
     // inlined callee's local window. MYT-169 (Fixes B + C) replaces the
     // previous per-type unbox/rebox helper-call chain with a unified raw
@@ -235,6 +267,7 @@ namespace vm::jit
             Gp unboxed = cc.new_gp64();
             unbox->set_ret(0, unboxed);
             cc.mov(Mem(s.stackBase, receiverStackIdx * 8), unboxed);
+            clearSlotHint(s, receiverStackIdx);  // MYT-611: memory only
             return;
         }
 

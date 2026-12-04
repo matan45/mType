@@ -29,5 +29,14 @@ namespace vm::compiler::types
                                                      const environment::Environment& env,
                                                      const std::string& name,
                                                      size_t argCount);
+
+        // MYT-611: the instance method an unqualified call in an instance
+        // method names: `m(x)` is `this.m(x)` when the class being compiled
+        // declares an instance `m` of that arity (the compiler's own rule,
+        // FunctionCallHelper::emitMethodCallInClassContext). nullptr otherwise.
+        static const ast::MethodNode* instanceMethod(const ast::ClassNode* classNode,
+                                                     bool inInstanceMethod,
+                                                     const std::string& name,
+                                                     size_t argCount);
     };
 }

@@ -125,11 +125,12 @@ namespace vm::compiler::types
         return seen;
     }
 
-    std::optional<std::string> TypeInferenceEngine::interfaceMethodReturnTypeName(
-        const std::string& receiverType,
-        ast::MethodCallNode* methodCall) const
+    // The interface that declares `methodName` with `argCount` parameters
+    // (the receiver's own, or one it extends) and that signature; a null
+    // signature when the receiver is not an interface or has no such method.
+    TypeInferenceEngine::InterfaceMethod TypeInferenceEngine::findInterfaceMethod(
+        const std::string& receiver, const std::string& methodName, size_t argCount) const
     {
-        const std::string receiver = ::types::TypeConversionUtils::stripNullable(receiverType);
         std::vector<std::string> pending{::types::TypeConversionUtils::extractBaseTypeName(receiver)};
         std::unordered_set<std::string> visited;
         while (!pending.empty())
@@ -141,39 +142,76 @@ namespace vm::compiler::types
             {
                 continue;
             }
-            if (const auto* sig = iface->findMethod(methodCall->getMethodName(), methodCall->getArgumentCount()))
+            if (const auto* sig = iface->findMethod(methodName, argCount))
             {
-                if (!sig->genericParameters.empty() || !sig->returnType)
-                {
-                    return std::nullopt;
-                }
-                const std::string declared = sig->returnType->toString();
-                const std::string seen = applyReceiverTypeArguments(declared, receiver, name);
-                if (seen == declared)
-                {
-                    // MYT-609: a return type naming none of the interface's
-                    // type parameters (`int` of IntFunction.apply) is the
-                    // call's type as declared; only a parameter the receiver
-                    // left unbound is unknown. It was always unknown, so
-                    // `x = fn.apply(1)` was an untyped local.
-                    std::vector<std::string> interfaceParams;
-                    for (const auto& param : iface->getGenericParameters())
-                    {
-                        interfaceParams.push_back(param.name);
-                    }
-                    if (!interfaceParams.empty() && mentionsUnboundTypeParameter(declared, interfaceParams))
-                    {
-                        return std::nullopt;
-                    }
-                    return declared;
-                }
-                return seen;
+                return {iface, sig};
             }
             for (const auto& extended : iface->getExtendedInterfaces())
             {
                 pending.push_back(::types::TypeConversionUtils::extractBaseTypeName(extended));
             }
         }
-        return std::nullopt;
+        return {nullptr, nullptr};
+    }
+
+    std::optional<std::string> TypeInferenceEngine::interfaceMethodReturnTypeName(
+        const std::string& receiverType,
+        ast::MethodCallNode* methodCall) const
+    {
+        const std::string receiver = ::types::TypeConversionUtils::stripNullable(receiverType);
+        const InterfaceMethod method =
+            findInterfaceMethod(receiver, methodCall->getMethodName(), methodCall->getArgumentCount());
+        const auto* sig = method.signature;
+        if (!sig || !sig->genericParameters.empty() || !sig->returnType)
+        {
+            return std::nullopt;
+        }
+        const std::string declared = sig->returnType->toString();
+        const std::string seen = applyReceiverTypeArguments(declared, receiver, method.owner->getName());
+        if (seen != declared)
+        {
+            return seen;
+        }
+        // MYT-609: a return type naming none of the interface's type
+        // parameters (`int` of IntFunction.apply) is the call's type as
+        // declared; only a parameter the receiver left unbound is unknown. It
+        // was always unknown, so `x = fn.apply(1)` was an untyped local.
+        std::vector<std::string> interfaceParams;
+        for (const auto& param : method.owner->getGenericParameters())
+        {
+            interfaceParams.push_back(param.name);
+        }
+        if (!interfaceParams.empty() && mentionsUnboundTypeParameter(declared, interfaceParams))
+        {
+            return std::nullopt;
+        }
+        return declared;
+    }
+
+    std::optional<std::vector<std::string>> TypeInferenceEngine::interfaceMethodParameterTypeNames(
+        const std::string& receiverType, const std::string& methodName, size_t argCount) const
+    {
+        const std::string receiver = ::types::TypeConversionUtils::stripNullable(receiverType);
+        const InterfaceMethod method = findInterfaceMethod(receiver, methodName, argCount);
+        if (!method.signature)
+        {
+            return std::nullopt;
+        }
+        std::vector<std::string> names;
+        for (const auto& parameter : method.signature->parameters)
+        {
+            std::string seen;
+            if (parameter.second)
+            {
+                seen = ::types::TypeConversionUtils::stripNullable(
+                    applyReceiverTypeArguments(parameter.second->toString(), receiver, method.owner->getName()));
+                if (!namesOnlyKnownTypes(seen))
+                {
+                    seen.clear();
+                }
+            }
+            names.push_back(std::move(seen));
+        }
+        return names;
     }
 }

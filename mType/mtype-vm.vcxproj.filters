@@ -111,7 +111,13 @@
     <ClInclude Include="vm\compiler\ImportHelper.hpp">
       <Filter>vm\compiler</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\analysis\AstChildren.hpp">
+      <Filter>vm\compiler\analysis</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\analysis\DefiniteAssignmentAnalyzer.hpp">
+      <Filter>vm\compiler\analysis</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\compiler\analysis\LambdaCaptureStability.hpp">
       <Filter>vm\compiler\analysis</Filter>
     </ClInclude>
     <ClInclude Include="vm\compiler\analysis\NestedReferenceCollector.hpp">
@@ -456,6 +462,9 @@
     <ClInclude Include="vm\runtime\utils\BoxingUtils.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
+    <ClInclude Include="vm\runtime\utils\CastCompatibility.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
     <ClInclude Include="vm\runtime\utils\CheckedArithmetic.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
@@ -474,6 +483,9 @@
     <ClInclude Include="vm\runtime\utils\MethodResolver.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
+    <ClInclude Include="vm\runtime\utils\NativeArrayAccess.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
     <ClInclude Include="vm\runtime\utils\NullCheckUtils.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
@@ -487,6 +499,12 @@
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
     <ClInclude Include="vm\runtime\utils\TypeArgResolution.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\runtime\utils\ValueConcat.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\runtime\utils\ValueEquality.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
     <ClInclude Include="vm\runtime\validation\AccessValidator.hpp">
@@ -518,6 +536,9 @@
     <ClCompile Include="vm\bytecode\BytecodeProgram_SerializeWrite.cpp">
       <Filter>vm\bytecode</Filter>
     </ClCompile>
+    <ClCompile Include="vm\bytecode\BytecodeProgram_SerializeWriteMeta.cpp">
+      <Filter>vm\bytecode</Filter>
+    </ClCompile>
     <ClCompile Include="vm\bytecode\BytecodeProgram_Tables.cpp">
       <Filter>vm\bytecode</Filter>
     </ClCompile>
@@ -536,7 +557,13 @@
     <ClCompile Include="vm\compiler\ImportHelper.cpp">
       <Filter>vm\compiler</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\analysis\AstChildren.cpp">
+      <Filter>vm\compiler\analysis</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\analysis\DefiniteAssignmentAnalyzer.cpp">
+      <Filter>vm\compiler\analysis</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\analysis\LambdaCaptureStability.cpp">
       <Filter>vm\compiler\analysis</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\analysis\NestedReferenceCollector.cpp">
@@ -777,6 +804,9 @@
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\ParameterValidator_Constructor.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\ParameterValidator_Interface.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\StatementCleanup.cpp">
@@ -1043,6 +1073,9 @@
     <ClCompile Include="vm\runtime\executors\TypeExecutor_Cast.cpp">
       <Filter>vm\runtime\executors</Filter>
     </ClCompile>
+    <ClCompile Include="vm\runtime\executors\TypeExecutor_CastPrimitive.cpp">
+      <Filter>vm\runtime\executors</Filter>
+    </ClCompile>
     <ClCompile Include="vm\runtime\executors\TypeExecutor_Instanceof.cpp">
       <Filter>vm\runtime\executors</Filter>
     </ClCompile>
@@ -1057,6 +1090,9 @@
     </ClCompile>
     <ClCompile Include="vm\runtime\stack\StackManager.cpp">
       <Filter>vm\runtime\stack</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\runtime\utils\CastCompatibility.cpp">
+      <Filter>vm\runtime\utils</Filter>
     </ClCompile>
     <ClCompile Include="vm\runtime\utils\ErrorLocationHelper.cpp">
       <Filter>vm\runtime\utils</Filter>
@@ -1073,10 +1109,16 @@
     <ClCompile Include="vm\runtime\utils\MethodResolver.cpp">
       <Filter>vm\runtime\utils</Filter>
     </ClCompile>
+    <ClCompile Include="vm\runtime\utils\NativeArrayAccess.cpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClCompile>
     <ClCompile Include="vm\runtime\utils\PrimitiveUnbox.cpp">
       <Filter>vm\runtime\utils</Filter>
     </ClCompile>
     <ClCompile Include="vm\runtime\utils\RuntimeSubtypeChecker.cpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\runtime\utils\ValueConcat.cpp">
       <Filter>vm\runtime\utils</Filter>
     </ClCompile>
     <ClCompile Include="vm\runtime\validation\AccessValidator.cpp">

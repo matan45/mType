@@ -900,6 +900,9 @@
     <ClInclude Include="tests\suites\WorkspaceTestSuite.hpp">
       <Filter>suites</Filter>
     </ClInclude>
+    <ClInclude Include="tests\testFramework\LauncherSearchPaths.hpp">
+      <Filter>testFramework</Filter>
+    </ClInclude>
     <ClInclude Include="tests\testFramework\TestCase.hpp">
       <Filter>testFramework</Filter>
     </ClInclude>
@@ -990,6 +993,9 @@
       <Filter>suites</Filter>
     </ClCompile>
     <ClCompile Include="tests\suites\LibraryTestSuite.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\suites\LibraryTestSuite_FormatV16.cpp">
       <Filter>suites</Filter>
     </ClCompile>
     <ClCompile Include="tests\suites\LombokTestSuite.cpp">
@@ -1687,6 +1693,30 @@
     <None Include="tests\testFiles\arrays\error\myt608JitNewArrayNegativeSizeHotFn.mt">
       <Filter>testFiles\arrays\error</Filter>
     </None>
+    <None Include="tests\testFiles\arrays\error\myt611ArrayLiteralArgumentRowMismatch.mt">
+      <Filter>testFiles\arrays\error</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\error\myt611ArrayLiteralElementMismatch.mt">
+      <Filter>testFiles\arrays\error</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\error\myt611ArrayLiteralFloatInIntRow.mt">
+      <Filter>testFiles\arrays\error</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\error\myt611ArrayLiteralNestedRowMismatch.mt">
+      <Filter>testFiles\arrays\error</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\error\myt611ArrayLiteralReturnRowMismatch.mt">
+      <Filter>testFiles\arrays\error</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\error\myt611ArrayLiteralSiblingElement.mt">
+      <Filter>testFiles\arrays\error</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\error\myt611JitArrayFieldOnUnsetElement.mt">
+      <Filter>testFiles\arrays\error</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\error\myt611JitArrayFieldSetOnUnsetElement.mt">
+      <Filter>testFiles\arrays\error</Filter>
+    </None>
     <None Include="tests\testFiles\arrays\error\negativeArraySize.mt">
       <Filter>testFiles\arrays\error</Filter>
     </None>
@@ -2263,10 +2293,10 @@
     <None Include="tests\testFiles\arrays\pass\myt602ArrayArgsStillAccepted.mt">
       <Filter>testFiles\arrays\pass</Filter>
     </None>
-    <None Include="tests\testFiles\arrays\pass\myt606LiteralCtorArgAndRows.expected">
+    <None Include="tests\testFiles\arrays\pass\myt606LiteralCtorArg.expected">
       <Filter>testFiles\arrays\pass</Filter>
     </None>
-    <None Include="tests\testFiles\arrays\pass\myt606LiteralCtorArgAndRows.mt">
+    <None Include="tests\testFiles\arrays\pass\myt606LiteralCtorArg.mt">
       <Filter>testFiles\arrays\pass</Filter>
     </None>
     <None Include="tests\testFiles\arrays\pass\myt606LiteralIsClassOfHotLoop.expected">
@@ -2333,6 +2363,30 @@
       <Filter>testFiles\arrays\pass</Filter>
     </None>
     <None Include="tests\testFiles\arrays\pass\myt610PartialJaggedAndGenericElement.mt">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt611ArrayLiteralTypedRowsStillCompile.expected">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt611ArrayLiteralTypedRowsStillCompile.mt">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt611ArrayStoreUnknownTypeArguments.expected">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt611ArrayStoreUnknownTypeArguments.mt">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt611JitArrayFieldOnValueObjectElement.expected">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt611JitArrayFieldOnValueObjectElement.mt">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt611JitArrayGetValueObjectCopy.expected">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt611JitArrayGetValueObjectCopy.mt">
       <Filter>testFiles\arrays\pass</Filter>
     </None>
     <None Include="tests\testFiles\arrays\pass\nDimensionalArrays.expected">
@@ -3361,6 +3415,12 @@
     <None Include="tests\testFiles\benchmarks\exception_throw_hot.mt">
       <Filter>testFiles\benchmarks</Filter>
     </None>
+    <None Include="tests\testFiles\benchmarks\field_compare_hot.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\field_compare_hot.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
     <None Include="tests\testFiles\benchmarks\field_read_hot.expected">
       <Filter>testFiles\benchmarks</Filter>
     </None>
@@ -3703,6 +3763,12 @@
     <None Include="tests\testFiles\cast\error\isClassOfMalformedParameterized.mt">
       <Filter>testFiles\cast\error</Filter>
     </None>
+    <None Include="tests\testFiles\cast\error\listGenericCast.mt">
+      <Filter>testFiles\cast\error</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\error\mapGenericCast.mt">
+      <Filter>testFiles\cast\error</Filter>
+    </None>
     <None Include="tests\testFiles\cast\error\myt600CastArrayTypeParamMismatch.mt">
       <Filter>testFiles\cast\error</Filter>
     </None>
@@ -3722,6 +3788,18 @@
       <Filter>testFiles\cast\error</Filter>
     </None>
     <None Include="tests\testFiles\cast\error\myt610CastUnclosedBracket.mt">
+      <Filter>testFiles\cast\error</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\error\myt611CastFloatBoxToInt.mt">
+      <Filter>testFiles\cast\error</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\error\myt611CastGenericArgMismatch.mt">
+      <Filter>testFiles\cast\error</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\error\myt611CastNonBoxObjectToInt.mt">
+      <Filter>testFiles\cast\error</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\error\myt611CastParentToChild.mt">
       <Filter>testFiles\cast\error</Filter>
     </None>
     <None Include="tests\testFiles\cast\error\nullToPrimitiveCast.mt">
@@ -4426,18 +4504,6 @@
     <None Include="tests\testFiles\cast\pass\isClassOfTypeParamWithPrimitive.mt">
       <Filter>testFiles\cast\pass</Filter>
     </None>
-    <None Include="tests\testFiles\cast\pass\listGenericCast.expected">
-      <Filter>testFiles\cast\pass</Filter>
-    </None>
-    <None Include="tests\testFiles\cast\pass\listGenericCast.mt">
-      <Filter>testFiles\cast\pass</Filter>
-    </None>
-    <None Include="tests\testFiles\cast\pass\mapGenericCast.expected">
-      <Filter>testFiles\cast\pass</Filter>
-    </None>
-    <None Include="tests\testFiles\cast\pass\mapGenericCast.mt">
-      <Filter>testFiles\cast\pass</Filter>
-    </None>
     <None Include="tests\testFiles\cast\pass\methodTypeParamHotLoop.expected">
       <Filter>testFiles\cast\pass</Filter>
     </None>
@@ -4550,6 +4616,42 @@
       <Filter>testFiles\cast\pass</Filter>
     </None>
     <None Include="tests\testFiles\cast\pass\myt610RealCastsStillParse.mt">
+      <Filter>testFiles\cast\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\pass\myt611CastGenericArgMismatchCaughtHotLoop.expected">
+      <Filter>testFiles\cast\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\pass\myt611CastGenericArgMismatchCaughtHotLoop.mt">
+      <Filter>testFiles\cast\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\pass\myt611CastGenericViaSupertype.expected">
+      <Filter>testFiles\cast\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\pass\myt611CastGenericViaSupertype.mt">
+      <Filter>testFiles\cast\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\pass\myt611CastObjectBoxToPrimitive.expected">
+      <Filter>testFiles\cast\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\pass\myt611CastObjectBoxToPrimitive.mt">
+      <Filter>testFiles\cast\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\pass\myt611CastObjectIntBoxToIntHotLoop.expected">
+      <Filter>testFiles\cast\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\pass\myt611CastObjectIntBoxToIntHotLoop.mt">
+      <Filter>testFiles\cast\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\pass\myt611CastParentToChildCaughtHotLoop.expected">
+      <Filter>testFiles\cast\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\pass\myt611CastParentToChildCaughtHotLoop.mt">
+      <Filter>testFiles\cast\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\pass\myt611CastUnknownTypeArguments.expected">
+      <Filter>testFiles\cast\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\cast\pass\myt611CastUnknownTypeArguments.mt">
       <Filter>testFiles\cast\pass</Filter>
     </None>
     <None Include="tests\testFiles\cast\pass\nestedGenericCast.expected">
@@ -7196,6 +7298,18 @@
       <Filter>testFiles\error\error</Filter>
     </None>
     <None Include="tests\testFiles\error\error\myt608UncaughtThrowShowsMessage.mt">
+      <Filter>testFiles\error\error</Filter>
+    </None>
+    <None Include="tests\testFiles\error\error\myt611JitFieldReadOnUnsetField.mt">
+      <Filter>testFiles\error\error</Filter>
+    </None>
+    <None Include="tests\testFiles\error\error\myt611JitFieldWriteOnUnsetField.mt">
+      <Filter>testFiles\error\error</Filter>
+    </None>
+    <None Include="tests\testFiles\error\error\myt611JitMethodDeepRecursion.mt">
+      <Filter>testFiles\error\error</Filter>
+    </None>
+    <None Include="tests\testFiles\error\error\myt611JitTailCallStackOverflow.mt">
       <Filter>testFiles\error\error</Filter>
     </None>
     <None Include="tests\testFiles\error\error\nestedClassInClass.mt">
@@ -11605,6 +11719,18 @@
     <None Include="tests\testFiles\interface\error\multipleParameterMismatch.mt">
       <Filter>testFiles\interface\error</Filter>
     </None>
+    <None Include="tests\testFiles\interface\error\myt611InterfaceGenericParamGetsInt.mt">
+      <Filter>testFiles\interface\error</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\error\myt611InterfaceInheritedParamWrongClass.mt">
+      <Filter>testFiles\interface\error</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\error\myt611InterfaceIntParamGetsFloat.mt">
+      <Filter>testFiles\interface\error</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\error\myt611InterfaceObjectParamGetsInt.mt">
+      <Filter>testFiles\interface\error</Filter>
+    </None>
     <None Include="tests\testFiles\interface\error\parameterTypeMismatch.mt">
       <Filter>testFiles\interface\error</Filter>
     </None>
@@ -12146,6 +12272,12 @@
       <Filter>testFiles\interface\pass</Filter>
     </None>
     <None Include="tests\testFiles\interface\pass\myt607InheritedSwappedTypeParams.mt">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\myt611InterfaceArgumentsThatFit.expected">
+      <Filter>testFiles\interface\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interface\pass\myt611InterfaceArgumentsThatFit.mt">
       <Filter>testFiles\interface\pass</Filter>
     </None>
     <None Include="tests\testFiles\interface\pass\probeAbstractBaseChainChildInterface.expected">
@@ -13528,6 +13660,9 @@
     <None Include="tests\testFiles\library\pass\modifierAccessControl.mt">
       <Filter>testFiles\library\pass</Filter>
     </None>
+    <None Include="tests\testFiles\library\pass\myt611MtcFacts.mt">
+      <Filter>testFiles\library\pass</Filter>
+    </None>
     <None Include="tests\testFiles\library\pass\patternMatchLibrary.expected">
       <Filter>testFiles\library\pass</Filter>
     </None>
@@ -14023,6 +14158,24 @@
     <None Include="tests\testFiles\nullSafety\error\myt608NullableMethodReturnDeclaredLater.mt">
       <Filter>testFiles\nullSafety\error</Filter>
     </None>
+    <None Include="tests\testFiles\nullSafety\error\myt611LambdaChangingClosureOuterCode.mt">
+      <Filter>testFiles\nullSafety\error</Filter>
+    </None>
+    <None Include="tests\testFiles\nullSafety\error\myt611LambdaNarrowAssignedAfter.mt">
+      <Filter>testFiles\nullSafety\error</Filter>
+    </None>
+    <None Include="tests\testFiles\nullSafety\error\myt611LambdaNarrowAssignedInOtherLambda.mt">
+      <Filter>testFiles\nullSafety\error</Filter>
+    </None>
+    <None Include="tests\testFiles\nullSafety\error\myt611LambdaNarrowDeclaredInLoop.mt">
+      <Filter>testFiles\nullSafety\error</Filter>
+    </None>
+    <None Include="tests\testFiles\nullSafety\error\myt611LambdaNarrowGlobalAssignedInFunction.mt">
+      <Filter>testFiles\nullSafety\error</Filter>
+    </None>
+    <None Include="tests\testFiles\nullSafety\error\myt611LambdaNarrowReassignedInLoop.mt">
+      <Filter>testFiles\nullSafety\error</Filter>
+    </None>
     <None Include="tests\testFiles\nullSafety\error\narrowingNotLeakedPastLoop_error.mt">
       <Filter>testFiles\nullSafety\error</Filter>
     </None>
@@ -14153,6 +14306,18 @@
       <Filter>testFiles\nullSafety\pass</Filter>
     </None>
     <None Include="tests\testFiles\nullSafety\pass\myt608NullableReadsCopyOrSafe.mt">
+      <Filter>testFiles\nullSafety\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\nullSafety\pass\myt611LambdaNarrowOwnCheck.expected">
+      <Filter>testFiles\nullSafety\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\nullSafety\pass\myt611LambdaNarrowOwnCheck.mt">
+      <Filter>testFiles\nullSafety\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\nullSafety\pass\myt611LambdaNarrowStableCapture.expected">
+      <Filter>testFiles\nullSafety\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\nullSafety\pass\myt611LambdaNarrowStableCapture.mt">
       <Filter>testFiles\nullSafety\pass</Filter>
     </None>
     <None Include="tests\testFiles\nullSafety\pass\nestedNarrowing.expected">
@@ -14336,6 +14501,15 @@
       <Filter>testFiles\numerics\error</Filter>
     </None>
     <None Include="tests\testFiles\numerics\error\myt609StrictMixedArithmetic.mt">
+      <Filter>testFiles\numerics\error</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\error\myt611JitFloatAssignThenDivide.mt">
+      <Filter>testFiles\numerics\error</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\error\myt611JitOrderNonNumericObjects.mt">
+      <Filter>testFiles\numerics\error</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\error\myt611JitQuickenedLocalFloatRejected.mt">
       <Filter>testFiles\numerics\error</Filter>
     </None>
     <None Include="tests\testFiles\numerics\error\shiftAmountNegative_error.mt">
@@ -14528,6 +14702,108 @@
       <Filter>testFiles\numerics\pass</Filter>
     </None>
     <None Include="tests\testFiles\numerics\pass\myt610NanComparisonsHotFn.mt">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitConcatArray.expected">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitConcatArray.mt">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitConcatObject.expected">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitConcatObject.mt">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitConcatObjectObject.expected">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitConcatObjectObject.mt">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitConcatValueObject.expected">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitConcatValueObject.mt">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitFieldCompareLiteral.expected">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitFieldCompareLiteral.mt">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitFloatAssignBoxedFrame.expected">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitFloatAssignBoxedFrame.mt">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitFloatAssignFirstInLoopBody.expected">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitFloatAssignFirstInLoopBody.mt">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitFloatAssignInIf.expected">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitFloatAssignInIf.mt">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitFloatAssignInWhileFn.expected">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitFloatAssignInWhileFn.mt">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitFloatFieldNegate.expected">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitFloatFieldNegate.mt">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitFloatIncDec.expected">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitFloatIncDec.mt">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitFloatNegate.expected">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitFloatNegate.mt">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitInlinedPredicateTwoReturns.expected">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitInlinedPredicateTwoReturns.mt">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitMethodOnPrimitiveReceiver.expected">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitMethodOnPrimitiveReceiver.mt">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitObjectIdentityEquals.expected">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitObjectIdentityEquals.mt">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitQuickenedLocalKeepsString.expected">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitQuickenedLocalKeepsString.mt">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitValueObjectEquals.expected">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt611JitValueObjectEquals.mt">
       <Filter>testFiles\numerics\pass</Filter>
     </None>
     <None Include="tests\testFiles\numerics\pass\negativeModuloOperands.expected">
@@ -15787,6 +16063,24 @@
     <None Include="tests\testFiles\typeChecking\error\myt609TypedLocalStringStore.mt">
       <Filter>testFiles\typeChecking\error</Filter>
     </None>
+    <None Include="tests\testFiles\typeChecking\error\myt611CompareOperatorNameInError.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt611ObjectEqualsIntRejected.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt611VoidBareInstanceMethodCall.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt611VoidInheritedMethodInferred.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt611VoidInstanceMethodLaterDeclared.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt611VoidInterfaceMethodInferred.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
     <None Include="tests\testFiles\typeChecking\error\namespaceReturnTypesMismatch.mt">
       <Filter>testFiles\typeChecking\error</Filter>
     </None>
@@ -16091,6 +16385,24 @@
       <Filter>testFiles\typeChecking\pass</Filter>
     </None>
     <None Include="tests\testFiles\typeChecking\pass\myt609InferredLocalTypes.mt">
+      <Filter>testFiles\typeChecking\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\pass\myt611BoxCompareWithIntVariable.expected">
+      <Filter>testFiles\typeChecking\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\pass\myt611BoxCompareWithIntVariable.mt">
+      <Filter>testFiles\typeChecking\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\pass\myt611BoxEqualsPrimitiveVariable.expected">
+      <Filter>testFiles\typeChecking\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\pass\myt611BoxEqualsPrimitiveVariable.mt">
+      <Filter>testFiles\typeChecking\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\pass\myt611LaterDeclaredMethodInferred.expected">
+      <Filter>testFiles\typeChecking\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\pass\myt611LaterDeclaredMethodInferred.mt">
       <Filter>testFiles\typeChecking\pass</Filter>
     </None>
     <None Include="tests\testFiles\typeChecking\pass\nullAssignment.expected">

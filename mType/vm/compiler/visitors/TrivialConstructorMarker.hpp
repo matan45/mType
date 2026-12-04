@@ -33,12 +33,17 @@ namespace vm::compiler::visitors
 
         static void mark(const ast::ClassNode& classNode, const ClassPtr& classDef);
 
+        // The implicit super() of a constructor of `classDef` runs nothing:
+        // the parent has no 0-argument constructor, or that one is trivially
+        // empty. MYT-611: also asked when a class is loaded from bytecode
+        // (services::LoadedDefinitionFacts).
+        static bool superConstructorIsEmpty(const ClassPtr& classDef);
+
     private:
         using Assignments = std::vector<std::pair<std::string, size_t>>;
 
         static bool classAllowsFastPath(const ast::ClassNode& classNode, const ClassPtr& classDef);
         static bool hasFinalInstanceFields(const ClassPtr& classDef);
-        static bool superConstructorIsEmpty(const ClassPtr& classDef);
         static std::optional<Assignments> fastPathAssignments(const ast::ClassNode& classNode,
                                                               const ast::nodes::classes::ConstructorNode& ctor,
                                                               const ClassPtr& classDef);

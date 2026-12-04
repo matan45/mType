@@ -36,6 +36,24 @@ ArrayOperation sumCalc = () -> {
 int sum = sumCalc.execute();
 ```
 
+Because a lambda runs later, a null check made outside it only holds inside it
+when the captured variable cannot change in between. If the variable is
+assigned after the lambda is created, in a loop around the lambda, or in
+another lambda or function, check it inside the lambda instead:
+
+```mtype
+Box? b = find();
+if (b != null) {
+    Reader r = () -> b.value;   // compile error: `b` is assigned below
+    b = null;
+}
+
+Reader safe = () -> { if (b != null) { return b.value; } return -1; };
+```
+
+All lambdas created in a loop share the variables declared in the loop body:
+each iteration writes the same variable, so they all see its last value.
+
 ## Multi-arg Lambdas
 
 ```mtype

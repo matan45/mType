@@ -17,6 +17,7 @@
 #include "../../../value/ObjectInstance.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../utils/ArrayBoundsChecker.hpp"
+#include "../utils/NativeArrayAccess.hpp"
 
 namespace environment::registry { class ClassRegistry; }
 
@@ -175,31 +176,14 @@ namespace vm::runtime
 
             size_t arrayIndex = static_cast<size_t>(index);
 
-            // Check if this is a SoA ObjectArray (fast path)
-            auto objectArray = array->getObjectArrayData();
-            if (objectArray) {
-                // FAST PATH: Direct field access from SoA structure.
-                value::Value fieldValue = objectArray->getFieldUnchecked(arrayIndex, fieldName);
-                context.stackManager->push(fieldValue);
-                return;
-            }
-
-            // SLOW PATH: Array is not SoA-optimized, need to materialize object.
-            value::Value element = array->getUnchecked(arrayIndex);
-
-            if (value::isObject(element)) {
-                auto objInstance = value::asObject(element);
-                value::Value fieldValue = objInstance->getFieldValue(fieldName);
-                context.stackManager->push(fieldValue);
-            } else if (value::isValueObject(element)) {
-                auto valueObj = value::asValueObject(element);
-                value::Value fieldValue = valueObj->getFieldValue(fieldName);
-                context.stackManager->push(fieldValue);
-            } else {
+            // MYT-611: SoA storage first, else the object or value object
+            // stored there; the rule the JIT shares.
+            value::Value fieldValue;
+            if (!utils::NativeArrayAccess::getElementField(*array, arrayIndex, fieldName, fieldValue)) {
                 utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                    context,
-                    "Cannot access field '" + fieldName + "' on non-object array element");
+                    context, utils::NativeArrayAccess::elementFieldError(false, fieldName));
             }
+            context.stackManager->push(std::move(fieldValue));
         }
 
         inline void handleArraySetField(const bytecode::BytecodeProgram::Instruction& instr) {
@@ -216,28 +200,10 @@ namespace vm::runtime
 
             size_t arrayIndex = static_cast<size_t>(index);
 
-            auto objectArray = array->getObjectArrayData();
-            if (objectArray) {
-                // FAST PATH: Direct field write to SoA structure.
-                objectArray->setFieldUnchecked(arrayIndex, fieldName, valueToSet);
-                return;
-            }
-
-            // SLOW PATH: materialize object.
-            value::Value element = array->getUnchecked(arrayIndex);
-
-            if (value::isObject(element)) {
-                auto objInstance = value::asObject(element);
-                objInstance->setField(fieldName, valueToSet);
-            } else if (value::isValueObject(element)) {
-                auto valueObj = value::asValueObject(element);
-                valueObj->setField(fieldName, valueToSet);
-                // Write back modified value object to the array (value semantics)
-                array->setUnchecked(arrayIndex, value::Value(valueObj));
-            } else {
+            // MYT-611: the rule the JIT shares (a value object is written back).
+            if (!utils::NativeArrayAccess::setElementField(*array, arrayIndex, fieldName, valueToSet)) {
                 utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                    context,
-                    "Cannot set field '" + fieldName + "' on non-object array element");
+                    context, utils::NativeArrayAccess::elementFieldError(true, fieldName));
             }
         }
 
@@ -311,17 +277,9 @@ namespace vm::runtime
                 array->materializeObjectStorageForAlias();
             }
 
-            // Get element using unchecked access (bounds already verified).
-            value::Value element = array->getUnchecked(static_cast<size_t>(index));
-
-            // Deep copy ValueObjects when retrieving from arrays (value semantics).
-            // Gate the isValueObject check on element-type == OBJECT.
-            if (array->getElementType() == value::ValueType::OBJECT && value::isValueObject(element)) {
-                auto valueObj = value::asValueObject(element);
-                element = value::Value(valueObj->deepCopy());
-            }
-
-            context.stackManager->push(std::move(element));
+            // Bounds already verified. MYT-611: a value object element is
+            // copied on the way out (utils::NativeArrayAccess, shared with the JIT).
+            context.stackManager->push(utils::NativeArrayAccess::loadElement(*array, static_cast<size_t>(index)));
         }
 
         inline void getFlatMultiArrayElement(const std::shared_ptr<value::FlatMultiArray>& flatArray, int64_t index) {

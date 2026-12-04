@@ -21,12 +21,19 @@ namespace vm::compiler::visitors
     // Returns the class name the assignment check should use for `value`:
     // `targetClassName` after a successful retype, `valueClassName` otherwise.
     // Throws TypeException when a `new` element does not fit the element type.
+    //
+    // MYT-611: every element whose static type is known is first checked
+    // against the target, at any depth (ArrayLiteralElementType::findMismatch):
+    // `int[][] g = [[1, 2], [obj]]` and `int[] a = [1, obj]` used to compile,
+    // because a literal was typed from its first element only.
+    // `openTypeParameters`: a callee's own type parameters, never a mismatch.
     std::string retypeArrayLiteralForTarget(
-        const types::TypeValidator& validator,
+        CompilerContext& ctx,
         ast::ASTNode* value,
         const std::string& targetClassName,
         const std::string& valueClassName,
-        const ast::SourceLocation& location);
+        const ast::SourceLocation& location,
+        const std::unordered_set<std::string>* openTypeParameters = nullptr);
 
     // MYT-602: an array argument follows the assignment rule: MYT-137 strict
     // element invariance and the MYT-600 dimension count. Element types that

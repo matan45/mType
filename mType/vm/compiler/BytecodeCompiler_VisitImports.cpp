@@ -101,6 +101,8 @@ namespace vm::compiler
             // their PUBLIC names); the guard flag gates the promotion path.
             {
                 visitors::ImportedFileContextGuard guard(context, true);
+                // MYT-611: the imported file's top-level lambdas are analysed against it.
+                visitors::EnclosingBodyScope importedBody(context, importedAST);
                 importedAST->accept(*this);
             }
 

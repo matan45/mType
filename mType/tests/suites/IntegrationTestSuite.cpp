@@ -700,6 +700,9 @@ namespace tests::testSuite
                                   benchmarkPath + "value_class_mut_hot.mt");
         addOutputVerificationTest("Benchmark: int_only_arith_hot",
                                   benchmarkPath + "int_only_arith_hot.mt");
+        // MYT-611: boxed field vs raw primitive comparisons.
+        addOutputVerificationTest("Benchmark: field_compare_hot",
+                                  benchmarkPath + "field_compare_hot.mt");
 
         // ====================================
         // COMMENTED OUT - Test files were not created

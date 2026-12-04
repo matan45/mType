@@ -574,10 +574,12 @@ namespace tests::testSuite
         // === MYT-606: int and float literal elements join to float[] ===
         addOutputVerificationTest("MYT-606 Int/Float Literal Is A float[]",
                         passPath + "myt606LiteralIntFloatJoin.mt");
+        // MYT-611: the element check now reports the float itself; the pin
+        // was "cannot assign float[] to int[]" (the whole-literal check).
         addTestFromFile("MYT-606 Int/Float Literal Rejected For int[]",
                         errorPath + "myt606IntArrayFromFloatLiteral.mt",
                         TestType::ERROR_EXPECTED,
-                        "cannot assign float[] to int[]");
+                        "Array literal type mismatch: expected 'int' but got 'float' at index 1");
 
         // === MYT-608: a typed statement always declares (shadows a global) ===
         addOutputVerificationTest("MYT-608 Typed Declaration Shadows A Global",
@@ -620,5 +622,39 @@ namespace tests::testSuite
                         errorPath + "myt609InferVoidCallLocal.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot infer type for local variable 'x'");
+
+        // === MYT-611: a box compares with a variable of its primitive ===
+        addOutputVerificationTest("MYT-611 Box Ordered Against An Int Or Float Variable",
+                        passPath + "myt611BoxCompareWithIntVariable.mt");
+        addOutputVerificationTest("MYT-611 Box Equals A Variable Of Its Primitive",
+                        passPath + "myt611BoxEqualsPrimitiveVariable.mt");
+        addTestFromFile("MYT-611 Comparison Error Names The Operator",
+                        errorPath + "myt611CompareOperatorNameInError.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot apply '<' to object and int");
+        addTestFromFile("MYT-611 Non-Box Object Equals Int Rejected",
+                        errorPath + "myt611ObjectEqualsIntRejected.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot apply '==' to object and int");
+
+        // === MYT-611: a void call cannot initialize an inferred local, wherever the method is declared ===
+        addTestFromFile("MYT-611 Void Method Declared Later In The Class",
+                        errorPath + "myt611VoidInstanceMethodLaterDeclared.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot infer type for local variable 'x': its initializer returns void");
+        addTestFromFile("MYT-611 Void Method Called By Its Bare Name",
+                        errorPath + "myt611VoidBareInstanceMethodCall.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot infer type for local variable 'x': its initializer returns void");
+        addTestFromFile("MYT-611 Inherited Void Method",
+                        errorPath + "myt611VoidInheritedMethodInferred.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot infer type for local variable 'x': its initializer returns void");
+        addTestFromFile("MYT-611 Void Method Through An Interface",
+                        errorPath + "myt611VoidInterfaceMethodInferred.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot infer type for local variable 'x': its initializer returns void");
+        addOutputVerificationTest("MYT-611 Later-Declared Method Types An Inferred Local",
+                        passPath + "myt611LaterDeclaredMethodInferred.mt");
     }
 }

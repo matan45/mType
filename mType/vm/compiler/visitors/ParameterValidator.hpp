@@ -29,6 +29,17 @@ namespace vm::compiler::visitors
             const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
             const ast::SourceLocation& location);
 
+        // MYT-611: the arguments of a call through an interface, checked
+        // against the interface's signature like a class method's arguments.
+        // An interface method has no metadata, so these calls were not
+        // checked at all: `sink.take(5)` compiled for `take(Object o)`.
+        // No-op when `receiverType` is not an interface.
+        void validateInterfaceMethodParameters(
+            const std::string& methodName,
+            const std::string& receiverType,
+            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+            const ast::SourceLocation& location);
+
         void validateConstructorParameters(
             const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
             const runtimeTypes::klass::ConstructorDefinition* constructor,

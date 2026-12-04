@@ -126,17 +126,23 @@ namespace vm::compiler::visitors
             return std::monostate{};
         }
 
+        // MYT-609: an operand unboxed from a box counts as the primitive it
+        // becomes. MYT-611: the operation is validated on those types, so
+        // `boxedInt < i` is accepted like `boxedInt < 6` (which the overload
+        // path above takes); it used to be rejected as "object and int".
+        const value::ValueType leftOperand = operandType(leftType, leftClassName, rightType, op);
+        const value::ValueType rightOperand = operandType(rightType, rightClassName, leftType, op);
+
         // Validate binary operation (only for non-overloaded operators)
         bool leftIsNull = dynamic_cast<ast::NullNode*>(node->getLeft()) != nullptr;
         bool rightIsNull = dynamic_cast<ast::NullNode*>(node->getRight()) != nullptr;
-        ctx.typeValidator.validateBinaryOperation(leftType, leftClassName, rightType, rightClassName, op, leftIsNull, rightIsNull, node->getLocation());
+        ctx.typeValidator.validateBinaryOperation(
+            leftOperand, leftOperand == leftType ? leftClassName : std::string(),
+            rightOperand, rightOperand == rightType ? rightClassName : std::string(),
+            op, leftIsNull, rightIsNull, node->getLocation());
 
-        // Compile operands for other operators. MYT-609: an operand unboxed
-        // from Int/Float counts as the int or float it becomes.
-        const value::ValueType leftOperand = operandType(leftType, leftClassName, op);
-        const value::ValueType rightOperand = operandType(rightType, rightClassName, op);
-        compileBinaryOperand(node->getLeft(), leftType, leftClassName, rightOperand, op);
-        compileBinaryOperand(node->getRight(), rightType, rightClassName, leftOperand, op);
+        compileBinaryOperand(node->getLeft(), leftType, leftOperand, rightOperand, op);
+        compileBinaryOperand(node->getRight(), rightType, rightOperand, leftOperand, op);
 
         // Emit appropriate opcode with type specialization. MYT-606: a mixed
         // int/float operation had its int operand widened, so it is a float one.

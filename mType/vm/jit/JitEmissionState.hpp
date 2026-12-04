@@ -292,6 +292,12 @@ namespace vm::jit
     void flushSlot(JitEmissionState& s, int stackIdx);
     void flushAllHints(JitEmissionState& s);
     void invalidateAllHints(JitEmissionState& s);
+    // MYT-611: a hint describes a live operand-stack slot. dropDeadHints drops
+    // the hints at and above the stack top (popped slots); every codegen loop
+    // calls it before each instruction. clearSlotHint is for an emitter that
+    // writes a slot's memory without publishing the register it came from.
+    void dropDeadHints(JitEmissionState& s);
+    void clearSlotHint(JitEmissionState& s, int stackIdx);
     void emitBox(JitEmissionState& s, asmjit::x86::Gp destAddr,
                  int stackOff, SlotType type);
     void emitUnbox(JitEmissionState& s, asmjit::x86::Gp srcAddr,
@@ -405,6 +411,12 @@ namespace vm::jit
     void emitBoxCallArgs(JitEmissionState& s, size_t argCount,
                          size_t destStartSlot = 0);
     void emitPopAndDestroyArgs(JitEmissionState& s, size_t argCount);
+    // MYT-611: the receiver of a method call with `argCount` arguments is
+    // held as a raw primitive (`x.toString()` on an int): it has no Value in
+    // the boxed operand stack.
+    bool receiverIsPrimitiveSlot(const JitEmissionState& s, size_t argCount);
+    // Copies that receiver into ctx->callArgs[0], boxing a primitive one.
+    void emitMarshalReceiver(JitEmissionState& s, size_t argCount);
 
     void emitLocalsWriteBack(JitEmissionState& s);
 

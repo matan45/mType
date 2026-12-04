@@ -513,5 +513,26 @@ namespace tests::testSuite
         // === MYT-607: the implements-check substitutes through SupertypeProjector ===
         addOutputVerificationTest("MYT-607 Inherited Method Through Swapped Type Parameters",
                         passPath + "myt607InheritedSwappedTypeParams.mt");
+
+        // === MYT-611: arguments of a call through an interface are checked against its signature ===
+        // An interface method has no metadata, so these calls were not checked at all.
+        addTestFromFile("MYT-611 Interface Object Parameter Gets An Int",
+                        errorPath + "myt611InterfaceObjectParamGetsInt.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'take' parameter 1 expects Object but got int");
+        addTestFromFile("MYT-611 Interface Type-Parameter Argument Gets An Int",
+                        errorPath + "myt611InterfaceGenericParamGetsInt.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'accept' parameter 1 expects Num but got int");
+        addTestFromFile("MYT-611 Inherited Interface Method Gets Another Class",
+                        errorPath + "myt611InterfaceInheritedParamWrongClass.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'put' parameter 1 expects Num but got Tag");
+        addTestFromFile("MYT-611 Interface Int Parameter Gets A Float",
+                        errorPath + "myt611InterfaceIntParamGetsFloat.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'apply' parameter 1 expects int but got float");
+        addOutputVerificationTest("MYT-611 Interface Arguments That Fit Still Compile",
+                        passPath + "myt611InterfaceArgumentsThatFit.mt");
     }
 }

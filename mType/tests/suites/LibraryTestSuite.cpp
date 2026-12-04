@@ -70,6 +70,7 @@ namespace tests::testSuite
     void LibraryTestSuite::setupTests()
     {
         setupSerializationTests();
+        setupFormatV16Tests();
         setupTypeSignatureTests();
         setupDependencyResolverTests();
         setupMtcLibBuilderTests();

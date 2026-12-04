@@ -8,6 +8,7 @@
 #include "../../bytecode/OpCode.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../utils/CheckedArithmetic.hpp"
+#include "../utils/GenericArithmetic.hpp"
 #include "../../../value/ValueShim.hpp"
 
 namespace vm::runtime
@@ -18,10 +19,8 @@ namespace vm::runtime
      *
      * MYT-319: hot dispatch handlers live in the header so MSVC v145 (no /GL)
      * can inline them through the dispatch switch's unique_ptr deref. The
-     * heavy generic performBinaryOp / valueToString / handleStringBuild /
-     * formatMultiArraySlice helpers stay in ArithmeticExecutor.cpp because
-     * they pull in ObjectInstance, NativeArray, FlatMultiArray, SparseMultiArray,
-     * and StringPool — no per-dispatch benefit to inlining them.
+     * generic performBinaryOp and handleStringBuild stay in
+     * ArithmeticExecutor.cpp — no per-dispatch benefit to inlining them.
      */
     class ArithmeticExecutor
     {
@@ -73,7 +72,8 @@ namespace vm::runtime
             } else if (value::isFloat(val)) {
                 context.stackManager->replaceTop(-value::asFloat(val));
             } else {
-                throw errors::RuntimeException("NEG requires numeric value");
+                throw errors::RuntimeException(
+                    utils::GenericArithmetic::unaryErrorMessage(utils::GenericArithmetic::UnaryOp::Neg));
             }
         }
 
@@ -101,7 +101,8 @@ namespace vm::runtime
             } else if (value::isFloat(val)) {
                 context.stackManager->replaceTop(value::asFloat(val) + 1.0);
             } else {
-                throw errors::RuntimeException("INC requires numeric value");
+                throw errors::RuntimeException(
+                    utils::GenericArithmetic::unaryErrorMessage(utils::GenericArithmetic::UnaryOp::Inc));
             }
         }
 
@@ -115,7 +116,8 @@ namespace vm::runtime
             } else if (value::isFloat(val)) {
                 context.stackManager->replaceTop(value::asFloat(val) - 1.0);
             } else {
-                throw errors::RuntimeException("DEC requires numeric value");
+                throw errors::RuntimeException(
+                    utils::GenericArithmetic::unaryErrorMessage(utils::GenericArithmetic::UnaryOp::Dec));
             }
         }
 
@@ -296,14 +298,8 @@ namespace vm::runtime
     private:
         ExecutionContext& context;
 
-        // Out-of-line: deep dependencies on ObjectInstance / NativeArray /
-        // FlatMultiArray / SparseMultiArray / StringPool / ValueObject.
+        // Out-of-line: the generic (untyped) path, with string concatenation
+        // through utils::ValueConcat.
         value::Value performBinaryOp(const value::Value& left, const value::Value& right, bytecode::OpCode op);
-        std::string valueToString(const value::Value& val) const;
-
-        // Helper to format multi-dimensional array slice recursively
-        template<typename ArrayType>
-        void formatMultiArraySlice(const ArrayType& arr, const std::vector<size_t>& dims,
-                                   size_t dimIndex, size_t offset, std::string& out) const;
     };
 }

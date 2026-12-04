@@ -160,14 +160,20 @@ namespace vm::jit
 
             cc.jmp(s.functionEntryLabel);
 
-            // MYT-226: throw path — dead fall-through from the jmp above.
+            // MYT-226: overflow path — dead fall-through from the jmp above.
+            // MYT-611: the error is stored and the function left through the
+            // pending-exception exit; throwing here ended the process (JIT
+            // frames have no unwind data).
             cc.bind(tailOverflowLabel);
-            InvokeNode* throwInv;
-            cc.invoke(Out(throwInv),
-                      reinterpret_cast<uint64_t>(jit_throw_stack_overflow),
-                      FuncSignature::build<void, size_t>());
-            throwInv->set_arg(0, maxReg);
-            // helper does not return; asmjit handles the unwind.
+            Gp metaReg = cc.new_gp64();
+            cc.mov(metaReg, reinterpret_cast<uint64_t>(calleeMeta));
+            InvokeNode* raiseInv;
+            cc.invoke(Out(raiseInv),
+                      reinterpret_cast<uint64_t>(jit_raise_stack_overflow),
+                      FuncSignature::build<int64_t, JitContext*, const void*>());
+            raiseInv->set_arg(0, s.ctxPtr);
+            raiseInv->set_arg(1, metaReg);
+            cc.jmp(pendingExceptionExitLabel(s));
 
             // MYT-207 telemetry: compile-time bump (not runtime). Counts the
             // number of CALL sites lowered to a tail-loop, NOT the number of

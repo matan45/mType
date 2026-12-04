@@ -86,6 +86,11 @@ namespace vm::compiler::visitors
         // at runtime.
         ast::MethodNode* currentMethodNode = nullptr;
         ast::FunctionNode* currentFunctionNode = nullptr;
+        // MYT-611: the body being compiled (a function, method or constructor
+        // body, or the program for top-level code): what a lambda written in
+        // it is analysed against (analysis::LambdaCaptureStability). Set with
+        // EnclosingBodyScope.
+        ast::ASTNode* enclosingBodyRoot = nullptr;
         bool inInstanceMethod = false;
         bool inStaticMethod = false;
         bool inStaticFieldInitializer = false;  // Track if we're compiling a static field initializer
@@ -246,5 +251,25 @@ namespace vm::compiler::visitors
     private:
         CompilerContext& ctx_;
         bool saved_;
+    };
+
+    // MYT-611: RAII guard for CompilerContext::enclosingBodyRoot, held while
+    // a function, method or constructor body, or a file's top-level code,
+    // compiles.
+    class EnclosingBodyScope
+    {
+    public:
+        EnclosingBodyScope(CompilerContext& ctx, ast::ASTNode* body)
+            : ctx_(ctx), saved_(ctx.enclosingBodyRoot)
+        {
+            ctx_.enclosingBodyRoot = body;
+        }
+        ~EnclosingBodyScope() { ctx_.enclosingBodyRoot = saved_; }
+        EnclosingBodyScope(const EnclosingBodyScope&) = delete;
+        EnclosingBodyScope& operator=(const EnclosingBodyScope&) = delete;
+
+    private:
+        CompilerContext& ctx_;
+        ast::ASTNode* saved_;
     };
 }

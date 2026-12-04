@@ -2,6 +2,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <stdexcept>
+#include <string>
+#include <utility>
 #include <vector>
 #include "../../value/ValueShim.hpp"
 #include "../../errors/RuntimeException.hpp"
@@ -12,9 +15,12 @@
 #include "../../value/ObjectInstance.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../runtime/VirtualMachine.hpp"
+#include "../runtime/utils/NativeArrayAccess.hpp"
 
 namespace vm::jit
 {
+    using vm::runtime::utils::NativeArrayAccess;
+
     int64_t jit_new_array(value::Value* dest, JitContext* ctx,
                           uint32_t typeIndex, int64_t size, uint64_t ip)
     {
@@ -109,7 +115,8 @@ namespace vm::jit
             const auto& arr = value::asNativeArray(*array);
             if (!inBounds(index, arr->size()))
                 return jit_raise_array_error(ctx, array, index, ip);
-            *dest = arr->getUnchecked(static_cast<size_t>(index));
+            // MYT-611: a value object element is copied, as in the interpreter.
+            *dest = NativeArrayAccess::loadElement(*arr, static_cast<size_t>(index));
             return kJitOk;
         }
         if (value::isFlatMultiArray(*array))
@@ -147,7 +154,7 @@ namespace vm::jit
                 return jit_raise_array_error(ctx, array, index, ip);
             if (arr->getObjectArrayData())
                 arr->materializeObjectStorageForAlias();
-            *dest = arr->getUnchecked(static_cast<size_t>(index));
+            *dest = NativeArrayAccess::loadElement(*arr, static_cast<size_t>(index));
             return kJitOk;
         }
         // Multi-arrays have no SoA path; delegate to the non-alias helper.
@@ -162,7 +169,20 @@ namespace vm::jit
             const auto& arr = value::asNativeArray(*array);
             if (!inBounds(index, arr->size()))
                 return jit_raise_array_error(ctx, array, index, ip);
-            arr->setUnchecked(static_cast<size_t>(index), *newValue);
+            // MYT-611: the interpreter's store checks (setNativeArrayElement);
+            // a storage error is reported, not thrown through the JIT frame.
+            std::string mismatch;
+            if (!NativeArrayAccess::checkStore(*arr, static_cast<size_t>(index), *newValue,
+                                               ctx->environment, mismatch))
+                return jit_raise_type_message(ctx, ip, mismatch);
+            try
+            {
+                arr->setUnchecked(static_cast<size_t>(index), *newValue);
+            }
+            catch (const std::runtime_error& e)
+            {
+                return jit_raise_runtime_message(ctx, ip, e.what());
+            }
             return kJitOk;
         }
         if (value::isFlatMultiArray(*array))
@@ -249,21 +269,15 @@ namespace vm::jit
         if (!value::isNativeArray(*array) ||
             !inBounds(index, value::asNativeArray(*array)->size()))
             return jit_raise_array_error(ctx, array, index, ip);
-        auto arr = value::asNativeArray(*array);
+        // MYT-611: the interpreter's rule (SoA storage, an object or a value
+        // object); any other element is its error. This used to cast the
+        // element to an object unchecked.
+        const auto& arr = value::asNativeArray(*array);
         const std::string& fieldName = prog->getConstantPool().getString(fieldNameIndex);
-        size_t idx = static_cast<size_t>(index);
-
-        auto objectArray = arr->getObjectArrayData();
-        if (objectArray)
-        {
-            *dest = objectArray->getFieldUnchecked(idx, fieldName);
-            return kJitOk;
-        }
-
-        value::Value element = arr->getUnchecked(idx);
-        auto objInstance =
-            value::asObject(element);
-        *dest = objInstance->getFieldValue(fieldName);
+        value::Value field;
+        if (!NativeArrayAccess::getElementField(*arr, static_cast<size_t>(index), fieldName, field))
+            return jit_raise_runtime_message(ctx, ip, NativeArrayAccess::elementFieldError(false, fieldName));
+        *dest = std::move(field);
         return kJitOk;
     }
 
@@ -276,21 +290,10 @@ namespace vm::jit
         if (!value::isNativeArray(*array) ||
             !inBounds(index, value::asNativeArray(*array)->size()))
             return jit_raise_array_error(ctx, array, index, ip);
-        auto arr = value::asNativeArray(*array);
+        const auto& arr = value::asNativeArray(*array);
         const std::string& fieldName = prog->getConstantPool().getString(fieldNameIndex);
-        size_t idx = static_cast<size_t>(index);
-
-        auto objectArray = arr->getObjectArrayData();
-        if (objectArray)
-        {
-            objectArray->setFieldUnchecked(idx, fieldName, *newValue);
-            return kJitOk;
-        }
-
-        value::Value element = arr->getUnchecked(idx);
-        auto objInstance =
-            value::asObject(element);
-        objInstance->setField(fieldName, *newValue);
+        if (!NativeArrayAccess::setElementField(*arr, static_cast<size_t>(index), fieldName, *newValue))
+            return jit_raise_runtime_message(ctx, ip, NativeArrayAccess::elementFieldError(true, fieldName));
         return kJitOk;
     }
 }

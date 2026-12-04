@@ -186,5 +186,63 @@ namespace tests::testSuite
                         passPath + "myt609JitStringBoxConcat.mt");
         addOutputVerificationTest("MYT-609 JIT Float Box Field Receiver",
                         passPath + "myt609JitFloatBoxFieldReceiver.mt");
+
+        // === MYT-611: a popped slot's cached register never reaches the next value pushed there ===
+        addOutputVerificationTest("MYT-611 JIT Float Assigned In If",
+                        passPath + "myt611JitFloatAssignInIf.mt");
+        addOutputVerificationTest("MYT-611 JIT Float Assigned First In Loop Body",
+                        passPath + "myt611JitFloatAssignFirstInLoopBody.mt");
+        addOutputVerificationTest("MYT-611 JIT Float Assigned After Branch In Compiled Function",
+                        passPath + "myt611JitFloatAssignInWhileFn.mt");
+        addOutputVerificationTest("MYT-611 JIT Float Assigned In If, Boxed Frame",
+                        passPath + "myt611JitFloatAssignBoxedFrame.mt");
+        addOutputVerificationTest("MYT-611 JIT Branch On Inlined Predicate With Two Returns",
+                        passPath + "myt611JitInlinedPredicateTwoReturns.mt");
+        addTestFromFile("MYT-611 JIT Float Set To Zero In If Then Divided",
+                        errorPath + "myt611JitFloatAssignThenDivide.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Division by zero");
+
+        // === MYT-611: NEG, INC and DEC on a float stay float in JIT code ===
+        addOutputVerificationTest("MYT-611 JIT Float Negate",
+                        passPath + "myt611JitFloatNegate.mt");
+        addOutputVerificationTest("MYT-611 JIT Float Increment And Decrement",
+                        passPath + "myt611JitFloatIncDec.mt");
+        addOutputVerificationTest("MYT-611 JIT Negate Float And Int Fields",
+                        passPath + "myt611JitFloatFieldNegate.mt");
+
+        // === MYT-611: a generic `+` concatenates and formats alike in both tiers ===
+        addOutputVerificationTest("MYT-611 JIT String Plus Object",
+                        passPath + "myt611JitConcatObject.mt");
+        addOutputVerificationTest("MYT-611 JIT Object Plus Object",
+                        passPath + "myt611JitConcatObjectObject.mt");
+        addOutputVerificationTest("MYT-611 JIT String Plus Array",
+                        passPath + "myt611JitConcatArray.mt");
+        addOutputVerificationTest("MYT-611 JIT String Plus Value Object",
+                        passPath + "myt611JitConcatValueObject.mt");
+
+        // === MYT-611: `==`, `!=` and ordering are one rule in both tiers ===
+        addOutputVerificationTest("MYT-611 JIT Object Identity Equality",
+                        passPath + "myt611JitObjectIdentityEquals.mt");
+        addOutputVerificationTest("MYT-611 JIT Value Object And Box Equality",
+                        passPath + "myt611JitValueObjectEquals.mt");
+        addOutputVerificationTest("MYT-611 JIT Field Compared With Literal Or Local",
+                        passPath + "myt611JitFieldCompareLiteral.mt");
+        addTestFromFile("MYT-611 JIT Ordering Of Non-Numeric Objects",
+                        errorPath + "myt611JitOrderNonNumericObjects.mt",
+                        TestType::ERROR_EXPECTED,
+                        "LT requires numeric operands");
+
+        // === MYT-611: what the interpreter quickened is an observation, not a type, in JIT code ===
+        addOutputVerificationTest("MYT-611 JIT Quickened Object Local Keeps A String",
+                        passPath + "myt611JitQuickenedLocalKeepsString.mt");
+        addTestFromFile("MYT-611 JIT Quickened Object Local Rejects Float Plus Int",
+                        errorPath + "myt611JitQuickenedLocalFloatRejected.mt",
+                        TestType::ERROR_EXPECTED,
+                        "ADD requires operands of the same numeric type");
+
+        // === MYT-611: a method call on a primitive receiver boxes it in JIT code ===
+        addOutputVerificationTest("MYT-611 JIT Method Call On A Primitive Receiver",
+                        passPath + "myt611JitMethodOnPrimitiveReceiver.mt");
     }
 }

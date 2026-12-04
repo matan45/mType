@@ -1,5 +1,8 @@
 #include "TypeInferenceEngine.hpp"
+#include "UnqualifiedCallTarget.hpp"
+#include "../../../ast/GenericType.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
+#include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -34,16 +37,48 @@ namespace vm::compiler::types
     bool TypeInferenceEngine::isVoidCall(ast::ASTNode* node) const
     {
         if (auto* funcCall = dynamic_cast<ast::FunctionCallNode*>(node)) {
+            // MYT-611: a bare `m()` that is `this.m()`; it has no metadata
+            // under its bare name, so it was never seen as a void call.
+            if (const auto* target = UnqualifiedCallTarget::instanceMethod(
+                    currentClassNode, inInstanceMethod, funcCall->getFunctionName(), funcCall->getArgumentCount())) {
+                const auto declared = target->getGenericReturnType();
+                return target->getReturnType() == value::ValueType::VOID &&
+                       (!declared || declared->toString() == "void");
+            }
             const auto* metadata = findCallMetadata(
                 callNameInContext(funcCall), funcCall->getArgumentCount(), funcCall->getArguments());
             return metadata && metadata->returnType == "void";
         }
         if (auto* methodCall = dynamic_cast<ast::MethodCallNode*>(node)) {
-            const std::string className = resolveMethodCallReceiverClassName(methodCall);
-            const auto* metadata = className.empty() ? nullptr : findInstanceMethodMetadata(className, methodCall);
-            return metadata && metadata->returnType == "void";
+            return declaredMethodCallReturnType(methodCall) == "void";
         }
         return false;
+    }
+
+    // MYT-611: the return type a method call is declared with: the program
+    // metadata, then the environment's method definition, then the receiver's
+    // interface signature; "" when the method is unknown. Metadata exists
+    // only for a method already compiled under the receiver's own class, so
+    // `x = this.later()` (declared further down the class), an inherited
+    // method and an interface method were not seen as void calls.
+    std::string TypeInferenceEngine::declaredMethodCallReturnType(ast::MethodCallNode* methodCall) const
+    {
+        const std::string className = resolveMethodCallReceiverClassName(methodCall);
+        if (!className.empty()) {
+            const auto* metadata = findInstanceMethodMetadata(className, methodCall);
+            if (metadata && !metadata->returnType.empty()) {
+                return metadata->returnType;
+            }
+        }
+        if (auto methodDef = resolveEnvironmentMethodCall(methodCall)) {
+            return getMethodDefinitionReturnTypeName(methodDef, methodCall);
+        }
+        if (!className.empty()) {
+            if (auto interfaceReturn = interfaceMethodReturnTypeName(className, methodCall)) {
+                return *interfaceReturn;
+            }
+        }
+        return "";
     }
 
     value::ValueType TypeInferenceEngine::inferMethodCallType(ast::MethodCallNode* methodCall) const

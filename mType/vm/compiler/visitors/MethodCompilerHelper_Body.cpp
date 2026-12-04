@@ -151,6 +151,7 @@ namespace vm::compiler::visitors
         {
             // MYT-608: no null fact from outside holds in the body.
             types::NullNarrowingBarrier outerFacts(ctx.nullNarrowing, types::NullNarrowingTracker::Barrier::All);
+            EnclosingBodyScope bodyScope(ctx, body);
             body->accept(ctx.visitor);
         }
 

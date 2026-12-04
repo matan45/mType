@@ -92,11 +92,6 @@ namespace vm::jit
 
             throw errors::RuntimeException("Variable not found: " + varName);
         }
-        catch (const OSRDeoptException&)
-        {
-            // JIT-AWAIT deopt must unwind to the call boundary; never stash.
-            throw;
-        }
         catch (...)
         {
             ctx->pendingException = std::current_exception();
@@ -216,10 +211,6 @@ namespace vm::jit
 
             throw errors::RuntimeException("Variable not found: " + varName);
         }
-        catch (const OSRDeoptException&)
-        {
-            throw;
-        }
         catch (...)
         {
             ctx->pendingException = std::current_exception();
@@ -245,10 +236,6 @@ namespace vm::jit
             auto varDef = std::make_shared<runtimeTypes::global::VariableDefinition>(
                 varName, type, *val, isFinal != 0);
             ctx->environment->declareVariable(varName, varDef);
-        }
-        catch (const OSRDeoptException&)
-        {
-            throw;
         }
         catch (...)
         {

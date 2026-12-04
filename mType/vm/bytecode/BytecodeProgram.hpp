@@ -323,6 +323,9 @@ namespace vm::bytecode
             bool isPrivate;
             bool isProtected;
             std::vector<AnnotationData> annotations;
+            // MYT-611 (.mtc v16): the declared `?`, as
+            // runtimeTypes::klass::FieldNullability's value (0 = unknown).
+            uint8_t nullability = 0;
         };
 
         struct MethodMetadata
@@ -339,6 +342,7 @@ namespace vm::bytecode
             size_t startOffset;
             std::vector<AnnotationData> annotations;
             std::vector<std::vector<AnnotationData>> parameterAnnotations;
+            bool returnNullable = false;  // MYT-611 (.mtc v16): declared `?`
         };
 
         struct ConstructorMetadata
@@ -348,6 +352,14 @@ namespace vm::bytecode
             size_t startOffset;
             std::vector<AnnotationData> annotations;
             std::vector<std::vector<AnnotationData>> parameterAnnotations;
+            // MYT-611 (.mtc v16). `access` is ast::AccessModifier's value.
+            // A trivial constructor only copies parameters into fields
+            // (TrivialConstructorMarker); the copies are stored by field
+            // name, because field indices are rebuilt when the class is
+            // loaded.
+            uint8_t access = 1;
+            bool trivial = false;
+            std::vector<std::pair<std::string, size_t>> trivialAssignments;
         };
 
         struct ClassMetadata
@@ -374,6 +386,7 @@ namespace vm::bytecode
             std::vector<std::string> parameterTypes;
             std::vector<std::string> parameterNames;
             std::vector<std::string> genericTypeParameters;
+            bool returnNullable = false;  // MYT-611 (.mtc v16): declared `?`
         };
 
         struct InterfaceMetadata
@@ -607,6 +620,11 @@ namespace vm::bytecode
 
         void registerClass(const ClassMetadata& classMeta);
         const std::vector<ClassMetadata>& getClasses() const;
+        // MYT-611: records that constructor `constructorIndex` of `className`
+        // only copies parameters into fields (set once the class's bodies are
+        // compiled, so a loaded program keeps the constructor fast path).
+        void markTrivialConstructor(const std::string& className, size_t constructorIndex,
+                                    std::vector<std::pair<std::string, size_t>> copies);
 
         void addInterface(const InterfaceMetadata& interfaceMeta);
         const std::vector<InterfaceMetadata>& getInterfaces() const;

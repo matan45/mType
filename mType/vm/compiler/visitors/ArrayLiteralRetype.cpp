@@ -1,4 +1,5 @@
 #include "ArrayLiteralRetype.hpp"
+#include "ArrayLiteralElementType.hpp"
 #include "CompilerContext.hpp"
 #include <cstddef>
 #include <memory>
@@ -28,19 +29,35 @@ namespace vm::compiler::visitors
             }
             return true;
         }
+
+        std::string mismatchMessage(const std::string& expected, const std::string& actual,
+                                    const std::string& index)
+        {
+            return "Array literal type mismatch: expected '" + expected + "' but got '" + actual +
+                   "' at index " + index;
+        }
     }
 
     std::string retypeArrayLiteralForTarget(
-        const types::TypeValidator& validator,
+        CompilerContext& ctx,
         ast::ASTNode* value,
         const std::string& targetClassName,
         const std::string& valueClassName,
-        const ast::SourceLocation& location)
+        const ast::SourceLocation& location,
+        const std::unordered_set<std::string>* openTypeParameters)
     {
+        const types::TypeValidator& validator = ctx.typeValidator;
         auto* arrayLit = dynamic_cast<ast::nodes::expressions::ArrayLiteralNode*>(value);
         if (!arrayLit || !::types::TypeConversionUtils::hasArraySuffix(targetClassName))
         {
             return valueClassName;
+        }
+
+        if (auto mismatch = ArrayLiteralElementType(ctx).findMismatch(targetClassName, arrayLit,
+                                                                      openTypeParameters))
+        {
+            throw errors::TypeException(
+                mismatchMessage(mismatch->expected, mismatch->actual, mismatch->index), location);
         }
 
         const auto& elements = arrayLit->getElements();
@@ -63,9 +80,7 @@ namespace vm::compiler::visitors
                     types::TypeValidator::ObjectAssignability::Ok)
             {
                 throw errors::TypeException(
-                    "Array literal type mismatch: expected '" + declaredElementType +
-                    "' but got '" + elementClass + "' at index " + std::to_string(i),
-                    location);
+                    mismatchMessage(declaredElementType, elementClass, std::to_string(i)), location);
             }
         }
         return targetClassName;
@@ -83,8 +98,8 @@ namespace vm::compiler::visitors
         {
             return std::nullopt;
         }
-        argClassName = retypeArrayLiteralForTarget(ctx.typeValidator, argument, expectedType,
-                                                   argClassName, location);
+        argClassName = retypeArrayLiteralForTarget(ctx, argument, expectedType,
+                                                   argClassName, location, calleeTypeParameters);
         if (ctx.typeValidator.classifyObjectAssignment(expectedType, argClassName, calleeTypeParameters) ==
             types::TypeValidator::ObjectAssignability::Ok)
         {

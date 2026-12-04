@@ -25,6 +25,43 @@ namespace vm::compiler::visitors
         {
             return vm::compiler::types::TypeInferenceEngine::isEffectivelyNullLiteral(node);
         }
+
+        bool isPrimitiveValue(value::ValueType type)
+        {
+            return type == value::ValueType::INT || type == value::ValueType::FLOAT ||
+                   type == value::ValueType::BOOL || type == value::ValueType::STRING;
+        }
+
+        bool namesAny(const std::string& typeName, const std::unordered_set<std::string>* names)
+        {
+            if (!names)
+            {
+                return false;
+            }
+            for (const auto& identifier : TypeConversionUtils::typeIdentifiers(typeName))
+            {
+                if (names->count(identifier))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // "1" for a flat literal; "[1][0]" inside a nested one.
+        std::string indexText(const std::vector<size_t>& path)
+        {
+            if (path.size() == 1)
+            {
+                return std::to_string(path.front());
+            }
+            std::string text;
+            for (size_t index : path)
+            {
+                text += "[" + std::to_string(index) + "]";
+            }
+            return text;
+        }
     }
 
     ArrayLiteralElementType::ArrayLiteralElementType(CompilerContext& context)
@@ -239,5 +276,100 @@ namespace vm::compiler::visitors
     std::string ArrayLiteralElementType::staticClassName(ast::ASTNode* element) const
     {
         return TypeConversionUtils::canonicalTypeName(ctx.typeInference.inferExpressionClassName(element));
+    }
+
+    std::optional<ArrayLiteralElementType::Mismatch> ArrayLiteralElementType::findMismatch(
+        const std::string& targetArrayType, ArrayLiteralNode* literal,
+        const std::unordered_set<std::string>* openTypeParameters) const
+    {
+        const std::string target = TypeConversionUtils::canonicalTypeName(
+            TypeConversionUtils::stripNullable(targetArrayType));
+        if (!TypeConversionUtils::hasArraySuffix(target))
+        {
+            return std::nullopt;
+        }
+        std::vector<size_t> path;
+        return mismatchIn(target, literal, openTypeParameters, path);
+    }
+
+    std::optional<ArrayLiteralElementType::Mismatch> ArrayLiteralElementType::mismatchIn(
+        const std::string& arrayType, ArrayLiteralNode* literal,
+        const std::unordered_set<std::string>* openTypeParameters, std::vector<size_t>& path) const
+    {
+        const std::string elementType =
+            TypeConversionUtils::stripNullable(TypeConversionUtils::peelArrayDimension(arrayType));
+        // `Object` takes any element; a type parameter proves nothing.
+        if (elementType == "Object" || !isConcrete(elementType) || namesAny(elementType, openTypeParameters))
+        {
+            return std::nullopt;
+        }
+        const auto& elements = literal->getElements();
+        for (size_t i = 0; i < elements.size(); ++i)
+        {
+            path.push_back(i);
+            auto* nested = dynamic_cast<ArrayLiteralNode*>(elements[i].get());
+            if (nested && TypeConversionUtils::hasArraySuffix(elementType))
+            {
+                // A row: its own elements are checked against the row type.
+                if (auto inner = mismatchIn(elementType, nested, openTypeParameters, path))
+                {
+                    return inner;
+                }
+            }
+            else if (const std::string actual = provenMisfit(elementType, elements[i].get()); !actual.empty())
+            {
+                return Mismatch{elementType, actual, indexText(path)};
+            }
+            path.pop_back();
+        }
+        return std::nullopt;
+    }
+
+    std::string ArrayLiteralElementType::provenMisfit(const std::string& elementType, ast::ASTNode* element) const
+    {
+        if (isNullLiteral(element))
+        {
+            return ""; // null in a primitive literal is reported by ArrayCompiler
+        }
+        const value::ValueType type = ctx.typeInference.inferExpressionType(element);
+        std::string actual;
+        if (isPrimitiveValue(type))
+        {
+            actual = TypeConversionUtils::getTypeDisplayName(type);
+        }
+        else if (type == value::ValueType::OBJECT || type == value::ValueType::ARRAY)
+        {
+            actual = TypeConversionUtils::stripNullable(staticClassName(element));
+        }
+        if (actual.empty())
+        {
+            return ""; // unknown static type
+        }
+
+        if (isPrimitiveElement(elementType))
+        {
+            // A box operand is left to the assignment check (it may unbox).
+            const value::ValueType target = TypeConversionUtils::stringToValueType(elementType);
+            const bool fits = type == target ||
+                              (target == value::ValueType::FLOAT && type == value::ValueType::INT) ||
+                              (!isPrimitiveValue(type) && boxedPrimitive(actual) != value::ValueType::VOID);
+            return fits ? "" : actual;
+        }
+        if (isPrimitiveValue(type))
+        {
+            // A primitive in an object slot: a box class stores its primitive
+            // raw, and an interface slot is left to the assignment check.
+            const bool open = boxedPrimitive(elementType) != value::ValueType::VOID ||
+                              ctx.env->findInterface(TypeConversionUtils::extractBaseTypeName(elementType));
+            return open ? "" : actual;
+        }
+        if (!isConcrete(actual))
+        {
+            return ""; // a type parameter or a coarse name ("object")
+        }
+        return ctx.typeValidator.classifyObjectAssignment(elementType, actual) ==
+                       types::TypeValidator::ObjectAssignability::Ok
+                   ? ""
+                   : actual;
     }
 }

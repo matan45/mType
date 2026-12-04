@@ -150,107 +150,12 @@ namespace vm::runtime
         // Bounds check
         utils::ArrayBoundsChecker::checkBounds(context, environment, index, array->size(), "Array");
 
-        // Type check for object arrays with generics
-        if (array->getElementType() == value::ValueType::OBJECT) {
-            std::string expectedTypeName = array->getElementTypeName();
-
-            // MYT-281: `Object[]` is the universal heap-typed slot.
-            const bool isObjectSlot = (expectedTypeName == "Object");
-
-            // Check for array-to-array assignment.
-            if (!isObjectSlot && value::isNativeArray(valueToSet)) {
-                auto valueArray = value::asNativeArray(valueToSet);
-                std::string actualArrayElementType = valueArray->getElementTypeName();
-                value::ValueType actualElementValueType = valueArray->getElementType();
-
-                if (index < static_cast<int>(array->size())) {
-                    value::Value existingElement = array->get(static_cast<size_t>(index));
-
-                    if (value::isNativeArray(existingElement)) {
-                        auto existingArray = value::asNativeArray(existingElement);
-                        std::string existingElementType = existingArray->getElementTypeName();
-                        value::ValueType existingElementValueType = existingArray->getElementType();
-
-                        bool isPrimitiveType = (actualElementValueType == value::ValueType::INT ||
-                                              actualElementValueType == value::ValueType::FLOAT ||
-                                              actualElementValueType == value::ValueType::STRING ||
-                                              actualElementValueType == value::ValueType::BOOL);
-
-                        if (isPrimitiveType) {
-                            if (existingElementType != actualArrayElementType) {
-                                utils::ErrorLocationHelper::throwError<errors::TypeException>(
-                                    context,
-                                    "Array element type mismatch: cannot assign " + actualArrayElementType +
-                                    "[] to slot expecting " + existingElementType + "[]"
-                                );
-                            }
-                        } else if (actualElementValueType == value::ValueType::OBJECT &&
-                                   existingElementValueType == value::ValueType::OBJECT) {
-                            if (existingElementType != actualArrayElementType) {
-                                bool isCompatible = false;
-
-                                if (environment) {
-                                    auto classRegistry = environment->getClassRegistry();
-                                    auto actualClass = classRegistry->findClass(actualArrayElementType);
-
-                                    if (actualClass) {
-                                        auto currentClass = actualClass;
-                                        while (currentClass && currentClass->hasParentClass()) {
-                                            if (currentClass->getParentClassName() == existingElementType) {
-                                                isCompatible = true;
-                                                break;
-                                            }
-                                            currentClass = classRegistry->findClass(currentClass->getParentClassName());
-                                        }
-
-                                        if (!isCompatible) {
-                                            auto interfaceRegistry = environment->getInterfaceRegistry();
-                                            auto interfaceDef = interfaceRegistry->findInterface(existingElementType);
-
-                                            if (interfaceDef) {
-                                                const auto& implementedInterfaces = actualClass->getImplementedInterfaces();
-                                                for (const auto& implInterface : implementedInterfaces) {
-                                                    if (implInterface == existingElementType) {
-                                                        isCompatible = true;
-                                                        break;
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                if (!isCompatible) {
-                                    utils::ErrorLocationHelper::throwError<errors::TypeException>(
-                                        context,
-                                        "Array element type mismatch: cannot assign " + actualArrayElementType +
-                                        "[] to slot expecting " + existingElementType + "[] (not compatible types)"
-                                    );
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Only enforce strict type checking for generic types with type arguments.
-            bool isGenericInstantiation = (expectedTypeName.find('<') != std::string::npos);
-
-            if (value::isObject(valueToSet)) {
-                auto objInstance = value::asObject(valueToSet);
-
-                std::string actualTypeName = objInstance->getFullTypeName();
-
-                if (isGenericInstantiation) {
-                    if (expectedTypeName != actualTypeName) {
-                        utils::ErrorLocationHelper::throwError<errors::TypeException>(
-                            context,
-                            "Array element type mismatch: cannot assign " + actualTypeName +
-                            " to array of type " + expectedTypeName + "[]"
-                        );
-                    }
-                }
-            }
+        // MYT-611: the store's type checks are the rule the JIT shares
+        // (utils::NativeArrayAccess::checkStore).
+        std::string mismatch;
+        if (!utils::NativeArrayAccess::checkStore(*array, static_cast<size_t>(index), valueToSet,
+                                                  environment.get(), mismatch)) {
+            utils::ErrorLocationHelper::throwError<errors::TypeException>(context, mismatch);
         }
 
         // Set element using unchecked access (bounds already verified).

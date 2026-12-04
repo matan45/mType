@@ -273,6 +273,9 @@ namespace vm::compiler::visitors
             if (!objectClassName.empty())
             {
                 paramValidator->validateMethodParameters(methodName, resolvedMethodName, arguments, node->getLocation());
+                // MYT-611: an interface receiver is checked against its signature.
+                paramValidator->validateInterfaceMethodParameters(methodName, objectClassName, arguments,
+                                                                  node->getLocation());
             }
 
             // First, compile the object expression

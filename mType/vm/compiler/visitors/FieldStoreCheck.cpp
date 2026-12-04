@@ -102,7 +102,7 @@ namespace vm::compiler::visitors
             return;
         }
 
-        valueClassName = retypeArrayLiteralForTarget(ctx.typeValidator, value, target->typeName,
+        valueClassName = retypeArrayLiteralForTarget(ctx, value, target->typeName,
                                                      valueClassName, location);
         ctx.typeValidator.validateAssignment(target->type, target->typeName,
                                              valueType, valueClassName,

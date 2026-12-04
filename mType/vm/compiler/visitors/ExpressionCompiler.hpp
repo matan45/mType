@@ -45,10 +45,13 @@ namespace vm::compiler::visitors
 
         // MYT-609: the type a binary operand has once compiled: an ordering
         // comparison unboxes an Int/Float operand to the int or float.
+        // MYT-611: `==` / `!=` unbox a box that faces its own primitive
+        // (`otherType` is the other operand's static type).
         static value::ValueType operandType(value::ValueType type, const std::string& className,
-                                            token::TokenType op);
+                                            value::ValueType otherType, token::TokenType op);
+        // `compiled` is the operand's operandType; `otherCompiled` the other's.
         void compileBinaryOperand(ast::ASTNode* operand, value::ValueType type,
-                                  const std::string& className, value::ValueType otherType,
+                                  value::ValueType compiled, value::ValueType otherCompiled,
                                   token::TokenType op);
 
         // Flattens PLUS chains into a single STRING_BUILD when any operand is a string.

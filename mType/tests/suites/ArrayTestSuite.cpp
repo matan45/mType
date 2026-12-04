@@ -585,8 +585,11 @@ namespace tests::testSuite
                         passPath + "myt606LiteralKeepsElementIdentity.mt");
         addOutputVerificationTest("MYT-606 Array isClassOf In Compiled Code",
                         passPath + "myt606LiteralIsClassOfHotLoop.mt");
-        addOutputVerificationTest("MYT-606 Constructor Literal Argument And Untyped Rows",
-                        passPath + "myt606LiteralCtorArgAndRows.mt");
+        // MYT-611: this fixture also declared `int[][] g = [[1, 2], [x]]`
+        // with an Object `x`; that is now a compile error (see the MYT-611
+        // array-literal section below), so only the constructor part remains.
+        addOutputVerificationTest("MYT-606 Constructor Literal Argument",
+                        passPath + "myt606LiteralCtorArg.mt");
 
         // === MYT-608: JIT array accesses are bounds-checked ===
         // Errors are the interpreter's (class, message, location) in both
@@ -627,5 +630,50 @@ namespace tests::testSuite
                         passPath + "myt610PartialJaggedAndGenericElement.mt");
         addOutputVerificationTest("MYT-610 New Multi-Dim isClassOf In Compiled Code",
                         passPath + "myt610NewMultiDimIsClassOfHot.mt");
+
+        // === MYT-611: an array element access follows one rule in both tiers ===
+        addOutputVerificationTest("MYT-611 JIT Element Field On Value Object Elements",
+                        passPath + "myt611JitArrayFieldOnValueObjectElement.mt");
+        addOutputVerificationTest("MYT-611 JIT Value Object Read From Array Is A Copy",
+                        passPath + "myt611JitArrayGetValueObjectCopy.mt");
+        addTestFromFile("MYT-611 JIT Element Field Read On Unset Element",
+                        errorPath + "myt611JitArrayFieldOnUnsetElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'value' on non-object array element");
+        addTestFromFile("MYT-611 JIT Element Field Write On Unset Element",
+                        errorPath + "myt611JitArrayFieldSetOnUnsetElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot set field 'value' on non-object array element");
+        addOutputVerificationTest("MYT-611 Array Store Of Instance With Unknown Type Arguments",
+                        passPath + "myt611ArrayStoreUnknownTypeArguments.mt");
+
+        // === MYT-611: every element of an array literal is checked against its target type ===
+        // A literal used to be typed from its first element only.
+        addTestFromFile("MYT-611 Nested Literal Row Of Another Type",
+                        errorPath + "myt611ArrayLiteralNestedRowMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array literal type mismatch: expected 'int' but got 'Thing' at index [1][0]");
+        addTestFromFile("MYT-611 Literal Element Of Another Type",
+                        errorPath + "myt611ArrayLiteralElementMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array literal type mismatch: expected 'int' but got 'Thing' at index 1");
+        addTestFromFile("MYT-611 Literal Variable Element Of A Sibling Class",
+                        errorPath + "myt611ArrayLiteralSiblingElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array literal type mismatch: expected 'Cat' but got 'Dog' at index 1");
+        addTestFromFile("MYT-611 Float In A Row Of An int[][] Literal",
+                        errorPath + "myt611ArrayLiteralFloatInIntRow.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array literal type mismatch: expected 'int' but got 'float' at index [1][0]");
+        addTestFromFile("MYT-611 Literal Argument Row Of Another Type",
+                        errorPath + "myt611ArrayLiteralArgumentRowMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array literal type mismatch: expected 'int' but got 'Thing' at index [1][0]");
+        addTestFromFile("MYT-611 Returned Literal Row Of Another Type",
+                        errorPath + "myt611ArrayLiteralReturnRowMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array literal type mismatch: expected 'int' but got 'Thing' at index [1][0]");
+        addOutputVerificationTest("MYT-611 Literals That Fit Still Compile",
+                        passPath + "myt611ArrayLiteralTypedRowsStillCompile.mt");
     }
 }

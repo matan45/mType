@@ -252,10 +252,6 @@ namespace vm::jit
 
             throw errors::RuntimeException("JIT: cannot create object '" + className + "'");
         }
-        catch (const OSRDeoptException&)
-        {
-            throw;
-        }
         catch (...)
         {
             ctx->pendingException = std::current_exception();
@@ -289,10 +285,6 @@ namespace vm::jit
             }
 
             throw errors::RuntimeException("JIT: cannot create value object '" + className + "'");
-        }
-        catch (const OSRDeoptException&)
-        {
-            throw;
         }
         catch (...)
         {
@@ -359,10 +351,6 @@ namespace vm::jit
             }
 
             throw errors::RuntimeException("JIT: cannot create stack object '" + className + "'");
-        }
-        catch (const OSRDeoptException&)
-        {
-            throw;
         }
         catch (...)
         {

@@ -242,6 +242,7 @@ namespace vm::jit
                         s.arrayInfoCache.clear();
                 }
 
+                dropDeadHints(s);
                 const auto& instr = program.getInstruction(ip);
                 s.currentIP = ip;
                 bool handled = false;

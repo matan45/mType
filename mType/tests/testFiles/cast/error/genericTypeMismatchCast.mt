@@ -1,12 +1,15 @@
-// Test: Generic type mismatch during cast should fail
-import "../../lib/primitives/Int.mt";
-import "../../lib/primitives/String.mt";
+// Error: a cast between two instantiations of the same generic class fails:
+// a Box<Int> is not a Box<String>. (MYT-611: this fixture used to fail at
+// parse time on its import lines and never reached the cast.)
+import * from "../../lib/primitives/Int.mt";
+import * from "../../lib/primitives/String.mt";
 
 class Box<T> {
-    T value;
-    constructor(T v) { this.value = v; }
+    public T value;
+    public constructor(T v) { this.value = v; }
 }
 
-Box<Int> intBox = new Box<Int>(42);
-Box<String> stringBox = (Box<String>)intBox;  // Error: incompatible generic types
-print(stringBox.value);
+Box<Int> intBox = new Box<Int>(new Int(42));
+Object o = intBox;
+Box<String> stringBox = (Box<String>) o;  // Error: incompatible generic types
+print("unreachable");

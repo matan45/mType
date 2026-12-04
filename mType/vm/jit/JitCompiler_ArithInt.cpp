@@ -17,6 +17,10 @@ namespace vm::jit
     bool emitGenericArithmeticOps(JitEmissionState& s,
                                   const bytecode::BytecodeProgram::Instruction& instr);
 
+    // Defined in JitCompiler_ArithUnary.cpp (MYT-611).
+    bool emitUnaryArithOp(JitEmissionState& s,
+                          const bytecode::BytecodeProgram::Instruction& instr);
+
     namespace
     {
         bool emitSimpleIntArithOps(JitEmissionState& s,
@@ -89,22 +93,14 @@ namespace vm::jit
             return true;
         }
 
-        bool emitUnaryIntOps(JitEmissionState& s,
-                              const bytecode::BytecodeProgram::Instruction& instr)
+        bool emitBitwiseNotOp(JitEmissionState& s)
         {
             // MYT-211: in-place unary on TOS — consume into reg, op, publish.
             auto& cc = s.cc;
             SlotType vType = popType(s);
             emitEnsureUnboxed(s, s.stackDepth - 1, vType, SlotType::INT);
             Gp tmp = consumeGpHint(s, s.stackDepth - 1);
-            switch (instr.opcode)
-            {
-                case OpCode::NEG:                                           cc.neg(tmp); break;
-                case OpCode::INC:                                           cc.inc(tmp); break;
-                case OpCode::DEC:                                           cc.dec(tmp); break;
-                case OpCode::BITWISE_NOT_OP: case OpCode::BITWISE_NOT_INT:  cc.not_(tmp); break;
-                default: return false;
-            }
+            cc.not_(tmp);
             s.slotTypes.push_back(SlotType::INT);
             publishGpHint(s, s.stackDepth - 1, tmp);
             return true;
@@ -235,9 +231,10 @@ namespace vm::jit
             case OpCode::DIV_INT:
                 return emitDivIntOp(s);
             case OpCode::NEG: case OpCode::INC: case OpCode::DEC:
+                return emitUnaryArithOp(s, instr);
             case OpCode::BITWISE_NOT_OP:
             case OpCode::BITWISE_NOT_INT:
-                return emitUnaryIntOps(s, instr);
+                return emitBitwiseNotOp(s);
             case OpCode::BITWISE_AND_OP: case OpCode::BITWISE_OR_OP: case OpCode::BITWISE_XOR_OP:
             case OpCode::BITWISE_AND_INT: case OpCode::BITWISE_OR_INT: case OpCode::BITWISE_XOR_INT:
                 return emitBitwiseIntOps(s, instr);

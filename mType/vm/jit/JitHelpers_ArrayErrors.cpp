@@ -9,6 +9,7 @@
 #include "../../value/FlatMultiArray.hpp"
 #include "../../value/SparseMultiArray.hpp"
 #include "../../errors/RuntimeException.hpp"
+#include "../../errors/TypeException.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../bytecode/OpCode.hpp"
 #include "../runtime/VirtualMachine.hpp"
@@ -148,6 +149,23 @@ namespace vm::jit
         return storePending(ctx, [&] { throwArrayError(ctx, *array, index, ip); });
     }
 
+    int64_t jit_raise_stack_overflow(JitContext* ctx, const void* funcMetadata)
+    {
+        return storePending(ctx, [&] {
+            const auto* meta =
+                static_cast<const vm::bytecode::BytecodeProgram::FunctionMetadata*>(funcMetadata);
+            if (!ctx->vm || !ctx->program || !meta)
+                throw errors::RuntimeException("Stack overflow: Maximum call stack depth exceeded.");
+            // The tail-call loop reuses one compiled frame, which is not on
+            // the VM's call stack: name it as the frame that overflowed.
+            vm::runtime::CallFrame frame;
+            frame.functionName = ctx->program->internFrameName(
+                meta->mangledName.empty() ? meta->name : meta->mangledName);
+            frame.programIndex = jitProgramIndexOf(ctx, ctx->program);
+            throw errors::RuntimeException(ctx->vm->stackOverflowMessage(frame));
+        });
+    }
+
     int64_t jit_raise_runtime_error(JitContext* ctx, uint64_t ip, uint32_t kind)
     {
         return storePending(ctx, [&] {
@@ -158,6 +176,14 @@ namespace vm::jit
     int64_t jit_raise_runtime_message(JitContext* ctx, uint64_t ip, const std::string& message)
     {
         return storePending(ctx, [&] { throwRuntimeAt(ctx, ip, message); });
+    }
+
+    int64_t jit_raise_type_message(JitContext* ctx, uint64_t ip, const std::string& message)
+    {
+        return storePending(ctx, [&] {
+            vm::runtime::utils::ErrorLocationHelper::throwErrorAt<errors::TypeException>(
+                ctx->program, static_cast<size_t>(ip), message);
+        });
     }
 
     int64_t jit_raise_negative_array_size(JitContext* ctx, int64_t size, uint64_t ip, int64_t isDimension)

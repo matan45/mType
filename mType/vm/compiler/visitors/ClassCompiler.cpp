@@ -162,7 +162,25 @@ namespace vm::compiler::visitors
     {
         // MYT-610: the rules (auto-bound parameters, initializers, widening,
         // the implicit super()) live in TrivialConstructorMarker.
-        TrivialConstructorMarker::mark(*node, ctx.env->findClass(node->getClassName()));
+        const auto classDef = ctx.env->findClass(node->getClassName());
+        TrivialConstructorMarker::mark(*node, classDef);
+        if (!classDef)
+        {
+            return;
+        }
+        // MYT-611 (.mtc v16): the class metadata records the result, so a
+        // program loaded from bytecode keeps the fast path. Constructor
+        // definitions and metadata records are both in declaration order (the
+        // implicit constructor is the only one of a class declaring none).
+        const auto& constructors = classDef->getConstructors();
+        for (size_t i = 0; i < constructors.size(); ++i)
+        {
+            if (constructors[i]->isTrivialConstructor())
+            {
+                ctx.program.markTrivialConstructor(node->getClassName(), i,
+                                                   constructors[i]->getTrivialFieldAssignments());
+            }
+        }
     }
 
     void ClassCompiler::computeSkipDefaultInitFields(ast::ClassNode* node)

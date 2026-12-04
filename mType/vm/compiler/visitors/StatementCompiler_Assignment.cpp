@@ -141,7 +141,7 @@ namespace vm::compiler::visitors
 
         if (!canAutoBox)
         {
-            valueClassName = retypeArrayLiteralForTarget(ctx.typeValidator, value, varClassName,
+            valueClassName = retypeArrayLiteralForTarget(ctx, value, varClassName,
                                                          valueClassName, node->getLocation());
 
             // MYT-600: generic arguments are compared here for every value

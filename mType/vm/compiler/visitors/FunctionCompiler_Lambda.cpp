@@ -5,6 +5,7 @@
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
+#include "../analysis/LambdaCaptureStability.hpp"
 #include "../analysis/NestedReferenceCollector.hpp"
 
 namespace vm::compiler::visitors
@@ -292,6 +293,13 @@ namespace vm::compiler::visitors
         // MYT-608: a lambda may run after a field changed, so only variable
         // facts from outside hold in its body.
         types::NullNarrowingBarrier outerFieldFacts(ctx.nullNarrowing, types::NullNarrowingTracker::Barrier::Paths);
+        // MYT-611: nor does a fact about a variable that can be assigned
+        // before the lambda runs (`if (b != null) { r = () -> b.value; }
+        // b = null;` used to compile and fail at run time).
+        {
+            auto stability = analysis::LambdaCaptureStability::analyze(ctx.enclosingBodyRoot, node);
+            ctx.nullNarrowing.hideOuterFacts(std::move(stability.unstableNames), stability.allUnstable);
+        }
         if (node->isExpressionLambda())
         {
             body->accept(ctx.visitor);

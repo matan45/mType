@@ -17,6 +17,31 @@ namespace vm::compiler::types
     // expression: literal, variable, member access, index access, new, or a
     // binary op that itself yields a Box type. Complex receivers (e.g. method
     // calls) bypass overloading to keep inference linear-time.
+    namespace
+    {
+        bool isComparison(token::TokenType op)
+        {
+            return op == token::TokenType::EQUALS || op == token::TokenType::NOT_EQUALS ||
+                   op == token::TokenType::LESS || op == token::TokenType::GREATER ||
+                   op == token::TokenType::LESS_EQUALS || op == token::TokenType::GREATER_EQUALS;
+        }
+    }
+
+    // The box class an operand has in an overloaded operator: its own class,
+    // or the box of its primitive type.
+    std::string TypeInferenceEngine::boxClassOfOperand(ast::ASTNode* operand, value::ValueType type) const
+    {
+        switch (type)
+        {
+        case value::ValueType::OBJECT: return inferExpressionClassName(operand);
+        case value::ValueType::INT: return "Int";
+        case value::ValueType::FLOAT: return "Float";
+        case value::ValueType::BOOL: return "Bool";
+        case value::ValueType::STRING: return "String";
+        default: return "";
+        }
+    }
+
     bool TypeInferenceEngine::tryBinaryOperatorOverload(
         ast::BinaryOpNode* binOp,
         value::ValueType leftType,
@@ -86,6 +111,19 @@ namespace vm::compiler::types
         if (!rightIsSimple)
         {
             return false;
+        }
+
+        // MYT-611: a comparison is overloaded only where the compiler
+        // overloads it (ExpressionCompiler::tryEmitOperatorOverloading): the
+        // left operand is a box or a boxed literal, and the right one has the
+        // same box type. Any other comparison with a box operand unboxes it
+        // and compares primitives, so its result is a bool, not a Bool:
+        // `intVar < boxedInt` was inferred as a Bool and got a `getValue()`
+        // call on its raw result.
+        if (isComparison(op))
+        {
+            return willUseOperatorOverloading &&
+                   boxClassOfOperand(binOp->getRight(), rightType) == outLeftClassName;
         }
 
         if (!willUseOperatorOverloading && rightType == value::ValueType::OBJECT && !usePrimitiveStringConcat)

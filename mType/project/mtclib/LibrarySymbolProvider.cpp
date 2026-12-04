@@ -1,5 +1,6 @@
 #include "LibrarySymbolProvider.hpp"
 #include <cstddef>
+#include "../../services/LoadedDefinitionFacts.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../environment/registry/InterfaceDefinition.hpp"
 #include "../../environment/registry/InterfaceRegistry.hpp"
@@ -136,6 +137,7 @@ namespace project::mtclib
                         fieldMeta.isPrivate ? ast::AccessModifier::PRIVATE
                             : (fieldMeta.isProtected ? ast::AccessModifier::PROTECTED : ast::AccessModifier::PUBLIC)
                     );
+                    services::LoadedDefinitionFacts::applyField(*fieldDef, fieldMeta);  // MYT-611
                     if (isStatic) {
                         classDef->addStaticField(fieldMeta.name, fieldDef);
                     } else {
@@ -178,6 +180,7 @@ namespace project::mtclib
                     );
                     methodDef->setFinal(methodMeta.isFinal);
                     methodDef->setAbstract(methodMeta.isAbstract);
+                    services::LoadedDefinitionFacts::applyMethod(*methodDef, methodMeta);  // MYT-611
 
                     classDef->addMethod(methodDef);
                 }
@@ -195,7 +198,8 @@ namespace project::mtclib
                     params.emplace_back(pName, stringToParameterType(ctorMeta.parameterTypes[i]));
                 }
 
-                auto ctorDef = std::make_shared<ConstructorDefinition>(params, nullptr);
+                auto ctorDef = std::make_shared<ConstructorDefinition>(
+                    params, nullptr, services::LoadedDefinitionFacts::constructorAccess(ctorMeta));  // MYT-611
                 classDef->addConstructor(ctorDef);
             }
 
@@ -228,6 +232,9 @@ namespace project::mtclib
                 }
             }
         }
+
+        // MYT-611: with every stub populated and linked.
+        services::LoadedDefinitionFacts::restoreTrivialConstructors(program.getClasses(), classMap);
     }
 
     void LibrarySymbolProvider::registerInterfaceStubs(
@@ -256,6 +263,7 @@ namespace project::mtclib
                 runtimeTypes::klass::MethodSignature sig;
                 sig.name = methodMeta.name;
                 sig.returnType = ::types::UnifiedType::classType(methodMeta.returnType);
+                sig.returnNullable = methodMeta.returnNullable;  // MYT-611
 
                 for (size_t i = 0; i < methodMeta.parameterTypes.size(); ++i) {
                     std::string pName = (i < methodMeta.parameterNames.size())

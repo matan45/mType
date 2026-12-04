@@ -140,6 +140,17 @@ Base    b  = (Base) d1;
 print(b.value);
 ```
 
+A cast is checked at run time and throws `ClassCastException` when the object
+is not an instance of the target:
+
+- A downcast succeeds only if the object really is of the target class:
+  `(Derived) new Base(1)` fails, like `isClassOf`.
+- A cast to a generic type compares type arguments, which are invariant:
+  a `Box<Tag>` cannot be cast to `Box<Num>`.
+- A cast to a primitive unwraps a matching box held in an `Object`:
+  `(int) o` yields the `int` of an `Int`; any other object is an error
+  (`Cannot cast Dog to int`). A cast to the box class (`(Int) o`) keeps the box.
+
 ## Nullable Types
 
 A `?` suffix marks a type nullable:
