@@ -10,6 +10,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include "../../../constants/StdlibContract.hpp"
 
 namespace vm::runtime::utils
 {
@@ -55,7 +56,7 @@ namespace vm::runtime::utils
             return false;
 
         classDef->buildFieldIndexMap();
-        if (classDef->getFieldIndex("value") != 0)
+        if (classDef->getFieldIndex(::constants::stdlib::box::VALUE) != 0)
             return false;
 
         auto valueObj = std::make_shared<value::ValueObject>(classDef);
@@ -105,7 +106,7 @@ namespace vm::runtime::utils
                 if (classDef && classDef->isValueClass())
                 {
                     classDef->buildFieldIndexMap();
-                    if (classDef->getFieldIndex("value") == 0)
+                    if (classDef->getFieldIndex(::constants::stdlib::box::VALUE) == 0)
                     {
                         entry.classDef = std::move(classDef);
                     }

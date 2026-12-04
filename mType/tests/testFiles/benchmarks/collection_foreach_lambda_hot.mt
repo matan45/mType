@@ -1,6 +1,6 @@
 // MYT-568: baseline for a collection forEach(Consumer lambda) before the
 // MYT-573 base-class refactor. TARGET: ~0.3-1s JIT-on.
-// Path: ArrayList.stream() -> StreamImpl.forEach (StreamImpl.mt:116) ->
+// Path: ArrayList.stream() -> StreamImpl.forEach (StreamImpl.mt:124) ->
 // ListIterator hasNext/next -> Consumer.accept on a lambda that writes into a
 // captured object. No collection has forEach(Consumer) yet (it arrives with
 // MYT-574), so the stream terminal is the only built-in forEach today; when

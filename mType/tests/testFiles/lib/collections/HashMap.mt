@@ -6,10 +6,21 @@
 // THIS FORMULA IS DUPLICATED IN NATIVE CODE. If you change it here, you MUST
 // also update every site below — silent divergence breaks containsKey/get
 // for any HashMap instance constructed via reflection or interop:
-//   - mType/json/JsonDeserializer.cpp :: deserializeHashMapCollection
-//   - mType/json/JsonDeserializer.cpp :: computeBucketIndex (helper)
-//   - mType/net/HashMapMarshal.cpp    :: stdMapToHashMap (computeSlotIndex)
+//   - mType/json/JsonDeserializer_Collections.cpp :: deserializeHashMapCollection
+//   - mType/json/JsonDeserializer_Collections.cpp :: deserializeHashSetCollection (HashSet)
+//   - mType/json/JsonDeserializer_Collections.cpp :: computeBucketIndex (helper, currently unused)
+//   - mType/net/HashMapMarshal.cpp :: stdMapToHashMap (computeSlotIndex)
 // HashSet.mt mirrors the same formula; keep them in sync.
+//
+// NAMES THE RUNTIME READS (MYT-569): pinned in mType/constants/StdlibContract.hpp
+// (constants::stdlib::hashMap). Rename here and there together, or the
+// stdlibContractNames / stdlibContractNativeStoreAttached tests in CollectionsTestSuite fail.
+//   class: HashMap   type parameters: K (key binding read by the native-store detection), V
+//   fields: keys, values, hashes, capacity, count (native-store detection, JSON, net)
+//   methods the native store intercepts (name/arity): put/2, get/1, containsKey/1,
+//     remove/1, size/0, empty/0, clear/0, getKeys/0, getValues/0, toArray/0,
+//     containsValue/1. A renamed one would run its body below against the store's
+//     empty fields.
 
 import * from "../../lib/interfaces/Map.mt";
 import * from "../../lib/interfaces/MapEntry.mt";

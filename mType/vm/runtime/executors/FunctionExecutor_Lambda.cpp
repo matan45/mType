@@ -3,9 +3,12 @@
 #include "../../../value/ObjectInstance.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
 #include "../../../value/ValueShim.hpp"
+#include "../../../constants/StdlibContract.hpp"
 
 namespace vm::runtime
 {
+    namespace stdlib = ::constants::stdlib;
+
     void FunctionExecutor::convertLambdaArgumentsToInterfaces(
         std::span<value::Value> args,
         const std::vector<std::string>& parameterTypes
@@ -35,7 +38,7 @@ namespace vm::runtime
                 auto obj = value::asObject(arg);
                 if (obj->getTypeName() == "Int")
                 {
-                    value::Value unboxedValue = obj->getFieldValue("value");
+                    value::Value unboxedValue = obj->getFieldValue(stdlib::box::VALUE);
                     if (value::isInt(unboxedValue))
                     {
                         arg = unboxedValue;
@@ -48,7 +51,7 @@ namespace vm::runtime
                 auto obj = value::asObject(arg);
                 if (obj->getTypeName() == "Float")
                 {
-                    value::Value unboxedValue = obj->getFieldValue("value");
+                    value::Value unboxedValue = obj->getFieldValue(stdlib::box::VALUE);
                     if (value::isFloat(unboxedValue))
                     {
                         arg = unboxedValue;
@@ -61,7 +64,7 @@ namespace vm::runtime
                 auto obj = value::asObject(arg);
                 if (obj->getTypeName() == "Bool")
                 {
-                    value::Value unboxedValue = obj->getFieldValue("value");
+                    value::Value unboxedValue = obj->getFieldValue(stdlib::box::VALUE);
                     if (value::isBool(unboxedValue))
                     {
                         arg = unboxedValue;
@@ -74,7 +77,7 @@ namespace vm::runtime
                 auto obj = value::asObject(arg);
                 if (obj->getTypeName() == "String")
                 {
-                    value::Value unboxedValue = obj->getFieldValue("value");
+                    value::Value unboxedValue = obj->getFieldValue(stdlib::box::VALUE);
                     // MYT-317: accept any string form when unwrapping String box.
                     if (value::isAnyString(unboxedValue))
                     {
@@ -91,7 +94,7 @@ namespace vm::runtime
                 if (intClass)
                 {
                     auto instance = value::ObjectInstancePool::getInstance().acquire(intClass);
-                    instance->setField("value", arg);
+                    instance->setField(stdlib::box::VALUE, arg);
                     arg = instance;
                 }
                 continue;
@@ -102,7 +105,7 @@ namespace vm::runtime
                 if (floatClass)
                 {
                     auto instance = value::ObjectInstancePool::getInstance().acquire(floatClass);
-                    instance->setField("value", arg);
+                    instance->setField(stdlib::box::VALUE, arg);
                     arg = instance;
                 }
                 continue;
@@ -113,7 +116,7 @@ namespace vm::runtime
                 if (boolClass)
                 {
                     auto instance = value::ObjectInstancePool::getInstance().acquire(boolClass);
-                    instance->setField("value", arg);
+                    instance->setField(stdlib::box::VALUE, arg);
                     arg = instance;
                 }
                 continue;
@@ -124,7 +127,7 @@ namespace vm::runtime
                 if (stringClass)
                 {
                     auto instance = value::ObjectInstancePool::getInstance().acquire(stringClass);
-                    instance->setField("value", arg);
+                    instance->setField(stdlib::box::VALUE, arg);
                     arg = instance;
                 }
                 continue;

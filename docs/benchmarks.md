@@ -84,8 +84,18 @@ bin\mType\Release\x64\mType.exe --benchmark --jit-stats > bench.jit.txt
 bin\mType\Release\x64\mType.exe --benchmark --no-jit > bench.nojit.txt
 ```
 
+On a hybrid CPU (P-cores + E-cores), pin the runs to the P-cores first. An
+unpinned run can move onto an E-core partway through and read about 2× slow
+from that point on; see the 2026-12-04 section of `docs/bench-baseline.md`.
+Child processes inherit the mask, so set it in a throwaway shell:
+
+```powershell
+# P-cores are logical processors 0-15 on the i9-14900HX dev machine.
+[Diagnostics.Process]::GetCurrentProcess().ProcessorAffinity = [IntPtr]0xFFFF
+```
+
 Copy the numbers into `docs/bench-baseline.md` under a new dated section.
-Record machine, commit SHA, build mode, and the exact invocation.
+Record machine, commit SHA, build mode, CPU affinity, and the exact invocation.
 
 The benchmark scripts' `print(...)` lines are deterministic for a given commit.
 If they change, semantics changed, not just performance.

@@ -1,3 +1,11 @@
+// NAMES THE RUNTIME READS (MYT-569): pinned in mType/constants/StdlibContract.hpp
+// (constants::stdlib::arrayIteratorHelper). Rename here and there together, or the
+// stdlibContractNames test in CollectionsTestSuite fails.
+//   class: ArrayIteratorHelper (defined at the end of this file)
+//   fields: array, index   one-argument constructor   methods: hasNext/0, next/0, close/0
+//   Used by GET_ITERATOR on a runtime array; source-level array for-each compiles
+//   to an index loop and never needs it.
+
 import * from "../Iterator.mt";
 import * from "../functional/Function.mt";
 import * from "../functional/Predicate.mt";

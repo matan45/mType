@@ -2,6 +2,15 @@
 //
 // HASH-TO-SLOT FORMULA: must match HashMap.mt exactly. See header in HashMap.mt
 // for the list of native mirror sites that must be kept in sync.
+//
+// NAMES THE RUNTIME READS (MYT-569): pinned in mType/constants/StdlibContract.hpp
+// (constants::stdlib::hashSet). Rename here and there together, or the
+// stdlibContractNames / stdlibContractNativeStoreAttached tests in CollectionsTestSuite fail.
+//   class: HashSet   type parameters: T
+//   fields: elements, hashes, capacity, count (native-store detection, JSON)
+//   methods the native store intercepts (name/arity): add/1, contains/1, remove/1,
+//     size/0, empty/0, clear/0, toArray/0. A renamed one would run its body below
+//     against the store's empty fields.
 
 import * from "../../lib/interfaces/Set.mt";
 import * from "../../lib/Iterator.mt";

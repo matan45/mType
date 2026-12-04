@@ -101,6 +101,11 @@ namespace tests::testSuite
         addOutputVerificationTest("ForEach Over User Class Array",
                                   passPath + "forEachClassArray.mt");
 
+        // MYT-569: no imports, so ArrayIteratorHelper is never registered;
+        // every array-source shape must take the compiler's index-loop path.
+        addOutputVerificationTest("forEachArrayWithoutStreamImport",
+                                  passPath + "forEachArrayWithoutStreamImport.mt");
+
         // === POLYMORPHIC / INHERITANCE ITERATION ===
         addOutputVerificationTest("ForEach Polymorphic Elements",
                                   passPath + "forEachPolymorphicElements.mt");

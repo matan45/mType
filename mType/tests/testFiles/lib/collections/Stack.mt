@@ -1,4 +1,9 @@
 // Stack<T> - LIFO operations
+//
+// NAMES THE RUNTIME READS (MYT-569): pinned in mType/constants/StdlibContract.hpp
+// (constants::stdlib::stack). Rename here and there together, or the
+// stdlibContractNames test in CollectionsTestSuite fails.
+//   class: Stack   type parameters: T   fields: data, capacity, top (JSON)
 import * from "../../lib/interfaces/Deque.mt";
 import * from "../../lib/Iterator.mt";
 import * from "../../lib/iterators/StackIterator.mt";

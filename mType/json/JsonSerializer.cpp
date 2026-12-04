@@ -9,6 +9,7 @@
 #include "../value/ValueShim.hpp"
 #include "../errors/RuntimeException.hpp"
 #include <stdexcept>
+#include "../constants/StdlibContract.hpp"
 
 namespace
 {
@@ -25,6 +26,8 @@ namespace
 
 namespace json
 {
+    namespace stdlib = ::constants::stdlib;
+
     JsonSerializer::JsonSerializer(std::shared_ptr<environment::Environment> env,
                                    const SerializationOptions& opts)
         : environment(std::move(env)), options(opts)
@@ -198,9 +201,9 @@ namespace json
 
     bool JsonSerializer::isCollectionType(const std::string& typeName)
     {
-        return typeName == "ArrayList" || typeName == "HashMap" ||
-               typeName == "HashSet" || typeName == "LinkedList" ||
-               typeName == "Stack" || typeName == "ArrayQueue";
+        return typeName == stdlib::arrayList::NAME || typeName == stdlib::hashMap::NAME ||
+               typeName == stdlib::hashSet::NAME || typeName == stdlib::linkedList::NAME ||
+               typeName == stdlib::stack::NAME || typeName == stdlib::arrayQueue::NAME;
     }
 
     JsonSerializer::DepthGuard::DepthGuard(JsonSerializer& s) : serializer(s)

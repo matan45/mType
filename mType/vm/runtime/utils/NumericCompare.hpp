@@ -4,6 +4,7 @@
 #include "../../../value/ValueShim.hpp"
 #include "../../../value/ObjectInstance.hpp"
 #include "../../../value/ValueObject.hpp"
+#include "../../../constants/StdlibContract.hpp"
 
 namespace vm::runtime::utils
 {
@@ -26,14 +27,14 @@ namespace vm::runtime::utils
         if (value::isObject(val)) {
             auto obj = value::asObject(val);
             if (obj->getPrimitiveTag() != value::PrimitiveTypeTag::NONE) {
-                return obj->getFieldValue("value");
+                return obj->getFieldValue(::constants::stdlib::box::VALUE);
             }
         }
         // Value-object boxes (when boxing classes are value classes)
         if (value::isValueObject(val)) {
             auto obj = value::asValueObject(val);
             if (obj->getPrimitiveTag() != value::PrimitiveTypeTag::NONE) {
-                return obj->getFieldValue("value");
+                return obj->getFieldValue(::constants::stdlib::box::VALUE);
             }
         }
         return val;

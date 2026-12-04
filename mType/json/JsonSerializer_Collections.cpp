@@ -5,6 +5,7 @@
 #include "../value/NativeArray.hpp"
 #include "../value/ValueShim.hpp"
 #include "../errors/RuntimeException.hpp"
+#include "../constants/StdlibContract.hpp"
 
 namespace
 {
@@ -40,6 +41,8 @@ namespace
 
 namespace json
 {
+    namespace stdlib = ::constants::stdlib;
+
     std::shared_ptr<JsonValue> JsonSerializer::serializeCollection(
         const std::shared_ptr<runtimeTypes::klass::ObjectInstance>& obj)
     {
@@ -52,32 +55,32 @@ namespace json
         if (!bindings.empty())
             addGenericBindings(bindings, jsonObj);
 
-        if (typeName == "ArrayList")
+        if (typeName == stdlib::arrayList::NAME)
         {
             jsonObj->setProperty("__collection", JsonValue::string("list"));
-            jsonObj->setProperty("elements", serializeListCollection(obj, "count", "data"));
+            jsonObj->setProperty("elements", serializeListCollection(obj, stdlib::arrayList::COUNT, stdlib::arrayList::DATA));
         }
-        else if (typeName == "Stack")
+        else if (typeName == stdlib::stack::NAME)
         {
             jsonObj->setProperty("__collection", JsonValue::string("list"));
             jsonObj->setProperty("elements", serializeStackCollection(obj));
         }
-        else if (typeName == "ArrayQueue")
+        else if (typeName == stdlib::arrayQueue::NAME)
         {
             jsonObj->setProperty("__collection", JsonValue::string("list"));
             jsonObj->setProperty("elements", serializeQueueCollection(obj));
         }
-        else if (typeName == "LinkedList")
+        else if (typeName == stdlib::linkedList::NAME)
         {
             jsonObj->setProperty("__collection", JsonValue::string("list"));
             jsonObj->setProperty("elements", serializeLinkedList(obj));
         }
-        else if (typeName == "HashMap")
+        else if (typeName == stdlib::hashMap::NAME)
         {
             jsonObj->setProperty("__collection", JsonValue::string("map"));
             jsonObj->setProperty("entries", serializeHashMap(obj));
         }
-        else if (typeName == "HashSet")
+        else if (typeName == stdlib::hashSet::NAME)
         {
             jsonObj->setProperty("__collection", JsonValue::string("set"));
             jsonObj->setProperty("elements", serializeHashSet(obj));
@@ -115,8 +118,8 @@ namespace json
     {
         auto jsonArr = JsonValue::array();
 
-        value::Value topVal = obj->getFieldValue("top");
-        value::Value dataVal = obj->getFieldValue("data");
+        value::Value topVal = obj->getFieldValue(stdlib::stack::TOP);
+        value::Value dataVal = obj->getFieldValue(stdlib::stack::DATA);
 
         if (value::isVoid(topVal) || value::isVoid(dataVal))
             return jsonArr;
@@ -138,10 +141,10 @@ namespace json
     {
         auto jsonArr = JsonValue::array();
 
-        value::Value frontVal = obj->getFieldValue("front");
-        value::Value countVal = obj->getFieldValue("count");
-        value::Value capVal = obj->getFieldValue("capacity");
-        value::Value dataVal = obj->getFieldValue("data");
+        value::Value frontVal = obj->getFieldValue(stdlib::arrayQueue::FRONT);
+        value::Value countVal = obj->getFieldValue(stdlib::arrayQueue::COUNT);
+        value::Value capVal = obj->getFieldValue(stdlib::arrayQueue::CAPACITY);
+        value::Value dataVal = obj->getFieldValue(stdlib::arrayQueue::DATA);
 
         if (value::isVoid(frontVal) || value::isVoid(countVal) ||
             value::isVoid(capVal) || value::isVoid(dataVal))
@@ -171,7 +174,7 @@ namespace json
     {
         auto jsonArr = JsonValue::array();
 
-        value::Value headVal = obj->getFieldValue("head");
+        value::Value headVal = obj->getFieldValue(stdlib::linkedList::HEAD);
         if (value::isVoid(headVal)) return jsonArr;
 
         if (value::isNullType(headVal))
@@ -181,11 +184,11 @@ namespace json
             "serializing LinkedList: 'head' is not an ObjectInstance");
         while (node)
         {
-            value::Value dataVal = node->getFieldValue("data");
+            value::Value dataVal = node->getFieldValue(stdlib::node::DATA);
             if (!value::isVoid(dataVal))
                 jsonArr->addToArray(serializeValue(dataVal));
 
-            value::Value nextVal = node->getFieldValue("next");
+            value::Value nextVal = node->getFieldValue(stdlib::node::NEXT);
             if (value::isVoid(nextVal)) break;
 
             if (value::isObject(nextVal))
@@ -216,9 +219,9 @@ namespace json
             return jsonArr;
         }
 
-        value::Value capVal = obj->getFieldValue("capacity");
-        value::Value keysVal = obj->getFieldValue("keys");
-        value::Value valsVal = obj->getFieldValue("values");
+        value::Value capVal = obj->getFieldValue(stdlib::hashMap::CAPACITY);
+        value::Value keysVal = obj->getFieldValue(stdlib::hashMap::KEYS);
+        value::Value valsVal = obj->getFieldValue(stdlib::hashMap::VALUES);
 
         if (value::isVoid(capVal) || value::isVoid(keysVal) || value::isVoid(valsVal))
             return jsonArr;
@@ -260,8 +263,8 @@ namespace json
             return jsonArr;
         }
 
-        value::Value capVal = obj->getFieldValue("capacity");
-        value::Value elemsVal = obj->getFieldValue("elements");
+        value::Value capVal = obj->getFieldValue(stdlib::hashSet::CAPACITY);
+        value::Value elemsVal = obj->getFieldValue(stdlib::hashSet::ELEMENTS);
 
         if (value::isVoid(capVal) || value::isVoid(elemsVal))
             return jsonArr;

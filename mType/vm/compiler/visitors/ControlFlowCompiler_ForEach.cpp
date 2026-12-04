@@ -9,9 +9,12 @@
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
+#include "../../../constants/StdlibContract.hpp"
 
 namespace vm::compiler::visitors
 {
+    namespace stdlib = ::constants::stdlib;
+
     namespace
     {
         // MYT-612: the frame-relative slot of the local just declared, as the
@@ -62,7 +65,7 @@ namespace vm::compiler::visitors
 
         if (auto methodCall = dynamic_cast<ast::MethodCallNode*>(node->getCollection()))
         {
-            if (methodCall->getMethodName() == "toArray")
+            if (methodCall->getMethodName() == stdlib::iterable::TO_ARRAY)
             {
                 isArrayType = true;
             }
@@ -103,7 +106,7 @@ namespace vm::compiler::visitors
         if (collectionGenericStart != std::string::npos) {
             collectionBaseClassName = collectionBaseClassName.substr(0, collectionGenericStart);
         }
-        bool isArrayListType = !isArrayType && collectionBaseClassName == "ArrayList";
+        bool isArrayListType = !isArrayType && collectionBaseClassName == stdlib::arrayList::NAME;
 
         if (!isArrayType) {
             std::string collectionClassName = collectionClassNameForFastPath;
@@ -237,7 +240,7 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(listSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
 
-            size_t dataFieldIndex = ctx.program.getConstantPool().addString("data");
+            size_t dataFieldIndex = ctx.program.getConstantPool().addString(stdlib::arrayList::DATA);
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(listSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::INLINE_GET_FIELD, static_cast<uint64_t>(dataFieldIndex), node);
 
@@ -247,7 +250,7 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(dataSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
 
-            size_t countFieldIndex = ctx.program.getConstantPool().addString("count");
+            size_t countFieldIndex = ctx.program.getConstantPool().addString(stdlib::arrayList::COUNT);
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(listSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::INLINE_GET_FIELD, static_cast<uint64_t>(countFieldIndex), node);
 

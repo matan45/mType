@@ -5,9 +5,12 @@
 #include "../../../value/ObjectInstance.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ValueShim.hpp"
+#include "../../../constants/StdlibContract.hpp"
 
 namespace vm::runtime::utils
 {
+    namespace stdlib = ::constants::stdlib;
+
     namespace
     {
         int64_t intFromObject(const std::shared_ptr<runtimeTypes::klass::ObjectInstance>& obj)
@@ -16,7 +19,7 @@ namespace vm::runtime::utils
                 throw errors::RuntimeException("Cannot unbox null Int object");
             }
             obj->ensureFieldVector();
-            assert(obj->getClassDefinition()->getFieldIndex("value") == 0
+            assert(obj->getClassDefinition()->getFieldIndex(stdlib::box::VALUE) == 0
                 && "Int class must have 'value' as first field (index 0)");
             const value::Value& fieldValue = obj->getFieldByIndex(0);
             if (!value::isInt(fieldValue)) {
@@ -31,7 +34,7 @@ namespace vm::runtime::utils
                 throw errors::RuntimeException("Cannot unbox null Float object");
             }
             obj->ensureFieldVector();
-            assert(obj->getClassDefinition()->getFieldIndex("value") == 0
+            assert(obj->getClassDefinition()->getFieldIndex(stdlib::box::VALUE) == 0
                 && "Float class must have 'value' as first field (index 0)");
             const value::Value& fieldValue = obj->getFieldByIndex(0);
             if (!value::isFloat(fieldValue)) {
@@ -50,7 +53,7 @@ namespace vm::runtime::utils
         if (value::isValueObject(val)) {
             const auto& obj = value::asValueObject(val);  // no shared_ptr copy
             if (!obj) throw errors::RuntimeException("Cannot unbox null Int value object");
-            assert(obj->getClassDefinition()->getFieldIndex("value") == 0
+            assert(obj->getClassDefinition()->getFieldIndex(stdlib::box::VALUE) == 0
                 && "Int value class must have 'value' as first field (index 0)");
             const value::Value& fieldValue = obj->getFieldByIndex(0);
             if (!value::isInt(fieldValue)) {
@@ -72,7 +75,7 @@ namespace vm::runtime::utils
         if (value::isValueObject(val)) {
             const auto& obj = value::asValueObject(val);  // no shared_ptr copy
             if (!obj) throw errors::RuntimeException("Cannot unbox null Float value object");
-            assert(obj->getClassDefinition()->getFieldIndex("value") == 0
+            assert(obj->getClassDefinition()->getFieldIndex(stdlib::box::VALUE) == 0
                 && "Float value class must have 'value' as first field (index 0)");
             const value::Value& fieldValue = obj->getFieldByIndex(0);
             if (!value::isFloat(fieldValue)) {

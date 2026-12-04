@@ -5,9 +5,12 @@
 #include "../../../value/ValueShim.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../environment/registry/InterfaceDefinition.hpp"
+#include "../../../constants/StdlibContract.hpp"
 
 namespace vm::runtime
 {
+    namespace stdlib = ::constants::stdlib;
+
     std::string TypeExecutor::valueToString(const value::Value& val) {
         if (value::isInt(val)) {
             return std::to_string(value::asInt(val));
@@ -29,8 +32,8 @@ namespace vm::runtime
         }
         if (value::isValueObject(val)) {
             auto obj = value::asValueObject(val);
-            if (obj && obj->hasField("value") && obj->getFieldCount() == 1) {
-                return valueToString(obj->getFieldValue("value"));
+            if (obj && obj->hasField(stdlib::box::VALUE) && obj->getFieldCount() == 1) {
+                return valueToString(obj->getFieldValue(stdlib::box::VALUE));
             }
             return obj ? "<" + obj->getClassName() + ">" : "null";
         }
@@ -39,8 +42,8 @@ namespace vm::runtime
         // when present, mirroring the OBJECT-tag fallback.
         if (value::isAnyObject(val)) {
             auto* obj = value::asObjectInstanceRaw(val);
-            if (obj && obj->getField("value")) {
-                return valueToString(obj->getFieldValue("value"));
+            if (obj && obj->getField(stdlib::box::VALUE)) {
+                return valueToString(obj->getFieldValue(stdlib::box::VALUE));
             }
         }
         return "<object>";

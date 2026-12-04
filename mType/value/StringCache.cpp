@@ -2,9 +2,12 @@
 #include "InternedString.hpp"
 #include "StringPool.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
+#include "../constants/StdlibContract.hpp"
 
 namespace value
 {
+    namespace stdlib = ::constants::stdlib;
+
     StringCache& StringCache::getInstance()
     {
         static StringCache instance;
@@ -28,7 +31,7 @@ namespace value
         auto instance = std::make_shared<runtimeTypes::klass::ObjectInstance>(
             stringClassDef,
             std::unordered_map<std::string, std::string>{});
-        instance->setField("value", value);
+        instance->setField(stdlib::box::VALUE, value);
         return instance;
     }
 

@@ -6352,6 +6352,9 @@
     <None Include="tests\testFiles\collections\pass\stackPeekAfterPushPop.mt">
       <Filter>testFiles\collections\pass</Filter>
     </None>
+    <None Include="tests\testFiles\collections\pass\stdlibContractBootstrap.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
     <None Include="tests\testFiles\controlFlow\error\errorBreakOutsideLoop_error.mt">
       <Filter>testFiles\controlFlow\error</Filter>
     </None>
@@ -7190,6 +7193,12 @@
       <Filter>testFiles\enhancedFor\pass</Filter>
     </None>
     <None Include="tests\testFiles\enhancedFor\pass\forEachArrayListHotLoop.mt">
+      <Filter>testFiles\enhancedFor\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\enhancedFor\pass\forEachArrayWithoutStreamImport.expected">
+      <Filter>testFiles\enhancedFor\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\enhancedFor\pass\forEachArrayWithoutStreamImport.mt">
       <Filter>testFiles\enhancedFor\pass</Filter>
     </None>
     <None Include="tests\testFiles\enhancedFor\pass\forEachBackToBackSameCollection.expected">

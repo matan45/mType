@@ -12,9 +12,12 @@
 #include "../../../debugger/DebugHookHelper.hpp"
 #include "../../profiler/ProfilerHookHelper.hpp"
 #include "../../../errors/SourceLocation.hpp"
+#include "../../../constants/StdlibContract.hpp"
 
 namespace vm::runtime
 {
+    namespace stdlib = ::constants::stdlib;
+
     namespace
     {
         value::PrimitiveTypeTag specializableTypeNameToTag(const std::string& typeName)
@@ -29,25 +32,25 @@ namespace vm::runtime
         bool isStdHashMapClass(const runtimeTypes::klass::ClassDefinition* classDef)
         {
             if (!classDef) return false;
-            return classDef->hasField("keys") &&
-                   classDef->hasField("values") &&
-                   classDef->hasField("hashes") &&
-                   classDef->hasField("capacity") &&
-                   classDef->hasField("count") &&
-                   classDef->hasMethod("containsKey") &&
-                   classDef->hasMethod("getKeys") &&
-                   classDef->hasMethod("getValues");
+            return classDef->hasField(stdlib::hashMap::KEYS) &&
+                   classDef->hasField(stdlib::hashMap::VALUES) &&
+                   classDef->hasField(stdlib::hashMap::HASHES) &&
+                   classDef->hasField(stdlib::hashMap::CAPACITY) &&
+                   classDef->hasField(stdlib::hashMap::COUNT) &&
+                   classDef->hasMethod(stdlib::hashMap::CONTAINS_KEY) &&
+                   classDef->hasMethod(stdlib::hashMap::GET_KEYS) &&
+                   classDef->hasMethod(stdlib::hashMap::GET_VALUES);
         }
 
         bool isStdHashSetClass(const runtimeTypes::klass::ClassDefinition* classDef)
         {
             if (!classDef) return false;
-            return classDef->hasField("elements") &&
-                   classDef->hasField("hashes") &&
-                   classDef->hasField("capacity") &&
-                   classDef->hasField("count") &&
-                   classDef->hasMethod("contains") &&
-                   classDef->hasMethod("toArray");
+            return classDef->hasField(stdlib::hashSet::ELEMENTS) &&
+                   classDef->hasField(stdlib::hashSet::HASHES) &&
+                   classDef->hasField(stdlib::hashSet::CAPACITY) &&
+                   classDef->hasField(stdlib::hashSet::COUNT) &&
+                   classDef->hasMethod(stdlib::hashSet::CONTAINS) &&
+                   classDef->hasMethod(stdlib::hashSet::TO_ARRAY);
         }
 
         std::shared_ptr<runtimeTypes::klass::ClassDefinition> resolveKeyClass(
@@ -89,10 +92,10 @@ namespace vm::runtime
         {
             if (!instance) return;
 
-            if (baseClassName == "HashMap")
+            if (baseClassName == stdlib::hashMap::NAME)
             {
                 if (!isStdHashMapClass(instance->getClassDefinitionRaw())) return;
-                auto it = genericTypeBindings.find("K");
+                auto it = genericTypeBindings.find(stdlib::hashMap::KEY_TYPE_PARAM);
                 if (it == genericTypeBindings.end()) return;
                 const std::string& keyTypeName = it->second;
                 auto tag = specializableTypeNameToTag(keyTypeName);
@@ -113,10 +116,10 @@ namespace vm::runtime
                 return;
             }
 
-            if (baseClassName == "HashSet")
+            if (baseClassName == stdlib::hashSet::NAME)
             {
                 if (!isStdHashSetClass(instance->getClassDefinitionRaw())) return;
-                auto it = genericTypeBindings.find("T");
+                auto it = genericTypeBindings.find(stdlib::ELEMENT_TYPE_PARAM);
                 if (it == genericTypeBindings.end()) return;
                 const std::string& keyTypeName = it->second;
                 auto tag = specializableTypeNameToTag(keyTypeName);
@@ -375,7 +378,7 @@ namespace vm::runtime
         }
 
         size_t collectionInitialCapacity = 32;
-        if ((baseClassName == "HashMap" || baseClassName == "HashSet") &&
+        if ((baseClassName == stdlib::hashMap::NAME || baseClassName == stdlib::hashSet::NAME) &&
             argCount == 1 && value::isInt(args[0]) && value::asInt(args[0]) > 0)
         {
             collectionInitialCapacity = static_cast<size_t>(value::asInt(args[0]));
@@ -437,7 +440,7 @@ namespace vm::runtime
         {
             auto instance = createObjectInstance(baseClassName, genericTypeBindings);
             size_t collectionInitialCapacity = 32;
-            if ((baseClassName == "HashMap" || baseClassName == "HashSet") &&
+            if ((baseClassName == stdlib::hashMap::NAME || baseClassName == stdlib::hashSet::NAME) &&
                 argCount == 1 && value::isInt(args[0]) && value::asInt(args[0]) > 0)
             {
                 collectionInitialCapacity = static_cast<size_t>(value::asInt(args[0]));
@@ -460,7 +463,7 @@ namespace vm::runtime
         // so that an exception thrown inside the ctor body still releases
         // the slot via ExceptionHandler's frame-teardown path.
         size_t collectionInitialCapacity = 32;
-        if ((baseClassName == "HashMap" || baseClassName == "HashSet") &&
+        if ((baseClassName == stdlib::hashMap::NAME || baseClassName == stdlib::hashSet::NAME) &&
             argCount == 1 && value::isInt(args[0]) && value::asInt(args[0]) > 0)
         {
             collectionInitialCapacity = static_cast<size_t>(value::asInt(args[0]));

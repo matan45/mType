@@ -3,8 +3,11 @@
 #include <cstdint>
 #include "../environment/Environment.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
+#include "../constants/StdlibContract.hpp"
 
 namespace value {
+    namespace stdlib = ::constants::stdlib;
+
 
 // Singleton instance with thread-safe initialization
 IntegerCache& IntegerCache::getInstance() {
@@ -35,7 +38,7 @@ std::shared_ptr<runtimeTypes::klass::ObjectInstance> IntegerCache::createCachedI
 
     // Initialize the 'value' field with the cached integer value
     // Int class has a private 'value' field of type int64_t
-    instance->setField("value", value);
+    instance->setField(stdlib::box::VALUE, value);
 
     return instance;
 }

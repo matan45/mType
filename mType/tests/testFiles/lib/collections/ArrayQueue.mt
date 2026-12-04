@@ -1,4 +1,10 @@
 // ArrayQueue<T> - FIFO operations
+//
+// NAMES THE RUNTIME READS (MYT-569): pinned in mType/constants/StdlibContract.hpp
+// (constants::stdlib::arrayQueue). Rename here and there together, or the
+// stdlibContractNames test in CollectionsTestSuite fails.
+//   class: ArrayQueue   type parameters: T
+//   fields: data, capacity, front, rear, count (JSON)
 import * from "../../lib/interfaces/Queue.mt";
 import * from "../../lib/Iterator.mt";
 import * from "../../lib/iterators/QueueIterator.mt";

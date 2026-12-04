@@ -9,9 +9,12 @@
 #include "../../../value/SparseMultiArray.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ValueShim.hpp"
+#include "../../../constants/StdlibContract.hpp"
 
 namespace vm::runtime::utils
 {
+    namespace stdlib = ::constants::stdlib;
+
     namespace
     {
         bool isConcatOperand(const value::Value& v)
@@ -91,8 +94,8 @@ namespace vm::runtime::utils
                 return true;
             }
             // Primitive wrapper objects (String, Int, ...): the "value" field.
-            if (obj->getField("value")) {
-                out = ValueConcat::toString(obj->getFieldValue("value"), invoker);
+            if (obj->getField(stdlib::box::VALUE)) {
+                out = ValueConcat::toString(obj->getFieldValue(stdlib::box::VALUE), invoker);
                 return true;
             }
             return false;
@@ -106,8 +109,8 @@ namespace vm::runtime::utils
             }
             if (invoker && ValueConcat::declaresToString(obj->getClassDefinition().get())) {
                 out = ValueConcat::toString(invoker->callToString(val), invoker);
-            } else if (obj->hasField("value") && obj->getFieldCount() == 1) {
-                out = ValueConcat::toString(obj->getFieldValue("value"), invoker);
+            } else if (obj->hasField(stdlib::box::VALUE) && obj->getFieldCount() == 1) {
+                out = ValueConcat::toString(obj->getFieldValue(stdlib::box::VALUE), invoker);
             } else {
                 out = "<" + obj->getClassName() + ">";
             }

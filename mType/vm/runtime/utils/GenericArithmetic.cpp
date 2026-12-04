@@ -5,9 +5,12 @@
 #include "../../../value/PrimitiveTypeTag.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ValueShim.hpp"
+#include "../../../constants/StdlibContract.hpp"
 
 namespace vm::runtime::utils
 {
+    namespace stdlib = ::constants::stdlib;
+
     namespace
     {
         // SECURITY: an unboxed value's variant must match the tag its wrapper
@@ -115,7 +118,7 @@ namespace vm::runtime::utils
             tag = obj->getPrimitiveTag();
             if (tag != value::PrimitiveTypeTag::NONE)
             {
-                out = obj->getFieldValue("value");
+                out = obj->getFieldValue(stdlib::box::VALUE);
             }
         }
         else if (value::isValueObject(operand))
@@ -124,7 +127,7 @@ namespace vm::runtime::utils
             tag = obj->getPrimitiveTag();
             if (tag != value::PrimitiveTypeTag::NONE)
             {
-                out = obj->getFieldValue("value");
+                out = obj->getFieldValue(stdlib::box::VALUE);
             }
         }
         if (tag == value::PrimitiveTypeTag::NONE)

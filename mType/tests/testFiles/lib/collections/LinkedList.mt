@@ -1,4 +1,10 @@
 // LinkedList<T> - Doubly linked list implementation for O(1) insertions and deletions
+//
+// NAMES THE RUNTIME READS (MYT-569): pinned in mType/constants/StdlibContract.hpp
+// (constants::stdlib::linkedList). Rename here and there together, or the
+// stdlibContractNames test in CollectionsTestSuite fails.
+//   class: LinkedList   type parameters: T   fields: head, tail, count (JSON)
+//   nodes: internal/Node.mt
 import * from "../../lib/interfaces/List.mt";
 import * from "../../lib/interfaces/Deque.mt";
 import * from "../../lib/Iterator.mt";

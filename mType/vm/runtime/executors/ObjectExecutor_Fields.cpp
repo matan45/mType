@@ -1,11 +1,14 @@
 #include "ObjectExecutor.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../utils/BoxingUtils.hpp"
+#include "../../../constants/StdlibContract.hpp"
 
 using vm::runtime::utils::autoBoxPrimitive;
 
 namespace vm::runtime
 {
+    namespace stdlib = ::constants::stdlib;
+
     void ObjectExecutor::handleGetFieldTyped(const bytecode::BytecodeProgram::Instruction& instr) {
         // MYT-212: class-targeted field read. Operands: [classNameIndex, fieldNameIndex].
         if (instr.numOperands() < 2) {
@@ -40,7 +43,7 @@ namespace vm::runtime
                                          valueObj->getClassName() == "Float" ||
                                          valueObj->getClassName() == "Bool" ||
                                          valueObj->getClassName() == "String");
-            if (!isAutoBoxedPrimitive || fieldName != "value") {
+            if (!isAutoBoxedPrimitive || fieldName != stdlib::box::VALUE) {
                 auto fieldOwnerClass = classDef->getFieldOwnerInHierarchy(fieldName, classDef);
                 std::string targetClassName = fieldOwnerClass ? fieldOwnerClass->getName() : classDef->getName();
                 auto accessContext = createAccessContext(targetClassName, false);

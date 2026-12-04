@@ -18,6 +18,7 @@
 #include <span>
 #include <unordered_map>
 #include <memory>
+#include "../../../constants/StdlibContract.hpp"
 
 namespace vm::runtime
 {
@@ -85,7 +86,7 @@ namespace vm::runtime
                                               valueObj->getClassName() == "Float" ||
                                               valueObj->getClassName() == "Bool" ||
                                               valueObj->getClassName() == "String");
-                if (!isAutoBoxedPrimitive || fieldName != "value") {
+                if (!isAutoBoxedPrimitive || fieldName != ::constants::stdlib::box::VALUE) {
                     auto fieldOwnerClass = classDef->getFieldOwnerInHierarchy(fieldName, classDef);
                     std::string targetClassName = fieldOwnerClass ? fieldOwnerClass->getName() : classDef->getName();
                     auto accessContext = createAccessContext(targetClassName, false);

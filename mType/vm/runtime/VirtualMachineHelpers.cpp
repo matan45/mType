@@ -13,9 +13,12 @@
 #include "utils/CheckedArithmetic.hpp"
 #include <sstream>
 #include <string>
+#include "../../constants/StdlibContract.hpp"
 
 namespace vm::runtime
 {
+    namespace stdlib = ::constants::stdlib;
+
     bool VirtualMachine::isTruthy(const value::Value& val) const
     {
         if (value::isBool(val))
@@ -99,9 +102,9 @@ namespace vm::runtime
                                 constructed = true;
                             }
                             // Pattern 2: just a "value" field (for primitive wrappers)
-                            else if (obj->getField("value") && classDef->getInstanceFields().size() == 1)
+                            else if (obj->getField(stdlib::box::VALUE) && classDef->getInstanceFields().size() == 1)
                             {
-                                value::Value valueVal = obj->getFieldValue("value");
+                                value::Value valueVal = obj->getFieldValue(stdlib::box::VALUE);
                                 result = valueToString(valueVal);
                                 constructed = true;
                             }
@@ -120,9 +123,9 @@ namespace vm::runtime
 
                 // Fallback: For primitive wrapper objects (String, Int, etc.), extract the "value" field
                 // Only if toString() doesn't exist or failed
-                if (obj->getField("value"))
+                if (obj->getField(stdlib::box::VALUE))
                 {
-                    value::Value fieldValue = obj->getFieldValue("value");
+                    value::Value fieldValue = obj->getFieldValue(stdlib::box::VALUE);
                     // Recursively convert the field value to string
                     return valueToString(fieldValue);
                 }
@@ -135,8 +138,8 @@ namespace vm::runtime
             if (obj)
             {
                 // For primitive wrapper value objects, extract "value" field
-                if (obj->hasField("value") && obj->getFieldCount() == 1) {
-                    return valueToString(obj->getFieldValue("value"));
+                if (obj->hasField(stdlib::box::VALUE) && obj->getFieldCount() == 1) {
+                    return valueToString(obj->getFieldValue(stdlib::box::VALUE));
                 }
                 return "<" + obj->getClassName() + ">";
             }

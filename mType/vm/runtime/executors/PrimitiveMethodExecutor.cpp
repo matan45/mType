@@ -6,8 +6,11 @@
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
 #include "../../../value/StringPool.hpp"
+#include "../../../constants/StdlibContract.hpp"
 
 namespace vm::runtime {
+    namespace stdlib = ::constants::stdlib;
+
 
 // MYT-319: all 31 INVOKE_* handlers live in the header. The unbox/box
 // helpers and the two remaining out-of-line handlers (handleInvokeBoolGetValue,
@@ -82,7 +85,7 @@ value::Value PrimitiveMethodExecutor::boxIntValue(int64_t val) {
     auto intClass = getIntClass();
     if (intClass->isValueClass()) {
         auto valueObj = std::make_shared<value::ValueObject>(intClass);
-        valueObj->setField("value", val);
+        valueObj->setField(stdlib::box::VALUE, val);
         return value::Value(valueObj);
     }
     return value::Value(boxInt(val));
@@ -92,7 +95,7 @@ value::Value PrimitiveMethodExecutor::boxFloatValue(double val) {
     auto floatClass = getFloatClass();
     if (floatClass->isValueClass()) {
         auto valueObj = std::make_shared<value::ValueObject>(floatClass);
-        valueObj->setField("value", val);
+        valueObj->setField(stdlib::box::VALUE, val);
         return value::Value(valueObj);
     }
     return value::Value(boxFloat(val));
@@ -106,7 +109,7 @@ std::shared_ptr<runtimeTypes::klass::ObjectInstance> PrimitiveMethodExecutor::bo
     }
     auto instance = value::ObjectInstancePool::getInstance().acquire(
         intClass, std::unordered_map<std::string, std::string>{});
-    instance->setField("value", value);
+    instance->setField(stdlib::box::VALUE, value);
     return instance;
 }
 
@@ -114,7 +117,7 @@ std::shared_ptr<runtimeTypes::klass::ObjectInstance> PrimitiveMethodExecutor::bo
     auto floatClass = getFloatClass();
     auto instance = value::ObjectInstancePool::getInstance().acquire(
         floatClass, std::unordered_map<std::string, std::string>{});
-    instance->setField("value", value);
+    instance->setField(stdlib::box::VALUE, value);
     return instance;
 }
 

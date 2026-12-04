@@ -5,12 +5,15 @@
 #include "../../../value/ObjectInstance.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ValueShim.hpp"
+#include "../../../constants/StdlibContract.hpp"
 
 // MYT-611: casts whose target is a primitive (`int`, `float`, `bool`,
 // `string`) when the value is an object. The box classes (`Int`, ...) as
 // targets keep the box and stay in TypeExecutor_Cast.cpp.
 namespace vm::runtime
 {
+    namespace stdlib = ::constants::stdlib;
+
     namespace
     {
         // The box class of a primitive target name; nullptr for any other name.
@@ -59,9 +62,9 @@ namespace vm::runtime
         {
             auto obj = value::asValueObject(val);
             className = obj->getClassName();
-            if (className == boxClass && obj->hasField("value"))
+            if (className == boxClass && obj->hasField(stdlib::box::VALUE))
             {
-                payload = obj->getFieldValue("value");
+                payload = obj->getFieldValue(stdlib::box::VALUE);
             }
         }
         else if (value::isAnyObject(val))
@@ -69,9 +72,9 @@ namespace vm::runtime
             // MYT-208: a stack-promoted box unwraps like a heap one.
             auto* obj = value::asObjectInstanceRaw(val);
             className = obj->getClassDefinitionRaw()->getName();
-            if (className == boxClass && obj->getField("value"))
+            if (className == boxClass && obj->getField(stdlib::box::VALUE))
             {
-                payload = obj->getFieldValue("value");
+                payload = obj->getFieldValue(stdlib::box::VALUE);
             }
         }
         else

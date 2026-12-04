@@ -6,12 +6,15 @@
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../value/ObjectInstance.hpp"
 #include <functional>
+#include "../constants/StdlibContract.hpp"
 // Key extraction, boxing, and materialization live in
 // SpecializedCollectionsBoxing.cpp to keep this file focused on the
 // storage core (probe/insert/erase/resize, hash, equality).
 
 namespace value
 {
+    namespace stdlib = ::constants::stdlib;
+
     namespace
     {
         size_t normalizeCapacity(size_t requested)
@@ -409,25 +412,25 @@ namespace value
     {
         if (kind_ == Kind::MAP)
         {
-            return (methodName == "put" && argCount == 2) ||
-                   (methodName == "get" && argCount == 1) ||
-                   (methodName == "containsKey" && argCount == 1) ||
-                   (methodName == "remove" && argCount == 1) ||
-                   (methodName == "size" && argCount == 0) ||
-                   (methodName == "empty" && argCount == 0) ||
-                   (methodName == "clear" && argCount == 0) ||
-                   (methodName == "getKeys" && argCount == 0) ||
-                   (methodName == "getValues" && argCount == 0) ||
-                   (methodName == "toArray" && argCount == 0) ||
-                   (methodName == "containsValue" && argCount == 1);
+            return (methodName == stdlib::hashMap::PUT && argCount == 2) ||
+                   (methodName == stdlib::hashMap::GET && argCount == 1) ||
+                   (methodName == stdlib::hashMap::CONTAINS_KEY && argCount == 1) ||
+                   (methodName == stdlib::hashMap::REMOVE && argCount == 1) ||
+                   (methodName == stdlib::hashMap::SIZE && argCount == 0) ||
+                   (methodName == stdlib::hashMap::EMPTY && argCount == 0) ||
+                   (methodName == stdlib::hashMap::CLEAR && argCount == 0) ||
+                   (methodName == stdlib::hashMap::GET_KEYS && argCount == 0) ||
+                   (methodName == stdlib::hashMap::GET_VALUES && argCount == 0) ||
+                   (methodName == stdlib::hashMap::TO_ARRAY && argCount == 0) ||
+                   (methodName == stdlib::hashMap::CONTAINS_VALUE && argCount == 1);
         }
 
-        return (methodName == "add" && argCount == 1) ||
-               (methodName == "contains" && argCount == 1) ||
-               (methodName == "remove" && argCount == 1) ||
-               (methodName == "size" && argCount == 0) ||
-               (methodName == "empty" && argCount == 0) ||
-               (methodName == "clear" && argCount == 0) ||
-               (methodName == "toArray" && argCount == 0);
+        return (methodName == stdlib::hashSet::ADD && argCount == 1) ||
+               (methodName == stdlib::hashSet::CONTAINS && argCount == 1) ||
+               (methodName == stdlib::hashSet::REMOVE && argCount == 1) ||
+               (methodName == stdlib::hashSet::SIZE && argCount == 0) ||
+               (methodName == stdlib::hashSet::EMPTY && argCount == 0) ||
+               (methodName == stdlib::hashSet::CLEAR && argCount == 0) ||
+               (methodName == stdlib::hashSet::TO_ARRAY && argCount == 0);
     }
 }

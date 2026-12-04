@@ -2,9 +2,12 @@
 #include "../../../value/AsyncPromiseValue.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ValueShim.hpp"
+#include "../../../constants/StdlibContract.hpp"
 
 namespace environment::registry::builtin
 {
+    namespace stdlib = ::constants::stdlib;
+
     ValuePrinter::ValuePrinter(MethodCallHandler handler)
         : methodCallHandler(handler)
     {
@@ -93,9 +96,9 @@ namespace environment::registry::builtin
             if (!v) { out << "null"; return; }
             const std::string& typeName = v->getClassName();
             if ((typeName == "String" || typeName == "Int" || typeName == "Bool" || typeName == "Float")
-                && v->hasField("value"))
+                && v->hasField(stdlib::box::VALUE))
             {
-                print(v->getFieldValue("value"), out, invoker);
+                print(v->getFieldValue(stdlib::box::VALUE), out, invoker);
             }
             else if (invoker && ValueConcat::declaresToString(v->getClassDefinition().get()))
             {
@@ -142,7 +145,7 @@ namespace environment::registry::builtin
                 auto resultObj = value::asObject(result);
                 if (resultObj)
                 {
-                    Value fieldValue = resultObj->getFieldValue("value");
+                    Value fieldValue = resultObj->getFieldValue(stdlib::box::VALUE);
 
                     if (value::isAnyString(fieldValue))
                     {
@@ -178,7 +181,7 @@ namespace environment::registry::builtin
             try
             {
                 // Try to get the 'value' field
-                Value fieldValue = value->getFieldValue("value");
+                Value fieldValue = value->getFieldValue(stdlib::box::VALUE);
                 return fieldValue;
             }
             catch (...)

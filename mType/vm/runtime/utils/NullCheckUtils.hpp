@@ -9,6 +9,7 @@
 #include "../../bytecode/BytecodeProgram.hpp"
 #include "../../../environment/Environment.hpp"
 #include "ErrorLocationHelper.hpp"
+#include "../../../constants/StdlibContract.hpp"
 
 namespace vm::runtime::utils
 {
@@ -68,7 +69,7 @@ namespace vm::runtime::utils
             auto obj = value::asObject(val);
             if (obj && obj->getClassDefinition()->getName() == "Bool")
             {
-                value::Value valueField = obj->getFieldValue("value");
+                value::Value valueField = obj->getFieldValue(::constants::stdlib::box::VALUE);
                 if (value::isBool(valueField))
                 {
                     return value::asBool(valueField);
@@ -81,7 +82,7 @@ namespace vm::runtime::utils
             auto obj = value::asValueObject(val);
             if (obj && obj->getClassName() == "Bool")
             {
-                value::Value valueField = obj->getFieldValue("value");
+                value::Value valueField = obj->getFieldValue(::constants::stdlib::box::VALUE);
                 if (value::isBool(valueField))
                 {
                     return value::asBool(valueField);

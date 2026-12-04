@@ -1,5 +1,11 @@
 // Float - Object wrapper for floating-point values
 // Provides a pure OOP interface for float operations
+//
+// NAMES THE RUNTIME READS (MYT-569): pinned in mType/constants/StdlibContract.hpp
+// (constants::stdlib::box). Rename here and there together, or the
+// stdlibContractNames test in CollectionsTestSuite fails.
+//   class: Float   fields: value, which must stay field 0 (the VM unboxes by
+//   name and by index 0)
 import * from "Bool.mt";
 import * from "Int.mt";
 

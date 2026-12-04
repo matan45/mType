@@ -1,4 +1,4 @@
-// Test: Stream.sorted() always throws (current impl per StreamImpl.mt:77).
+// Test: Stream.sorted() always throws (current impl per StreamImpl.mt:85).
 // It throws a raw string, which the VM rejects with "Only classes that inherit
 // from Exception can be thrown"; the string's own text is lost.
 import * from "../../lib/collections/ArrayList.mt";

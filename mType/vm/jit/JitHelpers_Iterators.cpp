@@ -17,6 +17,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "../../constants/StdlibContract.hpp"
 
 // MYT-147: Shape-A runtime helpers for the iterator protocol. Each helper is
 // invoked from JIT-compiled code; the JIT emitter marshals the receiver into
@@ -26,10 +27,12 @@
 
 namespace vm::jit
 {
+    namespace stdlib = ::constants::stdlib;
+
     namespace
     {
         // Wrap a raw array receiver in an ArrayIteratorHelper instance.
-        // Mirrors ObjectExecutor::handleGetIterator at ObjectExecutor.cpp:927-955.
+        // Mirrors ObjectExecutor::handleGetIterator in ObjectExecutor_Iteration.cpp.
         value::Value buildArrayIteratorHelper(vm::runtime::VirtualMachine* vm,
                                               const value::Value& arrayVal)
         {
@@ -41,14 +44,14 @@ namespace vm::jit
             auto classRegistry = env->getClassRegistry();
             if (!classRegistry)
                 throw errors::RuntimeException("JIT iterator: null class registry");
-            auto iteratorHelperClass = classRegistry->findClass("ArrayIteratorHelper");
+            auto iteratorHelperClass = classRegistry->findClass(stdlib::arrayIteratorHelper::NAME);
             if (!iteratorHelperClass)
                 throw errors::RuntimeException(
                     "ArrayIteratorHelper class not found - required for array iteration");
             auto iteratorInstance =
                 value::ObjectInstancePool::getInstance().acquire(iteratorHelperClass);
-            iteratorInstance->setField("array", arrayVal);
-            iteratorInstance->setField("index", static_cast<int64_t>(0));
+            iteratorInstance->setField(stdlib::arrayIteratorHelper::ARRAY, arrayVal);
+            iteratorInstance->setField(stdlib::arrayIteratorHelper::INDEX, static_cast<int64_t>(0));
             return value::Value(iteratorInstance);
         }
 
@@ -90,12 +93,13 @@ namespace vm::jit
                                          IteratorFastSlots> g_iteratorSlotCache;
 
         // Field name constants — reused by setField to avoid string literal
-        // temporaries on the hot path.
-        const std::string kFieldArray         = "array";
-        const std::string kFieldIndex         = "index";
-        const std::string kFieldData          = "data";
-        const std::string kFieldCurrentIndex  = "currentIndex";
-        const std::string kFieldListSize      = "listSize";
+        // temporaries on the hot path. They stay std::string objects because
+        // IteratorFastSlots::idxFieldName stores their addresses.
+        const std::string kFieldArray         = stdlib::arrayIteratorHelper::ARRAY;
+        const std::string kFieldIndex         = stdlib::arrayIteratorHelper::INDEX;
+        const std::string kFieldData          = stdlib::listIterator::DATA;
+        const std::string kFieldCurrentIndex  = stdlib::listIterator::CURRENT_INDEX;
+        const std::string kFieldListSize      = stdlib::listIterator::LIST_SIZE;
 
         const IteratorFastSlots* resolveSlots(
             const runtimeTypes::klass::ClassDefinition* classDef)
@@ -109,7 +113,7 @@ namespace vm::jit
 
             IteratorFastSlots slots;
             const std::string& name = classDef->getName();
-            if (name == "ArrayIteratorHelper")
+            if (name == stdlib::arrayIteratorHelper::NAME)
             {
                 slots.shape = IteratorShape::ARRAY_ITERATOR;
                 slots.idxSlot = classDef->getFieldIndex(kFieldIndex);
@@ -118,7 +122,7 @@ namespace vm::jit
                 if (slots.idxSlot == SIZE_MAX || slots.collSlot == SIZE_MAX)
                     slots.shape = IteratorShape::UNKNOWN;
             }
-            else if (name == "ListIterator")
+            else if (name == stdlib::listIterator::NAME)
             {
                 slots.shape = IteratorShape::LIST_ITERATOR;
                 slots.idxSlot = classDef->getFieldIndex(kFieldCurrentIndex);
@@ -244,7 +248,7 @@ namespace vm::jit
             if (!ctx->vm)
                 throw errors::RuntimeException("JIT iterator: null VM");
 
-            *dest = ctx->vm->callMethodFromJit(collection, "iterator", {});
+            *dest = ctx->vm->callMethodFromJit(collection, stdlib::iterable::ITERATOR, {});
         }
         catch (...)
         {
@@ -279,7 +283,7 @@ namespace vm::jit
             // receiver is one of the two stdlib iterator classes.
             if (tryFastHasNext(iterator, dest)) return;
 
-            *dest = ctx->vm->callMethodFromJit(iterator, "hasNext", {});
+            *dest = ctx->vm->callMethodFromJit(iterator, stdlib::iterator::HAS_NEXT, {});
         }
         catch (...)
         {
@@ -313,7 +317,7 @@ namespace vm::jit
             // MYT-155: monomorphic-shape fast path skips VM re-entry.
             if (tryFastNext(iterator, dest)) return;
 
-            *dest = ctx->vm->callMethodFromJit(iterator, "next", {});
+            *dest = ctx->vm->callMethodFromJit(iterator, stdlib::iterator::NEXT, {});
         }
         catch (...)
         {
@@ -322,8 +326,8 @@ namespace vm::jit
     }
 
     // ITERATOR_CLOSE: pop receiver from callArgs[0], call close(), swallow all
-    // exceptions (matches interpreter's try-with-resources behavior at
-    // ObjectExecutor.cpp:1040-1048). No dest - close() return is discarded.
+    // exceptions (matches interpreter's try-with-resources behavior in
+    // ObjectExecutor_Iteration.cpp). No dest - close() return is discarded.
     void jit_iterator_close(JitContext* ctx)
     {
         if (ctx->pendingException) return;
@@ -341,7 +345,7 @@ namespace vm::jit
 
         try
         {
-            (void)ctx->vm->callMethodFromJit(iterator, "close", {});
+            (void)ctx->vm->callMethodFromJit(iterator, stdlib::iterator::CLOSE, {});
         }
         catch (...)
         {

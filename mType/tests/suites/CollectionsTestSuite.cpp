@@ -1,11 +1,22 @@
 #include "CollectionsTestSuite.hpp"
 
 #include <cctype>
+#include <cstdint>
 #include <fstream>
 #include <iterator>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <vector>
+
+#include "../../constants/StdlibContract.hpp"
+#include "../../environment/Environment.hpp"
+#include "../../environment/registry/ClassDefinition.hpp"
+#include "../../environment/registry/InterfaceDefinition.hpp"
+#include "../../services/ScriptAPI.hpp"
+#include "../../value/ObjectInstance.hpp"
+#include "../../value/SpecializedCollections.hpp"
+#include "../../value/ValueShim.hpp"
 
 namespace tests::testSuite
 {
@@ -70,6 +81,197 @@ namespace tests::testSuite
             }
             if (!diverged.empty())
                 throw std::runtime_error("interface/class-twin .expected files differ:" + diverged);
+        }
+
+        // MYT-569: the runtime-to-stdlib name contract. Every name the C++
+        // runtime reads from the standard library is listed in
+        // constants/StdlibContract.hpp; these checks fail with a named message
+        // when the loaded library no longer declares one of them.
+        namespace contract = ::constants::stdlib;
+        using Failures = std::vector<std::string>;
+
+        std::string contractWhere(const contract::ContractType& type)
+        {
+            return std::string(type.name) + " (lib/" + type.libFile + ")";
+        }
+
+        void throwContractFailures(const Failures& failures)
+        {
+            if (failures.empty())
+                return;
+            std::string msg = "stdlib contract broken; the library no longer matches "
+                              "mType/constants/StdlibContract.hpp:";
+            for (const auto& failure : failures)
+                msg += "\n  - " + failure;
+            throw std::runtime_error(msg);
+        }
+
+        // Fields: own fields only, the same check the native-store detection
+        // (ObjectInstanceHelper_New.cpp) uses. Methods: found on the class or
+        // a parent, with the arity the runtime dispatches by.
+        void checkContractClass(const environment::Environment& env,
+                                const contract::ContractType& type, Failures& failures)
+        {
+            auto classDef = env.findClass(type.name);
+            if (!classDef)
+            {
+                failures.push_back("class " + contractWhere(type) + " not found");
+                return;
+            }
+            for (const char* field : type.fields)
+                if (!classDef->hasField(field))
+                    failures.push_back(contractWhere(type) + " has no field '" + field + "'");
+            for (const char* param : type.typeParams)
+                if (!classDef->hasGenericParameter(param))
+                    failures.push_back(contractWhere(type) + " has no type parameter '" + param + "'");
+            for (const auto& method : type.methods)
+                if (!classDef->findMethodInHierarchy(method.name, method.arity))
+                    failures.push_back(contractWhere(type) + " has no method " + method.name +
+                                       "/" + std::to_string(method.arity));
+        }
+
+        void checkContractInterface(const environment::Environment& env,
+                                    const contract::ContractType& type, Failures& failures)
+        {
+            auto iface = env.findInterface(type.name);
+            if (!iface)
+            {
+                failures.push_back("interface " + contractWhere(type) + " not found");
+                return;
+            }
+            for (const auto& method : type.methods)
+                if (!iface->findMethod(method.name, method.arity))
+                    failures.push_back(contractWhere(type) + " has no method " + method.name +
+                                       "/" + std::to_string(method.arity));
+        }
+
+        // The runtime reads the box payload by name and also by index 0.
+        void checkContractBoxClass(const environment::Environment& env,
+                                   const contract::ContractType& type, Failures& failures)
+        {
+            checkContractClass(env, type, failures);
+            auto classDef = env.findClass(type.name);
+            if (classDef && classDef->hasField(contract::box::VALUE) &&
+                classDef->getFieldIndex(contract::box::VALUE) != 0)
+                failures.push_back(contractWhere(type) + ": field '" + contract::box::VALUE +
+                                   "' must be field 0");
+        }
+
+        // Each bootstrap *Hot(calls) function runs one for-each `calls` times
+        // over [1, 2, 3]; 300 calls take the loop past the JIT hot threshold.
+        void checkForEachCompletes(services::ScriptAPI& api, const std::string& function,
+                                   const std::string& source, Failures& failures)
+        {
+            constexpr int64_t kCalls = 300;
+            try
+            {
+                value::Value result = api.callFunction(function, { value::Value(kCalls) });
+                if (!value::isInt(result) || value::asInt(result) != kCalls * 6)
+                    failures.push_back("for-each over " + source + " did not complete: " + function +
+                                       " returned a wrong result");
+            }
+            catch (const std::exception& e)
+            {
+                failures.push_back("for-each over " + source + " did not complete: " + e.what());
+            }
+        }
+
+        void checkStdlibContractNames(services::ScriptAPI& api)
+        {
+            const environment::Environment& env = *api.getEnvironment();
+            Failures failures;
+            for (const auto& type : contract::CLASSES)
+                checkContractClass(env, type, failures);
+            for (const auto& type : contract::INTERFACES)
+                checkContractInterface(env, type, failures);
+            for (const auto& type : contract::BOX_CLASSES)
+                checkContractBoxClass(env, type, failures);
+
+            // GET_ITERATOR builds an ArrayIteratorHelper from one argument.
+            auto helper = env.findClass(contract::arrayIteratorHelper::NAME);
+            if (helper && !helper->findConstructor(1))
+                failures.push_back(std::string(contract::arrayIteratorHelper::NAME) +
+                                   " (lib/stream/StreamImpl.mt) has no one-argument constructor");
+
+            checkForEachCompletes(api, "forEachArrayListHot", "an ArrayList", failures);
+            checkForEachCompletes(api, "forEachArrayHot", "a plain array", failures);
+            checkForEachCompletes(api, "forEachLinkedListHot", "a LinkedList (iterator protocol)", failures);
+            throwContractFailures(failures);
+        }
+
+        const value::SpecializedCollectionStorage* nativeStoreOf(const value::Value& v)
+        {
+            if (!value::isAnyObject(v))
+                return nullptr;
+            const auto* instance = value::asObjectInstanceRaw(v);
+            return instance ? instance->getSpecializedCollection() : nullptr;
+        }
+
+        // A method the header lists must be intercepted at exactly its arity;
+        // otherwise its .mt body would run against the store's empty fields.
+        void checkInterceptedMethods(const value::SpecializedCollectionStorage& store,
+                                     const contract::ContractType& type, Failures& failures)
+        {
+            for (const auto& method : type.methods)
+            {
+                const std::string name = std::string(type.name) + "." + method.name + "/" +
+                                         std::to_string(method.arity);
+                if (!store.isSpecializedMethod(method.name, method.arity))
+                    failures.push_back(name + " is not intercepted by the native store");
+                if (store.isSpecializedMethod(method.name, method.arity + 1))
+                    failures.push_back(name + ": the native store also intercepts arity " +
+                                       std::to_string(method.arity + 1));
+            }
+        }
+
+        const contract::ContractType& contractClass(const char* name)
+        {
+            for (const auto& type : contract::CLASSES)
+                if (std::string(type.name) == name)
+                    return type;
+            throw std::runtime_error(std::string("no contract entry for ") + name);
+        }
+
+        // `make` returns a fresh collection; it must carry the native store
+        // of `kind` keyed by `tag` (detection: ObjectInstanceHelper_New.cpp).
+        void checkNativeStoreAttached(services::ScriptAPI& api, const std::string& make,
+                                      const std::string& what, const contract::ContractType& type,
+                                      value::SpecializedCollectionStorage::Kind kind,
+                                      value::PrimitiveTypeTag tag, Failures& failures)
+        {
+            value::Value collection = api.callFunction(make);
+            const auto* store = nativeStoreOf(collection);
+            if (!store)
+            {
+                failures.push_back(what + " has no native store: " + contractWhere(type) +
+                                   " no longer matches the native-store detection");
+                return;
+            }
+            if (store->getKind() != kind || store->getKeyTag() != tag)
+                failures.push_back(what + " has a native store of the wrong kind or key type");
+            checkInterceptedMethods(*store, type, failures);
+        }
+
+        void checkStdlibContractNativeStore(services::ScriptAPI& api)
+        {
+            using Kind = value::SpecializedCollectionStorage::Kind;
+            Failures failures;
+            checkNativeStoreAttached(api, "makeIntIntMap", "new HashMap<Int, Int>()",
+                                     contractClass(contract::hashMap::NAME), Kind::MAP,
+                                     value::PrimitiveTypeTag::INT, failures);
+            checkNativeStoreAttached(api, "makeStringSet", "new HashSet<String>()",
+                                     contractClass(contract::hashSet::NAME), Kind::SET,
+                                     value::PrimitiveTypeTag::STRING, failures);
+
+            // GridKey has hand-written equals/hashCode, so this map must stay
+            // on the script HashMap.mt path.
+            value::Value userKeyMap = api.callFunction("makeUserKeyMap");
+            if (!value::isAnyObject(userKeyMap))
+                failures.push_back("makeUserKeyMap did not return a HashMap");
+            else if (nativeStoreOf(userKeyMap))
+                failures.push_back("new HashMap<GridKey, Int>() got a native store; a key class "
+                                   "with hand-written equals/hashCode must use the script path");
+            throwContractFailures(failures);
         }
     }
 
@@ -359,5 +561,20 @@ namespace tests::testSuite
         addCallbackTest("MYT-566 Interface And Class Twin Expected Files Identical",
                         "",
                         [](services::ScriptAPI&) { checkInterfaceTwinsIdentical(passPath); });
+
+        // === MYT-569 STDLIB CONTRACT ===
+        // Every stdlib name the runtime reads (constants/StdlibContract.hpp)
+        // must exist in the loaded library; ArrayList, array and LinkedList
+        // for-each must complete in both tiers.
+        addCallbackTest("stdlibContractNames",
+                        passPath + "stdlibContractBootstrap.mt",
+                        [](services::ScriptAPI& api) { checkStdlibContractNames(api); });
+
+        // HashMap<Int, Int> and HashSet<String> get the native store with every
+        // intercepted method; a user-class-keyed map does not. Regression net
+        // for MYT-257, which would replace the detection.
+        addCallbackTest("stdlibContractNativeStoreAttached",
+                        passPath + "stdlibContractBootstrap.mt",
+                        [](services::ScriptAPI& api) { checkStdlibContractNativeStore(api); });
     }
 }

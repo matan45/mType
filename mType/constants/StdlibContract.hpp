@@ -1,0 +1,273 @@
+#pragma once
+
+#include <cstddef>
+#include <span>
+
+// MYT-569: the runtime-to-stdlib name contract.
+//
+// Every class, field, method and type-parameter name of the standard library
+// (mType/tests/testFiles/lib/) that C++ code reads by string lives here, and
+// the C++ sites use these constants instead of string literals. Each stdlib
+// file that defines one of these names lists them in its header comment.
+// CollectionsTestSuite (stdlibContractNames, stdlibContractNativeStoreAttached)
+// fails with a named message when the loaded library no longer matches.
+//
+// This header is a list of names only. No behaviour belongs here.
+//
+// Out of scope (separate contracts): exception class and field names
+// (constants/ExceptionConstants.hpp and the VM throw sites), the box class
+// names Int/Float/Bool/String used as language types (TypeCatalog, parser,
+// compiler), and the language server's hover/completion tables.
+//
+// MYT-403 removes the json/ and net/ field writes; when it lands, drop the
+// entries whose only readers are json/ and net/ (stack, arrayQueue,
+// linkedList, node, and arrayList::CAPACITY).
+
+namespace constants::stdlib {
+
+    struct ContractMethod {
+        const char* name;
+        std::size_t arity;  // parameter count, excluding `this`
+    };
+
+    // One stdlib type and the names of it the runtime reads.
+    struct ContractType {
+        const char* name;
+        const char* libFile;  // relative to mType/tests/testFiles/lib/
+        std::span<const char* const> fields = {};
+        std::span<const char* const> typeParams = {};
+        std::span<const ContractMethod> methods = {};
+    };
+
+    // Type parameter of every single-parameter collection.
+    // Read by: ObjectInstanceHelper_New.cpp (HashSet element binding),
+    // JsonDeserializer_Collections.cpp.
+    constexpr const char* ELEMENT_TYPE_PARAM = "T";
+
+    // lib/primitives/{Int,Float,Bool,String}.mt. Not lib/primitives/Box.mt,
+    // which the runtime never reads.
+    namespace box {
+        // The wrapped primitive. Must be field 0 of every box class
+        // (PrimitiveTypeTag.hpp, BoxingUtils.hpp, PrimitiveUnbox.cpp).
+        // Read by: the VM/JIT unbox, arithmetic, concat, compare, cast, lambda
+        // and print paths, the box caches, json/ and net/.
+        constexpr const char* VALUE = "value";
+
+        // Listed for the contract test only; the runtime's own uses of these
+        // names are language types and out of scope (see the top comment).
+        constexpr const char* INT = "Int";
+        constexpr const char* FLOAT = "Float";
+        constexpr const char* BOOL = "Bool";
+        constexpr const char* STRING = "String";
+
+        constexpr const char* FIELDS[] = { VALUE };
+    }
+
+    // lib/Iterable.mt
+    namespace iterable {
+        // Read by: TypeValidator_Operations.cpp (for-each source must implement it).
+        constexpr const char* NAME = "Iterable";
+        // Read by: ObjectExecutor_Iteration.cpp, JitHelpers_Iterators.cpp (GET_ITERATOR).
+        constexpr const char* ITERATOR = "iterator";
+        // Read by: ControlFlowCompiler_ForEach.cpp (`x.toArray()` source is an array).
+        constexpr const char* TO_ARRAY = "toArray";
+
+        constexpr ContractMethod METHODS[] = { { ITERATOR, 0 }, { TO_ARRAY, 0 } };
+    }
+
+    // lib/Iterator.mt
+    namespace iterator {
+        // Listed for the contract test only.
+        constexpr const char* NAME = "Iterator";
+        // Read by: ObjectExecutor_Iteration.cpp, JitHelpers_Iterators.cpp
+        // (ITERATOR_HAS_NEXT, ITERATOR_NEXT, ITERATOR_CLOSE).
+        constexpr const char* HAS_NEXT = "hasNext";
+        constexpr const char* NEXT = "next";
+        constexpr const char* CLOSE = "close";
+
+        constexpr ContractMethod METHODS[] = { { HAS_NEXT, 0 }, { NEXT, 0 }, { CLOSE, 0 } };
+    }
+
+    // lib/collections/ArrayList.mt
+    // Read by: ControlFlowCompiler_ForEach.cpp (NAME, DATA, COUNT: for-each
+    // fast path), JsonSerializer*.cpp, JsonDeserializer_Collections.cpp.
+    namespace arrayList {
+        constexpr const char* NAME = "ArrayList";
+        constexpr const char* DATA = "data";
+        constexpr const char* CAPACITY = "capacity";
+        constexpr const char* COUNT = "count";
+
+        constexpr const char* FIELDS[] = { DATA, CAPACITY, COUNT };
+        constexpr const char* TYPE_PARAMS[] = { ELEMENT_TYPE_PARAM };
+    }
+
+    // lib/collections/Stack.mt
+    // Read by: JsonSerializer*.cpp, JsonDeserializer_Collections.cpp.
+    namespace stack {
+        constexpr const char* NAME = "Stack";
+        constexpr const char* DATA = "data";
+        constexpr const char* CAPACITY = "capacity";
+        constexpr const char* TOP = "top";
+
+        constexpr const char* FIELDS[] = { DATA, CAPACITY, TOP };
+        constexpr const char* TYPE_PARAMS[] = { ELEMENT_TYPE_PARAM };
+    }
+
+    // lib/collections/ArrayQueue.mt
+    // Read by: JsonSerializer*.cpp, JsonDeserializer_Collections.cpp.
+    namespace arrayQueue {
+        constexpr const char* NAME = "ArrayQueue";
+        constexpr const char* DATA = "data";
+        constexpr const char* CAPACITY = "capacity";
+        constexpr const char* FRONT = "front";
+        constexpr const char* REAR = "rear";
+        constexpr const char* COUNT = "count";
+
+        constexpr const char* FIELDS[] = { DATA, CAPACITY, FRONT, REAR, COUNT };
+        constexpr const char* TYPE_PARAMS[] = { ELEMENT_TYPE_PARAM };
+    }
+
+    // lib/collections/LinkedList.mt
+    // Read by: JsonSerializer*.cpp, JsonDeserializer_Collections.cpp.
+    namespace linkedList {
+        constexpr const char* NAME = "LinkedList";
+        constexpr const char* HEAD = "head";
+        constexpr const char* TAIL = "tail";
+        constexpr const char* COUNT = "count";
+
+        constexpr const char* FIELDS[] = { HEAD, TAIL, COUNT };
+        constexpr const char* TYPE_PARAMS[] = { ELEMENT_TYPE_PARAM };
+    }
+
+    // lib/internal/Node.mt (LinkedList nodes)
+    // Read by: JsonSerializer_Collections.cpp, JsonDeserializer_Collections.cpp.
+    namespace node {
+        constexpr const char* NAME = "Node";
+        constexpr const char* DATA = "data";
+        constexpr const char* NEXT = "next";
+        constexpr const char* PREV = "prev";
+
+        constexpr const char* FIELDS[] = { DATA, NEXT, PREV };
+        constexpr const char* TYPE_PARAMS[] = { ELEMENT_TYPE_PARAM };
+    }
+
+    // lib/collections/HashMap.mt
+    // Read by: ObjectInstanceHelper_New.cpp (native-store detection and
+    // initial capacity), SpecializedCollections.cpp, ObjectExecutor_MethodsSpecial.cpp
+    // and JitHelpers_ObjectCalls.cpp (intercepted methods), JsonSerializer*.cpp,
+    // JsonDeserializer_Collections.cpp, HashMapMarshal.cpp.
+    namespace hashMap {
+        constexpr const char* NAME = "HashMap";
+
+        constexpr const char* KEYS = "keys";
+        constexpr const char* VALUES = "values";
+        constexpr const char* HASHES = "hashes";
+        constexpr const char* CAPACITY = "capacity";
+        constexpr const char* COUNT = "count";
+
+        constexpr const char* KEY_TYPE_PARAM = "K";
+        constexpr const char* VALUE_TYPE_PARAM = "V";
+
+        // Methods the native store intercepts by name and arity. A renamed
+        // method would run its .mt body against the store's empty fields.
+        constexpr const char* PUT = "put";
+        constexpr const char* GET = "get";
+        constexpr const char* CONTAINS_KEY = "containsKey";
+        constexpr const char* REMOVE = "remove";
+        constexpr const char* SIZE = "size";
+        constexpr const char* EMPTY = "empty";
+        constexpr const char* CLEAR = "clear";
+        constexpr const char* GET_KEYS = "getKeys";
+        constexpr const char* GET_VALUES = "getValues";
+        constexpr const char* TO_ARRAY = "toArray";
+        constexpr const char* CONTAINS_VALUE = "containsValue";
+
+        constexpr const char* FIELDS[] = { KEYS, VALUES, HASHES, CAPACITY, COUNT };
+        constexpr const char* TYPE_PARAMS[] = { KEY_TYPE_PARAM, VALUE_TYPE_PARAM };
+        constexpr ContractMethod NATIVE_STORE_METHODS[] = {
+            { PUT, 2 }, { GET, 1 }, { CONTAINS_KEY, 1 }, { REMOVE, 1 },
+            { SIZE, 0 }, { EMPTY, 0 }, { CLEAR, 0 }, { GET_KEYS, 0 },
+            { GET_VALUES, 0 }, { TO_ARRAY, 0 }, { CONTAINS_VALUE, 1 },
+        };
+    }
+
+    // lib/collections/HashSet.mt
+    // Read by: the same sites as hashMap.
+    namespace hashSet {
+        constexpr const char* NAME = "HashSet";
+
+        constexpr const char* ELEMENTS = "elements";
+        constexpr const char* HASHES = "hashes";
+        constexpr const char* CAPACITY = "capacity";
+        constexpr const char* COUNT = "count";
+
+        constexpr const char* ADD = "add";
+        constexpr const char* CONTAINS = "contains";
+        constexpr const char* REMOVE = "remove";
+        constexpr const char* TO_ARRAY = "toArray";
+        // The native-store dispatch handles these three for maps and sets in
+        // one shared branch, so they are the same names as HashMap's.
+        constexpr const char* SIZE = hashMap::SIZE;
+        constexpr const char* EMPTY = hashMap::EMPTY;
+        constexpr const char* CLEAR = hashMap::CLEAR;
+
+        constexpr const char* FIELDS[] = { ELEMENTS, HASHES, CAPACITY, COUNT };
+        constexpr const char* TYPE_PARAMS[] = { ELEMENT_TYPE_PARAM };
+        constexpr ContractMethod NATIVE_STORE_METHODS[] = {
+            { ADD, 1 }, { CONTAINS, 1 }, { REMOVE, 1 }, { SIZE, 0 },
+            { EMPTY, 0 }, { CLEAR, 0 }, { TO_ARRAY, 0 },
+        };
+    }
+
+    // lib/iterators/ListIterator.mt
+    // Read by: JitHelpers_Iterators.cpp (indexed fast path).
+    namespace listIterator {
+        constexpr const char* NAME = "ListIterator";
+        constexpr const char* DATA = "data";
+        constexpr const char* CURRENT_INDEX = "currentIndex";
+        constexpr const char* LIST_SIZE = "listSize";
+
+        constexpr const char* FIELDS[] = { DATA, CURRENT_INDEX, LIST_SIZE };
+    }
+
+    // lib/stream/StreamImpl.mt (class ArrayIteratorHelper)
+    // Read by: ObjectExecutor_Iteration.cpp, JitHelpers_Iterators.cpp (GET_ITERATOR
+    // on a runtime array; the compiler lowers source-level array loops to an
+    // index loop, so this is a fallback). Must keep a one-argument constructor.
+    namespace arrayIteratorHelper {
+        constexpr const char* NAME = "ArrayIteratorHelper";
+        constexpr const char* ARRAY = "array";
+        constexpr const char* INDEX = "index";
+
+        constexpr const char* FIELDS[] = { ARRAY, INDEX };
+    }
+
+    // The tables the contract test walks.
+    constexpr ContractType CLASSES[] = {
+        { arrayList::NAME, "collections/ArrayList.mt", arrayList::FIELDS, arrayList::TYPE_PARAMS },
+        { stack::NAME, "collections/Stack.mt", stack::FIELDS, stack::TYPE_PARAMS },
+        { arrayQueue::NAME, "collections/ArrayQueue.mt", arrayQueue::FIELDS, arrayQueue::TYPE_PARAMS },
+        { linkedList::NAME, "collections/LinkedList.mt", linkedList::FIELDS, linkedList::TYPE_PARAMS },
+        { node::NAME, "internal/Node.mt", node::FIELDS, node::TYPE_PARAMS },
+        { hashMap::NAME, "collections/HashMap.mt", hashMap::FIELDS, hashMap::TYPE_PARAMS,
+          hashMap::NATIVE_STORE_METHODS },
+        { hashSet::NAME, "collections/HashSet.mt", hashSet::FIELDS, hashSet::TYPE_PARAMS,
+          hashSet::NATIVE_STORE_METHODS },
+        { listIterator::NAME, "iterators/ListIterator.mt", listIterator::FIELDS, {},
+          iterator::METHODS },
+        { arrayIteratorHelper::NAME, "stream/StreamImpl.mt", arrayIteratorHelper::FIELDS, {},
+          iterator::METHODS },
+    };
+
+    constexpr ContractType INTERFACES[] = {
+        { iterable::NAME, "Iterable.mt", {}, {}, iterable::METHODS },
+        { iterator::NAME, "Iterator.mt", {}, {}, iterator::METHODS },
+    };
+
+    constexpr ContractType BOX_CLASSES[] = {
+        { box::INT, "primitives/Int.mt", box::FIELDS },
+        { box::FLOAT, "primitives/Float.mt", box::FIELDS },
+        { box::BOOL, "primitives/Bool.mt", box::FIELDS },
+        { box::STRING, "primitives/String.mt", box::FIELDS },
+    };
+}

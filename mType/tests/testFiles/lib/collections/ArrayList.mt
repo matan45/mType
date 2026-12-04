@@ -1,4 +1,10 @@
 // ArrayList<T> - Dynamic resizable list implementation
+//
+// NAMES THE RUNTIME READS (MYT-569): pinned in mType/constants/StdlibContract.hpp
+// (constants::stdlib::arrayList). Rename here and there together, or the
+// stdlibContractNames test in CollectionsTestSuite fails.
+//   class: ArrayList   type parameters: T
+//   fields: data, count (for-each fast path), capacity (JSON)
 import * from "../../lib/interfaces/List.mt";
 import * from "../../lib/Iterator.mt";
 import * from "../../lib/iterators/ListIterator.mt";

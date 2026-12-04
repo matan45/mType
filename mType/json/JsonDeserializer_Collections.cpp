@@ -8,6 +8,7 @@
 #include "../value/ObjectInstancePool.hpp"
 #include "../value/ValueShim.hpp"
 #include "../errors/RuntimeException.hpp"
+#include "../constants/StdlibContract.hpp"
 
 namespace
 {
@@ -39,6 +40,8 @@ namespace
 
 namespace json
 {
+    namespace stdlib = ::constants::stdlib;
+
     value::Value JsonDeserializer::deserializeCollection(
         const std::shared_ptr<JsonValue>& json, const std::string& className)
     {
@@ -76,7 +79,7 @@ namespace json
         // Resolve element type from generic binding.
         std::string elemType;
         const auto& bindings = instance->getGenericTypeBindings();
-        auto tIt = bindings.find("T");
+        auto tIt = bindings.find(stdlib::ELEMENT_TYPE_PARAM);
         if (tIt != bindings.end())
             elemType = tIt->second;
 
@@ -89,27 +92,27 @@ namespace json
             dataArr->set(i, elem);
         }
 
-        if (className == "ArrayList")
+        if (className == stdlib::arrayList::NAME)
         {
-            instance->setField("data", dataArr);
-            instance->setField("count", count);
-            instance->setField("capacity", count);
+            instance->setField(stdlib::arrayList::DATA, dataArr);
+            instance->setField(stdlib::arrayList::COUNT, count);
+            instance->setField(stdlib::arrayList::CAPACITY, count);
         }
-        else if (className == "Stack")
+        else if (className == stdlib::stack::NAME)
         {
-            instance->setField("data", dataArr);
-            instance->setField("top", count - 1);
-            instance->setField("capacity", count);
+            instance->setField(stdlib::stack::DATA, dataArr);
+            instance->setField(stdlib::stack::TOP, count - 1);
+            instance->setField(stdlib::stack::CAPACITY, count);
         }
-        else if (className == "ArrayQueue")
+        else if (className == stdlib::arrayQueue::NAME)
         {
-            instance->setField("data", dataArr);
-            instance->setField("front", int64_t(0));
-            instance->setField("rear", count);
-            instance->setField("count", count);
-            instance->setField("capacity", count);
+            instance->setField(stdlib::arrayQueue::DATA, dataArr);
+            instance->setField(stdlib::arrayQueue::FRONT, int64_t(0));
+            instance->setField(stdlib::arrayQueue::REAR, count);
+            instance->setField(stdlib::arrayQueue::COUNT, count);
+            instance->setField(stdlib::arrayQueue::CAPACITY, count);
         }
-        else if (className == "LinkedList")
+        else if (className == stdlib::linkedList::NAME)
         {
             return deserializeLinkedListCollection(json);
         }
@@ -120,11 +123,11 @@ namespace json
     value::Value JsonDeserializer::deserializeLinkedListCollection(
         const std::shared_ptr<JsonValue>& json)
     {
-        auto classDef = environment->findClass("LinkedList");
+        auto classDef = environment->findClass(stdlib::linkedList::NAME);
         if (!classDef)
             throw errors::RuntimeException("Unknown class 'LinkedList' during JSON deserialization");
 
-        auto nodeDef = environment->findClass("Node");
+        auto nodeDef = environment->findClass(stdlib::node::NAME);
         if (!nodeDef)
             throw errors::RuntimeException("Unknown class 'Node' during JSON deserialization");
 
@@ -135,24 +138,24 @@ namespace json
 
         if (!json->hasProperty("elements"))
         {
-            instance->setField("head", nullptr);
-            instance->setField("tail", nullptr);
-            instance->setField("count", int64_t(0));
+            instance->setField(stdlib::linkedList::HEAD, nullptr);
+            instance->setField(stdlib::linkedList::TAIL, nullptr);
+            instance->setField(stdlib::linkedList::COUNT, int64_t(0));
             return instance;
         }
 
         const auto& elements = json->getProperty("elements")->asArray();
         if (elements.empty())
         {
-            instance->setField("head", nullptr);
-            instance->setField("tail", nullptr);
-            instance->setField("count", int64_t(0));
+            instance->setField(stdlib::linkedList::HEAD, nullptr);
+            instance->setField(stdlib::linkedList::TAIL, nullptr);
+            instance->setField(stdlib::linkedList::COUNT, int64_t(0));
             return instance;
         }
 
         std::string elemType;
         const auto& bindings = instance->getGenericTypeBindings();
-        auto tIt = bindings.find("T");
+        auto tIt = bindings.find(stdlib::ELEMENT_TYPE_PARAM);
         if (tIt != bindings.end())
             elemType = tIt->second;
 
@@ -163,18 +166,18 @@ namespace json
         {
             auto node = value::ObjectInstancePool::getInstance().acquire(nodeDef);
             if (!elemType.empty())
-                node->setGenericTypeBinding("T", elemType);
+                node->setGenericTypeBinding(stdlib::ELEMENT_TYPE_PARAM, elemType);
 
             value::Value elemVal = elemType.empty()
                 ? fromJsonValue(elements[i])
                 : convertToFieldType(elements[i], elemType);
 
-            node->setField("data", elemVal);
-            node->setField("next", nullptr);
-            node->setField("prev", prevNode ? value::Value(prevNode) : value::Value(nullptr));
+            node->setField(stdlib::node::DATA, elemVal);
+            node->setField(stdlib::node::NEXT, nullptr);
+            node->setField(stdlib::node::PREV, prevNode ? value::Value(prevNode) : value::Value(nullptr));
 
             if (prevNode)
-                prevNode->setField("next", value::Value(node));
+                prevNode->setField(stdlib::node::NEXT, value::Value(node));
 
             if (i == 0)
                 headNode = node;
@@ -182,9 +185,9 @@ namespace json
             prevNode = node;
         }
 
-        instance->setField("head", value::Value(headNode));
-        instance->setField("tail", value::Value(prevNode));
-        instance->setField("count", static_cast<int64_t>(elements.size()));
+        instance->setField(stdlib::linkedList::HEAD, value::Value(headNode));
+        instance->setField(stdlib::linkedList::TAIL, value::Value(prevNode));
+        instance->setField(stdlib::linkedList::COUNT, static_cast<int64_t>(elements.size()));
 
         return instance;
     }
@@ -205,7 +208,7 @@ namespace json
         {
             auto obj = value::asObject(val);
             if (!obj) return 0;
-            value::Value innerVal = obj->getFieldValue("value");
+            value::Value innerVal = obj->getFieldValue(stdlib::box::VALUE);
             if (value::isVoid(innerVal)) return 0;
             return hashPrimitive(innerVal);
         }
@@ -215,7 +218,7 @@ namespace json
         {
             auto vo = value::asValueObject(val);
             if (!vo) return 0;
-            value::Value inner = vo->getFieldValue("value");
+            value::Value inner = vo->getFieldValue(stdlib::box::VALUE);
             return hashPrimitive(inner);
         }
 
@@ -233,7 +236,7 @@ namespace json
     value::Value JsonDeserializer::deserializeHashMapCollection(
         const std::shared_ptr<JsonValue>& json)
     {
-        auto classDef = environment->findClass("HashMap");
+        auto classDef = environment->findClass(stdlib::hashMap::NAME);
         if (!classDef)
             throw errors::RuntimeException("Unknown class 'HashMap' during JSON deserialization");
 
@@ -244,8 +247,8 @@ namespace json
 
         std::string keyType, valType;
         const auto& bindings = instance->getGenericTypeBindings();
-        auto kIt = bindings.find("K");
-        auto vIt = bindings.find("V");
+        auto kIt = bindings.find(stdlib::hashMap::KEY_TYPE_PARAM);
+        auto vIt = bindings.find(stdlib::hashMap::VALUE_TYPE_PARAM);
         if (kIt != bindings.end()) keyType = kIt->second;
         if (vIt != bindings.end()) valType = vIt->second;
 
@@ -301,11 +304,11 @@ namespace json
                 values->set(i, nullptr);
             }
 
-            instance->setField("keys", keys);
-            instance->setField("values", values);
-            instance->setField("hashes", hashes);
-            instance->setField("capacity", capacity);
-            instance->setField("count", int64_t(0));
+            instance->setField(stdlib::hashMap::KEYS, keys);
+            instance->setField(stdlib::hashMap::VALUES, values);
+            instance->setField(stdlib::hashMap::HASHES, hashes);
+            instance->setField(stdlib::hashMap::CAPACITY, capacity);
+            instance->setField(stdlib::hashMap::COUNT, int64_t(0));
             return instance;
         }
 
@@ -348,11 +351,11 @@ namespace json
             hashes->set(static_cast<size_t>(idx), rawHash);
         }
 
-        instance->setField("keys", keys);
-        instance->setField("values", values);
-        instance->setField("hashes", hashes);
-        instance->setField("capacity", capacity);
-        instance->setField("count", count);
+        instance->setField(stdlib::hashMap::KEYS, keys);
+        instance->setField(stdlib::hashMap::VALUES, values);
+        instance->setField(stdlib::hashMap::HASHES, hashes);
+        instance->setField(stdlib::hashMap::CAPACITY, capacity);
+        instance->setField(stdlib::hashMap::COUNT, count);
 
         return instance;
     }
@@ -360,7 +363,7 @@ namespace json
     value::Value JsonDeserializer::deserializeHashSetCollection(
         const std::shared_ptr<JsonValue>& json)
     {
-        auto classDef = environment->findClass("HashSet");
+        auto classDef = environment->findClass(stdlib::hashSet::NAME);
         if (!classDef)
             throw errors::RuntimeException("Unknown class 'HashSet' during JSON deserialization");
 
@@ -371,7 +374,7 @@ namespace json
 
         std::string elemType;
         const auto& bindings = instance->getGenericTypeBindings();
-        auto tIt = bindings.find("T");
+        auto tIt = bindings.find(stdlib::ELEMENT_TYPE_PARAM);
         if (tIt != bindings.end()) elemType = tIt->second;
 
         auto specializedElemTag = specializableTypeNameToTag(elemType);
@@ -415,10 +418,10 @@ namespace json
             for (size_t i = 0; i < static_cast<size_t>(capacity); ++i)
                 elements->set(i, nullptr);
 
-            instance->setField("elements", elements);
-            instance->setField("hashes", hashes);
-            instance->setField("capacity", capacity);
-            instance->setField("count", int64_t(0));
+            instance->setField(stdlib::hashSet::ELEMENTS, elements);
+            instance->setField(stdlib::hashSet::HASHES, hashes);
+            instance->setField(stdlib::hashSet::CAPACITY, capacity);
+            instance->setField(stdlib::hashSet::COUNT, int64_t(0));
             return instance;
         }
 
@@ -451,10 +454,10 @@ namespace json
             hashes->set(static_cast<size_t>(idx), rawHash);
         }
 
-        instance->setField("elements", elements);
-        instance->setField("hashes", hashes);
-        instance->setField("capacity", capacity);
-        instance->setField("count", count);
+        instance->setField(stdlib::hashSet::ELEMENTS, elements);
+        instance->setField(stdlib::hashSet::HASHES, hashes);
+        instance->setField(stdlib::hashSet::CAPACITY, capacity);
+        instance->setField(stdlib::hashSet::COUNT, count);
 
         return instance;
     }

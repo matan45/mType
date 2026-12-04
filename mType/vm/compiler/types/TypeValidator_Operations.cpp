@@ -3,9 +3,12 @@
 #include <unordered_set>
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
+#include "../../../constants/StdlibContract.hpp"
 
 namespace vm::compiler::types
 {
+    namespace stdlib = ::constants::stdlib;
+
     bool TypeValidator::isArithmeticOperationValid(value::ValueType leftType, value::ValueType rightType, token::TokenType op) const
     {
         // String concatenation with +
@@ -297,7 +300,7 @@ namespace vm::compiler::types
         }
         visited.insert(baseInterfaceName);
 
-        if (baseInterfaceName == "Iterable") {
+        if (baseInterfaceName == stdlib::iterable::NAME) {
             // "FOUND" marker — caller extracts element type from the collection class.
             return "FOUND";
         }

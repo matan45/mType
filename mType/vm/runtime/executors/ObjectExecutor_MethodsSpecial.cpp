@@ -8,9 +8,12 @@
 #include "../../profiler/ProfilerHookHelper.hpp"
 #include "../../../errors/SourceLocation.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
+#include "../../../constants/StdlibContract.hpp"
 
 namespace vm::runtime
 {
+    namespace stdlib = ::constants::stdlib;
+
     void ObjectExecutor::invokeLambdaMethod(std::shared_ptr<BytecodeLambda> lambda,
                                            std::span<const value::Value> args,
                                            const std::string& methodName) {
@@ -109,12 +112,12 @@ namespace vm::runtime
                     if (classDef) {
                         if (classDef->isValueClass()) {
                             auto valueObj = std::make_shared<value::ValueObject>(classDef);
-                            valueObj->setField("value", argValue);
+                            valueObj->setField(stdlib::box::VALUE, argValue);
                             argValue = value::Value(valueObj);
                         } else {
                             std::unordered_map<std::string, std::string> emptyBindings;
                             auto boxedInstance = value::ObjectInstancePool::getInstance().acquire(classDef, emptyBindings);
-                            boxedInstance->setField("value", argValue);
+                            boxedInstance->setField(stdlib::box::VALUE, argValue);
                             argValue = boxedInstance;
                         }
                     }
@@ -289,7 +292,7 @@ namespace vm::runtime
         using Kind = value::SpecializedCollectionStorage::Kind;
         if (storage->getKind() == Kind::MAP)
         {
-            if (methodName == "put")
+            if (methodName == stdlib::hashMap::PUT)
             {
                 value::Value oldValue;
                 if (!storage->put(args[0], args[1], oldValue))
@@ -299,34 +302,34 @@ namespace vm::runtime
                 context.stackManager->push(oldValue);
                 return true;
             }
-            if (methodName == "get")
+            if (methodName == stdlib::hashMap::GET)
             {
                 value::Value result;
                 if (!storage->get(args[0], result)) result = nullptr;
                 context.stackManager->push(result);
                 return true;
             }
-            if (methodName == "containsKey")
+            if (methodName == stdlib::hashMap::CONTAINS_KEY)
             {
                 context.stackManager->push(storage->containsKey(args[0]));
                 return true;
             }
-            if (methodName == "remove")
+            if (methodName == stdlib::hashMap::REMOVE)
             {
                 context.stackManager->push(storage->remove(args[0]));
                 return true;
             }
-            if (methodName == "getKeys" || methodName == "toArray")
+            if (methodName == stdlib::hashMap::GET_KEYS || methodName == stdlib::hashMap::TO_ARRAY)
             {
                 context.stackManager->push(storage->materializeKeys(environment.get()));
                 return true;
             }
-            if (methodName == "getValues")
+            if (methodName == stdlib::hashMap::GET_VALUES)
             {
                 context.stackManager->push(storage->materializeValues());
                 return true;
             }
-            if (methodName == "containsValue")
+            if (methodName == stdlib::hashMap::CONTAINS_VALUE)
             {
                 context.stackManager->push(storage->containsStoredValue(args[0]));
                 return true;
@@ -334,39 +337,39 @@ namespace vm::runtime
         }
         else
         {
-            if (methodName == "add")
+            if (methodName == stdlib::hashSet::ADD)
             {
                 context.stackManager->push(storage->add(args[0]));
                 return true;
             }
-            if (methodName == "contains")
+            if (methodName == stdlib::hashSet::CONTAINS)
             {
                 context.stackManager->push(storage->contains(args[0]));
                 return true;
             }
-            if (methodName == "remove")
+            if (methodName == stdlib::hashSet::REMOVE)
             {
                 context.stackManager->push(storage->remove(args[0]));
                 return true;
             }
-            if (methodName == "toArray")
+            if (methodName == stdlib::hashSet::TO_ARRAY)
             {
                 context.stackManager->push(storage->materializeKeys(environment.get()));
                 return true;
             }
         }
 
-        if (methodName == "size")
+        if (methodName == stdlib::hashMap::SIZE)
         {
             context.stackManager->push(static_cast<int64_t>(storage->size()));
             return true;
         }
-        if (methodName == "empty")
+        if (methodName == stdlib::hashMap::EMPTY)
         {
             context.stackManager->push(storage->empty());
             return true;
         }
-        if (methodName == "clear")
+        if (methodName == stdlib::hashMap::CLEAR)
         {
             storage->clear();
             context.stackManager->push(std::monostate{});

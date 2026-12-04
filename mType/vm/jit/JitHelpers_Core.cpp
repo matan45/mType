@@ -14,9 +14,12 @@
 #include <exception>
 #include <new>
 #include <string>
+#include "../../constants/StdlibContract.hpp"
 
 namespace vm::jit
 {
+    namespace stdlib = ::constants::stdlib;
+
     // Defined in header (extern). JIT JUMP_BACK / tail-call emit inlines the
     // increment and threshold check; this function only runs once per
     // GC_CHECK_INTERVAL crossings.
@@ -347,7 +350,7 @@ namespace vm::jit
             const auto& instance = value::asObject(*val);
             if (instance && instance->getPrimitiveTag() == value::PrimitiveTypeTag::INT)
             {
-                value::Value field = instance->getFieldValue("value");
+                value::Value field = instance->getFieldValue(stdlib::box::VALUE);
                 if (value::isInt(field))
                 {
                     *val = value::Value(value::asInt(field), value::Value::PromiseIntTag{});
