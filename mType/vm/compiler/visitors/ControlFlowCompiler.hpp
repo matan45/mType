@@ -18,7 +18,9 @@
 #include "../../../ast/nodes/statements/MatchCaseNode.hpp"
 #include "../../../ast/nodes/statements/MatchDefaultNode.hpp"
 #include "../../../value/ValueType.hpp"
+#include <cstddef>
 #include <memory>
+#include <vector>
 
 namespace vm::compiler::visitors
 {
@@ -55,6 +57,16 @@ namespace vm::compiler::visitors
         // cleanup wiring lives in one place (a missed cleanup on one branch was the
         // exact defect class this consolidation guards against).
         void compileCaseBody(ast::ASTNode* caseNode);
+
+        // Switch lowering (ControlFlowCompiler_Switch.cpp).
+        void validateCaseLabels(ast::SwitchNode* node) const;
+        void compileStringSwitch(ast::SwitchNode* node, size_t stringCaseCount);
+        size_t emitStringSwitchTable(ast::SwitchNode* node, size_t stringCaseCount,
+                                     std::vector<size_t>& targetOperandByCase, size_t& defaultCaseIndex);
+        void compileValueSwitch(ast::SwitchNode* node);
+        size_t storeSwitchValue(ast::SwitchNode* node);
+        std::vector<size_t> emitCaseComparisons(ast::SwitchNode* node, size_t switchValueSlot,
+                                                size_t& defaultCaseIndex);
 
         // MYT-382/MYT-384: a `break` at the current compile point binds to the
         // INNERMOST breakable construct. Returns true iff such a break exits the

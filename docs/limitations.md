@@ -5,10 +5,12 @@ The 1.0.0 release is a stable-core release. The following advanced gaps are docu
 ## Language Semantics
 
 - Nested classes and nested interfaces are rejected at parse time (`mType/parser/ClassParser.cpp`, `mType/parser/InterfaceParser.cpp`).
-- Generic types are invariant on cast: `Container<Dog>` is not assignable to `Container<Animal>` even when `Dog extends Animal`, and a run-time cast between them throws `ClassCastException`. Type arguments that are not known at run time (an object created as `new Box<T>()` inside generic code) are not compared.
-- A null check made outside a lambda does not hold inside it when the captured variable can be assigned before the lambda runs. The mirror case is not detected yet: outer code keeps its null check on a variable after calling a lambda that assigns it, and fails at run time.
-- Lambdas created in a loop share the variables declared in the loop body (each iteration writes the same captured variable).
+- Generic types are invariant on cast: `Container<Dog>` is not assignable to `Container<Animal>` even when `Dog extends Animal`, and a run-time cast between them throws `ClassCastException`. An object created as `new Box<T>()` in generic code records the type argument T stands for in that call; type arguments that are still not known at run time (T not bound by the creating frame, an array created as `new Box<T>[n]`, a cast target written in generic code) are not compared.
+- A null check does not narrow a variable that a lambda or nested function in the same body assigns (Kotlin's rule), neither inside the lambda nor in the outer code; a global assigned by a named function is never narrowed inside functions. Copy the value to a local first.
+- A lambda captures a variable declared in a loop body (or a for-each variable) per iteration. Reassigning such a variable after a lambda captures it, or inside a lambda, is a compile error; the `for (int i ...)` header variable cannot be captured when the loop changes it.
+- A value-class method that assigns `this.x` does not change the caller's variable (`p.bump()` leaves `p` as it was); assign the field from outside (`p.x = v` writes the changed copy back into `p`).
 - `isClassOf`-style runtime type checks are conservative in deeply nested generic cases where runtime generic identity cannot be proven precisely.
+- Code compiled against a pre-compiled library (`.mtcLib`) gets no type checks on calls to the library's class methods: argument types and a static method's return type are not checked (field types, instance method return types, interface methods and nullability are). Tracked in MYT-613.
 - For-each loses the element type when the source expression's static type is `Object`. Affects nested `ArrayList<ArrayList<T>>`, multi-dimensional primitive arrays (`int[][]`), and ternary-result iterables. The compiler rejects with MT-E2007. Workaround: bind the source to a typed local before iterating.
 
 ## Standard Library

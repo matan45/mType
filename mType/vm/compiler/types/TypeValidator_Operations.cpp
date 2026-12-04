@@ -107,7 +107,8 @@ namespace vm::compiler::types
                     return true;
                 }
 
-                return false;
+                // MYT-612: related references (Java's rule).
+                return referencesComparable(leftClassName, rightClassName);
             }
 
             // For same primitive types
@@ -155,8 +156,13 @@ namespace vm::compiler::types
     void TypeValidator::throwBinaryOperationError(value::ValueType leftType, value::ValueType rightType, token::TokenType op,
                                                   const ast::SourceLocation& location) const
     {
-        std::string leftTypeStr = ::types::TypeConversionUtils::getTypeDisplayName(leftType);
-        std::string rightTypeStr = ::types::TypeConversionUtils::getTypeDisplayName(rightType);
+        throwBinaryOperationError(::types::TypeConversionUtils::getTypeDisplayName(leftType),
+                                  ::types::TypeConversionUtils::getTypeDisplayName(rightType), op, location);
+    }
+
+    void TypeValidator::throwBinaryOperationError(const std::string& leftTypeStr, const std::string& rightTypeStr,
+                                                  token::TokenType op, const ast::SourceLocation& location) const
+    {
         std::string opStr;
 
         switch (op) {
@@ -270,6 +276,12 @@ namespace vm::compiler::types
         }
 
         if (!isValid) {
+            // MYT-612: two references are reported by class ("Dog and Cat"),
+            // not as "object and object".
+            if (leftType == value::ValueType::OBJECT && rightType == value::ValueType::OBJECT &&
+                !leftClassName.empty() && !rightClassName.empty()) {
+                throwBinaryOperationError(leftClassName, rightClassName, op, location);
+            }
             throwBinaryOperationError(leftType, rightType, op, location);
         }
     }

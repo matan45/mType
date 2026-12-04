@@ -1,0 +1,49 @@
+// MYT-612: the library side of the consumer tests in
+// LibraryTestSuite_FormatV16.cpp. Class metadata recorded "object" for every
+// class-typed member (fields, method returns and parameters, interface
+// methods), so code compiled against the .mtcLib got no class checks on them.
+class Box {
+    public int value;
+    public constructor(int v) { this.value = v; }
+}
+
+class Tag {
+    public constructor() {}
+}
+
+class Holder {
+    public int count;
+    public Box sure;
+    public Box? maybe;
+    public Box[] many;
+    public constructor() {
+        this.count = 1;
+        this.sure = new Box(1);
+        this.maybe = null;
+        this.many = [new Box(2)];
+    }
+    public function get(): Box { return this.sure; }
+    public function find(int v): Box? {
+        if (v > 0) { return this.sure; }
+        return null;
+    }
+    public function put(Box b): void { this.sure = b; }
+    public static function make(): Box { return new Box(3); }
+}
+
+class Cell<T> {
+    public T item;
+    public constructor(T item) { this.item = item; }
+    public function get(): T { return this.item; }
+}
+
+interface Source {
+    function next(): Box?;
+    function take(Box b): int;
+}
+
+Holder h = new Holder();
+print(h.get().value + h.count);
+
+// Expected output:
+// 2

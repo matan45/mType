@@ -486,5 +486,15 @@ namespace tests::testSuite
                         passPath + "finallyMasksTryException.mt");
         addOutputVerificationTest("Deeply Nested Blocks",
                         passPath + "deeplyNestedBlocks.mt");
+
+        // === MYT-612: a case label has the switch expression's type ===
+        addTestFromFile("MYT-612 Int Case Labels On A Bool Switch",
+                        errorPath + "myt612SwitchBoolCaseInt.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Switch case value of type int cannot match a switch on bool");
+        addTestFromFile("MYT-612 String Case Label On An Int Switch",
+                        errorPath + "myt612SwitchIntCaseString.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Switch case value of type string cannot match a switch on int");
     }
 }

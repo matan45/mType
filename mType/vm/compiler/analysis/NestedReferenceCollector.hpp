@@ -19,12 +19,12 @@ namespace vm::compiler::analysis
     };
 
     /**
-     * MYT-XXX (top-level decl promotion): walks the entire program AST and
-     * collects every identifier name that appears in the body of a nested
-     * non-lambda function or method declaration. Lambdas are explicitly
-     * excluded — they capture outer scope via the lambda-capture mechanism,
-     * which works regardless of whether the captured name is a global or a
-     * top-level local.
+     * Top-level decl promotion: walks the entire program AST (through
+     * AstChildren, MYT-612) and collects every identifier name that appears
+     * in a nested body: a function, method or constructor body, a field
+     * initializer or a lambda body. Lambdas count because only the
+     * immediately enclosing frame's locals are captured, so a lambda nested
+     * in a lambda reaches a top-level name through the Environment.
      *
      * The collector is INTENTIONALLY conservative: it does not track scope.
      * If a nested function declares a local `x` and a top-level `x` also

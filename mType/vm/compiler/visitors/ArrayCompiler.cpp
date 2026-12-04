@@ -1,4 +1,5 @@
 #include "ArrayCompiler.hpp"
+#include "VoidValueCheck.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
@@ -206,6 +207,7 @@ namespace vm::compiler::visitors
         node->getIndex()->accept(ctx.visitor);  // Will need visitor delegation
 
         const std::string elementType = indexedElementType(node->getObject());
+        VoidValueCheck::requireValue(ctx, node->getValue());  // MYT-612
 
         // PHASE 4: auto-boxing (primitive value to Box array element)
         if (!tryEmitAutoBoxedElement(node, elementType))

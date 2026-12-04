@@ -1,4 +1,5 @@
 #include "FieldStoreCheck.hpp"
+#include "VoidValueCheck.hpp"
 #include <cstddef>
 #include <unordered_map>
 #include "ArrayLiteralRetype.hpp"
@@ -22,6 +23,7 @@ namespace vm::compiler::visitors
                                      ast::ASTNode* value,
                                      const ast::SourceLocation& location) const
     {
+        VoidValueCheck::requireValue(ctx, value);  // MYT-612
         validateStore(receiverType, fieldName, value, location);
         emitWidening(receiverType, fieldName, value);
     }

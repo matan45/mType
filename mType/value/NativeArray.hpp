@@ -393,24 +393,7 @@ namespace value
             elementTypeName = elemTypeName;
         }
 
-        // ── Level 1: Direct primitive access (no Value construction) ──
-
-        int64_t getIntDirect(size_t index) const {
-            if (storage.index() == 1) {
-                return std::get<1>(storage)->getDirect(index);
-            }
-            return value::asInt(std::get<0>(storage)[index]);
-        }
-
-        void setIntDirect(size_t index, int64_t val) {
-            if (storage.index() == 1) {
-                std::get<1>(storage)->setDirect(index, val);
-            } else {
-                std::get<0>(storage)[index] = val;
-            }
-        }
-
-        // ── Level 2: Raw data pointer for JIT inline access ──
+        // ── Raw data pointer for JIT inline access ──
 
         int64_t* getRawIntData() {
             if (storage.index() == 1) {

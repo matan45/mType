@@ -449,9 +449,6 @@ namespace vm::jit
     void jit_materialise_value_receiver_into_local(value::Value* destLocal,
                                                     const value::Value* sourceReceiver);
 
-    int64_t jit_array_get_int(const value::Value* array, int64_t index);
-    void jit_array_set_int(const value::Value* array, int64_t index,
-                           int64_t val);
     int64_t* jit_array_get_raw_int_ptr(const value::Value* array);
 
     // String primitive-method helpers (paired with INVOKE_STRING_* opcodes).

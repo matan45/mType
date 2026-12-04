@@ -10,8 +10,10 @@ namespace environment::registry::builtin
     {
     }
 
-    void ValuePrinter::print(const Value& value, std::ostream& out) const
+    void ValuePrinter::print(const Value& value, std::ostream& out,
+                             const vm::runtime::utils::ValueConcat::ToStringInvoker* invoker) const
     {
+        using ValueConcat = vm::runtime::utils::ValueConcat;
         // MYT-317: SSO-aware. asStringView handles STRING_INLINE plus the
         // two STRING bridge kinds in one branch.
         if (value::isAnyString(value))
@@ -64,7 +66,13 @@ namespace environment::registry::builtin
             if (primitiveValue.has_value())
             {
                 // Recursively print the unwrapped primitive value
-                print(primitiveValue.value(), out);
+                print(primitiveValue.value(), out, invoker);
+                return;
+            }
+            // MYT-612: a declared toString(), called through the VM.
+            if (invoker && ValueConcat::declaresToString(v->getClassDefinition().get()))
+            {
+                out << ValueConcat::toString(invoker->callToString(value), invoker);
                 return;
             }
             // Try calling toString() for non-primitive objects
@@ -87,7 +95,11 @@ namespace environment::registry::builtin
             if ((typeName == "String" || typeName == "Int" || typeName == "Bool" || typeName == "Float")
                 && v->hasField("value"))
             {
-                print(v->getFieldValue("value"), out);
+                print(v->getFieldValue("value"), out, invoker);
+            }
+            else if (invoker && ValueConcat::declaresToString(v->getClassDefinition().get()))
+            {
+                out << ValueConcat::toString(invoker->callToString(value), invoker);  // MYT-612
             }
             else
             {

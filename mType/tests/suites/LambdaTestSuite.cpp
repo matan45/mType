@@ -280,5 +280,35 @@ namespace tests::testSuite
         // === MYT-609: a captured type-inferred local keeps its type ===
         addOutputVerificationTest("MYT-609 Captured Inferred Local Widens In A Lambda",
                         passPath + "myt609LambdaCapturedInferredLocal.mt");
+
+        // === MYT-612: a variable declared in a loop is captured per iteration (Java's rule) ===
+        addOutputVerificationTest("MYT-612 Per-Iteration Capture Of Loop Variables",
+                        passPath + "myt612PerIterationCapture.mt");
+        addOutputVerificationTest("MYT-612 Lambda Reads Back Its Reassigned Parameter",
+                        passPath + "myt612LambdaParameterReassigned.mt");
+        addTestFromFile("MYT-612 Loop Variable Assigned After The Lambda Captures It",
+                        errorPath + "myt612CaptureReassignedAfterLambda.mt",
+                        TestType::ERROR_EXPECTED,
+                        "assigned after the lambda captures it");
+        addTestFromFile("MYT-612 Loop Variable Assigned Inside The Capturing Lambda",
+                        errorPath + "myt612CaptureAssignedInsideLambda.mt",
+                        TestType::ERROR_EXPECTED,
+                        "assigned after the lambda captures it");
+        addTestFromFile("MYT-612 Loop Variable Assigned Again By An Inner Loop",
+                        errorPath + "myt612CaptureInnerLoopReassign.mt",
+                        TestType::ERROR_EXPECTED,
+                        "assigned after the lambda captures it");
+        addTestFromFile("MYT-612 Break In A Lambda Written Inside A Loop",
+                        errorPath + "myt612BreakInsideLambdaInLoop.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Break outside of loop or switch");
+        addTestFromFile("MYT-612 Continue In A Lambda Written Inside A Loop",
+                        errorPath + "myt612ContinueInsideLambdaInLoop.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Continue outside of loop");
+        addTestFromFile("MYT-612 Field Store On A Captured Loop Value Object",
+                        errorPath + "myt612PerIterationValueFieldWrite.mt",
+                        TestType::ERROR_EXPECTED,
+                        "assigned after the lambda captures it");
     }
 }

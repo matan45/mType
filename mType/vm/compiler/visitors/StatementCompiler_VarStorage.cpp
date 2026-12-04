@@ -1,4 +1,5 @@
 #include "StatementCompiler.hpp"
+#include "VoidValueCheck.hpp"
 #include "ArrayLiteralRetype.hpp"
 #include "FieldStoreCheck.hpp"
 #include "InferredLocalType.hpp"
@@ -22,6 +23,8 @@ namespace vm::compiler::visitors
     void StatementCompiler::validateReassignmentType(ast::AssignmentNode* node, const AssignmentTarget& target)
     {
         auto* value = node->getValue();
+        // MYT-612: `x = quiet();` (quiet returns void) has no value.
+        VoidValueCheck::requireValue(ctx, value);
         const value::ValueType targetType = target.checkedType();
         if (!value || targetType == value::ValueType::VOID)
         {
@@ -200,6 +203,7 @@ namespace vm::compiler::visitors
         {
             // MYT-609: `x = value;` in a function declares x with the value's type.
             const InferredLocalType inferred = InferredLocalType::of(ctx, node);
+            node->markDeclaresInferredLocal();  // MYT-612: for LambdaCaptureStability
             declareAndStoreLocal(node, inferred.type, inferred.className, inferred.nullable);
             return;
         }

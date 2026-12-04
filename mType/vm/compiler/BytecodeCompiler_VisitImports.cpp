@@ -102,7 +102,7 @@ namespace vm::compiler
             {
                 visitors::ImportedFileContextGuard guard(context, true);
                 // MYT-611: the imported file's top-level lambdas are analysed against it.
-                visitors::EnclosingBodyScope importedBody(context, importedAST);
+                visitors::EnclosingBodyScope importedBody(context, importedAST, /*programLevel=*/true);
                 importedAST->accept(*this);
             }
 

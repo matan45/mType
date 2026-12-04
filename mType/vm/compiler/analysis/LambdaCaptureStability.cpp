@@ -1,20 +1,27 @@
 #include "LambdaCaptureStability.hpp"
 
+#include <cstddef>
+#include <deque>
+#include <unordered_map>
 #include <vector>
 #include "AstChildren.hpp"
 #include "../../../ast/ASTNode.hpp"
 #include "../../../ast/nodes/classes/ConstructorNode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
+#include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../ast/nodes/expressions/UnaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/functions/FunctionNode.hpp"
 #include "../../../ast/nodes/statements/AssignmentNode.hpp"
+#include "../../../ast/nodes/statements/BlockNode.hpp"
 #include "../../../ast/nodes/statements/CatchNode.hpp"
 #include "../../../ast/nodes/statements/DoWhileNode.hpp"
 #include "../../../ast/nodes/statements/ForEachNode.hpp"
 #include "../../../ast/nodes/statements/ForNode.hpp"
+#include "../../../ast/nodes/statements/MemberAssignmentNode.hpp"
+#include "../../../ast/nodes/statements/SwitchNode.hpp"
 #include "../../../ast/nodes/statements/WhileNode.hpp"
 #include "../../../token/TokenType.hpp"
 #include "../../../value/ValueType.hpp"
@@ -37,6 +44,24 @@ namespace vm::compiler::analysis
             return dynamic_cast<LambdaNode*>(node) || dynamic_cast<FunctionNode*>(node) ||
                    dynamic_cast<MethodNode*>(node) || dynamic_cast<ConstructorNode*>(node) ||
                    dynamic_cast<FieldNode*>(node);
+        }
+
+        bool opensScope(ASTNode* node)
+        {
+            return dynamic_cast<BlockNode*>(node) || dynamic_cast<ForNode*>(node) ||
+                   dynamic_cast<ForEachNode*>(node) || dynamic_cast<CatchNode*>(node) ||
+                   dynamic_cast<SwitchNode*>(node) || isCallable(node);
+        }
+
+        // The variable a member path starts at: `p` for `p.x` and `p.a.b`.
+        std::string rootVariable(ASTNode* object)
+        {
+            while (auto* member = dynamic_cast<MemberAccessNode*>(object))
+            {
+                object = member->getObject();
+            }
+            auto* variable = dynamic_cast<VariableNode*>(object);
+            return variable ? variable->getName() : "";
         }
 
         // The nodes from `body` down to `lambda`, the lambda excluded; empty
@@ -70,17 +95,34 @@ namespace vm::compiler::analysis
             }
         };
 
-        // Walks the body in source order and classifies every store.
-        struct StoreWalker
+        struct Binding
         {
-            const ASTNode* lambda;
-            const std::unordered_set<const ASTNode*>& ancestors;
-            std::unordered_set<std::string> unstable;
+            size_t declSeq = 0;             // walk position of the declaration; 0 outside the body
+            const ASTNode* loop = nullptr;  // innermost loop of the declaring callable around it
+            bool storedAfterCapture = false;
+            bool usedByLambda = false;
+        };
+
+        struct OpenLoop
+        {
+            const ASTNode* node;
+            size_t entrySeq;
+        };
+
+        // One walk in execution order that matches every store and read to the
+        // binding it names (see the header).
+        class BindingWalker
+        {
+        public:
+            BindingWalker(const ASTNode* lambda, const std::unordered_set<const ASTNode*>& ancestors,
+                          const LambdaCaptureStability::ValueClassVariable& isValueClassVariable)
+                : lambda(lambda), ancestors(ancestors), isValueClassVariable(isValueClassVariable)
+            {
+                scopes.emplace_back();
+                loops.emplace_back();
+            }
+
             bool unknownNode = false;
-            bool reachedLambda = false;
-            int openCallables = 0;        // any callable, the lambda's own included
-            int openForeignCallables = 0; // callables that do not enclose the lambda
-            int openEnclosingLoops = 0;   // loops that enclose the lambda
 
             void walk(ASTNode* node)
             {
@@ -88,88 +130,290 @@ namespace vm::compiler::analysis
                 {
                     return;
                 }
-                reachedLambda = reachedLambda || node == lambda;
-                const bool encloses = ancestors.count(node) > 0;
+                const size_t entry = ++seq;
+                const bool isLambda = node == lambda;
+                if (isLambda)
+                {
+                    enterLambda(entry);
+                }
                 const bool callable = isCallable(node);
-                const bool enclosingLoop = encloses && isLoop(node);
-                openCallables += callable ? 1 : 0;
-                openForeignCallables += (callable && !encloses && node != lambda) ? 1 : 0;
-                openEnclosingLoops += enclosingLoop ? 1 : 0;
+                const bool loop = isLoop(node);
+                const bool scope = opensScope(node);
+                if (scope) scopes.emplace_back();
+                if (callable)
+                {
+                    callables.push_back(entry);
+                    loops.emplace_back();
+                    declareParameters(node);
+                }
+                if (loop) loops.back().push_back({node, entry});
+                declareOnEntry(node);
+                walkChildren(node);
+                onExit(node);
+                if (loop) loops.back().pop_back();
+                if (callable)
+                {
+                    loops.pop_back();
+                    callables.pop_back();
+                }
+                if (scope) scopes.pop_back();
+                if (isLambda) insideLambda = false;
+            }
 
-                storeOnEntry(node);
+            CaptureStability result() const
+            {
+                CaptureStability out;
+                auto visible = visibleAtLambda;
+                for (const auto& [name, binding] : outerBindings)
+                {
+                    visible.emplace(name, binding);  // unless a local shadows it
+                }
+                for (const auto& [name, binding] : visible)
+                {
+                    classify(name, *binding, out);
+                }
+                return out;
+            }
+
+        private:
+            const ASTNode* lambda;
+            const std::unordered_set<const ASTNode*>& ancestors;
+            const LambdaCaptureStability::ValueClassVariable& isValueClassVariable;
+            std::deque<Binding> bindings;
+            std::vector<std::unordered_map<std::string, Binding*>> scopes;
+            std::vector<std::vector<OpenLoop>> loops;  // per open callable; [0] is the body
+            std::vector<size_t> callables;             // entry positions of open callables
+            std::unordered_map<std::string, Binding*> outerBindings;
+            std::unordered_map<std::string, Binding*> visibleAtLambda;
+            size_t seq = 0;
+            size_t lambdaEntry = 0;
+            bool reachedLambda = false;
+            bool insideLambda = false;
+
+            void enterLambda(size_t entry)
+            {
+                reachedLambda = true;
+                insideLambda = true;
+                lambdaEntry = entry;
+                for (const auto& scope : scopes)
+                {
+                    for (const auto& [name, binding] : scope)
+                    {
+                        visibleAtLambda[name] = binding;  // inner scopes overwrite outer ones
+                    }
+                }
+            }
+
+            void walkChildren(ASTNode* node)
+            {
+                if (auto* forNode = dynamic_cast<ForNode*>(node))
+                {
+                    walkFor(forNode);
+                    return;
+                }
                 if (!AstChildren::forEach(node, [this](ASTNode* child) { walk(child); }))
                 {
                     unknownNode = true;
                 }
-                storeOnExit(node);
-
-                openEnclosingLoops -= enclosingLoop ? 1 : 0;
-                openForeignCallables -= (callable && !encloses && node != lambda) ? 1 : 0;
-                openCallables -= callable ? 1 : 0;
             }
 
-            // A for-each or catch variable is written when its body starts.
-            void storeOnEntry(ASTNode* node)
+            // Execution order: the update runs after the body. The initializer
+            // runs once per entry into the loop, so what it declares belongs to
+            // the loops around this one.
+            void walkFor(ForNode* node)
+            {
+                const OpenLoop self = loops.back().back();
+                loops.back().pop_back();
+                walk(node->getInitialization());
+                loops.back().push_back(self);
+                walk(node->getCondition());
+                walk(node->getBody());
+                walk(node->getUpdate());
+            }
+
+            void declareParameters(ASTNode* node)
+            {
+                if (auto* lambdaNode = dynamic_cast<LambdaNode*>(node))
+                {
+                    for (const auto& param : lambdaNode->getParameters()) declare(param.name);
+                }
+                else if (auto* function = dynamic_cast<FunctionNode*>(node))
+                {
+                    for (const auto& param : function->getGenericParameters()) declare(param.first);
+                }
+                else if (auto* method = dynamic_cast<MethodNode*>(node))
+                {
+                    for (const auto& param : method->getGenericParameters()) declare(param.first);
+                }
+                else if (auto* ctor = dynamic_cast<ConstructorNode*>(node))
+                {
+                    for (const auto& param : ctor->getParametersWithTypes()) declare(param.first);
+                }
+            }
+
+            // A for-each or catch variable is bound when its body starts.
+            void declareOnEntry(ASTNode* node)
             {
                 if (auto* forEach = dynamic_cast<ForEachNode*>(node))
                 {
-                    store(forEach->getVariableName(), true);
+                    declare(forEach->getVariableName());
                 }
                 else if (auto* catchNode = dynamic_cast<CatchNode*>(node))
                 {
-                    store(catchNode->getVariableName(), true);
+                    declare(catchNode->getVariableName());
                 }
             }
 
             // An assignment stores after its value is evaluated, so a lambda
             // inside that value is created before the store.
-            void storeOnExit(ASTNode* node)
+            void onExit(ASTNode* node)
             {
                 if (auto* assignment = dynamic_cast<AssignmentNode*>(node))
                 {
-                    store(assignment->getVariableName(), assignment->getVariableType() != value::ValueType::VOID);
+                    assign(assignment);
                 }
                 else if (auto* unary = dynamic_cast<UnaryOpNode*>(node))
                 {
-                    const bool steps = unary->getOperator() == token::TokenType::INCREMENT ||
-                                       unary->getOperator() == token::TokenType::DECREMENT;
-                    auto* variable = steps ? dynamic_cast<VariableNode*>(unary->getOperand()) : nullptr;
-                    if (variable)
-                    {
-                        store(variable->getName(), false);
-                    }
+                    step(unary);
+                }
+                else if (auto* member = dynamic_cast<MemberAssignmentNode*>(node))
+                {
+                    storeThroughValueClass(member->getObject());
+                }
+                else if (auto* variable = dynamic_cast<VariableNode*>(node))
+                {
+                    use(resolve(variable->getName()));
                 }
             }
 
-            // `declares`: a typed declaration, a for-each or a catch variable.
-            void store(const std::string& name, bool declares)
+            void assign(AssignmentNode* assignment)
+            {
+                const std::string& name = assignment->getVariableName();
+                if (assignment->getVariableType() != value::ValueType::VOID ||
+                    assignment->getDeclaresInferredLocal())
+                {
+                    declare(name);
+                    return;
+                }
+                Binding* binding = resolve(name);
+                store(binding);
+                use(binding);
+            }
+
+            void step(UnaryOpNode* unary)
+            {
+                if (unary->getOperator() != token::TokenType::INCREMENT &&
+                    unary->getOperator() != token::TokenType::DECREMENT)
+                {
+                    return;
+                }
+                if (auto* variable = dynamic_cast<VariableNode*>(unary->getOperand()))
+                {
+                    store(resolve(variable->getName()));
+                }
+                else if (auto* member = dynamic_cast<MemberAccessNode*>(unary->getOperand()))
+                {
+                    storeThroughValueClass(member->getObject());
+                }
+            }
+
+            // MYT-612: `p.x = v` and `p.x++` write a new value object into p.
+            void storeThroughValueClass(ASTNode* object)
+            {
+                const std::string root = rootVariable(object);
+                if (!root.empty() && isValueClassVariable && isValueClassVariable(root))
+                {
+                    store(resolve(root));
+                }
+            }
+
+            void declare(const std::string& name)
             {
                 if (name.empty())
                 {
                     return;
                 }
-                if (declares)
+                bindings.emplace_back();
+                Binding& binding = bindings.back();
+                binding.declSeq = seq;
+                binding.loop = loops.back().empty() ? nullptr : loops.back().back().node;
+                scopes.back()[name] = &binding;
+            }
+
+            // The binding `name` refers to here; a name never declared in the
+            // body refers to code outside it.
+            Binding* resolve(const std::string& name)
+            {
+                for (auto it = scopes.rbegin(); it != scopes.rend(); ++it)
                 {
-                    // A declaration names the captured variable only when it
-                    // is the lambda's own surroundings that declare it, and it
-                    // is written again only by a loop around the lambda.
-                    if (!reachedLambda && openForeignCallables == 0 && openEnclosingLoops > 0)
+                    auto found = it->find(name);
+                    if (found != it->end())
                     {
-                        unstable.insert(name);
+                        return found->second;
                     }
+                }
+                Binding*& outer = outerBindings[name];
+                if (!outer)
+                {
+                    bindings.emplace_back();
+                    outer = &bindings.back();
+                }
+                return outer;
+            }
+
+            void store(Binding* binding)
+            {
+                if (reachedLambda || openedAfter(binding->declSeq))
+                {
+                    binding->storedAfterCapture = true;
+                }
+            }
+
+            void use(Binding* binding)
+            {
+                if (insideLambda && binding->declSeq < lambdaEntry)
+                {
+                    binding->usedByLambda = true;
+                }
+            }
+
+            // A callable opened after the declaration, or a loop around the
+            // lambda entered after it: the store can follow the lambda.
+            bool openedAfter(size_t declSeq) const
+            {
+                for (size_t entry : callables)
+                {
+                    if (entry > declSeq) return true;
+                }
+                for (const auto& loop : loops.back())
+                {
+                    if (loop.entrySeq > declSeq && ancestors.count(loop.node) > 0) return true;
+                }
+                return false;
+            }
+
+            void classify(const std::string& name, const Binding& binding, CaptureStability& out) const
+            {
+                const bool perIteration = binding.loop && ancestors.count(binding.loop) > 0;
+                if (perIteration && !binding.storedAfterCapture)
+                {
+                    out.byValueNames.insert(name);
                     return;
                 }
-                // An assignment keeps the variable stable only in straight-line
-                // code of the body, before the lambda and outside its loops.
-                if (reachedLambda || openCallables > 0 || openEnclosingLoops > 0)
+                if (perIteration && binding.usedByLambda)
                 {
-                    unstable.insert(name);
+                    out.reassignedNames.insert(name);
+                }
+                if (binding.storedAfterCapture)
+                {
+                    out.unstableNames.insert(name);
                 }
             }
         };
     }
 
-    CaptureStability LambdaCaptureStability::analyze(ast::ASTNode* body, const ast::ASTNode* lambda)
+    CaptureStability LambdaCaptureStability::analyze(ast::ASTNode* body, const ast::ASTNode* lambda,
+                                                     const ValueClassVariable& isValueClassVariable)
     {
         CaptureStability result;
         AncestorFinder finder{lambda};
@@ -179,14 +423,13 @@ namespace vm::compiler::analysis
             result.allUnstable = true;
             return result;
         }
-        StoreWalker stores{lambda, finder.ancestors};
-        stores.walk(body);
-        if (stores.unknownNode)
+        BindingWalker walker(lambda, finder.ancestors, isValueClassVariable);
+        walker.walk(body);
+        if (walker.unknownNode)
         {
             result.allUnstable = true;
             return result;
         }
-        result.unstableNames = std::move(stores.unstable);
-        return result;
+        return walker.result();
     }
 }

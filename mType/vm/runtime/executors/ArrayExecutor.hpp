@@ -207,36 +207,7 @@ namespace vm::runtime
             }
         }
 
-        // Fused local-array operations (read array from local, skip stack copy)
-        inline void handleArrayGetIntLocal(const bytecode::BytecodeProgram::Instruction& instr) {
-            size_t localSlot = instr.inlineOperands[0];
-            size_t frameBase = context.callStack.empty() ? 0 : context.callStack.back().localBase;
-            const value::Value& arrayVal = (*context.stackManager)[frameBase + localSlot];
-
-            value::Value indexVal = context.stackManager->pop();
-            int64_t index = value::asInt(indexVal);
-
-            const auto& array = value::asNativeArray(arrayVal);
-            // MYT-608: bounds-checked like every other element access.
-            utils::ArrayBoundsChecker::checkBounds(context, environment, index, array->size(), "Array");
-            context.stackManager->push(array->getIntDirect(static_cast<size_t>(index)));
-        }
-
-        inline void handleArraySetIntLocal(const bytecode::BytecodeProgram::Instruction& instr) {
-            size_t localSlot = instr.inlineOperands[0];
-            size_t frameBase = context.callStack.empty() ? 0 : context.callStack.back().localBase;
-            const value::Value& arrayVal = (*context.stackManager)[frameBase + localSlot];
-
-            value::Value valToSet = context.stackManager->pop();
-            value::Value indexVal = context.stackManager->pop();
-            int64_t index = value::asInt(indexVal);
-            int64_t val = value::asInt(valToSet);
-
-            const auto& array = value::asNativeArray(arrayVal);
-            utils::ArrayBoundsChecker::checkBounds(context, environment, index, array->size(), "Array");
-            array->setIntDirect(static_cast<size_t>(index), val);
-        }
-
+        // Fused local-array operation (read array from local, skip stack copy)
         inline void handleArrayLengthLocal(const bytecode::BytecodeProgram::Instruction& instr) {
             size_t localSlot = instr.inlineOperands[0];
             size_t frameBase = context.callStack.empty() ? 0 : context.callStack.back().localBase;

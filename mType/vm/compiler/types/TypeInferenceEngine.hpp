@@ -190,7 +190,6 @@ namespace vm::compiler::types
             value::ValueType leftType,
             value::ValueType rightType,
             std::string& outLeftClassName) const;
-        std::string boxClassOfOperand(ast::ASTNode* operand, value::ValueType type) const;
 
         // Per-operator-category helpers for inferBinaryOperationType
         value::ValueType inferOverloadedBinaryType(token::TokenType op) const;

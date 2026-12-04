@@ -38,6 +38,14 @@ namespace vm::compiler::visitors
 
         std::string choose(ast::nodes::expressions::ArrayLiteralNode* literal) const;
 
+        // MYT-612: whether a literal flowing into `targetArrayType` is built
+        // as that type (choose()'s first rule: every element fits it). Its
+        // static type is then the target's, so `Animal[] a = [dog, cat]` and
+        // `Object[] g = [[1, 2], [x]]` compile; they were typed from their
+        // first element and rejected.
+        bool takesTargetType(const std::string& targetArrayType,
+                             ast::nodes::expressions::ArrayLiteralNode* literal) const;
+
         // int, float, bool, string: built with primitive storage.
         static bool isPrimitiveElement(const std::string& elementType);
 

@@ -2,6 +2,11 @@
 #include <string>
 #include "../../../value/ValueType.hpp"
 
+namespace runtimeTypes::klass
+{
+    class ClassDefinition;
+}
+
 namespace vm::runtime::utils
 {
     /**
@@ -14,18 +19,32 @@ namespace vm::runtime::utils
      * "p=<object>" interpreted, and `point + point` or `"a=" + array` failed
      * with "Invalid binary operation" once compiled.
      *
-     * An object is formatted from its fields, not through its toString()
-     * method: that is the interpreter's long-standing behaviour.
+     * MYT-612: an object whose class declares toString() (itself or an
+     * ancestor; not the built-in Object one, and not the Int / Float / Bool /
+     * String boxes, formatted natively) is formatted by calling it, as Java
+     * and C# do. It was formatted from its fields. The call goes through a
+     * ToStringInvoker (the VM); without one, the fields are used.
      */
     class ValueConcat
     {
     public:
+        // Runs a script toString() on an object, value object or stack object.
+        class ToStringInvoker
+        {
+        public:
+            virtual ~ToStringInvoker() = default;
+            virtual value::Value callToString(const value::Value& receiver) const = 0;
+        };
+
         // True when a generic ADD of these operands, which the number rule
         // (GenericArithmetic) declined, is a concatenation: an operand is a
         // string, a heap object, a value object or an array.
         static bool concatenates(const value::Value& left, const value::Value& right);
 
         // The text one operand contributes.
-        static std::string toString(const value::Value& val);
+        static std::string toString(const value::Value& val, const ToStringInvoker* invoker = nullptr);
+
+        // Whether objects of this class are formatted by their toString().
+        static bool declaresToString(const runtimeTypes::klass::ClassDefinition* classDef);
     };
 }

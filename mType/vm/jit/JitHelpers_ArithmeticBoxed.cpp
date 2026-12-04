@@ -1,4 +1,5 @@
 #include "JitHelpers.hpp"
+#include <optional>
 #include <sstream>
 #include <string>
 #include "../../errors/RuntimeException.hpp"
@@ -9,6 +10,7 @@
 #include "../runtime/utils/CheckedArithmetic.hpp"
 #include "../runtime/utils/GenericArithmetic.hpp"
 #include "../runtime/utils/ValueConcat.hpp"
+#include "../runtime/VmToStringInvoker.hpp"
 
 namespace vm::jit
 {
@@ -34,12 +36,25 @@ namespace vm::jit
         }
         // MYT-611: string concatenation, decided and formatted by the rule the
         // interpreter uses (utils::ValueConcat) on the operands as they are.
+        // MYT-612: a declared toString() runs through the VM; a script
+        // exception it throws becomes the pending exception.
         if (op == GenericArithmetic::Op::Add && vm::runtime::utils::ValueConcat::concatenates(*left, *right))
         {
-            *result = value::StringPool::getInstance().intern(
-                vm::runtime::utils::ValueConcat::toString(*left) +
-                vm::runtime::utils::ValueConcat::toString(*right));
-            return kJitOk;
+            try
+            {
+                std::optional<vm::runtime::VmToStringInvoker> invoker;
+                if (ctx->vm) invoker.emplace(*ctx->vm);
+                const auto* calls = invoker ? &*invoker : nullptr;
+                *result = value::StringPool::getInstance().intern(
+                    vm::runtime::utils::ValueConcat::toString(*left, calls) +
+                    vm::runtime::utils::ValueConcat::toString(*right, calls));
+                return kJitOk;
+            }
+            catch (...)
+            {
+                ctx->pendingException = std::current_exception();
+                return kJitFault;
+            }
         }
         return jit_raise_runtime_message(ctx, ip, "Invalid binary operation");
     }

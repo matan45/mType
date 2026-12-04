@@ -3,6 +3,7 @@
 #include "../../ast/nodes/annotations/AnnotationDeclarationNode.hpp"
 #include "../../ast/nodes/statements/ImportNode.hpp"
 #include "../../optimizer/passes/annotation_folding/AnnotationConstantResolver.hpp"
+#include "../../types/RecordedType.hpp"
 #include "../../types/TypeConversionUtils.hpp"
 #include "../../types/TypeConversionBridge.hpp"
 #include "analysis/NestedReferenceCollector.hpp"
@@ -82,6 +83,13 @@ namespace vm::compiler
         // MYT-608: a bare field name and `this.f` are one null-fact key.
         context.nullNarrowing.setKeyResolver([&inference = typeInference](const std::string& key) {
             return inference.canonicalNullKey(key);
+        });
+        // MYT-612: a name is a global where no local of that name is visible.
+        context.nullNarrowing.setGlobalPredicate([this](const std::string& name) {
+            const size_t start = context.functionFrameManager.isInFunction()
+                ? context.functionFrameManager.currentFrame().localStartSlot : 0;
+            return context.variableTracker.resolveLocal(name, start) == SIZE_MAX &&
+                   context.globalRegistry.exists(name);
         });
         // MYT-600: generic-argument invariance treats type parameters in scope
         // (class, method, function) as non-concrete, whatever their spelling.
@@ -172,7 +180,7 @@ namespace vm::compiler
         // Visit the root node to generate bytecode
         {
             // MYT-611: top-level lambdas are analysed against the program.
-            visitors::EnclosingBodyScope topLevelBody(context, root);
+            visitors::EnclosingBodyScope topLevelBody(context, root, /*programLevel=*/true);
             root->accept(*this);
         }
 
@@ -294,7 +302,9 @@ namespace vm::compiler
                 if (auto* funcNode = dynamic_cast<ast::FunctionNode*>(method.get())) {
                     bytecode::BytecodeProgram::InterfaceMethodSignature sig;
                     sig.name = funcNode->getName();
-                    sig.returnType = ::types::TypeConversionUtils::getTypeDisplayName(funcNode->getReturnType());
+                    // MYT-612: declared types ("Box"), not value types ("object").
+                    sig.returnType = ::types::RecordedType::of(funcNode->getGenericReturnType().get(),
+                                                               funcNode->getReturnType());
                     // MYT-611 (.mtc v16): the declared `?` of the return type.
                     sig.returnNullable = funcNode->getGenericReturnType() &&
                                          funcNode->getGenericReturnType()->isNullable();
@@ -306,7 +316,7 @@ namespace vm::compiler
                             auto uType = ::types::TypeConversionBridge::toUnifiedType(genType);
                             vType = uType->isGenericParameter() ? value::ValueType::OBJECT : uType->toValueType();
                         }
-                        sig.parameterTypes.push_back(::types::TypeConversionUtils::getTypeDisplayName(vType));
+                        sig.parameterTypes.push_back(::types::RecordedType::of(genType.get(), vType));
                         sig.parameterNames.push_back(paramName);
                     }
 

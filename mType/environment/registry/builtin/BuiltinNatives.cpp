@@ -12,6 +12,8 @@
 #include "../../../errors/RuntimeException.hpp"
 #include "../../../runtime/EventLoop.hpp"
 #include "../../../vm/runtime/VirtualMachine.hpp"
+#include "../../../vm/runtime/VmToStringInvoker.hpp"
+#include <optional>
 #include <cmath>
 #include <algorithm>
 #include <cctype>
@@ -258,11 +260,14 @@ namespace environment::registry::builtin
             auto printer = std::make_shared<ValuePrinter>(printHandler);
             auto* userData = new std::shared_ptr<ValuePrinter>(std::move(printer));
             auto thunk = [](void* userData,
-                            ::environment::NativeContext& /*ctx*/,
+                            ::environment::NativeContext& ctx,
                             std::span<const Value> args) -> Value
             {
                 auto& p = *static_cast<std::shared_ptr<ValuePrinter>*>(userData);
-                for (const auto& arg : args) p->print(arg, std::cout);
+                // MYT-612: an object prints its declared toString().
+                std::optional<vm::runtime::VmToStringInvoker> invoker;
+                if (ctx.vm) invoker.emplace(*ctx.vm);
+                for (const auto& arg : args) p->print(arg, std::cout, invoker ? &*invoker : nullptr);
                 std::cout << std::endl;
                 return std::monostate{};
             };

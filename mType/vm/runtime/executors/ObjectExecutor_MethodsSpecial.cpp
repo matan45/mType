@@ -138,13 +138,10 @@ namespace vm::runtime
         size_t capturedCount = 0;
         if (lambda->capturedFrame) {
             for (size_t i = 0; i < lambda->capturedSlots.size(); ++i) {
-                size_t slot = lambda->capturedSlots[i];
-
                 // Slot-based lookup avoids name collisions, allowing multiple
-                // variables with the same name to coexist.
-                value::Value capturedValue = lambda->capturedFrame->getLocal(slot);
-
-                context.stackManager->push(capturedValue);
+                // variables with the same name to coexist. MYT-612: a by-value
+                // capture reads its snapshot.
+                context.stackManager->push(lambda->capturedValue(i));
                 capturedCount++;
             }
         }

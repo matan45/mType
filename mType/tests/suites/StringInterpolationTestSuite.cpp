@@ -56,5 +56,11 @@ namespace tests::testSuite
         addTestFromFile("Unterminated String Error",
                         errorPath + "unterminatedString.mt",
                         TestType::ERROR_EXPECTED);
+
+        // === MYT-612: concatenation and print call a declared toString() ===
+        addOutputVerificationTest("MYT-612 Concatenation Calls toString",
+                        passPath + "myt612ConcatCallsToString.mt");
+        addOutputVerificationTest("MYT-612 A Throwing toString Reaches The Catch",
+                        passPath + "myt612ConcatToStringThrows.mt");
     }
 }

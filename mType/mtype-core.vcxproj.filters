@@ -147,6 +147,9 @@
     <ClInclude Include="errors\UserException.hpp">
       <Filter>errors</Filter>
     </ClInclude>
+    <ClInclude Include="types\RecordedType.hpp">
+      <Filter>types</Filter>
+    </ClInclude>
     <ClInclude Include="types\ReifiedTypeRegistry.hpp">
       <Filter>types</Filter>
     </ClInclude>
@@ -391,6 +394,9 @@
     </ClCompile>
     <ClCompile Include="errors\UserException.cpp">
       <Filter>errors</Filter>
+    </ClCompile>
+    <ClCompile Include="types\RecordedType.cpp">
+      <Filter>types</Filter>
     </ClCompile>
     <ClCompile Include="types\ReifiedTypeRegistry.cpp">
       <Filter>types</Filter>

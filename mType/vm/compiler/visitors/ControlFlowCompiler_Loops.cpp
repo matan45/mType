@@ -54,9 +54,7 @@ namespace vm::compiler::visitors
                                                  conditionFacts.whenTrueNonNull,
                                                  /*forceScope=*/true);
             // MYT-271: braceless while-bodies need the same cleanup as braced.
-            size_t whileBodyOffsetBefore = ctx.program.getCurrentOffset();
-            node->getBody()->accept(ctx.visitor);
-            statementCleanup::emitStatementCleanup(ctx, node->getBody(), whileBodyOffsetBefore);
+            statementCleanup::compileStatement(ctx, node->getBody());
         }
         ctx.variableTracker.endScope();
         ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
@@ -98,9 +96,7 @@ namespace vm::compiler::visitors
                                                  std::vector<std::string>{},
                                                  /*forceScope=*/true);
             // MYT-271: braceless do-while bodies need the same cleanup as braced.
-            size_t doBodyOffsetBefore = ctx.program.getCurrentOffset();
-            node->getBody()->accept(ctx.visitor);
-            statementCleanup::emitStatementCleanup(ctx, node->getBody(), doBodyOffsetBefore);
+            statementCleanup::compileStatement(ctx, node->getBody());
         }
         ctx.variableTracker.endScope();
         ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
@@ -156,9 +152,7 @@ namespace vm::compiler::visitors
         // context. MYT-271: also covers Path A (function-call initializer)
         // via the shared helper — mirrors the update-path POP below.
         if (node->getInitialization()) {
-            size_t offsetBefore = ctx.program.getCurrentOffset();
-            node->getInitialization()->accept(ctx.visitor);
-            statementCleanup::emitStatementCleanup(ctx, node->getInitialization(), offsetBefore);
+            statementCleanup::compileStatement(ctx, node->getInitialization());
         }
 
         // MYT-608: what the loop assigns is unknown at its condition.
@@ -204,9 +198,7 @@ namespace vm::compiler::visitors
             types::ScopedNullNarrowing narrowing(ctx.nullNarrowing,
                                                  forConditionFacts.whenTrueNonNull,
                                                  /*forceScope=*/true);
-            size_t forBodyOffsetBefore = ctx.program.getCurrentOffset();
-            node->getBody()->accept(ctx.visitor);
-            statementCleanup::emitStatementCleanup(ctx, node->getBody(), forBodyOffsetBefore);
+            statementCleanup::compileStatement(ctx, node->getBody());
         }
 
         // Jump to increment

@@ -150,6 +150,14 @@ namespace vm::runtime
                     {
                         const std::string& capturedVarName = lambda->capturedNames[capturedIndex];
 
+                        // MYT-612: a by-value capture has no shared slot (the
+                        // compiler rejects such a store; keep it local anyway).
+                        if (lambda->isCapturedByValue(capturedIndex))
+                        {
+                            lambda->snapshot[capturedIndex] = val;
+                            context.stackManager->push(val);
+                            return;
+                        }
                         if (!capturedVarName.empty() && lambda->capturedFrame)
                         {
                             lambda->capturedFrame->setLocalByName(capturedVarName, val);
@@ -181,12 +189,12 @@ namespace vm::runtime
             // Mirror into an existing SharedStackFrame for closure reference semantics.
             // Do not create one for ordinary local stores: stack-promoted objects
             // cannot safely be captured by a frame that may outlive the call frame.
-            if (!lambda && !context.callStack.empty())
+            // MYT-612: a lambda frame mirrors too: its shared frame holds its
+            // parameters, which a load reads first, so a reassigned parameter
+            // read back its argument.
+            if (!context.callStack.empty() && context.callStack.back().sharedFrame)
             {
-                if (context.callStack.back().sharedFrame)
-                {
-                    context.callStack.back().sharedFrame->setLocal(slot, val);
-                }
+                context.callStack.back().sharedFrame->setLocal(slot, val);
             }
 
             // Push value back for assignment expressions
@@ -233,17 +241,12 @@ namespace vm::runtime
                     size_t capturedIndex = slot - paramCount;
                     if (capturedIndex < lambda->capturedNames.size())
                     {
-                        size_t capturedSlot = lambda->capturedSlots[capturedIndex];
-
-                        if (lambda->capturedFrame)
+                        // MYT-612: a by-value capture reads its snapshot.
+                        value::Value val = lambda->capturedValue(capturedIndex);
+                        if (!value::isVoid(val))
                         {
-                            value::Value val = lambda->capturedFrame->getLocal(capturedSlot);
-
-                            if (!value::isVoid(val))
-                            {
-                                context.stackManager->push(val);
-                                return;
-                            }
+                            context.stackManager->push(val);
+                            return;
                         }
                     }
                 }
@@ -328,6 +331,12 @@ namespace vm::runtime
                     if (capturedIndex < lambda->capturedNames.size())
                     {
                         const std::string& capturedVarName = lambda->capturedNames[capturedIndex];
+                        if (lambda->isCapturedByValue(capturedIndex))  // MYT-612
+                        {
+                            lambda->snapshot[capturedIndex] = val;
+                            context.stackManager->push(val);
+                            return;
+                        }
                         if (!capturedVarName.empty() && lambda->capturedFrame)
                         {
                             lambda->capturedFrame->setLocalByName(capturedVarName, val);
@@ -354,9 +363,8 @@ namespace vm::runtime
                 (*context.stackManager)[stackPos] = val;
             }
 
-            // Mirror into an existing SharedStackFrame.
-            if (!context.callStack.empty() && !context.callStack.back().originatingLambda
-                && context.callStack.back().sharedFrame)
+            // Mirror into an existing SharedStackFrame (a lambda frame's too, MYT-612).
+            if (!context.callStack.empty() && context.callStack.back().sharedFrame)
             {
                 context.callStack.back().sharedFrame->setLocal(slot, val);
             }

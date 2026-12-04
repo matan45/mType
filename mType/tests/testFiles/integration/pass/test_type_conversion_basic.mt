@@ -57,8 +57,11 @@ function testNullHandling(): void {
 
 
     nullObj = new NullTestClass(50);
-    if (nullObj != null) {
-        print("Object assigned: " + nullObj.data);
+    // MYT-612: a global some function assigns is not narrowed (a call could
+    // change it between the check and the use): check a local copy.
+    NullTestClass? assigned = nullObj;
+    if (assigned != null) {
+        print("Object assigned: " + assigned.data);
     }
 }
 

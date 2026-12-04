@@ -18,10 +18,12 @@ namespace vm::runtime::utils
      *    `(Box<Num>) boxOfTag` fails; type arguments used to be ignored.
      *
      * Type arguments that are not known cannot prove a mismatch, so they fall
-     * back to the raw rule: an object built as `new Box<T>()` inside generic
-     * code records the literal `T`, and a target written in generic code
-     * (`(StreamImpl<R>) s`) names the parameter. `isClassOf` answers false for
-     * those; a cast lets them through.
+     * back to the raw rule: a target written in generic code
+     * (`(StreamImpl<R>) s`) names the parameter, and so does an object built
+     * as `new Box<T>()` where the creating frame does not bind T (MYT-612:
+     * where it does, the object records the bound argument, e.g. `Box<Num>`;
+     * utils::resolveCreationTypeArgs). `isClassOf` answers false for those; a
+     * cast lets them through.
      */
     class CastCompatibility
     {

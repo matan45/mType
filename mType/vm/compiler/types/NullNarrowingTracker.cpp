@@ -1,4 +1,5 @@
 #include "NullNarrowingTracker.hpp"
+#include <utility>
 
 namespace vm::compiler::types
 {
@@ -18,10 +19,49 @@ namespace vm::compiler::types
 
     void NullNarrowingTracker::narrowToNonNull(const std::string& varName)
     {
-        if (!scopeStack.empty())
+        if (scopeStack.empty())
         {
-            scopeStack.back().narrowedToNonNull.insert(resolve(varName));
+            return;
         }
+        const std::string key = resolve(varName);
+        if (!isClosureAssigned(key))
+        {
+            scopeStack.back().narrowedToNonNull.insert(key);
+        }
+    }
+
+    // MYT-612: the root of the key (`b` of `b.f`) is assigned by a callable
+    // nested in the body, or is a global some callable of the program assigns.
+    bool NullNarrowingTracker::isClosureAssigned(const std::string& key) const
+    {
+        const std::string root = key.substr(0, key.find('.'));
+        if (root == "this")
+        {
+            return false;
+        }
+        if (closureAssigned.all || closureAssigned.names.count(root) > 0)
+        {
+            return true;
+        }
+        const bool programAssigned = programClosureAssigned.all || programClosureAssigned.names.count(root) > 0;
+        return programAssigned && globalPredicate && globalPredicate(root);
+    }
+
+    NullNarrowingTracker::ClosureAssigned NullNarrowingTracker::setClosureAssigned(ClosureAssigned assigned)
+    {
+        std::swap(closureAssigned, assigned);
+        return assigned;
+    }
+
+    void NullNarrowingTracker::addProgramClosureAssigned(const ClosureAssigned& assigned)
+    {
+        programClosureAssigned.names.insert(assigned.names.begin(), assigned.names.end());
+        programClosureAssigned.all = programClosureAssigned.all || assigned.all;
+    }
+
+    void NullNarrowingTracker::setGlobalPredicate(std::function<bool(const std::string&)> isGlobal)
+    {
+        globalPredicate = std::move(isGlobal);
     }
 
     void NullNarrowingTracker::hideOuterFacts(std::unordered_set<std::string> names, bool all)

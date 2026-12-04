@@ -191,8 +191,7 @@ namespace vm::jit
         }
 
         // MYT-611: the interpreter's `==` and `!=` (utils::valuesEqual /
-        // valuesNotEqual). `!=` has its own entry: it is not `!(==)` for a
-        // bool against an int.
+        // valuesNotEqual), one entry each.
         int64_t jit_values_equal(const value::Value* left, const value::Value* right)
         {
             return vm::runtime::utils::valuesEqual(*left, *right) ? 1 : 0;

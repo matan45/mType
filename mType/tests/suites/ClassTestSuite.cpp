@@ -674,5 +674,21 @@ namespace tests::testSuite
                         passPath + "myt610TrivialCtorEmptyParentChain.mt");
         addOutputVerificationTest("MYT-610 JIT Field Read Off A Temporary Object",
                         passPath + "myt610JitFieldReadOffTemporary.mt");
+
+        // === MYT-612: a field store on a value object is written back (C# struct rule) ===
+        addOutputVerificationTest("MYT-612 Value Field Store Writes The Copy Back",
+                        passPath + "myt612ValueFieldWriteBack.mt");
+        addTestFromFile("MYT-612 Field Of A Value-Class Temporary",
+                        errorPath + "myt612ValueFieldOfTemporary.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot modify a field of a value-class temporary");
+        addTestFromFile("MYT-612 Field Of A Final Value-Class Variable",
+                        errorPath + "myt612ValueFieldOfFinal.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot modify a field of final variable 'p'");
+        addTestFromFile("MYT-612 Field Of A Field Of A Value-Class Array Element",
+                        errorPath + "myt612ValueFieldOfElementField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot modify a field of a value-class field of an array element in place");
     }
 }

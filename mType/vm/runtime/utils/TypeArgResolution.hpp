@@ -18,7 +18,10 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
+#include <vector>
 #include "../context/ExecutionContext.hpp"
+#include "../../../value/ObjectInstance.hpp"
 
 namespace vm::runtime::utils
 {
@@ -117,5 +120,74 @@ namespace vm::runtime::utils
         }
         flush();
         return out;
+    }
+
+    // MYT-612: the type arguments an object created as `new Box<T>()` records.
+    // An argument naming a type parameter of the creating frame (a generic
+    // function's BIND_TYPE_ARGS bindings, or the receiver's class bindings)
+    // takes that frame's binding, so the object is a Box<Int> where T is Int;
+    // it recorded the name T, which isClassOf could not compare (casts and
+    // array stores let it through as unknown). A name the frame does not bind
+    // keeps its spelling: the argument stays unknown. Only the top frame is
+    // consulted, as for BIND_TYPE_ARGS.
+    using CreationTypeArgs = std::unordered_map<std::string, std::string>;
+
+    // The frame that can bind a creation's type parameters, or null when the
+    // top frame binds none (the common case: no work at all).
+    inline const CallFrame* bindingFrame(const std::vector<CallFrame>& callStack)
+    {
+        if (callStack.empty())
+        {
+            return nullptr;
+        }
+        const CallFrame& frame = callStack.back();
+        const auto* thisInstance = frame.getThisInstanceRaw();
+        const bool binds = (frame.typeArgBindings && !frame.typeArgBindings->empty()) ||
+                           (thisInstance && !thisInstance->getGenericTypeBindings().empty());
+        return binds ? &frame : nullptr;
+    }
+
+    inline void resolveCreationTypeArgs(CreationTypeArgs& bindings, const std::vector<CallFrame>& callStack)
+    {
+        const CallFrame* frame = bindings.empty() ? nullptr : bindingFrame(callStack);
+        if (!frame)
+        {
+            return;
+        }
+        for (auto& [param, raw] : bindings)
+        {
+            if (auto resolved = resolveForwardedTypeArg(*frame, raw))
+            {
+                raw = std::move(*resolved);
+            }
+        }
+    }
+
+    // The same for bindings that must stay unchanged (the JIT's per-site
+    // cache): a resolved copy only when an argument takes a frame binding,
+    // so a creation with concrete arguments (`new Box<Int>()`) copies
+    // nothing (a per-creation copy cost box_unbox_hot 23%).
+    inline std::optional<CreationTypeArgs> resolvedCreationTypeArgs(const CreationTypeArgs& bindings,
+                                                                     const std::vector<CallFrame>& callStack)
+    {
+        const CallFrame* frame = bindings.empty() ? nullptr : bindingFrame(callStack);
+        if (!frame)
+        {
+            return std::nullopt;
+        }
+        std::optional<CreationTypeArgs> copy;
+        for (const auto& [param, raw] : bindings)
+        {
+            auto resolved = resolveForwardedTypeArg(*frame, raw);
+            if (resolved && *resolved != raw)
+            {
+                if (!copy)
+                {
+                    copy = bindings;
+                }
+                (*copy)[param] = std::move(*resolved);
+            }
+        }
+        return copy;
     }
 }

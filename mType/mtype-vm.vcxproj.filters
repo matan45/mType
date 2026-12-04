@@ -114,6 +114,9 @@
     <ClInclude Include="vm\compiler\analysis\AstChildren.hpp">
       <Filter>vm\compiler\analysis</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\analysis\ClosureAssignmentScan.hpp">
+      <Filter>vm\compiler\analysis</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\analysis\DefiniteAssignmentAnalyzer.hpp">
       <Filter>vm\compiler\analysis</Filter>
     </ClInclude>
@@ -161,6 +164,9 @@
     </ClInclude>
     <ClInclude Include="vm\compiler\registration\InterfaceRegistrar.hpp">
       <Filter>vm\compiler\registration</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\compiler\types\BoxOperatorPlan.hpp">
+      <Filter>vm\compiler\types</Filter>
     </ClInclude>
     <ClInclude Include="vm\compiler\types\ExpectedTypeContext.hpp">
       <Filter>vm\compiler\types</Filter>
@@ -285,6 +291,12 @@
     <ClInclude Include="vm\compiler\visitors\TypedArgumentCompiler.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\ValueFieldWriteBack.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\VoidValueCheck.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
     <ClInclude Include="vm\optimization\BytecodeOptimizationConfig.hpp">
       <Filter>vm\optimization</Filter>
     </ClInclude>
@@ -391,6 +403,9 @@
       <Filter>vm\runtime</Filter>
     </ClInclude>
     <ClInclude Include="vm\runtime\VirtualMachine.hpp">
+      <Filter>vm\runtime</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\runtime\VmToStringInvoker.hpp">
       <Filter>vm\runtime</Filter>
     </ClInclude>
     <ClInclude Include="vm\runtime\context\ExecutionContext.hpp">
@@ -560,6 +575,9 @@
     <ClCompile Include="vm\compiler\analysis\AstChildren.cpp">
       <Filter>vm\compiler\analysis</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\analysis\ClosureAssignmentScan.cpp">
+      <Filter>vm\compiler\analysis</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\analysis\DefiniteAssignmentAnalyzer.cpp">
       <Filter>vm\compiler\analysis</Filter>
     </ClCompile>
@@ -631,6 +649,9 @@
     </ClCompile>
     <ClCompile Include="vm\compiler\registration\InterfaceRegistrar_Implements.cpp">
       <Filter>vm\compiler\registration</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\types\BoxOperatorPlan.cpp">
+      <Filter>vm\compiler\types</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\types\ExpectedTypeContext.cpp">
       <Filter>vm\compiler\types</Filter>
@@ -746,6 +767,9 @@
     <ClCompile Include="vm\compiler\visitors\ControlFlowCompiler_Loops.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\ControlFlowCompiler_Switch.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\visitors\ExpectedTypeScope.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
@@ -774,6 +798,9 @@
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\FunctionCompiler_Lambda.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\FunctionCompiler_LambdaCaptures.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\FunctionCompiler_Return.cpp">
@@ -834,6 +861,12 @@
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\TypedArgumentCompiler.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\ValueFieldWriteBack.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\VoidValueCheck.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\optimization\BytecodeOptimizationConfig.cpp">
@@ -975,6 +1008,9 @@
       <Filter>vm\runtime</Filter>
     </ClCompile>
     <ClCompile Include="vm\runtime\VirtualMachine_Lifecycle.cpp">
+      <Filter>vm\runtime</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\runtime\VmToStringInvoker.cpp">
       <Filter>vm\runtime</Filter>
     </ClCompile>
     <ClCompile Include="vm\runtime\context\ExecutionContext.cpp">

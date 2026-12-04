@@ -58,9 +58,7 @@ namespace vm::compiler::visitors
             // operand-stack cleanup that compileBlock applies after each braced
             // statement. Without this, an assignment body leaks the STORE_LOCAL
             // re-push and a function-call body leaks the return value.
-            size_t thenOffsetBefore = ctx.program.getCurrentOffset();
-            node->getThenStatement()->accept(ctx.visitor);
-            statementCleanup::emitStatementCleanup(ctx, node->getThenStatement(), thenOffsetBefore);
+            statementCleanup::compileStatement(ctx, node->getThenStatement());
         }
         ctx.variableTracker.endScope();
         ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
@@ -78,9 +76,7 @@ namespace vm::compiler::visitors
                 types::ScopedNullNarrowing narrowing(ctx.nullNarrowing,
                                                      conditionFacts.whenFalseNonNull);
                 // MYT-271: braceless else-bodies need the same cleanup as braced.
-                size_t elseOffsetBefore = ctx.program.getCurrentOffset();
-                node->getElseStatement()->accept(ctx.visitor);
-                statementCleanup::emitStatementCleanup(ctx, node->getElseStatement(), elseOffsetBefore);
+                statementCleanup::compileStatement(ctx, node->getElseStatement());
             }
             ctx.variableTracker.endScope();
             ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
@@ -115,188 +111,6 @@ namespace vm::compiler::visitors
         }
 
         return std::monostate{};
-    }
-
-    value::Value ControlFlowCompiler::compileSwitch(ast::SwitchNode* node)
-    {
-        // Capture the entry offset before the switch expression so compileBreak
-        // can resolve break targets by nesting order (MYT-382). This is the
-        // smallest possible offset for the switch, which is strictly safe.
-        ctx.switchManager.enterSwitch(ctx.program.getCurrentOffset());
-
-        // Compile switch expression
-        node->getExpression()->accept(ctx.visitor);
-
-        const auto& cases = node->getCases();
-
-        bool canUseStringSwitch = true;
-        size_t stringCaseCount = 0;
-        for (const auto& caseNode : cases)
-        {
-            if (dynamic_cast<ast::DefaultCaseNode*>(caseNode.get()))
-            {
-                continue;
-            }
-            auto* regularCase = dynamic_cast<ast::CaseNode*>(caseNode.get());
-            auto* stringValue = regularCase
-                ? dynamic_cast<ast::StringNode*>(regularCase->getValue())
-                : nullptr;
-            if (!stringValue)
-            {
-                canUseStringSwitch = false;
-                break;
-            }
-            ++stringCaseCount;
-        }
-
-        if (canUseStringSwitch && stringCaseCount > 0)
-        {
-            std::vector<size_t> targetOperandByCase(cases.size(), SIZE_MAX);
-            size_t defaultCaseIndex = SIZE_MAX;
-
-            std::vector<uint64_t> operands;
-            operands.reserve(2 + stringCaseCount * 2);
-            operands.push_back(0); // default/end target, patched after bodies.
-            operands.push_back(static_cast<uint64_t>(stringCaseCount));
-
-            size_t stringOrdinal = 0;
-            for (size_t i = 0; i < cases.size(); ++i)
-            {
-                if (dynamic_cast<ast::DefaultCaseNode*>(cases[i].get()))
-                {
-                    defaultCaseIndex = i;
-                    continue;
-                }
-
-                auto* regularCase = dynamic_cast<ast::CaseNode*>(cases[i].get());
-                auto* stringValue = dynamic_cast<ast::StringNode*>(regularCase->getValue());
-                const size_t stringIndex =
-                    ctx.program.getConstantPool().addString(stringValue->getValue());
-                operands.push_back(static_cast<uint64_t>(stringIndex));
-                targetOperandByCase[i] = 3 + stringOrdinal * 2;
-                operands.push_back(0); // case body target, patched below.
-                ++stringOrdinal;
-            }
-
-            const size_t switchOffset = ctx.program.getCurrentOffset();
-            ctx.emitter.emitWithLocation(bytecode::OpCode::SWITCH_STRING, operands, node);
-
-            for (size_t i = 0; i < cases.size(); ++i)
-            {
-                const size_t bodyStart = ctx.program.getCurrentOffset();
-                if (i == defaultCaseIndex)
-                {
-                    auto& switchInstr = ctx.program.getMutableInstruction(switchOffset);
-                    switchInstr.setOperandAt(0, static_cast<uint64_t>(bodyStart));
-                }
-                else if (targetOperandByCase[i] != SIZE_MAX)
-                {
-                    auto& switchInstr = ctx.program.getMutableInstruction(switchOffset);
-                    switchInstr.setOperandAt(targetOperandByCase[i],
-                                             static_cast<uint64_t>(bodyStart));
-                }
-
-                compileCaseBody(cases[i].get());
-            }
-
-            const size_t endOffset = ctx.program.getCurrentOffset();
-            if (defaultCaseIndex == SIZE_MAX)
-            {
-                auto& switchInstr = ctx.program.getMutableInstruction(switchOffset);
-                switchInstr.setOperandAt(0, static_cast<uint64_t>(endOffset));
-            }
-
-            for (size_t breakJump : ctx.switchManager.getBreakJumps()) {
-                ctx.emitter.patchJump(breakJump);
-            }
-
-            ctx.switchManager.exitSwitch();
-            return std::monostate{};
-        }
-
-        std::vector<size_t> caseBodyStarts;
-        size_t defaultBodyStart = SIZE_MAX;
-        size_t defaultCaseIndex = SIZE_MAX;
-
-        ctx.variableTracker.beginScope();
-        ctx.variableTracker.declareLocal("$switch_val", value::ValueType::VOID);
-        ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-        size_t switchValueSlot = ctx.variableTracker.getNextLocalSlot() - 1;
-        if (ctx.functionFrameManager.isInFunction()) {
-            switchValueSlot -= ctx.functionFrameManager.currentFrame().localStartSlot;
-        }
-        ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL,
-                                     static_cast<uint64_t>(switchValueSlot), node);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
-
-        // First pass: generate comparisons
-        for (size_t i = 0; i < cases.size(); ++i) {
-            if (dynamic_cast<ast::DefaultCaseNode*>(cases[i].get())) {
-                defaultCaseIndex = i;
-                caseBodyStarts.push_back(SIZE_MAX);
-            } else if (auto* regularCase = dynamic_cast<ast::CaseNode*>(cases[i].get())) {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL,
-                                             static_cast<uint64_t>(switchValueSlot), regularCase);
-                regularCase->getValue()->accept(ctx.visitor);
-                ctx.emitter.emitWithLocation(bytecode::OpCode::EQ, regularCase);
-                size_t jumpToCaseBody = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_TRUE);
-                caseBodyStarts.push_back(jumpToCaseBody);
-            }
-        }
-
-        size_t jumpToDefaultOrEnd = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
-
-        // Second pass: compile case bodies
-        for (size_t i = 0; i < cases.size(); ++i) {
-            if (caseBodyStarts[i] != SIZE_MAX) {
-                ctx.emitter.patchJump(caseBodyStarts[i]);
-            }
-
-            if (i == defaultCaseIndex) {
-                defaultBodyStart = ctx.program.getCurrentOffset();
-            }
-
-            // Compile case statements
-            compileCaseBody(cases[i].get());
-        }
-
-        size_t implicitEndJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
-
-        // Patch jump to default or end
-        ctx.emitter.patchJump(jumpToDefaultOrEnd);
-        if (defaultBodyStart != SIZE_MAX) {
-            ctx.emitter.emitWithLocation(bytecode::OpCode::JUMP, static_cast<uint64_t>(defaultBodyStart), node);
-        }
-
-        // Patch all break jumps
-        ctx.emitter.patchJump(implicitEndJump);
-        for (size_t breakJump : ctx.switchManager.getBreakJumps()) {
-            ctx.emitter.patchJump(breakJump);
-        }
-
-        ctx.switchManager.exitSwitch();
-        ctx.variableTracker.endScope();
-
-        return std::monostate{};
-    }
-
-    void ControlFlowCompiler::compileCaseBody(ast::ASTNode* caseNode)
-    {
-        const std::vector<std::unique_ptr<ast::ASTNode>>* statements = nullptr;
-        if (auto* defaultCase = dynamic_cast<ast::DefaultCaseNode*>(caseNode)) {
-            statements = &defaultCase->getStatements();
-        } else if (auto* regularCase = dynamic_cast<ast::CaseNode*>(caseNode)) {
-            statements = &regularCase->getStatements();
-        }
-        if (!statements) {
-            return;
-        }
-
-        for (const auto& stmt : *statements) {
-            size_t offsetBefore = ctx.program.getCurrentOffset();
-            stmt->accept(ctx.visitor);
-            statementCleanup::emitStatementCleanup(ctx, stmt.get(), offsetBefore);
-        }
     }
 
     value::Value ControlFlowCompiler::compileCase(ast::CaseNode* node)

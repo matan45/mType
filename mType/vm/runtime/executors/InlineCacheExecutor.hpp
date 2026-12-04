@@ -109,11 +109,7 @@ namespace vm::runtime
             {
                 if (utils::isNullValue(objectValue))
                 {
-                    const std::string& fieldName =
-                        context.program->getConstantPool().getString(instr.inlineOperands[0]);
-                    utils::ErrorLocationHelper::throwError<errors::NullPointerException>(
-                        context,
-                        "Cannot access field '" + fieldName + "' on null object");
+                    throwNullFieldReceiver(instr, false);
                 }
             }
 
@@ -166,11 +162,7 @@ namespace vm::runtime
             {
                 if (utils::isNullValue(objectValue))
                 {
-                    const std::string& fieldName =
-                        context.program->getConstantPool().getString(instr.inlineOperands[0]);
-                    utils::ErrorLocationHelper::throwError<errors::NullPointerException>(
-                        context,
-                        "Cannot set field '" + fieldName + "' on null object");
+                    throwNullFieldReceiver(instr, true);
                 }
             }
 
@@ -330,6 +322,14 @@ namespace vm::runtime
         // re-promotion of the CACHED opcode will observe the counter and skip
         // re-fusion. Returns true iff a fusion was actually undone.
         bool tryUnfusePair(bytecode::OpCode underlyingCached);
+
+        // MYT-612: a null receiver on an inline-cache field path raises the
+        // script-level NullPointerException, as utils::checkNullReceiver and
+        // the JIT's field helpers do. The C++ errors::NullPointerException it
+        // raised before could not be caught by a script `catch`, so whether
+        // the catch ran depended on the inline-cache state.
+        [[noreturn]] void throwNullFieldReceiver(const bytecode::BytecodeProgram::Instruction& instr,
+                                                 bool isSet) const;
 
         ExecutionContext& context;
         VirtualMachine* vm;

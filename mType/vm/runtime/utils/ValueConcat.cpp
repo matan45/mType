@@ -22,9 +22,11 @@ namespace vm::runtime::utils
         }
 
         // One slice of a multi-dimensional array, recursively: "[[1, 2], [3, 4]]".
+        using Invoker = ValueConcat::ToStringInvoker;
+
         template<typename ArrayType>
         void formatMultiArraySlice(const ArrayType& arr, const std::vector<size_t>& dims,
-                                   size_t dimIndex, size_t offset, std::string& out)
+                                   size_t dimIndex, size_t offset, std::string& out, const Invoker* invoker)
         {
             if (dimIndex >= dims.size()) {
                 return;
@@ -35,7 +37,7 @@ namespace vm::runtime::utils
             if (dimIndex == dims.size() - 1) {
                 for (size_t i = 0; i < currentDimSize; ++i) {
                     if (i > 0) out += ", ";
-                    out += ValueConcat::toString(arr.get(offset + i));
+                    out += ValueConcat::toString(arr.get(offset + i), invoker);
                 }
             } else {
                 size_t stride = 1;
@@ -44,24 +46,24 @@ namespace vm::runtime::utils
                 }
                 for (size_t i = 0; i < currentDimSize; ++i) {
                     if (i > 0) out += ", ";
-                    formatMultiArraySlice(arr, dims, dimIndex + 1, offset + i * stride, out);
+                    formatMultiArraySlice(arr, dims, dimIndex + 1, offset + i * stride, out, invoker);
                 }
             }
             out += ']';
         }
 
         template<typename ArrayType>
-        std::string multiArrayToString(const ArrayType* arr)
+        std::string multiArrayToString(const ArrayType* arr, const Invoker* invoker)
         {
             if (!arr) {
                 return "[]";
             }
             std::string result;
-            formatMultiArraySlice(*arr, arr->getDimensions(), 0, 0, result);
+            formatMultiArraySlice(*arr, arr->getDimensions(), 0, 0, result, invoker);
             return result;
         }
 
-        std::string nativeArrayToString(const value::Value& val)
+        std::string nativeArrayToString(const value::Value& val, const Invoker* invoker)
         {
             auto arr = value::asNativeArray(val);
             if (!arr) {
@@ -70,64 +72,42 @@ namespace vm::runtime::utils
             std::string result = "[";
             for (size_t i = 0; i < arr->size(); ++i) {
                 if (i > 0) result += ", ";
-                result += ValueConcat::toString(arr->get(i));
+                result += ValueConcat::toString(arr->get(i), invoker);
             }
             result += "]";
             return result;
         }
 
-        // An object with a toString() method is formatted from its fields by
-        // two heuristics ("name:value", or a lone "value" field); the method
-        // itself is not called. False when neither heuristic applies.
-        bool formatByToStringHeuristic(runtimeTypes::klass::ObjectInstance* obj, std::string& out)
-        {
-            auto classDef = obj->getClassDefinition();
-            if (!classDef || !classDef->hasMethod("toString") || !classDef->findInstanceMethod("toString", 0)) {
-                return false;
-            }
-            try {
-                if (obj->getField("name") && obj->getField("value")) {
-                    out = ValueConcat::toString(obj->getFieldValue("name")) + ":" +
-                          ValueConcat::toString(obj->getFieldValue("value"));
-                    return true;
-                }
-                if (obj->getField("value") && classDef->getInstanceFields().size() == 1) {
-                    out = ValueConcat::toString(obj->getFieldValue("value"));
-                    return true;
-                }
-            } catch (...) {
-                // Fall through to the default handling.
-            }
-            return false;
-        }
-
         // The text of an object instance, or false for the caller's default.
-        bool objectToString(const value::Value& val, std::string& out)
+        bool objectToString(const value::Value& val, std::string& out, const Invoker* invoker)
         {
             // MYT-208: STACK_OBJECT formats like OBJECT.
             auto* obj = value::asObjectInstanceRaw(val);
             if (!obj) {
                 return false;
             }
-            if (formatByToStringHeuristic(obj, out)) {
+            if (invoker && ValueConcat::declaresToString(obj->getClassDefinition().get())) {
+                out = ValueConcat::toString(invoker->callToString(val), invoker);
                 return true;
             }
             // Primitive wrapper objects (String, Int, ...): the "value" field.
             if (obj->getField("value")) {
-                out = ValueConcat::toString(obj->getFieldValue("value"));
+                out = ValueConcat::toString(obj->getFieldValue("value"), invoker);
                 return true;
             }
             return false;
         }
 
-        bool valueObjectToString(const value::Value& val, std::string& out)
+        bool valueObjectToString(const value::Value& val, std::string& out, const Invoker* invoker)
         {
             auto obj = value::asValueObject(val);
             if (!obj) {
                 return false;
             }
-            if (obj->hasField("value") && obj->getFieldCount() == 1) {
-                out = ValueConcat::toString(obj->getFieldValue("value"));
+            if (invoker && ValueConcat::declaresToString(obj->getClassDefinition().get())) {
+                out = ValueConcat::toString(invoker->callToString(val), invoker);
+            } else if (obj->hasField("value") && obj->getFieldCount() == 1) {
+                out = ValueConcat::toString(obj->getFieldValue("value"), invoker);
             } else {
                 out = "<" + obj->getClassName() + ">";
             }
@@ -135,12 +115,30 @@ namespace vm::runtime::utils
         }
     }
 
+    bool ValueConcat::declaresToString(const runtimeTypes::klass::ClassDefinition* classDef)
+    {
+        if (!classDef) {
+            return false;
+        }
+        const std::string& name = classDef->getName();
+        if (name == "Int" || name == "Float" || name == "Bool" || name == "String") {
+            return false;  // the boxes are formatted natively
+        }
+        // The class that defines the toString() found from this one.
+        for (auto current = classDef; current; current = current->getParentClass().get()) {
+            if (current->findInstanceMethod("toString", 0)) {
+                return current->getName() != "Object";
+            }
+        }
+        return false;
+    }
+
     bool ValueConcat::concatenates(const value::Value& left, const value::Value& right)
     {
         return isConcatOperand(left) || isConcatOperand(right);
     }
 
-    std::string ValueConcat::toString(const value::Value& val)
+    std::string ValueConcat::toString(const value::Value& val, const ToStringInvoker* invoker)
     {
         if (value::isInt(val)) {
             return std::to_string(value::asInt(val));
@@ -160,20 +158,20 @@ namespace vm::runtime::utils
             return "null";
         }
         std::string text;
-        if (value::isAnyObject(val) && objectToString(val, text)) {
+        if (value::isAnyObject(val) && objectToString(val, text, invoker)) {
             return text;
         }
-        if (value::isValueObject(val) && valueObjectToString(val, text)) {
+        if (value::isValueObject(val) && valueObjectToString(val, text, invoker)) {
             return text;
         }
         if (value::isNativeArray(val)) {
-            return nativeArrayToString(val);
+            return nativeArrayToString(val, invoker);
         }
         if (value::isFlatMultiArray(val)) {
-            return multiArrayToString(value::asFlatMultiArray(val).get());
+            return multiArrayToString(value::asFlatMultiArray(val).get(), invoker);
         }
         if (value::isSparseMultiArray(val)) {
-            return multiArrayToString(value::asSparseMultiArray(val).get());
+            return multiArrayToString(value::asSparseMultiArray(val).get(), invoker);
         }
         return "<object>";
     }

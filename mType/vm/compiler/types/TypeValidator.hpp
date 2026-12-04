@@ -108,6 +108,13 @@ namespace vm::compiler::types
             const std::string& source,
             const std::unordered_set<std::string>* calleeTypeParameters) const;
 
+        // MYT-612 (TypeValidator_Generics.cpp): may a reference of type
+        // `left` and one of type `right` point at the same object (Java's
+        // rule for `==` between references)?
+        bool referencesComparable(const std::string& left, const std::string& right) const;
+        bool isTypeParameterName(const std::string& name) const;
+        bool interfaceMeetsOpenType(const std::string& interfaceName, const std::string& other) const;
+
         // Helper methods
         bool checkInterfaceHierarchy(
             const std::string& interfaceName,
@@ -142,6 +149,8 @@ namespace vm::compiler::types
                                        token::TokenType op, bool leftIsNull, bool rightIsNull) const;
         bool isLogicalOperationValid(value::ValueType leftType, value::ValueType rightType) const;
         bool isBitwiseOperationValid(value::ValueType leftType, value::ValueType rightType) const;
+        void throwBinaryOperationError(const std::string& leftText, const std::string& rightText, token::TokenType op,
+                                       const ast::SourceLocation& location) const;
         void throwBinaryOperationError(value::ValueType leftType, value::ValueType rightType, token::TokenType op,
                                        const ast::SourceLocation& location) const;
     };

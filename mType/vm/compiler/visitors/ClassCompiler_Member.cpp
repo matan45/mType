@@ -3,6 +3,7 @@
 #include "../overload/StaticMemberOwner.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "FieldStoreCheck.hpp"
+#include "ValueFieldWriteBack.hpp"
 #include "TypedArgumentCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -179,79 +180,129 @@ namespace vm::compiler::visitors
 
     value::Value ClassCompiler::compileMemberAssignment(ast::MemberAssignmentNode* node)
     {
-        std::string memberName = node->getMemberName();
-
-        bool safe = node->getIsSafe();
+        const std::string memberName = node->getMemberName();
+        const bool safe = node->getIsSafe();
 
         // array[index].field = value — SoA optimization via ARRAY_SET_FIELD.
         // Safe-nav targets (arr[i]?.field = value) fall through to the regular
         // path so the element is materialised and null-checked first.
-        auto* objectNode = node->getObject();
-        if (!safe && dynamic_cast<ast::IndexAccessNode*>(objectNode))
+        if (!safe && dynamic_cast<ast::IndexAccessNode*>(node->getObject()))
         {
-            auto* indexAccessNode = dynamic_cast<ast::IndexAccessNode*>(objectNode);
-            indexAccessNode->getCollection()->accept(ctx.visitor);
-            indexAccessNode->getIndex()->accept(ctx.visitor);
-            const std::string receiverType = ctx.typeInference.inferExpressionClassName(indexAccessNode);
+            compileElementFieldAssignment(node);
+            return std::monostate{};
+        }
+
+        // Regular member assignment: object.field = value
+        ast::ASTNode* receiverNode = node->getObject();
+        // Safe navigation (obj?.field = value) permits a nullable receiver
+        // and skips the write (yielding null) when it is null.
+        if (!isReceiverNonNullable(receiverNode) && !safe)
+        {
+            throw errors::TypeException(
+                "Cannot assign field '" + memberName + "' on nullable receiver. "
+                "Add a null check (if (x != null) { ... }) or change the receiver's declared type to non-nullable.",
+                node->getLocation()
+            );
+        }
+
+        ValueFieldWriteBack writeBack(ctx);  // MYT-612: a value object is written back
+        if (writeBack.applies(receiverNode))
+        {
+            if (safe)
+            {
+                throw errors::TypeException(
+                    "Cannot assign field '" + memberName + "' of a value-class variable through `?.`: "
+                    "check it for null first", node->getLocation());
+            }
+            const std::string receiverType = ctx.typeInference.inferExpressionClassName(receiverNode);
+            writeBack.emit(receiverNode, memberName, [&] {
+                compileFieldValue(receiverType, memberName, node->getValue());
+                FieldStoreCheck(ctx).checkStore(receiverType, memberName, node->getValue(), node->getLocation());
+            }, node);
+            invalidateMemberFacts(receiverNode, memberName, false);
+            return std::monostate{};
+        }
+
+        compileObjectFieldAssignment(node, safe);
+        return std::monostate{};
+    }
+
+    // `array[index].field = value` (ARRAY_SET_FIELD, which leaves nothing).
+    // MYT-612: as an expression its value is the field's new value: the value
+    // is computed first and kept below the store's operands (it read a stray
+    // stack value).
+    void ClassCompiler::compileElementFieldAssignment(ast::MemberAssignmentNode* node)
+    {
+        const std::string memberName = node->getMemberName();
+        auto* indexAccessNode = dynamic_cast<ast::IndexAccessNode*>(node->getObject());
+        const std::string receiverType = ctx.typeInference.inferExpressionClassName(indexAccessNode);
+        const auto emitValue = [&] {
             compileFieldValue(receiverType, memberName, node->getValue());
             FieldStoreCheck(ctx).checkStore(receiverType, memberName, node->getValue(), node->getLocation());
-
-            size_t fieldNameIndex = ctx.program.getConstantPool().addString(memberName);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_SET_FIELD, static_cast<uint64_t>(fieldNameIndex), node);
+        };
+        if (ctx.currentStatement == node)
+        {
+            indexAccessNode->getCollection()->accept(ctx.visitor);
+            indexAccessNode->getIndex()->accept(ctx.visitor);
+            emitValue();
         }
         else
         {
-            // Regular member assignment: object.field = value
-            ast::ASTNode* receiverNode = node->getObject();
-            bool nonNullReceiver = isReceiverNonNullable(receiverNode);
+            // [v v] -> [v arr v] -> [v arr i v]
+            emitValue();
+            ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, node);
+            indexAccessNode->getCollection()->accept(ctx.visitor);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::SWAP, node);
+            indexAccessNode->getIndex()->accept(ctx.visitor);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::SWAP, node);
+        }
+        size_t fieldNameIndex = ctx.program.getConstantPool().addString(memberName);
+        ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_SET_FIELD, static_cast<uint64_t>(fieldNameIndex), node);
+    }
 
-            // Safe navigation (obj?.field = value) permits a nullable receiver
-            // and skips the write (yielding null) when it is null.
-            if (!nonNullReceiver && !safe)
-            {
-                throw errors::TypeException(
-                    "Cannot assign field '" + memberName + "' on nullable receiver. "
-                    "Add a null check (if (x != null) { ... }) or change the receiver's declared type to non-nullable.",
-                    node->getLocation()
-                );
-            }
+    // `object.field = value` (or `object?.field = value`) on a reference object.
+    void ClassCompiler::compileObjectFieldAssignment(ast::MemberAssignmentNode* node, bool safe)
+    {
+        const std::string memberName = node->getMemberName();
+        ast::ASTNode* receiverNode = node->getObject();
+        receiverNode->accept(ctx.visitor);
 
-            receiverNode->accept(ctx.visitor);
-
-            // MYT-374: desugar obj?.field = value to a DUP + JUMP_IF_NULL short-circuit.
-            size_t safeJumpNull = 0;
-            if (safe)
-            {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, node);
-                safeJumpNull = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_NULL, node);
-            }
-
-            const std::string receiverType = ctx.typeInference.inferExpressionClassName(receiverNode);
-            compileFieldValue(receiverType, memberName, node->getValue());
-            FieldStoreCheck(ctx).checkStore(receiverType, memberName, node->getValue(), node->getLocation());
-            // MYT-608: facts about the stored path (`this.f`, `x.f`) no longer hold.
-            if (auto key = types::NullFactKey::ofMember(receiverNode, memberName, safe))
-            {
-                ctx.nullNarrowing.invalidate(*key);
-            }
-
-            size_t fieldNameIndex = ctx.program.getConstantPool().addString(memberName);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD, static_cast<uint64_t>(fieldNameIndex), node);
-            ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
-
-            // MYT-374: close the safe-navigation short-circuit. On a null receiver
-            // drop it and yield null instead of performing the write.
-            if (safe)
-            {
-                size_t safeEndJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP, node);
-                ctx.emitter.patchJump(safeJumpNull);
-                ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
-                ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
-                ctx.emitter.patchJump(safeEndJump);
-            }
+        // MYT-374: desugar obj?.field = value to a DUP + JUMP_IF_NULL short-circuit.
+        size_t safeJumpNull = 0;
+        if (safe)
+        {
+            ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, node);
+            safeJumpNull = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_NULL, node);
         }
 
-        return std::monostate{};
+        const std::string receiverType = ctx.typeInference.inferExpressionClassName(receiverNode);
+        compileFieldValue(receiverType, memberName, node->getValue());
+        FieldStoreCheck(ctx).checkStore(receiverType, memberName, node->getValue(), node->getLocation());
+        invalidateMemberFacts(receiverNode, memberName, safe);
+
+        size_t fieldNameIndex = ctx.program.getConstantPool().addString(memberName);
+        ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD, static_cast<uint64_t>(fieldNameIndex), node);
+        ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
+
+        // MYT-374: close the safe-navigation short-circuit. On a null receiver
+        // drop it and yield null instead of performing the write.
+        if (safe)
+        {
+            size_t safeEndJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP, node);
+            ctx.emitter.patchJump(safeJumpNull);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
+            ctx.emitter.patchJump(safeEndJump);
+        }
+    }
+
+    // MYT-608: facts about the stored path (`this.f`, `x.f`) no longer hold.
+    void ClassCompiler::invalidateMemberFacts(ast::ASTNode* receiverNode, const std::string& memberName, bool safe)
+    {
+        if (auto key = types::NullFactKey::ofMember(receiverNode, memberName, safe))
+        {
+            ctx.nullNarrowing.invalidate(*key);
+        }
     }
 
     void ClassCompiler::compileFieldValue(const std::string& receiverType, const std::string& fieldName,

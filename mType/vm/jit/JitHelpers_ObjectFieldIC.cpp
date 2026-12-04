@@ -344,8 +344,11 @@ namespace vm::jit
         const std::string& fieldName =
             ctx->program->getConstantPool().getString(fieldNameIndex);
         copy->setField(fieldName, *newValue);
-        *const_cast<value::Value*>(object) = copy;
-        *destValue = *newValue;
+        // MYT-612: the result is the changed copy, as the interpreter's
+        // SET_FIELD pushes it; the compiler stores it back where the value
+        // object came from (ValueFieldWriteBack). destValue is the receiver's
+        // slot, so the receiver's reference is released here.
+        *destValue = value::Value(std::move(copy));
         return true;
     }
 

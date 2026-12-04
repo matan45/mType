@@ -7,7 +7,9 @@
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../environment/registry/ConstructorDefinition.hpp"
 #include "../environment/registry/FieldDefinition.hpp"
+#include "../environment/registry/InterfaceDefinition.hpp"
 #include "../environment/registry/MethodDefinition.hpp"
+#include "../types/RecordedType.hpp"
 #include "../types/TypeConversionUtils.hpp"
 #include "../vm/compiler/visitors/TrivialConstructorMarker.hpp"
 
@@ -19,6 +21,11 @@ namespace services
         using runtimeTypes::klass::FieldNullability;
         using ClassMetadata = vm::bytecode::BytecodeProgram::ClassMetadata;
         using Copies = std::vector<std::pair<std::string, size_t>>;
+
+        std::string parameterName(const std::vector<std::string>& names, size_t index)
+        {
+            return index < names.size() ? names[index] : "p" + std::to_string(index);
+        }
 
         // The copies with the class's field indices; nullopt when a field is
         // not in the loaded class.
@@ -90,12 +97,72 @@ namespace services
         {
             field.setDeclaredNullability(static_cast<FieldNullability>(metadata.nullability));
         }
+        field.setUnifiedType(::types::RecordedType::unifiedType(metadata.type));  // MYT-612
     }
 
     void LoadedDefinitionFacts::applyMethod(runtimeTypes::klass::MethodDefinition& method,
                                             const Program::MethodMetadata& metadata)
     {
         method.setReturnNullable(metadata.returnNullable);
+        // MYT-612: the declared types, as ClassRegistrar sets them; none when
+        // a record is untyped (written before MYT-612).
+        method.setReturnType(::types::RecordedType::valueType(metadata.returnType));
+        if (auto returnType = ::types::RecordedType::unifiedType(metadata.returnType))
+        {
+            method.setUnifiedReturnType(std::move(returnType));
+        }
+        std::vector<std::pair<std::string, ::types::UnifiedTypePtr>> parameters;
+        for (size_t i = 0; i < metadata.parameterTypes.size(); ++i)
+        {
+            auto type = ::types::RecordedType::unifiedType(metadata.parameterTypes[i]);
+            if (!type)
+            {
+                return;
+            }
+            parameters.emplace_back(parameterName(metadata.parameterNames, i), std::move(type));
+        }
+        method.setUnifiedParameters(parameters);
+    }
+
+    LoadedDefinitionFacts::Parameters LoadedDefinitionFacts::methodParameters(
+        const Program::MethodMetadata& metadata, bool isStatic)
+    {
+        Parameters parameters;
+        // An instance method lists `this` first, as one compiled from source
+        // does (findInstanceMethod subtracts it from the arity).
+        if (!isStatic)
+        {
+            parameters.emplace_back("this", value::ParameterType(value::ValueType::OBJECT));
+        }
+        for (size_t i = 0; i < metadata.parameterTypes.size(); ++i)
+        {
+            parameters.emplace_back(parameterName(metadata.parameterNames, i),
+                                    ::types::RecordedType::parameterType(metadata.parameterTypes[i]));
+        }
+        return parameters;
+    }
+
+    runtimeTypes::klass::MethodSignature LoadedDefinitionFacts::interfaceMethod(
+        const Program::InterfaceMethodSignature& metadata)
+    {
+        auto typeOf = [](const std::string& recorded) {
+            auto type = ::types::RecordedType::unifiedType(recorded);
+            return type ? type : ::types::UnifiedType::classType(recorded);
+        };
+        runtimeTypes::klass::MethodSignature signature;
+        signature.name = metadata.name;
+        signature.returnType = typeOf(metadata.returnType);
+        signature.returnNullable = metadata.returnNullable;  // MYT-611
+        for (size_t i = 0; i < metadata.parameterTypes.size(); ++i)
+        {
+            signature.parameters.emplace_back(parameterName(metadata.parameterNames, i),
+                                              typeOf(metadata.parameterTypes[i]));
+        }
+        for (const auto& typeParameter : metadata.genericTypeParameters)
+        {
+            signature.genericParameters.push_back(ast::GenericTypeParameter(typeParameter));
+        }
+        return signature;
     }
 
     ast::AccessModifier LoadedDefinitionFacts::constructorAccess(const Program::ConstructorMetadata& metadata)

@@ -35,7 +35,10 @@ namespace value
     private:
         std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDefinition;
         std::vector<Value> fields; // Indexed by field position (no hash map)
-        std::unordered_map<std::string, std::string> genericTypeBindings; // Only for generic value classes
+        // Only generic value classes bind type arguments. MYT-612: allocated
+        // on the first binding; an empty std::unordered_map still allocates
+        // (MSVC: a sentinel node and the bucket array), which every box paid.
+        std::unique_ptr<std::unordered_map<std::string, std::string>> genericTypeBindings;
         PrimitiveTypeTag primitiveTag_ = PrimitiveTypeTag::NONE;
 
     public:

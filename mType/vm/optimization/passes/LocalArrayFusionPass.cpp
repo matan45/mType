@@ -50,53 +50,6 @@ namespace vm::optimization::passes
                         continue;
                     }
                 }
-
-                // Pattern 2: LOAD_LOCAL X, LOAD_LOCAL Y, ARRAY_GET_INT
-                //           → LOAD_LOCAL Y, ARRAY_GET_INT_LOCAL X
-                if (instr.opcode == OpCode::LOAD_LOCAL && ip + 2 < end)
-                {
-                    const auto& next1 = program.getInstruction(ip + 1);
-                    const auto& next2 = program.getInstruction(ip + 2);
-                    if (next1.opcode == OpCode::LOAD_LOCAL &&
-                        next2.opcode == OpCode::ARRAY_GET_INT)
-                    {
-                        uint64_t arrLocal = instr.inlineOperands[0];
-                        auto& mLoad = program.getMutableInstruction(ip);
-                        mLoad.opcode = OpCode::NOP;
-                        mLoad.clearOperands();
-                        auto& mGet = program.getMutableInstruction(ip + 2);
-                        mGet.opcode = OpCode::ARRAY_GET_INT_LOCAL;
-                        mGet.setSingleOperand(arrLocal);
-                        recordTransformation();
-                        context.setModified(true);
-                        ip += 2;
-                        continue;
-                    }
-                }
-
-                // Pattern 3: LOAD_LOCAL X, LOAD_LOCAL Y, <value>, ARRAY_SET_INT
-                //           → LOAD_LOCAL Y, <value>, ARRAY_SET_INT_LOCAL X
-                if (instr.opcode == OpCode::LOAD_LOCAL && ip + 3 < end)
-                {
-                    const auto& next1 = program.getInstruction(ip + 1);
-                    const auto& next3 = program.getInstruction(ip + 3);
-                    if (next1.opcode == OpCode::LOAD_LOCAL &&
-                        next3.opcode == OpCode::ARRAY_SET_INT)
-                    {
-                        uint64_t arrLocal = instr.inlineOperands[0];
-                        auto& mLoad = program.getMutableInstruction(ip);
-                        mLoad.opcode = OpCode::NOP;
-                        mLoad.clearOperands();
-                        auto& mSet = program.getMutableInstruction(ip + 3);
-                        mSet.opcode = OpCode::ARRAY_SET_INT_LOCAL;
-                        mSet.setSingleOperand(arrLocal);
-                        recordTransformation();
-                        context.setModified(true);
-                        ip += 3;
-                        continue;
-                    }
-                }
-
             }
         }
 

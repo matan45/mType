@@ -656,5 +656,71 @@ namespace tests::testSuite
                         "Cannot infer type for local variable 'x': its initializer returns void");
         addOutputVerificationTest("MYT-611 Later-Declared Method Types An Inferred Local",
                         passPath + "myt611LaterDeclaredMethodInferred.mt");
+
+        // === MYT-612: a void call has no value anywhere a value is needed ===
+        addTestFromFile("MYT-612 Void Call As Declaration",
+                        errorPath + "myt612VoidAsDeclaration.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
+        addTestFromFile("MYT-612 Void Call As Object Declaration",
+                        errorPath + "myt612VoidAsObjectDeclaration.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
+        addTestFromFile("MYT-612 Void Call As Reassignment",
+                        errorPath + "myt612VoidAsReassignment.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
+        addTestFromFile("MYT-612 Void Call As Argument",
+                        errorPath + "myt612VoidAsArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
+        addTestFromFile("MYT-612 Void Call As Native Argument",
+                        errorPath + "myt612VoidAsNativeArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
+        addTestFromFile("MYT-612 Void Call As Return",
+                        errorPath + "myt612VoidAsReturn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
+        addTestFromFile("MYT-612 Void Call As Field Store",
+                        errorPath + "myt612VoidAsFieldStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
+        addTestFromFile("MYT-612 Void Call As Array Element",
+                        errorPath + "myt612VoidAsArrayElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
+        addTestFromFile("MYT-612 Void Call As Array Literal Element",
+                        errorPath + "myt612VoidAsArrayLiteralElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
+        addTestFromFile("MYT-612 Void Call As Ternary Branch",
+                        errorPath + "myt612VoidAsTernaryBranch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
+        addTestFromFile("MYT-612 Void Call As Method Argument",
+                        errorPath + "myt612VoidAsMethodArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
+        addTestFromFile("MYT-612 Void Call As Constructor Argument",
+                        errorPath + "myt612VoidAsConstructorArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
+
+        // === MYT-612: `==` between references follows Java's rule ===
+        addOutputVerificationTest("MYT-612 Parent And Child References Compare",
+                        passPath + "myt612ParentChildRefEquality.mt");
+        addTestFromFile("MYT-612 Unrelated Classes Do Not Compare",
+                        errorPath + "myt612UnrelatedClassEquality.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Invalid operation: cannot apply '==' to Dog and Car");
+        addTestFromFile("MYT-612 Final Class And Foreign Interface Do Not Compare",
+                        errorPath + "myt612FinalClassInterfaceEquality.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Invalid operation: cannot apply '==' to Rock and Named");
+
+        // === MYT-612: inference and the compiler agree on box arithmetic ===
+        addOutputVerificationTest("MYT-612 Box Arithmetic Inferred As The Compiler Emits It",
+                        passPath + "myt612BoxArithmeticInference.mt");
     }
 }

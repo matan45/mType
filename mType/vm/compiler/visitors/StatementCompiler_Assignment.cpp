@@ -1,4 +1,5 @@
 #include "StatementCompiler.hpp"
+#include "VoidValueCheck.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
@@ -123,6 +124,8 @@ namespace vm::compiler::visitors
 
     void StatementCompiler::validateDeclarationValue(ast::AssignmentNode* node, ast::ASTNode* value, bool autoBoxed)
     {
+        // MYT-612: `int x = quiet();` (quiet returns void) has no value.
+        VoidValueCheck::requireValue(ctx, value);
         value::ValueType varType = node->getVariableType();
         value::ValueType valueType = ctx.typeInference.inferExpressionType(value);
         std::string varClassName = ctx.resolveGenericType(node->getClassName());

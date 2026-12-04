@@ -19,5 +19,5 @@ Stored callback for later execution with value: 30
 Stored callback for later execution with value: 40
 Delayed execution result: 200
 === Testing massive callback cleanup ===
-Massive array results: 495, 495, 495
+Massive array results: 50, 250, 450
 Lambda lifecycle test completed!

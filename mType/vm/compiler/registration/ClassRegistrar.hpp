@@ -67,6 +67,9 @@ namespace vm::compiler::registration
         // Metadata extraction
         bytecode::BytecodeProgram::ClassMetadata extractClassMetadata(ast::ClassNode* classNode) const;
 
+        // A static method's callable-function entries (mangled and bare).
+        void registerStaticMethodFunction(const ast::MethodNode& method, const std::string& ownerClassName) const;
+
     private:
         std::shared_ptr<environment::Environment> environment;
         bytecode::BytecodeProgram& program;

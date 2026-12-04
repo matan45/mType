@@ -20,20 +20,21 @@ namespace vm::runtime::utils
      *
      * Bounds are checked by the caller. The load and the element-field
      * accessors are header-inline: they sit on the interpreter's dispatch path.
+     *
+     * MYT-612: value objects are shared and never written in place (see
+     * value::ValueObject), so a load hands out the stored object itself and
+     * setElementField writes a modified copy back into the slot. The copy on
+     * every load (MYT-611) made a for-each over an ArrayList<Int> three times
+     * slower in JIT-compiled code.
      */
     class NativeArrayAccess
     {
     public:
-        // The element as a load hands it out: a value object stored in an
-        // object array is copied (value semantics).
+        // The element as a load hands it out. A value object is shared, not
+        // copied: every writer copies it first.
         static value::Value loadElement(const value::NativeArray& array, size_t index)
         {
-            value::Value element = array.getUnchecked(index);
-            if (array.getElementType() == value::ValueType::OBJECT && value::isValueObject(element))
-            {
-                element = value::Value(value::asValueObject(element)->deepCopy());
-            }
-            return element;
+            return array.getUnchecked(index);
         }
 
         // The type checks of storing `value` at `index` of an object array
@@ -68,7 +69,9 @@ namespace vm::runtime::utils
             return false;
         }
 
-        // Sets that field. A value object is written back to its slot.
+        // Sets that field. A value object held only by this slot is changed in
+        // place; one that is shared is copied, the copy changed and stored
+        // back into the slot (copy on write), so other holders keep their value.
         static bool setElementField(value::NativeArray& array, size_t index,
                                     const std::string& fieldName, const value::Value& newValue)
         {
@@ -77,20 +80,37 @@ namespace vm::runtime::utils
                 objectArray->setFieldUnchecked(index, fieldName, newValue);
                 return true;
             }
-            value::Value element = array.getUnchecked(index);
-            if (value::isObject(element))
+            const value::ValueType tag = array.getUnchecked(index).tag();
+            if (tag == value::ValueType::OBJECT)
             {
-                value::asObject(element)->setField(fieldName, newValue);
+                value::asObject(array.getUnchecked(index))->setField(fieldName, newValue);
                 return true;
             }
-            if (value::isValueObject(element))
+            if (tag == value::ValueType::VALUE_OBJECT)
             {
-                auto valueObj = value::asValueObject(element);
-                valueObj->setField(fieldName, newValue);
-                array.setUnchecked(index, value::Value(valueObj));
+                // Only heterogeneous storage holds value objects (SoA returned
+                // above), so this reference is the slot itself.
+                value::Value& slot = array[index];
+                if (isSoleOwner(slot))
+                {
+                    value::asValueObject(slot)->setField(fieldName, newValue);
+                    return true;
+                }
+                auto copy = value::asValueObject(slot)->deepCopy();
+                copy->setField(fieldName, newValue);
+                slot = value::Value(std::move(copy));
                 return true;
             }
             return false;
+        }
+
+        // Whether `slot` is the only holder of its value object: one Value
+        // references the bridge and one bridge references the object. Every
+        // other holder (a local, a field, an operand-stack slot, a C++
+        // shared_ptr) would raise one of the two counts.
+        static bool isSoleOwner(const value::Value& slot)
+        {
+            return slot.rawBridge()->refcount() == 1 && value::asValueObject(slot).use_count() == 1;
         }
 
         static std::string elementFieldError(bool isSet, const std::string& fieldName)

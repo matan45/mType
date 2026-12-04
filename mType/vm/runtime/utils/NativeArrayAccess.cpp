@@ -104,14 +104,16 @@ namespace vm::runtime::utils
             return false;
         }
 
-        // Strict only for a parameterized element type (`Box<Int>[]`). An
-        // object built in generic code records the type parameter's name
-        // (`Box<T>`): that proves no mismatch, as for a cast (CastCompatibility).
+        // Strict only for a parameterized element type (`Box<Int>[]`). A
+        // type argument that is not known on either side (an object built in
+        // generic code where T was unbound, or an array created there as
+        // `new Box<T>[n]`) proves no mismatch, as for a cast (CastCompatibility).
         if (expectedTypeName.find('<') != std::string::npos && value::isObject(value))
         {
             const std::string actualTypeName = value::asObject(value)->getFullTypeName();
             if (expectedTypeName != actualTypeName &&
-                !CastCompatibility::hasUnknownTypeArguments(actualTypeName, env))
+                !CastCompatibility::hasUnknownTypeArguments(actualTypeName, env) &&
+                !CastCompatibility::hasUnknownTypeArguments(expectedTypeName, env))
             {
                 error = "Array element type mismatch: cannot assign " + actualTypeName +
                         " to array of type " + expectedTypeName + "[]";

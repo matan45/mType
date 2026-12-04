@@ -25,9 +25,9 @@ namespace services
 
             // Compile AST to bytecode
             // The BytecodeCompiler will register all classes during compilation
-            auto program = compiler->compile(ast);
+            currentProgram = std::make_unique<vm::bytecode::BytecodeProgram>(compiler->compile(ast));
 
-            return executeBytecodeProgram(program);
+            return executeBytecodeProgram(*currentProgram);
         }
         catch (const std::exception&)
         {
@@ -58,7 +58,7 @@ namespace services
             throw;
         }
 
-        // Note: No need to clear here since program stays in scope during execution
-        // and will be automatically cleared when the next script runs
+        // The program stays alive in currentProgram after the run (MYT-612);
+        // the next run replaces it and the ScriptAPI reference.
     }
 }

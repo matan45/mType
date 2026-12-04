@@ -25,7 +25,10 @@ namespace value
     ValueObject::ValueObject(const ValueObject& other)
         : classDefinition(other.classDefinition),
           fields(other.fields),
-          genericTypeBindings(other.genericTypeBindings),
+          genericTypeBindings(other.genericTypeBindings
+                                  ? std::make_unique<std::unordered_map<std::string, std::string>>(
+                                        *other.genericTypeBindings)
+                                  : nullptr),
           primitiveTag_(other.primitiveTag_)
     {
     }
@@ -36,7 +39,10 @@ namespace value
         {
             classDefinition = other.classDefinition;
             fields = other.fields;
-            genericTypeBindings = other.genericTypeBindings;
+            genericTypeBindings = other.genericTypeBindings
+                                      ? std::make_unique<std::unordered_map<std::string, std::string>>(
+                                            *other.genericTypeBindings)
+                                      : nullptr;
             primitiveTag_ = other.primitiveTag_;
         }
         return *this;
@@ -112,14 +118,26 @@ namespace value
 
     void ValueObject::setGenericTypeBinding(const std::string& param, const std::string& type)
     {
-        genericTypeBindings[param] = type;
+        if (!genericTypeBindings)
+        {
+            genericTypeBindings = std::make_unique<std::unordered_map<std::string, std::string>>();
+        }
+        (*genericTypeBindings)[param] = type;
     }
 
     const std::unordered_map<std::string, std::string>& ValueObject::getGenericTypeBindings() const
     {
-        return genericTypeBindings;
+        static const std::unordered_map<std::string, std::string> none;
+        return genericTypeBindings ? *genericTypeBindings : none;
     }
 
+    // MYT-612: a ValueObject reachable from more than one place (an array
+    // slot, a local, a field, the operand stack) is shared and never changed
+    // in place. Loads, stores and argument passing share the pointer; every
+    // writer (SET_FIELD, SET_FIELD_TYPED, ARRAY_SET_FIELD, the JIT's field
+    // helpers) copies here first and stores the copy. setField and
+    // setFieldByIndex are only for an object the caller has just created or
+    // copied.
     std::shared_ptr<ValueObject> ValueObject::deepCopy() const
     {
         auto copy = std::make_shared<ValueObject>(*this);

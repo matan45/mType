@@ -73,8 +73,8 @@ namespace vm::jit
         }
 
         // Two operands as Values, by the interpreter's own rules. `==` / `!=`:
-        // utils::valuesEqual / valuesNotEqual (MYT-611; `!=` is not the
-        // negation of `==` for a bool against an int). Ordering: MYT-606
+        // utils::valuesEqual / valuesNotEqual (MYT-611; since MYT-612 `!=` is
+        // the negation of `==`). Ordering: MYT-606
         // jit_compare_values (boxes unwrapped, int with int or float with
         // float); a non-numeric operand is the interpreter's error, left
         // through the pending-exception exit.

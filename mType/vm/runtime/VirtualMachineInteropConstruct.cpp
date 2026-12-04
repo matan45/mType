@@ -1,4 +1,5 @@
 #include "VirtualMachine.hpp"
+#include "utils/TypeArgResolution.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -122,6 +123,7 @@ namespace vm::runtime
             std::unordered_map<std::string, std::string> genericTypeBindings;
             std::string baseClassName = parseGenericTypeName(
                 className, environment, genericTypeBindings);
+            utils::resolveCreationTypeArgs(genericTypeBindings, callStack);  // MYT-612
 
             auto classDef = environment->findClass(baseClassName);
             if (!classDef)
@@ -341,6 +343,7 @@ namespace vm::runtime
         std::unordered_map<std::string, std::string> genericTypeBindings;
         std::string baseClassName = parseGenericTypeName(
             className, environment, genericTypeBindings);
+        utils::resolveCreationTypeArgs(genericTypeBindings, callStack);  // MYT-612
 
         auto classDef = environment->findClass(baseClassName);
         if (!classDef)

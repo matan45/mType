@@ -21,7 +21,10 @@ namespace constants
         // captured variables, parameter types, and metadata as operands. A block
         // lambda with several captures and a typed functional interface can
         // legitimately reach 34+ operands. 64 still bounds allocation tightly.
-        constexpr size_t MAX_OPERANDS_PER_INSTR      = 64;
+        // MYT-612: the most an instruction holds (its operand count is a
+        // uint8_t). It was 64, so a LAMBDA in a frame with about 15 locals
+        // (5 + params + 2 per capture + 2 per local) could not be loaded.
+        constexpr size_t MAX_OPERANDS_PER_INSTR      = 255;
         constexpr size_t MAX_FUNCTION_COUNT          = 100'000;
         constexpr size_t MAX_PARAMETERS_PER_FUNCTION = 256;
         constexpr size_t MAX_EXCEPTION_TABLE_ENTRIES = 100'000;

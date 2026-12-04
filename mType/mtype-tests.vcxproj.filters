@@ -511,6 +511,12 @@
     <Filter Include="testFiles\library">
       <UniqueIdentifier>{9C78DDD1-088F-DB67-5106-6789BD5BACEF}</UniqueIdentifier>
     </Filter>
+    <Filter Include="testFiles\library\consumers">
+      <UniqueIdentifier>{EAA177A6-56AF-A58C-DF95-A1774BA27143}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\library\consumers\myt612">
+      <UniqueIdentifier>{CCA7A65E-B8E3-A9C8-21F6-C1BF0D5152E3}</UniqueIdentifier>
+    </Filter>
     <Filter Include="testFiles\library\error">
       <UniqueIdentifier>{F5149BAD-614C-E344-6A56-4768D60C0A3E}</UniqueIdentifier>
     </Filter>
@@ -1717,6 +1723,9 @@
     <None Include="tests\testFiles\arrays\error\myt611JitArrayFieldSetOnUnsetElement.mt">
       <Filter>testFiles\arrays\error</Filter>
     </None>
+    <None Include="tests\testFiles\arrays\error\myt612ContextFreeMixedLiteral.mt">
+      <Filter>testFiles\arrays\error</Filter>
+    </None>
     <None Include="tests\testFiles\arrays\error\negativeArraySize.mt">
       <Filter>testFiles\arrays\error</Filter>
     </None>
@@ -2387,6 +2396,18 @@
       <Filter>testFiles\arrays\pass</Filter>
     </None>
     <None Include="tests\testFiles\arrays\pass\myt611JitArrayGetValueObjectCopy.mt">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt612LiteralMixedSubclasses.expected">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt612LiteralMixedSubclasses.mt">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt612ValueElementAliasing.expected">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt612ValueElementAliasing.mt">
       <Filter>testFiles\arrays\pass</Filter>
     </None>
     <None Include="tests\testFiles\arrays\pass\nDimensionalArrays.expected">
@@ -3688,6 +3709,12 @@
     <None Include="tests\testFiles\benchmarks\try_catch_finally_hot.mt">
       <Filter>testFiles\benchmarks</Filter>
     </None>
+    <None Include="tests\testFiles\benchmarks\value_class_array_field_write.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\value_class_array_field_write.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
     <None Include="tests\testFiles\benchmarks\value_class_mut_hot.expected">
       <Filter>testFiles\benchmarks</Filter>
     </None>
@@ -4900,6 +4927,15 @@
     <None Include="tests\testFiles\class\error\myt608UnqualifiedStaticArgMismatch.mt">
       <Filter>testFiles\class\error</Filter>
     </None>
+    <None Include="tests\testFiles\class\error\myt612ValueFieldOfElementField.mt">
+      <Filter>testFiles\class\error</Filter>
+    </None>
+    <None Include="tests\testFiles\class\error\myt612ValueFieldOfFinal.mt">
+      <Filter>testFiles\class\error</Filter>
+    </None>
+    <None Include="tests\testFiles\class\error\myt612ValueFieldOfTemporary.mt">
+      <Filter>testFiles\class\error</Filter>
+    </None>
     <None Include="tests\testFiles\class\error\nullPointerAccess.mt">
       <Filter>testFiles\class\error</Filter>
     </None>
@@ -5506,6 +5542,12 @@
     <None Include="tests\testFiles\class\pass\myt610TrivialCtorNonLiteralInitializer.mt">
       <Filter>testFiles\class\pass</Filter>
     </None>
+    <None Include="tests\testFiles\class\pass\myt612ValueFieldWriteBack.expected">
+      <Filter>testFiles\class\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\class\pass\myt612ValueFieldWriteBack.mt">
+      <Filter>testFiles\class\pass</Filter>
+    </None>
     <None Include="tests\testFiles\class\pass\nullHandling.expected">
       <Filter>testFiles\class\pass</Filter>
     </None>
@@ -6104,6 +6146,12 @@
       <Filter>testFiles\controlFlow\error</Filter>
     </None>
     <None Include="tests\testFiles\controlFlow\error\finalVariableReassignment.mt">
+      <Filter>testFiles\controlFlow\error</Filter>
+    </None>
+    <None Include="tests\testFiles\controlFlow\error\myt612SwitchBoolCaseInt.mt">
+      <Filter>testFiles\controlFlow\error</Filter>
+    </None>
+    <None Include="tests\testFiles\controlFlow\error\myt612SwitchIntCaseString.mt">
       <Filter>testFiles\controlFlow\error</Filter>
     </None>
     <None Include="tests\testFiles\controlFlow\error\recursionDeepStack_error.mt">
@@ -8050,6 +8098,12 @@
     <None Include="tests\testFiles\error\pass\modules\ThrowingModule.mt">
       <Filter>testFiles\error\pass\modules</Filter>
     </None>
+    <None Include="tests\testFiles\error\pass\myt612IcNullReceiverCatchable.expected">
+      <Filter>testFiles\error\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\error\pass\myt612IcNullReceiverCatchable.mt">
+      <Filter>testFiles\error\pass</Filter>
+    </None>
     <None Include="tests\testFiles\error\pass\nestedTryFinallyExceptionMasking.expected">
       <Filter>testFiles\error\pass</Filter>
     </None>
@@ -8681,6 +8735,9 @@
       <Filter>testFiles\generics\error</Filter>
     </None>
     <None Include="tests\testFiles\generics\error\myt610ThreePartStaticCall.mt">
+      <Filter>testFiles\generics\error</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\error\myt612NewBoxOfTWrongCast.mt">
       <Filter>testFiles\generics\error</Filter>
     </None>
     <None Include="tests\testFiles\generics\error\nestedInferenceConflict.mt">
@@ -9590,6 +9647,12 @@
       <Filter>testFiles\generics\pass</Filter>
     </None>
     <None Include="tests\testFiles\generics\pass\myt610RawTargetErasure.mt">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt612NewBoxOfT.expected">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt612NewBoxOfT.mt">
       <Filter>testFiles\generics\pass</Filter>
     </None>
     <None Include="tests\testFiles\generics\pass\nestedGenericArrays.expected">
@@ -12445,6 +12508,18 @@
     <None Include="tests\testFiles\interpolation\pass\multipleInterpolations.mt">
       <Filter>testFiles\interpolation\pass</Filter>
     </None>
+    <None Include="tests\testFiles\interpolation\pass\myt612ConcatCallsToString.expected">
+      <Filter>testFiles\interpolation\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interpolation\pass\myt612ConcatCallsToString.mt">
+      <Filter>testFiles\interpolation\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interpolation\pass\myt612ConcatToStringThrows.expected">
+      <Filter>testFiles\interpolation\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\interpolation\pass\myt612ConcatToStringThrows.mt">
+      <Filter>testFiles\interpolation\pass</Filter>
+    </None>
     <None Include="tests\testFiles\interpolation\pass\noInterpolation.expected">
       <Filter>testFiles\interpolation\pass</Filter>
     </None>
@@ -12809,6 +12884,24 @@
       <Filter>testFiles\lambda\error</Filter>
     </None>
     <None Include="tests\testFiles\lambda\error\lambdaToUndefinedInterface.mt">
+      <Filter>testFiles\lambda\error</Filter>
+    </None>
+    <None Include="tests\testFiles\lambda\error\myt612BreakInsideLambdaInLoop.mt">
+      <Filter>testFiles\lambda\error</Filter>
+    </None>
+    <None Include="tests\testFiles\lambda\error\myt612CaptureAssignedInsideLambda.mt">
+      <Filter>testFiles\lambda\error</Filter>
+    </None>
+    <None Include="tests\testFiles\lambda\error\myt612CaptureInnerLoopReassign.mt">
+      <Filter>testFiles\lambda\error</Filter>
+    </None>
+    <None Include="tests\testFiles\lambda\error\myt612CaptureReassignedAfterLambda.mt">
+      <Filter>testFiles\lambda\error</Filter>
+    </None>
+    <None Include="tests\testFiles\lambda\error\myt612ContinueInsideLambdaInLoop.mt">
+      <Filter>testFiles\lambda\error</Filter>
+    </None>
+    <None Include="tests\testFiles\lambda\error\myt612PerIterationValueFieldWrite.mt">
       <Filter>testFiles\lambda\error</Filter>
     </None>
     <None Include="tests\testFiles\lambda\pass\basicBlockLambda.expected">
@@ -13246,6 +13339,18 @@
     <None Include="tests\testFiles\lambda\pass\myt609LambdaCapturedInferredLocal.mt">
       <Filter>testFiles\lambda\pass</Filter>
     </None>
+    <None Include="tests\testFiles\lambda\pass\myt612LambdaParameterReassigned.expected">
+      <Filter>testFiles\lambda\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\lambda\pass\myt612LambdaParameterReassigned.mt">
+      <Filter>testFiles\lambda\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\lambda\pass\myt612PerIterationCapture.expected">
+      <Filter>testFiles\lambda\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\lambda\pass\myt612PerIterationCapture.mt">
+      <Filter>testFiles\lambda\pass</Filter>
+    </None>
     <None Include="tests\testFiles\lambda\pass\nestedClosure.expected">
       <Filter>testFiles\lambda\pass</Filter>
     </None>
@@ -13579,6 +13684,39 @@
     <None Include="tests\testFiles\lib\utils\SortUtils.mt">
       <Filter>testFiles\lib\utils</Filter>
     </None>
+    <None Include="tests\testFiles\library\consumers\myt612\arrayFieldWrongClass.mt">
+      <Filter>testFiles\library\consumers\myt612</Filter>
+    </None>
+    <None Include="tests\testFiles\library\consumers\myt612\fieldWrongClass.mt">
+      <Filter>testFiles\library\consumers\myt612</Filter>
+    </None>
+    <None Include="tests\testFiles\library\consumers\myt612\genericReturnWrongClass.mt">
+      <Filter>testFiles\library\consumers\myt612</Filter>
+    </None>
+    <None Include="tests\testFiles\library\consumers\myt612\interfaceParamWrongClass.mt">
+      <Filter>testFiles\library\consumers\myt612</Filter>
+    </None>
+    <None Include="tests\testFiles\library\consumers\myt612\interfaceReturnWrongClass.mt">
+      <Filter>testFiles\library\consumers\myt612</Filter>
+    </None>
+    <None Include="tests\testFiles\library\consumers\myt612\nullableFieldReceiver.mt">
+      <Filter>testFiles\library\consumers\myt612</Filter>
+    </None>
+    <None Include="tests\testFiles\library\consumers\myt612\nullableReturnReceiver.mt">
+      <Filter>testFiles\library\consumers\myt612</Filter>
+    </None>
+    <None Include="tests\testFiles\library\consumers\myt612\paramWrongClass.mt">
+      <Filter>testFiles\library\consumers\myt612</Filter>
+    </None>
+    <None Include="tests\testFiles\library\consumers\myt612\returnWrongClass.mt">
+      <Filter>testFiles\library\consumers\myt612</Filter>
+    </None>
+    <None Include="tests\testFiles\library\consumers\myt612\staticReturnWrongClass.mt">
+      <Filter>testFiles\library\consumers\myt612</Filter>
+    </None>
+    <None Include="tests\testFiles\library\consumers\myt612\validUse.mt">
+      <Filter>testFiles\library\consumers\myt612</Filter>
+    </None>
     <None Include="tests\testFiles\library\error\classAccessPrivate.mt">
       <Filter>testFiles\library\error</Filter>
     </None>
@@ -13661,6 +13799,18 @@
       <Filter>testFiles\library\pass</Filter>
     </None>
     <None Include="tests\testFiles\library\pass\myt611MtcFacts.mt">
+      <Filter>testFiles\library\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\library\pass\myt612LambdaManyLocals.mt">
+      <Filter>testFiles\library\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\library\pass\myt612LibraryMemberTypes.mt">
+      <Filter>testFiles\library\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\library\pass\myt612ReloadV1.mt">
+      <Filter>testFiles\library\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\library\pass\myt612ReloadV2.mt">
       <Filter>testFiles\library\pass</Filter>
     </None>
     <None Include="tests\testFiles\library\pass\patternMatchLibrary.expected">
@@ -14167,13 +14317,31 @@
     <None Include="tests\testFiles\nullSafety\error\myt611LambdaNarrowAssignedInOtherLambda.mt">
       <Filter>testFiles\nullSafety\error</Filter>
     </None>
-    <None Include="tests\testFiles\nullSafety\error\myt611LambdaNarrowDeclaredInLoop.mt">
-      <Filter>testFiles\nullSafety\error</Filter>
-    </None>
     <None Include="tests\testFiles\nullSafety\error\myt611LambdaNarrowGlobalAssignedInFunction.mt">
       <Filter>testFiles\nullSafety\error</Filter>
     </None>
     <None Include="tests\testFiles\nullSafety\error\myt611LambdaNarrowReassignedInLoop.mt">
+      <Filter>testFiles\nullSafety\error</Filter>
+    </None>
+    <None Include="tests\testFiles\nullSafety\error\myt612ForEachNullableElement.mt">
+      <Filter>testFiles\nullSafety\error</Filter>
+    </None>
+    <None Include="tests\testFiles\nullSafety\error\myt612ForEachNullableLambda.mt">
+      <Filter>testFiles\nullSafety\error</Filter>
+    </None>
+    <None Include="tests\testFiles\nullSafety\error\myt612ForInitNullable.mt">
+      <Filter>testFiles\nullSafety\error</Filter>
+    </None>
+    <None Include="tests\testFiles\nullSafety\error\myt612GlobalNarrowAcrossCall.mt">
+      <Filter>testFiles\nullSafety\error</Filter>
+    </None>
+    <None Include="tests\testFiles\nullSafety\error\myt612LambdaAssignsLocalNoNarrowing.mt">
+      <Filter>testFiles\nullSafety\error</Filter>
+    </None>
+    <None Include="tests\testFiles\nullSafety\error\myt612NamedFunctionAssignsGlobal.mt">
+      <Filter>testFiles\nullSafety\error</Filter>
+    </None>
+    <None Include="tests\testFiles\nullSafety\error\myt612NullableFieldIncrement.mt">
       <Filter>testFiles\nullSafety\error</Filter>
     </None>
     <None Include="tests\testFiles\nullSafety\error\narrowingNotLeakedPastLoop_error.mt">
@@ -14308,6 +14476,12 @@
     <None Include="tests\testFiles\nullSafety\pass\myt608NullableReadsCopyOrSafe.mt">
       <Filter>testFiles\nullSafety\pass</Filter>
     </None>
+    <None Include="tests\testFiles\nullSafety\pass\myt611LambdaNarrowDeclaredInLoop.expected">
+      <Filter>testFiles\nullSafety\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\nullSafety\pass\myt611LambdaNarrowDeclaredInLoop.mt">
+      <Filter>testFiles\nullSafety\pass</Filter>
+    </None>
     <None Include="tests\testFiles\nullSafety\pass\myt611LambdaNarrowOwnCheck.expected">
       <Filter>testFiles\nullSafety\pass</Filter>
     </None>
@@ -14318,6 +14492,18 @@
       <Filter>testFiles\nullSafety\pass</Filter>
     </None>
     <None Include="tests\testFiles\nullSafety\pass\myt611LambdaNarrowStableCapture.mt">
+      <Filter>testFiles\nullSafety\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\nullSafety\pass\myt612ForEachNullableChecked.expected">
+      <Filter>testFiles\nullSafety\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\nullSafety\pass\myt612ForEachNullableChecked.mt">
+      <Filter>testFiles\nullSafety\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\nullSafety\pass\myt612NarrowingCopyToLocal.expected">
+      <Filter>testFiles\nullSafety\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\nullSafety\pass\myt612NarrowingCopyToLocal.mt">
       <Filter>testFiles\nullSafety\pass</Filter>
     </None>
     <None Include="tests\testFiles\nullSafety\pass\nestedNarrowing.expected">
@@ -15505,6 +15691,9 @@
     <None Include="tests\testFiles\scriptapi\bootstrap.mt">
       <Filter>testFiles\scriptapi</Filter>
     </None>
+    <None Include="tests\testFiles\scriptapi\myt612Functions.mt">
+      <Filter>testFiles\scriptapi</Filter>
+    </None>
     <None Include="tests\testFiles\scriptapi\staticFinalInterop.mt">
       <Filter>testFiles\scriptapi</Filter>
     </None>
@@ -16081,6 +16270,48 @@
     <None Include="tests\testFiles\typeChecking\error\myt611VoidInterfaceMethodInferred.mt">
       <Filter>testFiles\typeChecking\error</Filter>
     </None>
+    <None Include="tests\testFiles\typeChecking\error\myt612FinalClassInterfaceEquality.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt612UnrelatedClassEquality.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt612VoidAsArgument.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt612VoidAsArrayElement.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt612VoidAsArrayLiteralElement.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt612VoidAsConstructorArgument.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt612VoidAsDeclaration.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt612VoidAsFieldStore.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt612VoidAsMethodArgument.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt612VoidAsNativeArgument.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt612VoidAsObjectDeclaration.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt612VoidAsReassignment.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt612VoidAsReturn.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt612VoidAsTernaryBranch.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
     <None Include="tests\testFiles\typeChecking\error\namespaceReturnTypesMismatch.mt">
       <Filter>testFiles\typeChecking\error</Filter>
     </None>
@@ -16403,6 +16634,18 @@
       <Filter>testFiles\typeChecking\pass</Filter>
     </None>
     <None Include="tests\testFiles\typeChecking\pass\myt611LaterDeclaredMethodInferred.mt">
+      <Filter>testFiles\typeChecking\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\pass\myt612BoxArithmeticInference.expected">
+      <Filter>testFiles\typeChecking\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\pass\myt612BoxArithmeticInference.mt">
+      <Filter>testFiles\typeChecking\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\pass\myt612ParentChildRefEquality.expected">
+      <Filter>testFiles\typeChecking\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\pass\myt612ParentChildRefEquality.mt">
       <Filter>testFiles\typeChecking\pass</Filter>
     </None>
     <None Include="tests\testFiles\typeChecking\pass\nullAssignment.expected">

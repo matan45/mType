@@ -43,13 +43,16 @@ namespace vm::compiler::visitors
                                        ast::ASTNode* right,
                                        token::TokenType op);
 
-        // MYT-609: the type a binary operand has once compiled: an ordering
-        // comparison unboxes an Int/Float operand to the int or float.
-        // MYT-611: `==` / `!=` unbox a box that faces its own primitive
-        // (`otherType` is the other operand's static type).
-        static value::ValueType operandType(value::ValueType type, const std::string& className,
-                                            value::ValueType otherType, token::TokenType op);
-        // `compiled` is the operand's operandType; `otherCompiled` the other's.
+        // Boxes the primitive literal just compiled into `boxClass`.
+        void emitBoxLiteral(const std::string& boxClass, ast::ASTNode* literal);
+        value::Value compileShortCircuit(ast::BinaryOpNode* node, value::ValueType leftType,
+                                         const std::string& leftClassName);
+        value::Value compilePrimitiveBinaryOp(ast::BinaryOpNode* node, value::ValueType leftType,
+                                              const std::string& leftClassName, value::ValueType rightType,
+                                              const std::string& rightClassName);
+        void emitBoolUnbox(ast::ASTNode* operand, value::ValueType type, const std::string& className);
+        // `compiled` is the operand's type once compiled
+        // (types::BoxOperatorPlan::unboxedOperand); `otherCompiled` the other's.
         void compileBinaryOperand(ast::ASTNode* operand, value::ValueType type,
                                   value::ValueType compiled, value::ValueType otherCompiled,
                                   token::TokenType op);

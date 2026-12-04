@@ -92,6 +92,18 @@ namespace vm::compiler::visitors
         return inferred;
     }
 
+    bool ArrayLiteralElementType::takesTargetType(const std::string& targetArrayType, ArrayLiteralNode* literal) const
+    {
+        const std::string target = TypeConversionUtils::canonicalTypeName(
+            TypeConversionUtils::stripNullable(targetArrayType));
+        if (!TypeConversionUtils::hasArraySuffix(target))
+        {
+            return false;
+        }
+        return fitsTarget(TypeConversionUtils::stripNullable(TypeConversionUtils::peelArrayDimension(target)),
+                          literal);
+    }
+
     std::string ArrayLiteralElementType::expectedElementType() const
     {
         if (!ctx.hasExpectedTypeContext())

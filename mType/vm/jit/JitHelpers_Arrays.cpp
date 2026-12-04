@@ -205,24 +205,6 @@ namespace vm::jit
         return jit_raise_array_error(ctx, array, index, ip);
     }
 
-    // Level 1: No Value construction, no atomic refcount
-    int64_t jit_array_get_int(const value::Value* array, int64_t index)
-    {
-        if (!value::isNativeArray(*array))
-            throw errors::RuntimeException("ARRAY_GET_INT on non-array value");
-        const auto& arr = value::asNativeArray(*array);
-        return arr->getIntDirect(static_cast<size_t>(index));
-    }
-
-    void jit_array_set_int(const value::Value* array, int64_t index,
-                           int64_t val)
-    {
-        if (!value::isNativeArray(*array))
-            throw errors::RuntimeException("ARRAY_SET_INT on non-array value");
-        const auto& arr = value::asNativeArray(*array);
-        arr->setIntDirect(static_cast<size_t>(index), val);
-    }
-
     // Level 2: Extract raw int64_t* data pointer for JIT inline access
     int64_t* jit_array_get_raw_int_ptr(const value::Value* array)
     {

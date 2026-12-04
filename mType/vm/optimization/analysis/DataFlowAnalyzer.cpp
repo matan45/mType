@@ -115,11 +115,9 @@ namespace vm::optimization::analysis
             // Array operations
             case OpCode::ARRAY_GET:
             case OpCode::ARRAY_GET_ALIAS:
-            case OpCode::ARRAY_GET_INT:
                 return StackEffect(2, 1);  // array + index -> value
 
             case OpCode::ARRAY_SET:
-            case OpCode::ARRAY_SET_INT:
                 return StackEffect(3, 0);  // array + index + value -> nothing
 
             case OpCode::ARRAY_LENGTH:

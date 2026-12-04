@@ -1,5 +1,6 @@
 #include "ExpressionCompiler.hpp"
 #include "NumericWidening.hpp"
+#include "ValueFieldWriteBack.hpp"
 #include "../types/NullConditionFacts.hpp"
 #include "../overload/StaticMemberOwner.hpp"
 #include <cstddef>
@@ -108,6 +109,29 @@ namespace vm::compiler::visitors
             // Handle increment/decrement on member access (e.g., this.field++, obj.field--)
             else if (auto* memberNode = dynamic_cast<ast::MemberAccessNode*>(node->getOperand())) {
                 std::string fieldName = memberNode->getMemberName();
+
+                // MYT-612: `obj.field++` writes the field, so a nullable receiver
+                // is rejected as for `obj.field = v` (it compiled and failed at
+                // run time).
+                if (ctx.typeInference.inferExpressionNullable(memberNode->getObject())) {
+                    throw errors::TypeException(
+                        "Cannot assign field '" + fieldName + "' on nullable receiver. "
+                        "Add a null check (if (x != null) { ... }) or change the receiver's declared type to non-nullable.",
+                        node->getLocation());
+                }
+
+                // MYT-612: `p.x++` on a value object writes the changed copy back.
+                ValueFieldWriteBack writeBack(ctx);
+                if (writeBack.applies(memberNode->getObject())) {
+                    writeBack.emit(memberNode->getObject(), fieldName, [&] {
+                        ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, node);
+                        size_t valueFieldIndex = ctx.program.getConstantPool().addString(fieldName);
+                        ctx.emitter.emitWithLocation(bytecode::OpCode::GET_FIELD,
+                                                     static_cast<uint64_t>(valueFieldIndex), node);
+                        ctx.emitter.emitWithLocation(ctx.emitter.getUnaryOpCode(op), node);
+                    }, node);
+                    return std::monostate{};
+                }
 
                 // Compile the object expression (e.g., 'this' or 'obj')
                 memberNode->getObject()->accept(ctx.visitor);

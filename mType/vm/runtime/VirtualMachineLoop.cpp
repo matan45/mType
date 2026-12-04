@@ -48,6 +48,7 @@ namespace vm::runtime
         comparisonExecutor = std::make_unique<ComparisonExecutor>(*executionCtx);
         logicalExecutor = std::make_unique<LogicalExecutor>(*executionCtx);
         arithmeticExecutor = std::make_unique<ArithmeticExecutor>(*executionCtx);
+        arithmeticExecutor->setVirtualMachine(this);  // MYT-612
         bitwiseExecutor = std::make_unique<BitwiseExecutor>(*executionCtx);
         controlFlowExecutor = std::make_unique<ControlFlowExecutor>(*executionCtx, this);
         if (jitEnabled && osrManager) {

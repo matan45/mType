@@ -13,6 +13,7 @@
 #include "../../../types/TypeSubstitutionService.hpp"
 #include "../types/ExpectedTypeContext.hpp"
 #include "../types/NullNarrowingTracker.hpp"
+#include "../analysis/ClosureAssignmentScan.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/ASTVisitor.hpp"
 #include "../../../value/ValueType.hpp"
@@ -91,6 +92,9 @@ namespace vm::compiler::visitors
         // it is analysed against (analysis::LambdaCaptureStability). Set with
         // EnclosingBodyScope.
         ast::ASTNode* enclosingBodyRoot = nullptr;
+        // MYT-612: the statement being compiled as a statement (its value is
+        // unused), set by statementCleanup::compileStatement.
+        ast::ASTNode* currentStatement = nullptr;
         bool inInstanceMethod = false;
         bool inStaticMethod = false;
         bool inStaticFieldInitializer = false;  // Track if we're compiling a static field initializer
@@ -255,21 +259,42 @@ namespace vm::compiler::visitors
 
     // MYT-611: RAII guard for CompilerContext::enclosingBodyRoot, held while
     // a function, method or constructor body, or a file's top-level code,
-    // compiles.
+    // compiles. MYT-612: it also tells null narrowing which variables the
+    // body's nested callables assign (they never narrow in it); for a file's
+    // top-level code (`programLevel`), those are also every global any
+    // callable of the program assigns.
     class EnclosingBodyScope
     {
     public:
-        EnclosingBodyScope(CompilerContext& ctx, ast::ASTNode* body)
-            : ctx_(ctx), saved_(ctx.enclosingBodyRoot)
+        EnclosingBodyScope(CompilerContext& ctx, ast::ASTNode* body, bool programLevel = false)
+            : ctx_(ctx), saved_(ctx.enclosingBodyRoot), savedAssigned_(assignedIn(ctx, body, programLevel))
         {
             ctx_.enclosingBodyRoot = body;
         }
-        ~EnclosingBodyScope() { ctx_.enclosingBodyRoot = saved_; }
+        ~EnclosingBodyScope()
+        {
+            ctx_.enclosingBodyRoot = saved_;
+            ctx_.nullNarrowing.setClosureAssigned(std::move(savedAssigned_));
+        }
         EnclosingBodyScope(const EnclosingBodyScope&) = delete;
         EnclosingBodyScope& operator=(const EnclosingBodyScope&) = delete;
 
     private:
+        // Installs the body's set and returns the one it replaces.
+        static types::NullNarrowingTracker::ClosureAssigned assignedIn(CompilerContext& ctx, ast::ASTNode* body,
+                                                                       bool programLevel)
+        {
+            auto scan = analysis::ClosureAssignmentScan::storedByNestedCallables(body);
+            types::NullNarrowingTracker::ClosureAssigned assigned{std::move(scan.names), scan.unknown};
+            if (programLevel)
+            {
+                ctx.nullNarrowing.addProgramClosureAssigned(assigned);
+            }
+            return ctx.nullNarrowing.setClosureAssigned(std::move(assigned));
+        }
+
         CompilerContext& ctx_;
         ast::ASTNode* saved_;
+        types::NullNarrowingTracker::ClosureAssigned savedAssigned_;
     };
 }

@@ -60,6 +60,13 @@ namespace vm::compiler::visitors
                 mismatchMessage(mismatch->expected, mismatch->actual, mismatch->index), location);
         }
 
+        // MYT-612: a literal is built as the target type whenever every
+        // element fits it (ArrayLiteralElementType::choose), so that is its
+        // static type too.
+        if (ArrayLiteralElementType(ctx).takesTargetType(targetClassName, arrayLit))
+        {
+            return targetClassName;
+        }
         const auto& elements = arrayLit->getElements();
         if (!allElementsAreNew(elements))
         {

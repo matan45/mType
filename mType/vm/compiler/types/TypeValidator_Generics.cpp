@@ -178,4 +178,57 @@ namespace vm::compiler::types
         }
         return !identifiers.empty();
     }
+
+    // MYT-612: `a == b` / `a != b` on two references compiles when both could
+    // point at one object, as in Java: one type is assignable to the other,
+    // one is an interface and the other a type that a subclass could make
+    // implement it, or one is a type parameter, Object or of unknown class.
+    // It required identical class names, so a parent-typed reference could
+    // not be compared with a child-typed one.
+    bool TypeValidator::referencesComparable(const std::string& left, const std::string& right) const
+    {
+        const std::string l = stripGenericParameters(normalizeArrayType(
+            ::types::TypeConversionUtils::stripNullable(left)));
+        const std::string r = stripGenericParameters(normalizeArrayType(
+            ::types::TypeConversionUtils::stripNullable(right)));
+        if (l.empty() || r.empty() || l == r || l == "Object" || r == "Object")
+        {
+            return true;
+        }
+        if (isTypeParameterName(l) || isTypeParameterName(r))
+        {
+            return true;
+        }
+        if (isClassCompatible(l, r) || isClassCompatible(r, l))
+        {
+            return true;
+        }
+        return interfaceMeetsOpenType(l, r) || interfaceMeetsOpenType(r, l);
+    }
+
+    bool TypeValidator::isTypeParameterName(const std::string& name) const
+    {
+        if (typeParameterOracle && typeParameterOracle(name))
+        {
+            return true;
+        }
+        return ::types::TypeConversionUtils::isGenericTypeParameter(name) &&
+               !environment->findClass(name) && !environment->findInterface(name);
+    }
+
+    // An interface and a type that is an interface too, or a class that is
+    // neither final nor a value class: some subclass could implement it.
+    bool TypeValidator::interfaceMeetsOpenType(const std::string& interfaceName, const std::string& other) const
+    {
+        if (!environment->findInterface(interfaceName))
+        {
+            return false;
+        }
+        if (environment->findInterface(other))
+        {
+            return true;
+        }
+        const auto classDef = environment->findClass(other);
+        return classDef && !classDef->isFinal() && !classDef->isValueClass();
+    }
 }

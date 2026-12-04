@@ -672,11 +672,9 @@ namespace tests::testSuite
         //   - value_class_mut_hot           : value-class write-skip path
         //   - int_only_arith_hot            : pure-INT arithmetic (companion to mixed loop)
         //
-        // MYT-346: value_class_mut_hot currently FAILS under --jit (the OSR-
-        // compiled body diverges from the interpreter on value-class write
-        // methods past the OSR threshold — JIT prints total=500 vs the
-        // correct interpreter result total=2000000). Kept in the suite as a
-        // regression canary that will pass once the OSR path is fixed.
+        // MYT-346: value_class_mut_hot is a regression canary for the fixed
+        // OSR divergence on value-class write methods (JIT once printed
+        // total=500 against the interpreter's total=2000000).
         // ====================================
         addOutputVerificationTest("Benchmark: deep_inheritance_hot",
                                   benchmarkPath + "deep_inheritance_hot.mt");
@@ -703,6 +701,9 @@ namespace tests::testSuite
         // MYT-611: boxed field vs raw primitive comparisons.
         addOutputVerificationTest("Benchmark: field_compare_hot",
                                   benchmarkPath + "field_compare_hot.mt");
+        // MYT-612: value-class element-field writes.
+        addOutputVerificationTest("Benchmark: value_class_array_field_write",
+                                  benchmarkPath + "value_class_array_field_write.mt");
 
         // ====================================
         // COMMENTED OUT - Test files were not created

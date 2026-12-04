@@ -142,7 +142,12 @@ namespace vm::bytecode
                 instructions[i].opcode == OpCode::BITWISE_XOR_INT ||
                 instructions[i].opcode == OpCode::LEFT_SHIFT_INT ||
                 instructions[i].opcode == OpCode::RIGHT_SHIFT_INT ||
-                instructions[i].opcode == OpCode::BITWISE_NOT_INT) {
+                instructions[i].opcode == OpCode::BITWISE_NOT_INT ||
+                // MYT-612: removed opcodes whose slots are kept.
+                instructions[i].opcode == OpCode::RESERVED_ARRAY_GET_INT ||
+                instructions[i].opcode == OpCode::RESERVED_ARRAY_SET_INT ||
+                instructions[i].opcode == OpCode::RESERVED_ARRAY_GET_INT_LOCAL ||
+                instructions[i].opcode == OpCode::RESERVED_ARRAY_SET_INT_LOCAL) {
                 throw std::runtime_error(
                     std::string("Bytecode deserialization rejected: runtime-only opcode ") +
                     getOpCodeName(instructions[i].opcode) +

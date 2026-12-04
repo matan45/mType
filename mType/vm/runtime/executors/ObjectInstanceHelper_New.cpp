@@ -1,4 +1,5 @@
 #include "ObjectInstanceHelper.hpp"
+#include "../utils/TypeArgResolution.hpp"
 #include "../VirtualMachine.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
@@ -286,6 +287,7 @@ namespace vm::runtime
 
         std::unordered_map<std::string, std::string> genericTypeBindings;
         std::string baseClassName = parseGenericTypeArguments(fullClassName, genericTypeBindings);
+        utils::resolveCreationTypeArgs(genericTypeBindings, context.callStack);  // MYT-612
 
         // MYT-196: pop constructor arguments into a small-buffer-optimized scratch.
         value::SmallArgsBuffer args(argCount);
@@ -405,6 +407,7 @@ namespace vm::runtime
 
         std::unordered_map<std::string, std::string> genericTypeBindings;
         std::string baseClassName = parseGenericTypeArguments(fullClassName, genericTypeBindings);
+        utils::resolveCreationTypeArgs(genericTypeBindings, context.callStack);  // MYT-612
 
         value::SmallArgsBuffer args(argCount);
         for (size_t i = argCount; i > 0; --i) {

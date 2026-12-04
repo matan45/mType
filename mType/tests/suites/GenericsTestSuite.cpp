@@ -955,5 +955,13 @@ namespace tests::testSuite
                         errorPath + "myt608UnqualifiedStaticInferConflict.mt",
                         TestType::ERROR_EXPECTED,
                         "inferred as 'Num' from arguments but expected type suggests 'Tag'");
+
+        // === MYT-612: `new Box<T>()` records the type argument T stands for ===
+        addOutputVerificationTest("MYT-612 New Box Of T Records The Bound Argument",
+                        passPath + "myt612NewBoxOfT.mt");
+        addTestFromFile("MYT-612 Box Of T Created With Num Is Not A Box Of Tag",
+                        errorPath + "myt612NewBoxOfTWrongCast.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast Box<Num> to Box<Tag>");
     }
 }

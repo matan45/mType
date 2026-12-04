@@ -39,6 +39,10 @@ namespace vm::compiler::visitors
         value::Value compileNew(ast::NewNode* node);
         value::Value compileMemberAccess(ast::MemberAccessNode* node);
         value::Value compileMemberAssignment(ast::MemberAssignmentNode* node);
+        // MYT-612: the parts of compileMemberAssignment.
+        void compileElementFieldAssignment(ast::MemberAssignmentNode* node);
+        void compileObjectFieldAssignment(ast::MemberAssignmentNode* node, bool safe);
+        void invalidateMemberFacts(ast::ASTNode* receiverNode, const std::string& memberName, bool safe);
         value::Value compileMethodCall(ast::MethodCallNode* node);
         value::Value compileSuperConstructorCall(ast::SuperConstructorCallNode* node);
         value::Value compileThisConstructorCall(ast::ThisConstructorCallNode* node);

@@ -1,5 +1,6 @@
 #include "InlineCacheExecutor.hpp"
 #include "ObjectExecutor.hpp"
+#include "../VirtualMachine.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../utils/NullCheckUtils.hpp"
 #include "../validation/AccessValidator.hpp"
@@ -24,9 +25,7 @@ namespace vm::runtime
         {
             if (utils::isNullValue(objectValue))
             {
-                const std::string& fieldName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
-                utils::ErrorLocationHelper::throwError<errors::NullPointerException>(context,
-                    "Cannot access field '" + fieldName + "' on null object");
+                throwNullFieldReceiver(instr, false);
             }
         }
 
@@ -125,8 +124,7 @@ namespace vm::runtime
         {
             if (utils::isNullValue(objectValue))
             {
-                utils::ErrorLocationHelper::throwError<errors::NullPointerException>(context,
-                    "Cannot set field '" + fieldName + "' on null object");
+                throwNullFieldReceiver(instr, true);
             }
         }
 
@@ -394,5 +392,14 @@ namespace vm::runtime
         state.cachedFieldIndex = SIZE_MAX;
         if (state.cachedFieldDeoptCount < 255) ++state.cachedFieldDeoptCount;
         handleSetFieldIC(mut);
+    }
+
+    void InlineCacheExecutor::throwNullFieldReceiver(const bytecode::BytecodeProgram::Instruction& instr,
+                                                     bool isSet) const
+    {
+        const std::string& fieldName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
+        utils::ErrorLocationHelper::throwUserException(
+            context, vm ? vm->getEnvironment() : nullptr, "NullPointerException",
+            std::string(isSet ? "Cannot set field '" : "Cannot access field '") + fieldName + "' on null object");
     }
 }

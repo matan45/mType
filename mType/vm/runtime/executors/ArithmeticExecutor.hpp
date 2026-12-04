@@ -13,6 +13,8 @@
 
 namespace vm::runtime
 {
+    class VirtualMachine;
+
     /**
      * Executes arithmetic opcodes
      * Handles ADD, SUB, MUL, DIV, MOD, NEG, INC, DEC and optimized integer operations
@@ -27,6 +29,9 @@ namespace vm::runtime
     public:
         explicit ArithmeticExecutor(ExecutionContext& ctx) : context(ctx) {}
         ~ArithmeticExecutor() = default;
+
+        // MYT-612: concatenation calls a declared toString() through the VM.
+        void setVirtualMachine(VirtualMachine* virtualMachine) { vm = virtualMachine; }
 
         // Binary arithmetic operations — generic path goes through performBinaryOp (out-of-line).
         inline void handleAdd() {
@@ -297,6 +302,7 @@ namespace vm::runtime
 
     private:
         ExecutionContext& context;
+        VirtualMachine* vm = nullptr;
 
         // Out-of-line: the generic (untyped) path, with string concatenation
         // through utils::ValueConcat.

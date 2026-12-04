@@ -29,6 +29,16 @@ namespace gc
             callback(lambda->capturedThis.get());
         }
 
+        // MYT-612: values captured by value when the lambda was created.
+        for (const auto& captured : lambda->snapshot)
+        {
+            void* ptr = extractPointer(captured);
+            if (ptr)
+            {
+                callback(ptr);
+            }
+        }
+
         // Visit captured frame locals
         if (lambda->capturedFrame)
         {
@@ -199,6 +209,7 @@ namespace gc
             {
                 auto* lambda = static_cast<vm::runtime::BytecodeLambda*>(object);
                 lambda->capturedThis.reset();
+                lambda->snapshot.clear();  // MYT-612
                 if (lambda->capturedFrame)
                 {
                     lambda->capturedFrame->locals.clear();

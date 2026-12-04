@@ -17,7 +17,7 @@ namespace detail
 {
     constexpr const char* BENCHMARKS_REL = "mType/tests/testFiles/benchmarks";
 
-    inline constexpr std::array<const char*, 65> CANONICAL_SCRIPTS = {
+    inline constexpr std::array<const char*, 66> CANONICAL_SCRIPTS = {
         "arithmetic_tight_loop.mt",
         "method_dispatch.mt",
         "object_alloc.mt",
@@ -163,15 +163,16 @@ namespace detail
         "substring_hot.mt",
         "gc_churn_intense_hot.mt",
         "array_literal_alloc_hot.mt",
-        // MYT-346: value_class_mut_hot currently fails under --jit (OSR
-        // diverges from interpreter on value-class write methods past the
-        // OSR threshold). Retained in the canonical list so --benchmark
-        // reports wall-time on both paths; the integration suite uses it as
-        // a regression canary.
+        // MYT-346 regression canary (fixed: the inliner materialises a temp
+        // instance for value-class write methods); the integration suite
+        // checks its output in both tiers.
         "value_class_mut_hot.mt",
         "int_only_arith_hot.mt",
         // MYT-611: boxed field vs raw primitive comparisons (int / float / bool).
         "field_compare_hot.mt",
+        // MYT-612: value-class element-field writes (copy on write unless the
+        // array slot is the element's only holder).
+        "value_class_array_field_write.mt",
         // MYT-373: null-narrowing matrix. Each exercises a distinct branch of
         // analyzeNullCondition / the ScopedNullNarrowing sites added in this
         // ticket: && (whenTrue) dispatch, || guard-clause (whenFalse merge),

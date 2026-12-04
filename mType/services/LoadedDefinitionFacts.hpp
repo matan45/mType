@@ -4,6 +4,7 @@
 #include <unordered_map>
 #include <vector>
 #include "../ast/AccessModifier.hpp"
+#include "../value/ParameterType.hpp"
 #include "../vm/bytecode/BytecodeProgram.hpp"
 
 namespace runtimeTypes::klass
@@ -11,6 +12,7 @@ namespace runtimeTypes::klass
     class ClassDefinition;
     class FieldDefinition;
     class MethodDefinition;
+    struct MethodSignature;
 }
 
 namespace services
@@ -24,7 +26,10 @@ namespace services
      *  - the declared `?` of a field and of a method's return type, so a
      *    consumer gets the null-safety errors the source would give;
      *  - a constructor's access modifier (every loaded one was public);
-     *  - trivial (copy-only) constructors, so `new` keeps its fast path.
+     *  - trivial (copy-only) constructors, so `new` keeps its fast path;
+     *  - MYT-612: the declared class of a field, a method's return type and
+     *    its parameters (types::RecordedType), as registering the class from
+     *    source gives them, so a consumer gets the same class checks.
      */
     class LoadedDefinitionFacts
     {
@@ -36,6 +41,15 @@ namespace services
         static void applyMethod(runtimeTypes::klass::MethodDefinition& method,
                                 const Program::MethodMetadata& metadata);
         static ast::AccessModifier constructorAccess(const Program::ConstructorMetadata& metadata);
+
+        // MYT-612: a loaded method's parameters, from their records, with the
+        // implicit `this` of an instance method.
+        using Parameters = std::vector<std::pair<std::string, value::ParameterType>>;
+        static Parameters methodParameters(const Program::MethodMetadata& metadata, bool isStatic);
+
+        // MYT-612: an interface method from its record. An untyped record
+        // (written before MYT-612) keeps the class-of-that-name reading.
+        static runtimeTypes::klass::MethodSignature interfaceMethod(const Program::InterfaceMethodSignature& metadata);
 
         // Call once every class of `classes` is populated and linked to its
         // parent. Constructors are matched by position (both sides are in

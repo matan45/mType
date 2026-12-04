@@ -318,7 +318,13 @@ namespace vm::compiler::types
     {
         if (arrayLit->getElementCount() > 0) {
             const auto& elements = arrayLit->getElements();
-            value::ValueType elementType = inferExpressionType(elements[0].get());
+            // MYT-612: the kind comes from the first element that is not a
+            // null literal (`[null, new Dog()]` was typed from the null).
+            size_t first = 0;
+            while (first + 1 < elements.size() && isEffectivelyNullLiteral(elements[first].get())) {
+                ++first;
+            }
+            value::ValueType elementType = inferExpressionType(elements[first].get());
 
             // MYT-606: int and float elements join to float, as the literal
             // is built (`[1, 2.5]` is a float[]; it used to be an int[]).
@@ -331,9 +337,19 @@ namespace vm::compiler::types
             if (elementType == value::ValueType::STRING) return "string[]";
             if (elementType == value::ValueType::BOOL) return "bool[]";
             if (elementType == value::ValueType::OBJECT) {
-                std::string elementClassName = inferExpressionClassName(elements[0].get());
-                if (!elementClassName.empty()) {
-                    return elementClassName + "[]";
+                // MYT-612: elements of more than one class build an Object[]
+                // (ArrayLiteralElementType::fromElements), so that is the
+                // literal's type; it was the first element's class.
+                std::string common;
+                for (const auto& element : elements) {
+                    if (isEffectivelyNullLiteral(element.get())) continue;
+                    const std::string name = inferExpressionClassName(element.get());
+                    if (name.empty()) continue;
+                    if (!common.empty() && name != common) return "Object[]";
+                    common = name;
+                }
+                if (!common.empty()) {
+                    return common + "[]";
                 }
             }
             // MYT-600: a nested literal (`[[1, 2], [3]]`) has array elements,

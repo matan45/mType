@@ -42,6 +42,9 @@ namespace tests::testSuite
         const std::string kStaticFinalInterop =
             "mType/tests/testFiles/scriptapi/staticFinalInterop.mt";
 
+        const std::string kMyt612Functions =
+            "mType/tests/testFiles/scriptapi/myt612Functions.mt";
+
         // Extract an int64 from a Class value's _nativeHandle field.
         // Proves identity checks without leaking internals to the test.
         int64_t handleOf(ScriptAPI& api, const Class& cls)
@@ -304,6 +307,36 @@ namespace tests::testSuite
                 }
                 require(nameStr == "Int",
                     "args[0].getName() should be Int, got " + nameStr);
+            });
+
+        // === MYT-612: embedding API and runtime equality ===
+
+        // A script's functions stay callable after runScript returns. The
+        // compiled program was a stack local of the execution strategy, so
+        // callFunction after runScript read freed memory.
+        addInterpreterCallbackTest("MYT-612 callFunction after runScript",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                interp.runScript(kMyt612Functions);
+                requireIntValue(interp.callFunction("twice", {value::Value(int64_t{21})}), 42, "twice(21)");
+                requireIntValue(interp.callFunction("twice", {value::Value(int64_t{4})}), 8, "twice(4)");
+            });
+
+        // `==` no longer equates a bool with the int 0 or 1, so `!=` is its
+        // negation (both answered true for `true` and `1`). The 300 calls
+        // reach the JIT's helpers, which share the interpreter's rule.
+        addCallbackTest("MYT-612 bool and int compare unequal in both tiers",
+            kMyt612Functions,
+            [](ScriptAPI& api) {
+                const value::Value yes(true);
+                const value::Value one(int64_t{1});
+                for (int i = 0; i < 300; ++i)
+                {
+                    requireBoolValue(api.callFunction("same", {yes, one}), false, "same(true, 1)");
+                    requireBoolValue(api.callFunction("differ", {yes, one}), true, "differ(true, 1)");
+                    requireBoolValue(api.callFunction("same", {one, yes}), false, "same(1, true)");
+                    requireBoolValue(api.callFunction("same", {one, one}), true, "same(1, 1)");
+                }
             });
     }
 }

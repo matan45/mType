@@ -224,10 +224,10 @@ namespace tests::testSuite
                         errorPath + "myt611LambdaNarrowAssignedAfter.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot access field 'value' on nullable receiver");
-        addTestFromFile("MYT-611 Lambda Narrowing: Declared In An Enclosing Loop",
-                        errorPath + "myt611LambdaNarrowDeclaredInLoop.mt",
-                        TestType::ERROR_EXPECTED,
-                        "Cannot access field 'value' on nullable receiver");
+        // MYT-612: a variable declared in the loop is captured per iteration,
+        // so the null check holds inside the lambda (an error in MYT-611).
+        addOutputVerificationTest("MYT-611 Lambda Narrowing: Declared In An Enclosing Loop",
+                        passPath + "myt611LambdaNarrowDeclaredInLoop.mt");
         addTestFromFile("MYT-611 Lambda Narrowing: Reassigned In An Enclosing Loop",
                         errorPath + "myt611LambdaNarrowReassignedInLoop.mt",
                         TestType::ERROR_EXPECTED,
@@ -240,12 +240,47 @@ namespace tests::testSuite
                         errorPath + "myt611LambdaNarrowGlobalAssignedInFunction.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot access field 'value' on nullable receiver");
-        // TRIPWIRE (MYT-612): outer code after calling a lambda that assigns
-        // the narrowed variable. Not fixed in MYT-611 (owner decision: lambda
-        // bodies only); pins today's run-time failure. See the fixture.
+        // MYT-611 tripwire, fixed by MYT-612: outer code after calling a
+        // lambda that assigns the narrowed variable is a compile error now.
         addTestFromFile("MYT-611 Tripwire: Outer Code Narrowing Survives A Lambda Call",
                         errorPath + "myt611LambdaChangingClosureOuterCode.mt",
                         TestType::ERROR_EXPECTED,
-                        "GET_FIELD_TYPED requires an object instance");
+                        "Cannot access field 'value' on nullable receiver");
+
+        // === MYT-612: the `?` of loop variables is kept; ++ checks its receiver ===
+        addTestFromFile("MYT-612 Nullable For-Each Variable Needs A Null Check",
+                        errorPath + "myt612ForEachNullableElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'value' on nullable receiver");
+        addTestFromFile("MYT-612 Lambda Over A Nullable For-Each Variable",
+                        errorPath + "myt612ForEachNullableLambda.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'value' on nullable receiver");
+        addTestFromFile("MYT-612 Nullable For-Init Variable Needs A Null Check",
+                        errorPath + "myt612ForInitNullable.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'value' on nullable receiver");
+        addTestFromFile("MYT-612 Field Increment On A Nullable Receiver",
+                        errorPath + "myt612NullableFieldIncrement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign field 'value' on nullable receiver");
+        addOutputVerificationTest("MYT-612 Nullable Loop Variables Narrow After A Check",
+                        passPath + "myt612ForEachNullableChecked.mt");
+
+        // === MYT-612: a variable a nested callable assigns never narrows (Kotlin's rule) ===
+        addTestFromFile("MYT-612 Global Assigned By A Function Does Not Narrow",
+                        errorPath + "myt612NamedFunctionAssignsGlobal.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'value' on nullable receiver");
+        addTestFromFile("MYT-612 Global Does Not Narrow Across A Call In A Function",
+                        errorPath + "myt612GlobalNarrowAcrossCall.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'value' on nullable receiver");
+        addTestFromFile("MYT-612 Local Assigned By A Lambda Does Not Narrow",
+                        errorPath + "myt612LambdaAssignsLocalNoNarrowing.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'value' on nullable receiver");
+        addOutputVerificationTest("MYT-612 Copy To A Local Narrows",
+                        passPath + "myt612NarrowingCopyToLocal.mt");
     }
 }

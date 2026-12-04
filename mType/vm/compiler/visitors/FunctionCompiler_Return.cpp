@@ -1,4 +1,5 @@
 #include "FunctionCompiler.hpp"
+#include "VoidValueCheck.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
@@ -76,6 +77,11 @@ namespace vm::compiler::visitors
 
         bool returnTypeNullable = ::types::TypeConversionUtils::isNullableType(expectedReturnType);
         expectedReturnType = ::types::TypeConversionUtils::stripNullable(expectedReturnType);
+        // MYT-612: `return quiet();` (quiet returns void) has no value to return.
+        if (expectedReturnType != "void")
+        {
+            VoidValueCheck::requireValue(ctx, returnValue);
+        }
         std::string validationReturnType = expectedReturnType;
         if (ctx.functionFrameManager.currentFrame().isAsync)
         {

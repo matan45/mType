@@ -97,9 +97,7 @@ namespace vm::runtime
             {
                 for (size_t i = 0; i < lambda->capturedSlots.size(); ++i)
                 {
-                    size_t slot = lambda->capturedSlots[i];
-                    value::Value capturedValue = lambda->capturedFrame->getLocal(slot);
-                    push(capturedValue);
+                    push(lambda->capturedValue(i));  // MYT-612: a by-value capture's snapshot
                 }
             }
 

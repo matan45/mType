@@ -44,7 +44,7 @@ function testStringOperations(): void {
             this.fieldValue = value;
         }
 
-        public function getInfo() {
+        public function getInfo(): string {
             return "TestType:" + this.fieldName + "=" + this.fieldValue;
         }
     }

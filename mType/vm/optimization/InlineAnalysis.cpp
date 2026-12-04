@@ -150,8 +150,6 @@ namespace vm::optimization
                 // actually lives at (0 + inlineLocalsBase) * localStride, so
                 // the baked index reads garbage from the caller's frame.
                 // Reject until the _LOCAL emitters respect inlineLocalsBase.
-                case OpCode::ARRAY_GET_INT_LOCAL:
-                case OpCode::ARRAY_SET_INT_LOCAL:
                 case OpCode::ARRAY_LENGTH_LOCAL:
                     return InlineDecision::HAS_UNSUPPORTED_OPCODE;
 

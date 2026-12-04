@@ -617,5 +617,9 @@ namespace tests::testSuite
                         errorPath + "myt611JitFieldWriteOnUnsetField.mt",
                         TestType::ERROR_EXPECTED,
                         "SET_FIELD requires an object instance");
+
+        // === MYT-612: a null receiver on an inline-cache path is a script exception ===
+        addOutputVerificationTest("MYT-612 Null Receiver On Inline-Cache Path Is Catchable",
+                        passPath + "myt612IcNullReceiverCatchable.mt");
     }
 }

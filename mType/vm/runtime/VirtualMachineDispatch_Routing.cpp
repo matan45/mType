@@ -371,10 +371,6 @@ namespace vm::runtime
             break;
         case OpCode::ARRAY_SET_FIELD: arrayExecutor->handleArraySetField(instr);
             break;
-        case OpCode::ARRAY_GET_INT_LOCAL: arrayExecutor->handleArrayGetIntLocal(instr);
-            break;
-        case OpCode::ARRAY_SET_INT_LOCAL: arrayExecutor->handleArraySetIntLocal(instr);
-            break;
         case OpCode::ARRAY_LENGTH_LOCAL: arrayExecutor->handleArrayLengthLocal(instr);
             break;
 

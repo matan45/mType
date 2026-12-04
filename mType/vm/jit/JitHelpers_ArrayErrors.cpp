@@ -68,10 +68,6 @@ namespace vm::jit
                 case OpCode::ARRAY_LENGTH_LOCAL:  return "ARRAY_LENGTH_LOCAL";
                 case OpCode::ARRAY_GET_FIELD:     return "ARRAY_GET_FIELD";
                 case OpCode::ARRAY_SET_FIELD:     return "ARRAY_SET_FIELD";
-                case OpCode::ARRAY_GET_INT:       return "ARRAY_GET_INT";
-                case OpCode::ARRAY_SET_INT:       return "ARRAY_SET_INT";
-                case OpCode::ARRAY_GET_INT_LOCAL: return "ARRAY_GET_INT_LOCAL";
-                case OpCode::ARRAY_SET_INT_LOCAL: return "ARRAY_SET_INT_LOCAL";
                 default:                          return "ARRAY";
             }
         }

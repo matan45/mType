@@ -1,5 +1,6 @@
 #include "BytecodeService.hpp"
 #include "LoadedDefinitionFacts.hpp"
+#include "../types/RecordedType.hpp"
 #include <cstddef>
 #include "../validation/AnnotationValidator.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
@@ -164,23 +165,7 @@ namespace services
             interfaceDef->setFinal(ifaceMeta.isFinal);
 
             for (const auto& methodMeta : ifaceMeta.methods) {
-                runtimeTypes::klass::MethodSignature sig;
-                sig.name = methodMeta.name;
-                sig.returnType = ::types::UnifiedType::classType(methodMeta.returnType);
-                sig.returnNullable = methodMeta.returnNullable;  // MYT-611
-
-                for (size_t i = 0; i < methodMeta.parameterTypes.size(); ++i) {
-                    std::string paramName = (i < methodMeta.parameterNames.size())
-                        ? methodMeta.parameterNames[i] : "p" + std::to_string(i);
-                    auto paramType = ::types::UnifiedType::classType(methodMeta.parameterTypes[i]);
-                    sig.parameters.emplace_back(paramName, paramType);
-                }
-
-                for (const auto& gp : methodMeta.genericTypeParameters) {
-                    sig.genericParameters.push_back(ast::GenericTypeParameter(gp));
-                }
-
-                interfaceDef->addMethodSignature(sig);
+                interfaceDef->addMethodSignature(LoadedDefinitionFacts::interfaceMethod(methodMeta));  // MYT-612
             }
 
             interfaceRegistry->registerInterface(ifaceMeta.name, interfaceDef);
@@ -267,7 +252,7 @@ namespace services
 
         for (const auto& fieldMeta : fields)
         {
-            auto fieldType = stringToValueType(fieldMeta.type);
+            auto fieldType = ::types::RecordedType::valueType(fieldMeta.type);  // MYT-612
             auto accessMod = fieldMeta.isPrivate
                                  ? ast::AccessModifier::PRIVATE
                                  : (fieldMeta.isProtected
@@ -339,31 +324,9 @@ namespace services
 
         for (const auto& methodMeta : methods)
         {
-            auto returnType = stringToValueType(methodMeta.returnType);
-            std::vector<std::pair<std::string, value::ParameterType>> params;
-
-            // Instance methods need a 'this' parameter prepended so that
-            // findInstanceMethod's argCount subtraction is consistent with
-            // methods compiled from AST (which always include 'this').
-            if (!isStatic)
-            {
-                params.push_back({"this", value::ParameterType(value::ValueType::OBJECT)});
-            }
-
-            for (size_t i = 0; i < methodMeta.parameterNames.size(); ++i)
-            {
-                auto paramType = stringToValueType(methodMeta.parameterTypes[i]);
-                const std::string& typeStr = methodMeta.parameterTypes[i];
-
-                // Preserve generic type parameters and class names for proper type signature matching.
-                if (paramType == value::ValueType::OBJECT) {
-                    value::ParameterType paramTypeWithClass(paramType);
-                    paramTypeWithClass.className = typeStr;
-                    params.push_back({methodMeta.parameterNames[i], paramTypeWithClass});
-                } else {
-                    params.push_back({methodMeta.parameterNames[i], value::ParameterType(paramType)});
-                }
-            }
+            // MYT-612: the recorded types, read as for a library's stubs.
+            auto returnType = ::types::RecordedType::valueType(methodMeta.returnType);
+            auto params = LoadedDefinitionFacts::methodParameters(methodMeta, isStatic);
 
             auto accessMod = methodMeta.isPrivate
                                  ? ast::AccessModifier::PRIVATE

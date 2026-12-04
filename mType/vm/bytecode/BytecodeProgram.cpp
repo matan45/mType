@@ -63,6 +63,13 @@ namespace vm::bytecode
 
     void BytecodeProgram::Instruction::loadOperands(const uint64_t* src, size_t count)
     {
+        // MYT-612: the count is a uint8_t; a larger one was truncated, which
+        // left operandAt() reading past the operands it reported.
+        if (count > 255)
+        {
+            throw std::length_error("instruction has " + std::to_string(count) +
+                                    " operands; at most 255 are supported");
+        }
         operandCount = static_cast<uint8_t>(count);
         size_t inline_n = count < 3 ? count : 3;
         for (size_t i = 0; i < inline_n; ++i) inlineOperands[i] = src[i];
@@ -191,9 +198,7 @@ namespace vm::bytecode
             case OpCode::ADD_INT_STORE_LOCAL:
                 return 1;
 
-            // Fused local-array ops (compiler-emitted).
-            case OpCode::ARRAY_GET_INT_LOCAL:
-            case OpCode::ARRAY_SET_INT_LOCAL:
+            // Fused local-array op (compiler-emitted).
             case OpCode::ARRAY_LENGTH_LOCAL:
                 return 1;
 

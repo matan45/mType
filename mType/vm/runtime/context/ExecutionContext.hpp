@@ -99,6 +99,30 @@ namespace vm::runtime
         // copied as 4 bytes per invocation instead of per-invocation
         // std::string copy.
         vm::bytecode::FunctionNameHandle functionName{ vm::bytecode::INVALID_FN_HANDLE };
+        // MYT-612: captures taken by value when the lambda was created: a
+        // variable declared in a loop around it, which is a new variable on
+        // every iteration and is not assigned once the lambda exists.
+        // byValue[i] marks capture i and snapshot[i] holds its value; both are
+        // empty when every capture is by reference.
+        std::vector<uint8_t> byValue;
+        std::vector<value::Value> snapshot;
+
+        bool isCapturedByValue(size_t i) const { return i < byValue.size() && byValue[i] != 0; }
+
+        // The current value of capture i: its snapshot, or its slot in the
+        // shared frame (monostate when there is none).
+        value::Value capturedValue(size_t i) const
+        {
+            if (isCapturedByValue(i))
+            {
+                return snapshot[i];
+            }
+            if (capturedFrame && i < capturedSlots.size())
+            {
+                return capturedFrame->getLocal(capturedSlots[i]);
+            }
+            return std::monostate{};
+        }
     };
 
     /**

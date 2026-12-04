@@ -59,8 +59,26 @@ namespace vm::compiler::types
         // (TypeInferenceEngine::canonicalNullKey: a bare field name from `this`).
         void setKeyResolver(std::function<std::string(const std::string&)> resolver);
 
+        // MYT-612 (Kotlin's rule): a variable that a lambda or other callable
+        // nested in the body being compiled assigns never narrows there
+        // (analysis::ClosureAssignmentScan); `all`: the scan gave up. Returns
+        // the previous set, for the caller to restore.
+        struct ClosureAssigned
+        {
+            std::unordered_set<std::string> names;
+            bool all = false;
+        };
+        ClosureAssigned setClosureAssigned(ClosureAssigned assigned);
+
+        // MYT-612: likewise for a global that any callable of the program
+        // assigns, in every body (a function can run between a check and a
+        // use anywhere). `isGlobal` tells a global from a local of that name.
+        void addProgramClosureAssigned(const ClosureAssigned& assigned);
+        void setGlobalPredicate(std::function<bool(const std::string&)> isGlobal);
+
     private:
         std::string resolve(const std::string& key) const;
+        bool isClosureAssigned(const std::string& key) const;
 
         struct NarrowingScope {
             std::unordered_set<std::string> narrowedToNonNull;
@@ -70,5 +88,8 @@ namespace vm::compiler::types
         };
         std::vector<NarrowingScope> scopeStack;
         std::function<std::string(const std::string&)> keyResolver;
+        ClosureAssigned closureAssigned;
+        ClosureAssigned programClosureAssigned;
+        std::function<bool(const std::string&)> globalPredicate;
     };
 }

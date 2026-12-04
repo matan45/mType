@@ -207,9 +207,7 @@ namespace vm::compiler::visitors
         const auto& statements = node->getStatements();
         for (auto& stmt : statements)
         {
-            size_t offsetBefore = ctx.program.getCurrentOffset();
-            stmt->accept(ctx.visitor);
-            emitStatementCleanup(stmt.get(), offsetBefore);
+            statementCleanup::compileStatement(ctx, stmt.get());
         }
 
         if (emitStackScope)
@@ -240,9 +238,7 @@ namespace vm::compiler::visitors
         const auto& statements = node->getStatements();
         for (auto& stmt : statements)
         {
-            size_t offsetBefore = ctx.program.getCurrentOffset();
-            stmt->accept(ctx.visitor);
-            emitStatementCleanup(stmt.get(), offsetBefore);
+            statementCleanup::compileStatement(ctx, stmt.get());
         }
 
         if (shouldManageScope) {
@@ -296,11 +292,6 @@ namespace vm::compiler::visitors
         }
 
         return true;
-    }
-
-    void StatementCompiler::emitStatementCleanup(ast::ASTNode* stmt, size_t offsetBefore)
-    {
-        statementCleanup::emitStatementCleanup(ctx, stmt, offsetBefore);
     }
 
     bool StatementCompiler::isExpressionStatement(ast::ASTNode* node) const

@@ -1,8 +1,10 @@
 #include "ArithmeticExecutor.hpp"
 #include "../utils/GenericArithmetic.hpp"
 #include "../utils/ValueConcat.hpp"
+#include "../VmToStringInvoker.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include "../../../value/StringPool.hpp"
 
 namespace vm::runtime
@@ -23,8 +25,10 @@ namespace vm::runtime
         std::string result;
         result.reserve(count * 8); // rough estimate
 
+        std::optional<VmToStringInvoker> invoker;  // MYT-612: a declared toString() is called
+        if (vm) invoker.emplace(*vm);
         for (const auto& seg : segments) {
-            result += utils::ValueConcat::toString(seg);
+            result += utils::ValueConcat::toString(seg, invoker ? &*invoker : nullptr);
         }
 
         auto& pool = value::StringPool::getInstance();
@@ -66,7 +70,10 @@ namespace vm::runtime
         // shares (utils::ValueConcat).
         if (op == OpCode::ADD && utils::ValueConcat::concatenates(left, right)) {
             auto& pool = value::StringPool::getInstance();
-            return pool.intern(utils::ValueConcat::toString(left) + utils::ValueConcat::toString(right));
+            std::optional<VmToStringInvoker> invoker;  // MYT-612: a declared toString() is called
+            if (vm) invoker.emplace(*vm);
+            const VmToStringInvoker* calls = invoker ? &*invoker : nullptr;
+            return pool.intern(utils::ValueConcat::toString(left, calls) + utils::ValueConcat::toString(right, calls));
         }
 
         throw errors::RuntimeException("Invalid binary operation");

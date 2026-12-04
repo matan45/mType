@@ -675,5 +675,17 @@ namespace tests::testSuite
                         "Array literal type mismatch: expected 'int' but got 'Thing' at index [1][0]");
         addOutputVerificationTest("MYT-611 Literals That Fit Still Compile",
                         passPath + "myt611ArrayLiteralTypedRowsStillCompile.mt");
+
+        // === MYT-612: value-class elements are shared on load, copied on write ===
+        addOutputVerificationTest("MYT-612 Value Element Aliasing After Copy On Write",
+                        passPath + "myt612ValueElementAliasing.mt");
+
+        // === MYT-612: a literal takes its target array type when every element fits ===
+        addOutputVerificationTest("MYT-612 Literal Of Mixed Subclasses Takes The Target Type",
+                        passPath + "myt612LiteralMixedSubclasses.mt");
+        addTestFromFile("MYT-612 Context-Free Literal Of Mixed Classes Is An Object Array",
+                        errorPath + "myt612ContextFreeMixedLiteral.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'bark' not found in class 'Object'");
     }
 }

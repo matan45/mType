@@ -31,7 +31,7 @@ string errorMessage = "test_error_message";
             this.memberField = "member_" + name;
         }
 
-        public function testMethodStrings(): void {
+        public function testMethodStrings(): string {
             string methodName = "testMethodStrings";
             string localVar = "local_variable";
 
@@ -44,7 +44,7 @@ string errorMessage = "test_error_message";
             return methodName + " completed";
         }
 
-        public static function testStaticMethodStrings(): void {
+        public static function testStaticMethodStrings(): string {
             string staticMethodName = "testStaticMethodStrings";
             string staticLocal = "static_local_var";
 
@@ -55,7 +55,7 @@ string errorMessage = "test_error_message";
             return staticMethodName + " completed";
         }
 
-        public function testStringReturnTypes(): void {
+        public function testStringReturnTypes(): string {
             return "string_return_value";
         }
     }

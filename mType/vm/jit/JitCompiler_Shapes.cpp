@@ -21,13 +21,9 @@ namespace vm::jit
                 case OpCode::ARRAY_GET_ALIAS:
                 case OpCode::ARRAY_SET:
                 case OpCode::ARRAY_LENGTH:
-                case OpCode::ARRAY_GET_INT:
-                case OpCode::ARRAY_SET_INT:
                 case OpCode::ARRAY_GET_FIELD:
                 case OpCode::ARRAY_SET_FIELD:
                 case OpCode::ARRAY_LENGTH_LOCAL:
-                case OpCode::ARRAY_GET_INT_LOCAL:
-                case OpCode::ARRAY_SET_INT_LOCAL:
                     return true;
                 default:
                     return false;

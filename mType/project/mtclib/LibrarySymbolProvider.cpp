@@ -10,6 +10,7 @@
 #include "../../environment/registry/FunctionDefinition.hpp"
 #include "../../environment/registry/ClassRegistry.hpp"
 #include "../../environment/registry/FunctionRegistry.hpp"
+#include "../../types/RecordedType.hpp"
 #include "../../types/UnifiedType.hpp"
 #include "../../value/ParameterType.hpp"
 #include "../../ast/GenericTypeParameter.hpp"
@@ -126,11 +127,12 @@ namespace project::mtclib
             // Add field stubs
             auto addFields = [&](const std::vector<vm::bytecode::BytecodeProgram::FieldMetadata>& fields, bool isStatic) {
                 for (const auto& fieldMeta : fields) {
-                    auto fieldType = ::types::UnifiedType::classType(fieldMeta.type);
+                    // MYT-612: the recorded type (every field was an OBJECT
+                    // of a class named by the record, "int" included).
                     auto fieldDef = std::make_shared<FieldDefinition>(
                         fieldMeta.name,
-                        value::ValueType::OBJECT,
-                        fieldType,
+                        ::types::RecordedType::valueType(fieldMeta.type),
+                        ::types::RecordedType::unifiedType(fieldMeta.type),
                         std::monostate{},
                         isStatic,
                         fieldMeta.isFinal,
@@ -152,27 +154,16 @@ namespace project::mtclib
             // Add method stubs (no bytecode body — stubs only for type checking)
             auto addMethods = [&](const std::vector<vm::bytecode::BytecodeProgram::MethodMetadata>& methods, bool isStatic) {
                 for (const auto& methodMeta : methods) {
-                    // Build parameter list with correct ValueType for primitives
-                    std::vector<std::pair<std::string, value::ValueType>> params;
-
-                    // Instance methods need implicit 'this' parameter to match how
-                    // ObjectClassBootstrap and the compiler register methods
-                    if (!isStatic) {
-                        params.emplace_back("this", value::ValueType::OBJECT);
-                    }
-
-                    for (size_t i = 0; i < methodMeta.parameterTypes.size(); ++i) {
-                        std::string pName = (i < methodMeta.parameterNames.size())
-                            ? methodMeta.parameterNames[i] : "p" + std::to_string(i);
-                        params.emplace_back(pName, stringToValueType(methodMeta.parameterTypes[i]));
-                    }
+                    // MYT-612: parameters keep their recorded class, with the
+                    // implicit `this` of an instance method.
+                    auto params = services::LoadedDefinitionFacts::methodParameters(methodMeta, isStatic);
 
                     ast::AccessModifier access = methodMeta.isPrivate ? ast::AccessModifier::PRIVATE
                         : (methodMeta.isProtected ? ast::AccessModifier::PROTECTED : ast::AccessModifier::PUBLIC);
 
                     auto methodDef = std::make_shared<MethodDefinition>(
                         methodMeta.name,
-                        stringToValueType(methodMeta.returnType),
+                        ::types::RecordedType::valueType(methodMeta.returnType),
                         params,
                         nullptr,  // no body — stub only
                         isStatic,
@@ -260,22 +251,7 @@ namespace project::mtclib
             interfaceDef->setFinal(ifaceMeta.isFinal);
 
             for (const auto& methodMeta : ifaceMeta.methods) {
-                runtimeTypes::klass::MethodSignature sig;
-                sig.name = methodMeta.name;
-                sig.returnType = ::types::UnifiedType::classType(methodMeta.returnType);
-                sig.returnNullable = methodMeta.returnNullable;  // MYT-611
-
-                for (size_t i = 0; i < methodMeta.parameterTypes.size(); ++i) {
-                    std::string pName = (i < methodMeta.parameterNames.size())
-                        ? methodMeta.parameterNames[i] : "p" + std::to_string(i);
-                    sig.parameters.emplace_back(pName, ::types::UnifiedType::classType(methodMeta.parameterTypes[i]));
-                }
-
-                for (const auto& gp : methodMeta.genericTypeParameters) {
-                    sig.genericParameters.push_back(ast::GenericTypeParameter(gp));
-                }
-
-                interfaceDef->addMethodSignature(sig);
+                interfaceDef->addMethodSignature(services::LoadedDefinitionFacts::interfaceMethod(methodMeta));  // MYT-612
             }
 
             auto ifaceAliasIt = aliases.find(ifaceMeta.name);

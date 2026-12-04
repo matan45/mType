@@ -1,4 +1,6 @@
 #include "JitHelpers.hpp"
+#include <optional>
+#include "../runtime/utils/TypeArgResolution.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/ObjectInstancePool.hpp"
@@ -197,12 +199,22 @@ namespace vm::jit
             if (!entry.classDef || entry.argCount != argCount)
                 return false;
 
+            // MYT-612: the cache keeps the spelled type arguments; a type
+            // parameter among them takes this creation's frame binding.
+            auto acquire = [&]() {
+                if (entry.genericTypeBindings.empty())
+                    return value::ObjectInstancePool::getInstance().acquire(entry.classDef);
+                std::optional<vm::runtime::utils::CreationTypeArgs> resolved;
+                if (ctx->vm)
+                    resolved = vm::runtime::utils::resolvedCreationTypeArgs(entry.genericTypeBindings,
+                                                                            ctx->vm->getCallStack());
+                return value::ObjectInstancePool::getInstance().acquire(
+                    entry.classDef, resolved ? *resolved : entry.genericTypeBindings);
+            };
+
             if (entry.trivialConstructorFastPath)
             {
-                auto instance = entry.genericTypeBindings.empty()
-                    ? value::ObjectInstancePool::getInstance().acquire(entry.classDef)
-                    : value::ObjectInstancePool::getInstance().acquire(
-                          entry.classDef, entry.genericTypeBindings);
+                auto instance = acquire();
                 instance->ensureFieldVector();
                 for (const auto& [fieldIdx, paramIdx] : entry.trivialFieldIndexAssignments)
                 {
@@ -217,10 +229,7 @@ namespace vm::jit
 
             if (entry.defaultNoCtorFastPath)
             {
-                auto instance = entry.genericTypeBindings.empty()
-                    ? value::ObjectInstancePool::getInstance().acquire(entry.classDef)
-                    : value::ObjectInstancePool::getInstance().acquire(
-                          entry.classDef, entry.genericTypeBindings);
+                auto instance = acquire();
                 *dest = value::Value(instance);
                 return true;
             }
