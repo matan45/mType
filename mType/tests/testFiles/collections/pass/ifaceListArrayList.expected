@@ -1,0 +1,34 @@
+empty at start: true
+size at start: 0
+first on empty is null: true
+last on empty is null: true
+add 10: true
+size: 4
+empty: false
+get 0: 10
+get 1: 20
+first: 10
+last: 20
+contains 30: true
+contains 99: false
+indexOf 20: 1
+lastIndexOf 20: 3
+indexOf 99: -1
+get 2 after set: 35
+remove 20: true
+remove 99: false
+size after remove: 3
+removeAt 0: true
+removeAt 9: false
+get 0 after removeAt: 35
+size after addAll: 5
+first after reverse: 60
+last after reverse: 35
+toArray: 60,50,40,20,35
+toArray length: 5
+iterator: 60,50,40,20,35
+hashCode stable: true
+get 99 threw: Index 99 out of bounds for size 5
+size after clear: 0
+empty after clear: true
+contains 60 after clear: false

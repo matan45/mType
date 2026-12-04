@@ -5923,6 +5923,9 @@
     <None Include="tests\testFiles\collections\error\hashMapGetMissingAfterCollisionRemove.mt">
       <Filter>testFiles\collections\error</Filter>
     </None>
+    <None Include="tests\testFiles\collections\error\ifaceCanaryWrongArity.mt">
+      <Filter>testFiles\collections\error</Filter>
+    </None>
     <None Include="tests\testFiles\collections\error\stackPopEmptyDeref_error.mt">
       <Filter>testFiles\collections\error</Filter>
     </None>
@@ -6068,6 +6071,180 @@
       <Filter>testFiles\collections\pass</Filter>
     </None>
     <None Include="tests\testFiles\collections\pass\hashSetResizeKeepsAllElements.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceAsParameterAndReturn.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceAsParameterAndReturn.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceAsParameterAndReturnClassTwin.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceAsParameterAndReturnClassTwin.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceCanaryHashCodeValueElements.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceCanaryHashCodeValueElements.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceCanaryInheritedParamBoxing.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceCanaryInheritedParamBoxing.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceCanaryNativeStoreHashCode.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceCanaryNativeStoreHashCode.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceCollectionAllSix.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceCollectionAllSix.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceCollectionAllSixClassTwin.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceCollectionAllSixClassTwin.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceDequeLinkedList.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceDequeLinkedList.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceDequeLinkedListClassTwin.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceDequeLinkedListClassTwin.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceDequeStack.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceDequeStack.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceDequeStackClassTwin.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceDequeStackClassTwin.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceIterableForEach.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceIterableForEach.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceIterableForEachClassTwin.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceIterableForEachClassTwin.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceListArrayList.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceListArrayList.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceListArrayListClassTwin.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceListArrayListClassTwin.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceListHot.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceListHot.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceListHotClassTwin.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceListHotClassTwin.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceListLinkedList.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceListLinkedList.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceListLinkedListClassTwin.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceListLinkedListClassTwin.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceMapHashMapNativeKey.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceMapHashMapNativeKey.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceMapHashMapNativeKeyClassTwin.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceMapHashMapNativeKeyClassTwin.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceMapHashMapUserKey.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceMapHashMapUserKey.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceMapHashMapUserKeyClassTwin.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceMapHashMapUserKeyClassTwin.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceMapHot.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceMapHot.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceMapHotClassTwin.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceMapHotClassTwin.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceQueueArrayQueue.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceQueueArrayQueue.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceQueueArrayQueueClassTwin.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceQueueArrayQueueClassTwin.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceSetHashSet.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceSetHashSet.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceSetHashSetClassTwin.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\ifaceSetHashSetClassTwin.mt">
       <Filter>testFiles\collections\pass</Filter>
     </None>
     <None Include="tests\testFiles\collections\pass\linkedListContainsAndSize.expected">

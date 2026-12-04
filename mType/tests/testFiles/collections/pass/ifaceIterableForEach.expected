@@ -1,0 +1,11 @@
+List over ArrayList: 123
+List over LinkedList: 123
+Set over HashSet sum: 6
+Map over HashMap key sum: 6
+Queue over ArrayQueue: 123
+Deque over LinkedList: 123
+Deque over Stack: 321
+Collection parameter: 1,2,3
+Iterable parameter, Map keys sum: 6
+Iterable parameter, Stack sum: 6
+returned collection: 78

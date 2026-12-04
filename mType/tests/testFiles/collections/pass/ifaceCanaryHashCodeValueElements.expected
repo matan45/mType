@@ -1,0 +1,4 @@
+ArrayList<Int> different contents hash differently: true
+LinkedList<Int> different contents hash differently: true
+ArrayQueue<Int> different contents hash differently: true
+Stack<Int> different contents hash differently: true

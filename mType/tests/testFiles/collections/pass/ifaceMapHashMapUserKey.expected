@@ -1,0 +1,46 @@
+== GridKey (hand-written equals/hashCode, script HashMap) ==
+empty at start: true
+put previous is null: true
+put equal key previous: 34
+size: 3
+get equal key: 43
+get absent is null: true
+containsKey equal key: true
+containsKey absent: false
+containsValue 12: true
+containsValue 34: false
+remove equal key: true
+remove again: false
+size after remove: 2
+key row sum: 8
+values count/sum: 2/99
+toArray length: 2
+iterator count: 2
+size after putAll: 3
+get after putAll overwrite: 1
+hashCode stable: true
+size after clear: 0
+empty after clear: true
+== CellKey (synthesized equals/hashCode, native shape store) ==
+empty at start: true
+put previous is null: true
+put equal key previous: 34
+size: 3
+get equal key: 43
+get absent is null: true
+containsKey equal key: true
+containsKey absent: false
+containsValue 12: true
+containsValue 34: false
+remove equal key: true
+remove again: false
+size after remove: 2
+key row sum: 8
+values count/sum: 2/99
+toArray length: 2
+iterator count: 2
+size after putAll: 3
+get after putAll overwrite: 1
+hashCode stable: true
+size after clear: 0
+empty after clear: true

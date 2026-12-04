@@ -1,0 +1,4 @@
+List add (Collection method) hashes like ArrayList add: true
+List add (Collection method) hashes like List set (own method): true
+Queue add (Collection method) hashes like enqueue (own method): true
+Deque add (Collection method) hashes like addLast (own method): true

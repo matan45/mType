@@ -1,0 +1,21 @@
+empty at start: true
+size at start: 0
+peek on empty is null: true
+dequeue on empty is null: true
+add 4: true
+size: 4
+peek: 1
+dequeue: 1
+size after wrap and resize: 5
+contains 5: true
+contains 1: false
+remove 3 (stub): false
+size after remove: 5
+size after addAll: 7
+toArray: 2,3,4,5,6,7,8
+iterator: 2,3,4,5,6,7,8
+hashCode stable: true
+drain order: 2,3,4,5,6,7,8
+size after drain: 0
+size after clear: 0
+peek after clear is null: true

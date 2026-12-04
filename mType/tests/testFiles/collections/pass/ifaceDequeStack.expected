@@ -1,0 +1,25 @@
+empty at start: true
+peekFirst on empty: null
+peekLast on empty: null
+removeFirst on empty: null
+removeLast on empty: null
+add 5: true
+size: 4
+toArray: 1,0,4,5
+peekFirst: 5
+peekLast: 1
+pop: 5
+dequeue: 4
+removeLast: null
+removeFirst: 0
+size after removals: 1
+contains 3: false
+contains 9: false
+toArray after addAll: 1,6,7
+remove 6: false
+remove 9: false
+toArray after remove: 1,6,7
+iterator: 7,6,1
+hashCode stable: true
+size after clear: 0
+empty after clear: true
