@@ -12,7 +12,7 @@ From the repo root:
 bin\mType\Release\x64\mType.exe --benchmark
 ```
 
-This runs the 48-script canonical suite with 1 warmup + 3 measured iterations,
+This runs the 72-script canonical suite with 1 warmup + 3 measured iterations,
 JIT on, and prints a human-readable table.
 
 ## Flags
@@ -51,9 +51,11 @@ one-sided upward.
 
 ## Coverage Notes
 
-The canonical suite is fixed in `BenchmarkRunner.cpp`; adding a `.mt` file does
-not automatically add it to `--benchmark`. Add new deterministic scripts there
-and register them in `IntegrationTestSuite.cpp` with a sibling `.expected`.
+The canonical suite is fixed in `CANONICAL_SCRIPTS`
+(`mType/run/BenchmarkRunner_Internal.hpp`); adding a `.mt` file does not
+automatically add it to `--benchmark`. Add new deterministic scripts there
+(and bump the `std::array` size to match) and register them in
+`IntegrationTestSuite.cpp` with a sibling `.expected`.
 
 The suite includes both ordinary allocation workloads and `gc_cycle_churn.mt`,
 which creates short-lived cyclic object graphs to exercise GC safepoints and
@@ -61,6 +63,17 @@ cycle detection during normal benchmark execution.
 
 `lexer_stress.mt` is intentionally excluded from the VM suite and correctness
 registration. Use `--benchmark-lexer=<path>` for lexer-only timing.
+
+`list_sort_sorted_probe.mt` (MYT-568) is also excluded from both. It sorts an
+already-sorted 11000-element list with the recursive quicksort behind
+`ArrayList.sortWith`, which recurses deeper than the VM call-depth limit and
+fails with a stack overflow by design. Run it directly in each tier and record
+the outcome in `docs/bench-baseline.md`:
+
+```powershell
+bin\mType\Release\x64\mType.exe mType\tests\testFiles\benchmarks\list_sort_sorted_probe.mt
+bin\mType\Release\x64\mType.exe --no-jit mType\tests\testFiles\benchmarks\list_sort_sorted_probe.mt
+```
 
 ## Updating The Baseline
 

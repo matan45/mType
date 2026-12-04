@@ -3406,6 +3406,12 @@
     <None Include="tests\testFiles\benchmarks\cast_miss_hot.mt">
       <Filter>testFiles\benchmarks</Filter>
     </None>
+    <None Include="tests\testFiles\benchmarks\collection_foreach_lambda_hot.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\collection_foreach_lambda_hot.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
     <None Include="tests\testFiles\benchmarks\collections_hash_hot.expected">
       <Filter>testFiles\benchmarks</Filter>
     </None>
@@ -3565,6 +3571,27 @@
     <None Include="tests\testFiles\benchmarks\linked_list_nested_hot.mt">
       <Filter>testFiles\benchmarks</Filter>
     </None>
+    <None Include="tests\testFiles\benchmarks\list_iface_iteration_hot.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\list_iface_iteration_hot.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\list_sort_hot.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\list_sort_hot.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\list_sort_sorted_probe.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\map_iteration_hot.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\map_iteration_hot.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
     <None Include="tests\testFiles\benchmarks\megamorphic_dispatch.expected">
       <Filter>testFiles\benchmarks</Filter>
     </None>
@@ -3659,6 +3686,18 @@
       <Filter>testFiles\benchmarks</Filter>
     </None>
     <None Include="tests\testFiles\benchmarks\static_call_hot.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\stream_collect_hot.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\stream_collect_hot.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\stream_distinct_hot.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\stream_distinct_hot.mt">
       <Filter>testFiles\benchmarks</Filter>
     </None>
     <None Include="tests\testFiles\benchmarks\stream_pipeline_hot.expected">
@@ -6017,6 +6056,12 @@
       <Filter>testFiles\collections\pass</Filter>
     </None>
     <None Include="tests\testFiles\collections\pass\hashMapManyAddsAfterCollisions.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\hashMapNativeStoreEntryIteratorJitCanary.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\hashMapNativeStoreEntryIteratorJitCanary.mt">
       <Filter>testFiles\collections\pass</Filter>
     </None>
     <None Include="tests\testFiles\collections\pass\hashMapPutAll.expected">

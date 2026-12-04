@@ -608,6 +608,8 @@ namespace tests::testSuite
                                   benchmarkPath + "lambda_closure_hot.mt");
         // lexer_stress skipped: --no-jit reference run exits non-zero;
         // needs separate investigation before it can be a regression test.
+        // list_sort_sorted_probe skipped too (MYT-568): it overflows the VM
+        // call stack by design; see the MYT-568 block below.
         addOutputVerificationTest("Benchmark: linked_list_nested_hot",
                                   benchmarkPath + "linked_list_nested_hot.mt");
         // MYT-173 follow-up: 6 subclasses overflow IC_MAX_POLYMORPHIC_ENTRIES.
@@ -704,6 +706,22 @@ namespace tests::testSuite
         // MYT-612: value-class element-field writes.
         addOutputVerificationTest("Benchmark: value_class_array_field_write",
                                   benchmarkPath + "value_class_array_field_write.mt");
+        // MYT-568: collection/stream baseline before the MYT-573 refactor.
+        // list_sort_sorted_probe is intentionally unregistered: it sorts an
+        // already-sorted list deeper than the VM call-depth limit and fails
+        // with a stack overflow by design (see docs/bench-baseline.md).
+        addOutputVerificationTest("Benchmark: collection_foreach_lambda_hot",
+                                  benchmarkPath + "collection_foreach_lambda_hot.mt");
+        addOutputVerificationTest("Benchmark: list_sort_hot",
+                                  benchmarkPath + "list_sort_hot.mt");
+        addOutputVerificationTest("Benchmark: stream_distinct_hot",
+                                  benchmarkPath + "stream_distinct_hot.mt");
+        addOutputVerificationTest("Benchmark: map_iteration_hot",
+                                  benchmarkPath + "map_iteration_hot.mt");
+        addOutputVerificationTest("Benchmark: stream_collect_hot",
+                                  benchmarkPath + "stream_collect_hot.mt");
+        addOutputVerificationTest("Benchmark: list_iface_iteration_hot",
+                                  benchmarkPath + "list_iface_iteration_hot.mt");
 
         // ====================================
         // COMMENTED OUT - Test files were not created

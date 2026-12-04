@@ -349,6 +349,13 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED,
                         "expects 1 parameter(s) but got 2");
 
+        // CANARY MYT-617, JIT only (found by MYT-568 map_iteration_hot): after
+        // tier-up, entryIterator() on a native-store HashMap<Int, Int> yields no
+        // entries when a script-path HashMap<GridKey, Int> is iterated by keys
+        // and by entries in the same loop. --no-jit matches the .expected.
+        addOutputVerificationTest("CANARY Native-Store HashMap entryIterator Empty After JIT Tier-Up",
+                                  passPath + "hashMapNativeStoreEntryIteratorJitCanary.mt");
+
         addCallbackTest("MYT-566 Interface And Class Twin Expected Files Identical",
                         "",
                         [](services::ScriptAPI&) { checkInterfaceTwinsIdentical(passPath); });

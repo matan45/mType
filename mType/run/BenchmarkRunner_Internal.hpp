@@ -17,7 +17,7 @@ namespace detail
 {
     constexpr const char* BENCHMARKS_REL = "mType/tests/testFiles/benchmarks";
 
-    inline constexpr std::array<const char*, 66> CANONICAL_SCRIPTS = {
+    inline constexpr std::array<const char*, 72> CANONICAL_SCRIPTS = {
         "arithmetic_tight_loop.mt",
         "method_dispatch.mt",
         "object_alloc.mt",
@@ -180,6 +180,18 @@ namespace detail
         "null_narrowing_hot.mt",
         "null_guard_clause_hot.mt",
         "null_narrowing_while_hot.mt",
+        // MYT-568: collection/stream baseline before the MYT-573 base-class
+        // refactor. forEach(lambda), sort (random / sorted / reversed),
+        // distinct, map key/entry iteration (native store + script path),
+        // toArray, and iteration through a List<T>-typed variable.
+        // list_sort_sorted_probe.mt (>10000-deep sort) is intentionally not
+        // listed; see docs/benchmarks.md.
+        "collection_foreach_lambda_hot.mt",
+        "list_sort_hot.mt",
+        "stream_distinct_hot.mt",
+        "map_iteration_hot.mt",
+        "stream_collect_hot.mt",
+        "list_iface_iteration_hot.mt",
     };
 
     struct JitFailedLoop
