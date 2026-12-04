@@ -1,4 +1,5 @@
-// Test: min() on empty stream returns null; calling getValue() on null throws NPE
+// Test: min() on empty stream returns null; getValue() on the null Int fails.
+// getValue() is lowered to an unbox, so the error is "Cannot unbox Int", not an NPE.
 import * from "../../lib/stream/Stream.mt";
 import * from "../../lib/stream/Streams.mt";
 import * from "../../lib/functional/Comparator.mt";

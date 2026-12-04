@@ -10,7 +10,7 @@ ArrayList<Int> list = new ArrayList<Int>();
 list.add(new Int(5));
 list.add(new Int(10));
 
-Stream<Int> stream = Streams::fromCollection<Int>(list);
+Stream<Int> stream = Streams::fromIterable<Int>(list);
 
 // Pass null mapper - this should cause error when map tries to apply it
 Function<Int, Int>? nullMapper = null;

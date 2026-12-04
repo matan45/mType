@@ -1,6 +1,6 @@
 // Test: Stream.sorted() always throws (current impl per StreamImpl.mt:77).
-// "Stream.sorted() requires elements to implement Comparable interface.
-//  Use sortedWith(Comparator) instead."
+// It throws a raw string, which the VM rejects with "Only classes that inherit
+// from Exception can be thrown"; the string's own text is lost.
 import * from "../../lib/collections/ArrayList.mt";
 import * from "../../lib/stream/Stream.mt";
 import * from "../../lib/primitives/Int.mt";

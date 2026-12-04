@@ -10,7 +10,7 @@ ArrayList<Int> list = new ArrayList<Int>();
 list.add(new Int(1));
 list.add(new Int(2));
 
-Stream<Int> stream = Streams::fromCollection<Int>(list);
+Stream<Int> stream = Streams::fromIterable<Int>(list);
 
 // Pass null predicate - this should cause a runtime error when filter tries to use it
 Predicate<Int>? nullPredicate = null;
