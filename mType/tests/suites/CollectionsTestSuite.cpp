@@ -318,10 +318,16 @@ namespace tests::testSuite
             checkRecordedArgumentIsBoxedInt(api, "viaParentParameterRenamedByChild", 7, failures);
             // Control: a class-typed receiver.
             checkRecordedArgumentIsBoxedInt(api, "viaClassReceiver", 6, failures);
+            // MYT-620 (item 1): a subclass receiver calling an inherited
+            // method (declared by Recorder<T>): not generic itself, generic,
+            // and two levels down.
+            checkRecordedArgumentIsBoxedInt(api, "viaSubclassReceiver", 8, failures);
+            checkRecordedArgumentIsBoxedInt(api, "viaGenericSubclassReceiver", 9, failures);
+            checkRecordedArgumentIsBoxedInt(api, "viaGrandChildReceiver", 10, failures);
             if (failures.empty())
                 return;
-            std::string msg = "arguments of calls through an interface-typed receiver must be boxed "
-                              "like a class receiver's:";
+            std::string msg = "arguments of calls through an interface-typed or subclass receiver must be "
+                              "boxed like a class receiver's:";
             for (const auto& failure : failures)
                 msg += "\n  - " + failure;
             throw std::runtime_error(msg);
@@ -541,11 +547,12 @@ namespace tests::testSuite
             Failures failures;
             expectStore(api, "intIntMapLoop", Kind::MAP, Tag::INT, 1, failures);
             expectStore(api, "stringSetLoop", Kind::SET, Tag::STRING, 1, failures);
-            // No shape-store case: a callback bootstrap is compiled without the
-            // optimizer passes (ScriptInterpreter::parseAndRegisterClasses), so
-            // an int-only key class gets no synthesized equals/hashCode here and
-            // is not shape-eligible. The parity hot loops run CellKey maps
-            // created by compiled code.
+            // MYT-621 (item 7): the shape store, for an int-only key class with
+            // synthesized equals/hashCode. A callback bootstrap used to be
+            // compiled without the optimizer passes
+            // (ScriptInterpreter::parseAndRegisterClasses), so the class had
+            // neither there and was not shape-eligible.
+            expectStore(api, "cellKeyMapLoop", Kind::MAP, Tag::NONE, 2, failures);
             expectStore(api, "genericSetLoop", Kind::SET, Tag::INT, 0, failures);
             expectStore(api, "unionLoop", Kind::SET, Tag::INT, 3, failures);
             const value::Value gridMap = api.callFunction("gridKeyMapLoop");
@@ -910,6 +917,14 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-614 Inherited Interface Method Boxed Argument HotLoop",
                                   passPath + "ifaceInheritedArgBoxingHot.mt");
 
+        // MYT-620 (item 1): a subclass receiver's call to an inherited method
+        // is checked against the declaring class's signature (the callback
+        // above covers the boxing).
+        addTestFromFile("MYT-620 Inherited Method Argument Checked Through A Subclass Receiver",
+                        errorPath + "myt620InheritedMethodWrongArgument_error.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'add' parameter 1 expects Int but got String");
+
         addOutputVerificationTest("MYT-614 Interface Method Named Like A Top-Level Function",
                                   passPath + "ifaceMethodNamedLikeTopLevelFunction.mt");
 
@@ -922,6 +937,14 @@ namespace tests::testSuite
 
         addOutputVerificationTest("MYT-614 HashCode Of User Value Class Elements",
                                   passPath + "hashCodeUserValueClassElements.mt");
+
+        // MYT-621 (items 2, 3): the native store grows and sizes like HashMap.mt
+        addOutputVerificationTest("MYT-621 Native Store Iterates In HashMap.mt's Order",
+                                  passPath + "myt621NativeStoreIterationOrder.mt");
+
+        // MYT-620 (item 8) / MYT-621 (item 6): an element's declared hashCode()
+        addOutputVerificationTest("MYT-620 Collection HashCode Uses The Element's Own HashCode",
+                                  passPath + "myt620CollectionHashCodeUsesElementHashCode.mt");
 
         // === MYT-614 ITEM 5: hashCode() OF NATIVE-STORE MAPS AND SETS ===
         addOutputVerificationTest("MYT-614 HashSet HashCode Follows Contents",

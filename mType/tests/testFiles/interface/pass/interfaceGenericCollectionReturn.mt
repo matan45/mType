@@ -57,7 +57,7 @@ for (int i = 0; i < allUsers.size(); i++) {
     print("  " + user.id + ": " + user.name);
 }
 
-User user = repo.findById(2);
+User? user = repo.findById(2);
 if (user != null) {
     print("Found user: " + user.name);
 }

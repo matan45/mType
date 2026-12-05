@@ -1,4 +1,6 @@
 #include "JitHelpers.hpp"
+#include "../runtime/utils/NullCheckUtils.hpp"
+#include "../runtime/utils/ErrorLocationHelper.hpp"
 #include "JitHelpers_Objects.hpp"
 #include "guards/DeoptimizationHandler.hpp"
 #include "../../value/ValueShim.hpp"
@@ -152,6 +154,15 @@ namespace vm::jit
                 }
             }
 
+            // MYT-615: a null receiver is the script's NullPointerException,
+            // as in the interpreter (jit_call_method_ic raises it with the
+            // call's location; this path has no instruction offset).
+            if (vm::runtime::utils::isNullValue(objectValue))
+            {
+                vm::runtime::utils::ErrorLocationHelper::throwUserException(
+                    ctx->vm ? ctx->vm->getEnvironment() : nullptr, "NullPointerException",
+                    vm::runtime::utils::nullReceiverCallMessage(methodName));
+            }
             throw errors::RuntimeException("JIT: cannot call method '" + methodName + "'");
         }
         catch (...)

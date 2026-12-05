@@ -65,8 +65,13 @@ namespace vm::compiler::visitors
         void compileReturnValue(ast::ASTNode* returnValue);
 
         // Helper methods for compileLambda
-        std::vector<variables::VariableTracker::LocalVariable> captureScopeVariables();
+        // The variables in scope where a lambda is written (one per name), and
+        // the ones among them its body names, which it captures (MYT-613).
+        std::vector<variables::VariableTracker::LocalVariable> visibleScopeVariables() const;
+        std::vector<variables::VariableTracker::LocalVariable> captureScopeVariables(
+            ast::LambdaNode* node, const std::vector<variables::VariableTracker::LocalVariable>& visibleVars);
         std::vector<std::string> setupLambdaFrame(ast::LambdaNode* node,
+                             const std::vector<variables::VariableTracker::LocalVariable>& visibleVars,
                              const std::vector<variables::VariableTracker::LocalVariable>& capturedVars,
                              const std::string& lambdaFuncName);
         void emitLambdaInstruction(size_t lambdaStart, ast::LambdaNode* node,

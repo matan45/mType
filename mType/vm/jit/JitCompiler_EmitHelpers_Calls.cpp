@@ -121,7 +121,41 @@ namespace vm::jit
             cc.lea(dst, Mem(s.localsBase,
                             static_cast<int32_t>((localsBaseSlot + i) * s.localStride)));
 
-            if (isBoxedSlotType(paramType))
+            if (isBoxedSlotType(paramType) && !isBoxedSlotType(srcType) &&
+                !(materialiseValueReceiver && i == 0))
+            {
+                // MYT-620: the caller pushed a primitive where the callee
+                // declares a boxed parameter. The invariant above does not hold
+                // when the compiler could not box the argument (a receiver
+                // typed by a type parameter: `T x; x.accept(3)`). A primitive
+                // push writes stackBase only, so the boxedBase slot holds
+                // whatever was there before; the raw copy below would hand
+                // that to the callee. The primitive goes into the local as the
+                // raw Value the interpreter passes in this case. Its destroy
+                // (emitInlineLocalDestroy) is trivial.
+                if (srcType == SlotType::FLOAT)
+                {
+                    Vec srcVal = cc.new_xmm();
+                    cc.movsd(srcVal, Mem(s.stackBase, srcSlot * 8));
+                    InvokeNode* inv;
+                    cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_box_float),
+                              FuncSignature::build<void, value::Value*, double>());
+                    inv->set_arg(0, dst);
+                    inv->set_arg(1, srcVal);
+                }
+                else
+                {
+                    Gp srcVal = cc.new_gp64();
+                    cc.mov(srcVal, Mem(s.stackBase, srcSlot * 8));
+                    InvokeNode* inv;
+                    cc.invoke(Out(inv),
+                              reinterpret_cast<uint64_t>(srcType == SlotType::BOOL ? jit_box_bool : jit_box_int),
+                              FuncSignature::build<void, value::Value*, int64_t>());
+                    inv->set_arg(0, dst);
+                    inv->set_arg(1, srcVal);
+                }
+            }
+            else if (isBoxedSlotType(paramType))
             {
                 // BOXED param: raw memcpy from boxedBase + donate ownership by
                 // resetting source variant tag to monostate. The matching

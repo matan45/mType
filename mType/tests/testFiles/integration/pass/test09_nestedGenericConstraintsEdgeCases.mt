@@ -214,7 +214,7 @@ collection.add(new Container<DataItem>(new DataItem(60, "Medium")));
 
 print("Collection size: " + collection.getSize());
 
-DataItem maxItem = collection.findMax();
+DataItem? maxItem = collection.findMax();
 if (maxItem != null) {
     print("Max item: " + maxItem.getName() + " = " + maxItem.getValue());
 }

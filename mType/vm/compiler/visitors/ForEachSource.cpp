@@ -1,0 +1,74 @@
+#include "ForEachSource.hpp"
+
+#include "GenericScopeHelper.hpp"
+#include "../../../ast/ASTNode.hpp"
+#include "../../../ast/nodes/expressions/IndexAccessNode.hpp"
+#include "../../../ast/nodes/classes/MethodCallNode.hpp"
+#include "../../../constants/StdlibContract.hpp"
+#include "../../../errors/TypeException.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
+
+namespace vm::compiler::visitors::foreachSource
+{
+    namespace
+    {
+        using ArrayShape = types::TypeInferenceEngine::ArrayShape;
+
+        // An indexed element (`grid[1]`) or a call named toArray().
+        bool hasArrayLikeShape(ast::ASTNode* collection)
+        {
+            if (dynamic_cast<ast::IndexAccessNode*>(collection) != nullptr)
+            {
+                return true;
+            }
+            auto* methodCall = dynamic_cast<ast::MethodCallNode*>(collection);
+            return methodCall && methodCall->getMethodName() == ::constants::stdlib::iterable::TO_ARRAY;
+        }
+    }
+
+    bool shapeSaysArray(CompilerContext& ctx, ast::ASTNode* collection)
+    {
+        return hasArrayLikeShape(collection) &&
+               ctx.typeInference.staticArrayShape(collection) == ArrayShape::Array;
+    }
+
+    bool isUntyped(CompilerContext& ctx, ast::ASTNode* collection)
+    {
+        return hasArrayLikeShape(collection) &&
+               ctx.typeInference.staticArrayShape(collection) == ArrayShape::Unknown;
+    }
+
+    std::string typeName(CompilerContext& ctx, ast::ASTNode* collection)
+    {
+        std::string name = ctx.typeInference.inferExpressionClassName(collection);
+        if (name.empty())
+        {
+            if (auto* methodCall = dynamic_cast<ast::MethodCallNode*>(collection))
+            {
+                name = ctx.typeInference.declaredMethodCallReturnType(methodCall);
+            }
+        }
+        return name;
+    }
+
+    std::string iterableBoundOfTypeParameter(CompilerContext& ctx, const std::string& sourceType,
+                                             ast::ASTNode* node)
+    {
+        const std::string name = ::types::TypeConversionUtils::stripNullable(sourceType);
+        if (!isTypeParamInScope(ctx, name))
+        {
+            return sourceType;
+        }
+        for (const auto& bound : typeParamConstraintsInScope(ctx, name))
+        {
+            if (ctx.typeValidator.projectedIterableElement(::types::TypeConversionUtils::stripNullable(bound)))
+            {
+                return bound;
+            }
+        }
+        throw errors::TypeException(
+            "Type error: Cannot use for-each loop on type '" + sourceType + "' - the type parameter '" + name +
+            "' is not bound to an Iterable. Declare it as '" + name + " extends Iterable<...>'",
+            node->getLocation());
+    }
+}

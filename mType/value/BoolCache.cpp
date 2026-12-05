@@ -43,6 +43,11 @@ std::shared_ptr<runtimeTypes::klass::ObjectInstance> BoolCache::getBool(
     }
 
     auto& slot = value ? instance.trueInstance_ : instance.falseInstance_;
+    // MYT-613: an entry made for another interpreter's (or a reloaded
+    // program's) Bool class is replaced; see IntegerCache::getInt.
+    if (slot && boolClassDef && slot->getClassDefinitionRaw() != boolClassDef.get()) {
+        slot.reset();
+    }
     if (!slot && boolClassDef) {
         slot = createCachedBool(value, boolClassDef);
     }

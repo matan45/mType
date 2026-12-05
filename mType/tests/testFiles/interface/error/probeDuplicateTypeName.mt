@@ -1,14 +1,11 @@
-// MYT-565 probe 10 (tripwire): a script defines its own NON-generic
+// MYT-565 probe 10, flipped by MYT-598: a script defines its own NON-generic
 // `interface Comparable` while its import closure already defines the generic
-// stdlib `Comparable<T>`. The explicit import below stands in for MYT-576's
-// `Int.mt` importing `lib/interfaces/Comparable.mt`. The import registers
-// first, the script's interface is silently skipped (InterfaceRegistrar.cpp),
-// and the class's `implements Comparable` is then checked against the
-// generic stdlib interface.
-// Design element: primitives importing Comparable (MYT-576). Three registered
-// fixtures have this shape and will break the same way.
-// Tripwire (MYT-598): flips if cross-file duplicate interface names start being
-// reported as duplicates.
+// stdlib `Comparable<T>`. The explicit import below stands in for
+// `Int.mt` importing `lib/interfaces/Comparable.mt` (MYT-576). The script's
+// interface is reported as a duplicate declaration, like a duplicate class.
+// It used to be skipped silently (the import registered first), and the
+// class's `implements Comparable` was then checked against the generic stdlib
+// interface: "Interface 'Comparable' expects 1 type arguments but got 0".
 
 import * from "../../lib/interfaces/Comparable.mt";
 
@@ -22,4 +19,5 @@ class Ticket implements Comparable {
 
 print("unreachable");
 
-// Expected error: Interface 'Comparable' expects 1 type arguments but got 0
+// Expected error: Duplicate interface declaration: 'Comparable' has already
+// been declared as an interface

@@ -7,6 +7,9 @@
 #include "../bytecode/OpCode.hpp"
 #include "../runtime/utils/GenericArithmetic.hpp"
 #include "../runtime/utils/PrimitiveUnbox.hpp"
+#include "../runtime/utils/NullCheckUtils.hpp"
+#include "../runtime/utils/ErrorLocationHelper.hpp"
+#include "../runtime/VirtualMachine.hpp"
 
 // MYT-609: the unboxes compiled code does for a boxed operand, exactly as the
 // interpreter does them. Errors are stored on ctx->pendingException for the
@@ -100,13 +103,34 @@ namespace vm::jit
         return kJitOk;
     }
 
-    int64_t jit_invoke_unbox_int(const value::Value* val, int64_t* out, JitContext* ctx)
+    int64_t jit_raise_null_intrinsic_operand(JitContext* ctx, uint64_t ip, uint64_t isReceiver)
     {
+        return storeInvokeUnbox(ctx, [&] {
+            const auto intrinsic = ctx->program->getInstructions()[static_cast<size_t>(ip)].opcode;
+            vm::runtime::utils::ErrorLocationHelper::throwUserExceptionAt(
+                ctx->program, static_cast<size_t>(ip), ctx->vm ? ctx->vm->getEnvironment() : nullptr,
+                "NullPointerException",
+                vm::runtime::utils::PrimitiveUnbox::nullOperandMessage(intrinsic, isReceiver != 0));
+        });
+    }
+
+    int64_t jit_invoke_unbox_int(const value::Value* val, int64_t* out, JitContext* ctx,
+                                 uint64_t ip, uint64_t isReceiver)
+    {
+        if (vm::runtime::utils::isNullValue(*val))
+        {
+            return jit_raise_null_intrinsic_operand(ctx, ip, isReceiver);
+        }
         return storeInvokeUnbox(ctx, [&] { *out = vm::runtime::utils::PrimitiveUnbox::toInt(*val); });
     }
 
-    int64_t jit_invoke_unbox_float(const value::Value* val, double* out, JitContext* ctx)
+    int64_t jit_invoke_unbox_float(const value::Value* val, double* out, JitContext* ctx,
+                                   uint64_t ip, uint64_t isReceiver)
     {
+        if (vm::runtime::utils::isNullValue(*val))
+        {
+            return jit_raise_null_intrinsic_operand(ctx, ip, isReceiver);
+        }
         return storeInvokeUnbox(ctx, [&] { *out = vm::runtime::utils::PrimitiveUnbox::toFloat(*val); });
     }
 }

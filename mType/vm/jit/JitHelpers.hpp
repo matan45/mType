@@ -147,8 +147,14 @@ namespace vm::jit
                                   uint64_t ip, uint64_t isLeft);
     // MYT-609: the strict unbox of an INVOKE_INT_* / INVOKE_FLOAT_* operand
     // (utils::PrimitiveUnbox): no int is promoted to a float.
-    int64_t jit_invoke_unbox_int(const value::Value* val, int64_t* out, JitContext* ctx);
-    int64_t jit_invoke_unbox_float(const value::Value* val, double* out, JitContext* ctx);
+    int64_t jit_invoke_unbox_int(const value::Value* val, int64_t* out, JitContext* ctx,
+                                 uint64_t ip, uint64_t isReceiver);
+    int64_t jit_invoke_unbox_float(const value::Value* val, double* out, JitContext* ctx,
+                                   uint64_t ip, uint64_t isReceiver);
+    // MYT-616: a null receiver or argument of the intrinsic at `ip` (INVOKE_INT_*
+    // / FLOAT / BOOL / STRING): stores the interpreter's NullPointerException
+    // (PrimitiveUnbox::nullOperandMessage) as pending and returns kJitFault.
+    int64_t jit_raise_null_intrinsic_operand(JitContext* ctx, uint64_t ip, uint64_t isReceiver);
 
     // The interpreter's error for a failed array access at `ip` (bad receiver,
     // index out of bounds, single-index store into a multi-dim array).

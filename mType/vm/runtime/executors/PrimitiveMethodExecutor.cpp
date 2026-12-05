@@ -1,5 +1,6 @@
 #include "PrimitiveMethodExecutor.hpp"
 #include "../utils/PrimitiveUnbox.hpp"
+#include "../utils/NullCheckUtils.hpp"
 #include <cstdint>
 #include <cassert>
 #include "../../../environment/registry/ClassDefinition.hpp"
@@ -19,18 +20,31 @@ namespace vm::runtime {
 
 // MYT-609: the strict Int/Float unbox lives in utils::PrimitiveUnbox, shared
 // with the JIT (jit_invoke_unbox_*).
-int64_t PrimitiveMethodExecutor::unboxIntFromValue(const value::Value& val) {
+// MYT-616: a null operand is the script's error, not the VM's: it raises the
+// NullPointerException a method call on null gives, at the call's location
+// ("Cannot unbox Int: unexpected value type" had neither).
+void PrimitiveMethodExecutor::throwNullOperand(Operand role) {
+    const auto intrinsic = context.program->getInstructions()[context.instructionPointer].opcode;
+    utils::ErrorLocationHelper::throwUserException(
+        context, environment, "NullPointerException",
+        utils::PrimitiveUnbox::nullOperandMessage(intrinsic, role == Operand::Receiver));
+}
+
+int64_t PrimitiveMethodExecutor::unboxIntFromValue(const value::Value& val, Operand role) {
+    if (utils::isNullValue(val)) throwNullOperand(role);
     return utils::PrimitiveUnbox::toInt(val);
 }
 
-double PrimitiveMethodExecutor::unboxFloatFromValue(const value::Value& val) {
+double PrimitiveMethodExecutor::unboxFloatFromValue(const value::Value& val, Operand role) {
+    if (utils::isNullValue(val)) throwNullOperand(role);
     return utils::PrimitiveUnbox::toFloat(val);
 }
 
-bool PrimitiveMethodExecutor::unboxBoolFromValue(const value::Value& val) {
+bool PrimitiveMethodExecutor::unboxBoolFromValue(const value::Value& val, Operand role) {
     if (value::isBool(val)) {
         return value::asBool(val);
     }
+    if (utils::isNullValue(val)) throwNullOperand(role);
     if (value::isValueObject(val)) {
         const auto& obj = value::asValueObject(val);
         if (!obj) throw errors::RuntimeException("Cannot unbox null Bool value object");
@@ -52,7 +66,8 @@ bool PrimitiveMethodExecutor::unboxBoolFromValue(const value::Value& val) {
     throw errors::RuntimeException("Cannot unbox Bool: unexpected value type");
 }
 
-std::string PrimitiveMethodExecutor::unboxStringFromValue(const value::Value& val) {
+std::string PrimitiveMethodExecutor::unboxStringFromValue(const value::Value& val, Operand role) {
+    if (utils::isNullValue(val)) throwNullOperand(role);
     if (value::isString(val)) {
         return value::asString(val);
     }
@@ -153,29 +168,7 @@ void PrimitiveMethodExecutor::handleInvokeBoolGetValue() {
     value::Value receiverValue = context.stackManager->pop();
     // Bool's value field holds either a raw bool variant (lazy re-boxing)
     // or a ValueObject/ObjectInstance whose field 0 holds the bool.
-    if (value::isBool(receiverValue)) {
-        context.stackManager->push(value::asBool(receiverValue));
-        return;
-    }
-    if (value::isValueObject(receiverValue)) {
-        const auto& obj = value::asValueObject(receiverValue);
-        if (!obj) throw errors::RuntimeException("Cannot unbox null Bool value object");
-        const value::Value& fieldValue = obj->getFieldByIndex(0);
-        if (!value::isBool(fieldValue))
-            throw errors::RuntimeException("Bool value object 'value' field is not a bool");
-        context.stackManager->push(value::asBool(fieldValue));
-        return;
-    }
-    if (value::isObject(receiverValue)) {
-        const auto& obj = value::asObject(receiverValue);
-        if (!obj) throw errors::RuntimeException("Cannot unbox null Bool object");
-        const value::Value& fieldValue = obj->getFieldByIndex(0);
-        if (!value::isBool(fieldValue))
-            throw errors::RuntimeException("Bool object 'value' field is not a bool");
-        context.stackManager->push(value::asBool(fieldValue));
-        return;
-    }
-    throw errors::RuntimeException("Cannot unbox Bool: unexpected value type");
+    context.stackManager->push(unboxBoolFromValue(receiverValue));
 }
 
 void PrimitiveMethodExecutor::handleInvokeStringConcat() {
@@ -199,7 +192,7 @@ void PrimitiveMethodExecutor::handleInvokeStringConcat() {
             return;
         }
     }
-    std::string arg = unboxStringFromValue(argValue);
+    std::string arg = unboxStringFromValue(argValue, Operand::Argument);
     std::string receiver = unboxStringFromValue(receiverValue);
     std::string result = std::move(receiver) + arg;
     // Try the global StringPool first.

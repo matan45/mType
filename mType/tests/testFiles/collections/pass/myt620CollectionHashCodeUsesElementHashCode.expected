@@ -1,0 +1,8 @@
+elements: true true
+native hashCode: true true
+ArrayList: true true
+LinkedList: true
+HashSet: true
+HashMap: true
+no own hashCode: true false
+hot loop drift: 0

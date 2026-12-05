@@ -27,6 +27,10 @@ namespace runtimeTypes::klass
 
         // Depth-limited helpers to prevent infinite recursion on circular references
         std::string getContentHashImpl(int depth) const;
+        // One field's contribution to the content hash (boxes as the primitive
+        // they hold, value objects by their fields; MYT-621).
+        static void appendFieldContentHash(std::string& hash, const Value& field, int depth);
+        static constexpr int MAX_CONTENT_DEPTH = 10;
         bool contentEqualsImpl(const ObjectInstance& other, int depth) const;
 
         // GC: Flag to track if this instance is registered with GC

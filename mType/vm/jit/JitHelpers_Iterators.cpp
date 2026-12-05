@@ -241,14 +241,16 @@ namespace vm::jit
                 return;
             }
 
-            auto collection = asInstance(receiver);
-            if (!collection)
+            // MYT-620: a value object too (a value class may implement
+            // Iterable), and a stack-promoted object: the Value overload
+            // dispatches each of them, as the interpreter's GET_ITERATOR does.
+            if (!value::isAnyObject(receiver) && !value::isValueObject(receiver))
                 throw errors::RuntimeException(
                     "GET_ITERATOR requires an object instance");
             if (!ctx->vm)
                 throw errors::RuntimeException("JIT iterator: null VM");
 
-            *dest = ctx->vm->callMethodFromJit(collection, stdlib::iterable::ITERATOR, {});
+            *dest = ctx->vm->callMethodFromJit(receiver, stdlib::iterable::ITERATOR, {});
         }
         catch (...)
         {

@@ -1,0 +1,6 @@
+narrowed: 7
+guard: 7 -1
+nullable target: true
+field: 7
+type parameter slot: true false
+inferred local: true

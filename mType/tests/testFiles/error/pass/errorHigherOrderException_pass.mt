@@ -1,6 +1,10 @@
 // Test: Higher-order functions returning functions with exception handling
 // Expected: Should compile and run successfully
+// MYT-615: Validator takes a `String?`. It took a `string` and was called with
+// null, which only an interface receiver let through; a class method or a
+// function with a `string` parameter always rejected that call.
 import * from "../../lib/exceptions/Exception.mt";
+import * from "../../lib/primitives/String.mt";
 
 interface IntFunction {
     public function apply(int value): int;
@@ -11,7 +15,7 @@ interface IntFunctionFactory {
 }
 
 interface Validator {
-    public function validate(string input): bool;
+    public function validate(String? input): bool;
 }
 
 interface ValidatorFactory {
@@ -77,7 +81,7 @@ function main(): void {
                 if (input == null) {
                     throw new Exception("Validator: null input");
                 }
-                if (strLength(input) < minLen) {
+                if (input.length() < minLen) {
                     throw new Exception("Validator: input too short");
                 }
                 return true;

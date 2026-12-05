@@ -482,7 +482,14 @@ namespace vm::compiler::types
         }
 
         if (auto* binOp = dynamic_cast<ast::BinaryOpNode*>(node)) {
-            return inferBinaryOpClassName(binOp);
+            // Each operation of a chain once per outermost inference.
+            BinaryInferenceScope scope(*this);
+            if (auto known = binaryClassNameMemo.find(binOp); known != binaryClassNameMemo.end()) {
+                return known->second;
+            }
+            std::string inferred = inferBinaryOpClassName(binOp);
+            binaryClassNameMemo.emplace(binOp, inferred);
+            return inferred;
         }
 
         if (auto* awaitExpr = dynamic_cast<ast::nodes::expressions::AwaitExpression*>(node)) {

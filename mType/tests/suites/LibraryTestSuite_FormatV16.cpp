@@ -120,12 +120,22 @@ namespace tests::testSuite
                     loader + ": Node.find should return a nullable");
             require(!node->findInstanceMethod("self", 0)->isReturnNullable(),
                     loader + ": Node.self should not return a nullable");
+            // MYT-596 (format v17): the declared `?` of each parameter.
+            require(node->findInstanceMethod("link", 2)->isParameterNullable(0),
+                    loader + ": Node.link's first parameter should be nullable");
+            require(!node->findInstanceMethod("link", 2)->isParameterNullable(1),
+                    loader + ": Node.link's second parameter should not be nullable");
 
             auto finder = env->findInterface("Finder");
             require(finder != nullptr, loader + ": Finder not registered");
             require(finder->findMethod("find", 1)->returnNullable, loader + ": Finder.find should return a nullable");
             require(!finder->findMethod("count", 0)->returnNullable,
                     loader + ": Finder.count should not return a nullable");
+            // MYT-615 (format v17): the declared `?` of each parameter.
+            require(finder->findMethod("accept", 2)->isParameterNullable(0),
+                    loader + ": Finder.accept's first parameter should be nullable");
+            require(!finder->findMethod("accept", 2)->isParameterNullable(1),
+                    loader + ": Finder.accept's second parameter should not be nullable");
 
             auto hidden = env->findClass("Hidden");
             require(hidden->findConstructor(1)->getAccessModifier() == ast::AccessModifier::PRIVATE,
@@ -262,6 +272,7 @@ namespace tests::testSuite
 
     void LibraryTestSuite::setupFormatV16Tests()
     {
+        // MYT-596 / MYT-615: also the v17 additions (parameter nullability).
         addCallbackTest("MYT-611 v16 metadata round-trips through serialization",
             "",
             [](ScriptAPI&) {
@@ -281,6 +292,9 @@ namespace tests::testSuite
                 method.isStatic = method.isFinal = method.isPrivate = method.isProtected = method.isAbstract = false;
                 method.startOffset = 0;
                 method.returnNullable = true;
+                method.parameterTypes = {"Holder", "int"};
+                method.parameterNames = {"other", "weight"};
+                method.parameterNullable = {true, false};  // v17
                 classMeta.instanceMethods.push_back(method);
                 BytecodeProgram::ConstructorMetadata ctor;
                 ctor.parameterTypes = {"int"};
@@ -299,6 +313,9 @@ namespace tests::testSuite
                 sig.name = "find";
                 sig.returnType = "object";
                 sig.returnNullable = true;
+                sig.parameterTypes = {"int", "Holder"};
+                sig.parameterNames = {"limit", "candidate"};
+                sig.parameterNullable = {false, true};  // v17
                 iface.methods.push_back(sig);
                 prog.addInterface(iface);
 
@@ -326,6 +343,8 @@ namespace tests::testSuite
                 require(loaded.instanceFields.at(0).nullability == static_cast<uint8_t>(FieldNullability::Nullable),
                         "field nullability");
                 require(loaded.instanceMethods.at(0).returnNullable, "method return nullability");
+                require(loaded.instanceMethods.at(0).parameterNullable == method.parameterNullable,
+                        "method parameter nullability");
                 const auto& loadedCtor = loaded.constructors.at(0);
                 require(loadedCtor.access == static_cast<uint8_t>(ast::AccessModifier::PROTECTED), "constructor access");
                 require(loadedCtor.trivial, "constructor trivial flag");
@@ -333,6 +352,8 @@ namespace tests::testSuite
                             loadedCtor.trivialAssignments[0].second == 0,
                         "constructor field copies");
                 require(back.getInterfaces().at(0).methods.at(0).returnNullable, "interface return nullability");
+                require(back.getInterfaces().at(0).methods.at(0).parameterNullable == sig.parameterNullable,
+                        "interface parameter nullability");
 
                 const auto* loadedFn = back.getFunction("scale");
                 require(loadedFn != nullptr, "function scale");
@@ -480,6 +501,17 @@ namespace tests::testSuite
                     {"nullableReturnReceiver.mt", "nullable receiver"},
                     {"nullableFieldReceiver.mt", "nullable receiver"},
                     {"genericReturnWrongClass.mt", "cannot assign Box to Tag"},
+                    // MYT-613: calls to a library class's methods are checked
+                    // against the class definition's declared signature. They
+                    // were checked against the function metadata of the
+                    // consumer's own program, which has none for a library's
+                    // methods, so any argument compiled and a static call's
+                    // result had no type.
+                    {"paramWrongClass.mt", "parameter 1 expects Box but got Tag"},
+                    {"staticReturnWrongClass.mt", "cannot assign Box to Tag"},
+                    {"staticParamWrongClass.mt", "parameter 1 expects Box but got Tag"},
+                    {"paramNullable.mt", "Cannot pass nullable value to non-nullable parameter 1 of 'put'"},
+                    {"paramCount.mt", "expects 1 parameter(s) but got 2"},
                 };
                 std::string failures;
                 for (const auto& [file, expected] : errors)
@@ -489,22 +521,6 @@ namespace tests::testSuite
                     {
                         failures += std::string("\n  ") + file + ": expected '" + expected + "', got '" +
                                     (error.empty() ? "no error" : error.substr(0, 160)) + "'";
-                    }
-                }
-                // Tripwire (MYT-613): a call to a library class's
-                // method is checked against the function metadata of the
-                // consumer's own program (ParameterValidator::
-                // resolveMethodMetadata), which has none for a library's
-                // methods, so its arguments and a static method's return type
-                // go unchecked whatever the record says. When that is fixed,
-                // these fail: move them to `errors` above.
-                for (const char* file : {"paramWrongClass.mt", "staticReturnWrongClass.mt"})
-                {
-                    const std::string error = compileAgainstStubs(program, kConsumers + file);
-                    if (!error.empty())
-                    {
-                        failures += std::string("\n  ") + file + ": now an error ('" + error.substr(0, 160) +
-                                    "'): move it to the checked consumers";
                     }
                 }
                 require(failures.empty(), "consumers compiled against the stubs:" + failures);

@@ -90,5 +90,8 @@ namespace vm::compiler::visitors
                                               const std::string& declaredType) const;
         bool mentionsTypeParameter(const std::string& typeName, const ClassPtr& owner) const;
         bool acceptsNull(const FieldTarget& target) const;
+        // The class half of validateStore: `value`'s type against the field's.
+        void validateStoredClass(const FieldTarget& target, ast::ASTNode* value,
+                                 const ast::SourceLocation& location) const;
     };
 }

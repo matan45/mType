@@ -45,17 +45,17 @@ namespace vm::compiler::visitors
         };
     }
 
-    std::vector<variables::VariableTracker::LocalVariable> FunctionCompiler::captureScopeVariables()
+    std::vector<variables::VariableTracker::LocalVariable> FunctionCompiler::visibleScopeVariables() const
     {
-        std::vector<variables::VariableTracker::LocalVariable> capturedVars;
+        std::vector<variables::VariableTracker::LocalVariable> visibleVars;
         const auto& currentLocals = ctx.variableTracker.getLocals();
 
-        // Capture all variables from the current function frame.
+        // All variables of the current function frame.
         size_t currentFrameStart = ctx.functionFrameManager.isInFunction()
                                        ? ctx.functionFrameManager.currentFrame().localStartSlot
                                        : 0;
 
-        // MYT-612: one capture per name, the variable the name resolves to
+        // MYT-612: one variable per name, the one the name resolves to
         // (the last declared, as VariableTracker::findVisibleLocal finds it).
         // A lambda's frame numbers its slots from 0, so the locals of the
         // frames around it were captured again at every nesting level: a
@@ -71,31 +71,55 @@ namespace vm::compiler::visitors
         for (size_t i = 0; i < currentLocals.size(); ++i)
         {
             const auto& local = currentLocals[i];
-            if (local.slot >= currentFrameStart)
+            if (local.slot >= currentFrameStart && lastDeclared[local.name] == i)
             {
-                // Mark captured to prevent slot reuse.
-                ctx.variableTracker.markVariableAsCaptured(local.slot);
-                if (lastDeclared[local.name] == i)
-                {
-                    capturedVars.push_back(local);
-                }
+                visibleVars.push_back(local);
             }
         }
 
+        return visibleVars;
+    }
+
+    // MYT-613: a lambda captures the variables its body names, not every
+    // variable in scope. A lambda in a large function carried every local:
+    // one LAMBDA operand, one shared-frame registration at creation and one
+    // stack slot per call for each. The names come from the whole body, the
+    // bodies of lambdas nested in it included (they capture through this
+    // lambda's frame); the collector does not track scope, so a name the body
+    // declares itself still counts, which the shadowing checks rely on. When
+    // the collector gives up on an unknown node, everything is captured.
+    // `this` is always captured: a bare field name or method call in the body
+    // goes through it without naming it.
+    std::vector<variables::VariableTracker::LocalVariable> FunctionCompiler::captureScopeVariables(
+        ast::LambdaNode* node, const std::vector<variables::VariableTracker::LocalVariable>& visibleVars)
+    {
+        const auto refs = analysis::NestedReferenceCollector::collect(node);
+        std::vector<variables::VariableTracker::LocalVariable> capturedVars;
+        for (const auto& local : visibleVars)
+        {
+            if (refs.pessimistic || local.name == "this" || refs.names.count(local.name) > 0)
+            {
+                // Mark captured to prevent slot reuse.
+                ctx.variableTracker.markVariableAsCaptured(local.slot);
+                capturedVars.push_back(local);
+            }
+        }
         return capturedVars;
     }
 
     std::vector<std::string> FunctionCompiler::setupLambdaFrame(ast::LambdaNode* node,
+                                            const std::vector<variables::VariableTracker::LocalVariable>& visibleVars,
                                             const std::vector<variables::VariableTracker::LocalVariable>& capturedVars,
                                             const std::string& lambdaFuncName)
     {
         const auto& params = node->getParameters();
         std::vector<std::string> parameterTypeNames;
 
-        // C# semantics: lambda parameters cannot shadow outer-scope variables.
+        // C# semantics: lambda parameters cannot shadow outer-scope variables
+        // (any in scope, captured or not).
         for (const auto& param : params)
         {
-            for (const auto& captured : capturedVars)
+            for (const auto& captured : visibleVars)
             {
                 if (param.name == captured.name)
                 {
@@ -296,7 +320,8 @@ namespace vm::compiler::visitors
         size_t lambdaStart = ctx.program.getCurrentOffset();
         size_t savedNextLocalSlot = ctx.variableTracker.getNextLocalSlot();
 
-        auto capturedVars = captureScopeVariables();
+        const auto visibleVars = visibleScopeVariables();
+        auto capturedVars = captureScopeVariables(node, visibleVars);
         size_t currentFrameStart = ctx.functionFrameManager.isInFunction()
                                        ? ctx.functionFrameManager.currentFrame().localStartSlot
                                        : 0;
@@ -306,7 +331,7 @@ namespace vm::compiler::visitors
 
         ctx.variableTracker.resetLocalSlot();
         preRegisterLambda(node, lambdaFuncName, lambdaStart);
-        std::vector<std::string> parameterTypes = setupLambdaFrame(node, capturedVars, lambdaFuncName);
+        std::vector<std::string> parameterTypes = setupLambdaFrame(node, visibleVars, capturedVars, lambdaFuncName);
 
         size_t localCount = 0;
         std::vector<std::string> localVarNames;

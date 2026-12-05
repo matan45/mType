@@ -68,6 +68,7 @@ namespace vm::bytecode
             writeAnnotationList(out, list);
         }
         BytecodeIOHelper::writePrimitive(out, method.returnNullable);  // v16
+        BytecodeIOHelper::writePrimitiveVector(out, method.parameterNullable);  // v17
     }
 
     void BytecodeProgram::writeConstructorMetadata(std::ostream& out, const ConstructorMetadata& ctor) const {
@@ -187,6 +188,7 @@ namespace vm::bytecode
         BytecodeIOHelper::writeStringVector(out, sig.parameterNames);
         BytecodeIOHelper::writeStringVector(out, sig.genericTypeParameters);
         BytecodeIOHelper::writePrimitive(out, sig.returnNullable);  // v16
+        BytecodeIOHelper::writePrimitiveVector(out, sig.parameterNullable);  // v17
     }
 
     void BytecodeProgram::writeInterfaceMetadata(std::ostream& out, const InterfaceMetadata& meta) const {

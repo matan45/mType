@@ -102,7 +102,10 @@ namespace value
         }
         Value(double v) noexcept : tag_(ValueType::FLOAT) { payload_.d = v; }
         Value(float v) noexcept : tag_(ValueType::FLOAT) { payload_.d = v; }
-        Value(bool v) noexcept : tag_(ValueType::BOOL) { payload_.b = v; }
+        // MYT-620: the whole payload is defined, not only the bool's byte. Code
+        // that mirrors a boxed payload as 8 bytes (three JIT sites did) read the
+        // 7 undefined bytes above it, and `true` compared unequal to `true`.
+        Value(bool v) noexcept : tag_(ValueType::BOOL) { payload_.i = 0; payload_.b = v; }
         Value(std::nullptr_t) noexcept : tag_(ValueType::NULL_TYPE) { payload_.i = 0; }
         Value(std::monostate) noexcept : tag_(ValueType::VOID) { payload_.i = 0; }
 

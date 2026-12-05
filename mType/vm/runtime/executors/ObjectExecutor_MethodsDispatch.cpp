@@ -14,6 +14,57 @@
 
 using vm::runtime::utils::autoBoxPrimitive;
 
+namespace
+{
+    using MethodLookup = runtimeTypes::klass::ClassDefinition::MethodLookupResult;
+
+    // MYT-623: a protected method that the calling class declares (or inherits)
+    // stays callable from that class when dispatch reaches an override in a
+    // subclass - the template-method pattern. The access check below sees the
+    // override's class, and the caller is an ancestor of it, not a subclass.
+    bool callerDeclaresOverriddenMethod(
+        vm::runtime::ObjectExecutor& executor,
+        environment::Environment& environment,
+        const vm::runtime::validation::AccessContext& access,
+        const std::string& callName,
+        size_t argCount)
+    {
+        if (access.callingClassName.empty() ||
+            !executor.isSubclass(access.targetClassName, access.callingClassName)) {
+            return false;
+        }
+        auto callerClass = environment.getClassRegistry()->findClass(access.callingClassName);
+        if (!callerClass) {
+            return false;
+        }
+        auto declared = callerClass->findInstanceMethodForCallNameCached(callName, argCount);
+        return declared.method &&
+               declared.method->getAccessModifier() != ast::AccessModifier::PRIVATE;
+    }
+
+    void validateDispatchedMethodAccess(
+        vm::runtime::ObjectExecutor& executor,
+        environment::Environment& environment,
+        const std::string& simpleMethodName,
+        const std::string& callName,
+        size_t argCount,
+        const MethodLookup& lookup)
+    {
+        const ast::AccessModifier modifier = lookup.method->getAccessModifier();
+        if (modifier == ast::AccessModifier::PUBLIC) {
+            return;
+        }
+        auto accessContext = executor.createAccessContext(lookup.definingClassName, false);
+        if (modifier == ast::AccessModifier::PROTECTED &&
+            !accessContext.isSameClass && !accessContext.isSubclass &&
+            callerDeclaresOverriddenMethod(executor, environment, accessContext, callName, argCount)) {
+            return;
+        }
+        vm::runtime::validation::AccessValidator::validateMethodAccess(
+            simpleMethodName, modifier, accessContext);
+    }
+}
+
 namespace vm::runtime
 {
     void ObjectExecutor::invokeInstanceMethod(const value::Value& receiverValue,
@@ -51,8 +102,7 @@ namespace vm::runtime
             definingClassName = lookupResult.definingClassName;
             qualifiedName = lookupResult.qualifiedName;
 
-            auto accessContext = createAccessContext(definingClassName, false);
-            validation::AccessValidator::validateMethodAccess(simpleMethodName, lookupResult.method->getAccessModifier(), accessContext);
+            validateDispatchedMethodAccess(*this, *environment, simpleMethodName, methodName, argCount, lookupResult);
         } else {
             // New path: methodName already contains full signature like "Container::describe/int".
             // For virtual dispatch, replace the declared class with the ACTUAL object class
@@ -62,8 +112,7 @@ namespace vm::runtime
             if (lookupResult.method) {
                 definingClassName = lookupResult.definingClassName;
 
-                auto accessContext = createAccessContext(definingClassName, false);
-                validation::AccessValidator::validateMethodAccess(simpleMethodName, lookupResult.method->getAccessModifier(), accessContext);
+                validateDispatchedMethodAccess(*this, *environment, simpleMethodName, methodName, argCount, lookupResult);
 
                 qualifiedName = lookupResult.qualifiedName;
             }
@@ -228,6 +277,16 @@ namespace vm::runtime
         // tag-branches the frame.thisInstance / thisInstanceRaw assignment
         // and pushes the original Value onto the stack as `this`.
         if (!value::isAnyObject(objectValue)) {
+            // MYT-615: the compiler marks every instance call's receiver as
+            // non-null, so checkNullReceiver above is skipped; a null that
+            // gets here anyway (an unset array element or field, a null
+            // passed through an interface-typed parameter) is the script's
+            // NullPointerException, not a VM-internal error.
+            if (utils::isNullValue(objectValue)) {
+                utils::ErrorLocationHelper::throwUserException(context, environment,
+                    "NullPointerException",
+                    utils::nullReceiverCallMessage(methodName));
+            }
             utils::ErrorLocationHelper::throwUserException(context, environment,
                 "RuntimeException",
                 "CALL_METHOD requires an object instance or lambda");

@@ -94,11 +94,16 @@ namespace vm::runtime::utils
         }
     }
 
+    // The capacity the collection's own constructor computes: 32 without an
+    // argument; with one, the next power of two from 4 up (the store rounds
+    // up). MYT-621: an argument of 0 or less gave 32 here and 4 in
+    // HashMap.mt / HashSet.mt, so the two iterated in different orders.
     size_t NativeStoreAttacher::initialCapacity(std::span<const value::Value> ctorArgs)
     {
-        if (ctorArgs.size() == 1 && value::isInt(ctorArgs[0]) && value::asInt(ctorArgs[0]) > 0)
+        if (ctorArgs.size() == 1 && value::isInt(ctorArgs[0]))
         {
-            return static_cast<size_t>(value::asInt(ctorArgs[0]));
+            const int64_t requested = value::asInt(ctorArgs[0]);
+            return requested > 0 ? static_cast<size_t>(requested) : 4;
         }
         return 32;
     }

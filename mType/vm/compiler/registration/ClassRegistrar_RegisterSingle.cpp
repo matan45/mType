@@ -234,11 +234,14 @@ namespace vm::compiler::registration
             }
             {
                 std::vector<std::pair<std::string, ::types::UnifiedTypePtr>> convertedParams;
+                std::vector<bool> paramNullable;  // MYT-596: the declared `?`
                 for (const auto& [pName, genType] : methodNode->getGenericParameters()) {
                     convertedParams.emplace_back(pName,
                         ::types::TypeConversionBridge::toUnifiedType(genType));
+                    paramNullable.push_back(genType && genType->isNullable());
                 }
                 methodDef->setUnifiedParameters(convertedParams);
+                methodDef->setParameterNullable(std::move(paramNullable));
             }
             methodDef->setGenericTypeParameters(methodNode->getGenericTypeParameters());
 

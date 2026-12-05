@@ -312,6 +312,13 @@ namespace tests::testSuite
                         "mType/tests/testFiles/import/error/importDiamondConflictingTypes.mt",
                         TestType::ERROR_EXPECTED,
                         "Duplicate class declaration");
+        // MYT-598: interfaces follow the same rule as classes.
+        addTestFromFile("MYT-598 Two Modules Declaring The Same Interface",
+                        "mType/tests/testFiles/import/error/importDuplicateInterface.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Duplicate interface declaration: 'Shape' has already been declared as an interface");
+        addOutputVerificationTest("MYT-598 One Interface File Through A Diamond Import",
+                        "mType/tests/testFiles/import/pass/importDiamondInterface.mt");
 
         addTestFromFile("Import Transitive Compile Error",
                         "mType/tests/testFiles/import/error/importTransitiveCompileError.mt",

@@ -103,10 +103,16 @@ namespace vm::compiler::types
             ::types::TypeConversionUtils::extractBaseTypeName(callName.substr(0, scope)));
         for (auto current = classDef; current; current = current->getParentClass()) {
             if (!current->getAllStaticMethodOverloads(methodName).empty()) {
-                // The receiver's own static hides its parents' (no metadata yet).
-                return current == classDef
-                    ? nullptr
-                    : findOverloadMetadata(current->getName() + "::" + methodName, argCount, arguments);
+                // The receiver's own static hides its parents'. Without
+                // function metadata (a class loaded from a library, MYT-613),
+                // its declared signature answers.
+                if (current != classDef) {
+                    if (const auto* inherited =
+                            findOverloadMetadata(current->getName() + "::" + methodName, argCount, arguments)) {
+                        return inherited;
+                    }
+                }
+                return classMethodSignature(callName + "$static", argCount);
             }
         }
         return nullptr;

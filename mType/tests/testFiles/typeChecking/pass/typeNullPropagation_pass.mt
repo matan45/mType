@@ -80,7 +80,7 @@ class Employee {
 
     public function getCompanyCity(): string {
         if (company != null) {
-            Location loc = company.getLocation();
+            Location? loc = company.getLocation();
             if (loc != null) {
                 return loc.getCity();
             } else {
@@ -127,11 +127,13 @@ function main(): void {
         print("Employee 4 is null");
     }
 
-    // Test propagation with multiple checks
-    if (emp3.getCompany() != null) {
-        Company c = emp3.getCompany();
-        if (c.getLocation() != null) {
-            Location l = c.getLocation();
+    // Test propagation with multiple checks (MYT-624: each nullable result
+    // is held in a `?` variable and checked; a check on one call says nothing
+    // about the next call)
+    Company? c = emp3.getCompany();
+    if (c != null) {
+        Location? l = c.getLocation();
+        if (l != null) {
             print("Full details: " + c.getName() + " - " + l.getFullLocation());
         }
     }

@@ -37,9 +37,11 @@ one.add(new Int(1));
 one.sort((x, y) -> x.getValue() - y.getValue());
 print("single element: " + one.toString());
 
-Comparator<Int>? none = null;
+// A null that reaches sort() at run time: an unset array element. A
+// `Comparator<Int>?` argument is a compile error since MYT-615.
+Comparator<Int>[] unset = new Comparator<Int>[1];
 try {
-    a.sort(none);
+    a.sort(unset[0]);
 } catch (IllegalArgumentException e) {
     print("null comparator: " + e.getMessage());
 }

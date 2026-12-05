@@ -25,7 +25,14 @@ namespace runtimeTypes::klass {
         ::types::UnifiedTypePtr returnType;
         bool returnNullable = false;  // MYT-608: declared `?` (returnType drops it)
         std::vector<std::pair<std::string, ::types::UnifiedTypePtr>> parameters;
+        // MYT-615: each parameter's declared `?`, parallel to `parameters`
+        // (their unified types drop it).
+        std::vector<bool> parameterNullable;
         std::vector<ast::GenericTypeParameter> genericParameters;
+
+        bool isParameterNullable(size_t index) const {
+            return index < parameterNullable.size() && parameterNullable[index];
+        }
     };
     
     class InterfaceDefinition {

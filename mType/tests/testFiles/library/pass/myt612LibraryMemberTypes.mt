@@ -28,7 +28,9 @@ class Holder {
         return null;
     }
     public function put(Box b): void { this.sure = b; }
+    public function putMaybe(Box? b): void { this.maybe = b; }
     public static function make(): Box { return new Box(3); }
+    public static function wrap(Box b): Box { return b; }
 }
 
 class Cell<T> {

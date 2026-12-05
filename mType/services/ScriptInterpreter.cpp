@@ -309,6 +309,15 @@ namespace services
             // imported classes are included in the bytecode.
             importResolver->resolveImports(ast.get());
 
+            // MYT-621: the passes a normal run applies (interpretScript), so a
+            // class registered for a host has the members they synthesize:
+            // structural equals/hashCode, Lombok members. Without them a host
+            // saw other classes than a run of the same script: an int-only
+            // key class had no equals/hashCode, so its maps took the generic
+            // path instead of the native store.
+            optimizer::passes::annotation_folding::AnnotationConstantResolver::resolve(ast.get());
+            ast = optimizationService->applyOptimizations(std::move(ast), environment);
+
             // Compile the AST to bytecode — classes are registered as a
             // side effect by ClassRegistrar. We deliberately don't execute,
             // so any top-level code in the script doesn't run.

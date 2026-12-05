@@ -350,7 +350,15 @@ namespace vm::jit
     // into stackBase[stackIdx], an operand of another type to the
     // pending-exception exit. A non-boxed slot is left as it is.
     void emitArithUnboxed(JitEmissionState& s, int stackIdx, SlotType type, SlotType targetType, bool isLeft);
-    void emitInvokeUnboxed(JitEmissionState& s, int stackIdx, SlotType type, SlotType targetType);
+    void emitInvokeUnboxed(JitEmissionState& s, int stackIdx, SlotType type, SlotType targetType,
+                           bool isReceiver);
+    // MYT-616: an INVOKE_BOOL_* / INVOKE_STRING_* operand that is null leaves
+    // through the pending-exception exit with the interpreter's
+    // NullPointerException (the Int and Float intrinsics check in their unbox
+    // helper). Only a slot on the boxed stack can hold null; `onBoxedStack`
+    // says so for an emitter that reads the boxed stack whatever the type.
+    void emitInvokeNullCheck(JitEmissionState& s, int stackIdx, SlotType type, bool isReceiver,
+                             bool onBoxedStack = false);
     // MYT-609: the interpreter quickened this generic op to a typed one
     // (trySpecializeArithmetic): its operands are not typed, so it compiles as
     // the generic op.

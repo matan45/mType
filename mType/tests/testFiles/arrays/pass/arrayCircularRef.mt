@@ -1,4 +1,12 @@
 // Test circular references in object arrays
+import * from "../../lib/exceptions/Exception.mt";
+
+// MYT-624: a nullable result that is known to be set where it is read. Turns
+// a `T?` into a `T`, and fails loudly if it is null after all.
+function <T> linked(T? value): T {
+    if (value == null) { throw new Exception("linked: unexpected null"); }
+    return value;
+}
 print("Testing circular references");
 
 class Node {
@@ -33,7 +41,7 @@ print("Circular linked list in array:");
 Node current = nodes[0];
 for (int i = 0; i < 6; i++) {
     print("  Node value: " + current.getValue());
-    current = current.next;
+    current = linked<Node>(current.next);
 }
 
 print("Circular reference test completed");

@@ -345,7 +345,14 @@ namespace vm::compiler::types
         }
 
         if (auto* binOp = dynamic_cast<ast::BinaryOpNode*>(node)) {
-            return inferBinaryOperationType(binOp);
+            // Each operation of a chain once per outermost inference.
+            BinaryInferenceScope scope(*this);
+            if (auto known = binaryTypeMemo.find(binOp); known != binaryTypeMemo.end()) {
+                return known->second;
+            }
+            const value::ValueType inferred = inferBinaryOperationType(binOp);
+            binaryTypeMemo.emplace(binOp, inferred);
+            return inferred;
         }
 
         if (auto* indexAccess = dynamic_cast<ast::nodes::expressions::IndexAccessNode*>(node)) {

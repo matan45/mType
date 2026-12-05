@@ -114,8 +114,15 @@ namespace tests::testSuite
         // - MYT-576 (natural ordering): replaces streamSortedThrows.
         // - MYT-577 (min/reduce return T?, landed): streamMinEmpty and
         //   streamReduceMapperThrows now hold the result in an Int?. Calling
-        //   getValue() on it unchecked is a compile error (streamMinEmpty);
-        //   assigning it to a plain Int still compiles (MYT-624).
+        //   getValue() on it unchecked is a compile error (streamMinEmpty), and
+        //   so is assigning it to a plain Int (MYT-624).
+        // - MYT-615 (interface parameters record `?`, landed): a `Predicate<Int>?`
+        //   argument for a parameter declared without `?` is a compile error.
+        //   The six null-function fixtures below are pinned to it; the
+        //   run-time IllegalArgumentException of MYT-572 is kept by the pass
+        //   fixture streamNullFunctionsAtRunTime.mt (nulls from unset array
+        //   elements). streamNullMapper still reaches run time: map<R>'s
+        //   parameter names the method's type parameter.
 
         // MYT-567 verdict DOES NOT THROW for three fixtures; they were
         // registered as skipped canaries with their target pins. MYT-572 AC8
@@ -146,13 +153,14 @@ namespace tests::testSuite
         }
 
         // === NULL FUNCTION ARGUMENTS ===
-        // Not rejected at compile time: interface-method parameters count as
-        // nullable (MYT-615). Since MYT-572 StreamImpl rejects the null when
-        // the operation is called, with IllegalArgumentException.
+        // Rejected at compile time since MYT-615 (the interface signature
+        // records each parameter's `?`). A null that still gets there at run
+        // time is rejected by StreamImpl when the operation is called
+        // (MYT-572, IllegalArgumentException): streamNullFunctionsAtRunTime.mt.
         addTestFromFile("Stream Null Predicate",
                        errorPath + "streamNullPredicate.mt",
                        TestType::ERROR_EXPECTED,
-                       "IllegalArgumentException: Stream.filter: predicate cannot be null");
+                       "Cannot pass nullable value to non-nullable parameter 1 of 'filter'");
 
         addTestFromFile("Stream Null Mapper Function",
                        errorPath + "streamNullMapper.mt",
@@ -162,27 +170,27 @@ namespace tests::testSuite
         addTestFromFile("Stream Null Consumer",
                        errorPath + "streamNullConsumer.mt",
                        TestType::ERROR_EXPECTED,
-                       "IllegalArgumentException: Stream.forEach: action cannot be null");
+                       "Cannot pass nullable value to non-nullable parameter 1 of 'forEach'");
 
         addTestFromFile("Stream anyMatch Null Predicate",
                        errorPath + "streamAnyMatchNullPredicate.mt",
                        TestType::ERROR_EXPECTED,
-                       "IllegalArgumentException: Stream.anyMatch: predicate cannot be null");
+                       "Cannot pass nullable value to non-nullable parameter 1 of 'anyMatch'");
 
         addTestFromFile("Stream allMatch Null Predicate",
                        errorPath + "streamAllMatchNullPredicate.mt",
                        TestType::ERROR_EXPECTED,
-                       "IllegalArgumentException: Stream.allMatch: predicate cannot be null");
+                       "Cannot pass nullable value to non-nullable parameter 1 of 'allMatch'");
 
         addTestFromFile("Stream noneMatch Null Predicate",
                        errorPath + "streamNoneMatchNullPredicate.mt",
                        TestType::ERROR_EXPECTED,
-                       "IllegalArgumentException: Stream.noneMatch: predicate cannot be null");
+                       "Cannot pass nullable value to non-nullable parameter 1 of 'noneMatch'");
 
         addTestFromFile("Stream sortedWith Null Comparator",
                        errorPath + "streamSortedWithNullComparator.mt",
                        TestType::ERROR_EXPECTED,
-                       "IllegalArgumentException: Stream.sortedWith: comparator cannot be null");
+                       "Cannot pass nullable value to non-nullable parameter 1 of 'sortedWith'");
 
         // === ARGUMENT VALIDATION ===
         if (kMyt572FailLoudStreamsFixed)
@@ -254,6 +262,8 @@ namespace tests::testSuite
                                   passPath + "streamCloseOnThrow.mt");
         addOutputVerificationTest("MYT-572 Stream Exceptions Are Typed And Catchable",
                                   passPath + "streamTypedExceptionsCatchable.mt");
+        addOutputVerificationTest("MYT-615 Null Functions Reaching Stream Operations At Run Time",
+                                  passPath + "streamNullFunctionsAtRunTime.mt");
         // Inner sequences of 8 elements, under the MYT-254 depth-2 OSR threshold.
         addOutputVerificationTest("MYT-572 Fail-Loud Pipelines HotLoop",
                                   passPath + "streamFailLoudHot.mt");
@@ -287,12 +297,13 @@ namespace tests::testSuite
                        errorPath + "streamAverageEmptyThrows.mt",
                        TestType::ERROR_EXPECTED,
                        "NoSuchElementException: Stream.average: stream is empty");
-        // FAILING CANARY (MYT-624): a nullable expression may be assigned to a
-        // non-nullable declaration today, so `Int m = s.min(cmp);` compiles
-        // and this script runs to completion. Green once MYT-624 is fixed.
-        addTestFromFile("MYT-577 Int m = s.min(cmp) Does Not Compile (MYT-624 canary)",
+        // Was the failing canary of MYT-624: a nullable expression could be
+        // assigned to a non-nullable declaration, so `Int m = s.min(cmp);`
+        // compiled and the script ran to completion.
+        addTestFromFile("MYT-577 Int m = s.min(cmp) Does Not Compile",
                        errorPath + "streamMinAssignNonNullable_error.mt",
-                       TestType::ERROR_EXPECTED);
+                       TestType::ERROR_EXPECTED,
+                       "Cannot assign nullable value to non-nullable type 'Int'");
 
         // === MYT-578 COLLECTORS ===
         addOutputVerificationTest("MYT-578 Collectors toList", passPath + "collectToList.mt");

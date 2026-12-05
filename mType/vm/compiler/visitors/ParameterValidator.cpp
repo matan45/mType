@@ -326,7 +326,16 @@ namespace vm::compiler::visitors
         // Resolve method metadata
         const auto* methodMetadata = resolveMethodMetadata(qualifiedName);
 
-        // Skip validation if method not found (could be native or external library)
+        // MYT-613: a method this program has no function metadata for (one of
+        // a class loaded from a library, an abstract method) is checked
+        // against its class definition's declared signature. Such calls were
+        // not checked at all.
+        if (!methodMetadata)
+        {
+            methodMetadata = ctx.typeInference.classMethodSignature(qualifiedName, arguments.size());
+        }
+
+        // Skip validation if method not found (could be native)
         if (!methodMetadata || methodMetadata->isNative)
         {
             return;

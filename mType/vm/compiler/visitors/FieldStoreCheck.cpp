@@ -1,4 +1,5 @@
 #include "FieldStoreCheck.hpp"
+#include "NullableValueCheck.hpp"
 #include "VoidValueCheck.hpp"
 #include <cstddef>
 #include <unordered_map>
@@ -88,7 +89,21 @@ namespace vm::compiler::visitors
                                                  /*isNullableTarget*/ acceptsNull(*target));
             return;
         }
-        if (mentionsTypeParameter(target->typeName, target->owner))
+        validateStoredClass(*target, value, location);
+        // MYT-624: a nullable value into a field declared without `?`. Not
+        // subject to the type-parameter skips of the class check (like the
+        // literal null above), and after it, so a value of the wrong class
+        // is reported as that.
+        if (!acceptsNull(*target))
+        {
+            NullableValueCheck::requireNonNull(ctx, value, target->typeName, location);
+        }
+    }
+
+    void FieldStoreCheck::validateStoredClass(const FieldTarget& target, ast::ASTNode* value,
+                                              const ast::SourceLocation& location) const
+    {
+        if (mentionsTypeParameter(target.typeName, target.owner))
         {
             return;
         }
@@ -99,14 +114,14 @@ namespace vm::compiler::visitors
             return; // unknown value type
         }
         std::string valueClassName = ctx.typeInference.inferExpressionClassName(value);
-        if (mentionsTypeParameter(valueClassName, target->owner))
+        if (mentionsTypeParameter(valueClassName, target.owner))
         {
             return;
         }
 
-        valueClassName = retypeArrayLiteralForTarget(ctx, value, target->typeName,
+        valueClassName = retypeArrayLiteralForTarget(ctx, value, target.typeName,
                                                      valueClassName, location);
-        ctx.typeValidator.validateAssignment(target->type, target->typeName,
+        ctx.typeValidator.validateAssignment(target.type, target.typeName,
                                              valueType, valueClassName,
                                              ctx.typeInference.isEffectivelyNullLiteral(value),
                                              location, /*isNullableTarget*/ true);

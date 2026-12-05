@@ -1,0 +1,5 @@
+nullable parameter: false false true
+type parameter: 21
+all set: 1501
+null receiver: Cannot call method 'test' on null object
+null receiver again: Cannot call method 'test' on null object

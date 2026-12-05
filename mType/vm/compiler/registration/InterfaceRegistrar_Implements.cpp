@@ -300,6 +300,21 @@ namespace vm::compiler::registration
                 location
             );
         }
+
+        // MYT-596: `T?` is wider than `T`. A caller holding the interface
+        // uses the result without a null check, so the implementation may not
+        // return null there. The other way round (interface `T?`,
+        // implementation `T`) is sound and stays allowed. The type strings
+        // above omit the `?`.
+        if (impl.method->isReturnNullable() && !signature.returnNullable) {
+            throw errors::TypeException(
+                "Method '" + signature.name + "' in class '" + classDef->getName() +
+                "' has return type '" + methodReturnType +
+                "?' but interface '" + required.displayName + "' requires the non-nullable '" +
+                resolvedReturnType + "'" + suffix,
+                location
+            );
+        }
     }
 
     void InterfaceRegistrar::validateParameters(
@@ -348,6 +363,21 @@ namespace vm::compiler::registration
                     "' has type '" + methodParamType +
                     "' but interface '" + required.displayName + "' requires '" +
                     resolvedParamType + "'" + suffix,
+                    location
+                );
+            }
+
+            // MYT-596: the mirror of the return rule. A caller holding the
+            // interface may pass null to a `T?` parameter, so the
+            // implementation must accept it; accepting more (interface `T`,
+            // implementation `T?`) is sound.
+            if (signature.isParameterNullable(i) && !impl.method->isParameterNullable(i)) {
+                throw errors::TypeException(
+                    "Method '" + signature.name + "' parameter " + std::to_string(i + 1) +
+                    " in class '" + classDef->getName() +
+                    "' has type '" + methodParamType +
+                    "' but interface '" + required.displayName + "' requires the nullable '" +
+                    resolvedParamType + "?'" + suffix,
                     location
                 );
             }

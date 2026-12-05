@@ -1,4 +1,5 @@
 #include "PrimitiveUnbox.hpp"
+#include "../../compiler/optimization/PrimitiveMethodOptimizer.hpp"
 #include <cassert>
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../errors/RuntimeException.hpp"
@@ -65,6 +66,13 @@ namespace vm::runtime::utils
             return intFromObject(value::asObject(val));
         }
         throw errors::RuntimeException("Cannot unbox Int: unexpected value type");
+    }
+
+    std::string PrimitiveUnbox::nullOperandMessage(bytecode::OpCode intrinsic, bool isReceiver)
+    {
+        const std::string method = compiler::PrimitiveMethodOptimizer::methodNameFor(intrinsic);
+        const std::string call = "Cannot call method '" + (method.empty() ? std::string("<unknown>") : method) + "'";
+        return isReceiver ? call + " on null object" : call + " with a null argument";
     }
 
     double PrimitiveUnbox::toFloat(const value::Value& val)

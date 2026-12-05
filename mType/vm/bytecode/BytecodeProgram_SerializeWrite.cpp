@@ -30,7 +30,7 @@ namespace vm::bytecode
         //       field and return nullability; constructor access and trivial
         //       (copy-only) constructors; and a record for the implicit
         //       constructor of a class that declares none.
-        constexpr uint32_t BYTECODE_FORMAT_VERSION = 16;
+        constexpr uint32_t BYTECODE_FORMAT_VERSION = 17;
     }
 
     std::string BytecodeProgram::disassemble() const {

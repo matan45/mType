@@ -41,10 +41,11 @@ print("Complex modification chain X: " + x.value);
 print("Complex modification chain Y: " + y.value);
 print("Complex modification chain Z: " + z.value);
 
-// Test reassignment with null propagation
-DataContainer n1 = new DataContainer("N1");
+// Test reassignment with null propagation (MYT-624: a variable that takes a
+// nullable value is declared `?`)
+DataContainer? n1 = new DataContainer("N1");
 DataContainer? n2 = null;
-DataContainer n3 = new DataContainer("N3");
+DataContainer? n3 = new DataContainer("N3");
 
 n1 = n2;  // n1 becomes null
 n3 = n1;  // n3 becomes null

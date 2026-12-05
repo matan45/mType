@@ -45,8 +45,19 @@ namespace value
             initialize();
         }
 
+        // MYT-613: an entry made for another interpreter's (or a reloaded
+        // program's) String class is replaced; see IntegerCache::getInt.
+        const auto foreign = [&stringClassDef](const std::shared_ptr<runtimeTypes::klass::ObjectInstance>& box)
+        {
+            return box && stringClassDef && box->getClassDefinitionRaw() != stringClassDef.get();
+        };
+
         if (value.empty())
         {
+            if (foreign(instance.emptyInstance_))
+            {
+                instance.emptyInstance_.reset();
+            }
             if (!instance.emptyInstance_ && stringClassDef)
             {
                 instance.emptyInstance_ = createCachedString(value, stringClassDef);
@@ -65,6 +76,10 @@ namespace value
         auto it = instance.cache_.find(id);
         if (it != instance.cache_.end())
         {
+            if (foreign(it->second))
+            {
+                it->second = createCachedString(value, stringClassDef);
+            }
             return it->second;
         }
 

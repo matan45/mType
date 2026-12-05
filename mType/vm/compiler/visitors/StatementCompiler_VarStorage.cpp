@@ -1,4 +1,6 @@
 #include "StatementCompiler.hpp"
+#include "NullableValueCheck.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 #include "VoidValueCheck.hpp"
 #include "ArrayLiteralRetype.hpp"
 #include "FieldStoreCheck.hpp"
@@ -42,6 +44,16 @@ namespace vm::compiler::visitors
         ctx.typeValidator.validateAssignment(targetType, targetClassName, valueType, valueClassName,
                                              ctx.typeInference.isEffectivelyNullLiteral(value),
                                              node->getLocation(), target.nullable);
+        // MYT-624: `b = a;` with a nullable `a` on a variable declared without
+        // `?` (after the type check, so a wrong class is reported as that).
+        if (!target.nullable)
+        {
+            NullableValueCheck::requireNonNull(
+                ctx, value,
+                targetClassName.empty() ? ::types::TypeConversionUtils::getTypeDisplayName(targetType)
+                                        : targetClassName,
+                node->getLocation());
+        }
         if (targetType != value::ValueType::OBJECT)
         {
             emitDeclarationAutoUnbox(value, targetType, valueType, valueClassName);

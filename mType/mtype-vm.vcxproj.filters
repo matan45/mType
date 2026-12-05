@@ -252,6 +252,9 @@
     <ClInclude Include="vm\compiler\visitors\FieldStoreCheck.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\ForEachSource.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\visitors\FunctionCallHelper.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
@@ -268,6 +271,9 @@
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
     <ClInclude Include="vm\compiler\visitors\MethodCompilerHelper.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\NullableValueCheck.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
     <ClInclude Include="vm\compiler\visitors\NumericWidening.hpp">
@@ -686,6 +692,9 @@
     <ClCompile Include="vm\compiler\types\TypeInferenceEngine_Binary.cpp">
       <Filter>vm\compiler\types</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\types\TypeInferenceEngine_ClassMethodSignature.cpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\types\TypeInferenceEngine_ClassNames.cpp">
       <Filter>vm\compiler\types</Filter>
     </ClCompile>
@@ -794,6 +803,9 @@
     <ClCompile Include="vm\compiler\visitors\FieldStoreCheck.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\ForEachSource.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\visitors\FunctionCallHelper.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
@@ -831,6 +843,9 @@
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\MethodCompilerHelper_Body.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\NullableValueCheck.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\NumericWidening.cpp">

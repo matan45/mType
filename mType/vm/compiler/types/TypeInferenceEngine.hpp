@@ -72,6 +72,32 @@ namespace vm::compiler::types
         std::optional<std::vector<std::string>> interfaceMethodParameterTypeNames(
             const std::string& receiverType, const std::string& methodName, size_t argCount) const;
 
+        // MYT-613: the signature of the class method a resolved call name
+        // stands for ("Holder::put/Box", "Holder::make$static"), as function
+        // metadata built from the class definition's declared types. For a
+        // method the program being compiled holds no function metadata for:
+        // one of a class loaded from a library's metadata, an abstract
+        // method. Never registered in the program: for checks and inference
+        // only. Null when there is no such class or method, or its record is
+        // untyped.
+        const bytecode::BytecodeProgram::FunctionMetadata* classMethodSignature(
+            const std::string& resolvedName, size_t argCount) const;
+
+        // MYT-597: the names of the method-level type parameters (`R` of
+        // `function <R> drainTo(...)`) that same interface method declares,
+        // in order; empty for a non-generic method. nullopt when the receiver
+        // is not an interface or has no such method.
+        std::optional<std::vector<std::string>> interfaceMethodTypeParameters(
+            const std::string& receiverType, const std::string& methodName, size_t argCount) const;
+
+        // MYT-615: whether each parameter of that same interface method takes
+        // null: it is declared `?`, or its declared type is a bare type
+        // parameter (`T item`), which a class receiver does not check either
+        // (ParameterValidator::validateGenericParameter). Empty when the
+        // receiver is not an interface or has no such method.
+        std::vector<bool> interfaceMethodParametersTakeNull(
+            const std::string& receiverType, const std::string& methodName, size_t argCount) const;
+
         // MYT-614: the type each argument of that same call is expected to
         // have, for the call site (boxing, widening, lambda and array-literal
         // target types). A method the receiver's own interface declares keeps
@@ -350,5 +376,41 @@ namespace vm::compiler::types
                                                           ast::MethodCallNode* methodCall) const;
         bool inferMethodCallNullable(ast::MethodCallNode* methodCall) const;
         bool inferMemberAccessNullable(ast::MemberAccessNode* memberAccess) const;
+
+        // The type and class name of the binary operations inferred during
+        // one outermost inference of a binary operation. Inferring `a + b`
+        // asks for each operand's type, and BoxOperatorPlan and the class-name
+        // inference ask again, so a chain `a + b + c + ...` was inferred 2^n
+        // times: 24 terms took 30 seconds to compile. The results are kept
+        // only while the outermost call runs; nothing they depend on changes
+        // meanwhile (inference does not modify the compiler's state).
+        class BinaryInferenceScope
+        {
+        public:
+            explicit BinaryInferenceScope(const TypeInferenceEngine& engine) : engine(engine)
+            {
+                ++engine.binaryInferenceDepth;
+            }
+            ~BinaryInferenceScope()
+            {
+                if (--engine.binaryInferenceDepth == 0)
+                {
+                    engine.binaryTypeMemo.clear();
+                    engine.binaryClassNameMemo.clear();
+                }
+            }
+            BinaryInferenceScope(const BinaryInferenceScope&) = delete;
+            BinaryInferenceScope& operator=(const BinaryInferenceScope&) = delete;
+
+        private:
+            const TypeInferenceEngine& engine;
+        };
+        // classMethodSignature's results, by method definition (a null entry:
+        // untyped record).
+        mutable std::unordered_map<const runtimeTypes::klass::MethodDefinition*,
+                                   std::unique_ptr<bytecode::BytecodeProgram::FunctionMetadata>> classMethodSignatures;
+        mutable int binaryInferenceDepth = 0;
+        mutable std::unordered_map<const ast::BinaryOpNode*, value::ValueType> binaryTypeMemo;
+        mutable std::unordered_map<const ast::BinaryOpNode*, std::string> binaryClassNameMemo;
     };
 }

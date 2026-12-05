@@ -1,14 +1,17 @@
-// Test generic self-reference pattern (Comparable)
+// Test generic self-reference pattern (a comparison interface)
+// MYT-598: the interface is named `Ranked`. It was named like the standard
+// library's comparison interface, has one method more than that one (which
+// ArrayList's imports bring in), and was silently ignored in favour of it.
 // @Script
 
 import * from "../../lib/collections/ArrayList.mt";
 
-interface Comparable<T extends Comparable<T>> {
+interface Ranked<T extends Ranked<T>> {
     function compareTo(T other): int;
     function isGreaterThan(T other): bool;
 }
 
-class Score implements Comparable<Score> {
+class Score implements Ranked<Score> {
     private int points;
 
     public constructor(int points) {
@@ -34,7 +37,7 @@ class Score implements Comparable<Score> {
     }
 }
 
-class Ranking<T extends Comparable<T>> {
+class Ranking<T extends Ranked<T>> {
     private ArrayList<T> items;
 
     public constructor() {
@@ -66,7 +69,7 @@ ranking.add(new Score(100));
 ranking.add(new Score(250));
 ranking.add(new Score(175));
 
-Score highest = ranking.findHighest();
+Score? highest = ranking.findHighest();
 if (highest != null) {
     print("Highest score: " + highest.getPoints());
 }

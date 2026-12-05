@@ -58,9 +58,18 @@ std::shared_ptr<runtimeTypes::klass::ObjectInstance> IntegerCache::getInt(
     if (value >= CACHE_MIN && value <= CACHE_MAX) {
         size_t index = value - CACHE_MIN;
 
+        // MYT-613: the cache is process-wide and every interpreter (and a
+        // host's program after a reload) registers its own class. An entry
+        // made for another class definition is replaced, so a box always has
+        // the class of the program that asked for it.
+        auto& slot = instance.cache_[index];
+        if (slot && intClassDef && slot->getClassDefinitionRaw() != intClassDef.get()) {
+            slot.reset();
+        }
+
         // Lazy initialization: create cached object on first access
-        if (!instance.cache_[index] && intClassDef) {
-            instance.cache_[index] = createCachedInt(value, intClassDef);
+        if (!slot && intClassDef) {
+            slot = createCachedInt(value, intClassDef);
         }
 
         auto cached = instance.cache_[index];

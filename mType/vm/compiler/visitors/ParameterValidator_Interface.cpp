@@ -46,6 +46,11 @@ namespace vm::compiler::visitors
             }
             return;
         }
+        // MYT-615: a nullable argument for a parameter that is not declared
+        // `?` is rejected, as on a class receiver (the signature now records
+        // the `?`; every parameter used to count as nullable).
+        const std::vector<bool> takesNull =
+            ctx.typeInference.interfaceMethodParametersTakeNull(receiverType, methodName, arguments.size());
         for (size_t i = 0; i < arguments.size() && i < expectedTypes->size(); ++i)
         {
             const std::string& expectedType = (*expectedTypes)[i];
@@ -53,9 +58,8 @@ namespace vm::compiler::visitors
             {
                 continue; // still names a type parameter: nothing is provable
             }
-            // An interface signature does not record a parameter's `?`, so the
-            // parameter counts as nullable: no null-safety rejection is added.
-            validateSingleParameterType(methodName, i, expectedType, arguments[i].get(), location, true);
+            const bool nullable = i >= takesNull.size() || takesNull[i];
+            validateSingleParameterType(methodName, i, expectedType, arguments[i].get(), location, nullable);
         }
     }
 }

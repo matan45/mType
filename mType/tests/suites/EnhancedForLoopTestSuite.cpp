@@ -116,9 +116,8 @@ namespace tests::testSuite
         // === ITERATION OVER EXPRESSION RESULTS ===
         addOutputVerificationTest("ForEach Cast Result",
                                   passPath + "forEachCastResult.mt");
-        // ForEach Ternary Result was moved to the CANARY section below — it
-        // hits the same Object-typed-iterable bug as the nested-generic
-        // canaries (the bug surface is wider than originally documented).
+        // ForEach Ternary Result is in the MYT-350 section below: it hit the
+        // same Object-typed-iterable bug as the nested-generic fixtures.
 
         // === CONCURRENT MODIFICATION ===
         addOutputVerificationTest("ForEach Read Field Mutated In Body",
@@ -147,25 +146,19 @@ namespace tests::testSuite
         addOutputVerificationTest("ForEach Loop Var Reassign Allowed",
                                   passPath + "forEachLoopVarReassign.mt");
 
-        // === CANARIES (MYT-350: FOR-EACH LOSES ELEMENT TYPE) ===
-        // These are kept failing on purpose until MYT-350 lands. Root cause:
-        // for-each rejects with MT-E2007 whenever the source expression's
-        // static type collapses to Object — declared loop-variable type isn't
-        // used as a binding hint. Surface: nested generic collections, 2D
-        // primitive arrays, and ternary-result iterables. See
-        // memory:project_foreach_loses_nested_generic_type and
-        // memory:feedback_keep_failing_canary_tests.
-        addOutputVerificationTest("CANARY ForEach Nested Generic Collection",
+        // === MYT-350: FOR-EACH OVER A SOURCE WHOSE STATIC TYPE WAS LOST ===
+        // Were keep-failing canaries: for-each rejected the loop with MT-E2007
+        // whenever the source expression's static type collapsed to Object
+        // (nested generic collections, 2D primitive arrays, a ternary
+        // result). MYT-350 is fixed and these pass; MYT-620 (item 2) dropped
+        // the CANARY label.
+        addOutputVerificationTest("MYT-350 ForEach Nested Generic Collection",
                                   passPath + "forEachNestedGenericCollection.mt");
 
-        addOutputVerificationTest("CANARY ForEach Nested int[][] 2D",
+        addOutputVerificationTest("MYT-350 ForEach Nested int[][] 2D",
                                   passPath + "forEachNestedIntArray2D.mt");
 
-        // CANARY (MYT-350, wider surface): for-each over a ternary expression
-        // also loses element type. Same root cause as the two nested canaries
-        // above — confirmed during first build pass. Documents that the bug
-        // hits any Object-typed iterable source, not just nested collections.
-        addOutputVerificationTest("CANARY ForEach Ternary Result",
+        addOutputVerificationTest("MYT-350 ForEach Ternary Result",
                                   passPath + "forEachTernaryResult.mt");
 
         // Add error tests for iterator type safety
@@ -256,5 +249,19 @@ namespace tests::testSuite
 
         addOutputVerificationTest("MYT-619 ForEach Over Element Of Array Of Lists",
                                   passPath + "forEachElementOfArrayOfLists.mt");
+
+        // === MYT-620 (item 9): SOURCES THE COMPILER COULD NOT NAME ===
+        // A type parameter with an Iterable bound, `this.all()` returning
+        // `ArrayList<T>`, a value class implementing Iterable (GET_ITERATOR
+        // took object instances only), and a toArray() call on a receiver
+        // typed by a type parameter (an array loop for its name; it now takes
+        // an array or an Iterable).
+        addOutputVerificationTest("MYT-620 ForEach Over Type Parameter, Value Class And Untyped Sources",
+                                  passPath + "myt620ForEachTypeParameterAndUntypedSources.mt");
+
+        addTestFromFile("MYT-620 ForEach Over Unbound Type Parameter Is A Compile Error",
+                       errorPath + "myt620ForEachUnboundTypeParameter.mt",
+                       TestType::ERROR_EXPECTED,
+                       "the type parameter 'T' is not bound to an Iterable");
     }
 }

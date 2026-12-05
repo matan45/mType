@@ -150,45 +150,86 @@ namespace environment::registry::builtin
     // hashed to 0, so ArrayList<Int>.hashCode() ignored its contents. The
     // temporary `this` of a value-class method and the JSON wrapper are box
     // objects.
-    static int64_t hashValue(const Value& arg, int depth);
+    static int64_t hashValue(const Value& arg, int depth, vm::runtime::VirtualMachine* vm);
 
     constexpr int MAX_VALUE_HASH_DEPTH = 10;
+
+    // MYT-620 / MYT-621: whether hashCode() called on an object of this class
+    // runs a method the class (or an ancestor other than Object) declares.
+    static bool declaresHashCode(const runtimeTypes::klass::ClassDefinition* classDef)
+    {
+        for (auto current = classDef; current; current = current->getParentClass().get())
+        {
+            if (current->findInstanceMethod("hashCode", 0))
+            {
+                return current->getName() != "Object";
+            }
+        }
+        return false;
+    }
+
+    // The objects whose declared hashCode() this native is running. A
+    // hashCode() written in terms of `hashCode(this)` would otherwise call
+    // itself without end: the inner call gets the content hash. (Such a
+    // method then answers differently when called directly, where it runs
+    // once more around the native; equal objects still hash alike either
+    // way. Hash the fields instead.)
+    static thread_local std::vector<const void*> declaredHashesInProgress;
+
+    // MYT-620 / MYT-621: the hash an object's declared hashCode() gives, or
+    // nullopt when it declares none. The native hashed every object by its
+    // fields, so a list, set or map of objects with a hand-written hashCode()
+    // had a hashCode() that ignored it: equal elements (by their equals) could
+    // give unequal collections' hash codes.
+    static std::optional<int64_t> declaredHashCode(const Value& receiver,
+                                                   const runtimeTypes::klass::ClassDefinition* classDef,
+                                                   const void* identity,
+                                                   vm::runtime::VirtualMachine* vm)
+    {
+        if (!vm || !declaresHashCode(classDef))
+        {
+            return std::nullopt;
+        }
+        auto& running = declaredHashesInProgress;
+        if (std::find(running.begin(), running.end(), identity) != running.end())
+        {
+            return std::nullopt;
+        }
+        struct Running
+        {
+            std::vector<const void*>& list;
+            Running(std::vector<const void*>& l, const void* id) : list(l) { list.push_back(id); }
+            ~Running() { list.pop_back(); }
+        } guard(running, identity);
+        const Value result = vm->callMethodFromJit(receiver, "hashCode", std::vector<Value>{});
+        if (!value::isInt(result))
+        {
+            return std::nullopt;
+        }
+        return value::asInt(result);
+    }
 
     // The wrapped primitive (field 0) of a box in either form; null for
     // anything else.
     static const Value* boxedPrimitivePayload(const Value& v) noexcept
     {
-        if (value::isValueObject(v))
-        {
-            const auto& obj = value::asValueObject(v);
-            if (!obj || obj->getPrimitiveTag() == value::PrimitiveTypeTag::NONE || obj->getFieldCount() == 0)
-                return nullptr;
-            return &obj->getFieldByIndex(0);
-        }
-        if (value::isAnyObject(v))
-        {
-            auto* obj = value::asObjectInstanceRaw(v);
-            if (!obj || obj->getPrimitiveTag() == value::PrimitiveTypeTag::NONE || !obj->hasFieldVector())
-                return nullptr;
-            return &obj->getFieldByIndex(0);
-        }
-        return nullptr;
+        return value::ValueObject::boxedPayload(v);  // shared with default equals (MYT-621)
     }
 
     // A value object that is not a box: by class name and fields, which is
     // how ValueObject::equals compares.
-    static int64_t valueObjectHash(const value::ValueObject& obj, int depth)
+    static int64_t valueObjectHash(const value::ValueObject& obj, int depth, vm::runtime::VirtualMachine* vm)
     {
         uint64_t h = static_cast<uint64_t>(::value::hashutils::stringHash(obj.getClassName()));
         if (depth < MAX_VALUE_HASH_DEPTH)
         {
             for (const Value& field : obj.getFields())
-                h = h * 31u + static_cast<uint64_t>(hashValue(field, depth + 1));
+                h = h * 31u + static_cast<uint64_t>(hashValue(field, depth + 1, vm));
         }
         return static_cast<int64_t>(h & 0x7FFFFFFFULL);
     }
 
-    static int64_t hashValue(const Value& arg, int depth)
+    static int64_t hashValue(const Value& arg, int depth, vm::runtime::VirtualMachine* vm)
     {
         // MYT-317: SSO-aware. asStringView folds STRING_INLINE alongside
         // heap STD_STRING / INTERNED_STRING into one hash branch — critical
@@ -205,25 +246,34 @@ namespace environment::registry::builtin
         {
             // The payload is a primitive, so this is one of the branches above:
             // the same computation as Int.hashCode() { return hashCode(this.value); }.
-            return depth < MAX_VALUE_HASH_DEPTH ? hashValue(*payload, depth + 1) : 0;
+            return depth < MAX_VALUE_HASH_DEPTH ? hashValue(*payload, depth + 1, vm) : 0;
         }
         if (value::isValueObject(arg))
         {
             const auto& obj = value::asValueObject(arg);
-            return obj ? valueObjectHash(*obj, depth) : 0;
+            if (!obj) return 0;
+            if (auto declared = declaredHashCode(arg, obj->getClassDefinition().get(), obj.get(), vm))
+                return *declared;
+            return valueObjectHash(*obj, depth, vm);
         }
         if (value::isAnyObject(arg))
         {
             const auto* obj = value::asObjectInstanceRaw(arg);
             if (!obj) return 0;
+            if (auto declared = declaredHashCode(arg, obj->getClassDefinition().get(), obj, vm))
+                return *declared;
             return ::value::hashutils::stringHash(obj->getContentHash());
         }
         return 0;
     }
 
-    static int64_t hashCode_fn(const Value& arg)
+    static Value hashCode_fn(::environment::NativeContext& ctx, std::span<const Value> args)
     {
-        return hashValue(arg, 0);
+        if (args.size() != 1)
+        {
+            throw errors::RuntimeException("hashCode: expected 1 argument(s)");
+        }
+        return Value(hashValue(args[0], 0, ctx.vm.get()));
     }
 
     static Value delay_fn(::environment::NativeContext& ctx,
@@ -348,7 +398,7 @@ namespace environment::registry::builtin
 
         // Misc — accept any Value, dispatch internally.
         registry.registerNativeFunction("parsePrimitive", NativeBinder::bind("parsePrimitive", &parsePrimitive_fn));
-        registry.registerNativeFunction("hashCode",       NativeBinder::bind("hashCode",       &hashCode_fn));
+        registry.registerNativeFunction("hashCode",       NativeBinder::bind(&hashCode_fn));
         registry.registerNativeFunction("strLength",      NativeBinder::bind("strLength",      &strLength_fn));
         registry.registerNativeFunction("compareStrings", NativeBinder::bind("compareStrings", &compareStrings_fn));
 

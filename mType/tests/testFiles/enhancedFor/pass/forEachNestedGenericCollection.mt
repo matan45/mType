@@ -1,9 +1,7 @@
-// CANARY (MYT-350): nested generic for-each loses inner element type.
-// Outer for-each over ArrayList<ArrayList<Int>> binds `row` as ArrayList<Int>
-// (its declared loop-variable type), but the inner for-each then types `v` as
-// Object and rejects with MT-E2007. See
-// memory:project_foreach_loses_nested_generic_type. Keep failing until the
-// fix lands.
+// MYT-350 (fixed; was a keep-failing canary): nested generic for-each keeps
+// the inner element type. The outer for-each over ArrayList<ArrayList<Int>>
+// binds `row` as ArrayList<Int>; the inner for-each used to type `v` as Object
+// and reject the loop with MT-E2007.
 import * from "../../lib/collections/ArrayList.mt";
 import * from "../../lib/primitives/Int.mt";
 

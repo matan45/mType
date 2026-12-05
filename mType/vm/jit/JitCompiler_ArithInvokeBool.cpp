@@ -17,6 +17,7 @@ namespace vm::jit
     bool emitInvokeBoolGetValue(JitEmissionState& s)
     {
         SlotType rType = popType(s);
+        emitInvokeNullCheck(s, s.stackDepth - 1, rType, /*isReceiver=*/true);  // MYT-616
         emitEnsureUnboxed(s, s.stackDepth - 1, rType, SlotType::BOOL);
         s.slotTypes.push_back(SlotType::BOOL);
         return true;
@@ -31,6 +32,10 @@ namespace vm::jit
         s.stackDepth--;
         SlotType rType = popType(s);
         SlotType lType = popType(s);
+        // MYT-616: a null operand is a NullPointerException, as in the
+        // interpreter (the unbox below read it as false).
+        emitInvokeNullCheck(s, s.stackDepth, rType, /*isReceiver=*/false);
+        emitInvokeNullCheck(s, s.stackDepth - 1, lType, /*isReceiver=*/true);
         emitEnsureUnboxed(s, s.stackDepth, rType, SlotType::BOOL);
         emitEnsureUnboxed(s, s.stackDepth - 1, lType, SlotType::BOOL);
         Gp left = cc.new_gp64();
@@ -70,6 +75,7 @@ namespace vm::jit
     {
         auto& cc = s.cc;
         SlotType rType = popType(s);
+        emitInvokeNullCheck(s, s.stackDepth - 1, rType, /*isReceiver=*/true);  // MYT-616
         emitEnsureUnboxed(s, s.stackDepth - 1, rType, SlotType::BOOL);
         Gp val = cc.new_gp64();
         Gp result = cc.new_gp64();

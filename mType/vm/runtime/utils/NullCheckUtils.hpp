@@ -23,6 +23,22 @@ namespace vm::runtime::utils
     }
 
     /**
+     * MYT-615: the message of the NullPointerException a method call on a null
+     * receiver raises, in both tiers. `callName` is the call's operand, which
+     * may carry the class and signature ("Shape::area/"): the user wrote the
+     * simple name.
+     */
+    inline std::string nullReceiverCallMessage(const std::string& callName)
+    {
+        const size_t scope = callName.rfind("::");
+        const size_t start = scope == std::string::npos ? 0 : scope + 2;
+        const size_t signature = callName.find('/', start);
+        return "Cannot call method '" +
+               callName.substr(start, signature == std::string::npos ? std::string::npos : signature - start) +
+               "' on null object";
+    }
+
+    /**
      * Guarded null receiver check: skips if INSTR_FLAG_NONNULL_RECEIVER is set.
      * Throws NullPointerException with source location when null is detected.
      */
@@ -40,7 +56,8 @@ namespace vm::runtime::utils
             {
                 ErrorLocationHelper::throwUserException(context, env,
                     "NullPointerException",
-                    "Cannot " + operation + " '" + name + "' on null object");
+                    operation == "call method" ? nullReceiverCallMessage(name)
+                                               : "Cannot " + operation + " '" + name + "' on null object");
             }
         }
     }

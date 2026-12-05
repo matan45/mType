@@ -1,4 +1,6 @@
 #include "InlineAnalysis.hpp"
+#include <unordered_set>
+#include <cctype>
 #include <cstdint>
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../bytecode/OpCode.hpp"
@@ -28,6 +30,72 @@ namespace vm::optimization
         const std::string baseName = className.substr(0, className.find('<'));
         return baseName == ::constants::stdlib::hashMap::NAME ||
                baseName == ::constants::stdlib::hashSet::NAME;
+    }
+
+    // MYT-621: whether a creation's type arguments name a type parameter of
+    // the callee: `new Box<T>()` in a method of Holder<T> or in a generic
+    // method. Such an argument is bound at run time against the top call
+    // frame (utils::resolveCreationTypeArgs). An inlined body has no frame of
+    // its own (the MYT-601 hazard), so the caller's bindings would be used and
+    // the object would record the caller's T: `isClassOf Box<Int>` and casts
+    // on it answered for the wrong type. True also when the callee's class is
+    // not in this program, where its type parameters cannot be read.
+    static bool createsWithCalleeTypeParameter(const BytecodeProgram& program,
+                                               const BytecodeProgram::FunctionMetadata& callee,
+                                               const BytecodeProgram::Instruction& instr)
+    {
+        const std::string& className =
+            program.getConstantPool().getString(static_cast<uint32_t>(instr.inlineOperands[0]));
+        const size_t open = className.find('<');
+        if (open == std::string::npos)
+        {
+            return false;
+        }
+
+        std::unordered_set<std::string> typeParameters(callee.genericTypeParameters.begin(),
+                                                       callee.genericTypeParameters.end());
+        const size_t scope = callee.name.find("::");
+        std::string owner = scope == std::string::npos ? std::string() : callee.name.substr(0, scope);
+        for (int depth = 0; !owner.empty() && depth < 64; ++depth)
+        {
+            owner = owner.substr(0, owner.find('<'));
+            const BytecodeProgram::ClassMetadata* ownerMeta = nullptr;
+            for (const auto& classMeta : program.getClasses())
+            {
+                if (classMeta.name == owner)
+                {
+                    ownerMeta = &classMeta;
+                    break;
+                }
+            }
+            if (!ownerMeta)
+            {
+                return true;  // a class of another program: its parameters are unknown here
+            }
+            typeParameters.insert(ownerMeta->genericParameters.begin(), ownerMeta->genericParameters.end());
+            owner = ownerMeta->parentClassName;
+        }
+        if (typeParameters.empty())
+        {
+            return false;
+        }
+
+        std::string identifier;
+        for (size_t i = open; i <= className.size(); ++i)
+        {
+            const char c = i < className.size() ? className[i] : '\0';
+            if (std::isalnum(static_cast<unsigned char>(c)) || c == '_')
+            {
+                identifier += c;
+                continue;
+            }
+            if (!identifier.empty() && typeParameters.count(identifier) > 0)
+            {
+                return true;
+            }
+            identifier.clear();
+        }
+        return false;
     }
 
     // Scan callee bytecode for any opcode that disqualifies F-b inlining.
@@ -140,9 +208,11 @@ namespace vm::optimization
                     return InlineDecision::HAS_UNSUPPORTED_OPCODE;
 
                 // MYT-570: see createsNativeStoreCollection.
+                // MYT-621: see createsWithCalleeTypeParameter.
                 case OpCode::NEW_OBJECT:
                 case OpCode::NEW_STACK:
-                    if (createsNativeStoreCollection(program, instr))
+                    if (createsNativeStoreCollection(program, instr) ||
+                        createsWithCalleeTypeParameter(program, callee, instr))
                         return InlineDecision::HAS_UNSUPPORTED_OPCODE;
                     break;
 

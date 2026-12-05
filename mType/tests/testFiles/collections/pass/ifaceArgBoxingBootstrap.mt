@@ -123,3 +123,43 @@ function viaClassReceiver(): Recorder<Int> {
     r.accept(6);
     return r;
 }
+
+// MYT-620 (item 1): a subclass receiver calling a method it inherits. The
+// call resolves to "IntOnlyRecorder::accept/T", which no class registers (the
+// method belongs to Recorder), so the call had no signature: the int literal
+// was stored unboxed and nothing was checked. Recorder's T is Int through the
+// `extends` clause.
+class IntOnlyRecorder extends Recorder<Int> {
+    constructor() : super() {
+    }
+}
+
+// The same through a generic subclass: Recorder's T is the receiver's E.
+class ChildRecorder<E> extends Recorder<E> {
+    constructor() : super() {
+    }
+}
+
+// Two levels down.
+class GrandChildRecorder extends ChildRecorder<Int> {
+    constructor() : super() {
+    }
+}
+
+function viaSubclassReceiver(): IntOnlyRecorder {
+    IntOnlyRecorder r = new IntOnlyRecorder();
+    r.accept(8);
+    return r;
+}
+
+function viaGenericSubclassReceiver(): ChildRecorder<Int> {
+    ChildRecorder<Int> r = new ChildRecorder<Int>();
+    r.accept(9);
+    return r;
+}
+
+function viaGrandChildReceiver(): GrandChildRecorder {
+    GrandChildRecorder r = new GrandChildRecorder();
+    r.accept(10);
+    return r;
+}

@@ -53,18 +53,16 @@ namespace vm::compiler::visitors
         // MYT-215: a lambda created inside a loop cannot capture a variable
         // declared outside it whose slot the loop reassigns (the for-loop
         // counter is the canonical case): every lambda would see the last
-        // value. captureScopeVariables() over-captures, so only names the
-        // lambda body references count. A variable declared inside the loop
-        // is captured by value instead (MYT-612).
+        // value. Only the names the lambda body references are captured
+        // (MYT-613). A variable declared inside the loop is captured by value
+        // instead (MYT-612).
         if (!ctx.loopManager.isInLoop())
         {
             return;
         }
-        auto refs = analysis::NestedReferenceCollector::collect(node);
         for (const auto& captured : capturedVars)
         {
             if (!captured.isMutated || stability.byValueNames.count(captured.name) > 0) continue;
-            if (!refs.pessimistic && refs.names.find(captured.name) == refs.names.end()) continue;
             throw errors::TypeException(
                 "Variable '" + captured.name + "' is mutated within the enclosing "
                 "loop and cannot be captured by a lambda. Copy it to a new local "

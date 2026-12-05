@@ -1,4 +1,6 @@
 #include "StatementCompiler.hpp"
+#include "NullableValueCheck.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 #include "VoidValueCheck.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -153,6 +155,17 @@ namespace vm::compiler::visitors
             ctx.typeValidator.validateAssignment(varType, varClassName, valueType,
                                                  valueClassName, isNullValue, node->getLocation(),
                                                  node->isNullableType());
+        }
+
+        // MYT-624: `Int b = a;` with a nullable `a` (only a literal null was
+        // rejected). After the type check, so a value of the wrong class is
+        // reported as that.
+        if (!node->isNullableType())
+        {
+            NullableValueCheck::requireNonNull(
+                ctx, value,
+                varClassName.empty() ? ::types::TypeConversionUtils::getTypeDisplayName(varType) : varClassName,
+                node->getLocation());
         }
 
         if (!autoBoxed && varType != value::ValueType::OBJECT)

@@ -29,11 +29,15 @@ class Node {
         return null;
     }
     public function self(): Node { return this; }
+    // MYT-596 (format v17): a parameter's declared `?` is recorded.
+    public function link(Node? other, int weight): void { this.next = other; }
 }
 
 interface Finder {
     function find(int wanted): Node?;
     function count(): int;
+    // MYT-615 (format v17): a parameter's declared `?` is recorded.
+    function accept(Node? candidate, int limit): bool;
 }
 
 function scale(float f, string tag): float { return f * 2.0; }

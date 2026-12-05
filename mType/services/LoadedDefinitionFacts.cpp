@@ -104,6 +104,7 @@ namespace services
                                             const Program::MethodMetadata& metadata)
     {
         method.setReturnNullable(metadata.returnNullable);
+        method.setParameterNullable(metadata.parameterNullable);  // MYT-596
         // MYT-612: the declared types, as ClassRegistrar sets them; none when
         // a record is untyped (written before MYT-612).
         method.setReturnType(::types::RecordedType::valueType(metadata.returnType));
@@ -136,8 +137,18 @@ namespace services
         }
         for (size_t i = 0; i < metadata.parameterTypes.size(); ++i)
         {
-            parameters.emplace_back(parameterName(metadata.parameterNames, i),
-                                    ::types::RecordedType::parameterType(metadata.parameterTypes[i]));
+            auto type = ::types::RecordedType::parameterType(metadata.parameterTypes[i]);
+            // MYT-596 (format v17): a parameter declared `?` carries it in its
+            // class, interface or array name, as ClassRegistrar::
+            // resolveMethodParameterType spells it from source ("Box?"); the
+            // recorded type drops it.
+            if (i < metadata.parameterNullable.size() && metadata.parameterNullable[i])
+            {
+                if (type.className) type.className = *type.className + "?";
+                if (type.interfaceName) type.interfaceName = *type.interfaceName + "?";
+                if (type.arrayElementTypeName) type.arrayElementTypeName = *type.arrayElementTypeName + "?";
+            }
+            parameters.emplace_back(parameterName(metadata.parameterNames, i), std::move(type));
         }
         return parameters;
     }
@@ -153,6 +164,7 @@ namespace services
         signature.name = metadata.name;
         signature.returnType = typeOf(metadata.returnType);
         signature.returnNullable = metadata.returnNullable;  // MYT-611
+        signature.parameterNullable = metadata.parameterNullable;  // MYT-615
         for (size_t i = 0; i < metadata.parameterTypes.size(); ++i)
         {
             signature.parameters.emplace_back(parameterName(metadata.parameterNames, i),

@@ -34,7 +34,7 @@ class Dog extends Animal {
 // === Test 1: getSuperclass returns Object for class without explicit parent ===
 print("=== Superclass ===");
 Class animalClass = Class::forName("Animal");
-Class animalSuper = animalClass.getSuperclass();
+Class? animalSuper = animalClass.getSuperclass();
 if (animalSuper != null) {
     print("Animal superclass: " + animalSuper.getName());
 } else {
@@ -43,15 +43,19 @@ if (animalSuper != null) {
 
 // === Test 2: getSuperclass chain for explicit inheritance ===
 Class dogClass = Class::forName("Dog");
-Class dogSuper = dogClass.getSuperclass();
+Class? dogSuper = dogClass.getSuperclass();
 if (dogSuper != null) {
     print("Dog superclass: " + dogSuper.getName());
 } else {
     print("Dog superclass: null");
 }
 
-// Dog -> Animal -> Object
-Class dogGrandSuper = dogSuper.getSuperclass();
+// Dog -> Animal -> Object (MYT-624: getSuperclass() returns Class?, so the
+// chain is checked step by step)
+Class? dogGrandSuper = null;
+if (dogSuper != null) {
+    dogGrandSuper = dogSuper.getSuperclass();
+}
 if (dogGrandSuper != null) {
     print("Dog grandparent: " + dogGrandSuper.getName());
 } else {
@@ -59,7 +63,10 @@ if (dogGrandSuper != null) {
 }
 
 // === Test 3: Object has no superclass ===
-Class objectClass = dogGrandSuper.getSuperclass();
+Class? objectClass = null;
+if (dogGrandSuper != null) {
+    objectClass = dogGrandSuper.getSuperclass();
+}
 if (objectClass != null) {
     print("Object superclass: " + objectClass.getName());
 } else {

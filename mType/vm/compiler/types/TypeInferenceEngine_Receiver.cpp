@@ -226,6 +226,51 @@ namespace vm::compiler::types
         return names;
     }
 
+    std::optional<std::vector<std::string>> TypeInferenceEngine::interfaceMethodTypeParameters(
+        const std::string& receiverType, const std::string& methodName, size_t argCount) const
+    {
+        const InterfaceMethod method =
+            findInterfaceMethod(::types::TypeConversionUtils::stripNullable(receiverType), methodName, argCount);
+        if (!method.signature)
+        {
+            return std::nullopt;
+        }
+        std::vector<std::string> names;
+        for (const auto& param : method.signature->genericParameters)
+        {
+            names.push_back(param.name);
+        }
+        return names;
+    }
+
+    std::vector<bool> TypeInferenceEngine::interfaceMethodParametersTakeNull(
+        const std::string& receiverType, const std::string& methodName, size_t argCount) const
+    {
+        const InterfaceMethod method =
+            findInterfaceMethod(::types::TypeConversionUtils::stripNullable(receiverType), methodName, argCount);
+        std::vector<bool> takesNull;
+        if (!method.signature)
+        {
+            return takesNull;
+        }
+        std::unordered_set<std::string> typeParameters;
+        for (const auto& param : method.owner->getGenericParameters())
+        {
+            typeParameters.insert(param.name);
+        }
+        for (const auto& param : method.signature->genericParameters)
+        {
+            typeParameters.insert(param.name);
+        }
+        for (size_t i = 0; i < method.signature->parameters.size(); ++i)
+        {
+            const auto& type = method.signature->parameters[i].second;
+            takesNull.push_back(method.signature->isParameterNullable(i) ||
+                                (type && typeParameters.count(type->toString()) > 0));
+        }
+        return takesNull;
+    }
+
     std::optional<std::vector<std::string>> TypeInferenceEngine::interfaceMethodExpectedParameterTypes(
         const std::string& receiverType, const std::string& methodName, size_t argCount) const
     {

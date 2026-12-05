@@ -71,6 +71,10 @@ namespace vm::compiler::registration
         };
 
         std::shared_ptr<environment::Environment> environment;
+        // MYT-598: the declaration that registered each interface name, as
+        // ClassRegistrar keeps for classes. The same node seen again is a
+        // diamond import; a different node with the name is a redefinition.
+        std::unordered_map<std::string, ast::nodes::classes::InterfaceNode*> firstInterfaceNodeByName;
         ::types::TypeSubstitutionService& typeSubstitutionService;
 
         // Implements-check helpers (InterfaceRegistrar_Implements.cpp)
@@ -116,6 +120,13 @@ namespace vm::compiler::registration
             const ast::SourceLocation& location
         ) const;
         std::string toClassScope(const ImplementingMethod& impl, const std::string& typeName) const;
+
+        // The definition an interface declaration stands for (not registered).
+        std::shared_ptr<runtimeTypes::klass::InterfaceDefinition> describeInterface(
+            ast::nodes::classes::InterfaceNode* interfaceNode) const;
+        // MYT-598: a second declaration that repeats the first exactly.
+        bool sameShape(const runtimeTypes::klass::InterfaceDefinition& first,
+                       const runtimeTypes::klass::InterfaceDefinition& second) const;
 
         // Helper methods
         std::pair<std::string, std::vector<std::string>> parseGenericInterfaceName(

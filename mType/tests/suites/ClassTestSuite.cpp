@@ -248,6 +248,10 @@ namespace tests::testSuite
                         passPath + "objectAsType.mt");
         addOutputVerificationTest("Object Equals Null",
                         passPath + "objectEqualsNull.mt");
+        // MYT-621 (item 1), MYT-620 (item 7): default equals/hashCode over
+        // box, value-object and array fields
+        addOutputVerificationTest("MYT-621 Default Equals And HashCode Over Box And Array Fields",
+                        passPath + "myt621DefaultEqualsBoxAndArrayFields.mt");
         addOutputVerificationTest("Value Class Object Methods",
                         passPath + "valueClassObjectMethods.mt");
 

@@ -67,11 +67,12 @@ namespace vm::runtime
         const bytecode::BytecodeProgram::Instruction& instr,
         const bytecode::BytecodeProgram::CachedInstructionState& state)
     {
-        // Fast replay of the NOPed LOAD_LOCAL: the fusion trigger guaranteed
-        // a non-lambda, non-shared frame, so the simple localBase + slot read
-        // is sufficient — we don't need to replicate handleLoadLocal's
-        // capture-chain logic. SECURITY: same MAX_LOCAL_STACK_PER_FRAME cap
-        // as handleLoadLocal, on fusedSlot.
+        // Fast replay of the NOPed LOAD_LOCAL. The fusion trigger saw a
+        // non-lambda, non-shared frame, but the site can run again in a frame
+        // that has created a lambda since (a later call, a later loop
+        // iteration), so the read goes through peekLocal (MYT-622): the stack
+        // slot, unless a live lambda's shared frame holds the local. SECURITY:
+        // same MAX_LOCAL_STACK_PER_FRAME cap as handleLoadLocal, on fusedSlot.
         size_t slot = static_cast<size_t>(state.fusedSlot);
         if (slot >= constants::security::MAX_LOCAL_STACK_PER_FRAME)
         {
@@ -94,7 +95,7 @@ namespace vm::runtime
                 context.getMutableInstructionAt(context.instructionPointer));
             return;
         }
-        context.stackManager->push((*context.stackManager)[stackPos]);
+        context.stackManager->push(value::Value(context.peekLocal(slot)));  // MYT-622
 
         // Receiver now on stack; delegate to the standard CACHED handler.
         // Same state entry — no second side-table lookup needed.
@@ -125,7 +126,7 @@ namespace vm::runtime
                 context.getMutableInstructionAt(context.instructionPointer));
             return;
         }
-        context.stackManager->push((*context.stackManager)[stackPos]);
+        context.stackManager->push(value::Value(context.peekLocal(slot)));  // MYT-622
 
         handleCallMethodPolyCached(instr, state);
     }
@@ -151,7 +152,7 @@ namespace vm::runtime
                 context.getMutableInstructionAt(context.instructionPointer));
             return;
         }
-        context.stackManager->push((*context.stackManager)[stackPos]);
+        context.stackManager->push(value::Value(context.peekLocal(slot)));  // MYT-622
 
         handleGetFieldCached(instr, state);
     }

@@ -23,8 +23,8 @@ namespace vm::jit
         s.stackDepth--;
         SlotType rType = popType(s);
         SlotType lType = popType(s);
-        emitInvokeUnboxed(s, s.stackDepth, rType, SlotType::INT);
-        emitInvokeUnboxed(s, s.stackDepth - 1, lType, SlotType::INT);
+        emitInvokeUnboxed(s, s.stackDepth, rType, SlotType::INT, /*isReceiver=*/false);
+        emitInvokeUnboxed(s, s.stackDepth - 1, lType, SlotType::INT, /*isReceiver=*/true);
 
         if (op == OpCode::INVOKE_INT_DIV || op == OpCode::INVOKE_INT_MOD)
         {
@@ -142,7 +142,7 @@ namespace vm::jit
     {
         auto& cc = s.cc;
         SlotType rType = popType(s);
-        emitInvokeUnboxed(s, s.stackDepth - 1, rType, SlotType::INT);
+        emitInvokeUnboxed(s, s.stackDepth - 1, rType, SlotType::INT, /*isReceiver=*/true);
 
         if (op == OpCode::INVOKE_INT_NEG)
         {
@@ -168,7 +168,7 @@ namespace vm::jit
     bool emitInvokeIntGetValue(JitEmissionState& s)
     {
         SlotType rType = popType(s);
-        emitInvokeUnboxed(s, s.stackDepth - 1, rType, SlotType::INT);
+        emitInvokeUnboxed(s, s.stackDepth - 1, rType, SlotType::INT, /*isReceiver=*/true);
         s.slotTypes.push_back(SlotType::INT);
         return true;
     }

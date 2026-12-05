@@ -106,5 +106,14 @@ namespace tests::testSuite
         // === EDGE CASE TESTS - static final generic init ===
         addOutputVerificationTest("Static Final Generic Init",
                         passPath + "staticFinalGenericInit.mt");
+
+        // === MYT-623: template-method pattern with protected methods ===
+        addOutputVerificationTest("MYT-623 Protected Override Called From The Base Class",
+                        passPath + "myt623ProtectedOverrideCalledFromBase.mt");
+        // control: a sibling subclass still cannot reach the override
+        addTestFromFile("MYT-623 Protected Override Not Reachable From A Sibling",
+                        errorPath + "myt623ProtectedOverrideFromSibling.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access protected method 'secret' of class 'Left' from class 'Right'");
     }
 }

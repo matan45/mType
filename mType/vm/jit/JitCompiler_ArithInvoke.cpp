@@ -36,6 +36,9 @@ namespace vm::jit
             auto& cc = s.cc;
             constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
             SlotType rType = popType(s);
+            // MYT-616: a null receiver is a NullPointerException, as in the
+            // interpreter (the helper below read it as an empty string).
+            emitInvokeNullCheck(s, s.stackDepth - 1, rType, /*isReceiver=*/true, /*onBoxedStack=*/true);
             Gp recvAddr = cc.new_gp64();
             cc.lea(recvAddr, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 1) * valueSize)));
             InvokeNode* inv;
@@ -67,6 +70,8 @@ namespace vm::jit
             s.stackDepth--;
             SlotType rType = popType(s);
             SlotType lType = popType(s);
+            emitInvokeNullCheck(s, s.stackDepth, rType, /*isReceiver=*/false, /*onBoxedStack=*/true);  // MYT-616
+            emitInvokeNullCheck(s, s.stackDepth - 1, lType, /*isReceiver=*/true, /*onBoxedStack=*/true);
             Gp argAddr = cc.new_gp64();
             cc.lea(argAddr, Mem(s.boxedBase, static_cast<int32_t>(s.stackDepth * valueSize)));
             Gp recvAddr = cc.new_gp64();
@@ -102,6 +107,8 @@ namespace vm::jit
             s.stackDepth--;
             SlotType rType = popType(s);
             SlotType lType = popType(s);
+            emitInvokeNullCheck(s, s.stackDepth, rType, /*isReceiver=*/false, /*onBoxedStack=*/true);  // MYT-616
+            emitInvokeNullCheck(s, s.stackDepth - 1, lType, /*isReceiver=*/true, /*onBoxedStack=*/true);
             Gp argAddr = cc.new_gp64();
             cc.lea(argAddr, Mem(s.boxedBase, static_cast<int32_t>(s.stackDepth * valueSize)));
             Gp recvAddr = cc.new_gp64();

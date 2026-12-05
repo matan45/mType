@@ -151,6 +151,7 @@ namespace value
         bool extractPrimitiveKey(const Value& value, Key& out) const;
         bool extractShapeKey(const Value& value, Key& out) const;
         bool findSlot(const Key& key, size_t& slot, bool& found) const;
+        void growAfterInsert();
         void insertKnownNew(Key key, Value value);
         void resize(size_t newCapacity);
         void eraseSlot(size_t slot);

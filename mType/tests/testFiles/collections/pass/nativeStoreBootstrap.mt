@@ -17,6 +17,27 @@ class GridKey {
     public function equals(GridKey other): bool { return this.row == other.row && this.col == other.col; }
 }
 
+// MYT-621 (item 7): no equals/hashCode of its own and int fields only, so the
+// compiler synthesizes both and a map keyed by it uses the native shape store.
+// A callback bootstrap used to be compiled without the optimizer passes, so
+// this class had neither there.
+class CellKey {
+    int row;
+    int col;
+    constructor(int row, int col) { this.row = row; this.col = col; }
+}
+
+function cellKeyMapLoop(): HashMap<CellKey, Int> {
+    HashMap<CellKey, Int> last = new HashMap<CellKey, Int>();
+    for (int i = 0; i < 600; i++) {
+        last = new HashMap<CellKey, Int>();
+        last.put(new CellKey(i, i), new Int(i));
+        last.put(new CellKey(i, i), new Int(i + 1));
+        last.put(new CellKey(i, i + 1), new Int(i));
+    }
+    return last;
+}
+
 // Each *Loop function creates its collection 600 times in one loop and
 // returns the last one. Under the JIT the loop is OSR-compiled after 500
 // iterations, so the returned collection was created by compiled code.

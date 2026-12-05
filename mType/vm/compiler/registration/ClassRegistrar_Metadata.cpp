@@ -95,6 +95,8 @@ namespace vm::compiler::registration
             for (const auto& [paramName, genType] : genericParams) {
                 methodMeta.parameterTypes.push_back(::types::RecordedType::of(genType.get(), parameterValueType(genType)));
                 methodMeta.parameterNames.push_back(paramName);
+                // MYT-596 (.mtc v17): the declared `?` (the recorded type drops it).
+                methodMeta.parameterNullable.push_back(genType && genType->isNullable());
             }
             methodMeta.annotations = retainedAnnotations(method.getAnnotations(), environment);
             methodMeta.parameterAnnotations =

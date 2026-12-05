@@ -246,29 +246,7 @@ namespace vm::compiler::visitors
     bool FunctionCompiler::isGenericParamWithPossiblyNullableInstantiation(
         const std::string& name) const
     {
-        // 1 (may be nullable) / 0 (non-nullable) / -1 (not in this scope);
-        // shared with FieldStoreCheck (MYT-604).
-        auto check = [&](const std::vector<ast::GenericTypeParameter>& params) -> int {
-            return typeParamNullability(params, name);
-        };
-
-        if (ctx.currentFunctionNode && ctx.currentFunctionNode->isGeneric())
-        {
-            int r = check(ctx.currentFunctionNode->getGenericTypeParameters());
-            if (r != -1) return r == 1;
-        }
-        // project_method_compiler_no_self_mapping.md: MethodCompiler doesn't push
-        // T->T, so walk method/class explicitly.
-        if (ctx.currentMethodNode && ctx.currentMethodNode->isGeneric())
-        {
-            int r = check(ctx.currentMethodNode->getGenericTypeParameters());
-            if (r != -1) return r == 1;
-        }
-        if (ctx.currentClassNode && ctx.currentClassNode->isGeneric())
-        {
-            int r = check(ctx.currentClassNode->getGenericParameters());
-            if (r != -1) return r == 1;
-        }
-        return false;
+        // Shared with NullableValueCheck (MYT-624) and FieldStoreCheck (MYT-604).
+        return typeParamInScopeMayBeNullable(ctx, name);
     }
 }

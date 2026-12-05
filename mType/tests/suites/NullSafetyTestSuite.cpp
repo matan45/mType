@@ -282,5 +282,48 @@ namespace tests::testSuite
                         "Cannot access field 'value' on nullable receiver");
         addOutputVerificationTest("MYT-612 Copy To A Local Narrows",
                         passPath + "myt612NarrowingCopyToLocal.mt");
+
+        // === MYT-616: a null operand of a primitive-box intrinsic is a located NullPointerException ===
+        addOutputVerificationTest("MYT-616 Null Operand Of A Box Intrinsic Is A NullPointerException",
+                        passPath + "myt616NullIntrinsicOperand.mt");
+        addTestFromFile("MYT-616 getValue() On A Null Int Names The Call",
+                        errorPath + "myt616NullIntGetValueUncaught.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot call method 'getValue' on null object");
+
+        // === MYT-624: a nullable value cannot go into a slot declared without `?` ===
+        const std::string nullableToNonNullable = "Cannot assign nullable value to non-nullable type 'Int'";
+        addTestFromFile("MYT-624 Nullable Variable To A Non-Nullable Declaration",
+                        errorPath + "myt624NullableVariableToNonNullable.mt",
+                        TestType::ERROR_EXPECTED, nullableToNonNullable);
+        addTestFromFile("MYT-624 Nullable Function Result To A Non-Nullable Declaration",
+                        errorPath + "myt624NullableCallToNonNullable.mt",
+                        TestType::ERROR_EXPECTED, nullableToNonNullable);
+        addTestFromFile("MYT-624 Nullable Method Result To A Non-Nullable Declaration",
+                        errorPath + "myt624NullableMethodResultToNonNullable.mt",
+                        TestType::ERROR_EXPECTED, nullableToNonNullable);
+        addTestFromFile("MYT-624 Nullable Field To A Non-Nullable Declaration",
+                        errorPath + "myt624NullableFieldToNonNullable.mt",
+                        TestType::ERROR_EXPECTED, nullableToNonNullable);
+        addTestFromFile("MYT-624 Nullable Value Reassigned To A Non-Nullable Variable",
+                        errorPath + "myt624NullableReassignment.mt",
+                        TestType::ERROR_EXPECTED, nullableToNonNullable);
+        addTestFromFile("MYT-624 Nullable Value Stored Into A Non-Nullable Field",
+                        errorPath + "myt624NullableFieldStore.mt",
+                        TestType::ERROR_EXPECTED, nullableToNonNullable);
+        addTestFromFile("MYT-624 Nullable Box To A Primitive",
+                        errorPath + "myt624NullableToPrimitive.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign nullable value to non-nullable type 'int'. Add a null check first.");
+        addOutputVerificationTest("MYT-624 Narrowed, Nullable-Target And Type-Parameter Assignments Compile",
+                        passPath + "myt624NullableAssignmentsAllowed.mt");
+
+        // === MYT-615: nulls through interface receivers ===
+        addTestFromFile("MYT-615 Nullable Argument To A Non-Nullable Interface Parameter",
+                        errorPath + "myt615NullableArgToInterfaceParameter.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot pass nullable value to non-nullable parameter 1 of 'check'");
+        addOutputVerificationTest("MYT-615 Nullable Interface Parameters And Null Receivers",
+                        passPath + "myt615NullThroughInterface.mt");
     }
 }

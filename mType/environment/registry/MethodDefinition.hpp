@@ -51,6 +51,9 @@ namespace runtimeTypes::klass
         ::types::UnifiedTypePtr unifiedReturnType;
         bool returnNullable = false;
         std::vector<std::pair<std::string, ::types::UnifiedTypePtr>> unifiedParameters;
+        // MYT-596: each declared parameter's `?`, parallel to unifiedParameters
+        // (no `this`); their unified types drop it.
+        std::vector<bool> parameterNullable;
         std::vector<ast::GenericTypeParameter> genericTypeParameters;
         // Store generic type parameter declarations (<T>, <K,V>)
         std::unordered_map<std::string, std::string> typeSubstitutionMap; // For instantiated generic methods
@@ -181,6 +184,15 @@ namespace runtimeTypes::klass
         // Set for methods registered from source; false (unknown) otherwise.
         bool isReturnNullable() const { return returnNullable; }
         void setReturnNullable(bool nullable) { returnNullable = nullable; }
+
+        // MYT-596: declared parameter `index` (not counting `this`) was
+        // declared `?`. Set for methods registered from source or loaded from
+        // class metadata; false otherwise.
+        bool isParameterNullable(size_t index) const
+        {
+            return index < parameterNullable.size() && parameterNullable[index];
+        }
+        void setParameterNullable(std::vector<bool> nullable) { parameterNullable = std::move(nullable); }
 
         const std::vector<std::pair<std::string, ::types::UnifiedTypePtr>>& getUnifiedParameters() const
         {

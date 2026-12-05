@@ -1,6 +1,8 @@
 #pragma once
 #include <cstdint>
+#include <string>
 #include "../../../value/ValueType.hpp"
+#include "../../bytecode/OpCode.hpp"
 
 namespace vm::runtime::utils
 {
@@ -16,5 +18,13 @@ namespace vm::runtime::utils
     public:
         static int64_t toInt(const value::Value& val);
         static double toFloat(const value::Value& val);
+
+        /**
+         * MYT-616: the message of the NullPointerException an intrinsic
+         * (INVOKE_INT_* / FLOAT / BOOL / STRING) raises for a null receiver or
+         * argument. The receiver's message is the one a CALL_METHOD on null
+         * gives. Both tiers raise it, at the call's own source location.
+         */
+        static std::string nullOperandMessage(bytecode::OpCode intrinsic, bool isReceiver);
     };
 }

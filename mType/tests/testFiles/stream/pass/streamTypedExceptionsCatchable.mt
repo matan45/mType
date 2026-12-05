@@ -27,8 +27,10 @@ print("child still works: " + child.count());
 Stream<Int> s3 = Streams::of<Int>(data);
 try { s3.limit(-1); } catch (IllegalArgumentException e) { print("limit(-1): " + e.getMessage()); }
 try { s3.skip(-2); } catch (IllegalArgumentException e) { print("skip(-2): " + e.getMessage()); }
-Predicate<Int>? none = null;
-try { s3.filter(none); } catch (IllegalArgumentException e) { print("filter(null): " + e.getMessage()); }
+// A null that reaches filter() at run time: an unset array element. A
+// `Predicate<Int>?` argument is a compile error since MYT-615.
+Predicate<Int>[] unset = new Predicate<Int>[1];
+try { s3.filter(unset[0]); } catch (IllegalArgumentException e) { print("filter(null): " + e.getMessage()); }
 print("rejected calls left it usable: " + s3.limit(2).count());
 
 Stream<Int> s4 = Streams::empty<Int>();

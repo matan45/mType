@@ -81,13 +81,48 @@ namespace vm::jit
         emitCheckedUnbox(s, stackIdx, targetType, helper, /*withSide=*/true, isLeft);
     }
 
-    void emitInvokeUnboxed(JitEmissionState& s, int stackIdx, SlotType type, SlotType targetType)
+    void emitInvokeUnboxed(JitEmissionState& s, int stackIdx, SlotType type, SlotType targetType,
+                           bool isReceiver)
     {
         if (!s.usesBoxedTypes || !isBoxedSlotType(type)) return;
         const uint64_t helper = targetType == SlotType::FLOAT
             ? reinterpret_cast<uint64_t>(jit_invoke_unbox_float)
             : reinterpret_cast<uint64_t>(jit_invoke_unbox_int);
-        emitCheckedUnbox(s, stackIdx, targetType, helper, /*withSide=*/false, false);
+        // The side word says receiver or argument here (MYT-616).
+        emitCheckedUnbox(s, stackIdx, targetType, helper, /*withSide=*/true, isReceiver);
+    }
+
+    void emitInvokeNullCheck(JitEmissionState& s, int stackIdx, SlotType type, bool isReceiver,
+                             bool onBoxedStack)
+    {
+        if (!s.usesBoxedTypes || !(onBoxedStack || isBoxedSlotType(type))) return;
+        // The null path crosses a cc.invoke: flush cached slots first.
+        flushAllHints(s);
+        auto& cc = s.cc;
+        const int32_t slotOffset = static_cast<int32_t>(stackIdx * JitEmissionState::VALUE_SIZE);
+        Label isNull = cc.new_label();
+        Label done = cc.new_label();
+        Gp tag = cc.new_gp32();
+        cc.movzx(tag, byte_ptr(s.boxedBase, slotOffset));
+        cc.cmp(tag, static_cast<int32_t>(value::ValueType::NULL_TYPE));
+        cc.je(isNull);
+        cc.cmp(tag, static_cast<int32_t>(value::ValueType::VOID));
+        cc.jne(done);
+        cc.bind(isNull);
+        Gp ip = cc.new_gp64();
+        cc.mov(ip, static_cast<int64_t>(s.currentIP));
+        Gp side = cc.new_gp64();
+        cc.mov(side, static_cast<int64_t>(isReceiver ? 1 : 0));
+        InvokeNode* inv;
+        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_raise_null_intrinsic_operand),
+                  FuncSignature::build<int64_t, JitContext*, uint64_t, uint64_t>());
+        inv->set_arg(0, s.ctxPtr);
+        inv->set_arg(1, ip);
+        inv->set_arg(2, side);
+        Gp status = cc.new_gp64();
+        inv->set_ret(0, status);
+        emitStatusExit(s, status);
+        cc.bind(done);
     }
 
     bool isQuickenedSite(const JitEmissionState& s)

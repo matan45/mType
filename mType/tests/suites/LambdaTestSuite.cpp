@@ -310,5 +310,22 @@ namespace tests::testSuite
                         errorPath + "myt612PerIterationValueFieldWrite.mt",
                         TestType::ERROR_EXPECTED,
                         "assigned after the lambda captures it");
+
+        // === MYT-622: a lambda's store to a captured local is not lost ===
+        // Creating a later lambda in the same function, and nested lambdas.
+        addOutputVerificationTest("MYT-622 Captured Write Survives A Later Lambda",
+                        passPath + "myt622CapturedWriteSurvivesLaterLambda.mt");
+        // Readers that take locals from the operand stack (quickened loads,
+        // OSR, array length, fused call sites) see the lambda's store.
+        addOutputVerificationTest("MYT-622 Captured Write Seen By Direct Stack Readers",
+                        passPath + "myt622CapturedWriteDirectReaders.mt");
+
+        // === MYT-613: a lambda captures only the variables its body names ===
+        addOutputVerificationTest("MYT-613 Lambda In A Function With 140 Locals",
+                        passPath + "myt613LambdaCapturesOnlyReferenced.mt");
+        addTestFromFile("MYT-613 Lambda Naming More Variables Than It Can Capture",
+                        errorPath + "myt613LambdaTooManyCaptures.mt",
+                        TestType::ERROR_EXPECTED,
+                        "A lambda here captures too many variables (130)");
     }
 }

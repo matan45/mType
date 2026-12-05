@@ -426,9 +426,18 @@ namespace tests::testSuite
                         errorPath + "probeNullableReturnGenericClassUnchecked.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot call method 'getValue' on nullable receiver");
-        // tripwire: flips to a compile error when the implements-check compares nullability
-        addOutputVerificationTest("MYT-565 Probe 7d Nullable Return Impl Widened Accepted",
-                        passPath + "probeNullableReturnImplWidenedAccepted.mt");
+        // tripwire flipped by MYT-596: the implements-check compares nullability
+        addTestFromFile("MYT-565 Probe 7d Nullable Return Impl Widened Rejected",
+                        errorPath + "probeNullableReturnImplWidened.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has return type 'T?' but interface 'Holder<T>' requires the non-nullable 'T'");
+        // MYT-596: the parameter half of the same rule, and the sound directions
+        addTestFromFile("MYT-596 Implementation Narrows A Nullable Interface Parameter",
+                        errorPath + "myt596ImplNarrowsNullableParameter.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has type 'T' but interface 'Sink<T>' requires the nullable 'T?'");
+        addOutputVerificationTest("MYT-596 Sound Nullability Variance Is Accepted",
+                        passPath + "myt596NullabilityVarianceAllowed.mt");
         // control: non-generic class receivers ARE checked
         addTestFromFile("MYT-565 Probe 7 Control Nullable Return Class Receiver Checked",
                         errorPath + "probeNullableReturnClassReceiverChecked.mt",
@@ -451,14 +460,22 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED,
                         "Instance method 'noSuchMethod' not found in class 'Int'");
 
-        // Probe 10: script redefines an interface the import closure defines (MYT-598)
-        // tripwires: flip when MYT-598 lands; then re-pin to the duplicate-declaration message
+        // Probe 10: script redefines an interface the import closure defines.
+        // Tripwires flipped by MYT-598: a duplicate declaration, like a class.
         addTestFromFile("MYT-565 Probe 10 Duplicate Non-Generic Comparable Rejected",
                         errorPath + "probeDuplicateTypeName.mt",
                         TestType::ERROR_EXPECTED,
-                        "Interface 'Comparable' expects 1 type arguments but got 0");
-        addOutputVerificationTest("MYT-565 Probe 10b Duplicate Generic Comparable Silently Ignored",
-                        passPath + "probeDuplicateTypeNameShadowed.mt");
+                        "Duplicate interface declaration: 'Comparable' has already been declared as an interface");
+        addTestFromFile("MYT-565 Probe 10b Duplicate Generic Comparable Rejected",
+                        errorPath + "probeDuplicateTypeNameGeneric.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Duplicate interface declaration: 'Comparable' has already been declared as an interface");
+        // MYT-620 (housekeeping): was unregistered and no longer compiled
+        addOutputVerificationTest("Interface Array And List Element Type",
+                        passPath + "interfaceArrayType.mt");
+        // MYT-598: a declaration that repeats the imported one exactly is accepted
+        addOutputVerificationTest("MYT-598 Identical Interface Redeclared",
+                        passPath + "myt598IdenticalInterfaceRedeclared.mt");
 
         // === MYT-593: generic bound on an interface method's type parameters ===
         addOutputVerificationTest("MYT-593 Bounded Last Of Two Interface Method Type Params",

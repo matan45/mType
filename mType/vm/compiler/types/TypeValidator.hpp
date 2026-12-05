@@ -92,6 +92,15 @@ namespace vm::compiler::types
             const ast::SourceLocation& location
         ) const;
 
+        // MYT-614 (for-each source validation, TypeValidator_Operations.cpp).
+        // The X of the Iterable<X> that `sourceType` is, through `extends` and
+        // `implements` with type arguments substituted: Int for List<Int>,
+        // K for Map<K,V>, Player for a `Roster implements Iterable<Player>`.
+        // nullopt when the source is not an Iterable or is used raw.
+        // Public since MYT-620: the for-each compiler asks it of a type
+        // parameter's bounds.
+        std::optional<std::string> projectedIterableElement(const std::string& sourceType) const;
+
     private:
         std::shared_ptr<environment::Environment> environment;
         std::function<bool(const std::string&)> typeParameterOracle;
@@ -131,12 +140,6 @@ namespace vm::compiler::types
             std::unordered_set<std::string>& visited
         ) const;
 
-        // MYT-614 (for-each source validation, TypeValidator_Operations.cpp).
-        // The X of the Iterable<X> that `sourceType` is, through `extends` and
-        // `implements` with type arguments substituted: Int for List<Int>,
-        // K for Map<K,V>, Player for a `Roster implements Iterable<Player>`.
-        // nullopt when the source is not an Iterable or is used raw.
-        std::optional<std::string> projectedIterableElement(const std::string& sourceType) const;
         // The by-name check used when no projection exists; throws unless the
         // class or interface `sourceType` names reaches Iterable.
         void requireIterableByName(const std::string& sourceType, const std::string& className,

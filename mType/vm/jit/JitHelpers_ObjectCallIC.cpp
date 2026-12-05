@@ -1,4 +1,6 @@
 #include "JitHelpers.hpp"
+#include "../runtime/utils/NullCheckUtils.hpp"
+#include "../runtime/utils/ErrorLocationHelper.hpp"
 #include "JitHelpers_Objects.hpp"
 #include "JitCodeCache.hpp"
 #include "guards/DeoptimizationHandler.hpp"
@@ -191,6 +193,14 @@ namespace vm::jit
 
             const std::string& rawMethodName =
                 ctx->program->getConstantPool().getString(methodNameIndex);
+            // MYT-615: a null receiver is the script's NullPointerException at
+            // the call's location, as the interpreter raises it.
+            if (vm::runtime::utils::isNullValue(receiverValue))
+            {
+                vm::runtime::utils::ErrorLocationHelper::throwUserExceptionAt(
+                    ctx->program, bytecodeOffset, ctx->vm->getEnvironment(), "NullPointerException",
+                    vm::runtime::utils::nullReceiverCallMessage(rawMethodName));
+            }
             if (trySpecializedCollectionCall(ctx, rawMethodName, argCount))
             {
                 return;

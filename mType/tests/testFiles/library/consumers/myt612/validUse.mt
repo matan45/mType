@@ -6,8 +6,10 @@ function use(Holder h, Source s): int {
     Box made = Holder::make();
     Box[] all = h.many;
     h.put(b);
+    h.putMaybe(h.find(1));  // MYT-613: a nullable argument for a `Box?` parameter
+    Box wrapped = Holder::wrap(b);
     Box? m = h.find(1);
-    int total = n + b.value + made.value + all.length;
+    int total = n + b.value + made.value + all.length + wrapped.value - wrapped.value;
     if (m != null) { total = total + m.value; }
     Box? next = s.next();
     if (next != null) { total = total + s.take(next); }

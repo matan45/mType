@@ -7,6 +7,7 @@
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../optimization/PrimitiveMethodOptimizer.hpp"
+#include "../types/SupertypeProjector.hpp"
 #include "../../../errors/TypeException.hpp"
 
 namespace vm::compiler::visitors
@@ -105,6 +106,41 @@ namespace vm::compiler::visitors
                 }
             }
 
+            // MYT-620: a method the receiver's class inherits is declared by an
+            // ancestor, and its function metadata is registered under that
+            // class ("ArrayList::add/T"), not under the receiver's
+            // ("MyList::add/T", the resolved name). Looking only at the
+            // receiver left the call without a signature: `m.add(3)` on a
+            // `MyList extends ArrayList<Int>` stored a raw int and was not
+            // checked. The declaring class's type parameters are bound through
+            // the receiver's supertype (T -> Int), so the declared `T`
+            // parameter reads as `Int`.
+            std::string declaringMethodName = resolvedMethodName;
+            std::shared_ptr<runtimeTypes::klass::MethodDefinition> inheritedMethod;
+            {
+                const std::string receiverType = ::types::TypeConversionUtils::stripNullable(objectClassName);
+                auto receiverClass = receiverType.empty() ? nullptr
+                    : ctx.env->findClass(::types::TypeConversionUtils::extractBaseTypeName(receiverType));
+                if (receiverClass)
+                {
+                    const auto declared =
+                        receiverClass->findInstanceMethodForCallNameCached(resolvedMethodName, arguments.size());
+                    if (declared.method && declared.definingClassName != receiverClass->getName())
+                    {
+                        inheritedMethod = declared.method;
+                        declaringMethodName = declared.qualifiedName;
+                        if (auto ownerBindings = types::SupertypeProjector(*ctx.env).ownerBindings(
+                                receiverType, declared.definingClassName))
+                        {
+                            for (const auto& [parameter, argument] : *ownerBindings)
+                            {
+                                genericBindings.emplace(parameter, argument);
+                            }
+                        }
+                    }
+                }
+            }
+
             // Push generic type bindings onto the stack for resolution during validation
             if (!genericBindings.empty())
             {
@@ -132,11 +168,21 @@ namespace vm::compiler::visitors
             // of List<Int>.indexOf(3) unboxed and checked `xs.add(3)` against
             // a top-level `add`.
             const bool interfaceReceiver = isInterfaceReceiver(ctx, baseClassName);
-            const auto* methodMetadata = interfaceReceiver ? nullptr : ctx.program.getFunction(resolvedMethodName);
+            // MYT-620: the same holds for any receiver that is not a class (one
+            // typed by a type parameter, or of unknown type): its call keeps
+            // the bare name too. A top-level `add(int, int, int)` made
+            // `x.add(3)` on a `T x` fail with "expects 2 parameter(s)".
+            const bool classQualified = declaringMethodName.find("::") != std::string::npos;
+            const auto* methodMetadata =
+                (interfaceReceiver || !classQualified) ? nullptr : ctx.program.getFunction(declaringMethodName);
 
             // Fallback to class definition if bytecode metadata not available
             std::shared_ptr<runtimeTypes::klass::MethodDefinition> methodDef;
-            if (!methodMetadata && !baseClassName.empty())
+            if (!methodMetadata && inheritedMethod)
+            {
+                methodDef = inheritedMethod;  // MYT-620: declared by an ancestor
+            }
+            else if (!methodMetadata && !baseClassName.empty())
             {
                 auto classDef = ctx.env->findClass(baseClassName);
                 if (classDef)
@@ -170,6 +216,16 @@ namespace vm::compiler::visitors
             {
                 const auto& methodTypeArgs = node->getGenericTypeArguments();
 
+                // MYT-597: an interface receiver's method is the interface
+                // signature (its own or an inherited one). It had neither
+                // metadata nor a class definition, so explicit type arguments
+                // were not counted and never bound for the callee
+                // ("Type parameter 'R' is not bound in this context").
+                const std::optional<std::vector<std::string>> interfaceTypeParams = interfaceReceiver
+                    ? ctx.typeInference.interfaceMethodTypeParameters(objectClassName, methodName, arguments.size())
+                    : std::nullopt;
+                const bool calleeKnown = methodMetadata || methodDef || interfaceTypeParams;
+
                 // PHASE 4: Validate that method is generic
                 bool isGenericMethod = false;
                 size_t expectedTypeParamCount = 0;
@@ -184,9 +240,14 @@ namespace vm::compiler::visitors
                     isGenericMethod = !methodDef->getGenericTypeParameters().empty();
                     expectedTypeParamCount = methodDef->getGenericTypeParameters().size();
                 }
+                else if (interfaceTypeParams)
+                {
+                    isGenericMethod = !interfaceTypeParams->empty();
+                    expectedTypeParamCount = interfaceTypeParams->size();
+                }
 
                 // Skip validation if we couldn't determine method info (e.g., chained calls in Phase 1)
-                if (!isGenericMethod && (methodMetadata || methodDef))
+                if (!isGenericMethod && calleeKnown)
                 {
                     throw errors::TypeException(
                         "Method '" + qualifiedMethodName + "' is not generic but used with type arguments",
@@ -194,7 +255,7 @@ namespace vm::compiler::visitors
                     );
                 }
 
-                if ((methodMetadata || methodDef) && methodTypeArgs.size() != expectedTypeParamCount)
+                if (calleeKnown && methodTypeArgs.size() != expectedTypeParamCount)
                 {
                     throw errors::TypeException(
                         "Method '" + methodName + "' expects " +
@@ -233,6 +294,10 @@ namespace vm::compiler::visitors
                     {
                         methodGenericParams.push_back(param.name);
                     }
+                }
+                else if (interfaceTypeParams)
+                {
+                    methodGenericParams = *interfaceTypeParams;
                 }
 
                 for (size_t i = 0; i < methodGenericParams.size() && i < methodTypeArgs.size(); ++i)
@@ -288,9 +353,9 @@ namespace vm::compiler::visitors
             // Validate parameter count and types for instance methods
             if (!objectClassName.empty())
             {
-                if (!interfaceReceiver)
+                if (!interfaceReceiver && classQualified)
                 {
-                    paramValidator->validateMethodParameters(methodName, resolvedMethodName, arguments, node->getLocation());
+                    paramValidator->validateMethodParameters(methodName, declaringMethodName, arguments, node->getLocation());
                 }
                 // MYT-611: an interface receiver is checked against its signature.
                 paramValidator->validateInterfaceMethodParameters(methodName, objectClassName, arguments,

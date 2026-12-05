@@ -654,13 +654,21 @@ namespace tests::testSuite
                     errorPath + "probeTypeParamInferredClassReceiver.mt",
                     TestType::ERROR_EXPECTED,
                     "Generic method 'drainTo' requires explicit type arguments");
-        // tripwires: flip when MYT-597 lands (interface-receiver type args validated and bound)
-        addOutputVerificationTest("MYT-565 Probe 8e Wrong Type Arg Count Via Interface Accepted",
-                    passPath + "probeInterfaceGenericMethodWrongTypeArgCount.mt");
-        addTestFromFile("MYT-565 Probe 8f Type Arg Unbound Via Interface",
-                    errorPath + "probeInterfaceGenericMethodTypeArgUnbound.mt",
+        // tripwires flipped by MYT-597: interface-receiver type args are validated and bound
+        addTestFromFile("MYT-565 Probe 8e Wrong Type Arg Count Via Interface Rejected",
+                    errorPath + "probeInterfaceGenericMethodWrongTypeArgCount.mt",
                     TestType::ERROR_EXPECTED,
-                    "Type parameter 'R' is not bound in this context");
+                    "Method 'drainTo' expects 1 type argument(s), but got 2");
+        addOutputVerificationTest("MYT-565 Probe 8f Type Arg Bound Via Interface",
+                    passPath + "probeInterfaceGenericMethodTypeArgBound.mt");
+
+        // === MYT-620 (item 5): a type-parameter receiver's call is not a top-level function's ===
+        addOutputVerificationTest("MYT-620 Type Parameter Receiver Method Named Like A Top-Level Function",
+                    passPath + "myt620TypeParamReceiverNamedLikeFunction.mt");
+
+        // === MYT-621 (item 4): an inlined `new Box<T>()` keeps the callee's T ===
+        addOutputVerificationTest("MYT-621 Inlined Generic Creation Keeps The Callee's Type Arguments",
+                    passPath + "myt621InlinedGenericCreationKeepsCalleeTypeArgs.mt");
 
         // === MYT-599: array type arguments in `new` (`new Bx<Num[]>(...)`) ===
         // The generic-argument parser used to drop `[` and `]`, and the compiler

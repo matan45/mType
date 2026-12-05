@@ -722,5 +722,26 @@ namespace tests::testSuite
         // === MYT-612: inference and the compiler agree on box arithmetic ===
         addOutputVerificationTest("MYT-612 Box Arithmetic Inferred As The Compiler Emits It",
                         passPath + "myt612BoxArithmeticInference.mt");
+
+        // === MYT-613: `return <value>;` where there is nothing to return to ===
+        addTestFromFile("MYT-613 Value Returned From A Void Function",
+                        errorPath + "myt613ReturnValueFromVoidFunction.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot return a value from a function with return type 'void'");
+        addTestFromFile("MYT-613 Value Returned From A Void Method",
+                        errorPath + "myt613ReturnValueFromVoidMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot return a value from a function with return type 'void'");
+        addTestFromFile("MYT-613 Value Returned From A Constructor",
+                        errorPath + "myt613ReturnValueFromConstructor.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot return a value from a constructor");
+        addOutputVerificationTest("MYT-613 Bare Returns Still Compile",
+                        passPath + "myt613BareReturnsCompile.mt");
+
+        // === A long chain of binary operations is inferred once per operation ===
+        // (it was 2^n: this file did not finish compiling)
+        addOutputVerificationTest("Long Binary Operation Chains Compile In Linear Time",
+                        passPath + "longBinaryChainCompiles.mt");
     }
 }

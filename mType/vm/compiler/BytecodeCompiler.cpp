@@ -323,6 +323,8 @@ namespace vm::compiler
                         }
                         sig.parameterTypes.push_back(::types::RecordedType::of(genType.get(), vType));
                         sig.parameterNames.push_back(paramName);
+                        // MYT-615 (.mtc v17): the declared `?` of the parameter.
+                        sig.parameterNullable.push_back(genType && genType->isNullable());
                     }
 
                     const auto& methodGenericParams = funcNode->getGenericTypeParameters();

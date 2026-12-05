@@ -1,11 +1,12 @@
-// MYT-565 probe 8f (tripwire): a generic method called through an INTERFACE
-// receiver never gets its method type parameter bound, even when the caller
-// passes it explicitly. Inside the callee, `isClassOf R` works for the
-// class-receiver call (prints true) but throws at run time for the
-// interface-receiver call.
+// MYT-565 probe 8f, flipped by MYT-597: a generic method called through an
+// INTERFACE receiver gets its method type parameter bound from the caller's
+// explicit type argument, as through a class receiver. Inside the callee,
+// `isClassOf R` prints true for both calls; through the interface it threw
+// "Type parameter 'R' is not bound in this context".
 // Design element: StreamImpl.collect<R> reached through the Stream interface
-// (MYT-578) must not reflect on R (`isClassOf R`, `(R)x`).
-// Tripwire (MYT-597): flips when interface-receiver calls bind method type arguments.
+// (MYT-578) may reflect on R (`isClassOf R`, `(R)x`) when the caller names it.
+// The binding is by name: the implementation declares its type parameter with
+// the interface's name (`R`).
 
 class Num {
     public int v;
@@ -45,4 +46,7 @@ Src<Num> s = a;
 Num viaInterface = s.drainTo<Num>(new NumSink());
 print(viaInterface.v);
 
-// Expected error: Type parameter 'R' is not bound in this context
+// Expected output:
+// true
+// true
+// 7

@@ -80,6 +80,60 @@ namespace vm::compiler::visitors
         return -1;
     }
 
+    bool typeParamInScopeMayBeNullable(const CompilerContext& ctx, const std::string& name)
+    {
+        // Innermost scope first. project_method_compiler_no_self_mapping:
+        // MethodCompiler doesn't push T->T, so method and class are walked
+        // explicitly.
+        if (ctx.currentFunctionNode && ctx.currentFunctionNode->isGeneric())
+        {
+            const int r = typeParamNullability(ctx.currentFunctionNode->getGenericTypeParameters(), name);
+            if (r != -1) return r == 1;
+        }
+        if (ctx.currentMethodNode && ctx.currentMethodNode->isGeneric())
+        {
+            const int r = typeParamNullability(ctx.currentMethodNode->getGenericTypeParameters(), name);
+            if (r != -1) return r == 1;
+        }
+        if (ctx.currentClassNode && ctx.currentClassNode->isGeneric())
+        {
+            const int r = typeParamNullability(ctx.currentClassNode->getGenericParameters(), name);
+            if (r != -1) return r == 1;
+        }
+        return false;
+    }
+
+    namespace
+    {
+        const ast::GenericTypeParameter* findTypeParam(const std::vector<ast::GenericTypeParameter>& params,
+                                                       const std::string& name)
+        {
+            for (const auto& p : params)
+            {
+                if (p.name == name) return &p;
+            }
+            return nullptr;
+        }
+    }
+
+    std::vector<std::string> typeParamConstraintsInScope(const CompilerContext& ctx, const std::string& name)
+    {
+        const ast::GenericTypeParameter* param = nullptr;
+        if (ctx.currentFunctionNode)
+        {
+            param = findTypeParam(ctx.currentFunctionNode->getGenericTypeParameters(), name);
+        }
+        if (!param && ctx.currentMethodNode)
+        {
+            param = findTypeParam(ctx.currentMethodNode->getGenericTypeParameters(), name);
+        }
+        if (!param && ctx.currentClassNode)
+        {
+            param = findTypeParam(ctx.currentClassNode->getGenericParameters(), name);
+        }
+        return param ? param->constraints : std::vector<std::string>{};
+    }
+
     bool mentionsTypeParamInScope(const CompilerContext& ctx, const std::string& typeText)
     {
         for (const auto& identifier : ::types::TypeConversionUtils::typeIdentifiers(typeText))

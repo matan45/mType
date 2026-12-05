@@ -84,6 +84,12 @@ namespace value
         if (idx < 0) return nullptr;
 
         auto& slot = instance.cache_[idx];
+        // MYT-613: an entry made for another interpreter's (or a reloaded
+        // program's) Float class is replaced; see IntegerCache::getInt.
+        if (slot && floatClassDef && slot->getClassDefinitionRaw() != floatClassDef.get())
+        {
+            slot.reset();
+        }
         if (!slot && floatClassDef)
         {
             slot = createCachedFloat(value, floatClassDef);

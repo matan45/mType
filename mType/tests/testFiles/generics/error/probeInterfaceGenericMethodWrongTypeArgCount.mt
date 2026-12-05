@@ -1,13 +1,9 @@
-// MYT-565 probe 8e (LIMIT, tripwire): on an INTERFACE receiver, explicit
-// method type arguments are neither validated nor bound. `drainTo` declares
-// one type parameter, yet `s.drainTo<Int, Int>(...)` compiles and runs; the
-// wrong type arguments are simply ignored. (A class receiver checks the
-// count.)
-// Design element: `collect<R>` called through the Stream interface (MYT-578):
-// R is never bound inside the callee, so StreamImpl.collect must not reflect
-// on R (`isClassOf R`, `(R)x`).
-// Tripwire (MYT-597): flips (compile error) when interface-receiver type arguments are
-// validated.
+// MYT-565 probe 8e, flipped by MYT-597: on an INTERFACE receiver, explicit
+// method type arguments are checked against the interface signature, as a
+// class receiver checks them. `drainTo` declares one type parameter, so
+// `s.drainTo<Int, Int>(...)` is a compile error. It compiled and ran: the
+// type arguments were neither counted nor bound.
+// Design element: `collect<R>` called through the Stream interface (MYT-578).
 
 import * from "../../lib/primitives/Int.mt";
 
@@ -59,5 +55,4 @@ Src<Int> s = a;
 Bag<Int> b = s.drainTo<Int, Int>(new BagSink());
 print(b.getCount());
 
-// Expected output:
-// 7
+// Expected error: Method 'drainTo' expects 1 type argument(s), but got 2

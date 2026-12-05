@@ -209,9 +209,9 @@ namespace vm::runtime
 
         // Fused local-array operation (read array from local, skip stack copy)
         inline void handleArrayLengthLocal(const bytecode::BytecodeProgram::Instruction& instr) {
-            size_t localSlot = instr.inlineOperands[0];
-            size_t frameBase = context.callStack.empty() ? 0 : context.callStack.back().localBase;
-            const value::Value& arrayVal = (*context.stackManager)[frameBase + localSlot];
+            // MYT-622: peekLocal, not the raw stack slot: a lambda may have
+            // assigned the array variable, and that store is in the shared frame.
+            const value::Value& arrayVal = context.peekLocal(instr.inlineOperands[0]);
 
             // Match handleArrayLength's dispatch.
             if (value::isNativeArray(arrayVal)) {

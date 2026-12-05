@@ -1,4 +1,6 @@
 #include "ValueObject.hpp"
+#include "ObjectInstance.hpp"
+#include "ValueShim.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
 #include <cstddef>
 
@@ -163,12 +165,56 @@ namespace value
         }
         for (size_t i = 0; i < fields.size(); ++i)
         {
-            if (fields[i] != other.fields[i])
+            if (!fieldsEqual(fields[i], other.fields[i]))
             {
                 return false;
             }
         }
         return true;
+    }
+
+    const Value* ValueObject::boxedPayload(const Value& v) noexcept
+    {
+        if (isValueObject(v))
+        {
+            const auto& obj = asValueObject(v);
+            if (!obj || obj->getPrimitiveTag() == PrimitiveTypeTag::NONE || obj->getFieldCount() == 0)
+            {
+                return nullptr;
+            }
+            return &obj->getFieldByIndex(0);
+        }
+        if (isAnyObject(v))
+        {
+            auto* obj = asObjectInstanceRaw(v);
+            if (!obj || obj->getPrimitiveTag() == PrimitiveTypeTag::NONE || !obj->hasFieldVector())
+            {
+                return nullptr;
+            }
+            return &obj->getFieldByIndex(0);
+        }
+        return nullptr;
+    }
+
+    bool ValueObject::fieldsEqual(const Value& a, const Value& b)
+    {
+        if (a == b)
+        {
+            return true;  // primitives, strings by content, the same heap value
+        }
+        const Value* payloadA = boxedPayload(a);
+        const Value* payloadB = boxedPayload(b);
+        if (payloadA || payloadB)
+        {
+            return (payloadA ? *payloadA : a) == (payloadB ? *payloadB : b);
+        }
+        if (isValueObject(a) && isValueObject(b))
+        {
+            const auto& lhs = asValueObject(a);
+            const auto& rhs = asValueObject(b);
+            return lhs && rhs && lhs->equals(*rhs);
+        }
+        return false;
     }
 
     size_t ValueObject::getFieldCount() const

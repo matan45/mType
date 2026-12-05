@@ -94,6 +94,21 @@ namespace vm::compiler::visitors
 
         if (returnValue)
         {
+            // MYT-613: `return <value>;` where there is nothing to return to.
+            // It compiled; only using such a call's value was an error
+            // (MYT-612). The top-level script frame (no name) is left alone.
+            if (ctx.functionFrameManager.currentFrame().isConstructor)
+            {
+                throw errors::TypeException("Cannot return a value from a constructor", node->getLocation());
+            }
+            if (expectedReturnType == "void" && !ctx.functionFrameManager.getCurrentFunctionName().empty())
+            {
+                throw errors::TypeException(
+                    "Cannot return a value from a function with return type 'void'. "
+                    "Declare the return type, or use a bare 'return;'.",
+                    node->getLocation());
+            }
+
             // MYT-280: only skip the null-safety check when the return type is a
             // generic parameter that COULD be instantiated nullable (unbound, or
             // any constraint nullable). A T bound by a non-nullable type cannot

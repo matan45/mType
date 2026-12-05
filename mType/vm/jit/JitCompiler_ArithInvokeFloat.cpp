@@ -28,8 +28,8 @@ namespace vm::jit
             s.compileFailed = true;
             return true;
         }
-        emitInvokeUnboxed(s, s.stackDepth, rType, SlotType::FLOAT);
-        emitInvokeUnboxed(s, s.stackDepth - 1, lType, SlotType::FLOAT);
+        emitInvokeUnboxed(s, s.stackDepth, rType, SlotType::FLOAT, /*isReceiver=*/false);
+        emitInvokeUnboxed(s, s.stackDepth - 1, lType, SlotType::FLOAT, /*isReceiver=*/true);
 
         if (op == OpCode::INVOKE_FLOAT_DIV)
         {
@@ -142,7 +142,7 @@ namespace vm::jit
     {
         auto& cc = s.cc;
         SlotType rType = popType(s);
-        emitInvokeUnboxed(s, s.stackDepth - 1, rType, SlotType::FLOAT);
+        emitInvokeUnboxed(s, s.stackDepth - 1, rType, SlotType::FLOAT, /*isReceiver=*/true);
 
         Vec val = cc.new_xmm();
         cc.movsd(val, Mem(s.stackBase, (s.stackDepth - 1) * 8));
@@ -175,7 +175,7 @@ namespace vm::jit
     bool emitInvokeFloatGetValue(JitEmissionState& s)
     {
         SlotType rType = popType(s);
-        emitInvokeUnboxed(s, s.stackDepth - 1, rType, SlotType::FLOAT);
+        emitInvokeUnboxed(s, s.stackDepth - 1, rType, SlotType::FLOAT, /*isReceiver=*/true);
         s.slotTypes.push_back(SlotType::FLOAT);
         return true;
     }

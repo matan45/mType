@@ -343,6 +343,9 @@ namespace vm::bytecode
             std::vector<AnnotationData> annotations;
             std::vector<std::vector<AnnotationData>> parameterAnnotations;
             bool returnNullable = false;  // MYT-611 (.mtc v16): declared `?`
+            // MYT-596 / MYT-615 (.mtc v17): each parameter's declared `?`,
+            // parallel to parameterTypes (which record the type without it).
+            std::vector<bool> parameterNullable;
         };
 
         struct ConstructorMetadata
@@ -387,6 +390,9 @@ namespace vm::bytecode
             std::vector<std::string> parameterNames;
             std::vector<std::string> genericTypeParameters;
             bool returnNullable = false;  // MYT-611 (.mtc v16): declared `?`
+            // MYT-615 (.mtc v17): each parameter's declared `?`, parallel to
+            // parameterTypes.
+            std::vector<bool> parameterNullable;
         };
 
         struct InterfaceMetadata

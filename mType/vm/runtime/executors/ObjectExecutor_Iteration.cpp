@@ -43,6 +43,15 @@ namespace vm::runtime
             return;
         }
 
+        // MYT-620: a value class may implement Iterable. Its iterator() runs
+        // on a temporary instance, as any call on a value object does. It was
+        // "GET_ITERATOR requires an object instance".
+        if (value::isValueObject(collectionValue)) {
+            invokeValueObjectMethod(value::asValueObject(collectionValue), stdlib::iterable::ITERATOR,
+                                    std::span<const value::Value>{}, 0);
+            return;
+        }
+
         if (!value::isAnyObject(collectionValue)) {
             utils::ErrorLocationHelper::throwRuntimeError(context,
                 "GET_ITERATOR requires an object instance");

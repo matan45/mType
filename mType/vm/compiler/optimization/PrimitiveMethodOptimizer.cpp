@@ -110,6 +110,15 @@ bytecode::OpCode PrimitiveMethodOptimizer::getOptimizedOpCode(const std::string&
     return bytecode::OpCode::CALL_METHOD;
 }
 
+std::string PrimitiveMethodOptimizer::methodNameFor(bytecode::OpCode intrinsic) {
+    for (const auto& [qualifiedName, opcode] : methodOptimizations_) {
+        if (opcode == intrinsic) {
+            return qualifiedName.substr(qualifiedName.find("::") + 2);
+        }
+    }
+    return "";
+}
+
 std::string PrimitiveMethodOptimizer::getOptimizationDescription(const std::string& className,
                                                                 const std::string& methodName) {
     std::string key = makeMethodKey(className, methodName);

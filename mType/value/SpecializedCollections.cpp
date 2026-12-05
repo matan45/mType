@@ -5,6 +5,7 @@
 #include "../gc/WriteBarrier.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../value/ObjectInstance.hpp"
+#include <cmath>
 #include <functional>
 // Key extraction, boxing, and materialization live in
 // SpecializedCollectionsBoxing.cpp, and method dispatch (the intercept list)
@@ -174,7 +175,10 @@ namespace value
         case PrimitiveTypeTag::INT:
             return a.intValue == b.intValue;
         case PrimitiveTypeTag::FLOAT:
-            return a.floatValue == b.floatValue;
+            // MYT-621: -0.0 and 0.0 are two keys, as in HashMap.mt, which
+            // compares the stored hash (of the bit pattern) before equals.
+            // `==` alone merged them whenever they met in a probe cluster.
+            return a.floatValue == b.floatValue && std::signbit(a.floatValue) == std::signbit(b.floatValue);
         case PrimitiveTypeTag::BOOL:
             return a.boolValue == b.boolValue;
         case PrimitiveTypeTag::STRING:
@@ -266,11 +270,6 @@ namespace value
         Key key;
         if (kind_ != Kind::MAP || !extractKey(keyValue, key)) return false;
 
-        if ((count_ + 1) > entries_.size() * 3 / 4)
-        {
-            resize(entries_.size() * 2);
-        }
-
         size_t slot = 0;
         bool found = false;
         if (!findSlot(key, slot, found)) return false;
@@ -287,7 +286,21 @@ namespace value
         entries_[slot].value = value;
         ++count_;
         oldValue = nullptr;
+        growAfterInsert();
         return true;
+    }
+
+    // MYT-621: grows as HashMap.mt / HashSet.mt do: after inserting a new key
+    // that takes the table past 3/4 full. It grew before looking the key up,
+    // so an update or a duplicate add at 3/4 full resized too, and the
+    // iteration order of the two implementations drifted apart. The table is
+    // never full when a key is looked up: an insert that reaches 3/4 doubles it.
+    void SpecializedCollectionStorage::growAfterInsert()
+    {
+        if (count_ > entries_.size() * 3 / 4)
+        {
+            resize(entries_.size() * 2);
+        }
     }
 
     bool SpecializedCollectionStorage::get(const Value& keyValue, Value& out) const
@@ -335,11 +348,6 @@ namespace value
         Key key;
         if (!extractKey(item, key)) return false;
 
-        if ((count_ + 1) > entries_.size() * 3 / 4)
-        {
-            resize(entries_.size() * 2);
-        }
-
         size_t slot = 0;
         bool found = false;
         if (!findSlot(key, slot, found)) return false;
@@ -349,6 +357,7 @@ namespace value
         entries_[slot].key = std::move(key);
         entries_[slot].value = std::monostate{};
         ++count_;
+        growAfterInsert();
         return true;
     }
 

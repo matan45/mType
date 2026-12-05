@@ -128,29 +128,76 @@ namespace vm::runtime
             return sharedFrame;
         }
 
-        // Records each captured slot and registers it, with its current value
-        // and its name, in the shared frame (reference capture: setLocalByName
-        // finds it there). A by-value capture also keeps that value as its
-        // snapshot (MYT-612).
+        // Records where each captured variable lives: its slot in the shared
+        // frame of the function that declared it. A by-value capture keeps
+        // the variable's current value as its snapshot instead (MYT-612).
         inline void captureVariables(const bytecode::BytecodeProgram::Instruction& instr, BytecodeLambda& lambda) {
             const size_t captureCount = lambda.capturedNames.size();
-            const size_t frameBase = context.callStack.empty() ? 0 : context.callStack.back().localBase;
+            const BytecodeLambda* creator = context.callStack.empty()
+                ? nullptr : context.callStack.back().originatingLambda.get();
             if (!lambda.byValue.empty()) {
                 lambda.snapshot.assign(captureCount, value::Value(std::monostate{}));
             }
+            lambda.capturedSlots.reserve(captureCount);
             for (size_t i = 0; i < captureCount; ++i) {
                 const size_t varSlot = instr.operandAt(5 + i);
+                // MYT-622: a variable the creating lambda itself captured.
+                const bool outerCapture = creator && varSlot >= creator->parameterCount &&
+                    varSlot - creator->parameterCount < creator->capturedSlots.size();
+                if (outerCapture && captureOuterVariable(lambda, i, *creator, varSlot - creator->parameterCount)) {
+                    continue;
+                }
+                const value::Value current = outerCapture
+                    ? creator->capturedValue(varSlot - creator->parameterCount)
+                    : currentLocalValue(*lambda.capturedFrame, varSlot);
                 lambda.capturedSlots.push_back(varSlot);
-                const size_t stackPos = frameBase + varSlot;
-                // A slot not yet on the stack registers as monostate, so the
-                // name-to-slot mapping exists for later setLocalByName calls.
-                const value::Value current = stackPos < context.stackManager->size()
-                    ? (*context.stackManager)[stackPos] : value::Value(std::monostate{});
                 lambda.capturedFrame->setLocal(lambda.capturedNames[i], varSlot, current);
                 if (lambda.isCapturedByValue(i)) {
                     lambda.snapshot[i] = current;
                 }
             }
+        }
+
+        // The value of the creating frame's local `varSlot`. Once the frame
+        // has a shared frame, that holds it: a lambda's store goes there
+        // only, so registering the stack copy again dropped the store
+        // (MYT-622). A slot the shared frame does not hold yet is read from
+        // the stack; one not on the stack yet registers as monostate.
+        inline value::Value currentLocalValue(const SharedStackFrame& sharedFrame, size_t varSlot) const {
+            value::Value shared = sharedFrame.getLocal(varSlot);
+            if (!value::isVoid(shared)) {
+                return shared;
+            }
+            const size_t frameBase = context.callStack.empty() ? 0 : context.callStack.back().localBase;
+            const size_t stackPos = frameBase + varSlot;
+            return stackPos < context.stackManager->size()
+                ? (*context.stackManager)[stackPos] : value::Value(std::monostate{});
+        }
+
+        // MYT-622: capture `i` is a variable the creating lambda holds by
+        // reference as its capture `outer`. It stays in the frame of the
+        // function that declared it, so the new lambda points there too:
+        // registering a copy in the creating lambda's own frame cut the new
+        // lambda's stores off from that function (and from the creating
+        // lambda). Returns false when the creating lambda holds the variable
+        // by value; the caller then registers a copy, as nothing stores to it.
+        inline bool captureOuterVariable(BytecodeLambda& lambda, size_t i,
+                                         const BytecodeLambda& creator, size_t outer) const {
+            if (lambda.isCapturedByValue(i)) {
+                lambda.capturedSlots.push_back(creator.capturedSlots[outer]);
+                lambda.snapshot[i] = creator.capturedValue(outer);
+                return true;
+            }
+            if (creator.isCapturedByValue(outer)) {
+                return false;
+            }
+            if (lambda.captureOwners.empty()) {
+                lambda.captureOwners.resize(lambda.capturedNames.size());
+            }
+            lambda.captureOwners[i] = outer < creator.captureOwners.size() && creator.captureOwners[outer]
+                ? creator.captureOwners[outer] : creator.capturedFrame;
+            lambda.capturedSlots.push_back(creator.capturedSlots[outer]);
+            return true;
         }
 
         ExecutionContext& context;

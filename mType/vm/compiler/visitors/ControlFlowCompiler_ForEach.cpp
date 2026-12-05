@@ -3,8 +3,8 @@
 #include <cstddef>
 #include <cstdint>
 #include "StatementCleanup.hpp"
+#include "ForEachSource.hpp"
 #include "../../bytecode/OpCode.hpp"
-#include "../../../ast/nodes/expressions/IndexAccessNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../errors/TypeException.hpp"
@@ -32,29 +32,6 @@ namespace vm::compiler::visitors
             }
             return slot;
         }
-
-        // The shapes that mark a for-each source as an array before its type
-        // is looked at: an element of an array (`grid[1]`) and a call named
-        // toArray(). They carry the cases type inference cannot name: an
-        // unbound `T[]`, a receiver typed by a type parameter,
-        // `stream.map(...).toArray()`.
-        //
-        // MYT-619: the shape does not decide when the type says the source
-        // is something else. A user `toArray(): ArrayList<Int>` and an
-        // element of an `ArrayList<Int>[]` were compiled as array loops and
-        // failed at run time with "ARRAY_LENGTH_LOCAL: Invalid array type".
-        bool sourceShapeSaysArray(CompilerContext& ctx, ast::ASTNode* collection)
-        {
-            const bool indexed = dynamic_cast<ast::IndexAccessNode*>(collection) != nullptr;
-            auto* methodCall = dynamic_cast<ast::MethodCallNode*>(collection);
-            const bool toArrayCall = methodCall && methodCall->getMethodName() == stdlib::iterable::TO_ARRAY;
-            if (!indexed && !toArrayCall)
-            {
-                return false;
-            }
-            return ctx.typeInference.staticArrayShape(collection) !=
-                   types::TypeInferenceEngine::ArrayShape::NotArray;
-        }
     }
 
     value::Value ControlFlowCompiler::compileForEach(ast::ForEachNode* node)
@@ -79,12 +56,13 @@ namespace vm::compiler::visitors
 
         // Determine if we're iterating over an array or a collection.
         // Array indicators: explicit ARRAY type, the source's shape (an
-        // indexed element or a toArray() call, see sourceShapeSaysArray), an
-        // ARRAY-typed local, or "[]" in the inferred type name.
+        // indexed element or a toArray() call of array type, see
+        // foreachSource::shapeSaysArray), an ARRAY-typed local, or "[]" in
+        // the inferred type name.
 
         bool isArrayFromTypeInfo = (varType == value::ValueType::ARRAY);
 
-        bool isArrayType = isArrayFromTypeInfo || sourceShapeSaysArray(ctx, node->getCollection());
+        bool isArrayType = isArrayFromTypeInfo || foreachSource::shapeSaysArray(ctx, node->getCollection());
 
         // Check if the collection is a variable and look up its type
         if (auto varNode = dynamic_cast<ast::nodes::expressions::VariableNode*>(node->getCollection()))
@@ -105,13 +83,22 @@ namespace vm::compiler::visitors
             }
         }
 
-        std::string collectionClassNameForFastPath =
-            ctx.typeInference.inferExpressionClassName(node->getCollection());
+        std::string collectionClassNameForFastPath = foreachSource::typeName(ctx, node->getCollection());
 
         // Also check if type inference reports this as an array type (e.g., "T[]", "Int[]", "String[]")
         // MYT-599: `ArrayList<Num[]>` is a list, not an array.
         if (!isArrayType && ::types::TypeConversionUtils::hasArraySuffix(collectionClassNameForFastPath)) {
             isArrayType = true;
+        }
+
+        // MYT-620: a source of unknown type takes the iterator loop, with
+        // nothing to check at compile time (see foreachSource::isUntyped).
+        const bool untypedSource = !isArrayType && foreachSource::isUntyped(ctx, node->getCollection());
+        if (untypedSource) {
+            collectionClassNameForFastPath.clear();
+        } else if (!isArrayType) {
+            collectionClassNameForFastPath =
+                foreachSource::iterableBoundOfTypeParameter(ctx, collectionClassNameForFastPath, node);
         }
 
         std::string collectionBaseClassName = collectionClassNameForFastPath;
@@ -121,7 +108,7 @@ namespace vm::compiler::visitors
         }
         bool isArrayListType = !isArrayType && collectionBaseClassName == stdlib::arrayList::NAME;
 
-        if (!isArrayType) {
+        if (!isArrayType && !untypedSource) {
             std::string collectionClassName = collectionClassNameForFastPath;
             if (collectionClassName.empty()) {
                 collectionClassName = "Object";

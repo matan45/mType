@@ -208,6 +208,7 @@ namespace vm::bytecode
             readAnnotationList(in, method.parameterAnnotations[i]);
         }
         method.returnNullable = BytecodeIOHelper::readPrimitive<bool>(in);  // v16
+        method.parameterNullable = BytecodeIOHelper::readPrimitiveVector<bool>(in);  // v17
     }
 
     void BytecodeProgram::readConstructorMetadata(std::istream& in, ConstructorMetadata& ctor) {
@@ -350,6 +351,7 @@ namespace vm::bytecode
         sig.parameterNames = BytecodeIOHelper::readStringVector(in);
         sig.genericTypeParameters = BytecodeIOHelper::readStringVector(in);
         sig.returnNullable = BytecodeIOHelper::readPrimitive<bool>(in);  // v16
+        sig.parameterNullable = BytecodeIOHelper::readPrimitiveVector<bool>(in);  // v17
     }
 
     void BytecodeProgram::readInterfaceMetadata(std::istream& in, InterfaceMetadata& meta) {
