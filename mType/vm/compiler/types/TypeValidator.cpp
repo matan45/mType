@@ -114,6 +114,13 @@ namespace vm::compiler::types
         // derivedClass may be an interface that extends baseClass
         auto interfaceDef = environment->findInterface(derivedBaseName);
         if (interfaceDef) {
+            // A value of an interface type is an object reference, so it widens
+            // to Object as a class value does through its parent chain
+            // (MYT-573: `xs.equals(ys)` with ys typed List<T>, against
+            // equals(Object), was rejected).
+            if (baseBaseName == "Object") {
+                return true;
+            }
             std::unordered_set<std::string> visited;
             if (checkInterfaceHierarchy(derivedBaseName, baseBaseName, visited)) {
                 return true;

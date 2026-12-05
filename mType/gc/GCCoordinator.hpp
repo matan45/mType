@@ -35,7 +35,7 @@ namespace gc
         using RootCollector = std::function<std::vector<void*>()>;
 
         // Function to visit references from an object
-        using ReferenceVisitor = std::function<void(void* object, std::function<void(void*)> callback)>;
+        using ReferenceVisitor = CycleDetector::ReferenceVisitor;
 
     private:
         std::unique_ptr<SuspectBuffer> suspects;

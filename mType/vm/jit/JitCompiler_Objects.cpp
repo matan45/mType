@@ -129,6 +129,8 @@ namespace vm::jit
             case OpCode::STACK_SCOPE_LEAVE: return emitStackScopeLeaveOp(s);
             case OpCode::CREATE_PROMISE:
                 return emitCreatePromiseOp(s);
+            case OpCode::THROW:
+                return emitThrowOp(s);
             case OpCode::OBJECT_TO_VALUE_CREATE_PROMISE:
                 return emitObjectToValueCreatePromiseOp(s);
             case OpCode::CREATE_PROMISE_RETURN_VALUE:

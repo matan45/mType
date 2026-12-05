@@ -57,5 +57,10 @@ namespace tests::testSuite
 
         addOutputVerificationTest("Objects In Collections Survive GC Pressure",
                                   passPath + "gcObjectsInCollectionsSurvive.mt");
+
+        // MYT-573: the cycle collector counts references per Value bridge
+        // (gc::GCEdge). It counted per Value and freed live doubly linked nodes.
+        addOutputVerificationTest("MYT-573 Live Doubly Linked List Survives Cycle Collection",
+                                  passPath + "doublyLinkedListSurvivesCollection.mt");
     }
 }

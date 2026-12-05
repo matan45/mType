@@ -70,7 +70,7 @@ namespace vm::runtime
         instructionPointer = result.newInstructionPointer;
         if (result.jumpedToFinally)
         {
-            pendingException = std::make_unique<errors::UserException>(e);
+            enterFinallyWithPending(e, result.newInstructionPointer);
         }
         return true;
     }

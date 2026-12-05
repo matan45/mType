@@ -1,0 +1,9 @@
+ArrayList equals LinkedList: true
+LinkedList equals ArrayList: true
+hashCodes equal: true
+via List: true
+different order: false
+different size: false
+list equals set: false
+equals null-free self: true
+string lists: true true

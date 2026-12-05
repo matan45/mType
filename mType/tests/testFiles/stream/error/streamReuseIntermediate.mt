@@ -1,6 +1,7 @@
 // Test: Stream reuse after intermediate operation followed by terminal operation
 // Intermediate operations should consume the stream they are called on.
-// DOES NOT THROW today: filter() never marks the parent consumed (MYT-572 canary).
+// Since MYT-572 filter() marks the parent consumed, so the forEach below throws
+// IllegalStateException.
 
 import * from "../../lib/collections/ArrayList.mt";
 import * from "../../lib/stream/Streams.mt";
@@ -19,5 +20,5 @@ int count = filtered.count();
 print("Filtered count: " + count);
 
 // Try to use the original stream - this should throw
-// (today it iterates the already-drained source and prints nothing)
+// (before MYT-572 it iterated the already-drained source and printed nothing)
 stream.forEach(x -> print(x.getValue()));

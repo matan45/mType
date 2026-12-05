@@ -1,10 +1,8 @@
 empty at start: true
-peekFirst on empty: null
-peekLast on empty: null
-Error: LinkedList.removeFirst() - list is empty
-removeFirst on empty: null
-Error: LinkedList.removeLast() - list is empty
-removeLast on empty: null
+peekFirst on empty threw: LinkedList.peekFirst: list is empty
+peekLast on empty threw: LinkedList.peekLast: list is empty
+removeFirst on empty threw: LinkedList.removeFirst: list is empty
+removeLast on empty threw: LinkedList.removeLast: list is empty
 add 5: true
 size: 6
 toArray: 0,1,2,3,4,5

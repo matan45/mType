@@ -2,6 +2,7 @@
 // Iterates over unique elements in a hash-based set
 
 import * from "../Iterator.mt";
+import * from "../exceptions/NoSuchElementException.mt";
 
 class HashSetIterator<T> implements Iterator<T> {
     private T[] elements;
@@ -24,8 +25,7 @@ class HashSetIterator<T> implements Iterator<T> {
 
     public function next(): T {
         if (!this.hasNext()) {
-            print("Error: No more elements in iterator");
-            return null;
+            throw new NoSuchElementException("Iterator has no more elements");
         }
         T element = this.elements[this.currentIndex];
         this.currentIndex = this.currentIndex + 1;

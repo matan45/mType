@@ -7,8 +7,10 @@
 //   class: Int   fields: value, which must stay field 0 (the VM unboxes by
 //   name and by index 0)
 import * from "./Bool.mt";
+import * from "../interfaces/Comparable.mt";
 
-public value class Int {
+// Natural ordering (MYT-576): numeric.
+public value class Int implements Comparable<Int> {
     private int value;
 
     // Constructors

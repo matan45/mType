@@ -18,6 +18,11 @@
 //   class: HashMap   type parameters: K (key binding read by the native-store detection), V
 //   fields: keys, values, hashes, capacity, count (native-store detection, JSON, net)
 //
+// NULL KEYS (MYT-571): put/get/containsKey/remove with a null key throw
+// IllegalArgumentException. The native store declines a null key
+// (SpecializedCollectionStorage::acceptsArguments), so the body below throws on
+// store-backed maps too. Values may be null.
+//
 // STORE-BACKED MAPS (MYT-570). A map whose K is Int, Float, Bool or String, or a plain
 // class with 1-4 int fields and synthesized equals/hashCode, keeps its entries in a C++
 // store, and the fields above stay empty. The store intercepts these methods by name and
@@ -26,13 +31,15 @@
 //     getKeys/0, getValues/0, toArray/0
 // RULE: a method body may read the fields above only if the method is on that list.
 // Exceptions: the constructors, and the private resize(), which only put() calls.
-// Every other method (containsValue, hashCode, iterator, putAll, ...) runs its body on
+// Every other method (iterator, entryIterator, and containsValue, hashCode, equals,
+// toString and putAll inherited from AbstractMap, MYT-573) runs its body on
 // store-backed maps too, so it must go through the accessors (this.getKeys(),
 // this.getValues()), never this.keys. A renamed intercepted method would run its body
 // against the empty fields. The "MYT-570 Store-Backed Bodies Read Through Accessors"
 // test in CollectionsTestSuite enforces the rule.
 
 import * from "../../lib/interfaces/Map.mt";
+import * from "../../lib/collections/AbstractMap.mt";
 import * from "../../lib/interfaces/MapEntry.mt";
 import * from "../../lib/Iterator.mt";
 import * from "../../lib/iterators/HashMapKeyIterator.mt";
@@ -40,11 +47,12 @@ import * from "../../lib/iterators/HashMapEntryIterator.mt";
 import * from "../../lib/iterators/HashMapValueIterator.mt";
 import * from "../../lib/stream/Stream.mt";
 import * from "../../lib/stream/StreamImpl.mt";
+import * from "../../lib/exceptions/IllegalArgumentException.mt";
 
 // Storage layout: 4 parallel flat arrays of length `capacity` (power of 2).
 // `keys[i] == null` marks an empty slot — terminates probe sequences.
 // Null keys are forbidden by the public API, so this sentinel is unambiguous.
-class HashMap<K,V> implements Map<K,V> {
+class HashMap<K,V> extends AbstractMap<K,V> implements Map<K,V> {
     K[] keys;
     V[] values;
     int[] hashes;
@@ -76,8 +84,7 @@ class HashMap<K,V> implements Map<K,V> {
 
     public function put(K key, V value): V {
         if (key == null) {
-            print("Error: HashMap.put() - key cannot be null");
-            return null;
+            throw new IllegalArgumentException("HashMap.put: key cannot be null");
         }
 
         int rawHash = key.hashCode();
@@ -106,8 +113,7 @@ class HashMap<K,V> implements Map<K,V> {
 
     public function get(K key): V {
         if (key == null) {
-            print("Error: HashMap.get() - key cannot be null");
-            return null;
+            throw new IllegalArgumentException("HashMap.get: key cannot be null");
         }
 
         int rawHash = key.hashCode();
@@ -125,8 +131,7 @@ class HashMap<K,V> implements Map<K,V> {
 
     public function containsKey(K key): bool {
         if (key == null) {
-            print("Error: HashMap.containsKey() - key cannot be null");
-            return false;
+            throw new IllegalArgumentException("HashMap.containsKey: key cannot be null");
         }
 
         int rawHash = key.hashCode();
@@ -144,8 +149,7 @@ class HashMap<K,V> implements Map<K,V> {
 
     public function remove(K key): bool {
         if (key == null) {
-            print("Error: HashMap.remove() - key cannot be null");
-            return false;
+            throw new IllegalArgumentException("HashMap.remove: key cannot be null");
         }
 
         int rawHash = key.hashCode();
@@ -185,6 +189,7 @@ class HashMap<K,V> implements Map<K,V> {
                     probe = (probe + 1) & mask;
                 }
                 this.keys[hole] = null;
+                this.values[hole] = null;
                 this.count--;
                 return true;
             }
@@ -204,6 +209,7 @@ class HashMap<K,V> implements Map<K,V> {
     public function clear(): void {
         for (int i = 0; i < this.capacity; i++) {
             this.keys[i] = null;
+            this.values[i] = null;
         }
         this.count = 0;
     }
@@ -236,22 +242,6 @@ class HashMap<K,V> implements Map<K,V> {
         return this.getKeys();
     }
 
-    // Reads the entries through getKeys() / getValues(), which the native
-    // store answers; the `keys` / `values` arrays are empty on a store-backed
-    // map (MYT-614). The sum does not depend on the order of the entries.
-    public function hashCode(): int {
-        int hash = 0;
-        K[] entryKeys = this.getKeys();
-        for (K key : entryKeys) {
-            hash = hash + hashCode(key);
-        }
-        V[] entryValues = this.getValues();
-        for (V value : entryValues) {
-            hash = hash + hashCode(value);
-        }
-        return hash;
-    }
-
     public function iterator(): Iterator<K> {
         return new HashMapKeyIterator<K>(this.getKeys());
     }
@@ -274,31 +264,6 @@ class HashMap<K,V> implements Map<K,V> {
 
     public function streamValues(): Stream<V> {
         return new StreamImpl<V>(this.valueIterator());
-    }
-
-    // Not intercepted by the native store (MYT-570), so this body runs on every
-    // map: it reads the values through getValues() and compares with V.equals,
-    // which honours a hand-written equals whatever the key type. A null value
-    // matches only a stored null.
-    public function containsValue(V value): bool {
-        V[] storedValues = this.getValues();
-        for (V v : storedValues) {
-            if (v == null) {
-                if (value == null) {
-                    return true;
-                }
-            } else if (value != null && v.equals(value)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    public function putAll(Map<K,V> other): void {
-        K[] otherKeys = other.getKeys();
-        for (K key : otherKeys) {
-            this.put(key, other.get(key));
-        }
     }
 
     function resize(): void {

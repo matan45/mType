@@ -1,14 +1,16 @@
 // MYT-566: drives Stack through a Deque<Int>-typed receiver with the same body
-// as ifaceDequeLinkedList.mt. Stack implements Deque with stubs, pinned here as
-// today's library behaviour until MYT-571/MYT-584 replace them (DECISION):
-// addLast does nothing, removeLast returns null, remove returns false, and
-// enqueue/dequeue push/pop (LIFO), so the output differs from LinkedList's.
-// Stack.toArray() is bottom-to-top while iterator() walks top-to-bottom.
+// as ifaceDequeLinkedList.mt. Since MYT-571 Stack has no stub methods: the
+// front of the deque is the top, the rear the bottom; addLast, removeLast,
+// enqueue (adds to the rear) and remove(T) are implemented, toArray() and
+// iterator() both run top to bottom, and empty-deque reads throw
+// NoSuchElementException. Stack.add still pushes (front), where LinkedList.add
+// appends (rear), so the output differs from LinkedList's.
 // Class twin: ifaceDequeStackClassTwin.mt (identical .expected).
 import * from "../../lib/collections/Stack.mt";
 import * from "../../lib/interfaces/Deque.mt";
 import * from "../../lib/Iterator.mt";
 import * from "../../lib/primitives/Int.mt";
+import * from "../../lib/exceptions/NoSuchElementException.mt";
 
 function joinArray(Int[] arr): string {
     string out = "";
@@ -42,10 +44,30 @@ function show(Int? v): string {
 function main(): void {
     Deque<Int> d = new Stack<Int>();
     print("empty at start: " + d.empty());
-    print("peekFirst on empty: " + show(d.peekFirst()));
-    print("peekLast on empty: " + show(d.peekLast()));
-    print("removeFirst on empty: " + show(d.removeFirst()));
-    print("removeLast on empty: " + show(d.removeLast()));
+    try {
+        d.peekFirst();
+        print("peekFirst on empty: no throw");
+    } catch (NoSuchElementException e) {
+        print("peekFirst on empty threw: " + e.getMessage());
+    }
+    try {
+        d.peekLast();
+        print("peekLast on empty: no throw");
+    } catch (NoSuchElementException e) {
+        print("peekLast on empty threw: " + e.getMessage());
+    }
+    try {
+        d.removeFirst();
+        print("removeFirst on empty: no throw");
+    } catch (NoSuchElementException e) {
+        print("removeFirst on empty threw: " + e.getMessage());
+    }
+    try {
+        d.removeLast();
+        print("removeLast on empty: no throw");
+    } catch (NoSuchElementException e) {
+        print("removeLast on empty threw: " + e.getMessage());
+    }
 
     d.addLast(2);
     d.addFirst(1);
@@ -84,27 +106,27 @@ main();
 
 // Expected output:
 // empty at start: true
-// peekFirst on empty: null
-// peekLast on empty: null
-// removeFirst on empty: null
-// removeLast on empty: null
+// peekFirst on empty threw: Stack.peekFirst: stack is empty
+// peekLast on empty threw: Stack.peekLast: stack is empty
+// removeFirst on empty threw: Stack.removeFirst: stack is empty
+// removeLast on empty threw: Stack.removeLast: stack is empty
 // add 5: true
-// size: 4
-// toArray: 1,0,4,5
+// size: 6
+// toArray: 5,0,1,2,3,4
 // peekFirst: 5
-// peekLast: 1
+// peekLast: 4
 // pop: 5
-// dequeue: 4
-// removeLast: null
-// removeFirst: 0
-// size after removals: 1
-// contains 3: false
+// dequeue: 0
+// removeLast: 4
+// removeFirst: 1
+// size after removals: 2
+// contains 3: true
 // contains 9: false
-// toArray after addAll: 1,6,7
-// remove 6: false
+// toArray after addAll: 7,6,2,3
+// remove 6: true
 // remove 9: false
-// toArray after remove: 1,6,7
-// iterator: 7,6,1
+// toArray after remove: 7,2,3
+// iterator: 7,2,3
 // hashCode stable: true
 // size after clear: 0
 // empty after clear: true

@@ -1,0 +1,10 @@
+[4 2 3 2 1 ] size 5
+remove 2: true
+[4 3 2 1 ] size 4
+remove 9: false
+remove 4 (top): true
+remove 1 (bottom): true
+[3 2 ] size 2
+pop: 3
+remove 2: true
+empty: true

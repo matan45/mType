@@ -3,6 +3,12 @@
 
 import * from "../Iterator.mt";
 import * from "../Iterable.mt";
+import * from "List.mt";
+import * from "MapEntry.mt";
+import * from "../functional/Function.mt";
+import * from "../functional/BiFunction.mt";
+import * from "../functional/BinaryOperator.mt";
+import * from "../functional/BiConsumer.mt";
 
 interface Map<K,V> extends Iterable<K> {
     // ===== Core operations =====
@@ -46,11 +52,58 @@ interface Map<K,V> extends Iterable<K> {
     // Returns the number of key-value mappings in this map
     function size(): int;
 
-    // Returns true if this map contains no key-value mappings
+    // Returns true if this map contains no key-value mappings.
+    // Deprecated alias of isEmpty() (MYT-575); removed by MYT-583.
     function empty(): bool;
 
+    // Returns true if this map contains no key-value mappings (MYT-575)
+    function isEmpty(): bool;
+
+    // ===== MYT-575: Java/C#-style map operations =====
+    // Written once in AbstractMap through get/put/containsKey/remove/getKeys/
+    // getValues/size, so they behave the same on store-backed maps.
+    // get() and put() keep returning V (null when absent), as in Java; see the
+    // open decision on MYT-575.
+
+    // The value for key, or fallback when the key is absent
+    function getOrDefault(K key, V fallback): V;
+
+    // Stores value only when key is absent (or mapped to null); returns the
+    // value that was there, or null if there was none
+    function putIfAbsent(K key, V value): V?;
+
+    // When key is absent (or mapped to null), stores mapping(key) unless it is
+    // null; returns the value now mapped. mapping runs at most once, and only
+    // when the key is absent.
+    function computeIfAbsent(K key, Function<K, V> mapping): V;
+
+    // When key is present with a non-null value, stores remap(key, old), or
+    // removes the key when remap returns null; returns the new value or null
+    function computeIfPresent(K key, BiFunction<K, V, V> remap): V?;
+
+    // Stores value when key is absent (or mapped to null), otherwise
+    // remap(old, value) (removing the key if that is null); returns the
+    // value now mapped
+    function merge(K key, V value, BinaryOperator<V> remap): V;
+
+    // Calls action(key, value) for every entry
+    function forEachEntry(BiConsumer<K, V> action): void;
+
+    // Snapshots: later changes to the map do not change these lists
+    function keys(): List<K>;
+    function values(): List<V>;
+    function entries(): List<MapEntry<K, V>>;
+
     // ===== Object methods =====
+    // Declared here so they resolve on Map-typed receivers (AbstractMap
+    // implements them for the library maps, MYT-573).
 
     // Returns a hash code value for this map
     function hashCode(): int;
+
+    // The same keys mapped to equal values
+    function equals(Object other): bool;
+
+    // "{k=v, k2=v2}"
+    function toString(): string;
 }

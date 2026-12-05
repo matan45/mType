@@ -83,6 +83,37 @@ completes with output identical to `--no-jit` for `stream_distinct_hot`,
 compare with `stream_pipeline_hot`. Sequences this small under-represent real
 pipelines, so compare these two rows only with runs at the same M.
 
+### Re-measured after MYT-571..579 (2026-12-05, branch MYT-571-580)
+
+The library was A/B tested with one exe, so there is no code-placement noise. Each run used the same benchmark scripts, the pre-epic library (`git archive HEAD`) against the new one, pinned to the P-cores. The figures are the min of 3, in ms.
+
+| Benchmark | JIT before | JIT after | `--no-jit` before | `--no-jit` after | Story |
+|---|---|---|---|---|---|
+| `list_sort_hot` | 1788 | 447 (−75 %) | 745 | 480 (−36 %) | MYT-576 stable iterative merge sort |
+| `stream_collect_hot` | 311 | 591 (+90 %) | 924 | 1010 (+9 %) | MYT-578 |
+| `stream_distinct_hot` | 287 | 341 (+19 %) | 449 | 577 (+29 %) | MYT-579 |
+| `list_iface_iteration_hot` | 1376 | 2766 (+101 %) | 5278 | 5392 (+2 %) | MYT-625 |
+| `collection_foreach_lambda_hot` | 896 | 1364 (+52 %) | 2175 | 2263 (+4 %) | MYT-625 |
+| `map_iteration_hot` | 1039 | 1294 (+25 %) | 1404 | 1624 (+16 %) | MYT-625 |
+
+Two separate costs are folded into these numbers:
+
+- **Compile time.** A script that only imports `ArrayList` and streams takes 49 ms before and 180 ms after in benchmark mode; the import closure grew from 1731 to 2921 lines. The peephole pass was quadratic and is fixed, and the remaining gap is under investigation.
+- **JIT bailouts.** The JIT rejects any function containing `THROW` or `TRY_BEGIN`. Since the fail-loud contracts landed, 135 of 314 collection, iterator and stream methods contain one, including `ArrayList.get`/`add`/`set` and every iterator's `next()`. In `stream_collect_hot` the number of calls the interpreter handles rose from 52,682 to 376,745. The last three rows come from a 2-round run and are tracked in MYT-625.
+
+**After MYT-625** (the JIT compiles `THROW`), the same A/B with the fixed exe, JIT tier:
+
+| Benchmark | Pre-epic library | New library |
+|---|---|---|
+| `list_iface_iteration_hot` | 1376 | 1479 (+7.5 %) |
+| `collection_foreach_lambda_hot` | 899 | 1003 (+11.5 %) |
+| `map_iteration_hot` | 1034 | 1247 (+21 %) |
+| `stream_collect_hot` | 307 | 496 (+61 %) |
+| `stream_distinct_hot` | 288 | 320 (+11 %) |
+| `list_sort_hot` | 1793 | 443 (−75 %) |
+
+Compile time accounts for about 130 ms of each "new library" figure. Two later fixes cut it: jump threading had been walking a jump cycle across the whole program, and native function metadata had uninitialized counts. A cold `import ArrayList` script now takes about 98 ms (it was a bimodal 90–160 ms; the pre-epic library takes 49 ms). Moving the stream terminals' loops out of their `try` (an experiment) gained nothing, so that change was not made.
+
 ### `list_sort_hot`: sorted and reversed input
 
 `SortUtils::quicksort` (`mType/tests/testFiles/lib/utils/SortUtils.mt:24-49`)

@@ -1,0 +1,2 @@
+evens: 2 4 6 size 3, get(1) 4
+one: [1], empty: [] true

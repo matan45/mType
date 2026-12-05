@@ -130,6 +130,8 @@ namespace vm::jit
     bool emitStackScopeEnterOp(JitEmissionState& s);
     bool emitStackScopeLeaveOp(JitEmissionState& s);
     bool emitCreatePromiseOp(JitEmissionState& s);
+    // MYT-625: THROW through jit_throw_value and the pending-exception exit.
+    bool emitThrowOp(JitEmissionState& s);
     bool emitObjectToValueCreatePromiseOp(JitEmissionState& s);
     bool emitAwaitOp(JitEmissionState& s);
 }

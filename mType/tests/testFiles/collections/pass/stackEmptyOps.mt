@@ -1,31 +1,48 @@
-// Test: Stack.pop() and Stack.peek() on an empty stack return null
+// Test: Stack.pop() and Stack.peek() on an empty stack throw
+// NoSuchElementException (MYT-571; they used to return null). The stack stays
+// usable after a failed call.
 import * from "../../lib/collections/Stack.mt";
 import * from "../../lib/primitives/Int.mt";
+import * from "../../lib/exceptions/NoSuchElementException.mt";
 
 function main(): void {
     Stack<Int> s = new Stack<Int>();
     print("empty: " + s.empty());
     print("size: " + s.size());
 
-    Int p = s.pop();
-    print("pop empty null: " + (p == null));
+    try {
+        s.pop();
+        print("pop empty: no throw");
+    } catch (NoSuchElementException e) {
+        print("pop empty throws: " + e.getMessage());
+    }
 
-    Int pk = s.peek();
-    print("peek empty null: " + (pk == null));
+    try {
+        s.peek();
+        print("peek empty: no throw");
+    } catch (NoSuchElementException e) {
+        print("peek empty throws: " + e.getMessage());
+    }
 
     s.push(new Int(7));
     Int p2 = s.pop();
     print("pop after push: " + p2.getValue());
 
-    Int p3 = s.pop();
-    print("pop empty again null: " + (p3 == null));
+    try {
+        s.pop();
+        print("pop empty again: no throw");
+    } catch (NoSuchElementException e) {
+        print("pop empty again throws: " + e.getMessage());
+    }
+    print("size: " + s.size());
 }
 main();
 
 // Expected output:
 // empty: true
 // size: 0
-// pop empty null: true
-// peek empty null: true
+// pop empty throws: Stack.pop: stack is empty
+// peek empty throws: Stack.peek: stack is empty
 // pop after push: 7
-// pop empty again null: true
+// pop empty again throws: Stack.pop: stack is empty
+// size: 0

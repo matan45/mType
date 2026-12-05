@@ -8,8 +8,11 @@
 //   name and by index 0)
 import * from "Bool.mt";
 import * from "Int.mt";
+import * from "../interfaces/Comparable.mt";
 
-public value class Float {
+// Natural ordering (MYT-576): numeric, -0.0 and 0.0 equal, NaN after every
+// number and equal to NaN (a total order, so sorting a list with NaN is defined).
+public value class Float implements Comparable<Float> {
     private float value;
 
     // Constructors
@@ -64,6 +67,13 @@ public value class Float {
     }
 
     public function compareTo(Float other): int {
+        bool thisNaN = this.value != this.value;
+        bool otherNaN = other.value != other.value;
+        if (thisNaN || otherNaN) {
+            if (thisNaN && otherNaN) return 0;
+            if (thisNaN) return 1;
+            return -1;
+        }
         if (this.value < other.value) return -1;
         if (this.value > other.value) return 1;
         return 0;

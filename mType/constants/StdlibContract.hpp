@@ -234,7 +234,9 @@ namespace constants::stdlib {
         constexpr const char* FIELDS[] = { DATA, CURRENT_INDEX, LIST_SIZE };
     }
 
-    // lib/stream/StreamImpl.mt (class ArrayIteratorHelper)
+    // lib/iterators/ArrayIteratorHelper.mt (moved out of lib/stream/StreamImpl.mt
+    // by MYT-572; StreamImpl.mt imports it, so every collection and stream script
+    // registers the class).
     // Read by: ObjectExecutor_Iteration.cpp, JitHelpers_Iterators.cpp (GET_ITERATOR
     // on a runtime array; the compiler lowers source-level array loops to an
     // index loop, so this is a fallback). Must keep a one-argument constructor.
@@ -259,7 +261,7 @@ namespace constants::stdlib {
           hashSet::NATIVE_STORE_METHODS },
         { listIterator::NAME, "iterators/ListIterator.mt", listIterator::FIELDS, {},
           iterator::METHODS },
-        { arrayIteratorHelper::NAME, "stream/StreamImpl.mt", arrayIteratorHelper::FIELDS, {},
+        { arrayIteratorHelper::NAME, "iterators/ArrayIteratorHelper.mt", arrayIteratorHelper::FIELDS, {},
           iterator::METHODS },
     };
 

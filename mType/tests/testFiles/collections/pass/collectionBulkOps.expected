@@ -1,0 +1,12 @@
+addRange from ArrayList: true -> [1, 2, 2, 3]
+addRange of nothing: false
+containsAll [2, 3]: true, [2, 9]: false
+removeAll [2] (both copies): true -> [1, 3]
+removeAll [9]: false
+retainAll [3, 4] via List: true -> [3]
+retainAll [3]: false
+set addRange with duplicates: true, size 2
+set addRange already present: false
+set removeAll: true, size 1
+user-class retainAll: true, size 2, contains t4: true
+user-class containsAll: true

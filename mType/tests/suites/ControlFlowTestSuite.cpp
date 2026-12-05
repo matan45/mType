@@ -496,5 +496,12 @@ namespace tests::testSuite
                         errorPath + "myt612SwitchIntCaseString.mt",
                         TestType::ERROR_EXPECTED,
                         "Switch case value of type string cannot match a switch on int");
+
+        // === MYT-572: JIT short-circuit merge with a boxed right operand ===
+        // `count < max && this.flag` returned the stale boxed slot on the jump
+        // path after tier-up (JitCompiler_ControlFlow.cpp
+        // reconcileShortCircuitMerge). Found through LimitingIterator.hasNext.
+        addOutputVerificationTest("MYT-572 Short-Circuit With Boxed Right Operand HotLoop",
+                                  passPath + "shortCircuitBoxedOperandHot.mt");
     }
 }

@@ -235,6 +235,7 @@ namespace vm::jit
                     // emit must hit memory now). After bind, drop hints — a
                     // forward jump arriving here may have its own register
                     // state.
+                    reconcileShortCircuitMerge(s, ip);
                     flushAllHints(s);
                     s.cc.bind(labelIt->second);
                     invalidateAllHints(s);

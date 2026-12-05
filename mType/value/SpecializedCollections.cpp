@@ -358,6 +358,15 @@ namespace value
         return containsKey(item);
     }
 
+    void SpecializedCollectionStorage::visitReferenceValues(const std::function<void(const Value&)>& callback) const
+    {
+        if (kind_ != Kind::MAP) return;
+        for (const auto& entry : entries_)
+        {
+            if (entry.occupied) callback(entry.value);
+        }
+    }
+
     void SpecializedCollectionStorage::visitReferences(const std::function<void(void*)>& callback) const
     {
         if (kind_ != Kind::MAP) return;

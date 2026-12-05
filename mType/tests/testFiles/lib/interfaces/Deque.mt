@@ -17,6 +17,9 @@ interface Deque<T> extends Collection<T> {
     // Returns the element at the front without removing it
     function peekFirst(): T;
 
+    // The element at the front, or null when the deque is empty (MYT-574)
+    function peekFirstOrNull(): T?;
+
     // ===== Rear operations =====
 
     // Adds an element to the rear of the deque
@@ -27,6 +30,9 @@ interface Deque<T> extends Collection<T> {
 
     // Returns the element at the rear without removing it
     function peekLast(): T;
+
+    // The element at the rear, or null when the deque is empty (MYT-574)
+    function peekLastOrNull(): T?;
 
     // ===== Stack operations (LIFO) =====
 

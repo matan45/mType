@@ -245,7 +245,12 @@ namespace vm::runtime
     {
         std::string currentClassName = getCurrentClassName();
         bool isSameClass = (currentClassName == targetClassName);
-        bool isSubclassCheck = isSubclass(currentClassName, targetClassName);
+        // The parent-chain walk is skipped for the same class: the validator
+        // only asks isSubclass when the classes differ (protected access), and
+        // isSubclass(X, X) is false anyway. Every `this.field` in a method ran
+        // the walk, so field access slowed with each ancestor (MYT-573 put two
+        // abstract bases under every collection).
+        bool isSubclassCheck = !isSameClass && isSubclass(currentClassName, targetClassName);
 
         // Static field initialization (SET) happens in global scope.
         // Allow SET during static init (no call stack or in __script_main__).

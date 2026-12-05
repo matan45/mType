@@ -238,7 +238,7 @@ namespace vm::bytecode
         {
             std::string name;
             std::string mangledName;
-            size_t startOffset;
+            size_t startOffset = 0;
             // INVARIANT (MYT-368): instructionCount always equals the number of
             // instructions actually belonging to this function in the program's
             // instruction stream — i.e. [startOffset, startOffset + instructionCount)
@@ -246,9 +246,9 @@ namespace vm::bytecode
             // Maintained by BytecodeProgram::replaceInstructions /
             // removeInstructions, which call shrinkContainingFunction before
             // mutating the instruction vector.
-            size_t instructionCount;
-            size_t localCount;
-            size_t parameterCount;
+            size_t instructionCount = 0;
+            size_t localCount = 0;
+            size_t parameterCount = 0;
             std::vector<std::string> parameterNames;
             std::vector<std::string> parameterTypes;
             std::vector<bool> parameterNullable;

@@ -522,6 +522,9 @@
     <ClInclude Include="vm\runtime\utils\TypeArgResolution.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
+    <ClInclude Include="vm\runtime\utils\UserThrow.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
     <ClInclude Include="vm\runtime\utils\ValueConcat.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
@@ -1164,6 +1167,9 @@
       <Filter>vm\runtime\utils</Filter>
     </ClCompile>
     <ClCompile Include="vm\runtime\utils\RuntimeSubtypeChecker.cpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\runtime\utils\UserThrow.cpp">
       <Filter>vm\runtime\utils</Filter>
     </ClCompile>
     <ClCompile Include="vm\runtime\utils\ValueConcat.cpp">

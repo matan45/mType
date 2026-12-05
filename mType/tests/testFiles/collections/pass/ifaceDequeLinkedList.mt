@@ -10,6 +10,7 @@ import * from "../../lib/collections/LinkedList.mt";
 import * from "../../lib/interfaces/Deque.mt";
 import * from "../../lib/Iterator.mt";
 import * from "../../lib/primitives/Int.mt";
+import * from "../../lib/exceptions/NoSuchElementException.mt";
 
 function joinArray(Int[] arr): string {
     string out = "";
@@ -43,10 +44,30 @@ function show(Int? v): string {
 function main(): void {
     Deque<Int> d = new LinkedList<Int>();
     print("empty at start: " + d.empty());
-    print("peekFirst on empty: " + show(d.peekFirst()));
-    print("peekLast on empty: " + show(d.peekLast()));
-    print("removeFirst on empty: " + show(d.removeFirst()));
-    print("removeLast on empty: " + show(d.removeLast()));
+    try {
+        d.peekFirst();
+        print("peekFirst on empty: no throw");
+    } catch (NoSuchElementException e) {
+        print("peekFirst on empty threw: " + e.getMessage());
+    }
+    try {
+        d.peekLast();
+        print("peekLast on empty: no throw");
+    } catch (NoSuchElementException e) {
+        print("peekLast on empty threw: " + e.getMessage());
+    }
+    try {
+        d.removeFirst();
+        print("removeFirst on empty: no throw");
+    } catch (NoSuchElementException e) {
+        print("removeFirst on empty threw: " + e.getMessage());
+    }
+    try {
+        d.removeLast();
+        print("removeLast on empty: no throw");
+    } catch (NoSuchElementException e) {
+        print("removeLast on empty threw: " + e.getMessage());
+    }
 
     d.addLast(2);
     d.addFirst(1);
@@ -85,12 +106,10 @@ main();
 
 // Expected output:
 // empty at start: true
-// peekFirst on empty: null
-// peekLast on empty: null
-// Error: LinkedList.removeFirst() - list is empty
-// removeFirst on empty: null
-// Error: LinkedList.removeLast() - list is empty
-// removeLast on empty: null
+// peekFirst on empty threw: LinkedList.peekFirst: list is empty
+// peekLast on empty threw: LinkedList.peekLast: list is empty
+// removeFirst on empty threw: LinkedList.removeFirst: list is empty
+// removeLast on empty threw: LinkedList.removeLast: list is empty
 // add 5: true
 // size: 6
 // toArray: 0,1,2,3,4,5

@@ -139,8 +139,11 @@ std::vector<std::string> SemanticTokensHandler::collectKnownClasses(const std::s
         }
     }
     static const std::vector<std::string> standardTypes = {
-        "List", "LinkedList", "HashMap", "HashSet", "Stack", "Queue",
-        "Array", "Set", "Map", "Promise"
+        // Standard-library collections and streams (MYT-580).
+        "ArrayList", "LinkedList", "HashMap", "HashSet", "ArrayQueue", "Stack",
+        "Collection", "List", "Set", "Queue", "Deque", "Map", "Iterable", "Iterator",
+        "Stream", "Streams", "Collectors", "Comparators",
+        "Array", "Promise"
     };
     for (const auto& t : standardTypes) {
         knownClasses.push_back(t);

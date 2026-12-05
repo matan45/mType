@@ -312,12 +312,12 @@ main();
 // size: 4
 // contains 2: true
 // contains 9: false
-// remove 1: false
+// remove 1: true
 // remove 9: false
-// size after remove: 4
-// size after addAll: 6
-// toArray count/sum: 6/17
-// iterator count/sum: 6/17
+// size after remove: 3
+// size after addAll: 5
+// toArray count/sum: 5/16
+// iterator count/sum: 5/16
 // hashCode stable: true
 // size after clear: 0
 // empty after clear: true
@@ -330,12 +330,12 @@ main();
 // size: 4
 // contains 2: true
 // contains 9: false
-// remove 1: false
+// remove 1: true
 // remove 9: false
-// size after remove: 4
-// size after addAll: 6
-// toArray count/sum: 6/17
-// iterator count/sum: 6/17
+// size after remove: 3
+// size after addAll: 5
+// toArray count/sum: 5/16
+// iterator count/sum: 5/16
 // hashCode stable: true
 // size after clear: 0
 // empty after clear: true

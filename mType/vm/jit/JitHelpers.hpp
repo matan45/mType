@@ -131,6 +131,8 @@ namespace vm::jit
         ShiftOutOfRange,     // LEFT_SHIFT_OP / RIGHT_SHIFT_OP
     };
     int64_t jit_raise_runtime_error(JitContext* ctx, uint64_t ip, uint32_t kind);
+    // MYT-625: THROW of the boxed Value at `exception`; always returns kJitFault.
+    int64_t jit_throw_value(JitContext* ctx, const value::Value* exception, uint64_t ip);
     // MYT-609: stores the interpreter's RuntimeException(message) at ip as the
     // pending exception; returns kJitFault.
     int64_t jit_raise_runtime_message(JitContext* ctx, uint64_t ip, const std::string& message);

@@ -1,0 +1,4 @@
+decrement apple: 2
+absent: null
+pear to zero removes: null
+now: {apple=2}, has pear false

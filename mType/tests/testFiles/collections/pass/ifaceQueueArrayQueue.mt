@@ -9,6 +9,7 @@ import * from "../../lib/collections/ArrayQueue.mt";
 import * from "../../lib/interfaces/Queue.mt";
 import * from "../../lib/Iterator.mt";
 import * from "../../lib/primitives/Int.mt";
+import * from "../../lib/exceptions/NoSuchElementException.mt";
 
 function joinArray(Int[] arr): string {
     string out = "";
@@ -36,10 +37,18 @@ function main(): void {
     Queue<Int> q = new ArrayQueue<Int>();
     print("empty at start: " + q.empty());
     print("size at start: " + q.size());
-    Int p0 = q.peek();
-    print("peek on empty is null: " + (p0 == null));
-    Int d0 = q.dequeue();
-    print("dequeue on empty is null: " + (d0 == null));
+    try {
+        q.peek();
+        print("peek on empty: no throw");
+    } catch (NoSuchElementException e) {
+        print("peek on empty threw: " + e.getMessage());
+    }
+    try {
+        q.dequeue();
+        print("dequeue on empty: no throw");
+    } catch (NoSuchElementException e) {
+        print("dequeue on empty threw: " + e.getMessage());
+    }
 
     q.enqueue(1);
     q.enqueue(2);
@@ -54,8 +63,8 @@ function main(): void {
     print("size after wrap and resize: " + q.size());
     print("contains 5: " + q.contains(5));
     print("contains 1: " + q.contains(1));
-    // STUB: ArrayQueue.remove always returns false (MYT-571/MYT-584)
-    print("remove 3 (stub): " + q.remove(3));
+    // ArrayQueue.remove(T) removes the first occurrence (MYT-571; it was a stub)
+    print("remove 3: " + q.remove(3));
     print("size after remove: " + q.size());
 
     Int[] extra = new Int[2];
@@ -78,16 +87,20 @@ function main(): void {
     q.enqueue(9);
     q.clear();
     print("size after clear: " + q.size());
-    Int p1 = q.peek();
-    print("peek after clear is null: " + (p1 == null));
+    try {
+        q.peek();
+        print("peek after clear: no throw");
+    } catch (NoSuchElementException e) {
+        print("peek after clear threw: " + e.getMessage());
+    }
 }
 main();
 
 // Expected output:
 // empty at start: true
 // size at start: 0
-// peek on empty is null: true
-// dequeue on empty is null: true
+// peek on empty threw: ArrayQueue.peek: queue is empty
+// dequeue on empty threw: ArrayQueue.dequeue: queue is empty
 // add 4: true
 // size: 4
 // peek: 1
@@ -95,13 +108,13 @@ main();
 // size after wrap and resize: 5
 // contains 5: true
 // contains 1: false
-// remove 3 (stub): false
-// size after remove: 5
-// size after addAll: 7
-// toArray: 2,3,4,5,6,7,8
-// iterator: 2,3,4,5,6,7,8
+// remove 3: true
+// size after remove: 4
+// size after addAll: 6
+// toArray: 2,4,5,6,7,8
+// iterator: 2,4,5,6,7,8
 // hashCode stable: true
-// drain order: 2,3,4,5,6,7,8
+// drain order: 2,4,5,6,7,8
 // size after drain: 0
 // size after clear: 0
-// peek after clear is null: true
+// peek after clear threw: ArrayQueue.peek: queue is empty

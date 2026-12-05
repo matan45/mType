@@ -112,6 +112,9 @@ namespace vm::optimization
          */
         size_t runSinglePass(bytecode::BytecodeProgram& program);
 
+        /** The registered patterns that are switched on, in priority order. */
+        std::vector<const OptimizationPattern*> enabledPatternList() const;
+
         /**
          * Try to apply a pattern at a specific offset
          * @param pattern The optimization pattern

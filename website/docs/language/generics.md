@@ -70,7 +70,7 @@ class SortedList<T extends Comparable<T>> {
 
 ## Type Inference Caveats
 
-- mType requires explicit type arguments at instantiation: `new ArrayList<Int>()`, not `new ArrayList()`.
+- Instantiation needs type arguments, written out or as a diamond that takes them from the declared type: `Container<Int> c = new Container<>();` (`generics/pass/inferDiamond.mt`). A bare `new ArrayList()` is not accepted.
 - Casts of generic types are conservative — see [Reference / Limitations](../reference/limitations.md).
 
 ## See Also

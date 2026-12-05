@@ -1,7 +1,7 @@
 empty at start: true
 size at start: 0
-first on empty is null: true
-last on empty is null: true
+first on empty threw: ArrayList.first: list is empty
+last on empty threw: ArrayList.last: list is empty
 add 10: true
 size: 4
 empty: false
@@ -19,7 +19,7 @@ remove 20: true
 remove 99: false
 size after remove: 3
 removeAt 0: true
-removeAt 9: false
+removeAt 9 threw: Index 9 out of bounds for size 2
 get 0 after removeAt: 35
 size after addAll: 5
 first after reverse: 60

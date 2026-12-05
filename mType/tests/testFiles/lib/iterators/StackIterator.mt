@@ -2,6 +2,7 @@
 // Iterates from top to bottom of the stack
 
 import * from "../Iterator.mt";
+import * from "../exceptions/NoSuchElementException.mt";
 
 class StackIterator<T> implements Iterator<T> {
     private T[] data;
@@ -20,8 +21,7 @@ class StackIterator<T> implements Iterator<T> {
 
     public function next(): T {
         if (!this.hasNext()) {
-            print("Error: No more elements in iterator");
-            return null;
+            throw new NoSuchElementException("Iterator has no more elements");
         }
         T element = this.data[this.currentIndex];
         this.currentIndex = this.currentIndex - 1;

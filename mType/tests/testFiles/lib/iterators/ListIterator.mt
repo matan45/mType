@@ -8,6 +8,7 @@
 //   methods: hasNext/0, next/0, close/0 (iterator protocol)
 
 import * from "../Iterator.mt";
+import * from "../exceptions/NoSuchElementException.mt";
 
 class ListIterator<T> implements Iterator<T> {
     private T[] data;
@@ -26,8 +27,7 @@ class ListIterator<T> implements Iterator<T> {
 
     public function next(): T {
         if (!this.hasNext()) {
-            print("Error: No more elements in iterator");
-            return null;
+            throw new NoSuchElementException("Iterator has no more elements");
         }
         T element = this.data[this.currentIndex];
         this.currentIndex = this.currentIndex + 1;

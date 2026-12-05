@@ -107,19 +107,20 @@ namespace tests::testSuite
         // are recorded on MYT-567. Several pins are tripwires on today's
         // behaviour and are expected to flip; re-pin them in the story that
         // changes the behaviour:
-        // - MYT-572 (fail-loud streams): the null-function-argument pins
-        //   ("CALL_METHOD requires...", the VM fallback for a null receiver),
-        //   the sorted() raw-string-throw pin, and the three canaries below.
+        // - MYT-572 (fail-loud streams, landed): null function arguments and
+        //   negative limit/skip throw IllegalArgumentException when the
+        //   operation is called; reuse throws IllegalStateException; sorted()
+        //   throws UnsupportedOperationException until MYT-576.
         // - MYT-576 (natural ordering): replaces streamSortedThrows.
-        // - MYT-577 (min/reduce return T?): streamMinEmpty and
-        //   streamReduceMapperThrows assign the result to a non-nullable Int
-        //   and are expected to stop compiling. The "Cannot unbox Int" pin also
-        //   depends on Int.getValue() being lowered to INVOKE_INT_GET_VALUE.
+        // - MYT-577 (min/reduce return T?, landed): streamMinEmpty and
+        //   streamReduceMapperThrows now hold the result in an Int?. Calling
+        //   getValue() on it unchecked is a compile error (streamMinEmpty);
+        //   assigning it to a plain Int still compiles (MYT-624).
 
-        // MYT-567 verdict DOES NOT THROW for three fixtures; they stay
-        // registered as skipped canaries with their target pins. Flip to true
-        // when MYT-572 lands (MYT-572 AC8 re-enables them).
-        constexpr bool kMyt572FailLoudStreamsFixed = false;
+        // MYT-567 verdict DOES NOT THROW for three fixtures; they were
+        // registered as skipped canaries with their target pins. MYT-572 AC8
+        // re-enabled them.
+        constexpr bool kMyt572FailLoudStreamsFixed = true;
 
         // === REUSE DETECTION ===
         addTestFromFile("Stream Reuse After Terminal Operation",
@@ -146,41 +147,42 @@ namespace tests::testSuite
 
         // === NULL FUNCTION ARGUMENTS ===
         // Not rejected at compile time: interface-method parameters count as
-        // nullable. The null fails at the first call on it inside StreamImpl.
+        // nullable (MYT-615). Since MYT-572 StreamImpl rejects the null when
+        // the operation is called, with IllegalArgumentException.
         addTestFromFile("Stream Null Predicate",
                        errorPath + "streamNullPredicate.mt",
                        TestType::ERROR_EXPECTED,
-                       "CALL_METHOD requires an object instance or lambda");
+                       "IllegalArgumentException: Stream.filter: predicate cannot be null");
 
         addTestFromFile("Stream Null Mapper Function",
                        errorPath + "streamNullMapper.mt",
                        TestType::ERROR_EXPECTED,
-                       "CALL_METHOD requires an object instance or lambda");
+                       "IllegalArgumentException: Stream.map: mapper cannot be null");
 
         addTestFromFile("Stream Null Consumer",
                        errorPath + "streamNullConsumer.mt",
                        TestType::ERROR_EXPECTED,
-                       "CALL_METHOD requires an object instance or lambda");
+                       "IllegalArgumentException: Stream.forEach: action cannot be null");
 
         addTestFromFile("Stream anyMatch Null Predicate",
                        errorPath + "streamAnyMatchNullPredicate.mt",
                        TestType::ERROR_EXPECTED,
-                       "CALL_METHOD requires an object instance or lambda");
+                       "IllegalArgumentException: Stream.anyMatch: predicate cannot be null");
 
         addTestFromFile("Stream allMatch Null Predicate",
                        errorPath + "streamAllMatchNullPredicate.mt",
                        TestType::ERROR_EXPECTED,
-                       "CALL_METHOD requires an object instance or lambda");
+                       "IllegalArgumentException: Stream.allMatch: predicate cannot be null");
 
         addTestFromFile("Stream noneMatch Null Predicate",
                        errorPath + "streamNoneMatchNullPredicate.mt",
                        TestType::ERROR_EXPECTED,
-                       "CALL_METHOD requires an object instance or lambda");
+                       "IllegalArgumentException: Stream.noneMatch: predicate cannot be null");
 
         addTestFromFile("Stream sortedWith Null Comparator",
                        errorPath + "streamSortedWithNullComparator.mt",
                        TestType::ERROR_EXPECTED,
-                       "CALL_METHOD requires an object instance or lambda");
+                       "IllegalArgumentException: Stream.sortedWith: comparator cannot be null");
 
         // === ARGUMENT VALIDATION ===
         if (kMyt572FailLoudStreamsFixed)
@@ -188,12 +190,12 @@ namespace tests::testSuite
             addTestFromFile("Stream Limit with Negative Value",
                            errorPath + "streamLimitNegative.mt",
                            TestType::ERROR_EXPECTED,
-                           "IllegalArgumentException");
+                           "IllegalArgumentException: Stream.limit: maxSize must not be negative, was -5");
 
             addTestFromFile("Stream Skip with Negative Value",
                            errorPath + "streamSkipNegative.mt",
                            TestType::ERROR_EXPECTED,
-                           "IllegalArgumentException");
+                           "IllegalArgumentException: Stream.skip: n must not be negative, was -3");
         }
         else
         {
@@ -230,12 +232,116 @@ namespace tests::testSuite
         addTestFromFile("Stream Min On Empty",
                        errorPath + "streamMinEmpty.mt",
                        TestType::ERROR_EXPECTED,
-                       "Cannot unbox Int");
+                       "Cannot call method 'getValue' on nullable receiver");
 
-        // sorted() throws a raw string, which the VM rejects; its own text is lost.
-        addTestFromFile("Stream sorted() Always Throws",
-                       errorPath + "streamSortedThrows.mt",
+        // REMOVED - streamSortedThrows ("Stream sorted() Always Throws"): MYT-576
+        // implemented natural ordering; replaced by the two tests below.
+        addOutputVerificationTest("MYT-576 Stream sorted() Natural Order",
+                                  passPath + "streamSortedNatural.mt");
+        addTestFromFile("MYT-576 Stream sorted() On Non-Comparable Elements",
+                       errorPath + "streamSortedNotComparable.mt",
                        TestType::ERROR_EXPECTED,
-                       "Only classes that inherit from Exception can be thrown");
+                       "ClassCastException: Stream.sorted: element Plain@");
+
+        // === MYT-572 FAIL-LOUD, LAZY STREAMS ===
+        addOutputVerificationTest("MYT-572 sortedWith Is Lazy",
+                                  passPath + "streamSortedWithIsLazy.mt");
+        addOutputVerificationTest("MYT-572 filter(p).limit(k) Does Not Read Ahead",
+                                  passPath + "streamFilterLimitNoReadAhead.mt");
+        addOutputVerificationTest("MYT-572 distinct().limit(k) Does Not Read Ahead",
+                                  passPath + "streamDistinctLimitNoReadAhead.mt");
+        addOutputVerificationTest("MYT-572 Terminal Operations Close The Source In A Finally",
+                                  passPath + "streamCloseOnThrow.mt");
+        addOutputVerificationTest("MYT-572 Stream Exceptions Are Typed And Catchable",
+                                  passPath + "streamTypedExceptionsCatchable.mt");
+        // Inner sequences of 8 elements, under the MYT-254 depth-2 OSR threshold.
+        addOutputVerificationTest("MYT-572 Fail-Loud Pipelines HotLoop",
+                                  passPath + "streamFailLoudHot.mt");
+
+        // === MYT-577 TERMINALS WITH NULLABLE RESULTS ===
+        // findFirst/min/max/reduce/minBy/maxBy return T? (null when empty);
+        // fold reduces to another type; sums and average accumulate in a
+        // primitive. AC2 migration: 8 sites in 6 fixtures (streamMinEmpty,
+        // streamReduceMapperThrows, streamMinMaxBasic, streamMinMaxTies,
+        // streamReduceNoIdentity, streamReduceNoIdentitySingleElement).
+        addOutputVerificationTest("MYT-577 findFirst", passPath + "streamFindFirst.mt");
+        addOutputVerificationTest("MYT-577 findFirst Pulls One Element",
+                                  passPath + "streamFindFirstShortCircuits.mt");
+        addOutputVerificationTest("MYT-577 min/max Return T?", passPath + "streamMinMaxNullable.mt");
+        addOutputVerificationTest("MYT-577 reduce Returns T?", passPath + "streamReduceNullable.mt");
+        addOutputVerificationTest("MYT-577 fold To Another Type", passPath + "streamFoldToOtherType.mt");
+        addOutputVerificationTest("MYT-577 minBy/maxBy", passPath + "streamMinByMaxBy.mt");
+        addOutputVerificationTest("MYT-577 minBy/maxBy First Among Ties", passPath + "streamMinByTies.mt");
+        addOutputVerificationTest("MYT-577 sumInt/sumFloat", passPath + "streamSumIntSumFloat.mt");
+        addOutputVerificationTest("MYT-577 average", passPath + "streamAverage.mt");
+        addOutputVerificationTest("MYT-577 joinToString", passPath + "streamJoinToString.mt");
+        addOutputVerificationTest("MYT-577 New Terminals On An Empty Stream",
+                                  passPath + "streamTerminalsEmpty.mt");
+        // Sequences of at most 8 elements, under the MYT-254 depth-2 OSR threshold.
+        addOutputVerificationTest("MYT-577 New Terminals HotLoop", passPath + "streamTerminalsHot.mt");
+        addTestFromFile("MYT-577 min() Result Used Without A Null Check",
+                       errorPath + "streamMinUncheckedNullable_error.mt",
+                       TestType::ERROR_EXPECTED,
+                       "Cannot call method 'getValue' on nullable receiver");
+        addTestFromFile("MYT-577 average() On An Empty Stream Throws",
+                       errorPath + "streamAverageEmptyThrows.mt",
+                       TestType::ERROR_EXPECTED,
+                       "NoSuchElementException: Stream.average: stream is empty");
+        // FAILING CANARY (MYT-624): a nullable expression may be assigned to a
+        // non-nullable declaration today, so `Int m = s.min(cmp);` compiles
+        // and this script runs to completion. Green once MYT-624 is fixed.
+        addTestFromFile("MYT-577 Int m = s.min(cmp) Does Not Compile (MYT-624 canary)",
+                       errorPath + "streamMinAssignNonNullable_error.mt",
+                       TestType::ERROR_EXPECTED);
+
+        // === MYT-578 COLLECTORS ===
+        addOutputVerificationTest("MYT-578 Collectors toList", passPath + "collectToList.mt");
+        addOutputVerificationTest("MYT-578 Collectors toSet", passPath + "collectToSet.mt");
+        addOutputVerificationTest("MYT-578 Collectors toMap", passPath + "collectToMap.mt");
+        addOutputVerificationTest("MYT-578 Collectors groupingBy Native Key",
+                                  passPath + "collectGroupingByNativeKey.mt");
+        addOutputVerificationTest("MYT-578 Collectors groupingBy User Key",
+                                  passPath + "collectGroupingByUserKey.mt");
+        addOutputVerificationTest("MYT-578 Collectors partitioningBy", passPath + "collectPartitioningBy.mt");
+        addOutputVerificationTest("MYT-578 Collectors counting", passPath + "collectCounting.mt");
+        addOutputVerificationTest("MYT-578 Collectors joining", passPath + "collectJoining.mt");
+        addOutputVerificationTest("MYT-578 Collect An Empty Stream", passPath + "collectEmptyStream.mt");
+        addOutputVerificationTest("MYT-578 Collectors Import Orders", passPath + "collectImportOrders.mt");
+        addOutputVerificationTest("MYT-578 Collect HotLoop", passPath + "collectHot.mt");
+        addTestFromFile("MYT-578 toMap Duplicate Key Throws",
+                       errorPath + "collectToMapDuplicateKey.mt",
+                       TestType::ERROR_EXPECTED,
+                       "IllegalStateException: Collectors.toMap: duplicate key 1");
+        addTestFromFile("MYT-578 A Collector Is Single-Use",
+                       errorPath + "collectorReuse.mt",
+                       TestType::ERROR_EXPECTED,
+                       "IllegalStateException: Collector has already been used");
+
+        // === MYT-579 INTERMEDIATES AND SOURCES ===
+        addOutputVerificationTest("MYT-579 takeWhile", passPath + "streamTakeWhile.mt");
+        addOutputVerificationTest("MYT-579 dropWhile", passPath + "streamDropWhile.mt");
+        addOutputVerificationTest("MYT-579 distinct Uses equals/hashCode",
+                                  passPath + "streamDistinctUsesEquals.mt");
+        addOutputVerificationTest("MYT-579 distinctBy", passPath + "streamDistinctBy.mt");
+        addOutputVerificationTest("MYT-579 sortedBy", passPath + "streamSortedBy.mt");
+        addOutputVerificationTest("MYT-579 sortedBy Is Stable", passPath + "streamSortedByStable.mt");
+        addOutputVerificationTest("MYT-579 zip", passPath + "streamZip.mt");
+        addOutputVerificationTest("MYT-579 zip Uneven Lengths", passPath + "streamZipUnevenLengths.mt");
+        addOutputVerificationTest("MYT-579 chunk", passPath + "streamChunk.mt");
+        addOutputVerificationTest("MYT-579 Streams::concat", passPath + "streamConcat.mt");
+        addOutputVerificationTest("MYT-579 Streams::iterate With limit", passPath + "streamIterateLimit.mt");
+        addOutputVerificationTest("MYT-579 Streams::iterate filter Then limit",
+                                  passPath + "streamIterateFilterLimit.mt");
+        addOutputVerificationTest("MYT-579 Streams::generate With takeWhile",
+                                  passPath + "streamGenerateTakeWhile.mt");
+        addOutputVerificationTest("MYT-579 New Intermediates HotLoop", passPath + "streamNewOpsHot.mt");
+        addTestFromFile("MYT-579 chunk(0) Throws",
+                       errorPath + "streamChunkZeroThrows.mt",
+                       TestType::ERROR_EXPECTED,
+                       "IllegalArgumentException: Stream.chunk: size must be positive, was 0");
+        addTestFromFile("MYT-579 concat Consumes Its Parents",
+                       errorPath + "streamConcatReusedParent.mt",
+                       TestType::ERROR_EXPECTED,
+                       "IllegalStateException: Stream has already been operated upon or closed");
     }
 }

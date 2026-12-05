@@ -8,6 +8,7 @@
 import * from "../Iterator.mt";
 import * from "../functional/Function.mt";
 import * from "../stream/Stream.mt";
+import * from "../exceptions/NoSuchElementException.mt";
 
 class StreamFlatMappingIterator<T, R> implements Iterator<R> {
     Iterator<T> source;
@@ -48,14 +49,14 @@ class StreamFlatMappingIterator<T, R> implements Iterator<R> {
 
     public function next(): R {
         if (!this.hasNext()) {
-            throw "No more elements in StreamFlatMappingIterator";
+            throw new NoSuchElementException("Iterator has no more elements");
         }
 
         // MYT-608: hasNext() set the inner iterator, but a call does not
         // narrow the nullable field, so it is read through a checked local.
         Iterator<R>? inner = this.currentInnerIterator;
         if (inner == null) {
-            throw "No more elements in StreamFlatMappingIterator";
+            throw new NoSuchElementException("Iterator has no more elements");
         }
         return inner.next();
     }
@@ -91,7 +92,7 @@ class ArrayIteratorForFlatMap<R> implements Iterator<R> {
 
     public function next(): R {
         if (this.index >= this.array.length) {
-            throw "No more elements";
+            throw new NoSuchElementException("Iterator has no more elements");
         }
         R element = this.array[this.index];
         this.index = this.index + 1;

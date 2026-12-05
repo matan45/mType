@@ -1,0 +1,7 @@
+ArrayList removed evens: true -> [5, 7]
+ArrayList nothing to remove: false -> [5, 7]
+LinkedList via List: true -> [2, 5, 6, 7]
+ArrayQueue: true -> [1, 2, 3]
+Stack: true -> [5, 4, 3]
+HashSet<Int>: true, size 4, contains 3: false
+HashSet<Tag>: true, size 4, contains 6: false

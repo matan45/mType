@@ -1,5 +1,6 @@
 // Test LinkedList functionality with proper output
 import * from "../../lib/collections/LinkedList.mt";
+import * from "../../lib/interfaces/List.mt";
 import * from "../../lib/primitives/String.mt";
 import * from "../../lib/primitives/Int.mt";
 
@@ -143,7 +144,8 @@ function testLinkedListFixed(): void {
     }
 
     // Test sublist
-    LinkedList<Int> subList = advancedList.subList(1, 4);
+    // MYT-574: subList returns List<T> (a copy).
+    List<Int> subList = advancedList.subList(1, 4);
     print("Sublist (1 to 4):");
     Int[] subArray = subList.toArray();
     for (int i = 0; i < subArray.length; i++) {
@@ -164,7 +166,8 @@ function testLinkedListFixed(): void {
         print("  " + i + ": " + beforeRemove[i].toString());
     }
 
-    int removedCount = removeAllList.removeAll(new String("Duplicate"));
+    // MYT-574: removeAll(T) was renamed removeEvery(T).
+    int removedCount = removeAllList.removeEvery(new String("Duplicate"));
     print("Removed " + removedCount + " duplicates");
 
     print("After removeAll:");

@@ -13,6 +13,7 @@
 #include "CompletionTestHelpers.hpp"
 #include "TempDir.hpp"
 #include "TestFixtures.hpp"
+#include "RepoRoot.hpp"
 
 #include <algorithm>
 #include <string>
@@ -1117,6 +1118,49 @@ void registerMyt428MembersOfTypeTests(LspTestHarness& harness) {
     });
 }
 
+// =====================================================================
+// MYT-580 — members added to the standard library by MYT-574/575 are
+// offered on interface-typed receivers. The document sits (unsaved) in the
+// repository's fixture tree, so its imports resolve against the real
+// library in mType/tests/testFiles/lib.
+// =====================================================================
+std::vector<CompletionItem> completeAgainstStdlib(const std::string& source, Position at) {
+    const auto root = findRepoRoot();
+    require(root.has_value(), "cannot find mType/tests/testFiles/lib above the working directory");
+    const auto probe = *root / "mType" / "tests" / "testFiles" / "collections" / "pass"
+        / "__myt580_completion_probe__.mt";
+    return completeAt(UriUtils::filePathToUri(probe.string()), source, at);
+}
+
+void registerMyt580StdlibMemberTests(LspTestHarness& harness) {
+    harness.addTest("MYT-580 List<Int> receiver offers isEmpty, forEach, stream and sort", []() {
+        auto items = completeAgainstStdlib(
+            "import * from \"../../lib/collections/ArrayList.mt\";\n"   // 0
+            "import * from \"../../lib/interfaces/List.mt\";\n"         // 1
+            "import * from \"../../lib/primitives/Int.mt\";\n"          // 2
+            "List<Int> xs = new ArrayList<Int>();\n"                   // 3
+            "xs.isEmpty();\n",                                         // 4
+            {4, 3});
+        for (const char* name : {"isEmpty", "forEach", "removeIf", "stream", "sort", "firstOrNull"}) {
+            require(hasItemWithLabel(items, name), std::string("List<Int> should offer ") + name + "()");
+        }
+    });
+
+    harness.addTest("MYT-580 Map<String, Int> receiver offers getOrDefault, merge and forEachEntry", []() {
+        auto items = completeAgainstStdlib(
+            "import * from \"../../lib/collections/HashMap.mt\";\n"     // 0
+            "import * from \"../../lib/interfaces/Map.mt\";\n"          // 1
+            "import * from \"../../lib/primitives/Int.mt\";\n"          // 2
+            "import * from \"../../lib/primitives/String.mt\";\n"       // 3
+            "Map<String, Int> m = new HashMap<String, Int>();\n"       // 4
+            "m.isEmpty();\n",                                          // 5
+            {5, 2});
+        for (const char* name : {"isEmpty", "getOrDefault", "merge", "computeIfAbsent", "forEachEntry"}) {
+            require(hasItemWithLabel(items, name), std::string("Map<String, Int> should offer ") + name + "()");
+        }
+    });
+}
+
 } // anonymous namespace
 
 void CompletionHandlerTestSuite::registerTests(LspTestHarness& harness) {
@@ -1835,6 +1879,9 @@ function topLevelFn(): void {}
 
     // MYT-535 — member completion after a lexer error.
     registerMyt535CompletionTests(harness);
+
+    // MYT-580 — new standard-library members on interface receivers.
+    registerMyt580StdlibMemberTests(harness);
 }
 
 } // namespace mtype::lsp::test

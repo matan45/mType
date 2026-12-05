@@ -1,0 +1,6 @@
+queue empty: null
+queue: 1
+stack empty: null null
+linked empty: null null
+stack: 2 1
+linked: 1 2

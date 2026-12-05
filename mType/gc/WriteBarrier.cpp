@@ -192,6 +192,105 @@ namespace gc
         }
     }
 
+    void visitEdges(void* object, config::GCObjectType type, const EdgeCallback& callback)
+    {
+        if (!object) return;
+        auto emit = [&callback](const GCEdge& edge) {
+            if (edge.object) callback(edge);
+        };
+        switch (type)
+        {
+            case config::GCObjectType::OBJECT_INSTANCE:
+            {
+                auto* instance = static_cast<runtimeTypes::klass::ObjectInstance*>(object);
+                instance->visitReferenceValues([&emit](const value::Value& v) { emit(edgeOf(v, false)); });
+                break;
+            }
+
+            case config::GCObjectType::BYTECODE_LAMBDA:
+            {
+                auto* lambda = static_cast<vm::runtime::BytecodeLambda*>(object);
+                if (lambda->capturedThis)
+                {
+                    GCEdge direct;
+                    direct.object = lambda->capturedThis.get();  // a shared_ptr owner
+                    emit(direct);
+                }
+                for (const auto& captured : lambda->snapshot)
+                    emit(edgeOf(captured, false));
+                if (lambda->capturedFrame)
+                {
+                    for (const auto& local : lambda->capturedFrame->locals)
+                        emit(edgeOf(local, false));
+                    for (auto parent = lambda->capturedFrame->parentFrame; parent; parent = parent->parentFrame)
+                        for (const auto& local : parent->locals)
+                            emit(edgeOf(local, false));
+                }
+                break;
+            }
+
+            case config::GCObjectType::NATIVE_ARRAY:
+            {
+                auto* array = static_cast<value::NativeArray*>(object);
+                if (array->getElementType() != value::ValueType::OBJECT &&
+                    array->getElementType() != value::ValueType::VOID)
+                {
+                    break;
+                }
+                const size_t n = array->size();
+                for (size_t i = 0; i < n; ++i)
+                {
+                    value::Value element = array->get(i);  // a copy
+                    emit(edgeOf(element, true));
+                }
+                break;
+            }
+
+            case config::GCObjectType::FLAT_MULTI_ARRAY:
+            {
+                auto* array = static_cast<value::FlatMultiArray*>(object);
+                const size_t n = array->totalSize();
+                for (size_t i = 0; i < n; ++i)
+                {
+                    value::Value element = array->get(i);  // a copy
+                    emit(edgeOf(element, true));
+                }
+                break;
+            }
+
+            case config::GCObjectType::SPARSE_MULTI_ARRAY:
+            {
+                auto* array = static_cast<value::SparseMultiArray*>(object);
+                const size_t n = array->totalSize();
+                for (size_t i = 0; i < n; ++i)
+                {
+                    value::Value element = array->get(i);  // a copy
+                    emit(edgeOf(element, true));
+                }
+                break;
+            }
+
+            case config::GCObjectType::PROMISE_VALUE:
+            {
+                auto* promise = static_cast<value::PromiseValue*>(object);
+                if (promise->isFulfilled())
+                {
+                    value::Value resolved = promise->getValue();  // a copy
+                    emit(edgeOf(resolved, true));
+                }
+                if (promise->isRejected())
+                {
+                    value::Value rejected = promise->getExceptionValue();  // a copy
+                    emit(edgeOf(rejected, true));
+                }
+                break;
+            }
+
+            default:
+                break;
+        }
+    }
+
     void breakReferences(void* object, config::GCObjectType type)
     {
         if (!object) return;

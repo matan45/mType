@@ -230,6 +230,13 @@ namespace vm::jit
         // unaffected and the field default-inits to nullptr.
         JitCodeCache* codeCache = nullptr;
 
+        // Short-circuit merges (JUMP_IF_FALSE_OR_POP / JUMP_IF_TRUE_OR_POP):
+        // target IP -> slot type the jump path leaves on the stack (the raw
+        // condition). reconcileShortCircuitMerge() makes the fall-through path
+        // agree before the label is bound. Appended last, like codeCache, so
+        // the positional brace-init at the construction sites is unaffected.
+        std::unordered_map<size_t, SlotType> shortCircuitMergeTypes;
+
         // MYT-251 step 2: constants widened (64 → 256, 32 → 96) alone, with
         // the MYT-248/249/250 workaround (s.currentCompilingFn.empty() bail
         // in tryEmitInlinedMethodCall) still active. While the workaround
@@ -297,6 +304,17 @@ namespace vm::jit
     // calls it before each instruction. clearSlotHint is for an emitter that
     // writes a slot's memory without publishing the register it came from.
     void dropDeadHints(JitEmissionState& s);
+
+    // Call right before binding the label at `ip` (every codegen loop does).
+    // When `ip` is the target of a short-circuit jump, the stack top was left
+    // by two paths: the jump path (the raw BOOL/INT condition, in stackBase)
+    // and the fall-through path (the right operand). If the right operand is a
+    // boxed value, unbox it into stackBase and retype the slot, so code after
+    // the label reads the same representation on both paths. Without this, a
+    // jump path read the boxed slot's stale Value: `return this.count <
+    // this.max && this.flag;` returned the old boxed `count` (truthy) when the
+    // comparison was false (found by MYT-572, LimitingIterator.hasNext).
+    void reconcileShortCircuitMerge(JitEmissionState& s, size_t ip);
     void clearSlotHint(JitEmissionState& s, int stackIdx);
     void emitBox(JitEmissionState& s, asmjit::x86::Gp destAddr,
                  int stackOff, SlotType type);

@@ -1,0 +1,3 @@
+after sortedWith, peeks: 0
+sorted: 1 2 3
+after forEach, peeks: 3

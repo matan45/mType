@@ -7,6 +7,7 @@ The 1.0.0 release is a stable-core release. The following advanced gaps are docu
 - Nested classes and nested interfaces are rejected at parse time (`mType/parser/ClassParser.cpp`, `mType/parser/InterfaceParser.cpp`).
 - Generic types are invariant on cast: `Container<Dog>` is not assignable to `Container<Animal>` even when `Dog extends Animal`, and a run-time cast between them throws `ClassCastException`. An object created as `new Box<T>()` in generic code records the type argument T stands for in that call; type arguments that are still not known at run time (T not bound by the creating frame, an array created as `new Box<T>[n]`, a cast target written in generic code) are not compared.
 - A null check does not narrow a variable that a lambda or nested function in the same body assigns (Kotlin's rule), neither inside the lambda nor in the outer code; a global assigned by a named function is never narrowed inside functions. Copy the value to a local first.
+- A lambda's write to a captured local of a function is lost when another lambda is created later in the same function (top-level script code is not affected). Write through an object field instead (`counter.n = counter.n + 1`). Tracked in MYT-622.
 - A lambda captures a variable declared in a loop body (or a for-each variable) per iteration. Reassigning such a variable after a lambda captures it, or inside a lambda, is a compile error; the `for (int i ...)` header variable cannot be captured when the loop changes it.
 - A value-class method that assigns `this.x` does not change the caller's variable (`p.bump()` leaves `p` as it was); assign the field from outside (`p.x = v` writes the changed copy back into `p`).
 - The default `equals` (a class with no `equals` of its own) never treats a field holding a box (`Int`, `String`, ...) or an array as equal, even when both objects hold the same box or array, so such a class is never equal to anything and never matches as a `HashMap` / `HashSet` key. Workaround: write `equals` and `hashCode`. Tracked in MYT-621.
@@ -16,7 +17,9 @@ The 1.0.0 release is a stable-core release. The following advanced gaps are docu
 
 ## Standard Library
 
-- `Stream.sorted()` is a stub that throws. `Comparable<T>` cannot be enforced at compile time on the stream's element type. Use `sortedWith(Comparator<T>)` instead (`lib/streams/StreamImpl.mt`).
+- A collection holds no `null` elements or keys (`IllegalArgumentException`), and a `HashMap` holding a `null` value cannot snapshot its values with `values()` (the list rejects the `null`). `getValues()` still returns them.
+- `Stream.collect` does not infer its result type through a `Stream<T>` receiver: write it on the variable (`List<Int> xs = s.collect(Collectors::toList<Int>());`). Group order in `Collectors::groupingBy` / `toMap` follows `HashMap` and is unspecified.
+- The set and list factories the abstract bases use (`AbstractSet.newEmptySet`, `AbstractList.newEmptyList`) are public because a protected method overridden in a subclass cannot be called from its base class at run time. Tracked in MYT-623.
 
 ## Runtime and JIT
 

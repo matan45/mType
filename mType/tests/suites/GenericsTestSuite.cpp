@@ -640,7 +640,7 @@ namespace tests::testSuite
         // tripwire: flips to a compile error when MYT-43 enforces bounds
         addOutputVerificationTest("MYT-565 Probe 5b Bound Not Enforced",
                     passPath + "probeBoundNotEnforced.mt");
-        // tripwire: line 2 flips to true when MYT-576 makes Int implement Comparable<Int>
+        // tripwire flipped by MYT-576: line 2 is true now that Int implements Comparable<Int>
         addOutputVerificationTest("MYT-565 Probe 5c Natural Order In Generic Class",
                     passPath + "probeNaturalOrderInGenericClass.mt");
 

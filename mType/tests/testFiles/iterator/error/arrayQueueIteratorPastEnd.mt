@@ -1,4 +1,6 @@
-// Error: ArrayQueue iterator next() past end returns null; deref throws NPE
+// Error (MYT-571): QueueIterator (ArrayQueue) next() past the end throws NoSuchElementException.
+// Before MYT-571 it printed an error and returned null, and this fixture
+// passed only because the script then dereferenced the null.
 import * from "../../lib/collections/ArrayQueue.mt";
 import * from "../../lib/Iterator.mt";
 import * from "../../lib/primitives/Int.mt";
@@ -8,7 +10,7 @@ q.enqueue(new Int(10));
 q.enqueue(new Int(20));
 
 Iterator<Int> iter = q.iterator();
-Int a = iter.next();
-Int b = iter.next();
-Int c = iter.next();
-print("should not reach: " + c.getValue());
+iter.next();
+iter.next();
+iter.next();
+print("should not reach");

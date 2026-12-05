@@ -1,0 +1,4 @@
+ArrayList via List: [1, 2, 3, 4, 5] size 5
+LinkedList via List: [1, 2, 3, 4, 5] size 5
+ArrayList grows on insert: [4, 3, 2, 1, 0]
+LinkedList addAt alias: [8, 9]

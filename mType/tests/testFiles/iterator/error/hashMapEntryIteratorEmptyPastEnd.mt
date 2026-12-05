@@ -1,5 +1,5 @@
-// Test: HashMap entry iterator on empty map
-// Purpose: Verify exception is thrown when calling next() on empty map iterator
+// Error: HashMap entry iterator on empty map
+// Purpose (MYT-571): verify NoSuchElementException is thrown when calling next() on empty map iterator
 
 import * from "../../lib/collections/HashMap.mt";
 import * from "../../lib/interfaces/MapEntry.mt";

@@ -50,6 +50,7 @@ namespace value
                                               environment::Environment* env, Value& out)
     {
         if (!isInterceptedMethod(kind_, methodName, args.size())) return false;
+        if (!acceptsArguments(args.empty() ? nullptr : &args[0])) return false;
         return invokeIntercepted(methodName, args, env, out);
     }
 

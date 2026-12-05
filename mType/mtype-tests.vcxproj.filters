@@ -5956,6 +5956,12 @@
     <None Include="tests\testFiles\class\pass\voidVsNullReturns.mt">
       <Filter>testFiles\class\pass</Filter>
     </None>
+    <None Include="tests\testFiles\collections\error\arrayListAddNullThrows.mt">
+      <Filter>testFiles\collections\error</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\error\arrayListFirstEmptyThrows.mt">
+      <Filter>testFiles\collections\error</Filter>
+    </None>
     <None Include="tests\testFiles\collections\error\arrayListGetEmptyList.mt">
       <Filter>testFiles\collections\error</Filter>
     </None>
@@ -5963,6 +5969,9 @@
       <Filter>testFiles\collections\error</Filter>
     </None>
     <None Include="tests\testFiles\collections\error\arrayListGetOutOfBounds.mt">
+      <Filter>testFiles\collections\error</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\error\arrayListRemoveAtOutOfBoundsThrows.mt">
       <Filter>testFiles\collections\error</Filter>
     </None>
     <None Include="tests\testFiles\collections\error\arrayListSetNegativeIndex.mt">
@@ -5974,10 +5983,19 @@
     <None Include="tests\testFiles\collections\error\arrayQueueDequeueEmptyDeref_error.mt">
       <Filter>testFiles\collections\error</Filter>
     </None>
+    <None Include="tests\testFiles\collections\error\arrayQueueDequeueEmptyThrows.mt">
+      <Filter>testFiles\collections\error</Filter>
+    </None>
     <None Include="tests\testFiles\collections\error\arrayQueuePeekEmptyDeref_error.mt">
       <Filter>testFiles\collections\error</Filter>
     </None>
+    <None Include="tests\testFiles\collections\error\firstOrNullUncheckedUse_error.mt">
+      <Filter>testFiles\collections\error</Filter>
+    </None>
     <None Include="tests\testFiles\collections\error\hashMapGetMissingAfterCollisionRemove.mt">
+      <Filter>testFiles\collections\error</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\error\hashMapPutNullKeyThrows.mt">
       <Filter>testFiles\collections\error</Filter>
     </None>
     <None Include="tests\testFiles\collections\error\ifaceCanaryWrongArity.mt">
@@ -5989,8 +6007,35 @@
     <None Include="tests\testFiles\collections\error\ifaceWrongArityTooFew.mt">
       <Filter>testFiles\collections\error</Filter>
     </None>
+    <None Include="tests\testFiles\collections\error\linkedListGetOutOfBoundsThrows.mt">
+      <Filter>testFiles\collections\error</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\error\listInsertOutOfBoundsThrows.mt">
+      <Filter>testFiles\collections\error</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\error\listSubListBadRangeThrows.mt">
+      <Filter>testFiles\collections\error</Filter>
+    </None>
     <None Include="tests\testFiles\collections\error\stackPopEmptyDeref_error.mt">
       <Filter>testFiles\collections\error</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\error\stackPopEmptyThrows.mt">
+      <Filter>testFiles\collections\error</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\error\stackPushNullThrows.mt">
+      <Filter>testFiles\collections\error</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\abstractBaseDispatchHot.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\abstractBaseDispatchHot.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\arrayListInitialCapacity.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\arrayListInitialCapacity.mt">
+      <Filter>testFiles\collections\pass</Filter>
     </None>
     <None Include="tests\testFiles\collections\pass\arrayListNestedResizeDuringSubstringScan.expected">
       <Filter>testFiles\collections\pass</Filter>
@@ -6046,6 +6091,12 @@
     <None Include="tests\testFiles\collections\pass\arrayQueueMultiCycleChurn.mt">
       <Filter>testFiles\collections\pass</Filter>
     </None>
+    <None Include="tests\testFiles\collections\pass\arrayQueueRemoveItem.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\arrayQueueRemoveItem.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
     <None Include="tests\testFiles\collections\pass\arrayQueueResizePreservesOrder.expected">
       <Filter>testFiles\collections\pass</Filter>
     </None>
@@ -6056,6 +6107,90 @@
       <Filter>testFiles\collections\pass</Filter>
     </None>
     <None Include="tests\testFiles\collections\pass\arrayQueueWrapAround.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\collectionBulkOps.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\collectionBulkOps.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\collectionBulkOpsSelfArgument.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\collectionBulkOpsSelfArgument.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\collectionExceptionsAreCatchable.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\collectionExceptionsAreCatchable.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\collectionForEach.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\collectionForEach.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\collectionForEachCapturedCounter.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\collectionForEachCapturedCounter.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\collectionHashCodeConsistentWithEquals.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\collectionHashCodeConsistentWithEquals.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\collectionIsEmptyAlias.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\collectionIsEmptyAlias.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\collectionRemoveIf.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\collectionRemoveIf.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\collectionStreamViaInterface.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\collectionStreamViaInterface.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\collectionToStringAllSix.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\collectionToStringAllSix.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\comparatorsComparingKey.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\comparatorsComparingKey.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\comparatorsNaturalAndReverse.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\comparatorsNaturalAndReverse.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\comparatorsReversed.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\comparatorsReversed.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\comparatorsThenComparing.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\comparatorsThenComparing.mt">
       <Filter>testFiles\collections\pass</Filter>
     </None>
     <None Include="tests\testFiles\collections\pass\hashCodeBoxThroughTypeParameter.expected">
@@ -6122,6 +6257,12 @@
       <Filter>testFiles\collections\pass</Filter>
     </None>
     <None Include="tests\testFiles\collections\pass\hashMapNativeStoreEntryIteratorJitCanary.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\hashMapNullKeyParity.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\hashMapNullKeyParity.mt">
       <Filter>testFiles\collections\pass</Filter>
     </None>
     <None Include="tests\testFiles\collections\pass\hashMapParityCore.expected">
@@ -6212,6 +6353,12 @@
       <Filter>testFiles\collections\pass</Filter>
     </None>
     <None Include="tests\testFiles\collections\pass\hashSetHashCodeContents.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\hashSetNullElementParity.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\hashSetNullElementParity.mt">
       <Filter>testFiles\collections\pass</Filter>
     </None>
     <None Include="tests\testFiles\collections\pass\hashSetParityAlgebra.expected">
@@ -6451,6 +6598,12 @@
     <None Include="tests\testFiles\collections\pass\jitBoxEqualsOnGenericArrayElementHot.mt">
       <Filter>testFiles\collections\pass</Filter>
     </None>
+    <None Include="tests\testFiles\collections\pass\jsonEmptyListThenAdd.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\jsonEmptyListThenAdd.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
     <None Include="tests\testFiles\collections\pass\linkedListContainsAndSize.expected">
       <Filter>testFiles\collections\pass</Filter>
     </None>
@@ -6461,6 +6614,12 @@
       <Filter>testFiles\collections\pass</Filter>
     </None>
     <None Include="tests\testFiles\collections\pass\linkedListDrainAndReuse.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\linkedListRemoveEvery.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\linkedListRemoveEvery.mt">
       <Filter>testFiles\collections\pass</Filter>
     </None>
     <None Include="tests\testFiles\collections\pass\linkedListRemoveHeadAndTail.expected">
@@ -6493,10 +6652,118 @@
     <None Include="tests\testFiles\collections\pass\linkedListSortDescending.mt">
       <Filter>testFiles\collections\pass</Filter>
     </None>
+    <None Include="tests\testFiles\collections\pass\listEqualsAcrossImplementations.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\listEqualsAcrossImplementations.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\listFirstOrNull.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\listFirstOrNull.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
     <None Include="tests\testFiles\collections\pass\listHashCodeStringElements.expected">
       <Filter>testFiles\collections\pass</Filter>
     </None>
     <None Include="tests\testFiles\collections\pass\listHashCodeStringElements.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\listInsert.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\listInsert.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\listSortComparator.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\listSortComparator.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\listSubListIsCopy.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\listSubListIsCopy.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapComputeIfAbsentCalledOnce.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapComputeIfAbsentCalledOnce.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapComputeIfPresent.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapComputeIfPresent.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapEntriesForEachViaInterface.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapEntriesForEachViaInterface.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapEqualsNativeAndUserKey.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapEqualsNativeAndUserKey.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapForEachEntry.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapForEachEntry.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapGetOrDefault.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapGetOrDefault.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapGroupingIdiom.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapGroupingIdiom.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapKeysValuesEntriesSnapshots.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapKeysValuesEntriesSnapshots.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapMergeHot.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapMergeHot.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapMergeWordCount.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapMergeWordCount.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapParityNewMethodsNativeAndUserKey.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapParityNewMethodsNativeAndUserKey.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapPutIfAbsent.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapPutIfAbsent.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapToString.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\mapToString.mt">
       <Filter>testFiles\collections\pass</Filter>
     </None>
     <None Include="tests\testFiles\collections\pass\nativeStoreBootstrap.mt">
@@ -6506,6 +6773,54 @@
       <Filter>testFiles\collections\pass</Filter>
     </None>
     <None Include="tests\testFiles\collections\pass\nativeStoreHashCodeHot.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\queuePeekOrNull.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\queuePeekOrNull.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\setEqualsUnordered.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\setEqualsUnordered.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\sortIsStable.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\sortIsStable.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\sortLargeSortedInput.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\sortLargeSortedInput.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\sortNaturalFloat.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\sortNaturalFloat.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\sortNaturalInt.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\sortNaturalInt.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\sortNaturalString.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\sortNaturalString.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\sortUserComparable.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\sortUserComparable.mt">
       <Filter>testFiles\collections\pass</Filter>
     </None>
     <None Include="tests\testFiles\collections\pass\stackEmptyOps.expected">
@@ -6524,6 +6839,18 @@
       <Filter>testFiles\collections\pass</Filter>
     </None>
     <None Include="tests\testFiles\collections\pass\stackPeekAfterPushPop.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\stackRemoveItem.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\stackRemoveItem.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\stackToArrayMatchesIterator.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\stackToArrayMatchesIterator.mt">
       <Filter>testFiles\collections\pass</Filter>
     </None>
     <None Include="tests\testFiles\collections\pass\stdlibContractBootstrap.mt">
@@ -7157,6 +7484,12 @@
       <Filter>testFiles\controlFlow\pass</Filter>
     </None>
     <None Include="tests\testFiles\controlFlow\pass\safeNavOnNonNullable_pass.mt">
+      <Filter>testFiles\controlFlow\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\controlFlow\pass\shortCircuitBoxedOperandHot.expected">
+      <Filter>testFiles\controlFlow\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\controlFlow\pass\shortCircuitBoxedOperandHot.mt">
       <Filter>testFiles\controlFlow\pass</Filter>
     </None>
     <None Include="tests\testFiles\controlFlow\pass\spacedOperators.expected">
@@ -8578,6 +8911,42 @@
     <None Include="tests\testFiles\error\pass\errorWhileRetryUntilSuccess_pass.mt">
       <Filter>testFiles\error\pass</Filter>
     </None>
+    <None Include="tests\testFiles\error\pass\finallyCalleeReturnKeepsException.expected">
+      <Filter>testFiles\error\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\error\pass\finallyCalleeReturnKeepsException.mt">
+      <Filter>testFiles\error\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\error\pass\finallyCalleeReturnKeepsExceptionHot.expected">
+      <Filter>testFiles\error\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\error\pass\finallyCalleeReturnKeepsExceptionHot.mt">
+      <Filter>testFiles\error\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\error\pass\finallyCalleeTryCatchKeepsException.expected">
+      <Filter>testFiles\error\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\error\pass\finallyCalleeTryCatchKeepsException.mt">
+      <Filter>testFiles\error\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\error\pass\finallyCalleeTryFinallyKeepsException.expected">
+      <Filter>testFiles\error\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\error\pass\finallyCalleeTryFinallyKeepsException.mt">
+      <Filter>testFiles\error\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\error\pass\finallyReturnStillSuppresses.expected">
+      <Filter>testFiles\error\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\error\pass\finallyReturnStillSuppresses.mt">
+      <Filter>testFiles\error\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\error\pass\jitThrowFromCompiledMethod.expected">
+      <Filter>testFiles\error\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\error\pass\jitThrowFromCompiledMethod.mt">
+      <Filter>testFiles\error\pass</Filter>
+    </None>
     <None Include="tests\testFiles\error\pass\modules\CustomException.mt">
       <Filter>testFiles\error\pass\modules</Filter>
     </None>
@@ -8900,6 +9269,12 @@
       <Filter>testFiles\gc\pass</Filter>
     </None>
     <None Include="tests\testFiles\gc\pass\deepCycle.mt">
+      <Filter>testFiles\gc\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\gc\pass\doublyLinkedListSurvivesCollection.expected">
+      <Filter>testFiles\gc\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\gc\pass\doublyLinkedListSurvivesCollection.mt">
       <Filter>testFiles\gc\pass</Filter>
     </None>
     <None Include="tests\testFiles\gc\pass\forceAbort.expected">
@@ -13054,6 +13429,9 @@
     <None Include="tests\testFiles\iterator\error\hashMapEntryIteratorPastEnd.mt">
       <Filter>testFiles\iterator\error</Filter>
     </None>
+    <None Include="tests\testFiles\iterator\error\hashMapKeyIteratorPastEnd.mt">
+      <Filter>testFiles\iterator\error</Filter>
+    </None>
     <None Include="tests\testFiles\iterator\error\hashMapValueIteratorEmptyPastEnd.mt">
       <Filter>testFiles\iterator\error</Filter>
     </None>
@@ -13900,6 +14278,18 @@
     <None Include="tests\testFiles\lib\annotations\Targets.mt">
       <Filter>testFiles\lib\annotations</Filter>
     </None>
+    <None Include="tests\testFiles\lib\collections\AbstractCollection.mt">
+      <Filter>testFiles\lib\collections</Filter>
+    </None>
+    <None Include="tests\testFiles\lib\collections\AbstractList.mt">
+      <Filter>testFiles\lib\collections</Filter>
+    </None>
+    <None Include="tests\testFiles\lib\collections\AbstractMap.mt">
+      <Filter>testFiles\lib\collections</Filter>
+    </None>
+    <None Include="tests\testFiles\lib\collections\AbstractSet.mt">
+      <Filter>testFiles\lib\collections</Filter>
+    </None>
     <None Include="tests\testFiles\lib\collections\ArrayList.mt">
       <Filter>testFiles\lib\collections</Filter>
     </None>
@@ -13930,7 +14320,13 @@
     <None Include="tests\testFiles\lib\exceptions\IllegalArgumentException.mt">
       <Filter>testFiles\lib\exceptions</Filter>
     </None>
+    <None Include="tests\testFiles\lib\exceptions\IllegalStateException.mt">
+      <Filter>testFiles\lib\exceptions</Filter>
+    </None>
     <None Include="tests\testFiles\lib\exceptions\IndexOutOfBoundsException.mt">
+      <Filter>testFiles\lib\exceptions</Filter>
+    </None>
+    <None Include="tests\testFiles\lib\exceptions\NoSuchElementException.mt">
       <Filter>testFiles\lib\exceptions</Filter>
     </None>
     <None Include="tests\testFiles\lib\exceptions\NullPointerException.mt">
@@ -13938,6 +14334,12 @@
     </None>
     <None Include="tests\testFiles\lib\exceptions\RuntimeException.mt">
       <Filter>testFiles\lib\exceptions</Filter>
+    </None>
+    <None Include="tests\testFiles\lib\exceptions\UnsupportedOperationException.mt">
+      <Filter>testFiles\lib\exceptions</Filter>
+    </None>
+    <None Include="tests\testFiles\lib\functional\BiConsumer.mt">
+      <Filter>testFiles\lib\functional</Filter>
     </None>
     <None Include="tests\testFiles\lib\functional\BiFunction.mt">
       <Filter>testFiles\lib\functional</Filter>
@@ -13948,6 +14350,9 @@
     <None Include="tests\testFiles\lib\functional\Comparator.mt">
       <Filter>testFiles\lib\functional</Filter>
     </None>
+    <None Include="tests\testFiles\lib\functional\Comparators.mt">
+      <Filter>testFiles\lib\functional</Filter>
+    </None>
     <None Include="tests\testFiles\lib\functional\Consumer.mt">
       <Filter>testFiles\lib\functional</Filter>
     </None>
@@ -13955,6 +14360,15 @@
       <Filter>testFiles\lib\functional</Filter>
     </None>
     <None Include="tests\testFiles\lib\functional\Predicate.mt">
+      <Filter>testFiles\lib\functional</Filter>
+    </None>
+    <None Include="tests\testFiles\lib\functional\Supplier.mt">
+      <Filter>testFiles\lib\functional</Filter>
+    </None>
+    <None Include="tests\testFiles\lib\functional\ToFloatFunction.mt">
+      <Filter>testFiles\lib\functional</Filter>
+    </None>
+    <None Include="tests\testFiles\lib\functional\ToIntFunction.mt">
       <Filter>testFiles\lib\functional</Filter>
     </None>
     <None Include="tests\testFiles\lib\interfaces\Comparable.mt">
@@ -13981,7 +14395,7 @@
     <None Include="tests\testFiles\lib\internal\Node.mt">
       <Filter>testFiles\lib\internal</Filter>
     </None>
-    <None Include="tests\testFiles\lib\iterators\FlatMappingIterator.mt">
+    <None Include="tests\testFiles\lib\iterators\ArrayIteratorHelper.mt">
       <Filter>testFiles\lib\iterators</Filter>
     </None>
     <None Include="tests\testFiles\lib\iterators\HashMapEntryIterator.mt">
@@ -14161,13 +14575,16 @@
     <None Include="tests\testFiles\lib\reflect\Parameter.mt">
       <Filter>testFiles\lib\reflect</Filter>
     </None>
+    <None Include="tests\testFiles\lib\stream\Collector.mt">
+      <Filter>testFiles\lib\stream</Filter>
+    </None>
+    <None Include="tests\testFiles\lib\stream\Collectors.mt">
+      <Filter>testFiles\lib\stream</Filter>
+    </None>
     <None Include="tests\testFiles\lib\stream\Stream.mt">
       <Filter>testFiles\lib\stream</Filter>
     </None>
     <None Include="tests\testFiles\lib\stream\StreamImpl.mt">
-      <Filter>testFiles\lib\stream</Filter>
-    </None>
-    <None Include="tests\testFiles\lib\stream\StreamToIteratorAdapter.mt">
       <Filter>testFiles\lib\stream</Filter>
     </None>
     <None Include="tests\testFiles\lib\stream\Streams.mt">
@@ -16189,10 +16606,25 @@
     <None Include="tests\testFiles\scriptapi\staticFinalInterop.mt">
       <Filter>testFiles\scriptapi</Filter>
     </None>
+    <None Include="tests\testFiles\stream\error\collectToMapDuplicateKey.mt">
+      <Filter>testFiles\stream\error</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\error\collectorReuse.mt">
+      <Filter>testFiles\stream\error</Filter>
+    </None>
     <None Include="tests\testFiles\stream\error\streamAllMatchNullPredicate.mt">
       <Filter>testFiles\stream\error</Filter>
     </None>
     <None Include="tests\testFiles\stream\error\streamAnyMatchNullPredicate.mt">
+      <Filter>testFiles\stream\error</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\error\streamAverageEmptyThrows.mt">
+      <Filter>testFiles\stream\error</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\error\streamChunkZeroThrows.mt">
+      <Filter>testFiles\stream\error</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\error\streamConcatReusedParent.mt">
       <Filter>testFiles\stream\error</Filter>
     </None>
     <None Include="tests\testFiles\stream\error\streamFilterPredicateThrows.mt">
@@ -16204,7 +16636,13 @@
     <None Include="tests\testFiles\stream\error\streamMapMapperThrows.mt">
       <Filter>testFiles\stream\error</Filter>
     </None>
+    <None Include="tests\testFiles\stream\error\streamMinAssignNonNullable_error.mt">
+      <Filter>testFiles\stream\error</Filter>
+    </None>
     <None Include="tests\testFiles\stream\error\streamMinEmpty.mt">
+      <Filter>testFiles\stream\error</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\error\streamMinUncheckedNullable_error.mt">
       <Filter>testFiles\stream\error</Filter>
     </None>
     <None Include="tests\testFiles\stream\error\streamNoneMatchNullPredicate.mt">
@@ -16231,11 +16669,77 @@
     <None Include="tests\testFiles\stream\error\streamSkipNegative.mt">
       <Filter>testFiles\stream\error</Filter>
     </None>
-    <None Include="tests\testFiles\stream\error\streamSortedThrows.mt">
+    <None Include="tests\testFiles\stream\error\streamSortedNotComparable.mt">
       <Filter>testFiles\stream\error</Filter>
     </None>
     <None Include="tests\testFiles\stream\error\streamSortedWithNullComparator.mt">
       <Filter>testFiles\stream\error</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\collectCounting.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\collectCounting.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\collectEmptyStream.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\collectEmptyStream.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\collectGroupingByNativeKey.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\collectGroupingByNativeKey.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\collectGroupingByUserKey.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\collectGroupingByUserKey.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\collectHot.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\collectHot.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\collectImportOrders.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\collectImportOrders.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\collectJoining.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\collectJoining.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\collectPartitioningBy.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\collectPartitioningBy.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\collectToList.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\collectToList.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\collectToMap.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\collectToMap.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\collectToSet.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\collectToSet.mt">
+      <Filter>testFiles\stream\pass</Filter>
     </None>
     <None Include="tests\testFiles\stream\pass\streamAllMatch.expected">
       <Filter>testFiles\stream\pass</Filter>
@@ -16253,6 +16757,12 @@
       <Filter>testFiles\stream\pass</Filter>
     </None>
     <None Include="tests\testFiles\stream\pass\streamArrayQueueSource.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamAverage.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamAverage.mt">
       <Filter>testFiles\stream\pass</Filter>
     </None>
     <None Include="tests\testFiles\stream\pass\streamBasicOperations.expected">
@@ -16273,6 +16783,24 @@
     <None Include="tests\testFiles\stream\pass\streamChaining.mt">
       <Filter>testFiles\stream\pass</Filter>
     </None>
+    <None Include="tests\testFiles\stream\pass\streamChunk.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamChunk.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamCloseOnThrow.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamCloseOnThrow.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamConcat.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamConcat.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
     <None Include="tests\testFiles\stream\pass\streamCount.expected">
       <Filter>testFiles\stream\pass</Filter>
     </None>
@@ -16283,6 +16811,30 @@
       <Filter>testFiles\stream\pass</Filter>
     </None>
     <None Include="tests\testFiles\stream\pass\streamDistinct.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamDistinctBy.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamDistinctBy.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamDistinctLimitNoReadAhead.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamDistinctLimitNoReadAhead.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamDistinctUsesEquals.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamDistinctUsesEquals.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamDropWhile.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamDropWhile.mt">
       <Filter>testFiles\stream\pass</Filter>
     </None>
     <None Include="tests\testFiles\stream\pass\streamEmptyArray.expected">
@@ -16297,6 +16849,30 @@
     <None Include="tests\testFiles\stream\pass\streamEmptyTerminals.mt">
       <Filter>testFiles\stream\pass</Filter>
     </None>
+    <None Include="tests\testFiles\stream\pass\streamFailLoudHot.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamFailLoudHot.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamFilterLimitNoReadAhead.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamFilterLimitNoReadAhead.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamFindFirst.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamFindFirst.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamFindFirstShortCircuits.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamFindFirstShortCircuits.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
     <None Include="tests\testFiles\stream\pass\streamFlatMap.expected">
       <Filter>testFiles\stream\pass</Filter>
     </None>
@@ -16309,6 +16885,12 @@
     <None Include="tests\testFiles\stream\pass\streamFlatMapEmptyOuter.mt">
       <Filter>testFiles\stream\pass</Filter>
     </None>
+    <None Include="tests\testFiles\stream\pass\streamFoldToOtherType.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamFoldToOtherType.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
     <None Include="tests\testFiles\stream\pass\streamForEach.expected">
       <Filter>testFiles\stream\pass</Filter>
     </None>
@@ -16319,6 +16901,12 @@
       <Filter>testFiles\stream\pass</Filter>
     </None>
     <None Include="tests\testFiles\stream\pass\streamFromIterable.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamGenerateTakeWhile.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamGenerateTakeWhile.mt">
       <Filter>testFiles\stream\pass</Filter>
     </None>
     <None Include="tests\testFiles\stream\pass\streamHashMap.expected">
@@ -16339,6 +16927,24 @@
     <None Include="tests\testFiles\stream\pass\streamHashSetSource.mt">
       <Filter>testFiles\stream\pass</Filter>
     </None>
+    <None Include="tests\testFiles\stream\pass\streamIterateFilterLimit.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamIterateFilterLimit.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamIterateLimit.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamIterateLimit.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamJoinToString.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamJoinToString.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
     <None Include="tests\testFiles\stream\pass\streamLimit.expected">
       <Filter>testFiles\stream\pass</Filter>
     </None>
@@ -16351,16 +16957,40 @@
     <None Include="tests\testFiles\stream\pass\streamLinkedListSource.mt">
       <Filter>testFiles\stream\pass</Filter>
     </None>
+    <None Include="tests\testFiles\stream\pass\streamMinByMaxBy.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamMinByMaxBy.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamMinByTies.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamMinByTies.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
     <None Include="tests\testFiles\stream\pass\streamMinMaxBasic.expected">
       <Filter>testFiles\stream\pass</Filter>
     </None>
     <None Include="tests\testFiles\stream\pass\streamMinMaxBasic.mt">
       <Filter>testFiles\stream\pass</Filter>
     </None>
+    <None Include="tests\testFiles\stream\pass\streamMinMaxNullable.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamMinMaxNullable.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
     <None Include="tests\testFiles\stream\pass\streamMinMaxTies.expected">
       <Filter>testFiles\stream\pass</Filter>
     </None>
     <None Include="tests\testFiles\stream\pass\streamMinMaxTies.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamNewOpsHot.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamNewOpsHot.mt">
       <Filter>testFiles\stream\pass</Filter>
     </None>
     <None Include="tests\testFiles\stream\pass\streamNoneMatch.expected">
@@ -16417,10 +17047,34 @@
     <None Include="tests\testFiles\stream\pass\streamReduceNoIdentitySingleElement.mt">
       <Filter>testFiles\stream\pass</Filter>
     </None>
+    <None Include="tests\testFiles\stream\pass\streamReduceNullable.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamReduceNullable.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
     <None Include="tests\testFiles\stream\pass\streamSkip.expected">
       <Filter>testFiles\stream\pass</Filter>
     </None>
     <None Include="tests\testFiles\stream\pass\streamSkip.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamSortedBy.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamSortedBy.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamSortedByStable.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamSortedByStable.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamSortedNatural.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamSortedNatural.mt">
       <Filter>testFiles\stream\pass</Filter>
     </None>
     <None Include="tests\testFiles\stream\pass\streamSortedWith.expected">
@@ -16441,10 +17095,58 @@
     <None Include="tests\testFiles\stream\pass\streamSortedWithDescending.mt">
       <Filter>testFiles\stream\pass</Filter>
     </None>
+    <None Include="tests\testFiles\stream\pass\streamSortedWithIsLazy.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamSortedWithIsLazy.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
     <None Include="tests\testFiles\stream\pass\streamStackSource.expected">
       <Filter>testFiles\stream\pass</Filter>
     </None>
     <None Include="tests\testFiles\stream\pass\streamStackSource.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamSumIntSumFloat.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamSumIntSumFloat.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamTakeWhile.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamTakeWhile.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamTerminalsEmpty.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamTerminalsEmpty.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamTerminalsHot.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamTerminalsHot.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamTypedExceptionsCatchable.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamTypedExceptionsCatchable.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamZip.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamZip.mt">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamZipUnevenLengths.expected">
+      <Filter>testFiles\stream\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\stream\pass\streamZipUnevenLengths.mt">
       <Filter>testFiles\stream\pass</Filter>
     </None>
     <None Include="tests\testFiles\stringpool\StringPoolTestSuite.expected">

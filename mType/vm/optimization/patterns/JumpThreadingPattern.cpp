@@ -4,9 +4,76 @@
 #include "../../bytecode/OpCode.hpp"
 #include "../analysis/ControlFlowAnalyzer.hpp"
 #include <algorithm>
+#include <utility>
+#include <vector>
 
 namespace vm::optimization::patterns
 {
+    namespace
+    {
+        // The non-native functions' [start, end) ranges, sorted by start.
+        // Scanning getFunctions() for every jump on every chain step was the
+        // biggest single cost of compiling a large import closure. Rebuilt
+        // only when the program, its length or its function count changes: a
+        // same-length rewrite never moves a function and a length-changing one
+        // changes the length. Even a stale table could only report two
+        // offsets of one function as different (no threading), since compiled
+        // jumps never cross a function boundary.
+        struct FunctionRangeIndex
+        {
+            const bytecode::BytecodeProgram* program = nullptr;
+            size_t instructionCount = static_cast<size_t>(-1);
+            size_t functionCount = 0;
+            std::vector<std::pair<size_t, size_t>> ranges;
+        };
+
+        const FunctionRangeIndex& functionRangeIndex(const bytecode::BytecodeProgram& program)
+        {
+            thread_local FunctionRangeIndex index;
+            const auto& functions = program.getFunctions();
+            if (index.program == &program &&
+                index.instructionCount == program.getInstructionCount() &&
+                index.functionCount == functions.size())
+            {
+                return index;
+            }
+            index.program = &program;
+            index.instructionCount = program.getInstructionCount();
+            index.functionCount = functions.size();
+            index.ranges.clear();
+            for (const auto& entry : functions)
+            {
+                const auto& meta = entry.second;
+                // Natives own no instructions (their offsets are placeholders).
+                if (meta.isNative || meta.instructionCount == 0)
+                {
+                    continue;
+                }
+                index.ranges.emplace_back(meta.startOffset, meta.startOffset + meta.instructionCount);
+            }
+            std::sort(index.ranges.begin(), index.ranges.end());
+            return index;
+        }
+
+        // The innermost function range holding `offset` (a lambda body may sit
+        // inside its enclosing function's range), or -1 for global code.
+        long long containingRange(const FunctionRangeIndex& index, size_t offset)
+        {
+            const auto& ranges = index.ranges;
+            auto it = std::upper_bound(ranges.begin(), ranges.end(),
+                                       std::make_pair(offset, static_cast<size_t>(-1)));
+            while (it != ranges.begin())
+            {
+                --it;
+                if (offset < it->second)
+                {
+                    return static_cast<long long>(it - ranges.begin());
+                }
+            }
+            return -1;
+        }
+    }
+
     using namespace bytecode;
 
     bool JumpThreadingPattern::matches(const BytecodeProgram& program,
@@ -95,6 +162,14 @@ namespace vm::optimization::patterns
         // This prevents multiple passes for long jump chains
         int effectiveMaxDepth = std::max(maxDepth, static_cast<int>(program.getInstructionCount()));
 
+        // Every offset already on the chain. A jump back to any of them is a
+        // cycle; checking only the start let a cycle further along spin until
+        // effectiveMaxDepth (the whole program's length), scanning every
+        // function per step. All nodes of such a cycle are unconditional
+        // jumps around one infinite loop, so stopping at the first repeat is
+        // as good a target as any other.
+        std::vector<size_t> visited{startOffset};
+
         while (depth < effectiveMaxDepth && currentOffset < program.getInstructionCount())
         {
             const auto& instr = program.getInstruction(currentOffset);
@@ -112,10 +187,11 @@ namespace vm::optimization::patterns
                 }
 
                 // Detect cycles (avoid infinite loops)
-                if (nextTarget == currentOffset || nextTarget == startOffset)
+                if (std::find(visited.begin(), visited.end(), nextTarget) != visited.end())
                 {
                     break;
                 }
+                visited.push_back(nextTarget);
 
                 currentOffset = nextTarget;
                 depth++;
@@ -182,26 +258,9 @@ namespace vm::optimization::patterns
     bool JumpThreadingPattern::areInSameFunction(const bytecode::BytecodeProgram& program,
                                                   size_t offset1, size_t offset2)
     {
-        const auto& functions = program.getFunctions();
-
-        const bytecode::BytecodeProgram::FunctionMetadata* func1 = nullptr;
-        const bytecode::BytecodeProgram::FunctionMetadata* func2 = nullptr;
-
-        for (const auto& [name, meta] : functions)
-        {
-            size_t start = meta.startOffset;
-            size_t end = start + meta.instructionCount;
-
-            if (offset1 >= start && offset1 < end) func1 = &meta;
-            if (offset2 >= start && offset2 < end) func2 = &meta;
-
-            if (func1 && func2) break;
-        }
-
-        // Both in global code, or both in the same function
-        if (!func1 && !func2) return true;
-        if (!func1 || !func2) return false;
-        return func1->startOffset == func2->startOffset;
+        // Both in global code (-1), or both in the same innermost function.
+        const auto& index = functionRangeIndex(program);
+        return containingRange(index, offset1) == containingRange(index, offset2);
     }
 
 } // namespace vm::optimization::patterns

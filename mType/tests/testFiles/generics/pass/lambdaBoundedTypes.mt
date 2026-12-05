@@ -2,22 +2,22 @@ import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/primitives/String.mt";
 
 // Lambda with bounded generic types
-interface Comparable {
-    function compare(Comparable other): Int;
+interface Ordered {
+    function compare(Ordered other): Int;
 }
 
 interface Formatter<T> {
     function format(T input): String;
 }
 
-class Number implements Comparable {
+class Number implements Ordered {
     Int value;
 
     public constructor(Int v) {
         value = v;
     }
 
-    public function compare(Comparable other): Int {
+    public function compare(Ordered other): Int {
         return new Int(0);
     }
 
@@ -26,7 +26,7 @@ class Number implements Comparable {
     }
 }
 
-class Processor<T extends Comparable> {
+class Processor<T extends Ordered> {
     Formatter<T> formatter;
 
     public function setFormatter(Formatter<T> f): void {

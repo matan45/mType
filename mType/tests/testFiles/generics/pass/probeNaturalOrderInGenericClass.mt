@@ -2,8 +2,8 @@
 // class. `compareTo` on a `T` element dispatches at run time by name, for both
 // the primitive box `Int` and a value class implementing Comparable<Money>.
 // Limits, one per line of output:
-//   line 2: `Int` does not implement Comparable today (MYT-576 tripwire; it
-//           flips to `true` once Int declares `implements Comparable<Int>`).
+//   line 2: `Int` implements Comparable<Int> since MYT-576 (this tripwire
+//           printed `false` before).
 //   line 5: `isClassOf Comparable<T>` inside generic code is false even for a
 //           Comparable<Money> element: the target `Comparable<T>` is not
 //           substituted. A runtime guard in Stream.sorted() must test the raw

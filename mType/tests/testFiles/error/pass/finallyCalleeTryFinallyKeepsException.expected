@@ -1,0 +1,4 @@
+log cleanup
+log end
+finally end
+caught outer

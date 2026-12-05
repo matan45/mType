@@ -384,23 +384,34 @@ namespace mtype::lsp::internal
 
     std::vector<CompletionItem> collectionCompletions()
     {
-        static const std::vector<std::pair<std::string, std::string>> kCollections = {
-            {"List", "List<T>: dynamic resizable list"},
-            {"LinkedList", "LinkedList<T>: doubly-linked list"},
-            {"Stack", "Stack<T>: LIFO stack"},
-            {"Queue", "Queue<T>: FIFO queue"},
-            {"HashMap", "HashMap<K,V>: hash-based map"},
-            {"HashSet", "HashSet<T>: hash-based set"}
+        struct CollectionType { const char* name; const char* description; bool isInterface; };
+        static const std::vector<CollectionType> kCollections = {
+            // Standard-library collection classes and the interfaces they are
+            // declared through (MYT-580); keep in step with
+            // HoverHandler::getTypeHover and website/docs/stdlib/collections.md.
+            {"ArrayList", "ArrayList<T>: array-backed List", false},
+            {"LinkedList", "LinkedList<T>: doubly linked List and Deque", false},
+            {"HashSet", "HashSet<T>: hash-based Set", false},
+            {"HashMap", "HashMap<K,V>: hash-based Map", false},
+            {"ArrayQueue", "ArrayQueue<T>: FIFO Queue (ring buffer)", false},
+            {"Stack", "Stack<T>: LIFO Deque (front = top)", false},
+            {"Collection", "Collection<T>: interface of the five non-map collections", true},
+            {"List", "List<T>: ordered Collection interface", true},
+            {"Set", "Set<T>: Collection interface without duplicates", true},
+            {"Queue", "Queue<T>: FIFO Collection interface", true},
+            {"Deque", "Deque<T>: double-ended Collection interface", true},
+            {"Map", "Map<K,V>: key-value interface", true}
         };
         std::vector<CompletionItem> items;
         items.reserve(kCollections.size());
-        for (const auto& [name, description] : kCollections) {
+        for (const auto& type : kCollections) {
             CompletionItem item;
-            item.label = name;
-            item.kind = static_cast<int>(CompletionItemKind::Class);
-            item.detail = "collection type";
-            item.documentation = description;
-            item.insertText = name;
+            item.label = type.name;
+            item.kind = static_cast<int>(type.isInterface ? CompletionItemKind::Interface
+                                                          : CompletionItemKind::Class);
+            item.detail = type.isInterface ? "collection interface" : "collection type";
+            item.documentation = type.description;
+            item.insertText = type.name;
             items.push_back(std::move(item));
         }
         return items;

@@ -2,6 +2,7 @@
 // Iterates over queue elements from front to rear
 
 import * from "../Iterator.mt";
+import * from "../exceptions/NoSuchElementException.mt";
 
 class QueueIterator<T> implements Iterator<T> {
     private T[] data;
@@ -26,8 +27,7 @@ class QueueIterator<T> implements Iterator<T> {
 
     public function next(): T {
         if (!this.hasNext()) {
-            print("Error: No more elements in iterator");
-            return null;
+            throw new NoSuchElementException("Iterator has no more elements");
         }
         // Circular array indexing
         int actualIndex = (this.front + this.currentIndex) % this.capacity;

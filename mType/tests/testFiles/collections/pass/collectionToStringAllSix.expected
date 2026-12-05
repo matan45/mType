@@ -1,0 +1,12 @@
+empty: [] [] [] [] [] {}
+ArrayList: [1, 2, 3]
+LinkedList: [10, 20, 30]
+HashSet: [100]
+ArrayQueue: [1, 2, 3]
+Stack (top first): [3, 2, 1]
+HashMap: {only=1}
+via List: [1, 2, 3]
+via Collection: [3, 2, 1]
+[10, 20, 30]
+concat [1, 2, 3]
+strings: [a, b c]

@@ -1,5 +1,9 @@
 #include "BytecodeProgram.hpp"
+#include <algorithm>
+#include <cstddef>
+#include <functional>
 #include <stdexcept>
+#include <vector>
 
 namespace vm::bytecode
 {
@@ -111,8 +115,14 @@ namespace vm::bytecode
             updateSourceLocationsAfterOffset(offset + count, delta);
         }
 
-        instructions.erase(instructions.begin() + offset, instructions.begin() + offset + count);
-        instructions.insert(instructions.begin() + offset, newInstructions.begin(), newInstructions.end());
+        if (newInstructions.size() == count) {
+            // Same length (most peephole rewrites): overwrite in place rather
+            // than shifting the whole tail out and back.
+            std::copy(newInstructions.begin(), newInstructions.end(), instructions.begin() + offset);
+        } else {
+            instructions.erase(instructions.begin() + offset, instructions.begin() + offset + count);
+            instructions.insert(instructions.begin() + offset, newInstructions.begin(), newInstructions.end());
+        }
 
         if (hasSourceLocation) {
             addSourceLocation(offset, firstInstrLocation.line, firstInstrLocation.column, firstInstrLocation.filename);
@@ -385,22 +395,34 @@ namespace vm::bytecode
             return;
         }
 
-        // Two-pass to avoid iterator invalidation while rewriting keys.
-        std::vector<std::pair<size_t, SourceLocation>> locationsToUpdate;
-
-        for (const auto& [offset, location] : sourceLocations) {
-            if (offset >= afterOffset) {
-                locationsToUpdate.emplace_back(offset, location);
+        // Re-key the shifted entries in place through node handles: no
+        // SourceLocation (with its filename string) is copied or reallocated.
+        // The peephole pass calls this for every length-changing rewrite, so
+        // copying the whole tail each time made it quadratic in program size.
+        std::vector<size_t> shifted;
+        for (const auto& entry : sourceLocations) {
+            if (entry.first >= afterOffset) {
+                shifted.push_back(entry.first);
             }
         }
 
-        for (const auto& [oldOffset, _] : locationsToUpdate) {
-            sourceLocations.erase(oldOffset);
+        // Move the entry farthest along the shift first, so a target key is
+        // never one that is still waiting to move.
+        if (delta > 0) {
+            std::sort(shifted.begin(), shifted.end(), std::greater<size_t>());
+        } else {
+            std::sort(shifted.begin(), shifted.end());
         }
 
-        for (const auto& [oldOffset, location] : locationsToUpdate) {
-            size_t newOffset = static_cast<size_t>(static_cast<int>(oldOffset) + delta);
-            sourceLocations[newOffset] = location;
+        for (size_t oldOffset : shifted) {
+            auto node = sourceLocations.extract(oldOffset);
+            node.key() = static_cast<size_t>(static_cast<std::ptrdiff_t>(oldOffset) + delta);
+            auto result = sourceLocations.insert(std::move(node));
+            if (!result.inserted) {
+                // An unshifted location already sits there: the shifted one
+                // wins, as it did when this erased and re-inserted.
+                result.position->second = std::move(result.node.mapped());
+            }
         }
     }
 }

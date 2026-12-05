@@ -192,7 +192,7 @@ namespace tests::testSuite
             auto helper = env.findClass(contract::arrayIteratorHelper::NAME);
             if (helper && !helper->findConstructor(1))
                 failures.push_back(std::string(contract::arrayIteratorHelper::NAME) +
-                                   " (lib/stream/StreamImpl.mt) has no one-argument constructor");
+                                   " (lib/iterators/ArrayIteratorHelper.mt) has no one-argument constructor");
 
             checkForEachCompletes(api, "forEachArrayListHot", "an ArrayList", failures);
             checkForEachCompletes(api, "forEachArrayHot", "a plain array", failures);
@@ -347,6 +347,8 @@ namespace tests::testSuite
             "hashMapParityPutAll", "hashMapParityStreams", "hashMapContainsValueValueClass",
             "hashSetParityCore", "hashSetParityAlgebra", "hashSetParityHashCode",
             "hashMapParityHot", "hashSetParityHot",
+            "hashMapNullKeyParity", "hashSetNullElementParity",  // MYT-571
+            "mapParityNewMethodsNativeAndUserKey",                 // MYT-575
         };
         constexpr size_t kParityKeyKinds = 5;
 
@@ -685,13 +687,13 @@ namespace tests::testSuite
         addOutputVerificationTest("ArrayList Nested Resize During Substring Scan",
                                   passPath + "arrayListNestedResizeDuringSubstringScan.mt");
 
-        addOutputVerificationTest("Stack Empty Ops Return Null",
+        addOutputVerificationTest("Stack Empty Ops Throw (MYT-571)",
                                   passPath + "stackEmptyOps.mt");
 
         addOutputVerificationTest("Stack Peek After Push/Pop",
                                   passPath + "stackPeekAfterPushPop.mt");
 
-        addOutputVerificationTest("ArrayQueue Empty Ops Return Null",
+        addOutputVerificationTest("ArrayQueue Empty Ops Throw (MYT-571)",
                                   passPath + "arrayQueueEmptyOps.mt");
 
         addOutputVerificationTest("ArrayQueue Contains Across Wrap-Around",
@@ -735,17 +737,23 @@ namespace tests::testSuite
                         errorPath + "hashMapGetMissingAfterCollisionRemove.mt",
                         TestType::ERROR_EXPECTED);
 
+        // Since MYT-571 these throw NoSuchElementException at the empty
+        // pop/dequeue/peek itself; the dereference after it is never reached.
+        // The test names keep "Deref NPE" from when null was returned.
         addTestFromFile("Stack Pop Empty Deref NPE",
                         errorPath + "stackPopEmptyDeref_error.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "NoSuchElementException: Stack.pop: stack is empty");
 
         addTestFromFile("ArrayQueue Dequeue Empty Deref NPE",
                         errorPath + "arrayQueueDequeueEmptyDeref_error.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "NoSuchElementException: ArrayQueue.dequeue: queue is empty");
 
         addTestFromFile("ArrayQueue Peek Empty Deref NPE",
                         errorPath + "arrayQueuePeekEmptyDeref_error.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "NoSuchElementException: ArrayQueue.peek: queue is empty");
 
         // === LIFECYCLE / STRESS EDGE CASES ===
         addOutputVerificationTest("LinkedList Drain And Reuse",
@@ -819,8 +827,8 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-566 Deque Via LinkedList (Class Twin)",
                                   passPath + "ifaceDequeLinkedListClassTwin.mt");
 
-        // Stack's Deque stubs (addLast, removeLast, remove; LIFO enqueue/dequeue)
-        // are pinned as today's behaviour until MYT-571/MYT-584 replace them.
+        // Since MYT-571 Stack has no Deque stubs: addLast/removeLast/remove are
+        // implemented and enqueue adds to the rear (the bottom).
         addOutputVerificationTest("MYT-566 Deque Via Stack",
                                   passPath + "ifaceDequeStack.mt");
 
@@ -1011,6 +1019,195 @@ namespace tests::testSuite
         addCallbackTest("MYT-570 Native Store Attached To Collections Created By Compiled Code",
                         passPath + "nativeStoreBootstrap.mt",
                         [](services::ScriptAPI& api) { checkStoreAttachedInCompiledCode(api); });
+
+        // === MYT-571 FAIL-LOUD COLLECTIONS ===
+        // A misused collection throws a typed exception (lib/exceptions/):
+        // IllegalArgumentException for a null element or key,
+        // IndexOutOfBoundsException for an index out of range,
+        // NoSuchElementException on an empty collection or an exhausted
+        // iterator. Nothing is printed. Null reaches a collection only through
+        // an interface-typed receiver (class receivers reject it, MT-E2007).
+        addTestFromFile("MYT-571 ArrayList add(null) Throws",
+                        errorPath + "arrayListAddNullThrows.mt",
+                        TestType::ERROR_EXPECTED,
+                        "IllegalArgumentException: ArrayList.add: element cannot be null");
+
+        // String keys run on the native store, which declines a null key so
+        // the HashMap.mt body throws (SpecializedCollectionStorage::acceptsArguments).
+        addTestFromFile("MYT-571 HashMap put(null, v) Throws",
+                        errorPath + "hashMapPutNullKeyThrows.mt",
+                        TestType::ERROR_EXPECTED,
+                        "IllegalArgumentException: HashMap.put: key cannot be null");
+
+        addTestFromFile("MYT-571 Stack push(null) Throws",
+                        errorPath + "stackPushNullThrows.mt",
+                        TestType::ERROR_EXPECTED,
+                        "IllegalArgumentException: Stack.push: element cannot be null");
+
+        addTestFromFile("MYT-571 LinkedList get Out Of Bounds Throws",
+                        errorPath + "linkedListGetOutOfBoundsThrows.mt",
+                        TestType::ERROR_EXPECTED,
+                        "IndexOutOfBoundsException: Index 5 out of bounds for size 2");
+
+        addTestFromFile("MYT-571 ArrayList removeAt Out Of Bounds Throws",
+                        errorPath + "arrayListRemoveAtOutOfBoundsThrows.mt",
+                        TestType::ERROR_EXPECTED,
+                        "IndexOutOfBoundsException: Index 3 out of bounds for size 1");
+
+        addTestFromFile("MYT-571 ArrayList first() On Empty Throws",
+                        errorPath + "arrayListFirstEmptyThrows.mt",
+                        TestType::ERROR_EXPECTED,
+                        "NoSuchElementException: ArrayList.first: list is empty");
+
+        addTestFromFile("MYT-571 Stack pop() On Empty Throws",
+                        errorPath + "stackPopEmptyThrows.mt",
+                        TestType::ERROR_EXPECTED,
+                        "NoSuchElementException: Stack.pop: stack is empty");
+
+        addTestFromFile("MYT-571 ArrayQueue dequeue() On Empty Throws",
+                        errorPath + "arrayQueueDequeueEmptyThrows.mt",
+                        TestType::ERROR_EXPECTED,
+                        "NoSuchElementException: ArrayQueue.dequeue: queue is empty");
+
+        // Every exception above, caught by its own type and as RuntimeException.
+        addOutputVerificationTest("MYT-571 Collection Exceptions Are Catchable",
+                                  passPath + "collectionExceptionsAreCatchable.mt");
+
+        // Null keys and elements through Map / Set receivers for the five key
+        // kinds; registered in kParityFixtures, so the blocks must agree.
+        addOutputVerificationTest("MYT-571 HashMap Null Key Parity",
+                                  passPath + "hashMapNullKeyParity.mt");
+        addOutputVerificationTest("MYT-571 HashSet Null Element Parity",
+                                  passPath + "hashSetNullElementParity.mt");
+
+        // AC6: the former stubs. Stack.remove / addLast / removeLast and
+        // ArrayQueue.remove are implemented; Stack.enqueue adds to the rear
+        // (the bottom), as Deque documents; Stack.toArray runs top to bottom,
+        // the iterator's order.
+        addOutputVerificationTest("MYT-571 Stack remove(T)",
+                                  passPath + "stackRemoveItem.mt");
+        addOutputVerificationTest("MYT-571 Stack toArray Matches Iterator And Deque Ends",
+                                  passPath + "stackToArrayMatchesIterator.mt");
+        addOutputVerificationTest("MYT-571 ArrayQueue remove(T)",
+                                  passPath + "arrayQueueRemoveItem.mt");
+
+        // AC7: resize() grows from capacity 0 (an empty JSON list).
+        addOutputVerificationTest("MYT-571 Empty JSON List Then Add",
+                                  passPath + "jsonEmptyListThenAdd.mt");
+
+        // === MYT-573 ABSTRACT BASE CLASSES ===
+        // AbstractCollection / AbstractList / AbstractSet / AbstractMap write
+        // equals, hashCode, toString, addAll, indexOf, the set algebra and
+        // putAll once. Collection and Map declare equals/toString so they
+        // resolve on interface-typed receivers.
+        addOutputVerificationTest("MYT-573 toString On All Six Collections",
+                                  passPath + "collectionToStringAllSix.mt");
+        addOutputVerificationTest("MYT-573 Map toString",
+                                  passPath + "mapToString.mt");
+        addOutputVerificationTest("MYT-573 List equals Across Implementations",
+                                  passPath + "listEqualsAcrossImplementations.mt");
+        addOutputVerificationTest("MYT-573 Set equals Is Unordered",
+                                  passPath + "setEqualsUnordered.mt");
+        addOutputVerificationTest("MYT-573 Map equals With Native And User Keys",
+                                  passPath + "mapEqualsNativeAndUserKey.mt");
+        addOutputVerificationTest("MYT-573 hashCode Consistent With equals",
+                                  passPath + "collectionHashCodeConsistentWithEquals.mt");
+        addOutputVerificationTest("MYT-573 Base-Class Methods HotLoop",
+                                  passPath + "abstractBaseDispatchHot.mt");
+
+        // === MYT-574 COLLECTION AND LIST API ===
+        // Declared on Collection / List / Queue / Deque and written once in
+        // AbstractCollection / AbstractList where public primitives suffice.
+        addOutputVerificationTest("MYT-574 isEmpty Alias Of empty",
+                                  passPath + "collectionIsEmptyAlias.mt");
+        addOutputVerificationTest("MYT-574 Collection forEach",
+                                  passPath + "collectionForEach.mt");
+        addOutputVerificationTest("MYT-574 forEach Mutates Captured Locals HotLoop",
+                                  passPath + "collectionForEachCapturedCounter.mt");
+        addOutputVerificationTest("MYT-574 Collection removeIf",
+                                  passPath + "collectionRemoveIf.mt");
+        addOutputVerificationTest("MYT-574 addRange containsAll removeAll retainAll",
+                                  passPath + "collectionBulkOps.mt");
+        addOutputVerificationTest("MYT-574 Bulk Operations With The Receiver As Argument",
+                                  passPath + "collectionBulkOpsSelfArgument.mt");
+        addOutputVerificationTest("MYT-574 stream() Through Collection Receivers",
+                                  passPath + "collectionStreamViaInterface.mt");
+        addOutputVerificationTest("MYT-574 List insert",
+                                  passPath + "listInsert.mt");
+        addOutputVerificationTest("MYT-574 List subList Is A Copy",
+                                  passPath + "listSubListIsCopy.mt");
+        addOutputVerificationTest("MYT-574 List sort(Comparator)",
+                                  passPath + "listSortComparator.mt");
+        addOutputVerificationTest("MYT-574 List firstOrNull lastOrNull",
+                                  passPath + "listFirstOrNull.mt");
+        addOutputVerificationTest("MYT-574 Queue And Deque peek...OrNull",
+                                  passPath + "queuePeekOrNull.mt");
+        addOutputVerificationTest("MYT-574 ArrayList Initial Capacity",
+                                  passPath + "arrayListInitialCapacity.mt");
+        addOutputVerificationTest("MYT-574 LinkedList removeEvery",
+                                  passPath + "linkedListRemoveEvery.mt");
+        addTestFromFile("MYT-574 List insert Out Of Bounds Throws",
+                        errorPath + "listInsertOutOfBoundsThrows.mt",
+                        TestType::ERROR_EXPECTED,
+                        "IndexOutOfBoundsException: Index 2 out of bounds for size 1");
+        addTestFromFile("MYT-574 subList Bad Range Throws",
+                        errorPath + "listSubListBadRangeThrows.mt",
+                        TestType::ERROR_EXPECTED,
+                        "IndexOutOfBoundsException: Range [2, 1) out of bounds for size 2");
+        addTestFromFile("MYT-574 firstOrNull Result Used Without A Null Check",
+                        errorPath + "firstOrNullUncheckedUse_error.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot call method 'getValue' on nullable receiver");
+
+        // === MYT-575 MAP API ===
+        // Declared on Map, written once in AbstractMap through get/put/
+        // containsKey/remove/getKeys/getValues/size (correct on store-backed maps).
+        addOutputVerificationTest("MYT-575 Map getOrDefault And isEmpty",
+                                  passPath + "mapGetOrDefault.mt");
+        addOutputVerificationTest("MYT-575 Map putIfAbsent",
+                                  passPath + "mapPutIfAbsent.mt");
+        addOutputVerificationTest("MYT-575 Map computeIfAbsent Calls Its Function Once",
+                                  passPath + "mapComputeIfAbsentCalledOnce.mt");
+        addOutputVerificationTest("MYT-575 Map computeIfPresent",
+                                  passPath + "mapComputeIfPresent.mt");
+        addOutputVerificationTest("MYT-575 Word Count With merge",
+                                  passPath + "mapMergeWordCount.mt");
+        addOutputVerificationTest("MYT-575 Map forEachEntry",
+                                  passPath + "mapForEachEntry.mt");
+        addOutputVerificationTest("MYT-575 keys values entries Are Snapshots",
+                                  passPath + "mapKeysValuesEntriesSnapshots.mt");
+        addOutputVerificationTest("MYT-575 For-Each Over entries() Through A Map Receiver",
+                                  passPath + "mapEntriesForEachViaInterface.mt");
+        addOutputVerificationTest("MYT-575 Grouping With computeIfAbsent",
+                                  passPath + "mapGroupingIdiom.mt");
+        addOutputVerificationTest("MYT-575 New Map Methods Parity Native And User Keys",
+                                  passPath + "mapParityNewMethodsNativeAndUserKey.mt");
+        addOutputVerificationTest("MYT-575 merge And getOrDefault HotLoop",
+                                  passPath + "mapMergeHot.mt");
+
+        // === MYT-576 NATURAL ORDERING AND ONE STABLE SORT ===
+        // Int/Float/String/Bool implement Comparable<Self>; Comparators builds
+        // comparators; SortUtils.sort is a stable iterative merge sort.
+        addOutputVerificationTest("MYT-576 Natural Order Of Int",
+                                  passPath + "sortNaturalInt.mt");
+        addOutputVerificationTest("MYT-576 Natural Order Of String",
+                                  passPath + "sortNaturalString.mt");
+        addOutputVerificationTest("MYT-576 Natural Order Of Float And Bool",
+                                  passPath + "sortNaturalFloat.mt");
+        addOutputVerificationTest("MYT-576 User Comparable Classes",
+                                  passPath + "sortUserComparable.mt");
+        addOutputVerificationTest("MYT-576 Comparators naturalOrder And reverseOrder",
+                                  passPath + "comparatorsNaturalAndReverse.mt");
+        addOutputVerificationTest("MYT-576 Comparators comparing",
+                                  passPath + "comparatorsComparingKey.mt");
+        addOutputVerificationTest("MYT-576 Comparators thenComparing",
+                                  passPath + "comparatorsThenComparing.mt");
+        addOutputVerificationTest("MYT-576 Comparators reversed",
+                                  passPath + "comparatorsReversed.mt");
+        addOutputVerificationTest("MYT-576 Sort Is Stable",
+                                  passPath + "sortIsStable.mt");
+        addOutputVerificationTest("MYT-576 Sorted And Reversed 20000 Elements",
+                                  passPath + "sortLargeSortedInput.mt");
 
         // === MYT-569 STDLIB CONTRACT ===
         // Every stdlib name the runtime reads (constants/StdlibContract.hpp)

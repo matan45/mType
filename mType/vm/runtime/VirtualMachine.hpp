@@ -154,6 +154,22 @@ namespace vm::runtime
         std::unique_ptr<errors::UserException> pendingException;  // Exception waiting to be re-thrown after finally block
         size_t pendingFinallyOffset;  // Offset of the finally block that has a pending exception (SIZE_MAX if none)
 
+        // The pending exception belongs to the call depth whose finally block
+        // is running (pendingFinallyDepth). Only that frame may rethrow it
+        // (TRY_BEGIN / TRY_END) or suppress it (a RETURN inside the finally).
+        // A method the finally block calls runs one or more frames deeper and
+        // must leave it alone: before this, its ordinary RETURN swallowed the
+        // exception whenever its bytecode sat at a higher offset than the
+        // finally block, and a TRY_BEGIN / TRY_END inside it rethrew the
+        // exception in the wrong frame (found by MYT-572, whose stream
+        // terminals close their source in a finally).
+        void enterFinallyWithPending(const errors::UserException& e, size_t finallyIP);
+        void clearPendingException() noexcept;
+        bool ownsPendingException() const noexcept
+        {
+            return pendingException != nullptr && callStack.size() == pendingFinallyDepth;
+        }
+
         // Execution context (persists across calls so executors don't hold dangling refs)
         std::unique_ptr<ExecutionContext> executionCtx;
         void ensureExecutors();
@@ -613,6 +629,12 @@ namespace vm::runtime
         // tryEmitSelfDirectCall.
         static const size_t kJitNativeDepthOffset;
         static const size_t kMaxCallStackSizeOffset;
+
+    private:
+        // Call depth (callStack.size()) of the frame whose finally block holds
+        // pendingException; SIZE_MAX when none. See ownsPendingException().
+        // Kept last so the offsets of every member above stay unchanged.
+        size_t pendingFinallyDepth = SIZE_MAX;
     };
 
     // MYT-207: out-of-line definition. `inline` lets the same constant live

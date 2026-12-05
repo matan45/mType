@@ -3,6 +3,8 @@
 #include <vector>
 #include <cstddef>
 #include <unordered_set>
+#include <unordered_map>
+#include <cstdint>
 #include <functional>
 #include <chrono>
 #include "GCConfig.hpp"
@@ -40,8 +42,19 @@ namespace gc
     class CycleDetector
     {
     public:
+        // One outgoing reference and how it is counted (gc::GCEdge in
+        // WriteBarrier.hpp): bridge == nullptr is a direct shared_ptr owner;
+        // otherwise the object is held through a Value bridge with bridgeRefs
+        // references, which together count as ONE shared_ptr owner.
+        struct Edge
+        {
+            void* object = nullptr;
+            const void* bridge = nullptr;
+            uint32_t bridgeRefs = 0;
+        };
+
         // Function type for traversing object references
-        using ReferenceVisitor = std::function<void(void* object, std::function<void(void*)> callback)>;
+        using ReferenceVisitor = std::function<void(void* object, std::function<void(const Edge&)> callback)>;
 
     private:
         GCTracker& tracker;
@@ -54,6 +67,11 @@ namespace gc
         std::vector<void*> roots;
         std::unordered_set<void*> toFree;
         std::unordered_set<void*> visited;
+        // Per-bridge references not yet seen as internal edges (markGray
+        // counts down, scanBlack counts back up). An object loses one unit of
+        // its virtual count when a bridge reaches 0: only then are all of that
+        // bridge's references internal to the candidate garbage.
+        std::unordered_map<const void*, uint32_t> bridgeRemaining;
 
         // Time limiting
         std::chrono::steady_clock::time_point startTime;
@@ -88,7 +106,9 @@ namespace gc
         void collectWhite(void* object);
 
         // Helpers
-        void forEachReference(void* object, std::function<void(void*)> callback);
+        void forEachReference(void* object, std::function<void(const Edge&)> callback);
+        bool releaseEdge(const Edge& edge);  // true when the child loses a unit
+        bool retainEdge(const Edge& edge);   // true when the child regains one
         bool shouldAbort() const;
         void resetState();
 

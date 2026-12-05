@@ -88,6 +88,10 @@ namespace runtimeTypes::klass
 
         // Efficient traversal of all references for GC
         void visitReferences(const std::function<void(void*)>& callback) const;
+        // The Values behind visitReferences (fields, then native-store values),
+        // by reference: the cycle collector counts references per Value bridge
+        // (gc::GCEdge).
+        void visitReferenceValues(const std::function<void(const value::Value&)>& callback) const;
 
         // GC: Clear all field values to break reference cycles
         void clearAllFields() { 

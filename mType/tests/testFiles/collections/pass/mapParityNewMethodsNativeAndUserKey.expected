@@ -1,0 +1,45 @@
+== Grid ==
+isEmpty at start: true
+getOrDefault present/absent: 3 -1
+putIfAbsent: true true size 5
+computeIfAbsent calls 1, value 6
+computeIfPresent: 20, removed true
+merge: 2 7 size 6
+forEachEntry id sum 18, value sum 43
+snapshots after clear: 6 6 6, entry id sum 18
+== Int ==
+isEmpty at start: true
+getOrDefault present/absent: 3 -1
+putIfAbsent: true true size 5
+computeIfAbsent calls 1, value 6
+computeIfPresent: 20, removed true
+merge: 2 7 size 6
+forEachEntry id sum 18, value sum 43
+snapshots after clear: 6 6 6, entry id sum 18
+== String ==
+isEmpty at start: true
+getOrDefault present/absent: 3 -1
+putIfAbsent: true true size 5
+computeIfAbsent calls 1, value 6
+computeIfPresent: 20, removed true
+merge: 2 7 size 6
+forEachEntry id sum 18, value sum 43
+snapshots after clear: 6 6 6, entry id sum 18
+== Cell ==
+isEmpty at start: true
+getOrDefault present/absent: 3 -1
+putIfAbsent: true true size 5
+computeIfAbsent calls 1, value 6
+computeIfPresent: 20, removed true
+merge: 2 7 size 6
+forEachEntry id sum 18, value sum 43
+snapshots after clear: 6 6 6, entry id sum 18
+== Pin ==
+isEmpty at start: true
+getOrDefault present/absent: 3 -1
+putIfAbsent: true true size 5
+computeIfAbsent calls 1, value 6
+computeIfPresent: 20, removed true
+merge: 2 7 size 6
+forEachEntry id sum 18, value sum 43
+snapshots after clear: 6 6 6, entry id sum 18

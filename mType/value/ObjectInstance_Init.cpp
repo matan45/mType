@@ -55,6 +55,22 @@ namespace runtimeTypes::klass
         }
     }
 
+    void ObjectInstance::visitReferenceValues(const std::function<void(const value::Value&)>& callback) const
+    {
+        for (const auto& fieldValue : fieldVector)
+        {
+            callback(fieldValue);
+        }
+        for (const auto& pair : fieldValues)
+        {
+            callback(pair.second);
+        }
+        if (specializedCollection_)
+        {
+            specializedCollection_->visitReferenceValues(callback);
+        }
+    }
+
     std::string ObjectInstance::getFullTypeName() const
     {
         if (!classDefinition) {

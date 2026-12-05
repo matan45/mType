@@ -162,6 +162,7 @@ namespace vm::jit
             if (labelIt != s.labels.end())
             {
                 // MYT-211: see emitCodegenLoop in JitCompiler_Core.cpp.
+                reconcileShortCircuitMerge(s, ip);
                 flushAllHints(s);
                 s.cc.bind(labelIt->second);
                 invalidateAllHints(s);

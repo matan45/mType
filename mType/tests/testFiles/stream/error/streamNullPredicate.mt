@@ -12,9 +12,9 @@ list.add(new Int(2));
 
 Stream<Int> stream = Streams::fromIterable<Int>(list);
 
-// Pass null predicate - this should cause a runtime error when filter tries to use it
+// Pass null predicate - since MYT-572 filter() rejects it when called
 Predicate<Int>? nullPredicate = null;
 Stream<Int> filtered = stream.filter(nullPredicate);
 
-// Terminal operation triggers the error
+// (not reached)
 filtered.forEach(x -> print(x.getValue()));

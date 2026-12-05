@@ -1,0 +1,4 @@
+before terminal 0
+joined 1 2 3, pulls 2
+parent consumed: Stream has already been operated upon or closed
+empty sides: 3

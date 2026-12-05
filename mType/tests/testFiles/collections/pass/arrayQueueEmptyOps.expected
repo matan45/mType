@@ -1,6 +1,7 @@
 empty: true
 size: 0
-dequeue empty null: true
-peek empty null: true
+dequeue empty throws: ArrayQueue.dequeue: queue is empty
+peek empty throws: ArrayQueue.peek: queue is empty
 dequeue after enqueue: 5
-dequeue empty again null: true
+dequeue empty again throws: ArrayQueue.dequeue: queue is empty
+size: 0

@@ -1,0 +1,5 @@
+lists: equal true, consistent true
+int sets: equal true, consistent true
+user sets: equal true, consistent true
+int maps: equal true, consistent true
+user maps: equal true, consistent true

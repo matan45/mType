@@ -6,11 +6,11 @@ interface Printable {
     function toString(): string;
 }
 
-interface Comparable {
-    function compareTo(Comparable other): Int;
+interface Ordered {
+    function compareTo(Ordered other): Int;
 }
 
-class Element implements Printable, Comparable {
+class Element implements Printable, Ordered {
     Int value;
 
     public constructor(Int v) {
@@ -21,7 +21,7 @@ class Element implements Printable, Comparable {
         return "Element: " + value;
     }
 
-    public function compareTo(Comparable other): Int {
+    public function compareTo(Ordered other): Int {
         return new Int(0);
     }
 }

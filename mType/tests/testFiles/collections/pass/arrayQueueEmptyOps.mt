@@ -1,31 +1,48 @@
-// Test: ArrayQueue.dequeue() and ArrayQueue.peek() on an empty queue return null
+// Test: ArrayQueue.dequeue() and ArrayQueue.peek() on an empty queue throw
+// NoSuchElementException (MYT-571; they used to return null). The queue stays
+// usable after a failed call.
 import * from "../../lib/collections/ArrayQueue.mt";
 import * from "../../lib/primitives/Int.mt";
+import * from "../../lib/exceptions/NoSuchElementException.mt";
 
 function main(): void {
     ArrayQueue<Int> q = new ArrayQueue<Int>();
     print("empty: " + q.empty());
     print("size: " + q.size());
 
-    Int d = q.dequeue();
-    print("dequeue empty null: " + (d == null));
+    try {
+        q.dequeue();
+        print("dequeue empty: no throw");
+    } catch (NoSuchElementException e) {
+        print("dequeue empty throws: " + e.getMessage());
+    }
 
-    Int pk = q.peek();
-    print("peek empty null: " + (pk == null));
+    try {
+        q.peek();
+        print("peek empty: no throw");
+    } catch (NoSuchElementException e) {
+        print("peek empty throws: " + e.getMessage());
+    }
 
     q.enqueue(new Int(5));
     Int d2 = q.dequeue();
     print("dequeue after enqueue: " + d2.getValue());
 
-    Int d3 = q.dequeue();
-    print("dequeue empty again null: " + (d3 == null));
+    try {
+        q.dequeue();
+        print("dequeue empty again: no throw");
+    } catch (NoSuchElementException e) {
+        print("dequeue empty again throws: " + e.getMessage());
+    }
+    print("size: " + q.size());
 }
 main();
 
 // Expected output:
 // empty: true
 // size: 0
-// dequeue empty null: true
-// peek empty null: true
+// dequeue empty throws: ArrayQueue.dequeue: queue is empty
+// peek empty throws: ArrayQueue.peek: queue is empty
 // dequeue after enqueue: 5
-// dequeue empty again null: true
+// dequeue empty again throws: ArrayQueue.dequeue: queue is empty
+// size: 0

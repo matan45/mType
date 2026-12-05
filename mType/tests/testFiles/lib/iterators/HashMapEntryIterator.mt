@@ -6,6 +6,7 @@
  * @param V the type of values
  */
 import * from "../Iterator.mt";
+import * from "../exceptions/NoSuchElementException.mt";
 import * from "../interfaces/MapEntry.mt";
 
 class HashMapEntryIterator<K, V> implements Iterator<MapEntry<K, V>> {
@@ -31,7 +32,7 @@ class HashMapEntryIterator<K, V> implements Iterator<MapEntry<K, V>> {
 
     public function next(): MapEntry<K, V> {
         if (!this.hasNext()) {
-            throw "No more elements in HashMapEntryIterator";
+            throw new NoSuchElementException("Iterator has no more elements");
         }
         K key = this.keys[this.currentIndex];
         V value = this.values[this.currentIndex];

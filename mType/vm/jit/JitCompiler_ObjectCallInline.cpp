@@ -224,6 +224,7 @@ namespace vm::jit
                 // operators (JUMP_IF_TRUE_OR_POP / JUMP_IF_FALSE_OR_POP target
                 // labels land mid-expression with one value still on stack;
                 // the reset drove stackDepth negative).
+                reconcileShortCircuitMerge(s, ip);
                 flushAllHints(s);
                 cc.bind(lit->second);
                 invalidateAllHints(s);

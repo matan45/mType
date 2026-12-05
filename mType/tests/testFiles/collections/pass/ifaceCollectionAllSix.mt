@@ -2,8 +2,8 @@
 // driveCollection takes Collection<Int> (ArrayList, LinkedList, HashSet,
 // ArrayQueue, Stack); driveIterable takes Iterable<Int> (the same five plus
 // HashMap, whose Map<K,V> extends Iterable<K> but not Collection - DECISION).
-// ArrayQueue.remove and Stack.remove are stubs that return false: pinned as
-// today's library behaviour (DECISION, owned by MYT-571/MYT-584).
+// ArrayQueue.remove and Stack.remove remove the first occurrence since MYT-571
+// (they were stubs that returned false).
 // Class twin: ifaceCollectionAllSixClassTwin.mt (identical .expected).
 import * from "../../lib/collections/ArrayList.mt";
 import * from "../../lib/collections/LinkedList.mt";
@@ -181,12 +181,12 @@ main();
 // size: 4
 // contains 2: true
 // contains 9: false
-// remove 1: false
+// remove 1: true
 // remove 9: false
-// size after remove: 4
-// size after addAll: 6
-// toArray count/sum: 6/17
-// iterator count/sum: 6/17
+// size after remove: 3
+// size after addAll: 5
+// toArray count/sum: 5/16
+// iterator count/sum: 5/16
 // hashCode stable: true
 // size after clear: 0
 // empty after clear: true
@@ -199,12 +199,12 @@ main();
 // size: 4
 // contains 2: true
 // contains 9: false
-// remove 1: false
+// remove 1: true
 // remove 9: false
-// size after remove: 4
-// size after addAll: 6
-// toArray count/sum: 6/17
-// iterator count/sum: 6/17
+// size after remove: 3
+// size after addAll: 5
+// toArray count/sum: 5/16
+// iterator count/sum: 5/16
 // hashCode stable: true
 // size after clear: 0
 // empty after clear: true

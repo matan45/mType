@@ -91,6 +91,7 @@ namespace value
         std::shared_ptr<NativeArray> materializeValues() const;
 
         void visitReferences(const std::function<void(void*)>& callback) const;
+        void visitReferenceValues(const std::function<void(const Value&)>& callback) const;
 
         // MYT-570: the one intercept list, read from
         // constants::stdlib::{hashMap,hashSet}::NATIVE_STORE_METHODS. Used by
@@ -98,9 +99,21 @@ namespace value
         static bool isInterceptedMethod(Kind kind, std::string_view methodName, size_t argCount) noexcept;
         bool isSpecializedMethod(const std::string& methodName, size_t argCount) const;
 
+        // MYT-571: the store answers a call only when its key argument is not
+        // null. Every intercepted method with an argument takes the key or
+        // element first (put/get/containsKey/remove, add/contains/remove), so a
+        // null first argument is declined and the HashMap.mt / HashSet.mt body
+        // runs instead and throws IllegalArgumentException, as it does for a
+        // map or set without a store.
+        static bool acceptsArguments(const Value* firstArg) noexcept
+        {
+            return firstArg == nullptr || firstArg->tag() != ValueType::NULL_TYPE;
+        }
+
         // MYT-570: run an intercepted call (`args` excludes the receiver).
         // Shared by every dispatch path, so they cannot drift apart. Returns
-        // false, leaving `out` untouched, when the method is not intercepted.
+        // false, leaving `out` untouched, when the method is not intercepted
+        // or its key argument is null (MYT-571).
         bool invoke(std::string_view methodName, std::span<const Value> args,
                     environment::Environment* env, Value& out);
 

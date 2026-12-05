@@ -14,6 +14,7 @@
 #include "../bytecode/OpCode.hpp"
 #include "../runtime/VirtualMachine.hpp"
 #include "../runtime/utils/ErrorLocationHelper.hpp"
+#include "../runtime/utils/UserThrow.hpp"
 
 // MYT-608: errors raised by compiled code. Each helper builds exactly the
 // exception the interpreter throws for the same instruction (class, message,
@@ -166,6 +167,17 @@ namespace vm::jit
     {
         return storePending(ctx, [&] {
             throwRuntimeAt(ctx, ip, runtimeErrorMessage(static_cast<JitRuntimeError>(kind)));
+        });
+    }
+
+    // MYT-625: THROW in compiled code. Same validation, stackTrace and
+    // UserException as the interpreter (utils::throwUserValue), stored on
+    // ctx->pendingException; the caller jumps to the pending-exception exit.
+    int64_t jit_throw_value(JitContext* ctx, const value::Value* exception, uint64_t ip)
+    {
+        return storePending(ctx, [&] {
+            vm::runtime::utils::throwUserValue(*ctx->vm, ctx->program,
+                                               static_cast<std::size_t>(ip), *exception);
         });
     }
 

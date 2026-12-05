@@ -9,6 +9,7 @@ import * from "../../lib/interfaces/List.mt";
 import * from "../../lib/Iterator.mt";
 import * from "../../lib/exceptions/IndexOutOfBoundsException.mt";
 import * from "../../lib/primitives/Int.mt";
+import * from "../../lib/exceptions/NoSuchElementException.mt";
 
 function joinArray(Int[] arr): string {
     string out = "";
@@ -36,10 +37,18 @@ function main(): void {
     LinkedList<Int> xs = new LinkedList<Int>();
     print("empty at start: " + xs.empty());
     print("size at start: " + xs.size());
-    Int f0 = xs.first();
-    print("first on empty is null: " + (f0 == null));
-    Int l0 = xs.last();
-    print("last on empty is null: " + (l0 == null));
+    try {
+        xs.first();
+        print("first on empty: no throw");
+    } catch (NoSuchElementException e) {
+        print("first on empty threw: " + e.getMessage());
+    }
+    try {
+        xs.last();
+        print("last on empty: no throw");
+    } catch (NoSuchElementException e) {
+        print("last on empty threw: " + e.getMessage());
+    }
 
     print("add 10: " + xs.add(10));
     xs.add(20);
@@ -64,7 +73,12 @@ function main(): void {
     print("remove 99: " + xs.remove(99));
     print("size after remove: " + xs.size());
     print("removeAt 0: " + xs.removeAt(0));
-    print("removeAt 9: " + xs.removeAt(9));
+    try {
+        xs.removeAt(9);
+        print("removeAt 9: no throw");
+    } catch (IndexOutOfBoundsException e) {
+        print("removeAt 9 threw: " + e.getMessage());
+    }
     print("get 0 after removeAt: " + xs.get(0).getValue());
 
     Int[] more = new Int[3];
@@ -99,8 +113,8 @@ main();
 // Expected output:
 // empty at start: true
 // size at start: 0
-// first on empty is null: true
-// last on empty is null: true
+// first on empty threw: LinkedList.first: list is empty
+// last on empty threw: LinkedList.last: list is empty
 // add 10: true
 // size: 4
 // empty: false
@@ -118,8 +132,7 @@ main();
 // remove 99: false
 // size after remove: 3
 // removeAt 0: true
-// Error: LinkedList.removeAt() - index out of bounds: 9
-// removeAt 9: false
+// removeAt 9 threw: Index 9 out of bounds for size 2
 // get 0 after removeAt: 35
 // size after addAll: 5
 // first after reverse: 60
@@ -128,8 +141,7 @@ main();
 // toArray length: 5
 // iterator: 60,50,40,20,35
 // hashCode stable: true
-// Error: LinkedList.get() - index out of bounds: 99
-// get 99 returned null: true
+// get 99 threw: Index 99 out of bounds for size 5
 // size after clear: 0
 // empty after clear: true
 // contains 60 after clear: false

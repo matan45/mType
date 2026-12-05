@@ -9,6 +9,11 @@
 //   class: HashSet   type parameters: T
 //   fields: elements, hashes, capacity, count (native-store detection, JSON)
 //
+// NULL ELEMENTS (MYT-571): add/contains/remove with a null element throw
+// IllegalArgumentException. The native store declines a null element
+// (SpecializedCollectionStorage::acceptsArguments), so the body below throws on
+// store-backed sets too.
+//
 // STORE-BACKED SETS (MYT-570). A set whose T is Int, Float, Bool or String, or a plain
 // class with 1-4 int fields and synthesized equals/hashCode, keeps its elements in a C++
 // store, and the fields above stay empty. The store intercepts these methods by name and
@@ -16,22 +21,25 @@
 //     add/1, contains/1, remove/1, size/0, empty/0, clear/0, toArray/0
 // RULE: a method body may read the fields above only if the method is on that list.
 // Exceptions: the constructors, and the private resize(), which only add() calls.
-// Every other method (hashCode, union, iterator, addAll, ...) runs its body on
+// Every other method (iterator, and hashCode, equals, toString, the set algebra and
+// addAll inherited from AbstractSet / AbstractCollection, MYT-573) runs its body on
 // store-backed sets too, so it must go through the accessors (this.toArray(),
 // this.contains()), never this.elements. A renamed intercepted method would run its body
 // against the empty fields. The "MYT-570 Store-Backed Bodies Read Through Accessors"
 // test in CollectionsTestSuite enforces the rule.
 
 import * from "../../lib/interfaces/Set.mt";
+import * from "../../lib/collections/AbstractSet.mt";
 import * from "../../lib/Iterator.mt";
 import * from "../../lib/iterators/HashSetIterator.mt";
 import * from "../../lib/stream/Stream.mt";
 import * from "../../lib/stream/StreamImpl.mt";
+import * from "../../lib/exceptions/IllegalArgumentException.mt";
 
 // Storage layout: 2 parallel flat arrays of length `capacity` (power of 2).
 // `elements[i] == null` marks an empty slot — terminates probe sequences.
 // Null elements are forbidden by the public API, so this sentinel is unambiguous.
-class HashSet<T> implements Set<T> {
+class HashSet<T> extends AbstractSet<T> implements Set<T> {
     T[] elements;
     int[] hashes;
     int capacity;
@@ -59,8 +67,7 @@ class HashSet<T> implements Set<T> {
 
     public function add(T item): bool {
         if (item == null) {
-            print("Error: HashSet.add() - item cannot be null");
-            return false;
+            throw new IllegalArgumentException("HashSet.add: element cannot be null");
         }
 
         int rawHash = item.hashCode();
@@ -86,8 +93,7 @@ class HashSet<T> implements Set<T> {
 
     public function contains(T item): bool {
         if (item == null) {
-            print("Error: HashSet.contains() - item cannot be null");
-            return false;
+            throw new IllegalArgumentException("HashSet.contains: element cannot be null");
         }
 
         int rawHash = item.hashCode();
@@ -105,8 +111,7 @@ class HashSet<T> implements Set<T> {
 
     public function remove(T item): bool {
         if (item == null) {
-            print("Error: HashSet.remove() - item cannot be null");
-            return false;
+            throw new IllegalArgumentException("HashSet.remove: element cannot be null");
         }
 
         int rawHash = item.hashCode();
@@ -174,85 +179,14 @@ class HashSet<T> implements Set<T> {
         return result;
     }
 
-    // Reads the elements through toArray(), which the native store answers;
-    // the `elements` array is empty on a store-backed set (MYT-614).
-    public function hashCode(): int {
-        int hash = 0;
-        T[] items = this.toArray();
-        for (T element : items) {
-            hash = hash + hashCode(element);
-        }
-        return hash;
-    }
-
-    public function union(Set<T> other): Set<T> {
-        HashSet<T> result = new HashSet<T>();
-
-        T[] thisArray = this.toArray();
-        for (T element : thisArray) {
-            result.add(element);
-        }
-
-        T[] otherArray = other.toArray();
-        for (T element : otherArray) {
-            result.add(element);
-        }
-
-        return result;
-    }
-
-    public function intersection(Set<T> other): Set<T> {
-        HashSet<T> result = new HashSet<T>();
-
-        T[] thisArray = this.toArray();
-        for (T element : thisArray) {
-            if (other.contains(element)) {
-                result.add(element);
-            }
-        }
-
-        return result;
-    }
-
-    public function difference(Set<T> other): Set<T> {
-        HashSet<T> result = new HashSet<T>();
-
-        T[] thisArray = this.toArray();
-        for (T element : thisArray) {
-            if (!other.contains(element)) {
-                result.add(element);
-            }
-        }
-
-        return result;
-    }
-
-    public function isSubsetOf(Set<T> other): bool {
-        T[] thisArray = this.toArray();
-        for (T element : thisArray) {
-            if (!other.contains(element)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    public function isSupersetOf(Set<T> other): bool {
-        return other.isSubsetOf(this);
-    }
-
     public function iterator(): Iterator<T> {
         return new HashSetIterator<T>(this.toArray());
     }
 
-    public function stream(): Stream<T> {
-        return new StreamImpl<T>(this.iterator());
-    }
-
-    public function addAll(T[] items): void {
-        for (T item : items) {
-            this.add(item);
-        }
+    // For the set algebra in AbstractSet (union, intersection, difference).
+    // Internal; public only because of MYT-623 (see AbstractSet.mt).
+    public function newEmptySet(): Set<T> {
+        return new HashSet<T>();
     }
 
     function resize(): void {

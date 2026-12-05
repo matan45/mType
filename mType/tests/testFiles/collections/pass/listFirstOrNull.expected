@@ -1,0 +1,5 @@
+empty ArrayList: first null, last null
+empty LinkedList: first null, last null
+ArrayList: first 3, last 9
+LinkedList: first 4, last 4
+class receiver empty is null: true

@@ -1,6 +1,7 @@
 // Test: Stream limit with negative value should fail
 // limit() should only accept non-negative integers
-// DOES NOT THROW today: limit(-5) yields an empty stream (MYT-572 canary).
+// Since MYT-572 limit(-5) throws IllegalArgumentException when called (it used
+// to yield an empty stream).
 
 import * from "../../lib/collections/ArrayList.mt";
 import * from "../../lib/stream/Streams.mt";

@@ -122,6 +122,11 @@ namespace vm::compiler
             metadata.isNative = true;
             metadata.parameterCount = 0;
             metadata.startOffset = 0;
+            // A native owns no instructions. Left unset this was heap garbage,
+            // which made offset-range scans over getFunctions() (peephole
+            // jump threading) "find" natives at random.
+            metadata.instructionCount = 0;
+            metadata.localCount = 0;
             metadata.returnType = "";
             applyBuiltinNativeMetadata(name, metadata);
             program.registerFunction(name, metadata);

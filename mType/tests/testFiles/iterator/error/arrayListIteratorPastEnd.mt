@@ -1,4 +1,6 @@
-// Test ArrayList iterator throws when next() is called past the end
+// Error (MYT-571): ListIterator (ArrayList) next() past the end throws NoSuchElementException.
+// Before MYT-571 it printed an error and returned null, and this fixture
+// passed only because the script then dereferenced the null.
 import * from "../../lib/collections/ArrayList.mt";
 import * from "../../lib/Iterator.mt";
 import * from "../../lib/primitives/Int.mt";
@@ -8,7 +10,7 @@ list.add(new Int(10));
 list.add(new Int(20));
 
 Iterator<Int> iter = list.iterator();
-Int a = iter.next();
-Int b = iter.next();
-Int c = iter.next();
-print("should not reach: " + c.getValue());
+iter.next();
+iter.next();
+iter.next();
+print("should not reach");

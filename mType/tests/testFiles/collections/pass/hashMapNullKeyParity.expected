@@ -1,0 +1,40 @@
+== Grid ==
+put: HashMap.put: key cannot be null
+get: HashMap.get: key cannot be null
+containsKey: HashMap.containsKey: key cannot be null
+remove: HashMap.remove: key cannot be null
+size unchanged: 2
+get present: 2
+containsKey present: true
+== Int ==
+put: HashMap.put: key cannot be null
+get: HashMap.get: key cannot be null
+containsKey: HashMap.containsKey: key cannot be null
+remove: HashMap.remove: key cannot be null
+size unchanged: 2
+get present: 2
+containsKey present: true
+== String ==
+put: HashMap.put: key cannot be null
+get: HashMap.get: key cannot be null
+containsKey: HashMap.containsKey: key cannot be null
+remove: HashMap.remove: key cannot be null
+size unchanged: 2
+get present: 2
+containsKey present: true
+== Cell ==
+put: HashMap.put: key cannot be null
+get: HashMap.get: key cannot be null
+containsKey: HashMap.containsKey: key cannot be null
+remove: HashMap.remove: key cannot be null
+size unchanged: 2
+get present: 2
+containsKey present: true
+== Pin ==
+put: HashMap.put: key cannot be null
+get: HashMap.get: key cannot be null
+containsKey: HashMap.containsKey: key cannot be null
+remove: HashMap.remove: key cannot be null
+size unchanged: 2
+get present: 2
+containsKey present: true

@@ -281,6 +281,13 @@ namespace vm::runtime
 
         auto* storage = instance->getSpecializedCollection();
         if (!storage || !storage->isSpecializedMethod(methodName, argCount)) return false;
+        // MYT-571: a null key is declined, so the .mt body runs and throws.
+        // The first argument sits argCount - 1 slots below the top.
+        if (argCount > 0 &&
+            !value::SpecializedCollectionStorage::acceptsArguments(&context.stackManager->peekRef(argCount - 1)))
+        {
+            return false;
+        }
 
         value::SmallArgsBuffer args(argCount);
         for (size_t i = argCount; i > 0; --i)

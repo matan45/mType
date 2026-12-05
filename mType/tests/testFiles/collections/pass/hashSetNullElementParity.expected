@@ -1,0 +1,30 @@
+== Grid ==
+add: HashSet.add: element cannot be null
+contains: HashSet.contains: element cannot be null
+remove: HashSet.remove: element cannot be null
+size unchanged: 2
+contains present: true
+== Int ==
+add: HashSet.add: element cannot be null
+contains: HashSet.contains: element cannot be null
+remove: HashSet.remove: element cannot be null
+size unchanged: 2
+contains present: true
+== String ==
+add: HashSet.add: element cannot be null
+contains: HashSet.contains: element cannot be null
+remove: HashSet.remove: element cannot be null
+size unchanged: 2
+contains present: true
+== Cell ==
+add: HashSet.add: element cannot be null
+contains: HashSet.contains: element cannot be null
+remove: HashSet.remove: element cannot be null
+size unchanged: 2
+contains present: true
+== Pin ==
+add: HashSet.add: element cannot be null
+contains: HashSet.contains: element cannot be null
+remove: HashSet.remove: element cannot be null
+size unchanged: 2
+contains present: true

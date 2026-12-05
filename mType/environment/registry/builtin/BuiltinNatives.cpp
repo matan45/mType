@@ -75,6 +75,15 @@ namespace environment::registry::builtin
         return static_cast<int64_t>(s.length());
     }
 
+    // MYT-576: lexicographic order by unsigned byte, as std::string::compare
+    // (char_traits<char> compares as unsigned char): -1, 0 or 1. String.compareTo
+    // is built on it; `<` / `>` reject string operands (MT-E5005).
+    static int64_t compareStrings_fn(const std::string& a, const std::string& b)
+    {
+        const int c = a.compare(b);
+        return c < 0 ? -1 : (c > 0 ? 1 : 0);
+    }
+
     static std::string toUpperCase_fn(std::string s)
     {
         std::transform(s.begin(), s.end(), s.begin(),
@@ -341,6 +350,7 @@ namespace environment::registry::builtin
         registry.registerNativeFunction("parsePrimitive", NativeBinder::bind("parsePrimitive", &parsePrimitive_fn));
         registry.registerNativeFunction("hashCode",       NativeBinder::bind("hashCode",       &hashCode_fn));
         registry.registerNativeFunction("strLength",      NativeBinder::bind("strLength",      &strLength_fn));
+        registry.registerNativeFunction("compareStrings", NativeBinder::bind("compareStrings", &compareStrings_fn));
 
         // Math.
         registry.registerNativeFunction("sqrt",  NativeBinder::bind("sqrt",  &sqrt_fn));

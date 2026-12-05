@@ -83,12 +83,20 @@ std::optional<Hover> HoverHandler::getTypeHover(const std::string& word) const {
         {"string", "String type"},
         {"bool", "Boolean type (true/false)"},
         {"void", "Void type (no return value)"},
-        {"List", "List<T>: Dynamic resizable list"},
-        {"LinkedList", "LinkedList<T>: Doubly-linked list"},
-        {"Stack", "Stack<T>: LIFO stack"},
-        {"Queue", "Queue<T>: FIFO queue"},
-        {"HashMap", "HashMap<K,V>: Hash-based map"},
-        {"HashSet", "HashSet<T>: Hash-based set"},
+        // Standard-library collections (mType/tests/testFiles/lib/collections,
+        // interfaces; MYT-580). Keep in step with website/docs/stdlib/collections.md.
+        {"ArrayList", "ArrayList<T>: array-backed List"},
+        {"LinkedList", "LinkedList<T>: doubly linked List and Deque"},
+        {"HashSet", "HashSet<T>: hash-based Set"},
+        {"HashMap", "HashMap<K,V>: hash-based Map"},
+        {"ArrayQueue", "ArrayQueue<T>: FIFO Queue (ring buffer)"},
+        {"Stack", "Stack<T>: LIFO Deque (front = top)"},
+        {"Collection", "Collection<T>: interface of the five non-map collections"},
+        {"List", "List<T>: ordered Collection interface"},
+        {"Set", "Set<T>: Collection interface without duplicates"},
+        {"Queue", "Queue<T>: FIFO Collection interface"},
+        {"Deque", "Deque<T>: double-ended Collection interface"},
+        {"Map", "Map<K,V>: key-value interface"},
         {"Promise", "Promise<T>: Represents an asynchronous operation"}
     };
 

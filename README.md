@@ -42,11 +42,11 @@ Distributed as `lib` (canonical packaging) with sources mirrored under `mType/te
 
 | Group | Modules |
 |---|---|
-| **Core** | `Object<T>`, `Function`, `BiFunction`, `Consumer`, `Predicate`, `Comparator`, `Iterable`, `Iterator` |
+| **Core** | `Object<T>`, `Function`, `BiFunction`, `Consumer`, `BiConsumer`, `Predicate`, `Supplier`, `Comparator`, `Comparators`, `Comparable`, `Iterable`, `Iterator`, `Collection` |
 | **Primitives** | `Int`, `Float`, `Bool`, `String`, `Box<T>` |
-| **Collections** | `ArrayList<T>`, `HashMap<K,V>`, `HashSet<T>`, `LinkedList<T>`, `Queue<T>`, `Stack<T>` |
-| **Stream API** | `Stream<T>` with `filter`, `map`, `flatMap`, `distinct`, `sorted`, `limit`, `skip`, `reduce`, `forEach` |
-| **Exceptions** | `Exception`, `RuntimeException`, `IllegalArgumentException`, `IndexOutOfBoundsException`, `NullPointerException`, `ClassNotFoundException` |
+| **Collections** | `ArrayList<T>`, `LinkedList<T>`, `HashSet<T>`, `HashMap<K,V>`, `ArrayQueue<T>`, `Stack<T>` (interfaces `List`, `Set`, `Map`, `Queue`, `Deque`) |
+| **Stream API** | `Stream<T>` (lazy, single-use) with `filter`, `map`, `flatMap`, `distinct`, `sorted`, `limit`, `takeWhile`, `zip`, `chunk`, ...; terminals `findFirst`, `min`/`max`/`reduce` (`T?`), `fold`, `sumInt`, `joinToString`, `collect(Collectors::...)` |
+| **Exceptions** | `Exception`, `RuntimeException`, `IllegalArgumentException`, `IllegalStateException`, `IndexOutOfBoundsException`, `NoSuchElementException`, `UnsupportedOperationException`, `NullPointerException`, `ClassCastException`, `ClassNotFoundException` |
 | **Math** | `Vec2f`, `Vec3f`, `Vec4f`, `Matrix3f`, `Matrix4f`, `Quaternion`, `Random` |
 | **Network** | `Http`, `HttpResponse`, `TcpSocket`, `JsonApi` (`lib/net/`) |
 | **Reflection** | `Class`, `Method`, `Field`, `Constructor`, `Annotation` (`lib/reflect/`) |

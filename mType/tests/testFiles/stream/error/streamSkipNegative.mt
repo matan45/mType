@@ -1,6 +1,7 @@
 // Test: Stream skip with negative value should fail
 // skip() should only accept non-negative integers
-// DOES NOT THROW today: skip(-3) skips nothing (MYT-572 canary).
+// Since MYT-572 skip(-3) throws IllegalArgumentException when called (it used
+// to skip nothing).
 
 import * from "../../lib/collections/ArrayList.mt";
 import * from "../../lib/stream/Streams.mt";
