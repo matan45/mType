@@ -722,6 +722,8 @@ namespace tests::testSuite
                                   benchmarkPath + "stream_collect_hot.mt");
         addOutputVerificationTest("Benchmark: list_iface_iteration_hot",
                                   benchmarkPath + "list_iface_iteration_hot.mt");
+        addOutputVerificationTest("Benchmark: list_iface_foreach_hot",
+                                  benchmarkPath + "list_iface_foreach_hot.mt");
 
         // ====================================
         // COMMENTED OUT - Test files were not created

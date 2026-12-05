@@ -34,6 +34,9 @@ namespace vm::compiler::visitors
         // An interface method has no metadata, so these calls were not
         // checked at all: `sink.take(5)` compiled for `take(Object o)`.
         // No-op when `receiverType` is not an interface.
+        // MYT-614: the argument count is checked too. `xs.add(1, 2)` on a
+        // List<Int> compiled and failed at run time; it now gets the error a
+        // class receiver gets ("Method 'add' expects 1 parameter(s) but got 2").
         void validateInterfaceMethodParameters(
             const std::string& methodName,
             const std::string& receiverType,

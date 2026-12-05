@@ -17,7 +17,7 @@ namespace detail
 {
     constexpr const char* BENCHMARKS_REL = "mType/tests/testFiles/benchmarks";
 
-    inline constexpr std::array<const char*, 72> CANONICAL_SCRIPTS = {
+    inline constexpr std::array<const char*, 73> CANONICAL_SCRIPTS = {
         "arithmetic_tight_loop.mt",
         "method_dispatch.mt",
         "object_alloc.mt",
@@ -192,6 +192,9 @@ namespace detail
         "map_iteration_hot.mt",
         "stream_collect_hot.mt",
         "list_iface_iteration_hot.mt",
+        // MYT-614: for-each over a List<T>-typed variable (it compiles since
+        // item 1); list_iface_iteration_hot keeps the explicit iterator.
+        "list_iface_foreach_hot.mt",
     };
 
     struct JitFailedLoop

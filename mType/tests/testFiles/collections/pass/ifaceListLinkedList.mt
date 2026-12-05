@@ -1,7 +1,7 @@
 // MYT-566: drives LinkedList through a List<Int>-typed receiver: the full List,
 // Collection and Iterable surface, passing int literals to Int parameters.
 // Literals passed to methods inherited from Collection (add, contains, remove)
-// are not boxed today (MYT-614 item 2); the output is the same.
+// are boxed like the others since MYT-614 (item 2).
 // Class twin: ifaceListLinkedListClassTwin.mt (identical .expected).
 // LinkedList prints an error and returns null for an out-of-range get/removeAt
 // where ArrayList throws IndexOutOfBoundsException: pinned as today's library

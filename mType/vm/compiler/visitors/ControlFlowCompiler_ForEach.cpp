@@ -32,6 +32,29 @@ namespace vm::compiler::visitors
             }
             return slot;
         }
+
+        // The shapes that mark a for-each source as an array before its type
+        // is looked at: an element of an array (`grid[1]`) and a call named
+        // toArray(). They carry the cases type inference cannot name: an
+        // unbound `T[]`, a receiver typed by a type parameter,
+        // `stream.map(...).toArray()`.
+        //
+        // MYT-619: the shape does not decide when the type says the source
+        // is something else. A user `toArray(): ArrayList<Int>` and an
+        // element of an `ArrayList<Int>[]` were compiled as array loops and
+        // failed at run time with "ARRAY_LENGTH_LOCAL: Invalid array type".
+        bool sourceShapeSaysArray(CompilerContext& ctx, ast::ASTNode* collection)
+        {
+            const bool indexed = dynamic_cast<ast::IndexAccessNode*>(collection) != nullptr;
+            auto* methodCall = dynamic_cast<ast::MethodCallNode*>(collection);
+            const bool toArrayCall = methodCall && methodCall->getMethodName() == stdlib::iterable::TO_ARRAY;
+            if (!indexed && !toArrayCall)
+            {
+                return false;
+            }
+            return ctx.typeInference.staticArrayShape(collection) !=
+                   types::TypeInferenceEngine::ArrayShape::NotArray;
+        }
     }
 
     value::Value ControlFlowCompiler::compileForEach(ast::ForEachNode* node)
@@ -55,21 +78,13 @@ namespace vm::compiler::visitors
         node->getCollection()->accept(ctx.visitor);
 
         // Determine if we're iterating over an array or a collection.
-        // Array indicators: explicit ARRAY type, IndexAccessNode collection,
-        // toArray() method call, or "[]" in the inferred type name.
+        // Array indicators: explicit ARRAY type, the source's shape (an
+        // indexed element or a toArray() call, see sourceShapeSaysArray), an
+        // ARRAY-typed local, or "[]" in the inferred type name.
 
         bool isArrayFromTypeInfo = (varType == value::ValueType::ARRAY);
 
-        bool isArrayType = (isArrayFromTypeInfo ||
-                           dynamic_cast<ast::IndexAccessNode*>(node->getCollection()) != nullptr);
-
-        if (auto methodCall = dynamic_cast<ast::MethodCallNode*>(node->getCollection()))
-        {
-            if (methodCall->getMethodName() == stdlib::iterable::TO_ARRAY)
-            {
-                isArrayType = true;
-            }
-        }
+        bool isArrayType = isArrayFromTypeInfo || sourceShapeSaysArray(ctx, node->getCollection());
 
         // Check if the collection is a variable and look up its type
         if (auto varNode = dynamic_cast<ast::nodes::expressions::VariableNode*>(node->getCollection()))
@@ -90,17 +105,15 @@ namespace vm::compiler::visitors
             }
         }
 
-        // Also check if type inference reports this as an array type (e.g., "T[]", "Int[]", "String[]")
-        if (!isArrayType) {
-            std::string collectionClassName = ctx.typeInference.inferExpressionClassName(node->getCollection());
-            // MYT-599: `ArrayList<Num[]>` is a list, not an array.
-            if (::types::TypeConversionUtils::hasArraySuffix(collectionClassName)) {
-                isArrayType = true;
-            }
-        }
-
         std::string collectionClassNameForFastPath =
             ctx.typeInference.inferExpressionClassName(node->getCollection());
+
+        // Also check if type inference reports this as an array type (e.g., "T[]", "Int[]", "String[]")
+        // MYT-599: `ArrayList<Num[]>` is a list, not an array.
+        if (!isArrayType && ::types::TypeConversionUtils::hasArraySuffix(collectionClassNameForFastPath)) {
+            isArrayType = true;
+        }
+
         std::string collectionBaseClassName = collectionClassNameForFastPath;
         size_t collectionGenericStart = collectionBaseClassName.find('<');
         if (collectionGenericStart != std::string::npos) {

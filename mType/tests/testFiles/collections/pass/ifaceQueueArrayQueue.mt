@@ -1,7 +1,8 @@
 // MYT-566: drives ArrayQueue through a Queue<Int>-typed receiver: the Queue,
 // Collection and Iterable surface, including wrap-around and resize, passing
-// int literals to Int parameters (Collection-inherited add, contains and remove
-// receive raw ints today, MYT-614 item 2). ArrayQueue.remove is a stub that
+// int literals to Int parameters (boxed at the call site, also for the
+// Collection-inherited add, contains and remove since MYT-614 item 2).
+// ArrayQueue.remove is a stub that
 // returns false: pinned as today's library behaviour (DECISION, MYT-571/MYT-584).
 // Class twin: ifaceQueueArrayQueueClassTwin.mt (identical .expected).
 import * from "../../lib/collections/ArrayQueue.mt";

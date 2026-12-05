@@ -11,6 +11,8 @@
 //   methods the native store intercepts (name/arity): add/1, contains/1, remove/1,
 //     size/0, empty/0, clear/0, toArray/0. A renamed one would run its body below
 //     against the store's empty fields.
+//   any other method (hashCode, union, ...) runs its body on a store-backed set
+//     too, so it must read through those accessors, never this.elements.
 
 import * from "../../lib/interfaces/Set.mt";
 import * from "../../lib/Iterator.mt";
@@ -164,12 +166,13 @@ class HashSet<T> implements Set<T> {
         return result;
     }
 
+    // Reads the elements through toArray(), which the native store answers;
+    // the `elements` array is empty on a store-backed set (MYT-614).
     public function hashCode(): int {
         int hash = 0;
-        for (int i = 0; i < this.capacity; i++) {
-            if (this.elements[i] != null) {
-                hash = hash + hashCode(this.elements[i]);
-            }
+        T[] items = this.toArray();
+        for (T element : items) {
+            hash = hash + hashCode(element);
         }
         return hash;
     }

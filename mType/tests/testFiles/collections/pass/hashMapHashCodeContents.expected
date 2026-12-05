@@ -1,0 +1,9 @@
+same entries, other insertion order: true
+different value: true
+different key: true
+non-empty is not zero: true
+empty: 0
+after remove and put: true
+after overwriting a value: true
+string keys, same entries: true
+string keys, different entries: true

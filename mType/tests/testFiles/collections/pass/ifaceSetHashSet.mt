@@ -2,7 +2,7 @@
 // Iterable surface plus union/intersection/difference/isSubsetOf/isSupersetOf,
 // passing int literals to Int parameters (native Int store).
 // Literals passed to methods inherited from Collection (add, contains, remove)
-// are not boxed today (MYT-614 item 2); the output is the same.
+// are boxed like the others since MYT-614 (item 2).
 // Class twin: ifaceSetHashSetClassTwin.mt (identical .expected).
 import * from "../../lib/collections/HashSet.mt";
 import * from "../../lib/interfaces/Set.mt";

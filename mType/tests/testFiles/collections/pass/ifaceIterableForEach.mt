@@ -1,11 +1,10 @@
-// MYT-566 CANARY MYT-614 (item 1): for-each over an interface-typed source -
-// List, Set, Map, Queue and Deque locals, Collection and Iterable parameters,
-// and a call returning List<Int> - does not compile. The first error reported
-// (in sumIterable) is "Type error: Cannot use for-each loop on type
-// 'Iterable<Int>' - class definition not found"
-// (TypeValidator::validateAndExtractIterableElementType looks up classes only).
-// The .expected holds the correct output, identical to the class twin
-// ifaceIterableForEachClassTwin.mt; this test stays red until fixed.
+// MYT-566: for-each over an interface-typed source - List, Set, Map, Queue and
+// Deque locals, Collection and Iterable parameters, and a call returning
+// List<Int>. Was the canary of MYT-614 (item 1): none of these loops compiled
+// ("Cannot use for-each loop on type 'Iterable<Int>' - class definition not
+// found"), because the source had to be a class. The element type is now the
+// X of the source's Iterable<X> supertype.
+// Class twin: ifaceIterableForEachClassTwin.mt (identical .expected).
 import * from "../../lib/collections/ArrayList.mt";
 import * from "../../lib/collections/LinkedList.mt";
 import * from "../../lib/collections/HashSet.mt";

@@ -21,6 +21,8 @@
 //     remove/1, size/0, empty/0, clear/0, getKeys/0, getValues/0, toArray/0,
 //     containsValue/1. A renamed one would run its body below against the store's
 //     empty fields.
+//   any other method (hashCode, iterator, ...) runs its body on a store-backed
+//     map too, so it must read through those accessors, never this.keys.
 
 import * from "../../lib/interfaces/Map.mt";
 import * from "../../lib/interfaces/MapEntry.mt";
@@ -226,14 +228,18 @@ class HashMap<K,V> implements Map<K,V> {
         return this.getKeys();
     }
 
+    // Reads the entries through getKeys() / getValues(), which the native
+    // store answers; the `keys` / `values` arrays are empty on a store-backed
+    // map (MYT-614). The sum does not depend on the order of the entries.
     public function hashCode(): int {
         int hash = 0;
-        for (int i = 0; i < this.capacity; i++) {
-            if (this.keys[i] != null) {
-                int keyHash = hashCode(this.keys[i]);
-                int valueHash = hashCode(this.values[i]);
-                hash = hash + keyHash + valueHash;
-            }
+        K[] entryKeys = this.getKeys();
+        for (K key : entryKeys) {
+            hash = hash + hashCode(key);
+        }
+        V[] entryValues = this.getValues();
+        for (V value : entryValues) {
+            hash = hash + hashCode(value);
         }
         return hash;
     }

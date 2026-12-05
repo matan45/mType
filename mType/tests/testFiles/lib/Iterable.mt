@@ -6,7 +6,8 @@
 // (constants::stdlib::iterable). Rename here and there together, or the
 // stdlibContractNames test in CollectionsTestSuite fails.
 //   interface: Iterable   methods: iterator/0 (GET_ITERATOR), toArray/0
-//   (a for-each over `x.toArray()` compiles to an index loop)
+//   (a for-each over `x.toArray()` compiles to an index loop; a call of that
+//   name whose return type is known not to be an array does not, MYT-619)
 
 import { Iterator } from "Iterator.mt";
 

@@ -131,6 +131,20 @@ namespace vm::compiler::types
     TypeInferenceEngine::InterfaceMethod TypeInferenceEngine::findInterfaceMethod(
         const std::string& receiver, const std::string& methodName, size_t argCount) const
     {
+        for (const auto& iface : interfaceHierarchy(receiver))
+        {
+            if (const auto* sig = iface->findMethod(methodName, argCount))
+            {
+                return {iface, sig};
+            }
+        }
+        return {nullptr, nullptr};
+    }
+
+    std::vector<std::shared_ptr<runtimeTypes::klass::InterfaceDefinition>> TypeInferenceEngine::interfaceHierarchy(
+        const std::string& receiver) const
+    {
+        std::vector<std::shared_ptr<runtimeTypes::klass::InterfaceDefinition>> hierarchy;
         std::vector<std::string> pending{::types::TypeConversionUtils::extractBaseTypeName(receiver)};
         std::unordered_set<std::string> visited;
         while (!pending.empty())
@@ -142,16 +156,13 @@ namespace vm::compiler::types
             {
                 continue;
             }
-            if (const auto* sig = iface->findMethod(methodName, argCount))
-            {
-                return {iface, sig};
-            }
+            hierarchy.push_back(iface);
             for (const auto& extended : iface->getExtendedInterfaces())
             {
                 pending.push_back(::types::TypeConversionUtils::extractBaseTypeName(extended));
             }
         }
-        return {nullptr, nullptr};
+        return hierarchy;
     }
 
     std::optional<std::string> TypeInferenceEngine::interfaceMethodReturnTypeName(
@@ -213,5 +224,57 @@ namespace vm::compiler::types
             names.push_back(std::move(seen));
         }
         return names;
+    }
+
+    std::optional<std::vector<std::string>> TypeInferenceEngine::interfaceMethodExpectedParameterTypes(
+        const std::string& receiverType, const std::string& methodName, size_t argCount) const
+    {
+        const std::string receiver = ::types::TypeConversionUtils::stripNullable(receiverType);
+        const InterfaceMethod method = findInterfaceMethod(receiver, methodName, argCount);
+        if (!method.signature)
+        {
+            return std::nullopt;
+        }
+        const bool declaredByReceiver =
+            method.owner->getName() == ::types::TypeConversionUtils::extractBaseTypeName(receiver);
+        std::vector<std::string> types;
+        for (const auto& parameter : method.signature->parameters)
+        {
+            std::string expected;
+            if (parameter.second && declaredByReceiver)
+            {
+                expected = parameter.second->toString();
+            }
+            else if (parameter.second)
+            {
+                expected = ::types::TypeConversionUtils::stripNullable(
+                    applyReceiverTypeArguments(parameter.second->toString(), receiver, method.owner->getName()));
+                if (!namesOnlyKnownTypes(expected))
+                {
+                    expected.clear();
+                }
+            }
+            types.push_back(std::move(expected));
+        }
+        return types;
+    }
+
+    std::vector<size_t> TypeInferenceEngine::interfaceMethodArities(
+        const std::string& receiverType, const std::string& methodName) const
+    {
+        std::vector<size_t> arities;
+        for (const auto& iface : interfaceHierarchy(::types::TypeConversionUtils::stripNullable(receiverType)))
+        {
+            for (const auto& signature : iface->getMethodSignatures())
+            {
+                if (signature.name == methodName)
+                {
+                    arities.push_back(signature.parameters.size());
+                }
+            }
+        }
+        std::sort(arities.begin(), arities.end());
+        arities.erase(std::unique(arities.begin(), arities.end()), arities.end());
+        return arities;
     }
 }

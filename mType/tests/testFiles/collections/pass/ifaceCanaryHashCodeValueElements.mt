@@ -1,9 +1,9 @@
-// MYT-566 CANARY MYT-614 (item 4): native hashCode(x) returns 0 when x is a
-// value object (Int) reached through a type parameter T, so ArrayList,
-// LinkedList, ArrayQueue and Stack hashCode() - which call hashCode(this.data[i])
-// on a T[] - ignore Int contents: [1,2] and [3,4] both hash to 961 (31^2).
-// hashCode_fn (BuiltinNatives.cpp) has no VALUE_OBJECT branch; a statically
-// typed Int still hashes by value. All receivers here are class-typed.
+// MYT-566, was the canary of MYT-614 (item 4): the native hashCode(x) returned
+// 0 when x was a value object (Int) reached through a type parameter T, so
+// ArrayList, LinkedList, ArrayQueue and Stack hashCode() - which call
+// hashCode(this.data[i]) on a T[] - ignored Int contents: [1,2] and [3,4] both
+// hashed to 961 (31^2). A box now hashes as the primitive it wraps. All
+// receivers here are class-typed.
 import * from "../../lib/collections/ArrayList.mt";
 import * from "../../lib/collections/LinkedList.mt";
 import * from "../../lib/collections/ArrayQueue.mt";

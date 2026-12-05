@@ -6,6 +6,7 @@
 #include "../NativeBinder.hpp"
 #include "../../NativeContext.hpp"
 #include "../../../value/ObjectInstance.hpp"
+#include "../../../value/ValueObject.hpp"
 #include "../../../value/AsyncPromiseValue.hpp"
 #include "../../../value/PromiseValue.hpp"
 #include "../../../value/ValueShim.hpp"
@@ -132,7 +133,53 @@ namespace environment::registry::builtin
         return std::string("unknown");
     }
 
-    static int64_t hashCode_fn(const Value& arg)
+    // ---- hashCode(x) ---------------------------------------------------
+    // MYT-614: a box (Int/Float/Bool/String) hashes as the primitive it
+    // wraps, in every form it arrives in. The compiler unboxes a statically
+    // typed Int/Float/Bool argument, but a box reached through a type
+    // parameter, and every boxed String, arrives as a value object. Those
+    // hashed to 0, so ArrayList<Int>.hashCode() ignored its contents. The
+    // temporary `this` of a value-class method and the JSON wrapper are box
+    // objects.
+    static int64_t hashValue(const Value& arg, int depth);
+
+    constexpr int MAX_VALUE_HASH_DEPTH = 10;
+
+    // The wrapped primitive (field 0) of a box in either form; null for
+    // anything else.
+    static const Value* boxedPrimitivePayload(const Value& v) noexcept
+    {
+        if (value::isValueObject(v))
+        {
+            const auto& obj = value::asValueObject(v);
+            if (!obj || obj->getPrimitiveTag() == value::PrimitiveTypeTag::NONE || obj->getFieldCount() == 0)
+                return nullptr;
+            return &obj->getFieldByIndex(0);
+        }
+        if (value::isAnyObject(v))
+        {
+            auto* obj = value::asObjectInstanceRaw(v);
+            if (!obj || obj->getPrimitiveTag() == value::PrimitiveTypeTag::NONE || !obj->hasFieldVector())
+                return nullptr;
+            return &obj->getFieldByIndex(0);
+        }
+        return nullptr;
+    }
+
+    // A value object that is not a box: by class name and fields, which is
+    // how ValueObject::equals compares.
+    static int64_t valueObjectHash(const value::ValueObject& obj, int depth)
+    {
+        uint64_t h = static_cast<uint64_t>(::value::hashutils::stringHash(obj.getClassName()));
+        if (depth < MAX_VALUE_HASH_DEPTH)
+        {
+            for (const Value& field : obj.getFields())
+                h = h * 31u + static_cast<uint64_t>(hashValue(field, depth + 1));
+        }
+        return static_cast<int64_t>(h & 0x7FFFFFFFULL);
+    }
+
+    static int64_t hashValue(const Value& arg, int depth)
     {
         // MYT-317: SSO-aware. asStringView folds STRING_INLINE alongside
         // heap STD_STRING / INTERNED_STRING into one hash branch — critical
@@ -145,13 +192,29 @@ namespace environment::registry::builtin
             return ::value::hashutils::floatHash(value::asFloat(arg));
         if (value::isBool(arg))
             return ::value::hashutils::boolHash(value::asBool(arg));
-        if (value::isObject(arg))
+        if (const Value* payload = boxedPrimitivePayload(arg))
         {
-            auto obj = value::asObject(arg);
+            // The payload is a primitive, so this is one of the branches above:
+            // the same computation as Int.hashCode() { return hashCode(this.value); }.
+            return depth < MAX_VALUE_HASH_DEPTH ? hashValue(*payload, depth + 1) : 0;
+        }
+        if (value::isValueObject(arg))
+        {
+            const auto& obj = value::asValueObject(arg);
+            return obj ? valueObjectHash(*obj, depth) : 0;
+        }
+        if (value::isAnyObject(arg))
+        {
+            const auto* obj = value::asObjectInstanceRaw(arg);
             if (!obj) return 0;
             return ::value::hashutils::stringHash(obj->getContentHash());
         }
         return 0;
+    }
+
+    static int64_t hashCode_fn(const Value& arg)
+    {
+        return hashValue(arg, 0);
     }
 
     static Value delay_fn(::environment::NativeContext& ctx,

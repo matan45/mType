@@ -1,0 +1,8 @@
+same elements, other insertion order: true
+different elements: true
+non-empty is not zero: true
+empty: 0
+after remove and add: true
+after clear: 0
+strings, same elements: true
+strings, different elements: true

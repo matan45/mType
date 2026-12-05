@@ -81,6 +81,31 @@ namespace vm::compiler::types
         return "";
     }
 
+    TypeInferenceEngine::ArrayShape TypeInferenceEngine::staticArrayShape(ast::ASTNode* expr) const
+    {
+        std::string typeName = inferExpressionClassName(expr);
+        if (typeName.empty()) {
+            if (auto* methodCall = dynamic_cast<ast::MethodCallNode*>(expr)) {
+                typeName = declaredMethodCallReturnType(methodCall);
+            }
+        }
+        typeName = ::types::TypeConversionUtils::stripNullable(typeName);
+        if (typeName.empty()) {
+            return ArrayShape::Unknown;
+        }
+        // The spellings classifyReturnTypeName takes for an array, and the
+        // legacy `array` keyword.
+        if (::types::TypeConversionUtils::hasArraySuffix(typeName) || typeName.rfind("Array<", 0) == 0 ||
+            typeName == "Array" || typeName == "array") {
+            return ArrayShape::Array;
+        }
+        const std::string baseName = ::types::TypeConversionUtils::extractBaseTypeName(typeName);
+        if (baseName != "Object" && (environment->findClass(baseName) || environment->findInterface(baseName))) {
+            return ArrayShape::NotArray;
+        }
+        return ArrayShape::Unknown;
+    }
+
     value::ValueType TypeInferenceEngine::inferMethodCallType(ast::MethodCallNode* methodCall) const
     {
         std::string className = resolveMethodCallReceiverClassName(methodCall);

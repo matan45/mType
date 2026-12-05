@@ -11,6 +11,15 @@
 
 namespace vm::compiler::visitors
 {
+    namespace
+    {
+        bool isInterfaceReceiver(const CompilerContext& ctx, const std::string& baseClassName)
+        {
+            return !baseClassName.empty() && !ctx.env->findClass(baseClassName) &&
+                   ctx.env->findInterface(baseClassName) != nullptr;
+        }
+    }
+
     void ClassCompiler::compileInstanceMethodCall(ast::MethodCallNode* node)
     {
         std::string methodName = node->getMethodName();
@@ -116,7 +125,14 @@ namespace vm::compiler::visitors
 
             // Build qualified method name for metadata lookup
             std::string qualifiedMethodName = baseClassName.empty() ? methodName : (baseClassName + "::" + methodName);
-            const auto* methodMetadata = ctx.program.getFunction(resolvedMethodName);
+            // MYT-614: an interface receiver resolves to the bare method name,
+            // and the program holds only top-level and native functions
+            // under a bare name (`indexOf`, `hashCode`, a script's own `add`):
+            // never the callee. Taking one for the callee left the argument
+            // of List<Int>.indexOf(3) unboxed and checked `xs.add(3)` against
+            // a top-level `add`.
+            const bool interfaceReceiver = isInterfaceReceiver(ctx, baseClassName);
+            const auto* methodMetadata = interfaceReceiver ? nullptr : ctx.program.getFunction(resolvedMethodName);
 
             // Fallback to class definition if bytecode metadata not available
             std::shared_ptr<runtimeTypes::klass::MethodDefinition> methodDef;
@@ -272,7 +288,10 @@ namespace vm::compiler::visitors
             // Validate parameter count and types for instance methods
             if (!objectClassName.empty())
             {
-                paramValidator->validateMethodParameters(methodName, resolvedMethodName, arguments, node->getLocation());
+                if (!interfaceReceiver)
+                {
+                    paramValidator->validateMethodParameters(methodName, resolvedMethodName, arguments, node->getLocation());
+                }
                 // MYT-611: an interface receiver is checked against its signature.
                 paramValidator->validateInterfaceMethodParameters(methodName, objectClassName, arguments,
                                                                   node->getLocation());
@@ -311,26 +330,17 @@ namespace vm::compiler::visitors
                 safeJumpNull = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_NULL, node);
             }
 
-            // If no methodMetadata, try looking up interface definition
+            // An interface receiver takes its expected parameter types from the
+            // interface that declares the method: the receiver's own, or
+            // (MYT-614) one it extends. `add` of List<Int> is declared on
+            // Collection, so its int argument was passed unboxed.
             std::vector<std::string> interfaceParameterTypes;
-            if (!methodMetadata && !baseClassName.empty())
+            if (interfaceReceiver)
             {
-                auto interfaceDef = ctx.env->findInterface(baseClassName);
-                if (interfaceDef)
+                if (auto expectedTypes = ctx.typeInference.interfaceMethodExpectedParameterTypes(
+                        objectClassName, methodName, arguments.size()))
                 {
-                    const auto& methodSigs = interfaceDef->getMethodSignatures();
-                    for (const auto& methodSig : methodSigs)
-                    {
-                        if (methodSig.name == methodName)
-                        {
-                            for (const auto& param : methodSig.parameters)
-                            {
-                                std::string paramTypeName = param.second->toString();
-                                interfaceParameterTypes.push_back(paramTypeName);
-                            }
-                            break;
-                        }
-                    }
+                    interfaceParameterTypes = std::move(*expectedTypes);
                 }
             }
 
@@ -362,7 +372,7 @@ namespace vm::compiler::visitors
                         hasExpectedType = true;
                     }
                 }
-                else if (!interfaceParameterTypes.empty() && i < interfaceParameterTypes.size())
+                else if (i < interfaceParameterTypes.size() && !interfaceParameterTypes[i].empty())
                 {
                     expectedType = interfaceParameterTypes[i];
                     hasExpectedType = true;

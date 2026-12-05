@@ -1,7 +1,8 @@
 // MYT-566: drives LinkedList through a Deque<Int>-typed receiver: every Deque
 // method plus the Collection and Iterable surface, passing int literals
-// to Int parameters (Collection-inherited add, contains and remove receive raw
-// ints today, MYT-614 item 2). LinkedList prints an error and returns null for
+// to Int parameters (boxed at the call site, also for the Collection-inherited
+// add, contains and remove since MYT-614 item 2).
+// LinkedList prints an error and returns null for
 // removeFirst/removeLast on an empty list: pinned as today's library behaviour
 // (DECISION, owned by the fail-loud collections story MYT-571).
 // Class twin: ifaceDequeLinkedListClassTwin.mt (identical .expected).

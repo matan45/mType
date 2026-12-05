@@ -2,11 +2,10 @@
 // the MYT-573 base-class refactor (AbstractList). TARGET: ~0.3-1s JIT-on.
 // Path: interface dispatch List<Int>.iterator() -> Iterator<Int>.hasNext()/
 // next() on ListIterator, all through interface-typed receivers.
-// `for (Int x : xs)` over a List<Int> does not compile yet (MYT-614 item 1,
-// canary collections/pass/ifaceIterableForEach.mt), so this drives the
-// iterator protocol explicitly. When item 1 is fixed, switch to for-each and
-// capture a new baseline (for-each then lowers to GET_ITERATOR /
-// ITERATOR_HAS_NEXT / ITERATOR_NEXT rather than interface calls).
+// This drives the iterator protocol explicitly; it was written while
+// `for (Int x : xs)` over a List<Int> did not compile (MYT-614 item 1). The
+// for-each form, which lowers to GET_ITERATOR / ITERATOR_HAS_NEXT /
+// ITERATOR_NEXT rather than interface calls, is list_iface_foreach_hot.mt.
 // Sizes mirror for_each_loop.mt (M = 1000, N = 2000) so the two compare
 // directly: same data, class-typed for-each there, interface iterator here.
 

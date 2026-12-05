@@ -54,6 +54,15 @@ namespace vm::compiler::types
         bool isVoidCall(ast::ASTNode* node) const;
         std::string declaredMethodCallReturnType(ast::MethodCallNode* methodCall) const;
 
+        // MYT-619: what the static type of an expression says about it being
+        // an array. NotArray needs positive evidence, a registered class or
+        // interface other than Object: `Object`, a type parameter and an
+        // unknown type can all hold an array, so they are Unknown. A method
+        // call whose type is not inferred (an unbound `T[]`) is judged by its
+        // declared return type.
+        enum class ArrayShape { Array, NotArray, Unknown };
+        ArrayShape staticArrayShape(ast::ASTNode* expr) const;
+
         // MYT-611: the parameter types of the interface method a call on
         // `receiverType` names (declared by that interface or one it
         // extends), seen through the receiver's type arguments: `T` of
@@ -62,6 +71,24 @@ namespace vm::compiler::types
         // receiver is not an interface or has no such method.
         std::optional<std::vector<std::string>> interfaceMethodParameterTypeNames(
             const std::string& receiverType, const std::string& methodName, size_t argCount) const;
+
+        // MYT-614: the type each argument of that same call is expected to
+        // have, for the call site (boxing, widening, lambda and array-literal
+        // target types). A method the receiver's own interface declares keeps
+        // its declared type; the call site resolves it with the receiver's
+        // bindings, as it always did. A method of an extended interface is
+        // seen through the receiver (`T` of Collection<T>.add is `Int` on a
+        // List<Int>), or is "" when that leaves a type parameter: the name
+        // belongs to the parent interface and must not meet the receiver's
+        // own bindings. nullopt as above.
+        std::optional<std::vector<std::string>> interfaceMethodExpectedParameterTypes(
+            const std::string& receiverType, const std::string& methodName, size_t argCount) const;
+
+        // MYT-614: the parameter counts `methodName` is declared with by the
+        // interface `receiverType` names or one it extends, ascending. Empty
+        // when the receiver is not an interface or declares no such method.
+        std::vector<size_t> interfaceMethodArities(
+            const std::string& receiverType, const std::string& methodName) const;
 
         // MYT-608: the one spelling of a null-fact key (NullFactKey): a key
         // rooted at a bare field name of the current class (`f`, `f.g`) is
@@ -249,6 +276,11 @@ namespace vm::compiler::types
         };
         InterfaceMethod findInterfaceMethod(const std::string& receiver, const std::string& methodName,
                                             size_t argCount) const;
+        // The interface `receiver` names, then every interface it extends
+        // (each once), in the order a method is looked up. Empty when
+        // `receiver` is not an interface.
+        std::vector<std::shared_ptr<runtimeTypes::klass::InterfaceDefinition>> interfaceHierarchy(
+            const std::string& receiver) const;
         std::optional<std::string> receiverFieldTypeName(const std::string& receiverType,
                                                          const std::string& memberName,
                                                          value::ValueType* fieldType) const;

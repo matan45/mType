@@ -69,7 +69,8 @@ namespace constants::stdlib {
         constexpr const char* NAME = "Iterable";
         // Read by: ObjectExecutor_Iteration.cpp, JitHelpers_Iterators.cpp (GET_ITERATOR).
         constexpr const char* ITERATOR = "iterator";
-        // Read by: ControlFlowCompiler_ForEach.cpp (`x.toArray()` source is an array).
+        // Read by: ControlFlowCompiler_ForEach.cpp (a `x.toArray()` source is an
+        // array, unless the call's type says it is not: MYT-619).
         constexpr const char* TO_ARRAY = "toArray";
 
         constexpr ContractMethod METHODS[] = { { ITERATOR, 0 }, { TO_ARRAY, 0 } };

@@ -401,12 +401,16 @@ Improvements (median delta ≤ −5%):
   depth. The whole benchmark takes 1909 ms with the JIT on vs 792 ms with
   `--no-jit` here. Re-record when MYT-618 is fixed.
 - **Temporary shapes.**
-  - `list_iface_iteration_hot` uses an explicit iterator because for-each
-    over a `List<T>` variable does not compile yet (MYT-614 item 1).
+  - `list_iface_iteration_hot` uses an explicit iterator; it was written
+    while for-each over a `List<T>` variable did not compile. That loop
+    compiles since MYT-614 (item 1) and has its own benchmark,
+    `list_iface_foreach_hot`, which is **not in the tables above yet**
+    (added after this baseline was recorded).
   - `collection_foreach_lambda_hot` goes through `stream().forEach` until
     MYT-574 adds collection `forEach`.
 
-  Switch each one and re-record when those land.
+  Record `list_iface_foreach_hot` with the next baseline; switch
+  `collection_foreach_lambda_hot` and re-record when MYT-574 lands.
 - **`docs/limitations.md:26`** still describes the MYT-254 stream hang. Given
   the M = 16 result above and MYT-254's Done status, that text looks stale.
   It is not changed on this branch.

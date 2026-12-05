@@ -16,6 +16,7 @@
 #include "../../services/ScriptAPI.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/SpecializedCollections.hpp"
+#include "../../value/ValueObject.hpp"
 #include "../../value/ValueShim.hpp"
 
 namespace tests::testSuite
@@ -273,6 +274,58 @@ namespace tests::testSuite
                                    "with hand-written equals/hashCode must use the script path");
             throwContractFailures(failures);
         }
+
+        // MYT-614 (item 2): `make` passes an int literal to a method and
+        // returns the object that stored the argument in its field `last`
+        // (collections/pass/ifaceArgBoxingBootstrap.mt). A call site that
+        // does not box the argument leaves a raw int there.
+        void checkRecordedArgumentIsBoxedInt(services::ScriptAPI& api, const std::string& make,
+                                             int64_t expected, Failures& failures)
+        {
+            value::Value recorder = api.callFunction(make);
+            if (!value::isAnyObject(recorder))
+            {
+                failures.push_back(make + " did not return an object");
+                return;
+            }
+            const value::Value last = value::asObjectInstanceRaw(recorder)->getFieldValue("last");
+            if (!value::isValueObject(last))
+            {
+                failures.push_back(make + ": the argument arrived as " +
+                                   (value::isInt(last) ? "a raw int" : "something else") +
+                                   ", not as a boxed Int");
+                return;
+            }
+            const auto& box = value::asValueObject(last);
+            const bool isExpectedInt = box && box->getClassName() == contract::box::INT &&
+                                       value::isInt(box->getFieldByIndex(0)) &&
+                                       value::asInt(box->getFieldByIndex(0)) == expected;
+            if (!isExpectedInt)
+                failures.push_back(make + ": the boxed argument is not Int(" + std::to_string(expected) + ")");
+        }
+
+        void checkInterfaceArgumentsBoxed(services::ScriptAPI& api)
+        {
+            Failures failures;
+            // accept() is declared on the interface the receiver's interface extends.
+            checkRecordedArgumentIsBoxedInt(api, "viaInheritedMethod", 3, failures);
+            // indexOf() is declared on the receiver's interface and is also a native's name.
+            checkRecordedArgumentIsBoxedInt(api, "viaOwnMethodNamedLikeNative", 4, failures);
+            // IntSink is not generic; it extends Sink<Int>.
+            checkRecordedArgumentIsBoxedInt(api, "viaNonGenericChildInterface", 5, failures);
+            // KeyedSink<K, T> extends Sink<K>: Sink's T is the receiver's K (Int),
+            // not the receiver's own T (String).
+            checkRecordedArgumentIsBoxedInt(api, "viaParentParameterRenamedByChild", 7, failures);
+            // Control: a class-typed receiver.
+            checkRecordedArgumentIsBoxedInt(api, "viaClassReceiver", 6, failures);
+            if (failures.empty())
+                return;
+            std::string msg = "arguments of calls through an interface-typed receiver must be boxed "
+                              "like a class receiver's:";
+            for (const auto& failure : failures)
+                msg += "\n  - " + failure;
+            throw std::runtime_error(msg);
+        }
     }
 
     void CollectionsTestSuite::setupTests()
@@ -322,11 +375,15 @@ namespace tests::testSuite
         addOutputVerificationTest("HashMap Clear Then Reuse",
                                   passPath + "hashMapClearThenReuse.mt");
 
-        // CANARY MYT-351: HashMap.containsValue calls v.equals(value) without
-        // the hash-gate that put/get/remove use. For value classes the generic
-        // dispatch returns reference equality instead of resolving to
-        // Int.equals(Int). Keep failing per feedback_keep_failing_canary_tests.md.
-        addOutputVerificationTest("CANARY HashMap Contains Value Value-Class Dispatch",
+        // Was "CANARY HashMap Contains Value Value-Class Dispatch" (MYT-351:
+        // containsValue called v.equals(value) through V and got reference
+        // equality for value classes). It has passed since the native store
+        // took over HashMap<Int, Int>: containsValue is intercepted there, so
+        // this fixture tests the store, not the script body (MYT-614 test
+        // note). The script-path body is covered by `g.containsValue(12)` in
+        // ifaceMapHashMapUserKey.mt and its class twin (GridKey keys), which
+        // pass in both tiers.
+        addOutputVerificationTest("HashMap Contains Value (Native Store)",
                                   passPath + "hashMapContainsValue.mt");
 
         addOutputVerificationTest("HashMap PutAll With Overlap",
@@ -449,12 +506,10 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-566 Collection And Iterable Over All Six (Class Twin)",
                                   passPath + "ifaceCollectionAllSixClassTwin.mt");
 
-        // CANARY MYT-614 (item 1): for-each over an interface-typed source does
-        // not compile - "Cannot use for-each loop on type 'Iterable<Int>' - class
-        // definition not found" (TypeValidator::validateAndExtractIterableElementType,
-        // TypeValidator_Operations.cpp:319, looks up classes only). The class twin
-        // passes. Keep failing per feedback_keep_failing_canary_tests.md.
-        addOutputVerificationTest("CANARY For-Each Over Interface-Typed Sources",
+        // Fixed by MYT-614 (item 1); was a canary. For-each over an
+        // interface-typed source did not compile: "Cannot use for-each loop on
+        // type 'Iterable<Int>' - class definition not found".
+        addOutputVerificationTest("MYT-566 For-Each Over Interface-Typed Sources",
                                   passPath + "ifaceIterableForEach.mt");
 
         addOutputVerificationTest("MYT-566 For-Each Over Class-Typed Sources (Class Twin)",
@@ -504,18 +559,18 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-566 Interface Parameters And Returns (Class Twin)",
                                   passPath + "ifaceAsParameterAndReturnClassTwin.mt");
 
-        // Passes under JIT only because List<Int>.add stores raw ints (MYT-614
-        // item 2); if item 2 is fixed before item 6 (below), expect it to fail
-        // under JIT like its class twin.
+        // Since MYT-614 (item 2) the elements are boxed Ints, as in the class
+        // twin; it used to pass only because List<Int>.add stored raw ints.
         addOutputVerificationTest("MYT-566 List Hot Via Interface",
                                   passPath + "ifaceListHot.mt");
 
-        // CANARY MYT-614 (item 6), JIT only: in JIT/OSR-compiled code Int.equals on
-        // an element of a T[] field returns true for every element, so the hot
-        // ArrayList<Int>.indexOf(300) returns 200, then 1, then 0 (likely the
-        // INVOKE_INT_EQUALS emitter, JitCompiler_ArithInvokeInt.cpp; unverified).
-        // Passes with --no-jit. Keep failing per feedback_keep_failing_canary_tests.md.
-        addOutputVerificationTest("CANARY List Hot Class Twin JIT Int.equals On T[] Element",
+        // Fixed by MYT-614 (item 6); was a JIT-only canary. In compiled code
+        // equals() on a boxed element of a T[] field was true for every
+        // element, so the hot ArrayList<Int>.indexOf(300) returned 200, then
+        // 1, then 0. Cause: the JIT's protocol fast path for a box receiver
+        // (JitCompiler_ObjectCallProtocol.cpp) copied the bool result as a
+        // whole word, of which a bool defines one byte.
+        addOutputVerificationTest("MYT-566 List Hot (Class Twin)",
                                   passPath + "ifaceListHotClassTwin.mt");
 
         addOutputVerificationTest("MYT-566 Map Hot Via Interface",
@@ -524,32 +579,100 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-566 Map Hot (Class Twin)",
                                   passPath + "ifaceMapHotClassTwin.mt");
 
-        // CANARY MYT-614 (item 2): an int literal passed to an inherited interface
-        // method (List<Int>.add, declared on Collection) is not autoboxed
-        // (ClassMethodCallCompiler_Instance.cpp:314 reads only the receiver
-        // interface's own signatures); visible only through hashCode().
-        addOutputVerificationTest("CANARY Inherited Interface Method Argument Not Autoboxed",
+        // The four tests below were MYT-614 canaries (the fixture names keep
+        // "Canary"); MYT-614 fixed them.
+
+        // Item 2: an int literal passed to an inherited interface method
+        // (List<Int>.add, declared on Collection) was not autoboxed. This
+        // fixture sees it through hashCode(), so item 4 alone also turns it
+        // green; the callback test below checks the stored value itself.
+        addOutputVerificationTest("MYT-614 Inherited Interface Method Argument Hashes Like A Boxed One",
                                   passPath + "ifaceCanaryInheritedParamBoxing.mt");
 
-        // CANARY MYT-614 (item 4): native hashCode(x) returns 0 for an Int reached
-        // through T (BuiltinNatives.cpp hashCode_fn has no VALUE_OBJECT branch), so
-        // ArrayList/LinkedList/ArrayQueue/Stack<Int>.hashCode() ignore contents.
-        addOutputVerificationTest("CANARY Collection HashCode Ignores Int Elements",
+        // Item 4: the native hashCode(x) returned 0 for an Int reached through
+        // T, so ArrayList/LinkedList/ArrayQueue/Stack<Int>.hashCode() ignored
+        // their contents.
+        addOutputVerificationTest("MYT-614 List HashCode Depends On Int Elements",
                                   passPath + "ifaceCanaryHashCodeValueElements.mt");
 
-        // CANARY MYT-614 (item 5): native-store HashMap/HashSet hashCode() is always
-        // 0 (hashCode is not intercepted in SpecializedCollections.cpp:408 and the
-        // .mt bodies read script arrays the store leaves empty).
-        addOutputVerificationTest("CANARY Native-Store HashMap/HashSet HashCode Ignores Contents",
+        // Item 5: hashCode() of a native-store HashMap/HashSet was always 0
+        // (the .mt bodies read script arrays the store leaves empty).
+        addOutputVerificationTest("MYT-614 Native-Store HashMap/HashSet HashCode Depends On Contents",
                                   passPath + "ifaceCanaryNativeStoreHashCode.mt");
 
-        // CANARY MYT-614 (item 3): xs.add(1, 2) on a List<Int> compiles and fails
-        // only at run time (CompileTimeValidator::hasMethodInInterfaceHierarchy
-        // checks the name only). Pinned to the class-receiver compile error.
-        addTestFromFile("CANARY Interface Method Arity Not Checked At Compile Time",
+        // Item 3: xs.add(1, 2) on a List<Int> compiled and failed only at run
+        // time. Pinned to the compile error a class receiver gets.
+        addTestFromFile("MYT-614 Interface Method Called With Too Many Arguments",
                         errorPath + "ifaceCanaryWrongArity.mt",
                         TestType::ERROR_EXPECTED,
-                        "expects 1 parameter(s) but got 2");
+                        "Method 'add' expects 1 parameter(s) but got 2");
+
+        addTestFromFile("MYT-614 Interface Method Called With Too Few Arguments",
+                        errorPath + "ifaceWrongArityTooFew.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'set' expects 2 parameter(s) but got 1");
+
+        addTestFromFile("MYT-614 Inherited Interface Method Called With No Arguments",
+                        errorPath + "ifaceWrongArityInheritedNoArgs.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'add' expects 1 parameter(s) but got 0");
+
+        // === MYT-614 ITEM 2: ARGUMENTS OF INTERFACE CALLS ARE BOXED ===
+        // Output cannot tell a raw int from a boxed Int (the runtime re-boxes
+        // a raw int wherever it is used, and since item 4 they hash alike), so
+        // the callback reads what the callee stored.
+        addCallbackTest("MYT-614 Interface Call Arguments Are Boxed",
+                        passPath + "ifaceArgBoxingBootstrap.mt",
+                        [](services::ScriptAPI& api) { checkInterfaceArgumentsBoxed(api); });
+
+        addOutputVerificationTest("MYT-614 Inherited Interface Method Boxed Argument HotLoop",
+                                  passPath + "ifaceInheritedArgBoxingHot.mt");
+
+        addOutputVerificationTest("MYT-614 Interface Method Named Like A Top-Level Function",
+                                  passPath + "ifaceMethodNamedLikeTopLevelFunction.mt");
+
+        // === MYT-614 ITEM 4: NATIVE hashCode(x) ON BOXED VALUES ===
+        addOutputVerificationTest("MYT-614 HashCode Of A Box Through A Type Parameter",
+                                  passPath + "hashCodeBoxThroughTypeParameter.mt");
+
+        addOutputVerificationTest("MYT-614 List HashCode Depends On String Elements",
+                                  passPath + "listHashCodeStringElements.mt");
+
+        addOutputVerificationTest("MYT-614 HashCode Of User Value Class Elements",
+                                  passPath + "hashCodeUserValueClassElements.mt");
+
+        // === MYT-614 ITEM 5: hashCode() OF NATIVE-STORE MAPS AND SETS ===
+        addOutputVerificationTest("MYT-614 HashSet HashCode Follows Contents",
+                                  passPath + "hashSetHashCodeContents.mt");
+
+        addOutputVerificationTest("MYT-614 HashMap HashCode Follows Contents",
+                                  passPath + "hashMapHashCodeContents.mt");
+
+        addOutputVerificationTest("MYT-614 HashCode Through Interface Receivers Matches Class Receivers",
+                                  passPath + "ifaceHashCodeMatchesClassReceiver.mt");
+
+        addOutputVerificationTest("MYT-614 Native-Store HashCode HotLoop",
+                                  passPath + "nativeStoreHashCodeHot.mt");
+
+        // CANARY MYT-617, JIT only (hashCode variant, added by MYT-614): once
+        // HashMap.hashCode() is compiled with its this.getKeys() /
+        // this.getValues() call sites warmed by a script-path map, those calls
+        // skip the native-store intercept on a store-backed map (the JIT's
+        // inlined and direct-dispatch paths are guarded by class only), and
+        // hashCode() returns 0 for it. --no-jit matches the .expected. Keep
+        // failing per feedback_keep_failing_canary_tests.md.
+        addOutputVerificationTest("CANARY Native-Store HashMap hashCode Zero After JIT Tier-Up With Mixed Map Kinds",
+                                  passPath + "hashCodeMixedMapKindsJitCanary.mt");
+
+        // === MYT-614 ITEM 6: JIT equals() ON A BOXED RECEIVER ===
+        addOutputVerificationTest("MYT-614 JIT Box Equals On Generic Array Element HotLoop",
+                                  passPath + "jitBoxEqualsOnGenericArrayElementHot.mt");
+
+        addOutputVerificationTest("MYT-614 ArrayList<String> Search HotLoop",
+                                  passPath + "arrayListStringSearchHot.mt");
+
+        addOutputVerificationTest("MYT-614 Type-Parameter Receiver Equals With Primitive Argument HotLoop",
+                                  passPath + "typeParamReceiverEqualsPrimitiveArgHot.mt");
 
         // CANARY MYT-617, JIT only (found by MYT-568 map_iteration_hot): after
         // tier-up, entryIterator() on a native-store HashMap<Int, Int> yields no

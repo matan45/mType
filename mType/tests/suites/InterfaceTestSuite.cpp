@@ -438,9 +438,13 @@ namespace tests::testSuite
         // Probe 9: lambda on a parent-interface method via a child-interface receiver (MYT-581 AC2)
         addOutputVerificationTest("MYT-565 Probe 9 Lambda On Parent Interface Method",
                         passPath + "probeLambdaOnParentInterfaceMethod.mt");
-        // tripwire: flips to a compile error when child receivers walk parent signatures
-        addOutputVerificationTest("MYT-565 Probe 9u Lambda Via Child Interface Untyped",
-                        passPath + "probeLambdaOnParentInterfaceUntyped.mt");
+        // tripwire flipped by MYT-614 (item 2): a child-interface receiver now
+        // takes a parent method's signature, so the lambda is typed and its
+        // body is checked (it was a pass fixture printing "compiled")
+        addTestFromFile("MYT-565 Probe 9u Lambda Via Child Interface Typed",
+                        errorPath + "probeLambdaOnParentInterfaceUntyped.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'noSuchMethod' not found in class 'Int'");
         // control: via the parent-interface receiver the lambda IS typed
         addTestFromFile("MYT-565 Probe 9 Control Lambda Via Parent Interface Typed",
                         errorPath + "probeLambdaOnParentInterfaceTypedViaParent.mt",
@@ -534,5 +538,18 @@ namespace tests::testSuite
                         "Method 'apply' parameter 1 expects int but got float");
         addOutputVerificationTest("MYT-611 Interface Arguments That Fit Still Compile",
                         passPath + "myt611InterfaceArgumentsThatFit.mt");
+
+        // === MYT-614 (item 3): the argument count of a call through an interface is checked ===
+        // The count used to be checked only at run time ("Instance method not
+        // found: ... with N arguments in class ..."). The collection cases
+        // are in CollectionsTestSuite.
+        addTestFromFile("MYT-614 Functional Interface Called With Two Arguments",
+                        errorPath + "functionalInterfaceWrongArgCount.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'apply' expects 1 parameter(s) but got 2");
+        addTestFromFile("MYT-614 Interface Method Declared With Two Counts Gets A Third",
+                        errorPath + "interfaceArityTwoDeclaredCounts.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'put' expects 1 or 2 parameter(s) but got 3");
     }
 }

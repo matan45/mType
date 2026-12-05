@@ -1,12 +1,13 @@
-// MYT-566 CANARY MYT-614 (item 2): an int literal passed to an interface method
-// inherited from a parent interface is not autoboxed. List<Int>.add(3) (add is
-// declared on Collection) stores a raw int, while ArrayList<Int>.add(3) and
-// List<Int>.set(i, 3) (declared on List itself) store an Int
-// (ClassMethodCallCompiler_Instance.cpp reads only the receiver interface's own
-// signatures). The runtime re-boxes lazily, so the difference shows only in
-// hashCode(). Each pair below holds the same contents, so the hashes must agree.
-// Note: this canary observes boxing through hashCode, so it also turns green if
-// MYT-614 item 4 (hashCode ignores Int elements) is fixed alone.
+// MYT-566, was the canary of MYT-614 (item 2): an int literal passed to an
+// interface method inherited from a parent interface was not autoboxed.
+// List<Int>.add(3) (add is declared on Collection) stored a raw int, while
+// ArrayList<Int>.add(3) and List<Int>.set(i, 3) (declared on List itself)
+// stored an Int. Each pair below holds the same contents, so the hashes must
+// agree.
+// This file sees the boxing only through hashCode(), and since MYT-614 (item 4)
+// a raw int and a boxed Int hash alike, so it no longer tells them apart. The
+// stored value itself is checked by the callback test "MYT-614 Interface Call
+// Arguments Are Boxed" (ifaceArgBoxingBootstrap.mt).
 import * from "../../lib/collections/ArrayList.mt";
 import * from "../../lib/collections/ArrayQueue.mt";
 import * from "../../lib/collections/LinkedList.mt";

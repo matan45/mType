@@ -1,7 +1,7 @@
 // MYT-566: drives ArrayList through a List<Int>-typed receiver: the full List,
 // Collection and Iterable surface, passing int literals to Int parameters.
 // Literals passed to methods inherited from Collection (add, contains, remove)
-// are not boxed today (MYT-614 item 2); the output is the same.
+// are boxed like the others since MYT-614 (item 2).
 // Class twin: ifaceListArrayListClassTwin.mt (identical .expected).
 import * from "../../lib/collections/ArrayList.mt";
 import * from "../../lib/interfaces/List.mt";

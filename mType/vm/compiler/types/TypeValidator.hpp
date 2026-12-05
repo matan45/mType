@@ -4,6 +4,7 @@
 #include "../../../errors/SourceLocation.hpp"
 #include "../../../token/TokenType.hpp"
 #include <functional>
+#include <optional>
 #include <string>
 #include <memory>
 #include <unordered_set>
@@ -129,6 +130,19 @@ namespace vm::compiler::types
             const std::string& interfaceName,
             std::unordered_set<std::string>& visited
         ) const;
+
+        // MYT-614 (for-each source validation, TypeValidator_Operations.cpp).
+        // The X of the Iterable<X> that `sourceType` is, through `extends` and
+        // `implements` with type arguments substituted: Int for List<Int>,
+        // K for Map<K,V>, Player for a `Roster implements Iterable<Player>`.
+        // nullopt when the source is not an Iterable or is used raw.
+        std::optional<std::string> projectedIterableElement(const std::string& sourceType) const;
+        // The by-name check used when no projection exists; throws unless the
+        // class or interface `sourceType` names reaches Iterable.
+        void requireIterableByName(const std::string& sourceType, const std::string& className,
+                                   const ast::SourceLocation& location) const;
+        void requireLoopVariableAccepts(const std::string& loopVarType, const std::string& elementType,
+                                        const std::string& className, const ast::SourceLocation& location) const;
 
         // Helper methods for validateAssignment
         std::string normalizeArrayType(const std::string& type) const;

@@ -1,8 +1,9 @@
-// MYT-566 CANARY MYT-614 (item 5): a HashMap/HashSet backed by the native store
-// (Int/Float/Bool/String keys, or an int-only key class with synthesized
-// equals/hashCode such as CellKey) always hashes to 0. hashCode is not among
-// the methods SpecializedCollectionStorage intercepts, so the HashMap.mt /
-// HashSet.mt bodies loop over script arrays the store leaves empty.
+// MYT-566, was the canary of MYT-614 (item 5): a HashMap/HashSet backed by the
+// native store (Int/Float/Bool/String keys, or an int-only key class with
+// synthesized equals/hashCode such as CellKey) always hashed to 0. hashCode is
+// not among the methods the store intercepts, and the HashMap.mt / HashSet.mt
+// bodies looped over script arrays the store leaves empty; they now read
+// through getKeys() / getValues() / toArray().
 import * from "../../lib/collections/HashSet.mt";
 import * from "../../lib/collections/HashMap.mt";
 import * from "../../lib/primitives/Int.mt";
