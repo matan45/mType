@@ -9,6 +9,7 @@
 #include "executors/ControlFlowExecutor.hpp"
 #include "utils/ExceptionHandler.hpp"
 #include "utils/InteropExceptionDecorator.hpp"
+#include "utils/NativeStoreAttacher.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../errors/ClassNotFoundException.hpp"
 #include "../../errors/ConstructorNotFoundException.hpp"
@@ -134,6 +135,13 @@ namespace vm::runtime
             auto instance = genericTypeBindings.empty()
                 ? value::ObjectInstancePool::getInstance().acquire(classDef)
                 : value::ObjectInstancePool::getInstance().acquire(classDef, genericTypeBindings);
+
+            // MYT-570: every JIT NEW_OBJECT / NEW_STACK of a HashMap or HashSet
+            // (non-trivial constructors, so never the JIT construction cache)
+            // and ScriptAPI::createObject land here. Attach the native store the
+            // interpreter's NEW_OBJECT attaches, before the constructor runs.
+            utils::NativeStoreAttacher::attachIfEligible(
+                instance.get(), baseClassName, genericTypeBindings, args, environment->getClassRegistry());
 
             auto constructor = classDef->findConstructorByTypes(args);
             if (!constructor)

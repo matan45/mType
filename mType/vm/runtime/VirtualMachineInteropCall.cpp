@@ -13,11 +13,35 @@
 #include "../../value/ObjectInstance.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../environment/registry/MethodDefinition.hpp"
+#include "../../environment/registry/SignatureUtils.hpp"
 #include "../../value/AsyncPromiseValue.hpp"
 #include "../../value/PromiseValue.hpp"
 
 namespace vm::runtime
 {
+    namespace
+    {
+        // MYT-570: a store-backed HashMap / HashSet answers its intercepted
+        // methods from the native store, as every CALL_METHOD path does.
+        // Reflection Method.invoke, ScriptAPI::callMethod and plugins reach
+        // invokeMethod instead, and used to run the .mt body against the
+        // store's empty fields (size() returned 0).
+        bool tryNativeStoreCall(runtimeTypes::klass::ObjectInstance& instance,
+                                const std::string& methodName,
+                                std::span<const value::Value> args,
+                                environment::Environment* env,
+                                value::Value& out)
+        {
+            auto* storage = instance.getSpecializedCollection();
+            if (!storage)
+            {
+                return false;
+            }
+            return storage->invoke(runtimeTypes::klass::SignatureUtils::extractSimpleName(methodName),
+                                   args, env, out);
+        }
+    }
+
     value::Value VirtualMachine::invokeMethod(std::shared_ptr<runtimeTypes::klass::ObjectInstance> instance,
                                               const std::string& methodName,
                                               std::span<const value::Value> args)
@@ -39,6 +63,12 @@ namespace vm::runtime
             if (!instance)
             {
                 throw errors::NullPointerException("Cannot call method '" + methodName + "' on null object");
+            }
+
+            value::Value storeResult;
+            if (tryNativeStoreCall(*instance, methodName, args, environment.get(), storeResult))
+            {
+                return storeResult;
             }
 
             auto classDef = instance->getClassDefinition();

@@ -3,6 +3,7 @@
 #include "JitCompiler.hpp"
 #include "JitCodeCache.hpp"
 #include "JitHelpers.hpp"
+#include "NativeStoreCallGate.hpp"
 #include "ic/InlineCacheTable.hpp"
 #include "ic/TypeFeedbackCollector.hpp"
 #include "../optimization/InlineAnalysis.hpp"
@@ -754,6 +755,18 @@ namespace vm::jit
         return true;
     }
 
+    static bool siteNeedsNativeStoreCheck(JitEmissionState& s,
+                                          const bytecode::BytecodeProgram::Instruction& instr)
+    {
+        if (!s.typeFeedback) return false;
+        auto& icTable = s.typeFeedback->getICTable();
+        if (!icTable.hasMethodIC(s.currentIP)) return false;
+        const std::string& rawMethodName =
+            s.program.getConstantPool().getString(static_cast<uint32_t>(instr.inlineOperands[0]));
+        return siteMayReachNativeStore(icTable.getMethodIC(s.currentIP), rawMethodName,
+                                       instr.inlineOperands[1]);
+    }
+
     bool emitCallMethodOp(JitEmissionState& s,
                           const bytecode::BytecodeProgram::Instruction& instr)
     {
@@ -772,6 +785,16 @@ namespace vm::jit
         }
         if (tryEmitProtocolFastMethodCall(s, instr))
             return true;
+        // MYT-617: the inlined and direct paths below guard on the receiver's
+        // ClassDefinition only, which a store-backed HashMap / HashSet shares
+        // with a script-path one. When the IC was warmed by a script-path map
+        // and the method is one the native store intercepts, take the generic
+        // call, whose helper checks the store first (NativeStoreCallGate.hpp).
+        if (siteNeedsNativeStoreCheck(s, instr))
+        {
+            emitCallMethodOpGeneric(s, instr);
+            return true;
+        }
         // Speculative inlining. On success the helper emits both the
         // shape-guarded fast path and the slow-path fallback. On ineligible
         // sites it returns false and we emit the generic path.

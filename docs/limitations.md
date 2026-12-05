@@ -9,6 +9,7 @@ The 1.0.0 release is a stable-core release. The following advanced gaps are docu
 - A null check does not narrow a variable that a lambda or nested function in the same body assigns (Kotlin's rule), neither inside the lambda nor in the outer code; a global assigned by a named function is never narrowed inside functions. Copy the value to a local first.
 - A lambda captures a variable declared in a loop body (or a for-each variable) per iteration. Reassigning such a variable after a lambda captures it, or inside a lambda, is a compile error; the `for (int i ...)` header variable cannot be captured when the loop changes it.
 - A value-class method that assigns `this.x` does not change the caller's variable (`p.bump()` leaves `p` as it was); assign the field from outside (`p.x = v` writes the changed copy back into `p`).
+- The default `equals` (a class with no `equals` of its own) never treats a field holding a box (`Int`, `String`, ...) or an array as equal, even when both objects hold the same box or array, so such a class is never equal to anything and never matches as a `HashMap` / `HashSet` key. Workaround: write `equals` and `hashCode`. Tracked in MYT-621.
 - `isClassOf`-style runtime type checks are conservative in deeply nested generic cases where runtime generic identity cannot be proven precisely.
 - Code compiled against a pre-compiled library (`.mtcLib`) gets no type checks on calls to the library's class methods: argument types and a static method's return type are not checked (field types, instance method return types, interface methods and nullability are). Tracked in MYT-613.
 - For-each loses the element type when the source expression's static type is `Object`. Affects nested `ArrayList<ArrayList<T>>`, multi-dimensional primitive arrays (`int[][]`), and ternary-result iterables. The compiler rejects with MT-E2007. Workaround: bind the source to a typed local before iterating.
@@ -16,7 +17,6 @@ The 1.0.0 release is a stable-core release. The following advanced gaps are docu
 ## Standard Library
 
 - `Stream.sorted()` is a stub that throws. `Comparable<T>` cannot be enforced at compile time on the stream's element type. Use `sortedWith(Comparator<T>)` instead (`lib/streams/StreamImpl.mt`).
-- `HashMap.containsValue` returns false for value-class entries. The hash-gated dispatch used by `put`/`get`/`remove` is not applied here, so generic `V.equals(value)` falls back to reference equality instead of resolving to the value-class `equals` override. Workaround: scan via `values().iterator()` and call `equals` manually.
 
 ## Runtime and JIT
 

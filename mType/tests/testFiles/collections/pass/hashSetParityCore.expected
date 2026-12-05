@@ -1,0 +1,105 @@
+== Grid ==
+empty at start: true
+new adds returning true: 6
+duplicate add: false
+size: 6
+empty: false
+contains present: true
+contains absent: false
+toArray: count 6, idSum 15, unknown 0
+iterator: count 6, idSum 15
+for-each: count 6, idSum 15
+stream count: 6
+remove present: true
+remove again: false
+remove absent: false
+contains removed: false
+after remove: count 5, idSum 14, unknown 0
+size after clear: 0
+empty after clear: true
+contains after clear: false
+capacity constructor, addAll twice: count 7, idSum 21, unknown 0
+== Int ==
+empty at start: true
+new adds returning true: 6
+duplicate add: false
+size: 6
+empty: false
+contains present: true
+contains absent: false
+toArray: count 6, idSum 15, unknown 0
+iterator: count 6, idSum 15
+for-each: count 6, idSum 15
+stream count: 6
+remove present: true
+remove again: false
+remove absent: false
+contains removed: false
+after remove: count 5, idSum 14, unknown 0
+size after clear: 0
+empty after clear: true
+contains after clear: false
+capacity constructor, addAll twice: count 7, idSum 21, unknown 0
+== String ==
+empty at start: true
+new adds returning true: 6
+duplicate add: false
+size: 6
+empty: false
+contains present: true
+contains absent: false
+toArray: count 6, idSum 15, unknown 0
+iterator: count 6, idSum 15
+for-each: count 6, idSum 15
+stream count: 6
+remove present: true
+remove again: false
+remove absent: false
+contains removed: false
+after remove: count 5, idSum 14, unknown 0
+size after clear: 0
+empty after clear: true
+contains after clear: false
+capacity constructor, addAll twice: count 7, idSum 21, unknown 0
+== Cell ==
+empty at start: true
+new adds returning true: 6
+duplicate add: false
+size: 6
+empty: false
+contains present: true
+contains absent: false
+toArray: count 6, idSum 15, unknown 0
+iterator: count 6, idSum 15
+for-each: count 6, idSum 15
+stream count: 6
+remove present: true
+remove again: false
+remove absent: false
+contains removed: false
+after remove: count 5, idSum 14, unknown 0
+size after clear: 0
+empty after clear: true
+contains after clear: false
+capacity constructor, addAll twice: count 7, idSum 21, unknown 0
+== Pin ==
+empty at start: true
+new adds returning true: 6
+duplicate add: false
+size: 6
+empty: false
+contains present: true
+contains absent: false
+toArray: count 6, idSum 15, unknown 0
+iterator: count 6, idSum 15
+for-each: count 6, idSum 15
+stream count: 6
+remove present: true
+remove again: false
+remove absent: false
+contains removed: false
+after remove: count 5, idSum 14, unknown 0
+size after clear: 0
+empty after clear: true
+contains after clear: false
+capacity constructor, addAll twice: count 7, idSum 21, unknown 0

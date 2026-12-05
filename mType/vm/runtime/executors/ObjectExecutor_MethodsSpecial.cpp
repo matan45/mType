@@ -289,94 +289,14 @@ namespace vm::runtime
         }
         context.stackManager->pop();
 
-        using Kind = value::SpecializedCollectionStorage::Kind;
-        if (storage->getKind() == Kind::MAP)
+        // MYT-570: one dispatch for every path (SpecializedCollectionsDispatch.cpp);
+        // isSpecializedMethod above already checked the intercept list.
+        value::Value result;
+        if (!storage->invokeIntercepted(methodName, args.span(), environment.get(), result))
         {
-            if (methodName == stdlib::hashMap::PUT)
-            {
-                value::Value oldValue;
-                if (!storage->put(args[0], args[1], oldValue))
-                {
-                    oldValue = nullptr;
-                }
-                context.stackManager->push(oldValue);
-                return true;
-            }
-            if (methodName == stdlib::hashMap::GET)
-            {
-                value::Value result;
-                if (!storage->get(args[0], result)) result = nullptr;
-                context.stackManager->push(result);
-                return true;
-            }
-            if (methodName == stdlib::hashMap::CONTAINS_KEY)
-            {
-                context.stackManager->push(storage->containsKey(args[0]));
-                return true;
-            }
-            if (methodName == stdlib::hashMap::REMOVE)
-            {
-                context.stackManager->push(storage->remove(args[0]));
-                return true;
-            }
-            if (methodName == stdlib::hashMap::GET_KEYS || methodName == stdlib::hashMap::TO_ARRAY)
-            {
-                context.stackManager->push(storage->materializeKeys(environment.get()));
-                return true;
-            }
-            if (methodName == stdlib::hashMap::GET_VALUES)
-            {
-                context.stackManager->push(storage->materializeValues());
-                return true;
-            }
-            if (methodName == stdlib::hashMap::CONTAINS_VALUE)
-            {
-                context.stackManager->push(storage->containsStoredValue(args[0]));
-                return true;
-            }
+            result = nullptr;  // unreachable: every intercepted method has a branch
         }
-        else
-        {
-            if (methodName == stdlib::hashSet::ADD)
-            {
-                context.stackManager->push(storage->add(args[0]));
-                return true;
-            }
-            if (methodName == stdlib::hashSet::CONTAINS)
-            {
-                context.stackManager->push(storage->contains(args[0]));
-                return true;
-            }
-            if (methodName == stdlib::hashSet::REMOVE)
-            {
-                context.stackManager->push(storage->remove(args[0]));
-                return true;
-            }
-            if (methodName == stdlib::hashSet::TO_ARRAY)
-            {
-                context.stackManager->push(storage->materializeKeys(environment.get()));
-                return true;
-            }
-        }
-
-        if (methodName == stdlib::hashMap::SIZE)
-        {
-            context.stackManager->push(static_cast<int64_t>(storage->size()));
-            return true;
-        }
-        if (methodName == stdlib::hashMap::EMPTY)
-        {
-            context.stackManager->push(storage->empty());
-            return true;
-        }
-        if (methodName == stdlib::hashMap::CLEAR)
-        {
-            storage->clear();
-            context.stackManager->push(std::monostate{});
-            return true;
-        }
-
-        context.stackManager->push(nullptr);
+        context.stackManager->push(std::move(result));
         return true;
     }
 }

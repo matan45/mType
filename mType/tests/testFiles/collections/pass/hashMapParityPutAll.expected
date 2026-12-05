@@ -1,0 +1,40 @@
+== Grid ==
+into empty: size 4, values 64, pairing 146
+overlap: size 5, values 115, pairing 401
+disjoint: size 6, values 156, pairing 565
+empty source: size 1, values 11, pairing 11
+itself: size 3, values 33, pairing 53
+Map-typed source: size 4, values 64, pairing 146
+source afterwards: size 4, values 64, pairing 146
+== Int ==
+into empty: size 4, values 64, pairing 146
+overlap: size 5, values 115, pairing 401
+disjoint: size 6, values 156, pairing 565
+empty source: size 1, values 11, pairing 11
+itself: size 3, values 33, pairing 53
+Map-typed source: size 4, values 64, pairing 146
+source afterwards: size 4, values 64, pairing 146
+== String ==
+into empty: size 4, values 64, pairing 146
+overlap: size 5, values 115, pairing 401
+disjoint: size 6, values 156, pairing 565
+empty source: size 1, values 11, pairing 11
+itself: size 3, values 33, pairing 53
+Map-typed source: size 4, values 64, pairing 146
+source afterwards: size 4, values 64, pairing 146
+== Cell ==
+into empty: size 4, values 64, pairing 146
+overlap: size 5, values 115, pairing 401
+disjoint: size 6, values 156, pairing 565
+empty source: size 1, values 11, pairing 11
+itself: size 3, values 33, pairing 53
+Map-typed source: size 4, values 64, pairing 146
+source afterwards: size 4, values 64, pairing 146
+== Pin ==
+into empty: size 4, values 64, pairing 146
+overlap: size 5, values 115, pairing 401
+disjoint: size 6, values 156, pairing 565
+empty source: size 1, values 11, pairing 11
+itself: size 3, values 33, pairing 53
+Map-typed source: size 4, values 64, pairing 146
+source afterwards: size 4, values 64, pairing 146

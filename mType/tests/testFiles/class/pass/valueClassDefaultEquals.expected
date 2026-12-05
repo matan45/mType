@@ -1,0 +1,11 @@
+same fields: true
+different fields: false
+itself: true
+null: false
+== agrees: true true
+other value class, same fields: false
+equal values hash alike: true
+short strings: true
+long strings: true
+different strings: false
+hot equal count: 90000

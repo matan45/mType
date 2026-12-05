@@ -542,6 +542,14 @@ namespace tests::testSuite
                         passPath + "valueClassCopySemantics.mt");
         addOutputVerificationTest("Value Class Structural Equality",
                         passPath + "valueClassEquality.mt");
+        // MYT-570 (bug 1): equals on a value class without its own equals
+        // compares fields, like ==; it was always false, and threw once compiled.
+        addOutputVerificationTest("MYT-570 Value Class Default Equals",
+                        passPath + "valueClassDefaultEquals.mt");
+        // MYT-570: the native Object methods in JIT-compiled code (they threw
+        // "has no bytecode" there).
+        addOutputVerificationTest("MYT-570 Object Methods Without Bytecode HotLoop",
+                        passPath + "objectNativeMethodsHot.mt");
         addOutputVerificationTest("Value Class Implements Interface",
                         passPath + "valueClassImplements.mt");
         addOutputVerificationTest("Value Class Nested",

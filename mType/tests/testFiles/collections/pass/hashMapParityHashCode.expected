@@ -1,0 +1,55 @@
+== Grid ==
+empty map hashCode is 0: true
+non-empty hashCode is not 0: true
+same content, other order and capacity: true
+stable: true
+changed value differs: true
+restored value equal: true
+removed entry differs: true
+re-put entry equal: true
+other key, same value differs: true
+cleared hashCode is 0: true
+== Int ==
+empty map hashCode is 0: true
+non-empty hashCode is not 0: true
+same content, other order and capacity: true
+stable: true
+changed value differs: true
+restored value equal: true
+removed entry differs: true
+re-put entry equal: true
+other key, same value differs: true
+cleared hashCode is 0: true
+== String ==
+empty map hashCode is 0: true
+non-empty hashCode is not 0: true
+same content, other order and capacity: true
+stable: true
+changed value differs: true
+restored value equal: true
+removed entry differs: true
+re-put entry equal: true
+other key, same value differs: true
+cleared hashCode is 0: true
+== Cell ==
+empty map hashCode is 0: true
+non-empty hashCode is not 0: true
+same content, other order and capacity: true
+stable: true
+changed value differs: true
+restored value equal: true
+removed entry differs: true
+re-put entry equal: true
+other key, same value differs: true
+cleared hashCode is 0: true
+== Pin ==
+empty map hashCode is 0: true
+non-empty hashCode is not 0: true
+same content, other order and capacity: true
+stable: true
+changed value differs: true
+restored value equal: true
+removed entry differs: true
+re-put entry equal: true
+other key, same value differs: true
+cleared hashCode is 0: true

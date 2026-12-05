@@ -34,110 +34,18 @@ namespace vm::jit
         auto* storage = receiver->getSpecializedCollection();
         if (!storage) return false;
 
+        // MYT-570: one dispatch for every path (SpecializedCollectionsDispatch.cpp).
         const std::string methodName =
             runtimeTypes::klass::SignatureUtils::extractSimpleName(rawMethodName);
-        if (!storage->isSpecializedMethod(methodName, argCount)) return false;
-
-        using Kind = value::SpecializedCollectionStorage::Kind;
-        if (storage->getKind() == Kind::MAP)
+        value::Value result;
+        if (!storage->invoke(methodName, std::span<const value::Value>(ctx->callArgs + 1, argCount),
+                             ctx->environment, result))
         {
-            if (methodName == stdlib::hashMap::PUT)
-            {
-                value::Value oldValue;
-                if (!storage->put(ctx->callArgs[1], ctx->callArgs[2], oldValue))
-                    oldValue = nullptr;
-                ctx->returnValue = oldValue;
-                ctx->hasReturnValue = true;
-                return true;
-            }
-            if (methodName == stdlib::hashMap::GET)
-            {
-                value::Value result;
-                if (!storage->get(ctx->callArgs[1], result)) result = nullptr;
-                ctx->returnValue = result;
-                ctx->hasReturnValue = true;
-                return true;
-            }
-            if (methodName == stdlib::hashMap::CONTAINS_KEY)
-            {
-                ctx->returnValue = storage->containsKey(ctx->callArgs[1]);
-                ctx->hasReturnValue = true;
-                return true;
-            }
-            if (methodName == stdlib::hashMap::REMOVE)
-            {
-                ctx->returnValue = storage->remove(ctx->callArgs[1]);
-                ctx->hasReturnValue = true;
-                return true;
-            }
-            if (methodName == stdlib::hashMap::GET_KEYS || methodName == stdlib::hashMap::TO_ARRAY)
-            {
-                ctx->returnValue = storage->materializeKeys(ctx->environment);
-                ctx->hasReturnValue = true;
-                return true;
-            }
-            if (methodName == stdlib::hashMap::GET_VALUES)
-            {
-                ctx->returnValue = storage->materializeValues();
-                ctx->hasReturnValue = true;
-                return true;
-            }
-            if (methodName == stdlib::hashMap::CONTAINS_VALUE)
-            {
-                ctx->returnValue = storage->containsStoredValue(ctx->callArgs[1]);
-                ctx->hasReturnValue = true;
-                return true;
-            }
+            return false;
         }
-        else
-        {
-            if (methodName == stdlib::hashSet::ADD)
-            {
-                ctx->returnValue = storage->add(ctx->callArgs[1]);
-                ctx->hasReturnValue = true;
-                return true;
-            }
-            if (methodName == stdlib::hashSet::CONTAINS)
-            {
-                ctx->returnValue = storage->contains(ctx->callArgs[1]);
-                ctx->hasReturnValue = true;
-                return true;
-            }
-            if (methodName == stdlib::hashSet::REMOVE)
-            {
-                ctx->returnValue = storage->remove(ctx->callArgs[1]);
-                ctx->hasReturnValue = true;
-                return true;
-            }
-            if (methodName == stdlib::hashSet::TO_ARRAY)
-            {
-                ctx->returnValue = storage->materializeKeys(ctx->environment);
-                ctx->hasReturnValue = true;
-                return true;
-            }
-        }
-
-        if (methodName == stdlib::hashMap::SIZE)
-        {
-            ctx->returnValue = static_cast<int64_t>(storage->size());
-            ctx->hasReturnValue = true;
-            return true;
-        }
-        if (methodName == stdlib::hashMap::EMPTY)
-        {
-            ctx->returnValue = storage->empty();
-            ctx->hasReturnValue = true;
-            return true;
-        }
-        if (methodName == stdlib::hashMap::CLEAR)
-        {
-            storage->clear();
-            ctx->returnValue = std::monostate{};
-            ctx->hasReturnValue = true;
-            return true;
-        }
-
-        return false;
+        ctx->returnValue = std::move(result);
+        ctx->hasReturnValue = true;
+        return true;
     }
 
     void jit_call_method(JitContext* ctx, uint32_t methodNameIndex, size_t argCount)

@@ -11,10 +11,10 @@
 // Checksums are sums of products, so iteration order (and native vs script
 // slot order) cannot change them; key * value also catches key/value
 // mispairing in the entries pass.
-// The two maps run in separate loops on purpose: interleaving them in one
-// loop makes the JIT-compiled Int-entries pass return 0 after tier-up
-// (MYT-617; canary collections/pass/hashMapNativeStoreEntryIteratorJitCanary.mt).
-// Once MYT-617 is fixed this can go back to one interleaved loop.
+// The two maps run interleaved in one loop. Before MYT-570 fixed MYT-617 this
+// made the JIT-compiled Int-entries pass return 0 after tier-up (regression
+// test collections/pass/hashMapNativeStoreEntryIteratorJitCanary.mt), so the
+// benchmark ran them in separate loops.
 
 import * from "../lib/collections/HashMap.mt";
 import * from "../lib/interfaces/MapEntry.mt";
@@ -108,8 +108,6 @@ int gridEntries = 0;
 for (int j = 0; j < N; j = j + 1) {
     intKeys = intKeys + sumIntKeys(intMap);
     intEntries = intEntries + sumIntEntries(intMap);
-}
-for (int j = 0; j < N; j = j + 1) {
     gridKeys = gridKeys + sumGridKeys(gridMap);
     gridEntries = gridEntries + sumGridEntries(gridMap);
 }

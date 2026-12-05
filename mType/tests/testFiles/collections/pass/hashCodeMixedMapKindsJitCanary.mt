@@ -1,17 +1,17 @@
-// CANARY MYT-617 (JIT only), hashCode variant, added by MYT-614 (item 5).
-// HashMap.hashCode() reads its entries through this.getKeys() /
-// this.getValues(), which the native store answers for a store-backed map
-// (Int keys here). The JIT's inlined and direct-dispatch call paths are
-// guarded by class only, and a script-path map (GridKey keys, hand-written
-// equals/hashCode) has the same class. So when hashCode() is compiled with
-// its self-call sites warmed by the script-path map, those calls run the .mt
-// bodies on the store-backed map, read its empty script arrays, and
-// hashCode() returns 0 (301 of the 400 store-backed calls below). --no-jit is
-// correct. The three steps in main() are what it takes: the script bodies of
-// getKeys()/getValues() compiled first, then hashCode()'s call sites warmed
-// by the script-path map alone, then both kinds past hashCode()'s own compile
-// threshold. The .expected holds the correct output; this test stays red
-// under JIT until MYT-617 is fixed.
+// MYT-617 regression test (JIT only), hashCode variant: added by MYT-614
+// (item 5) as a CANARY, fixed by MYT-570. HashMap.hashCode() reads its entries
+// through this.getKeys() / this.getValues(), which the native store answers
+// for a store-backed map (Int keys here). The JIT's inlined and
+// direct-dispatch call paths guard by class only, and a script-path map
+// (GridKey keys, hand-written equals/hashCode) has the same class. So when
+// hashCode() was compiled with its self-call sites warmed by the script-path
+// map, those calls ran the .mt bodies on the store-backed map, read its empty
+// script arrays, and hashCode() returned 0 (301 of the 400 store-backed calls
+// below). The three steps in main() are what it took: the script bodies of
+// getKeys()/getValues() compiled first, then hashCode()'s call sites warmed by
+// the script-path map alone, then both kinds past hashCode()'s own compile
+// threshold. MYT-570 sends such call sites to the generic call, which checks
+// the native store (vm/jit/NativeStoreCallGate.hpp).
 import * from "../../lib/collections/HashMap.mt";
 import * from "../../lib/primitives/Int.mt";
 

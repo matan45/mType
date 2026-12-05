@@ -402,6 +402,9 @@
     <ClInclude Include="vm\jit\LoopProfiler.hpp">
       <Filter>vm\jit</Filter>
     </ClInclude>
+    <ClInclude Include="vm\jit\NativeStoreCallGate.hpp">
+      <Filter>vm\jit</Filter>
+    </ClInclude>
     <ClInclude Include="vm\jit\OSRManager.hpp">
       <Filter>vm\jit</Filter>
     </ClInclude>
@@ -783,6 +786,9 @@
       <Filter>vm\jit</Filter>
     </ClCompile>
     <ClCompile Include="vm\jit\LoopProfiler.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\jit\NativeStoreCallGate.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
     <ClCompile Include="vm\jit\OSRManager.cpp">

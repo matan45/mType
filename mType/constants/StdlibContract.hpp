@@ -40,7 +40,7 @@ namespace constants::stdlib {
     };
 
     // Type parameter of every single-parameter collection.
-    // Read by: ObjectInstanceHelper_New.cpp (HashSet element binding),
+    // Read by: NativeStoreAttacher.cpp (HashSet element binding),
     // JsonDeserializer_Collections.cpp.
     constexpr const char* ELEMENT_TYPE_PARAM = "T";
 
@@ -153,10 +153,11 @@ namespace constants::stdlib {
     }
 
     // lib/collections/HashMap.mt
-    // Read by: ObjectInstanceHelper_New.cpp (native-store detection and
-    // initial capacity), SpecializedCollections.cpp, ObjectExecutor_MethodsSpecial.cpp
-    // and JitHelpers_ObjectCalls.cpp (intercepted methods), JsonSerializer*.cpp,
-    // JsonDeserializer_Collections.cpp, HashMapMarshal.cpp.
+    // Read by: NativeStoreAttacher.cpp (native-store detection and initial
+    // capacity, for interpreter and JIT creation alike), SpecializedCollectionsDispatch.cpp
+    // (the intercept list and dispatch every interpreter, JIT and interop path
+    // shares), NativeStoreCallGate.cpp and InlineAnalysis.cpp (MYT-570),
+    // JsonSerializer*.cpp, JsonDeserializer_Collections.cpp, HashMapMarshal.cpp.
     namespace hashMap {
         constexpr const char* NAME = "HashMap";
 
@@ -171,6 +172,9 @@ namespace constants::stdlib {
 
         // Methods the native store intercepts by name and arity. A renamed
         // method would run its .mt body against the store's empty fields.
+        // containsValue is not intercepted (MYT-570): its .mt body reads the
+        // values through getValues() and compares with V.equals, so a
+        // hand-written equals is honoured on every key kind.
         constexpr const char* PUT = "put";
         constexpr const char* GET = "get";
         constexpr const char* CONTAINS_KEY = "containsKey";
@@ -181,14 +185,13 @@ namespace constants::stdlib {
         constexpr const char* GET_KEYS = "getKeys";
         constexpr const char* GET_VALUES = "getValues";
         constexpr const char* TO_ARRAY = "toArray";
-        constexpr const char* CONTAINS_VALUE = "containsValue";
 
         constexpr const char* FIELDS[] = { KEYS, VALUES, HASHES, CAPACITY, COUNT };
         constexpr const char* TYPE_PARAMS[] = { KEY_TYPE_PARAM, VALUE_TYPE_PARAM };
         constexpr ContractMethod NATIVE_STORE_METHODS[] = {
             { PUT, 2 }, { GET, 1 }, { CONTAINS_KEY, 1 }, { REMOVE, 1 },
             { SIZE, 0 }, { EMPTY, 0 }, { CLEAR, 0 }, { GET_KEYS, 0 },
-            { GET_VALUES, 0 }, { TO_ARRAY, 0 }, { CONTAINS_VALUE, 1 },
+            { GET_VALUES, 0 }, { TO_ARRAY, 0 },
         };
     }
 

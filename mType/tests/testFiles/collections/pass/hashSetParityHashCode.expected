@@ -1,0 +1,50 @@
+== Grid ==
+empty set hashCode is 0: true
+non-empty hashCode is not 0: true
+same content, other order and capacity: true
+stable: true
+union of two halves equal: true
+removed element differs: true
+re-added element equal: true
+other element differs: true
+cleared hashCode is 0: true
+== Int ==
+empty set hashCode is 0: true
+non-empty hashCode is not 0: true
+same content, other order and capacity: true
+stable: true
+union of two halves equal: true
+removed element differs: true
+re-added element equal: true
+other element differs: true
+cleared hashCode is 0: true
+== String ==
+empty set hashCode is 0: true
+non-empty hashCode is not 0: true
+same content, other order and capacity: true
+stable: true
+union of two halves equal: true
+removed element differs: true
+re-added element equal: true
+other element differs: true
+cleared hashCode is 0: true
+== Cell ==
+empty set hashCode is 0: true
+non-empty hashCode is not 0: true
+same content, other order and capacity: true
+stable: true
+union of two halves equal: true
+removed element differs: true
+re-added element equal: true
+other element differs: true
+cleared hashCode is 0: true
+== Pin ==
+empty set hashCode is 0: true
+non-empty hashCode is not 0: true
+same content, other order and capacity: true
+stable: true
+union of two halves equal: true
+removed element differs: true
+re-added element equal: true
+other element differs: true
+cleared hashCode is 0: true

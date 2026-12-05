@@ -17,12 +17,20 @@
 // stdlibContractNames / stdlibContractNativeStoreAttached tests in CollectionsTestSuite fail.
 //   class: HashMap   type parameters: K (key binding read by the native-store detection), V
 //   fields: keys, values, hashes, capacity, count (native-store detection, JSON, net)
-//   methods the native store intercepts (name/arity): put/2, get/1, containsKey/1,
-//     remove/1, size/0, empty/0, clear/0, getKeys/0, getValues/0, toArray/0,
-//     containsValue/1. A renamed one would run its body below against the store's
-//     empty fields.
-//   any other method (hashCode, iterator, ...) runs its body on a store-backed
-//     map too, so it must read through those accessors, never this.keys.
+//
+// STORE-BACKED MAPS (MYT-570). A map whose K is Int, Float, Bool or String, or a plain
+// class with 1-4 int fields and synthesized equals/hashCode, keeps its entries in a C++
+// store, and the fields above stay empty. The store intercepts these methods by name and
+// arity (StdlibContract.hpp hashMap::NATIVE_STORE_METHODS):
+//     put/2, get/1, containsKey/1, remove/1, size/0, empty/0, clear/0,
+//     getKeys/0, getValues/0, toArray/0
+// RULE: a method body may read the fields above only if the method is on that list.
+// Exceptions: the constructors, and the private resize(), which only put() calls.
+// Every other method (containsValue, hashCode, iterator, putAll, ...) runs its body on
+// store-backed maps too, so it must go through the accessors (this.getKeys(),
+// this.getValues()), never this.keys. A renamed intercepted method would run its body
+// against the empty fields. The "MYT-570 Store-Backed Bodies Read Through Accessors"
+// test in CollectionsTestSuite enforces the rule.
 
 import * from "../../lib/interfaces/Map.mt";
 import * from "../../lib/interfaces/MapEntry.mt";
@@ -268,16 +276,19 @@ class HashMap<K,V> implements Map<K,V> {
         return new StreamImpl<V>(this.valueIterator());
     }
 
+    // Not intercepted by the native store (MYT-570), so this body runs on every
+    // map: it reads the values through getValues() and compares with V.equals,
+    // which honours a hand-written equals whatever the key type. A null value
+    // matches only a stored null.
     public function containsValue(V value): bool {
-        for (int i = 0; i < this.capacity; i++) {
-            if (this.keys[i] != null) {
-                V v = this.values[i];
-                if (v != null && v.equals(value)) {
+        V[] storedValues = this.getValues();
+        for (V v : storedValues) {
+            if (v == null) {
+                if (value == null) {
                     return true;
                 }
-                if (v == null && value == null) {
-                    return true;
-                }
+            } else if (value != null && v.equals(value)) {
+                return true;
             }
         }
         return false;

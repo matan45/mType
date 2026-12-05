@@ -4,10 +4,9 @@
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../utils/BoxingUtils.hpp"
 #include "../utils/MethodResolver.hpp"
-#include "../../../value/HashUtils.hpp"
+#include "../utils/NativeObjectMethods.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
-#include "../../../services/ScriptAPI.hpp"
 #include "../../../debugger/DebugHookHelper.hpp"
 #include "../../profiler/ProfilerHookHelper.hpp"
 #include "../../../errors/SourceLocation.hpp"
@@ -77,62 +76,17 @@ namespace vm::runtime
         const bytecode::BytecodeProgram* targetProgram = resolution.program;
         qualifiedName = resolution.qualifiedName;
 
-        if (!funcMetadata && (simpleMethodName == "toString" || simpleMethodName == "equals" ||
-                              simpleMethodName == "hashCode" || simpleMethodName == "getClass")) {
+        if (!funcMetadata && utils::NativeObjectMethods::isObjectMethodName(simpleMethodName)) {
             // Native Object method fallback — when no bytecode exists for an Object method,
             // dispatch to native C++ implementations. This handles both direct Object method
             // calls and cases where overload resolution selects the Object signature (e.g.,
-            // equals(null) resolving to equals(Object) when the class only has equals(SpecificType))
-            auto computeHashCode = [&instance]() -> int64_t {
-                return ::value::hashutils::stringHash(instance->getContentHash());
-            };
-
-            if (simpleMethodName == "toString") {
-                context.stackManager->push(classDef->getName() + "@" + std::to_string(computeHashCode()));
-                return;
-            }
-            if (simpleMethodName == "equals") {
-                // Default Object.equals() — content-based equality. Iterates
-                // the declared instance fields and compares element-wise via
-                // ObjectInstance::contentEqualsImpl. `==` stays reference-only
-                // (see objectIdentity.mt); user overrides customize further.
-                // Per implicitObjectInheritance.mt and objectEqualsNull.mt,
-                // two instances of the same class with identical field values
-                // compare equal.
-                if (argCount >= 1) {
-                    const auto& otherVal = args[0];
-                    // MYT-208: also accept STACK_OBJECT arguments.
-                    if (value::isAnyObject(otherVal)) {
-                        auto* otherPtr = value::asObjectInstanceRaw(otherVal);
-                        if (otherPtr) {
-                            context.stackManager->push(instance->contentEquals(*otherPtr));
-                        } else {
-                            context.stackManager->push(false);
-                        }
-                    } else {
-                        context.stackManager->push(false);
-                    }
-                } else {
-                    context.stackManager->push(false);
-                }
-                return;
-            }
-            if (simpleMethodName == "hashCode") {
-                context.stackManager->push(computeHashCode());
-                return;
-            }
-            if (simpleMethodName == "getClass") {
-                // MYT-42: route through ScriptAPI so language-side
-                // obj.getClass() and native ScriptAPI::getClass are the
-                // same code path. Builds the parameterized canonical name
-                // from the instance's reified type and calls Class.forName.
-                services::ScriptAPI api(environment, vm, context.program);
-                // MYT-208: pass the original receiver Value so getClass works
-                // for both OBJECT and STACK_OBJECT receivers without re-boxing.
-                context.stackManager->push(
-                    api.getClass(receiverValue).asValue());
-                return;
-            }
+            // equals(null) resolving to equals(Object) when the class only has equals(SpecificType)).
+            // Shared with the JIT fallback in VirtualMachine::callMethodFromJit (MYT-570).
+            value::Value result;
+            utils::NativeObjectMethods::tryInvoke(receiverValue, *instance, simpleMethodName, args,
+                                                  environment, vm, context.program, result);
+            context.stackManager->push(std::move(result));
+            return;
         }
         if (!funcMetadata) {
             utils::ErrorLocationHelper::throwRuntimeError(context,

@@ -108,7 +108,7 @@ namespace tests::testSuite
         }
 
         // Fields: own fields only, the same check the native-store detection
-        // (ObjectInstanceHelper_New.cpp) uses. Methods: found on the class or
+        // (NativeStoreAttacher.cpp) uses. Methods: found on the class or
         // a parent, with the arity the runtime dispatches by.
         void checkContractClass(const environment::Environment& env,
                                 const contract::ContractType& type, Failures& failures)
@@ -234,7 +234,7 @@ namespace tests::testSuite
         }
 
         // `make` returns a fresh collection; it must carry the native store
-        // of `kind` keyed by `tag` (detection: ObjectInstanceHelper_New.cpp).
+        // of `kind` keyed by `tag` (detection: NativeStoreAttacher.cpp).
         void checkNativeStoreAttached(services::ScriptAPI& api, const std::string& make,
                                       const std::string& what, const contract::ContractType& type,
                                       value::SpecializedCollectionStorage::Kind kind,
@@ -326,6 +326,283 @@ namespace tests::testSuite
                 msg += "\n  - " + failure;
             throw std::runtime_error(msg);
         }
+
+        // === MYT-570 ===
+
+        void throwFailures(const std::string& heading, const Failures& failures)
+        {
+            if (failures.empty())
+                return;
+            std::string msg = heading;
+            for (const auto& failure : failures)
+                msg += "\n  - " + failure;
+            throw std::runtime_error(msg);
+        }
+
+        // Each parity fixture prints one block per key kind, headed "== X ==".
+        // Every block must be identical: a hand-edited .expected that matches a
+        // diverging key kind fails here, not only in the golden comparison.
+        const char* const kParityFixtures[] = {
+            "hashMapParityCore", "hashMapParityIteration", "hashMapParityHashCode",
+            "hashMapParityPutAll", "hashMapParityStreams", "hashMapContainsValueValueClass",
+            "hashSetParityCore", "hashSetParityAlgebra", "hashSetParityHashCode",
+            "hashMapParityHot", "hashSetParityHot",
+        };
+        constexpr size_t kParityKeyKinds = 5;
+
+        std::vector<std::string> parityBlocks(const std::string& normalized, bool& textOutsideBlocks)
+        {
+            std::vector<std::string> blocks;
+            std::stringstream lines(normalized);
+            std::string line;
+            textOutsideBlocks = false;
+            while (std::getline(lines, line))
+            {
+                const bool header = line.size() >= 6 && line.rfind("== ", 0) == 0 &&
+                                    line.compare(line.size() - 3, 3, " ==") == 0;
+                if (header)
+                    blocks.emplace_back();
+                else if (blocks.empty())
+                    textOutsideBlocks = true;
+                else
+                    blocks.back() += line + "\n";
+            }
+            return blocks;
+        }
+
+        void checkParityBlocksIdentical(const std::string& dir)
+        {
+            Failures failures;
+            for (const char* base : kParityFixtures)
+            {
+                bool outside = false;
+                const auto blocks = parityBlocks(readNormalizedExpected(dir + base + ".expected"), outside);
+                if (outside || blocks.size() != kParityKeyKinds)
+                {
+                    failures.push_back(std::string(base) + ".expected must hold exactly " +
+                                       std::to_string(kParityKeyKinds) + " '== X ==' blocks");
+                    continue;
+                }
+                for (size_t i = 1; i < blocks.size(); ++i)
+                {
+                    if (blocks[i] != blocks[0])
+                    {
+                        failures.push_back(std::string(base) + ".expected: block " +
+                                           std::to_string(i + 1) + " differs from block 1");
+                        break;
+                    }
+                }
+            }
+            throwFailures("MYT-570 parity: every key kind must print the same lines:", failures);
+        }
+
+        bool isIdentifierChar(char c)
+        {
+            return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+        }
+
+        std::string withoutLineComments(const std::string& text)
+        {
+            std::string out;
+            std::stringstream lines(text);
+            std::string line;
+            while (std::getline(lines, line))
+            {
+                const size_t comment = line.find("//");
+                out += (comment == std::string::npos ? line : line.substr(0, comment)) + "\n";
+            }
+            return out;
+        }
+
+        std::string trimmedMethodName(std::string name)
+        {
+            if (!name.empty() && name.front() == '<')  // generic method: "<R> map"
+                name = name.substr(name.find('>') + 1);
+            const size_t first = name.find_first_not_of(" \t");
+            const size_t last = name.find_last_not_of(" \t");
+            return first == std::string::npos ? "" : name.substr(first, last - first + 1);
+        }
+
+        // Name and body (between its braces) of each `function NAME(...)` in source.
+        std::vector<std::pair<std::string, std::string>> methodBodies(const std::string& source)
+        {
+            std::vector<std::pair<std::string, std::string>> bodies;
+            const std::string keyword = "function ";
+            for (size_t at = source.find(keyword); at != std::string::npos; at = source.find(keyword, at + 1))
+            {
+                if (at > 0 && isIdentifierChar(source[at - 1]))
+                    continue;
+                const size_t nameStart = at + keyword.size();
+                const size_t paren = source.find('(', nameStart);
+                const size_t open = paren == std::string::npos ? paren : source.find('{', paren);
+                if (open == std::string::npos)
+                    break;
+                int depth = 0;
+                size_t close = open;
+                for (; close < source.size(); ++close)
+                {
+                    if (source[close] == '{')
+                        ++depth;
+                    else if (source[close] == '}' && --depth == 0)
+                        break;
+                }
+                bodies.emplace_back(trimmedMethodName(source.substr(nameStart, paren - nameStart)),
+                                    source.substr(open + 1, close - open - 1));
+            }
+            return bodies;
+        }
+
+        bool readsField(const std::string& body, const std::string& field)
+        {
+            const std::string needle = "this." + field;
+            for (size_t at = body.find(needle); at != std::string::npos; at = body.find(needle, at + 1))
+            {
+                const size_t end = at + needle.size();
+                if ((at == 0 || !isIdentifierChar(body[at - 1])) &&
+                    (end == body.size() || !isIdentifierChar(body[end])))
+                    return true;
+            }
+            return false;
+        }
+
+        bool isInterceptedName(const contract::ContractType& type, const std::string& name)
+        {
+            for (const auto& method : type.methods)
+                if (name == method.name)
+                    return true;
+            return false;
+        }
+
+        // On a store-backed instance the storage fields stay empty, so a method
+        // the store does not intercept must read through the accessors. The
+        // constructors (not `function`s) and the private resize(), which only
+        // the intercepted put/add call, are exempt.
+        void checkStoreBackedBodies(const contract::ContractType& type, Failures& failures)
+        {
+            const std::string path = std::string("mType/tests/testFiles/lib/") + type.libFile;
+            std::ifstream in(path, std::ios::binary);
+            if (!in)
+            {
+                failures.push_back("cannot open " + path);
+                return;
+            }
+            const std::string source((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            size_t checked = 0;
+            for (const auto& [name, body] : methodBodies(withoutLineComments(source)))
+            {
+                if (isInterceptedName(type, name) || name == "resize")
+                    continue;
+                ++checked;
+                for (const char* field : type.fields)
+                    if (readsField(body, field))
+                        failures.push_back(std::string(type.name) + "." + name + " reads this." + field +
+                                           ", which is empty on a store-backed instance");
+            }
+            if (checked == 0)
+                failures.push_back("found no method bodies to check in " + path);
+        }
+
+        void checkStoreBackedBodiesReadThroughAccessors()
+        {
+            Failures failures;
+            checkStoreBackedBodies(contractClass(contract::hashMap::NAME), failures);
+            checkStoreBackedBodies(contractClass(contract::hashSet::NAME), failures);
+            throwFailures("MYT-570: a HashMap / HashSet method the native store does not intercept must "
+                          "read through the accessors (getKeys/getValues/toArray), not the fields:",
+                          failures);
+        }
+
+        // `make` (nativeStoreBootstrap.mt) returns a collection built in a loop
+        // the JIT OSR-compiles; it must carry the native store `kind` / `tag`
+        // (NONE = shape store) holding `expectedSize` entries.
+        void expectStore(services::ScriptAPI& api, const std::string& make,
+                         value::SpecializedCollectionStorage::Kind kind, value::PrimitiveTypeTag tag,
+                         size_t expectedSize, Failures& failures)
+        {
+            using Mode = value::SpecializedCollectionStorage::Mode;
+            const value::Value collection = api.callFunction(make);
+            const auto* store = nativeStoreOf(collection);
+            const Mode mode = tag == value::PrimitiveTypeTag::NONE ? Mode::SHAPE : Mode::PRIMITIVE;
+            if (!store)
+                failures.push_back(make + "() returned a collection without a native store");
+            else if (store->getKind() != kind || store->getKeyTag() != tag || store->getMode() != mode)
+                failures.push_back(make + "() returned a native store of the wrong kind or key type");
+            else if (store->size() != expectedSize)
+                failures.push_back(make + "() returned a native store with " + std::to_string(store->size()) +
+                                   " entries, not " + std::to_string(expectedSize));
+        }
+
+        void checkStoreAttachedInCompiledCode(services::ScriptAPI& api)
+        {
+            using Kind = value::SpecializedCollectionStorage::Kind;
+            using Tag = value::PrimitiveTypeTag;
+            Failures failures;
+            expectStore(api, "intIntMapLoop", Kind::MAP, Tag::INT, 1, failures);
+            expectStore(api, "stringSetLoop", Kind::SET, Tag::STRING, 1, failures);
+            // No shape-store case: a callback bootstrap is compiled without the
+            // optimizer passes (ScriptInterpreter::parseAndRegisterClasses), so
+            // an int-only key class gets no synthesized equals/hashCode here and
+            // is not shape-eligible. The parity hot loops run CellKey maps
+            // created by compiled code.
+            expectStore(api, "genericSetLoop", Kind::SET, Tag::INT, 0, failures);
+            expectStore(api, "unionLoop", Kind::SET, Tag::INT, 3, failures);
+            const value::Value gridMap = api.callFunction("gridKeyMapLoop");
+            if (!value::isAnyObject(gridMap))
+                failures.push_back("gridKeyMapLoop() did not return a HashMap");
+            else if (nativeStoreOf(gridMap))
+                failures.push_back("gridKeyMapLoop() returned a native store; a GridKey map must run HashMap.mt");
+            throwFailures("MYT-570: a HashMap / HashSet created by compiled code must get the native store "
+                          "the interpreter attaches:", failures);
+        }
+
+        // The int inside an Int, whichever form the box takes.
+        bool intValueOf(const value::Value& v, int64_t& out)
+        {
+            value::Value inner = v;
+            if (value::isValueObject(v))
+            {
+                const auto box = value::asValueObject(v);
+                inner = box ? box->getFieldByIndex(0) : value::Value();
+            }
+            else if (value::isAnyObject(v))
+            {
+                const auto* obj = value::asObjectInstanceRaw(v);
+                inner = obj ? obj->getFieldValue(contract::box::VALUE) : value::Value();
+            }
+            if (!value::isInt(inner))
+                return false;
+            out = value::asInt(inner);
+            return true;
+        }
+
+        void expectInt(const value::Value& v, int64_t expected, const std::string& what, Failures& failures)
+        {
+            int64_t actual = 0;
+            if (!intValueOf(v, actual) || actual != expected)
+                failures.push_back(what + " did not return " + std::to_string(expected));
+        }
+
+        // ScriptAPI::callMethod reaches VirtualMachine::invokeMethod, which ran
+        // the HashMap.mt body against a store-backed map's empty fields.
+        void checkCallMethodOnStoreBackedMap(services::ScriptAPI& api)
+        {
+            const value::Value map = api.callFunction("makeIntIntMapOfThree");
+            const auto* store = nativeStoreOf(map);
+            if (!store)
+                throw std::runtime_error("makeIntIntMapOfThree() returned a map without a native store");
+            Failures failures;
+            expectInt(api.callMethod(map, "size"), 3, "callMethod(map, \"size\")", failures);
+            const value::Value has = api.callMethod(map, "containsKey", { value::Value(int64_t{2}) });
+            if (!value::isBool(has) || !value::asBool(has))
+                failures.push_back("callMethod(map, \"containsKey\", 2) did not return true");
+            expectInt(api.callMethod(map, "get", { value::Value(int64_t{3}) }), 30,
+                      "callMethod(map, \"get\", 3)", failures);
+            api.callMethod(map, "put", { value::Value(int64_t{4}), value::Value(int64_t{40}) });
+            if (store->size() != 4)
+                failures.push_back("callMethod(map, \"put\", 4, 40) did not reach the native store");
+            throwFailures("MYT-570: ScriptAPI::callMethod on a store-backed map must answer from the "
+                          "native store:", failures);
+        }
     }
 
     void CollectionsTestSuite::setupTests()
@@ -375,15 +652,12 @@ namespace tests::testSuite
         addOutputVerificationTest("HashMap Clear Then Reuse",
                                   passPath + "hashMapClearThenReuse.mt");
 
-        // Was "CANARY HashMap Contains Value Value-Class Dispatch" (MYT-351:
-        // containsValue called v.equals(value) through V and got reference
-        // equality for value classes). It has passed since the native store
-        // took over HashMap<Int, Int>: containsValue is intercepted there, so
-        // this fixture tests the store, not the script body (MYT-614 test
-        // note). The script-path body is covered by `g.containsValue(12)` in
-        // ifaceMapHashMapUserKey.mt and its class twin (GridKey keys), which
-        // pass in both tiers.
-        addOutputVerificationTest("HashMap Contains Value (Native Store)",
+        // Was "CANARY HashMap Contains Value Value-Class Dispatch" (MYT-351),
+        // then "HashMap Contains Value (Native Store)". Since MYT-570 the
+        // native store no longer intercepts containsValue: the HashMap.mt body
+        // runs on every map and compares with V.equals. Value-class and
+        // user-class values on every key kind: hashMapContainsValueValueClass.
+        addOutputVerificationTest("HashMap Contains Value",
                                   passPath + "hashMapContainsValue.mt");
 
         addOutputVerificationTest("HashMap PutAll With Overlap",
@@ -654,14 +928,13 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-614 Native-Store HashCode HotLoop",
                                   passPath + "nativeStoreHashCodeHot.mt");
 
-        // CANARY MYT-617, JIT only (hashCode variant, added by MYT-614): once
-        // HashMap.hashCode() is compiled with its this.getKeys() /
-        // this.getValues() call sites warmed by a script-path map, those calls
-        // skip the native-store intercept on a store-backed map (the JIT's
-        // inlined and direct-dispatch paths are guarded by class only), and
-        // hashCode() returns 0 for it. --no-jit matches the .expected. Keep
-        // failing per feedback_keep_failing_canary_tests.md.
-        addOutputVerificationTest("CANARY Native-Store HashMap hashCode Zero After JIT Tier-Up With Mixed Map Kinds",
+        // MYT-617 (hashCode variant, added by MYT-614; was a CANARY until
+        // MYT-570): once HashMap.hashCode() is compiled with its
+        // this.getKeys() / this.getValues() call sites warmed by a script-path
+        // map, those calls skipped the native-store check on a store-backed
+        // map (the JIT's inlined and direct paths guard by class only), and
+        // hashCode() returned 0. Fixed by NativeStoreCallGate (vm/jit).
+        addOutputVerificationTest("MYT-617 Native-Store HashMap hashCode After JIT Tier-Up With Mixed Map Kinds",
                                   passPath + "hashCodeMixedMapKindsJitCanary.mt");
 
         // === MYT-614 ITEM 6: JIT equals() ON A BOXED RECEIVER ===
@@ -674,16 +947,70 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-614 Type-Parameter Receiver Equals With Primitive Argument HotLoop",
                                   passPath + "typeParamReceiverEqualsPrimitiveArgHot.mt");
 
-        // CANARY MYT-617, JIT only (found by MYT-568 map_iteration_hot): after
-        // tier-up, entryIterator() on a native-store HashMap<Int, Int> yields no
-        // entries when a script-path HashMap<GridKey, Int> is iterated by keys
-        // and by entries in the same loop. --no-jit matches the .expected.
-        addOutputVerificationTest("CANARY Native-Store HashMap entryIterator Empty After JIT Tier-Up",
+        // MYT-617 (found by MYT-568 map_iteration_hot; was a CANARY until
+        // MYT-570): after tier-up, entryIterator() on a native-store
+        // HashMap<Int, Int> yielded no entries when a script-path
+        // HashMap<GridKey, Int> was iterated by keys and by entries in the same
+        // loop. Fixed by NativeStoreCallGate (vm/jit).
+        addOutputVerificationTest("MYT-617 Native-Store HashMap entryIterator After JIT Tier-Up With Mixed Map Kinds",
                                   passPath + "hashMapNativeStoreEntryIteratorJitCanary.mt");
 
         addCallbackTest("MYT-566 Interface And Class Twin Expected Files Identical",
                         "",
                         [](services::ScriptAPI&) { checkInterfaceTwinsIdentical(passPath); });
+
+        // === MYT-570 HASHMAP / HASHSET PARITY ===
+        // One generic scenario per fixture runs against five key kinds with the
+        // same logical content: GridKey (hand-written equals/hashCode) and
+        // PinKey (value class without equals) run HashMap.mt / HashSet.mt; Int,
+        // String and CellKey (synthesized equals) get the native store. Every
+        // "== X ==" block must print the same lines (MYT-570 Parity Blocks
+        // Identical). Regression net for MYT-257, which would replace the store.
+        addOutputVerificationTest("MYT-570 HashMap Parity: Core Methods",
+                                  passPath + "hashMapParityCore.mt");
+        addOutputVerificationTest("MYT-570 HashMap Parity: Views And Iterators",
+                                  passPath + "hashMapParityIteration.mt");
+        addOutputVerificationTest("MYT-570 HashMap Parity: hashCode",
+                                  passPath + "hashMapParityHashCode.mt");
+        addOutputVerificationTest("MYT-570 HashMap Parity: putAll",
+                                  passPath + "hashMapParityPutAll.mt");
+        addOutputVerificationTest("MYT-570 HashMap Parity: Streams",
+                                  passPath + "hashMapParityStreams.mt");
+        addOutputVerificationTest("MYT-570 HashMap containsValue With Value-Class And User-Class Values",
+                                  passPath + "hashMapContainsValueValueClass.mt");
+        addOutputVerificationTest("MYT-570 HashSet Parity: Core Methods",
+                                  passPath + "hashSetParityCore.mt");
+        addOutputVerificationTest("MYT-570 HashSet Parity: Set Algebra",
+                                  passPath + "hashSetParityAlgebra.mt");
+        addOutputVerificationTest("MYT-570 HashSet Parity: hashCode",
+                                  passPath + "hashSetParityHashCode.mt");
+        // All five key kinds interleaved at the same call sites past the JIT
+        // thresholds (MYT-617), creating collections in compiled code (bug 4).
+        addOutputVerificationTest("MYT-570 HashMap Parity HotLoop",
+                                  passPath + "hashMapParityHot.mt");
+        addOutputVerificationTest("MYT-570 HashSet Parity HotLoop",
+                                  passPath + "hashSetParityHot.mt");
+        addCallbackTest("MYT-570 Parity Blocks Identical",
+                        "",
+                        [](services::ScriptAPI&) { checkParityBlocksIdentical(passPath); });
+
+        // Acceptance 4: only intercepted methods may read the storage fields.
+        addCallbackTest("MYT-570 Store-Backed Bodies Read Through Accessors",
+                        "",
+                        [](services::ScriptAPI&) { checkStoreBackedBodiesReadThroughAccessors(); });
+
+        // Bug 3: reflection, ScriptAPI and plugins call through
+        // VirtualMachine::invokeMethod, which skipped the native store.
+        addOutputVerificationTest("MYT-570 Reflection Method.invoke On A Store-Backed Map",
+                                  passPath + "hashMapReflectionInvokeNativeStore.mt");
+        addCallbackTest("MYT-570 ScriptAPI callMethod On A Store-Backed Map",
+                        passPath + "nativeStoreBootstrap.mt",
+                        [](services::ScriptAPI& api) { checkCallMethodOnStoreBackedMap(api); });
+
+        // Bug 4: a HashMap / HashSet created by JIT-compiled code got no store.
+        addCallbackTest("MYT-570 Native Store Attached To Collections Created By Compiled Code",
+                        passPath + "nativeStoreBootstrap.mt",
+                        [](services::ScriptAPI& api) { checkStoreAttachedInCompiledCode(api); });
 
         // === MYT-569 STDLIB CONTRACT ===
         // Every stdlib name the runtime reads (constants/StdlibContract.hpp)

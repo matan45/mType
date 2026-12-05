@@ -8,11 +8,19 @@
 // stdlibContractNames / stdlibContractNativeStoreAttached tests in CollectionsTestSuite fail.
 //   class: HashSet   type parameters: T
 //   fields: elements, hashes, capacity, count (native-store detection, JSON)
-//   methods the native store intercepts (name/arity): add/1, contains/1, remove/1,
-//     size/0, empty/0, clear/0, toArray/0. A renamed one would run its body below
-//     against the store's empty fields.
-//   any other method (hashCode, union, ...) runs its body on a store-backed set
-//     too, so it must read through those accessors, never this.elements.
+//
+// STORE-BACKED SETS (MYT-570). A set whose T is Int, Float, Bool or String, or a plain
+// class with 1-4 int fields and synthesized equals/hashCode, keeps its elements in a C++
+// store, and the fields above stay empty. The store intercepts these methods by name and
+// arity (StdlibContract.hpp hashSet::NATIVE_STORE_METHODS):
+//     add/1, contains/1, remove/1, size/0, empty/0, clear/0, toArray/0
+// RULE: a method body may read the fields above only if the method is on that list.
+// Exceptions: the constructors, and the private resize(), which only add() calls.
+// Every other method (hashCode, union, iterator, addAll, ...) runs its body on
+// store-backed sets too, so it must go through the accessors (this.toArray(),
+// this.contains()), never this.elements. A renamed intercepted method would run its body
+// against the empty fields. The "MYT-570 Store-Backed Bodies Read Through Accessors"
+// test in CollectionsTestSuite enforces the rule.
 
 import * from "../../lib/interfaces/Set.mt";
 import * from "../../lib/Iterator.mt";

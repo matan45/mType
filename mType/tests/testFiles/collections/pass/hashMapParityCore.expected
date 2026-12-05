@@ -1,0 +1,125 @@
+== Grid ==
+empty at start: true
+size at start: 0
+new puts returning null: 6
+size after puts: 6
+empty after puts: false
+overwrite returns previous: 21
+size after overwrite: 6
+get overwritten: 99
+get present: 41
+get absent is null: true
+containsKey present: true
+containsKey absent: false
+remove present: true
+remove again: false
+remove absent: false
+containsKey removed: false
+size after removes: 5
+containsValue 41: true
+containsValue 11 (removed): false
+size after clear: 0
+empty after clear: true
+get after clear is null: true
+reuse after clear: 1 31
+capacity constructor: size 6, found 6
+== Int ==
+empty at start: true
+size at start: 0
+new puts returning null: 6
+size after puts: 6
+empty after puts: false
+overwrite returns previous: 21
+size after overwrite: 6
+get overwritten: 99
+get present: 41
+get absent is null: true
+containsKey present: true
+containsKey absent: false
+remove present: true
+remove again: false
+remove absent: false
+containsKey removed: false
+size after removes: 5
+containsValue 41: true
+containsValue 11 (removed): false
+size after clear: 0
+empty after clear: true
+get after clear is null: true
+reuse after clear: 1 31
+capacity constructor: size 6, found 6
+== String ==
+empty at start: true
+size at start: 0
+new puts returning null: 6
+size after puts: 6
+empty after puts: false
+overwrite returns previous: 21
+size after overwrite: 6
+get overwritten: 99
+get present: 41
+get absent is null: true
+containsKey present: true
+containsKey absent: false
+remove present: true
+remove again: false
+remove absent: false
+containsKey removed: false
+size after removes: 5
+containsValue 41: true
+containsValue 11 (removed): false
+size after clear: 0
+empty after clear: true
+get after clear is null: true
+reuse after clear: 1 31
+capacity constructor: size 6, found 6
+== Cell ==
+empty at start: true
+size at start: 0
+new puts returning null: 6
+size after puts: 6
+empty after puts: false
+overwrite returns previous: 21
+size after overwrite: 6
+get overwritten: 99
+get present: 41
+get absent is null: true
+containsKey present: true
+containsKey absent: false
+remove present: true
+remove again: false
+remove absent: false
+containsKey removed: false
+size after removes: 5
+containsValue 41: true
+containsValue 11 (removed): false
+size after clear: 0
+empty after clear: true
+get after clear is null: true
+reuse after clear: 1 31
+capacity constructor: size 6, found 6
+== Pin ==
+empty at start: true
+size at start: 0
+new puts returning null: 6
+size after puts: 6
+empty after puts: false
+overwrite returns previous: 21
+size after overwrite: 6
+get overwritten: 99
+get present: 41
+get absent is null: true
+containsKey present: true
+containsKey absent: false
+remove present: true
+remove again: false
+remove absent: false
+containsKey removed: false
+size after removes: 5
+containsValue 41: true
+containsValue 11 (removed): false
+size after clear: 0
+empty after clear: true
+get after clear is null: true
+reuse after clear: 1 31
+capacity constructor: size 6, found 6

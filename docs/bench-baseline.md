@@ -390,12 +390,21 @@ Improvements (median delta ≤ −5%):
   - `box_unbox_hot` dropped from 1000 to 500 calls.
 
   Movements with unchanged counts are not attributed to any cause.
-- **MYT-617.** `map_iteration_hot` runs the `Int`-keyed (native-store) passes
-  and the `GridKey` (script-path) passes in separate loops. When they share
-  one loop, the JIT tier-up after 100 calls makes `sumIntEntries` return 0.
-  The canary is `collections/pass/hashMapNativeStoreEntryIteratorJitCanary.mt`
-  in CollectionsTestSuite, and it fails with the JIT on until MYT-617 is
-  fixed. After the fix, merge the loops and re-record.
+- **MYT-617, fixed by MYT-570.** When this baseline was recorded,
+  `map_iteration_hot` ran the `Int`-keyed (native-store) passes and the
+  `GridKey` (script-path) passes in separate loops, because sharing one loop
+  made `sumIntEntries` return 0 after JIT tier-up. MYT-570 fixed that
+  (`vm/jit/NativeStoreCallGate`), so the script now runs one interleaved loop
+  (same checksums); the numbers above are for the two-loop version and should
+  be re-recorded with the next baseline. MYT-570 A/B, pinned to the P-cores,
+  min of 2 runs, candidate vs a control built from `718d71af` with the same
+  link procedure (so code placement is equal): `map_iteration_hot`
+  1225.8 -> 1223.1 ms JIT, 1663.7 -> 1661.1 ms `--no-jit`;
+  `collections_hash_hot` 304.4 -> 312.6 / 562.7 -> 585.0;
+  `collections_hashset_hot` 140.2 -> 145.4 / 314.1 -> 321.1;
+  `collections_hash_user_class_hot` 357.0 -> 367.2 / 766.5 -> 777.1;
+  `method_dispatch` 103.2 -> 104.0 / 1480.1 -> 1506.3. Instruction and call
+  counts are unchanged.
 - **MYT-618.** With the JIT on, the sorted and reversed phases of
   `list_sort_hot` run slower than with `--no-jit`, and the gap grows with
   depth. The whole benchmark takes 1909 ms with the JIT on vs 792 ms with

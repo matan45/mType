@@ -7,6 +7,7 @@
 #include "../../value/ValueShim.hpp"
 #include "../../value/ObjectInstancePool.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
+#include "utils/NativeObjectMethods.hpp"
 
 namespace vm::runtime
 {
@@ -64,6 +65,60 @@ namespace vm::runtime
                                     /*switchedProgram=*/false);
     }
 
+    namespace
+    {
+        std::string simpleNameOf(const std::string& methodName)
+        {
+            std::string simpleMethodName = methodName;
+            size_t colonPos = simpleMethodName.find("::");
+            if (colonPos != std::string::npos)
+            {
+                simpleMethodName = simpleMethodName.substr(colonPos + 2);
+            }
+            size_t slashPos = simpleMethodName.find('/');
+            if (slashPos != std::string::npos)
+            {
+                simpleMethodName = simpleMethodName.substr(0, slashPos);
+            }
+            return simpleMethodName;
+        }
+
+        [[noreturn]] void throwMethodNotRunnable(
+            const runtimeTypes::klass::ClassDefinition::MethodLookupResult& lookupResult,
+            const std::string& methodName, size_t argCount,
+            const runtimeTypes::klass::ClassDefinition& classDef)
+        {
+            if (!lookupResult.method)
+            {
+                throw errors::RuntimeException("Instance method not found: " + simpleNameOf(methodName) +
+                    " with " + std::to_string(argCount) + " arguments in class " + classDef.getName());
+            }
+            throw errors::RuntimeException("Method '" + lookupResult.qualifiedName + "' has no bytecode.");
+        }
+
+        // MYT-570: the interpreter answers toString/equals/hashCode/getClass
+        // natively when a class has no bytecode for them; the JIT used to throw
+        // "has no bytecode" instead (e.g. `obj.equals(x)` on a class without
+        // its own equals, once compiled). Both tiers now share NativeObjectMethods.
+        bool tryNativeObjectMethod(const value::Value& receiver,
+                                   const runtimeTypes::klass::ObjectInstance& instance,
+                                   const std::string& methodName,
+                                   const std::vector<value::Value>& args,
+                                   const std::shared_ptr<environment::Environment>& environment,
+                                   VirtualMachine* vm,
+                                   const bytecode::BytecodeProgram* program,
+                                   value::Value& out)
+        {
+            std::string simpleMethodName = simpleNameOf(methodName);
+            if (!utils::NativeObjectMethods::isObjectMethodName(simpleMethodName))
+            {
+                return false;
+            }
+            return utils::NativeObjectMethods::tryInvoke(receiver, instance, simpleMethodName, args,
+                                                         environment, vm, program, out);
+        }
+    }
+
     value::Value VirtualMachine::callMethodFromJit(
         std::shared_ptr<runtimeTypes::klass::ObjectInstance> instance,
         const std::string& methodName,
@@ -78,32 +133,20 @@ namespace vm::runtime
         size_t argCount = args.size();
 
         auto lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount);
-        if (!lookupResult.method)
-        {
-            std::string simpleMethodName = methodName;
-            size_t colonPos = simpleMethodName.find("::");
-            if (colonPos != std::string::npos)
-            {
-                simpleMethodName = simpleMethodName.substr(colonPos + 2);
-            }
-            size_t slashPos = simpleMethodName.find('/');
-            if (slashPos != std::string::npos)
-            {
-                simpleMethodName = simpleMethodName.substr(0, slashPos);
-            }
-            throw errors::RuntimeException("Instance method not found: " + simpleMethodName +
-                " with " + std::to_string(argCount) + " arguments in class " + classDef->getName());
-        }
-
-        std::string qualifiedName = lookupResult.qualifiedName;
-        auto* funcMetadata = program->getFunction(qualifiedName);
+        const auto* funcMetadata = lookupResult.method
+            ? program->getFunction(lookupResult.qualifiedName) : nullptr;
         if (!funcMetadata)
         {
-            throw errors::RuntimeException("Method '" + qualifiedName +
-                "' has no bytecode.");
+            value::Value native;
+            if (tryNativeObjectMethod(value::Value(instance), *instance, methodName, args,
+                                      environment, this, program, native))
+            {
+                return native;
+            }
+            throwMethodNotRunnable(lookupResult, methodName, argCount, *classDef);
         }
 
-        return callMethodFromJitDirect(instance, qualifiedName, funcMetadata, args);
+        return callMethodFromJitDirect(instance, lookupResult.qualifiedName, funcMetadata, args);
     }
 
     value::Value VirtualMachine::callMethodFromJit(
@@ -131,30 +174,19 @@ namespace vm::runtime
             size_t argCount = args.size();
 
             auto lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount);
-            if (!lookupResult.method)
-            {
-                std::string simpleMethodName = methodName;
-                size_t colonPos = simpleMethodName.find("::");
-                if (colonPos != std::string::npos)
-                {
-                    simpleMethodName = simpleMethodName.substr(colonPos + 2);
-                }
-                size_t slashPos = simpleMethodName.find('/');
-                if (slashPos != std::string::npos)
-                {
-                    simpleMethodName = simpleMethodName.substr(0, slashPos);
-                }
-                throw errors::RuntimeException("Instance method not found: " + simpleMethodName +
-                    " with " + std::to_string(argCount) + " arguments in class " + classDef->getName());
-            }
-
-            std::string qualifiedName = lookupResult.qualifiedName;
-            auto* funcMetadata = program->getFunction(qualifiedName);
+            const auto* funcMetadata = lookupResult.method
+                ? program->getFunction(lookupResult.qualifiedName) : nullptr;
             if (!funcMetadata)
             {
-                throw errors::RuntimeException("Method '" + qualifiedName + "' has no bytecode.");
+                value::Value native;
+                if (tryNativeObjectMethod(receiver, *raw, methodName, args,
+                                          environment, this, program, native))
+                {
+                    return native;
+                }
+                throwMethodNotRunnable(lookupResult, methodName, argCount, *classDef);
             }
-            return callMethodFromJitDirect(receiver, qualifiedName, funcMetadata, args);
+            return callMethodFromJitDirect(receiver, lookupResult.qualifiedName, funcMetadata, args);
         }
 
         if (!value::isValueObject(receiver))

@@ -1,11 +1,12 @@
-// CANARY MYT-617 (JIT only), found by MYT-568 map_iteration_hot: once sumIntEntries
-// tiers up (its 101st call), entryIterator() on a native-store
-// HashMap<Int, Int> yields no entries whenever a script-path
-// HashMap<GridKey, Int> (hand-written equals/hashCode) is iterated by keys
-// AND by entries in the same loop. --no-jit is correct. Dropping either
-// GridKey pass, or running the two maps in separate loops, makes JIT correct.
-// The .expected holds the correct (--no-jit) output; this test stays red
-// under JIT until fixed.
+// MYT-617 regression test (JIT only; a CANARY until MYT-570 fixed it), found
+// by MYT-568 map_iteration_hot: once sumIntEntries tiers up (its 101st call),
+// entryIterator() on a native-store HashMap<Int, Int> yielded no entries
+// whenever a script-path HashMap<GridKey, Int> (hand-written equals/hashCode)
+// was iterated by keys AND by entries in the same loop. The JIT's inlined and
+// direct call paths guard by class only, and both maps are HashMaps, so the
+// getKeys()/getValues() self-calls ran the .mt bodies on the store-backed
+// map's empty fields. MYT-570 sends such call sites to the generic call,
+// which checks the native store (vm/jit/NativeStoreCallGate.hpp).
 
 import * from "../../lib/collections/HashMap.mt";
 import * from "../../lib/interfaces/MapEntry.mt";

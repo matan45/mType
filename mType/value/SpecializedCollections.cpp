@@ -6,15 +6,13 @@
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../value/ObjectInstance.hpp"
 #include <functional>
-#include "../constants/StdlibContract.hpp"
 // Key extraction, boxing, and materialization live in
-// SpecializedCollectionsBoxing.cpp to keep this file focused on the
+// SpecializedCollectionsBoxing.cpp, and method dispatch (the intercept list)
+// in SpecializedCollectionsDispatch.cpp, to keep this file focused on the
 // storage core (probe/insert/erase/resize, hash, equality).
 
 namespace value
 {
-    namespace stdlib = ::constants::stdlib;
-
     namespace
     {
         size_t normalizeCapacity(size_t requested)
@@ -27,32 +25,6 @@ namespace value
         int64_t maskedHash(size_t hash)
         {
             return static_cast<int64_t>(hash & 0x7FFFFFFF);
-        }
-
-        bool storedValuesEqual(const Value& stored, const Value& candidate)
-        {
-            if (isNullType(stored) || isNullType(candidate))
-            {
-                return isNullType(stored) && isNullType(candidate);
-            }
-
-            if (isValueObject(stored) && isValueObject(candidate))
-            {
-                auto lhs = asValueObject(stored);
-                auto rhs = asValueObject(candidate);
-                if (!lhs || !rhs) return lhs == rhs;
-                return lhs->equals(*rhs);
-            }
-
-            if (isAnyObject(stored) && isAnyObject(candidate))
-            {
-                auto* lhs = asObjectInstanceRaw(stored);
-                auto* rhs = asObjectInstanceRaw(candidate);
-                if (!lhs || !rhs) return lhs == rhs;
-                return lhs->contentEquals(*rhs);
-            }
-
-            return stored == candidate;
         }
     }
 
@@ -357,17 +329,6 @@ namespace value
         return true;
     }
 
-    bool SpecializedCollectionStorage::containsStoredValue(const Value& value) const
-    {
-        if (kind_ != Kind::MAP) return false;
-        for (const auto& entry : entries_)
-        {
-            if (!entry.occupied) continue;
-            if (storedValuesEqual(entry.value, value)) return true;
-        }
-        return false;
-    }
-
     bool SpecializedCollectionStorage::add(const Value& item)
     {
         if (kind_ != Kind::SET) return false;
@@ -408,29 +369,4 @@ namespace value
         }
     }
 
-    bool SpecializedCollectionStorage::isSpecializedMethod(const std::string& methodName, size_t argCount) const
-    {
-        if (kind_ == Kind::MAP)
-        {
-            return (methodName == stdlib::hashMap::PUT && argCount == 2) ||
-                   (methodName == stdlib::hashMap::GET && argCount == 1) ||
-                   (methodName == stdlib::hashMap::CONTAINS_KEY && argCount == 1) ||
-                   (methodName == stdlib::hashMap::REMOVE && argCount == 1) ||
-                   (methodName == stdlib::hashMap::SIZE && argCount == 0) ||
-                   (methodName == stdlib::hashMap::EMPTY && argCount == 0) ||
-                   (methodName == stdlib::hashMap::CLEAR && argCount == 0) ||
-                   (methodName == stdlib::hashMap::GET_KEYS && argCount == 0) ||
-                   (methodName == stdlib::hashMap::GET_VALUES && argCount == 0) ||
-                   (methodName == stdlib::hashMap::TO_ARRAY && argCount == 0) ||
-                   (methodName == stdlib::hashMap::CONTAINS_VALUE && argCount == 1);
-        }
-
-        return (methodName == stdlib::hashSet::ADD && argCount == 1) ||
-               (methodName == stdlib::hashSet::CONTAINS && argCount == 1) ||
-               (methodName == stdlib::hashSet::REMOVE && argCount == 1) ||
-               (methodName == stdlib::hashSet::SIZE && argCount == 0) ||
-               (methodName == stdlib::hashSet::EMPTY && argCount == 0) ||
-               (methodName == stdlib::hashSet::CLEAR && argCount == 0) ||
-               (methodName == stdlib::hashSet::TO_ARRAY && argCount == 0);
-    }
 }

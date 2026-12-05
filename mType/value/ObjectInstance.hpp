@@ -106,6 +106,11 @@ namespace runtimeTypes::klass
         // Content-based equality comparison for collections
         bool contentEquals(const ObjectInstance& other) const;
 
+        // MYT-570: default equals against a value-class argument (VALUE_OBJECT).
+        // Compares like ValueObject::equals (same class, fields by Value==), the
+        // comparison `==` on value objects and the native store already use.
+        bool contentEquals(const value::ValueObject& other) const;
+
         // Phase 6 (IC): Indexed field access for inline caching
         void ensureFieldVector();
         const Value& getFieldByIndex(size_t index) const;

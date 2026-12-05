@@ -3,6 +3,8 @@
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../bytecode/OpCode.hpp"
 #include "../jit/ic/InlineCacheTypes.hpp"
+#include "../../constants/StdlibContract.hpp"
+#include <string>
 
 namespace vm::optimization
 {
@@ -11,6 +13,22 @@ namespace vm::optimization
     using vm::jit::ic::ICState;
     using vm::jit::ic::MethodICEntry;
     using vm::jit::ic::MethodInlineCache;
+
+    // MYT-570: true when the instruction creates a HashMap or HashSet. Creating
+    // one attaches a native store keyed by the K / T binding of the creating
+    // frame; an inlined body has no frame of its own, so `new HashSet<T>()`
+    // would bind T against the caller and could attach a store with the wrong
+    // key type (the MYT-601 hazard below, now with wrong answers instead of an
+    // imprecise isClassOf).
+    static bool createsNativeStoreCollection(const BytecodeProgram& program,
+                                             const BytecodeProgram::Instruction& instr)
+    {
+        const std::string& className =
+            program.getConstantPool().getString(static_cast<uint32_t>(instr.inlineOperands[0]));
+        const std::string baseName = className.substr(0, className.find('<'));
+        return baseName == ::constants::stdlib::hashMap::NAME ||
+               baseName == ::constants::stdlib::hashSet::NAME;
+    }
 
     // Scan callee bytecode for any opcode that disqualifies F-b inlining.
     // Order matches the Decision enum preference — the first disqualifying
@@ -120,6 +138,13 @@ namespace vm::optimization
                 case OpCode::CAST_TYPEPARAM:
                 case OpCode::BIND_TYPE_ARGS:
                     return InlineDecision::HAS_UNSUPPORTED_OPCODE;
+
+                // MYT-570: see createsNativeStoreCollection.
+                case OpCode::NEW_OBJECT:
+                case OpCode::NEW_STACK:
+                    if (createsNativeStoreCollection(program, instr))
+                        return InlineDecision::HAS_UNSUPPORTED_OPCODE;
+                    break;
 
                 // MYT-352: NEW_STACK is now inlineable. MYT-208 originally
                 // rejected it because the inlined NEW_STACK would push to the

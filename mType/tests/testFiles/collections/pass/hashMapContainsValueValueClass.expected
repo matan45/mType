@@ -1,0 +1,30 @@
+== Grid ==
+Money (value class, default equals): equal values found 2/2, absent values found 0/1
+Tag (value class, own equals): equal values found 2/2, absent values found 0/1
+Point2 (class, synthesized equals): equal values found 2/2, absent values found 0/1
+Label (class, own equals): equal values found 1/1, absent values found 0/1
+Int (from new, a store and literals): equal values found 4/4, absent values found 0/2
+== Int ==
+Money (value class, default equals): equal values found 2/2, absent values found 0/1
+Tag (value class, own equals): equal values found 2/2, absent values found 0/1
+Point2 (class, synthesized equals): equal values found 2/2, absent values found 0/1
+Label (class, own equals): equal values found 1/1, absent values found 0/1
+Int (from new, a store and literals): equal values found 4/4, absent values found 0/2
+== String ==
+Money (value class, default equals): equal values found 2/2, absent values found 0/1
+Tag (value class, own equals): equal values found 2/2, absent values found 0/1
+Point2 (class, synthesized equals): equal values found 2/2, absent values found 0/1
+Label (class, own equals): equal values found 1/1, absent values found 0/1
+Int (from new, a store and literals): equal values found 4/4, absent values found 0/2
+== Cell ==
+Money (value class, default equals): equal values found 2/2, absent values found 0/1
+Tag (value class, own equals): equal values found 2/2, absent values found 0/1
+Point2 (class, synthesized equals): equal values found 2/2, absent values found 0/1
+Label (class, own equals): equal values found 1/1, absent values found 0/1
+Int (from new, a store and literals): equal values found 4/4, absent values found 0/2
+== Pin ==
+Money (value class, default equals): equal values found 2/2, absent values found 0/1
+Tag (value class, own equals): equal values found 2/2, absent values found 0/1
+Point2 (class, synthesized equals): equal values found 2/2, absent values found 0/1
+Label (class, own equals): equal values found 1/1, absent values found 0/1
+Int (from new, a store and literals): equal values found 4/4, absent values found 0/2

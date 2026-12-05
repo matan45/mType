@@ -12,6 +12,7 @@
 #include "../runtime/RuntimeFlags.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
+#include "../../constants/StdlibContract.hpp"
 #include "guards/DeoptimizationHandler.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -146,6 +147,14 @@ namespace vm::jit
             std::unordered_map<std::string, std::string> genericTypeBindings;
             std::string baseClassName =
                 parseGenericTypeName(className, ctx->environment, genericTypeBindings);
+
+            // MYT-570: a HashMap / HashSet must be created through
+            // VirtualMachine::createObject, which attaches the native store.
+            // Their constructors are not trivial today; this keeps a future
+            // trivial one from silently skipping the store.
+            if (baseClassName == ::constants::stdlib::hashMap::NAME ||
+                baseClassName == ::constants::stdlib::hashSet::NAME)
+                return;
 
             auto classDef = ctx->environment->findClass(baseClassName);
             if (!classDef)

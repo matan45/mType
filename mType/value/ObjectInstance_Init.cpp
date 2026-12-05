@@ -189,6 +189,31 @@ namespace runtimeTypes::klass
         return contentEqualsImpl(other, 0);
     }
 
+    bool ObjectInstance::contentEquals(const value::ValueObject& other) const
+    {
+        // The receiver is a value-class `this` materialised by
+        // loadFromValueObject, so its fieldVector is indexed like the
+        // ValueObject's fields. Mirrors ValueObject::equals rather than the
+        // tag-strict compareFieldValues, so `a.equals(b)` agrees with `a == b`.
+        auto otherClass = other.getClassDefinition();
+        if (!classDefinition || !otherClass) {
+            return false;
+        }
+        if (classDefinition->getName() != otherClass->getName()) {
+            return false;
+        }
+        const auto& otherFields = other.getFields();
+        if (fieldVector.size() != otherFields.size()) {
+            return false;
+        }
+        for (size_t i = 0; i < otherFields.size(); ++i) {
+            if (fieldVector[i] != otherFields[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     bool ObjectInstance::contentEqualsImpl(const ObjectInstance& other, int depth) const
     {
         static constexpr int MAX_EQUALS_DEPTH = 10;

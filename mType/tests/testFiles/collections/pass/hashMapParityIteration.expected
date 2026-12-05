@@ -1,0 +1,125 @@
+== Grid ==
+empty getKeys: count 0, idSum 0, unknown 0
+empty toArray: count 0, idSum 0, unknown 0
+empty getValues: count 0, sum 0
+empty getKeys/getValues aligned: 0
+empty iterator: count 0, idSum 0
+empty for-each: count 0, idSum 0
+empty entryIterator: count 0, pairing 0
+empty valueIterator: count 0, sum 0
+full getKeys: count 6, idSum 15, unknown 0
+full toArray: count 6, idSum 15, unknown 0
+full getValues: count 6, sum 156
+full getKeys/getValues aligned: 6
+full iterator: count 6, idSum 15
+full for-each: count 6, idSum 15
+full entryIterator: count 6, pairing 565
+full valueIterator: count 6, sum 156
+after remove getKeys: count 4, idSum 12, unknown 0
+after remove toArray: count 4, idSum 12, unknown 0
+after remove getValues: count 4, sum 124
+after remove getKeys/getValues aligned: 4
+after remove iterator: count 4, idSum 12
+after remove for-each: count 4, idSum 12
+after remove entryIterator: count 4, pairing 472
+after remove valueIterator: count 4, sum 124
+== Int ==
+empty getKeys: count 0, idSum 0, unknown 0
+empty toArray: count 0, idSum 0, unknown 0
+empty getValues: count 0, sum 0
+empty getKeys/getValues aligned: 0
+empty iterator: count 0, idSum 0
+empty for-each: count 0, idSum 0
+empty entryIterator: count 0, pairing 0
+empty valueIterator: count 0, sum 0
+full getKeys: count 6, idSum 15, unknown 0
+full toArray: count 6, idSum 15, unknown 0
+full getValues: count 6, sum 156
+full getKeys/getValues aligned: 6
+full iterator: count 6, idSum 15
+full for-each: count 6, idSum 15
+full entryIterator: count 6, pairing 565
+full valueIterator: count 6, sum 156
+after remove getKeys: count 4, idSum 12, unknown 0
+after remove toArray: count 4, idSum 12, unknown 0
+after remove getValues: count 4, sum 124
+after remove getKeys/getValues aligned: 4
+after remove iterator: count 4, idSum 12
+after remove for-each: count 4, idSum 12
+after remove entryIterator: count 4, pairing 472
+after remove valueIterator: count 4, sum 124
+== String ==
+empty getKeys: count 0, idSum 0, unknown 0
+empty toArray: count 0, idSum 0, unknown 0
+empty getValues: count 0, sum 0
+empty getKeys/getValues aligned: 0
+empty iterator: count 0, idSum 0
+empty for-each: count 0, idSum 0
+empty entryIterator: count 0, pairing 0
+empty valueIterator: count 0, sum 0
+full getKeys: count 6, idSum 15, unknown 0
+full toArray: count 6, idSum 15, unknown 0
+full getValues: count 6, sum 156
+full getKeys/getValues aligned: 6
+full iterator: count 6, idSum 15
+full for-each: count 6, idSum 15
+full entryIterator: count 6, pairing 565
+full valueIterator: count 6, sum 156
+after remove getKeys: count 4, idSum 12, unknown 0
+after remove toArray: count 4, idSum 12, unknown 0
+after remove getValues: count 4, sum 124
+after remove getKeys/getValues aligned: 4
+after remove iterator: count 4, idSum 12
+after remove for-each: count 4, idSum 12
+after remove entryIterator: count 4, pairing 472
+after remove valueIterator: count 4, sum 124
+== Cell ==
+empty getKeys: count 0, idSum 0, unknown 0
+empty toArray: count 0, idSum 0, unknown 0
+empty getValues: count 0, sum 0
+empty getKeys/getValues aligned: 0
+empty iterator: count 0, idSum 0
+empty for-each: count 0, idSum 0
+empty entryIterator: count 0, pairing 0
+empty valueIterator: count 0, sum 0
+full getKeys: count 6, idSum 15, unknown 0
+full toArray: count 6, idSum 15, unknown 0
+full getValues: count 6, sum 156
+full getKeys/getValues aligned: 6
+full iterator: count 6, idSum 15
+full for-each: count 6, idSum 15
+full entryIterator: count 6, pairing 565
+full valueIterator: count 6, sum 156
+after remove getKeys: count 4, idSum 12, unknown 0
+after remove toArray: count 4, idSum 12, unknown 0
+after remove getValues: count 4, sum 124
+after remove getKeys/getValues aligned: 4
+after remove iterator: count 4, idSum 12
+after remove for-each: count 4, idSum 12
+after remove entryIterator: count 4, pairing 472
+after remove valueIterator: count 4, sum 124
+== Pin ==
+empty getKeys: count 0, idSum 0, unknown 0
+empty toArray: count 0, idSum 0, unknown 0
+empty getValues: count 0, sum 0
+empty getKeys/getValues aligned: 0
+empty iterator: count 0, idSum 0
+empty for-each: count 0, idSum 0
+empty entryIterator: count 0, pairing 0
+empty valueIterator: count 0, sum 0
+full getKeys: count 6, idSum 15, unknown 0
+full toArray: count 6, idSum 15, unknown 0
+full getValues: count 6, sum 156
+full getKeys/getValues aligned: 6
+full iterator: count 6, idSum 15
+full for-each: count 6, idSum 15
+full entryIterator: count 6, pairing 565
+full valueIterator: count 6, sum 156
+after remove getKeys: count 4, idSum 12, unknown 0
+after remove toArray: count 4, idSum 12, unknown 0
+after remove getValues: count 4, sum 124
+after remove getKeys/getValues aligned: 4
+after remove iterator: count 4, idSum 12
+after remove for-each: count 4, idSum 12
+after remove entryIterator: count 4, pairing 472
+after remove valueIterator: count 4, sum 124
