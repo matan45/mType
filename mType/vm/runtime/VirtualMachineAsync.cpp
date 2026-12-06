@@ -179,6 +179,7 @@ namespace vm::runtime
 
         auto restoreOuter = [&]() {
             callStack = restoreCallStack;
+            syncProgramToTopFrame();  // MYT-636: the body may run in a library's program
             while (stackManager->size() > frameBase)
                 stackManager->pop();
             instructionPointer = restoreIP;
@@ -278,6 +279,7 @@ namespace vm::runtime
                     size_t snapFinally = self->currentFinallyOffset;
 
                     self->callStack = innerCallStack;
+                    self->syncProgramToTopFrame();  // MYT-636
                     self->instructionPointer = innerIP;
                     self->currentFinallyOffset = innerFinally;
                     for (auto& v : innerStackTail) self->stackManager->push(v);
@@ -299,6 +301,7 @@ namespace vm::runtime
                     size_t snapFinally = self->currentFinallyOffset;
 
                     self->callStack = innerCallStack;
+                    self->syncProgramToTopFrame();  // MYT-636
                     self->instructionPointer = innerIP;
                     self->currentFinallyOffset = innerFinally;
                     for (auto& v : innerStackTail) self->stackManager->push(v);
@@ -318,7 +321,8 @@ namespace vm::runtime
                 return;  // outerPromise settles when the continuation runs.
             }
 
-            // Body completed.
+            // Body completed (MYT-636: or ran off the end of the program).
+            requireFramesUnwound(targetDepth);
             value::Value finalResult = std::monostate{};
             if (stackManager->size() > frameBase)
             {

@@ -124,8 +124,8 @@ class TreeSet<T> extends AbstractSet<T> implements SortedSet<T> {
         return this.map.height();
     }
 
-    // For the set algebra in AbstractSet; internal (see AbstractSet.newEmptySet).
-    public function newEmptySet(): Set<T> {
+    // For the set algebra in AbstractSet (see AbstractSet.newEmptySet).
+    protected function newEmptySet(): Set<T> {
         return new TreeSet<T>(this.comparator);
     }
 }

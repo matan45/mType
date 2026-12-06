@@ -331,8 +331,9 @@ namespace vm::compiler::registration
             );
         }
 
-        validateReturnType(classDef, required, signature, impl, suffix, methodLocation);
-        validateParameters(classDef, required, signature, impl, suffix, methodLocation);
+        const TypeParameterMatch match = matchTypeParameters(classDef, required, signature, impl, suffix, methodLocation);
+        validateReturnType(classDef, required, signature, impl, match, suffix, methodLocation);
+        validateParameters(classDef, required, signature, impl, match, suffix, methodLocation);
     }
 
     void InterfaceRegistrar::validateReturnType(
@@ -340,20 +341,24 @@ namespace vm::compiler::registration
         const RequiredInterface& required,
         const runtimeTypes::klass::MethodSignature& signature,
         const ImplementingMethod& impl,
+        const TypeParameterMatch& match,
         const std::string& suffix,
         const ast::SourceLocation& location
     ) const
     {
         // toString() keeps generic arguments ("BinaryNode<T>", not "BinaryNode")
-        const std::string resolvedReturnType = resolveGenericType(
-            signature.returnType->toString(), required.substitutions);
+        const std::string interfaceReturnText = signature.returnType->toString();
+        const std::string resolvedReturnType = interfaceTypeShown(interfaceReturnText, match);
 
         // Unified return type if available, otherwise the basic ValueType
-        const std::string methodReturnType = toClassScope(impl, impl.method->getUnifiedReturnType()
+        const std::string methodReturnText = impl.method->getUnifiedReturnType()
             ? impl.method->getUnifiedReturnType()->toString()
-            : ::types::TypeConversionUtils::getTypeDisplayName(impl.method->getReturnType()));
+            : ::types::TypeConversionUtils::getTypeDisplayName(impl.method->getReturnType());
+        const std::string methodReturnType = toClassScope(impl, methodReturnText);
 
-        if (normalizeTypeString(methodReturnType) != normalizeTypeString(resolvedReturnType)) {
+        // MYT-630: compared with the methods' own type parameters matched by position.
+        if (normalizeTypeString(implTypeCompared(impl, methodReturnText, match)) !=
+            normalizeTypeString(interfaceTypeCompared(interfaceReturnText, match))) {
             throw errors::TypeException(
                 "Method '" + signature.name + "' in class '" + classDef->getName() +
                 "' has return type '" + methodReturnType +
@@ -384,6 +389,7 @@ namespace vm::compiler::registration
         const RequiredInterface& required,
         const runtimeTypes::klass::MethodSignature& signature,
         const ImplementingMethod& impl,
+        const TypeParameterMatch& match,
         const std::string& suffix,
         const ast::SourceLocation& location
     ) const
@@ -410,15 +416,18 @@ namespace vm::compiler::registration
         const auto& methodUnifiedParams = impl.method->getUnifiedParameters();
         for (size_t i = 0; i < signature.parameters.size(); ++i) {
             // Unified parameter type if available (no 'this'), otherwise the basic ValueType
-            const std::string methodParamType = toClassScope(impl,
+            const std::string methodParamText =
                 (i < methodUnifiedParams.size() && methodUnifiedParams[i].second)
                     ? methodUnifiedParams[i].second->toString()
-                    : ::types::TypeConversionUtils::getTypeDisplayName(methodParams[i + paramOffset].second));
+                    : ::types::TypeConversionUtils::getTypeDisplayName(methodParams[i + paramOffset].second);
+            const std::string methodParamType = toClassScope(impl, methodParamText);
 
-            const std::string resolvedParamType = resolveGenericType(
-                signature.parameters[i].second->toString(), required.substitutions);
+            const std::string interfaceParamText = signature.parameters[i].second->toString();
+            const std::string resolvedParamType = interfaceTypeShown(interfaceParamText, match);
 
-            if (normalizeTypeString(methodParamType) != normalizeTypeString(resolvedParamType)) {
+            // MYT-630: compared with the methods' own type parameters matched by position.
+            if (normalizeTypeString(implTypeCompared(impl, methodParamText, match)) !=
+                normalizeTypeString(interfaceTypeCompared(interfaceParamText, match))) {
                 throw errors::TypeException(
                     "Method '" + signature.name + "' parameter " + std::to_string(i + 1) +
                     " in class '" + classDef->getName() +

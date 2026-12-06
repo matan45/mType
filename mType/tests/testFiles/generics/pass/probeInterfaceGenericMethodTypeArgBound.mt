@@ -5,8 +5,8 @@
 // "Type parameter 'R' is not bound in this context".
 // Design element: StreamImpl.collect<R> reached through the Stream interface
 // (MYT-578) may reflect on R (`isClassOf R`, `(R)x`) when the caller names it.
-// The binding is by name: the implementation declares its type parameter with
-// the interface's name (`R`).
+// The binding is by position (MYT-630): an implementation may name its type
+// parameter differently (myt630InterfaceRenamedTypeParam.mt).
 
 class Num {
     public int v;

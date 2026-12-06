@@ -107,6 +107,7 @@ namespace services
         method.setReturnNullable(metadata.returnNullable);
         method.setParameterNullable(metadata.parameterNullable);  // MYT-596
         method.setMutatesThis(metadata.mutatesThis);  // MYT-631
+        method.setTypeParameterNamesKnown(false);  // MYT-630: not recorded in MethodMetadata
         // MYT-612: the declared types, as ClassRegistrar sets them; none when
         // a record is untyped (written before MYT-612).
         method.setReturnType(::types::RecordedType::valueType(metadata.returnType));

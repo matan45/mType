@@ -8,8 +8,10 @@
 //      a constructor, and a bare read of a field inherited from a generic parent
 //      fails (MYT-498), so a base has no state of its own.
 //   2. A base body calls only public methods of its interface (size, iterator,
-//      toArray, add, contains, get, put, getKeys, getValues, ...). The native
-//      hash store intercepts those by name on HashMap/HashSet (MYT-570), so a
+//      toArray, add, contains, get, put, getKeys, getValues, ...) and the
+//      protected factory its subclass provides (newEmptySet / newEmptyList,
+//      which no native store intercepts). The native
+//      hash store intercepts the public ones by name on HashMap/HashSet (MYT-570), so a
 //      base body is correct on store-backed and script-backed instances alike.
 // A base imports only interfaces and exceptions, never a concrete collection,
 // so it adds no import cycle.

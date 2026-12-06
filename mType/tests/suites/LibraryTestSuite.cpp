@@ -299,6 +299,41 @@ namespace tests::testSuite
         // first one the function table yielded was shortened; the other's
         // extent ran past its last instruction, and jump threading took the
         // code behind it for part of that function.
+        // MYT-636: a call that runs off the end of the program before its
+        // frame returns (what a library lambda running in the wrong program
+        // did) is reported, not taken for a completed call that returned
+        // nothing (the exe ended silently with exit code 0).
+        addInterpreterCallbackTest("Running past the end of a program is an error (MYT-636)",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                BytecodeProgram prog;
+                prog.emit(OpCode::JUMP, 3);  // 0: script code skips the function
+                prog.emit(OpCode::NOP);      // 1: f, which never returns
+                prog.emit(OpCode::NOP);      // 2
+                prog.emit(OpCode::HALT);     // 3
+                BytecodeProgram::FunctionMetadata meta;
+                meta.name = "f";
+                meta.mangledName = "f";
+                meta.startOffset = 1;
+                meta.instructionCount = 2;
+                meta.returnType = "void";
+                prog.registerFunction("f", meta);
+                prog.setEntryPoint(0);
+                interp.loadFromProgram(std::move(prog), false);
+
+                std::string error;
+                try
+                {
+                    interp.callFunction("f");
+                }
+                catch (const std::exception& e)
+                {
+                    error = e.what();
+                }
+                require(error.find("ran past the end of program") != std::string::npos,
+                        "expected a 'ran past the end of program' error, got: '" + error + "'");
+            });
+
         addCallbackTest("Peephole shrink shortens every function that contains it (MYT-628)",
             "",
             [](ScriptAPI&) {

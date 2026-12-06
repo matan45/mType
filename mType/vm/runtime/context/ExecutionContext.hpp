@@ -99,6 +99,13 @@ namespace vm::runtime
         // copied as 4 bytes per invocation instead of per-invocation
         // std::string copy.
         vm::bytecode::FunctionNameHandle functionName{ vm::bytecode::INVALID_FN_HANDLE };
+        // MYT-636: the program the lambda's code is in (a lambda written in a
+        // .mtcLib runs in the library's program, wherever it is called from).
+        // definingProgramIndex is its index in the VM's loaded programs when
+        // the lambda was created: a hint, because unloading a library shifts
+        // the indices after it (utils::resolveLambdaProgram checks it).
+        const vm::bytecode::BytecodeProgram* definingProgram = nullptr;
+        size_t definingProgramIndex = 0;
         // MYT-612: captures taken by value when the lambda was created: a
         // variable declared in a loop around it, which is a new variable on
         // every iteration and is not assigned once the lambda exists.
@@ -297,6 +304,11 @@ namespace vm::runtime
         // same thread-local pool so the map storage is recycled.
         TypeArgMapPtr pendingTypeArgs;
 
+        // MYT-630: the VM's loaded programs (set by VirtualMachine::
+        // ensureExecutors), so a frame's FunctionMetadata can be found in the
+        // program its programIndex names when the frame is pushed.
+        const std::vector<const bytecode::BytecodeProgram*>* loadedPrograms = nullptr;
+
         ExecutionContext(
             const bytecode::BytecodeProgram* prog,
             size_t& ip,
@@ -325,6 +337,12 @@ namespace vm::runtime
         // TypeArgMapPtr owns a thread-local pool slot (MYT-228). All
         // call sites use `pushCallFrame(std::move(frame))`.
         void pushCallFrame(CallFrame frame);
+
+        // MYT-228 / MYT-630: hand the staged type arguments to the frame
+        // about to be pushed, renaming arguments staged by position to the
+        // called function's own type parameter names. Call only when
+        // pendingTypeArgs is set (the hot path never gets here).
+        void adoptPendingTypeArgs(CallFrame& frame);
 
         // MYT-173: obtain a mutable reference to the instruction at `offset` in
         // the current program. Runtime opcode rewriting (CALL_METHOD <->

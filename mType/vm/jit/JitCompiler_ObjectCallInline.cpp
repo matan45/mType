@@ -1,4 +1,7 @@
 #include "JitEmissionState.hpp"
+#include <mutex>
+#include <string>
+#include <unordered_set>
 #include "JitCompiler_Objects.hpp"
 #include "JitCompiler_ControlFlow.hpp"
 #include "JitCompiler.hpp"
@@ -11,7 +14,6 @@
 #include <asmjit/x86.h>
 #include <cstddef>
 #include <cstdint>
-#include <deque>
 #include <string>
 
 namespace vm::jit
@@ -146,15 +148,18 @@ namespace vm::jit
     }
 
     // Stable storage for inlined-callee class names so the const char* baked
-    // into JIT-emitted cc.invoke immediates remains valid for the lifetime
-    // of the JIT'd code. std::deque guarantees stable element addresses
-    // across appends (unlike std::vector), and std::string's heap buffer is
-    // stable as long as the std::string itself isn't moved — which it isn't.
+    // into JIT-emitted code stays valid for as long as any JIT'd code of any
+    // VM may run: process-wide by design, and never freed. MYT-629: one entry
+    // per distinct class name (a node-based set keeps element addresses
+    // stable); it stored one string per inlined call site per compile, so a
+    // host that recompiled kept growing it. Locked in case a compile ever
+    // runs off the main thread.
     static const char* internInlinedClassName(std::string&& name)
     {
-        static std::deque<std::string> storage;
-        storage.push_back(std::move(name));
-        return storage.back().c_str();
+        static std::mutex lock;
+        static std::unordered_set<std::string> storage;
+        std::lock_guard<std::mutex> guard(lock);
+        return storage.insert(std::move(name)).first->c_str();
     }
 
     // Derive owner-class name from the callee's qualified name. For class

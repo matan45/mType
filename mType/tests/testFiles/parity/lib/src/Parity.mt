@@ -3,8 +3,8 @@
 //   source - parity/pass/parity*.mt (OUTPUT_EXPECTED)
 //   .mtc   - the same scripts compiled to .mtc and run from it (MTC_ROUNDTRIP)
 //   .mtcLib - this file built as ParityLib.mtcLib, called from a consumer exe
-//             (parity/consumer, CollectionsTestSuite callback). Red until
-//             MYT-636: the consumer stops silently in streamPipelineCollect.
+//             and from a consumer program run in-process (parity/consumer,
+//             CollectionsTestSuite callbacks)
 //   exe    - this file compiled from source into parity/exe (addExeTest)
 import * from "../../../lib/collections/ArrayList.mt";
 import * from "../../../lib/collections/LinkedList.mt";
@@ -20,6 +20,8 @@ import * from "../../../lib/primitives/Int.mt";
 import * from "../../../lib/primitives/String.mt";
 import * from "../../../lib/reflect/Class.mt";
 import * from "../../../lib/reflect/Field.mt";
+import * from "../../../lib/functional/Function.mt";
+import * from "../../../lib/exceptions/IllegalStateException.mt";
 
 class ParityKey {
     int row;
@@ -47,10 +49,8 @@ class Parity {
         print("set size " + set.size() + " contains a " + set.contains("a"));
         Map<String, Int> map = new HashMap<String, Int>();
         map.put("x", 1);
-        // new Int(a + b) spelled out: `(a, b) -> a + b` here ends a .mtcLib
-        // consumer silently (MYT-636), and the forms after it would go
-        // unchecked there.
-        map.merge("x", 5, (a, b) -> new Int(a.getValue() + b.getValue()));
+        // MYT-636: this boxed `+` ended a .mtcLib consumer silently.
+        map.merge("x", 5, (a, b) -> a + b);
         map.put("y", 2);
         print("map x " + map.get("x") + " size " + map.size() + " getOrDefault " + map.getOrDefault("z", 9));
     }
@@ -108,6 +108,50 @@ class Parity {
             calls = calls + 1;
         });
         print("captured total " + total + " calls " + calls);
+    }
+
+    // MYT-636: lambdas that cross the library boundary in the .mtcLib form.
+    // A lambda written here and called here that calls a method and goes on,
+    // the caller's lambda called here, and the same lambda run by a stream of
+    // this library; each in a loop long enough to be compiled.
+    public static function libraryLambdas(Function<Int, Int> fromCaller): void {
+        Function<Int, Int> viaMethod = x -> {
+            int doubled = Parity::twice(x.getValue());
+            return new Int(doubled + 1);
+        };
+        int sum = 0;
+        for (int i = 0; i < 2000; i = i + 1) {
+            sum = sum + viaMethod.apply(new Int(i % 10)).getValue();
+        }
+        print("library lambda " + viaMethod.apply(new Int(3)) + " sum " + sum);
+        int callerSum = 0;
+        for (int i = 0; i < 2000; i = i + 1) {
+            callerSum = callerSum + fromCaller.apply(new Int(i % 10)).getValue();
+        }
+        print("caller lambda " + fromCaller.apply(new Int(5)) + " sum " + callerSum);
+        Int[] data = [1, 2, 3];
+        List<Int> mapped = Streams::of<Int>(data).map(viaMethod).collect(Collectors::toList<Int>());
+        print("stream of library lambda " + mapped.toString());
+    }
+
+    // MYT-636: lambdas made here and called by the caller.
+    public static function adder(int k): Function<Int, Int> {
+        return x -> new Int(Parity::twice(x.getValue()) + k);
+    }
+
+    public static function failing(): Function<Int, Int> {
+        return x -> {
+            Parity::requireNonNegative(x.getValue());
+            return x;
+        };
+    }
+
+    public static function twice(int v): int { return v * 2; }
+
+    public static function requireNonNegative(int v): void {
+        if (v < 0) {
+            throw new IllegalStateException("negative " + v);
+        }
     }
 
     // Whether the map runs on the native store: its script fields stay empty

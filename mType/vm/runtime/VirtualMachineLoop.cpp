@@ -43,6 +43,7 @@ namespace vm::runtime
             program, instructionPointer, callStack, maxCallStackSize,
             stackManager, stats, executionStart,
             debuggingEnabled, currentSourceFile, currentSourceLine);
+        executionCtx->loadedPrograms = &loadedPrograms;  // MYT-630
 
         stackOpsExecutor = std::make_unique<StackOperationsExecutor>(*executionCtx);
         comparisonExecutor = std::make_unique<ComparisonExecutor>(*executionCtx);

@@ -206,9 +206,12 @@ namespace vm::compiler::types
 
     value::ValueType TypeInferenceEngine::inferMemberAccessType(ast::MemberAccessNode* memberAccess) const
     {
-        // MYT-609: `.length` always compiles to ARRAY_LENGTH, an int
-        // (ClassCompiler::compileMemberAccess); it was unknown.
-        if (!memberAccess->getIsStaticAccess() && memberAccess->getMemberName() == "length") {
+        // MYT-609: `.length` compiles to ARRAY_LENGTH, an int, unless the
+        // receiver is a class or interface (MYT-627: then it reads a field
+        // named `length`, typed below). Same test as
+        // ClassCompiler::compileMemberAccess.
+        if (!memberAccess->getIsStaticAccess() && memberAccess->getMemberName() == "length" &&
+            staticArrayShape(memberAccess->getObject()) != ArrayShape::NotArray) {
             return value::ValueType::INT;
         }
         std::string className = inferExpressionClassName(memberAccess->getObject());

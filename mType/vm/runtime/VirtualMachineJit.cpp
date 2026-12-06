@@ -130,6 +130,18 @@ namespace vm::runtime
             instructionPointer++;
         }
 
+        // MYT-636: frames left above the entry depth mean the loop ran off
+        // the end of the program instead of returning.
+        if (!suspendedByAwait && callStack.size() > savedCallStackDepth)
+        {
+            const std::string message = ranPastEndMessage(savedCallStackDepth);
+            --jitNativeDepth;
+            restoreJitMiniInterpretState(savedIP, savedCallStackDepth,
+                                          savedStackSize, savedProgram,
+                                          switchedProgram);
+            throw errors::RuntimeException(message);
+        }
+
         --jitNativeDepth;
 
         value::Value result = std::monostate{};

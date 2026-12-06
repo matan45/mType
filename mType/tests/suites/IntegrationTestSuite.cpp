@@ -596,6 +596,8 @@ namespace tests::testSuite
                                   benchmarkPath + "function_call_medium_hot.mt");
         addOutputVerificationTest("Benchmark: generic_dispatch_hot",
                                   benchmarkPath + "generic_dispatch_hot.mt");
+        addOutputVerificationTest("Benchmark: generic_instance_dispatch_hot",
+                                  benchmarkPath + "generic_instance_dispatch_hot.mt");
         addOutputVerificationTest("Benchmark: inline_branching",
                                   benchmarkPath + "inline_branching.mt");
         addOutputVerificationTest("Benchmark: inline_monomorphic",

@@ -1,5 +1,7 @@
 #include "ObjectExecutor.hpp"
+#include "../VirtualMachine.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
+#include "../utils/LambdaProgram.hpp"
 #include "../context/SharedStackFramePool.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
@@ -26,6 +28,15 @@ namespace vm::runtime
                 " arguments but got " + std::to_string(args.size()));
         }
 
+        // MYT-636: the lambda runs in the program that created it (a library's
+        // lambda in the library's program), and its frame says so: the frames
+        // of its callees take their program index from it.
+        const bytecode::BytecodeProgram* callerProgram = context.program;
+        static const std::vector<const bytecode::BytecodeProgram*> noLoadedPrograms;
+        const auto target = utils::resolveLambdaProgram(
+            *lambda, vm ? vm->getLoadedPrograms() : noLoadedPrograms, callerProgram,
+            context.callStack.empty() ? 0 : context.callStack.back().programIndex);
+
         CallFrame frame;
         frame.returnAddress = context.instructionPointer;
         frame.frameBase = context.stackManager->size();
@@ -39,19 +50,23 @@ namespace vm::runtime
             std::string fallback = lambda->creatingClassName.empty()
                 ? "<lambda>"
                 : lambda->creatingClassName + "::<lambda>";
-            frame.functionName = context.program->internFrameName(fallback);
+            frame.functionName = target.program->internFrameName(fallback);
         }
         frame.thisInstance = lambda->capturedThis;
         frame.originatingLambda = lambda;
         frame.definingClassName = lambda->creatingClassName;
+        frame.programIndex = target.index;
+        const bytecode::FunctionNameHandle frameName = frame.functionName;
 
         context.pushCallFrame(std::move(frame));
+        context.program = target.program;
 
-        const std::string& frameNameStr = context.program->getFrameName(frame.functionName);
+        const std::string& frameNameStr = context.program->getFrameName(frameName);
         vm::profiler::ProfilerHookHelper::onFunctionEntry(frameNameStr);
 
         if (debugger::DebugHookHelper::isDebuggingEnabled()) {
-            auto sourceLoc = context.program->getSourceLocation(context.instructionPointer);
+            // The call site is in the caller's program.
+            auto sourceLoc = callerProgram->getSourceLocation(context.instructionPointer);
             if (sourceLoc) {
                 errors::SourceLocation errorsLoc(sourceLoc->filename, sourceLoc->line, sourceLoc->column);
                 debugger::DebugHookHelper::enterFunctionHook(frameNameStr, errorsLoc);

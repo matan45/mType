@@ -297,8 +297,8 @@ class LinkedList<T> extends AbstractList<T> implements List<T>, Deque<T> {
         return new LinkedListIterator<T>(this.head);
     }
 
-    // For subList in AbstractList; internal (see AbstractList.newEmptyList).
-    public function newEmptyList(): List<T> {
+    // For subList in AbstractList (see AbstractList.newEmptyList).
+    protected function newEmptyList(): List<T> {
         return new LinkedList<T>();
     }
 

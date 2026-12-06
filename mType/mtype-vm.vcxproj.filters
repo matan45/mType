@@ -504,6 +504,9 @@
     <ClInclude Include="vm\runtime\utils\InteropExceptionDecorator.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
+    <ClInclude Include="vm\runtime\utils\LambdaProgram.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
     <ClInclude Include="vm\runtime\utils\MethodResolver.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
@@ -672,6 +675,9 @@
       <Filter>vm\compiler\registration</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\registration\InterfaceRegistrar_Implements.cpp">
+      <Filter>vm\compiler\registration</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\registration\InterfaceRegistrar_TypeParameters.cpp">
       <Filter>vm\compiler\registration</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\types\BoxOperatorPlan.cpp">

@@ -139,6 +139,7 @@ namespace plugin
         auto handle = std::make_unique<PluginHandle>();
         handle->path = key;
         handle->osHandle = osHandle;
+        handle->owner = env.get();  // MYT-629
 
         ::MTypeContext regCtx;
         regCtx.env = env;
@@ -215,6 +216,39 @@ namespace plugin
             loaded_.erase(it);
         }
 
+        finishUnload(std::move(handle), env, vm);
+    }
+
+    void PluginLoader::unloadOwner(std::shared_ptr<::environment::Environment> env,
+                                   std::shared_ptr<::vm::runtime::VirtualMachine> vm)
+    {
+        if (!env) return;
+        std::vector<std::unique_ptr<PluginHandle>> owned;
+        {
+            std::lock_guard<std::mutex> lk(mtx_);
+            for (auto it = loaded_.begin(); it != loaded_.end();)
+            {
+                if (it->second && it->second->owner == env.get())
+                {
+                    owned.push_back(std::move(it->second));
+                    it = loaded_.erase(it);
+                }
+                else
+                {
+                    ++it;
+                }
+            }
+        }
+        for (auto& handle : owned)
+        {
+            finishUnload(std::move(handle), env, vm);
+        }
+    }
+
+    void PluginLoader::finishUnload(std::unique_ptr<PluginHandle> handle,
+                                    const std::shared_ptr<::environment::Environment>& env,
+                                    const std::shared_ptr<::vm::runtime::VirtualMachine>& vm)
+    {
         auto registry = env ? env->getNativeRegistry() : nullptr;
         if (registry)
         {
@@ -271,6 +305,9 @@ namespace plugin
         {
             if (prog) prog->clearNativeCacheSlots();
         }
+        // MYT-629: the arena is process-wide, so this also drops other
+        // interpreters' free slots. It holds only free memory, so they lose
+        // the recycling, never a value.
         // MYT-317: drop cached bridge slots. Live Values keep their own
         // bridges; this only purges destructed raw memory blocks so a future
         // bridge kind that ever transitively retained a plugin object cannot

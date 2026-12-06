@@ -337,7 +337,8 @@ namespace debugger
         collectLambdaParamsImpl(stack, frame, *lambda, toVar, variables);
         collectLambdaCapturesImpl(stack, frame, *lambda, toVar, variables);
 
-        const auto* program = vm->getProgram();
+        // MYT-636: the frame's own program (a library's lambda is in the library).
+        const auto* program = vm->programForFrame(frame);
         if (program)
         {
             collectLambdaBodyLocalsImpl(stack, frame, *lambda, *program, toVar, variables);
@@ -349,7 +350,8 @@ namespace debugger
         const vm::runtime::CallFrame& frame,
         std::vector<DebugVariable>& variables)
     {
-        const auto* program = vm->getProgram();
+        // MYT-636: the frame's own program (a library function is in the library).
+        const auto* program = vm->programForFrame(frame);
         if (!program)
         {
             return;

@@ -313,6 +313,7 @@ namespace vm::runtime
                 instructionPointer++;
             }
 
+            requireFramesUnwound(targetDepth);  // MYT-636
             if (!suspendedByAwait && stackManager->size() > frameBase)
             {
                 result = stackManager->pop();
@@ -360,5 +361,27 @@ namespace vm::runtime
     const ExecutionStats& VirtualMachine::getStats() const
     {
         return stats;
+    }
+
+    std::string VirtualMachine::ranPastEndMessage(size_t targetDepth) const
+    {
+        const bytecode::BytecodeProgram* current = executionCtx ? executionCtx->program : program;
+        size_t index = 0;
+        while (index < loadedPrograms.size() && loadedPrograms[index] != current)
+        {
+            ++index;
+        }
+        std::ostringstream oss;
+        oss << "Internal error: '" << (callStack.empty() ? std::string("<script>") : frameName(callStack.back()))
+            << "' ran past the end of program " << index << " (instruction " << instructionPointer << " of "
+            << (current ? current->getInstructionCount() : 0) << ") with "
+            << (callStack.size() > targetDepth ? callStack.size() - targetDepth : 0)
+            << " call frame(s) still active";
+        return oss.str();
+    }
+
+    void VirtualMachine::reportRanPastEnd(size_t targetDepth) const
+    {
+        throw errors::RuntimeException(ranPastEndMessage(targetDepth));
     }
 }

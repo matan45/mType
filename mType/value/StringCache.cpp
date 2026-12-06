@@ -10,8 +10,11 @@ namespace value
 
     StringCache& StringCache::getInstance()
     {
-        static StringCache instance;
-        return instance;
+        // MYT-629: intentionally leaked. Entries hold InternedStrings, which
+        // must not be released into StringPool (a function-local static)
+        // after it is destroyed at process exit.
+        static StringCache* instance = new StringCache();
+        return *instance;
     }
 
     void StringCache::initialize()
@@ -76,11 +79,11 @@ namespace value
         auto it = instance.cache_.find(id);
         if (it != instance.cache_.end())
         {
-            if (foreign(it->second))
+            if (foreign(it->second.box))
             {
-                it->second = createCachedString(value, stringClassDef);
+                it->second.box = createCachedString(value, stringClassDef);
             }
-            return it->second;
+            return it->second.box;
         }
 
         if (!stringClassDef) return nullptr;
@@ -93,7 +96,7 @@ namespace value
             instance.cache_.erase(evictId);
             instance.insertOrder_.pop_front();
         }
-        instance.cache_.emplace(id, created);
+        instance.cache_.emplace(id, Entry{std::move(interned), created});
         instance.insertOrder_.push_back(id);
         return created;
     }

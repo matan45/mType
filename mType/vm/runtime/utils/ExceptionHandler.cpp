@@ -412,6 +412,8 @@ namespace vm::runtime::utils
             }
 
             size_t frameCallSite = frame.returnAddress;
+            // Read before the pop: `frame` refers to the popped element.
+            const size_t poppedFrameBase = frame.frameBase;
 
             if (vm::profiler::ProfilerHookHelper::isProfilingEnabled())
             {
@@ -424,7 +426,10 @@ namespace vm::runtime::utils
             // path taken when a throw originates inside a stack-promoted ctor's body.
             callStack.back().releaseStackObjects();
             callStack.pop_back();
-            cleanupStack(frame.frameBase);
+            cleanupStack(poppedFrameBase);
+            // MYT-636: the caller's exception table is in the caller's program
+            // (a library frame, or a lambda's frame, can sit between them).
+            restoreProgramForCurrentFrame();
 
             // Get caller's exception table (returns global table when callStack is empty)
             const bytecode::ExceptionTable* frameTable = getExceptionTable();

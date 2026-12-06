@@ -28,6 +28,8 @@ namespace vm::jit
     // own atomic flags, so a benign race on the counter only shifts polling
     // cadence — but a race on the store-back could lose an increment and
     // never trigger the threshold on a pathological schedule.
+    // MYT-629: one counter for the process, by design: it only paces how
+    // often compiled code asks the (process-wide) GC whether to collect.
     extern size_t g_jit_gc_poll_counter;
 
     // MYT-613 (JitHelpers_OSR.cpp): true when compiled code may test

@@ -1455,6 +1455,23 @@ namespace tests::testSuite
                         passPath + "stdlibContractBootstrap.mt",
                         [](services::ScriptAPI& api) { checkStdlibContractNativeStore(api); });
 
+        // === MYT-630 ITEM 2: `hashCode(this)` INSIDE hashCode() IS THE FIELDS' HASH ===
+        // x.hashCode() and the native hashCode(x) give the same number.
+        addOutputVerificationTest("MYT-630 hashCode(this) Inside hashCode() Is The Fields' Hash",
+                        passPath + "myt630HashCodeOfThisIsStructural.mt");
+
+        // === MYT-630 ITEM 4: THE ABSTRACT BASES' FACTORIES ARE PROTECTED ===
+        addOutputVerificationTest("MYT-630 Protected Factories Called From The Bases (Hot)",
+                        passPath + "myt630ProtectedFactoriesHot.mt");
+        addTestFromFile("MYT-630 newEmptySet Is Protected",
+                        errorPath + "myt630NewEmptySetIsProtected.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access protected method 'newEmptySet' of class 'HashSet' from global scope");
+        addTestFromFile("MYT-630 newEmptyList Is Protected",
+                        errorPath + "myt630NewEmptyListIsProtected.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access protected method 'newEmptyList' of class 'ArrayList' from global scope");
+
         // MYT-592 (CollectionsTestSuite_Parity.cpp)
         setupParityTests();
     }

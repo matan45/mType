@@ -10,3 +10,9 @@ reduce 28
 first 7 min 4
 empty findFirst null true, empty min null true
 captured total 10 calls 4
+library lambda 7 sum 20000
+caller lambda 14 sum 25000
+stream of library lambda [3, 5, 7]
+returned lambda 18 sum 38000
+caught negative -2
+after catch 8

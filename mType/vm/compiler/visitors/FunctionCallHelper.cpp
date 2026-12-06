@@ -1,5 +1,8 @@
 #include "FunctionCallHelper.hpp"
 #include "../types/UnqualifiedCallTarget.hpp"
+#include "../../../ast/nodes/classes/MethodNode.hpp"
+#include "../../../ast/nodes/expressions/VariableNode.hpp"
+#include "../../../constants/CallConstants.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "GenericScopeHelper.hpp"
@@ -14,6 +17,27 @@ namespace vm::compiler::visitors
         : ctx(context)
         , overloadResolver(std::make_unique<overload::OverloadResolutionHelper>(context))
     {
+    }
+
+    bool FunctionCallHelper::isHashCodeOfThisInOwnHashCode(
+        const std::string& functionName,
+        const std::vector<std::unique_ptr<ast::ASTNode>>& arguments) const
+    {
+        if (functionName != "hashCode" || arguments.size() != 1 || !ctx.inInstanceMethod ||
+            !ctx.currentMethodNode || ctx.currentMethodNode->getName() != "hashCode" ||
+            ctx.currentMethodNode->getParameterCount() != 0)
+        {
+            return false;
+        }
+        auto* argument = dynamic_cast<ast::VariableNode*>(arguments[0].get());
+        if (!argument || argument->getName() != "this")
+        {
+            return false;
+        }
+        // The program lists the natives too (BytecodeCompiler registers their
+        // metadata); only a script function of that name means another call.
+        const auto* function = ctx.program.getFunction("hashCode");
+        return !function || function->isNative;
     }
 
     std::string FunctionCallHelper::inferTypeFromArgument(ast::ASTNode* argument)
@@ -138,6 +162,14 @@ namespace vm::compiler::visitors
     {
         std::string functionName = node->getFunctionName();
         const auto& arguments = node->getArguments();
+
+        // MYT-630 (item 2): inside a class's own zero-argument hashCode(),
+        // `hashCode(this)` is the object's hash without that method (its
+        // fields' hash). The native would run the method again.
+        if (isHashCodeOfThisInOwnHashCode(functionName, arguments))
+        {
+            functionName = ::constants::call::DEFAULT_HASH_CODE_NATIVE;
+        }
 
         // MYT-608: an unqualified static call inside a class compiles as its
         // qualified form `S::m(...)`, so it gets that path's overload

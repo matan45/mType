@@ -537,7 +537,19 @@ namespace vm::compiler::visitors
                 vm::compiler::PrimitiveMethodOptimizer::canOptimizeMethod(baseClassName, methodName, arguments.size());
             if (!isPrimitiveOptimized && !methodGenericBindings.empty())
             {
-                emitBindTypeArgsForMethodCall(node, methodGenericBindings);
+                // MYT-630: staged by position ("#0", "#1", ...), not under the
+                // names of the method the compiler resolved: the method that
+                // runs is chosen at run time and may name its type parameters
+                // differently (an interface's `<T> isA` implemented as
+                // `<A> isA`, a base method overridden with other names). The
+                // callee's frame renames them (utils::bindPositionalTypeArgs).
+                const auto& explicitTypeArgs = node->getGenericTypeArguments();
+                std::unordered_map<std::string, std::string> positional;
+                for (size_t i = 0; i < methodGenericBindings.size() && i < explicitTypeArgs.size(); ++i)
+                {
+                    positional["#" + std::to_string(i)] = explicitTypeArgs[i];
+                }
+                emitBindTypeArgsForMethodCall(node, positional);
             }
 
             // PHASE 3 OPTIMIZATION: optimizable primitive method call?

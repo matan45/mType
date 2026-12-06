@@ -312,8 +312,8 @@ namespace vm::compiler::visitors
 
     value::Value FunctionCompiler::compileLambda(ast::LambdaNode* node)
     {
-        static size_t lambdaCounter = 0;
-        std::string lambdaFuncName = "__lambda_" + std::to_string(lambdaCounter++);
+        // MYT-629: numbered per program, not per process.
+        std::string lambdaFuncName = ctx.program.nextLambdaName();
 
         ctx.emitter.emitWithLocation(bytecode::OpCode::JUMP, 0u, node);
         size_t skipJump = ctx.program.getCurrentOffset() - 1;

@@ -315,6 +315,41 @@ void DocumentManagerTestSuite::registerTests(LspTestHarness& harness) {
             + std::to_string(missing));
     });
 
+    // MYT-630 — a method's own type parameters match by position, as in the
+    // engine's implements-check: renamed ones implement the interface method
+    // (in parameter, array, generic-argument and return types, with the
+    // class's own type argument substituted around them); another number of
+    // type parameters does not.
+    harness.addTest("MYT-630: renamed method type parameters implement the interface method", []() {
+        const std::string src =
+            "class Apple {}\n"
+            "class Box<T> {}\n"
+            "interface Ops<K> {\n"
+            "    function <T> id(T x): T;\n"
+            "    function <T> firstOf(T[] items, K key): Box<T>;\n"
+            "}\n"
+            "class Renamed implements Ops<Apple> {\n"
+            "    public function <A> id(A x): A { return x; }\n"
+            "    public function <E> firstOf(E[] items, Apple key): Box<E> { return new Box<E>(); }\n"
+            "}\n"
+            "class TwoParams implements Ops<Apple> {\n"
+            "    public function <A, B> id(A x): A { return x; }\n"
+            "    public function <E> firstOf(E[] items, Apple key): Box<E> { return new Box<E>(); }\n"
+            "}\n";
+        auto docMgr = makeDocManager("file:///myt630_renamed.mt", src);
+        auto* doc = docMgr->getDocument("file:///myt630_renamed.mt");
+        require(doc != nullptr && doc->isParsed, "document should parse");
+        int missing = 0;
+        for (const auto& d : doc->diagnostics) {
+            if (d.sourceExceptionType != "MissingInterfaceMethod") continue;
+            ++missing;
+            require(d.message.find("TwoParams") != std::string::npos,
+                "only TwoParams declares another number of type parameters, got: " + d.message);
+        }
+        require(missing == 1, "expected one MissingInterfaceMethod (TwoParams.id), got "
+            + std::to_string(missing));
+    });
+
     // MYT-496 — registered types now keep their full spelling on BOTH sides
     // of the implements-check, so generic and array parameters must still
     // match after substitution, and array element types are now compared.

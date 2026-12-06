@@ -14,16 +14,21 @@ namespace mType { namespace value { namespace arrays { class StringArray; } } }
 namespace value
 {
     /**
-     * @brief Thread-safe global string pool with automatic memory management
+     * @brief Global string pool with automatic memory management
      *
      * Implements string interning (deduplication) using the Flyweight pattern.
      * Strings are stored once and referenced by ID, saving memory for duplicate strings.
      *
      * Design principles:
-     * - Singleton Pattern: One global pool per application
-     * - Thread-Safe: All operations protected by mutex
-     * - Reference Counting: Automatic cleanup when no references remain
-     * - LRU-like Cleanup: Periodic cleanup of zero-ref-count entries
+     * - Singleton Pattern: one pool per process, shared by every interpreter
+     * - Not thread-safe (MYT-629): there is no mutex; only the reference
+     *   counts are atomic. Every caller runs on the VM thread.
+     * - Reference Counting: an entry leaves the pool when its last
+     *   InternedString is released, so its id is not reused for the same text
+     *   later (ids only grow; clear() resets them). A cache keyed by id must
+     *   hold the InternedString (see StringCache).
+     * - MAX_POOL_SIZE is not enforced, and cleanupExpiredEntries()
+     *   (CLEANUP_INTERVAL) has no caller: no entry stays at count 0.
      *
      * Performance characteristics:
      * - intern(): O(log n) average (hash map lookup + insertion)

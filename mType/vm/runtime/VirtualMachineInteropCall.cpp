@@ -209,6 +209,7 @@ namespace vm::runtime
                     }
                     instructionPointer++;
                 }
+                requireFramesUnwound(targetDepth);  // MYT-636
                 if (!suspendedByAwait && stackManager->size() > frameBase)
                     result = stackManager->pop();
                 if (!suspendedByAwait)
@@ -416,6 +417,7 @@ namespace vm::runtime
                     }
                     instructionPointer++;
                 }
+                requireFramesUnwound(targetDepth);  // MYT-636
                 if (!suspendedByAwait && stackManager->size() > frameBase)
                     result = stackManager->pop();
                 if (!suspendedByAwait)

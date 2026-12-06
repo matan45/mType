@@ -195,7 +195,7 @@ namespace vm::runtime
         // Hot path: pendingTypeArgs is null, single branch.
         if (executionCtx && executionCtx->pendingTypeArgs)
         {
-            frame.typeArgBindings.adopt(executionCtx->pendingTypeArgs.releasePtr());
+            executionCtx->adoptPendingTypeArgs(frame);  // MYT-630: positional arguments renamed
         }
 
         callStack.push_back(std::move(frame));

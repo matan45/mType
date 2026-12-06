@@ -1,5 +1,7 @@
 // Test that Float type is now allowed in generics (Pure OOP)
 // This should PASS - Float is now a proper object type
+// MYT-630: registered; the box classes live in lib/primitives and are imported.
+import * from "../../lib/primitives/Float.mt";
 
 class Box<T> {
     T item;
@@ -8,7 +10,7 @@ class Box<T> {
         item = value;
     }
 
-    function getItem(): T {
+    public function getItem(): T {
         return item;
     }
 }

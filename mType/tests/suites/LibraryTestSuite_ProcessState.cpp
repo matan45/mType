@@ -11,6 +11,11 @@
 #include "../../services/ScriptAPI.hpp"
 #include "../../services/ScriptInterpreter.hpp"
 #include "../../value/ObjectInstance.hpp"
+#include "../../value/ObjectInstancePool.hpp"
+#include "../../value/StringCache.hpp"
+#include "../../vm/bytecode/BytecodeProgram.hpp"
+#include "../../vm/runtime/VirtualMachine.hpp"
+#include <set>
 #include "../../value/ValueObject.hpp"
 #include "../../value/ValueShim.hpp"
 
@@ -148,6 +153,96 @@ namespace tests::testSuite
             require(socketIsOpen(kept),
                     "MYT-613: an interpreter's teardown must not close another interpreter's sockets");
         }
+
+        // MYT-629: an interpreter's class definitions die with it, and the
+        // instance pool's buckets keyed by them go too. It kept one bucket
+        // (up to 32 pooled instances) per class per interpreter.
+        void checkPoolBucketsDieWithTheirClasses()
+        {
+            const char* const bootstrap = "mType/tests/testFiles/library/pass/myt629PoolBootstrap.mt";
+            auto runOne = [bootstrap]() {
+                ScriptInterpreter interpreter;
+                interpreter.parseAndRegisterClasses(bootstrap);
+                require(value::asInt(interpreter.callFunction("makeSome")) == 1225,
+                        "makeSome() should return 0 + 1 + ... + 49");
+            };
+            auto& pool = value::ObjectInstancePool::getInstance();
+            runOne();  // process-wide caches settle on one interpreter's classes
+            const size_t before = pool.bucketCount();
+            for (int i = 0; i < 5; ++i)
+            {
+                runOne();
+            }
+            require(pool.bucketCount() <= before,
+                    "MYT-629: the instance pool kept buckets of dead interpreters' classes (" +
+                    std::to_string(before) + " buckets before five more interpreters, " +
+                    std::to_string(pool.bucketCount()) + " after)");
+        }
+
+        std::set<std::string> lambdaNamesOf(const char* bootstrap)
+        {
+            ScriptInterpreter interpreter;
+            interpreter.parseAndRegisterClasses(bootstrap);
+            std::set<std::string> names;
+            const auto* program = interpreter.getVM()->getProgram();
+            require(program != nullptr, "the bootstrap left no program");
+            for (const auto& [name, metadata] : program->getFunctions())
+            {
+                if (name.rfind("__lambda_", 0) == 0)
+                {
+                    names.insert(name);
+                }
+            }
+            return names;
+        }
+
+        // MYT-629: lambda names were `__lambda_<N>` with a process-wide N, so
+        // the same source compiled to other names (and another .mtc) after
+        // other compiles.
+        void checkLambdaNamesDoNotDependOnEarlierCompiles()
+        {
+            const char* const bootstrap = "mType/tests/testFiles/library/pass/myt629LambdaNames.mt";
+            const auto first = lambdaNamesOf(bootstrap);
+            const auto second = lambdaNamesOf(bootstrap);
+            require(first.size() == 2, "the bootstrap's two lambdas should be compiled as functions, got " +
+                                           std::to_string(first.size()));
+            require(first == second, "MYT-629: the same source compiled twice must give its lambdas the same names");
+            require(first.count("__lambda_0") == 1 && first.count("__lambda_1") == 1,
+                    "MYT-629: a program's lambdas are numbered from 0");
+        }
+
+        // MYT-629: reflection matched classes by name across the process:
+        // forName("Foo") in the second interpreter returned the first one's Foo.
+        void checkReflectionSeesItsOwnInterpretersClass()
+        {
+            ScriptInterpreter alpha;
+            alpha.parseAndRegisterClasses("mType/tests/testFiles/library/pass/myt629ReflectFooAlpha.mt");
+            ScriptInterpreter beta;
+            beta.parseAndRegisterClasses("mType/tests/testFiles/library/pass/myt629ReflectFooBeta.mt");
+            const value::Value alphaField = alpha.callFunction("fooFieldName");
+            const value::Value betaField = beta.callFunction("fooFieldName");
+            require(value::isAnyString(alphaField) && std::string(value::asStringView(alphaField)) == "alpha",
+                    "MYT-629: the first interpreter's Foo has the field alpha");
+            require(value::isAnyString(betaField) && std::string(value::asStringView(betaField)) == "beta",
+                    "MYT-629: the second interpreter's forName(\"Foo\") must reflect on its own Foo (field beta)");
+        }
+
+        // MYT-629: the String box cache is keyed by StringPool id; it now
+        // holds the interned string, so the id stays valid and the same text
+        // gets the same box. A string nobody else held left the pool between
+        // calls and came back under a new id: every call missed.
+        void checkStringCacheHitsForUnheldText()
+        {
+            ScriptInterpreter interpreter;
+            interpreter.parseAndRegisterClasses(kBoxes);
+            auto stringClass = interpreter.getEnvironment()->getClassRegistry()->findClass("String");
+            require(stringClass != nullptr, "the bootstrap should register String");
+            const std::string text = "myt629 text that nothing else interns";
+            auto first = value::StringCache::getString(text, stringClass);
+            auto second = value::StringCache::getString(text, stringClass);
+            require(first != nullptr, "the cache should give a box for an internable string");
+            require(first == second, "MYT-629: the same text must get the cached box the second time");
+        }
     }
 
     void LibraryTestSuite::setupProcessStateTests()
@@ -170,5 +265,19 @@ namespace tests::testSuite
         addCallbackTest("MYT-613 an interpreter's teardown closes its own sockets only",
             "",
             [](ScriptAPI&) { checkTeardownClosesOwnSocketsOnly(); });
+
+        // === MYT-629: what the MYT-613 audit left ===
+        addCallbackTest("MYT-629 an instance-pool bucket dies with its class",
+            "",
+            [](ScriptAPI&) { checkPoolBucketsDieWithTheirClasses(); });
+        addCallbackTest("MYT-629 lambda names do not depend on earlier compiles",
+            "",
+            [](ScriptAPI&) { checkLambdaNamesDoNotDependOnEarlierCompiles(); });
+        addCallbackTest("MYT-629 reflection sees each interpreter's own class",
+            "",
+            [](ScriptAPI&) { checkReflectionSeesItsOwnInterpretersClass(); });
+        addCallbackTest("MYT-629 the String box cache hits for text nobody else holds",
+            "",
+            [](ScriptAPI&) { checkStringCacheHitsForUnheldText(); });
     }
 }

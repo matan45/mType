@@ -1,0 +1,6 @@
+library lambda 7 sum 20000
+caller lambda 14 sum 25000
+stream of library lambda [3, 5, 7]
+returned lambda 18 sum 38000
+caught negative -2
+after catch 8

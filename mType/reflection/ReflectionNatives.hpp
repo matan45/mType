@@ -38,8 +38,13 @@ namespace reflection
          */
         static void registerAll(std::shared_ptr<environment::Environment> env);
 
-        // Cleanup static resources
+        // Cleanup static resources: every interpreter's handles (process
+        // exit, the test harness between tests).
         static void cleanup();
+
+        // MYT-629: the handles of the classes `owner` registered (an
+        // interpreter's teardown and rebuild), leaving other interpreters'.
+        static void cleanup(const environment::Environment& owner);
 
     private:
         using NativeContext = environment::NativeContext;

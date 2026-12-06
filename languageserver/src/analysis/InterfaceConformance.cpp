@@ -8,6 +8,7 @@
 #include "../../../mType/types/UnifiedType.hpp"
 
 #include <cstddef>
+#include <string>
 #include <utility>
 
 namespace mtype::lsp::analysis
@@ -94,20 +95,44 @@ namespace mtype::lsp::analysis
             (!candidateParams.empty() && candidateParams.front().first == "this") ? 1 : 0;
         if (candidateParams.size() - paramOffset != sig.parameters.size()) return false;
 
+        // MYT-630 (as the engine's implements-check): the methods' own type
+        // parameters match by position, so `<A> id(A x)` implements
+        // `<T> id(T x)`. Both sides are renamed to the same placeholders. A
+        // definition loaded from metadata records no names: by name, as before.
+        TypeArgMap signatureRenamed;
+        TypeArgMap candidateRenamed;
+        if (candidate.hasKnownTypeParameterNames()) {
+            const auto& candidateTypeParams = candidate.getGenericTypeParameters();
+            if (candidateTypeParams.size() != sig.genericParameters.size()) return false;
+            for (size_t i = 0; i < candidateTypeParams.size(); ++i) {
+                // An identifier: substituteTypeName leaves a type it cannot
+                // parse as written, and must still substitute ownerArgs.
+                const std::string placeholder = "__MethodTypeParam" + std::to_string(i);
+                signatureRenamed[sig.genericParameters[i].name] = placeholder;
+                candidateRenamed[candidateTypeParams[i].name] = placeholder;
+            }
+        }
+        auto signatureText = [&](const ::types::UnifiedTypePtr& type) {
+            const std::string text = typeToString(type);
+            return normalizeTypeString(signatureRenamed.empty() ? text : substituteTypeName(text, signatureRenamed));
+        };
+        auto candidateText = [&](const std::string& text) {
+            const std::string own = candidateRenamed.empty() ? text : substituteTypeName(text, candidateRenamed);
+            return normalizeTypeString(substituteTypeName(own, ownerArgs));
+        };
+
         const auto& unifiedParams = candidate.getUnifiedParameters();
         for (size_t i = 0; i < sig.parameters.size(); ++i) {
             const std::string candidateType = (i < unifiedParams.size() && unifiedParams[i].second)
                 ? unifiedParams[i].second->toString()
                 : ::types::TypeConversionUtils::getTypeDisplayName(candidateParams[i + paramOffset].second);
 
-            if (normalizeTypeString(substituteTypeName(candidateType, ownerArgs))
-                != normalizeTypeString(typeToString(sig.parameters[i].second))) {
+            if (candidateText(candidateType) != signatureText(sig.parameters[i].second)) {
                 return false;
             }
         }
 
-        return normalizeTypeString(substituteTypeName(candidateReturnType(candidate), ownerArgs))
-            == normalizeTypeString(typeToString(sig.returnType));
+        return candidateText(candidateReturnType(candidate)) == signatureText(sig.returnType);
     }
 
     bool classChainProvides(

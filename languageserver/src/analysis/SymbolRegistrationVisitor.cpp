@@ -55,7 +55,8 @@ std::shared_ptr<runtimeTypes::klass::MethodDefinition> buildMethodDefinition(
         node.getIsStatic(),
         analysis::unifiedTypeOf(node.getGenericReturnType().get()),
         unifiedParams,
-        std::vector<ast::GenericTypeParameter>{},
+        // MYT-630: the implements-check matches them by position.
+        node.getGenericTypeParameters(),
         std::unordered_map<std::string, std::string>{},
         node.getAccessModifier());
     // MYT-594 — the implements-check needs it: an inherited abstract method

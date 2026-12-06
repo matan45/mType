@@ -1,10 +1,19 @@
 #include "ClassDefinition.hpp"
 #include <cstddef>
 #include <cstdint>
+#include "../../value/ObjectInstancePool.hpp"
 #include "../../value/ValueShim.hpp"
 
 namespace runtimeTypes::klass
 {
+    ClassDefinition::~ClassDefinition()
+    {
+        // MYT-629: ObjectInstancePool keys its buckets by class definition. A
+        // host that reloads scripts, or runs one interpreter after another,
+        // kept a bucket of pooled instances for every class that had died.
+        value::ObjectInstancePool::onClassDestroyed(this);
+    }
+
     bool ClassDefinition::hasField(const std::string& fieldName) const
     {
         return instanceFields.find(fieldName) != instanceFields.end();

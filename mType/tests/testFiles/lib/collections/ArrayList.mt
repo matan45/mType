@@ -244,8 +244,8 @@ class ArrayList<T> extends AbstractList<T> implements List<T> {
         return true;
     }
 
-    // For subList in AbstractList; internal (see AbstractList.newEmptyList).
-    public function newEmptyList(): List<T> {
+    // For subList in AbstractList (see AbstractList.newEmptyList).
+    protected function newEmptyList(): List<T> {
         return new ArrayList<T>();
     }
 

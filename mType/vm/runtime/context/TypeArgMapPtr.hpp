@@ -34,6 +34,9 @@ namespace vm::runtime
         // map; release(m) marks it as free for reuse. Pool grows on demand
         // and only shrinks at thread exit. owned_ uses unique_ptr so map
         // addresses are stable across pool growth.
+        // MYT-629: shared by every VM on the thread, by design. Its size is
+        // the most generic frames ever alive at once on the thread, which a
+        // process that runs many interpreters does not multiply.
         class TypeArgMapPool
         {
         public:

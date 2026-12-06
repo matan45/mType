@@ -15,6 +15,8 @@ namespace tests::testSuite
         void registerMyt603Tests();
         // MYT-602 (3): generic static call fixtures.
         void registerMyt602StaticTests();
+        // MYT-630 (item 1): method type arguments bind by position.
+        void registerMyt630Tests();
     public:
         explicit GenericsTestSuite() : TestSuite("Generics Test Suite") {}
         void setupTests() override;

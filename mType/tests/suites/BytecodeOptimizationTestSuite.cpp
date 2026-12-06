@@ -7,9 +7,16 @@
 #include "../../vm/optimization/passes/LocalArrayFusionPass.hpp"
 #include "../../vm/optimization/passes/PeepholeOptimizationPass.hpp"
 #include "../../vm/optimization/base/BytecodeOptimizationContext.hpp"
+#include "../../vm/compiler/BytecodeCompiler.hpp"
+#include "../../environment/EnvironmentBuilder.hpp"
+#include "../../lexer/Lexer.hpp"
+#include "../../parser/Parser.hpp"
+#include "../../services/ImportManager.hpp"
+#include "../../services/OptimizationService.hpp"
 
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <string>
 
@@ -71,6 +78,58 @@ namespace tests::testSuite
             require(actual == expected,
                     context + ": folded integer value mismatch");
         }
+
+        // A source file through the whole compile pipeline (parse, imports,
+        // AST optimizer, BytecodeCompiler, which runs the bytecode passes).
+        vm::bytecode::BytecodeProgram compileFile(const std::string& path)
+        {
+            auto env = environment::EnvironmentBuilder().build();
+            auto importManager = std::make_unique<services::ImportManager>();
+            importManager->setCurrentFilePath(path);
+            services::ImportManager* imports = importManager.get();
+            lexer::Lexer lex(path);
+            parser::Parser parser(lex, std::move(importManager));
+            auto ast = parser.parseProgram();
+            env->setImportManager(imports);
+            imports->resolveAllImports(ast.get());
+            services::OptimizationService optimizer;
+            ast = optimizer.applyOptimizations(std::move(ast), env);
+            vm::compiler::BytecodeCompiler compiler(env, true);
+            return compiler.compile(ast.get());
+        }
+
+        // The opcodes of the function registered as `name` (or as a mangled
+        // `name/<signature>`; a function is registered under several keys).
+        std::vector<OpCode> functionOpcodes(const vm::bytecode::BytecodeProgram& program,
+                                            const std::string& name)
+        {
+            const vm::bytecode::BytecodeProgram::FunctionMetadata* found = nullptr;
+            for (const auto& [key, meta] : program.getFunctions())
+            {
+                if (key == name || key.rfind(name + "/", 0) == 0)
+                {
+                    require(found == nullptr || found->startOffset == meta.startOffset,
+                            "two functions registered as " + name);
+                    found = &meta;
+                }
+            }
+            require(found != nullptr, "no function registered as " + name);
+            std::vector<OpCode> ops;
+            for (size_t i = 0; i < found->instructionCount; ++i)
+            {
+                ops.push_back(program.getInstruction(found->startOffset + i).opcode);
+            }
+            return ops;
+        }
+
+        bool contains(const std::vector<OpCode>& ops, OpCode op)
+        {
+            for (OpCode o : ops)
+            {
+                if (o == op) return true;
+            }
+            return false;
+        }
     }
 
     void BytecodeOptimizationTestSuite::setupTests()
@@ -127,6 +186,25 @@ namespace tests::testSuite
                     "ARRAY_GET should remain ARRAY_GET when the next op is not STORE_LOCAL");
                 require(pass.getTransformationCount() == 0,
                     "no transformations should be recorded");
+            });
+
+        // MYT-627: `.length` is decided by the receiver's static type. An
+        // int[] parameter still fuses to ARRAY_LENGTH_LOCAL; `this.length` on a
+        // class with a `length` field reads the field.
+        addCallbackTest("MYT-627 .length opcodes follow the receiver type",
+            "",
+            [](ScriptAPI&) {
+                const auto program = compileFile("mType/tests/testFiles/arrays/pass/myt627LengthOpcodes.mt");
+
+                const auto arrayLen = functionOpcodes(program, "arrayLen");
+                require(contains(arrayLen, OpCode::ARRAY_LENGTH_LOCAL),
+                        "arrayLen: a.length on an int[] parameter should fuse to ARRAY_LENGTH_LOCAL");
+
+                const auto size = functionOpcodes(program, "Rope::size");
+                require(!contains(size, OpCode::ARRAY_LENGTH) && !contains(size, OpCode::ARRAY_LENGTH_LOCAL),
+                        "Rope::size: this.length must not compile as an array length");
+                require(contains(size, OpCode::GET_FIELD) || contains(size, OpCode::GET_FIELD_TYPED),
+                        "Rope::size: this.length should read the field");
             });
 
         // BytecodeOptimizer · pipeline gating

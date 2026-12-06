@@ -1762,6 +1762,9 @@
     <None Include="tests\testFiles\arrays\error\myt612ContextFreeMixedLiteral.mt">
       <Filter>testFiles\arrays\error</Filter>
     </None>
+    <None Include="tests\testFiles\arrays\error\myt627NullableReceiverLength.mt">
+      <Filter>testFiles\arrays\error</Filter>
+    </None>
     <None Include="tests\testFiles\arrays\error\negativeArraySize.mt">
       <Filter>testFiles\arrays\error</Filter>
     </None>
@@ -2444,6 +2447,48 @@
       <Filter>testFiles\arrays\pass</Filter>
     </None>
     <None Include="tests\testFiles\arrays\pass\myt612ValueElementAliasing.mt">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt627ArrayLengthUnchanged.expected">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt627ArrayLengthUnchanged.mt">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt627FieldLengthHotLoop.expected">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt627FieldLengthHotLoop.mt">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt627FieldLengthInheritedAndTyped.expected">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt627FieldLengthInheritedAndTyped.mt">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt627FieldLengthLocalParamGlobal.expected">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt627FieldLengthLocalParamGlobal.mt">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt627FieldLengthThroughThis.expected">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt627FieldLengthThroughThis.mt">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt627FieldLengthValueClassAndSafeNav.expected">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt627FieldLengthValueClassAndSafeNav.mt">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt627LengthOpcodes.expected">
+      <Filter>testFiles\arrays\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\arrays\pass\myt627LengthOpcodes.mt">
       <Filter>testFiles\arrays\pass</Filter>
     </None>
     <None Include="tests\testFiles\arrays\pass\nDimensionalArrays.expected">
@@ -3538,6 +3583,12 @@
     <None Include="tests\testFiles\benchmarks\generic_dispatch_hot.mt">
       <Filter>testFiles\benchmarks</Filter>
     </None>
+    <None Include="tests\testFiles\benchmarks\generic_instance_dispatch_hot.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\generic_instance_dispatch_hot.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
     <None Include="tests\testFiles\benchmarks\ic_transition_hot.expected">
       <Filter>testFiles\benchmarks</Filter>
     </None>
@@ -4006,18 +4057,6 @@
     <None Include="tests\testFiles\cast\pass\castArrayWithNullElements_pass.mt">
       <Filter>testFiles\cast\pass</Filter>
     </None>
-    <None Include="tests\testFiles\cast\pass\castBoundedGenericsUpper_pass.expected">
-      <Filter>testFiles\cast\pass</Filter>
-    </None>
-    <None Include="tests\testFiles\cast\pass\castBoundedGenericsUpper_pass.mt">
-      <Filter>testFiles\cast\pass</Filter>
-    </None>
-    <None Include="tests\testFiles\cast\pass\castBoundedMultiple_pass.expected">
-      <Filter>testFiles\cast\pass</Filter>
-    </None>
-    <None Include="tests\testFiles\cast\pass\castBoundedMultiple_pass.mt">
-      <Filter>testFiles\cast\pass</Filter>
-    </None>
     <None Include="tests\testFiles\cast\pass\castChainedNullPropagation_pass.expected">
       <Filter>testFiles\cast\pass</Filter>
     </None>
@@ -4034,18 +4073,6 @@
       <Filter>testFiles\cast\pass</Filter>
     </None>
     <None Include="tests\testFiles\cast\pass\castConstructorChaining_pass.mt">
-      <Filter>testFiles\cast\pass</Filter>
-    </None>
-    <None Include="tests\testFiles\cast\pass\castContravariantGeneric_pass.expected">
-      <Filter>testFiles\cast\pass</Filter>
-    </None>
-    <None Include="tests\testFiles\cast\pass\castContravariantGeneric_pass.mt">
-      <Filter>testFiles\cast\pass</Filter>
-    </None>
-    <None Include="tests\testFiles\cast\pass\castCovariantGeneric_pass.expected">
-      <Filter>testFiles\cast\pass</Filter>
-    </None>
-    <None Include="tests\testFiles\cast\pass\castCovariantGeneric_pass.mt">
       <Filter>testFiles\cast\pass</Filter>
     </None>
     <None Include="tests\testFiles\cast\pass\castCovariantReturn_pass.expected">
@@ -4082,12 +4109,6 @@
       <Filter>testFiles\cast\pass</Filter>
     </None>
     <None Include="tests\testFiles\cast\pass\castFinalClass_pass.mt">
-      <Filter>testFiles\cast\pass</Filter>
-    </None>
-    <None Include="tests\testFiles\cast\pass\castFunctionalInterface_pass.expected">
-      <Filter>testFiles\cast\pass</Filter>
-    </None>
-    <None Include="tests\testFiles\cast\pass\castFunctionalInterface_pass.mt">
       <Filter>testFiles\cast\pass</Filter>
     </None>
     <None Include="tests\testFiles\cast\pass\castGenericMethodInference_pass.expected">
@@ -4186,12 +4207,6 @@
     <None Include="tests\testFiles\cast\pass\castMarkerInterface_pass.mt">
       <Filter>testFiles\cast\pass</Filter>
     </None>
-    <None Include="tests\testFiles\cast\pass\castMethodReference_pass.expected">
-      <Filter>testFiles\cast\pass</Filter>
-    </None>
-    <None Include="tests\testFiles\cast\pass\castMethodReference_pass.mt">
-      <Filter>testFiles\cast\pass</Filter>
-    </None>
     <None Include="tests\testFiles\cast\pass\castMethodTypeParam.expected">
       <Filter>testFiles\cast\pass</Filter>
     </None>
@@ -4276,12 +4291,6 @@
     <None Include="tests\testFiles\cast\pass\castPrimitiveUnderflow_pass.mt">
       <Filter>testFiles\cast\pass</Filter>
     </None>
-    <None Include="tests\testFiles\cast\pass\castRawTypeToGeneric_pass.expected">
-      <Filter>testFiles\cast\pass</Filter>
-    </None>
-    <None Include="tests\testFiles\cast\pass\castRawTypeToGeneric_pass.mt">
-      <Filter>testFiles\cast\pass</Filter>
-    </None>
     <None Include="tests\testFiles\cast\pass\castReturnValue.expected">
       <Filter>testFiles\cast\pass</Filter>
     </None>
@@ -4316,12 +4325,6 @@
       <Filter>testFiles\cast\pass</Filter>
     </None>
     <None Include="tests\testFiles\cast\pass\castToSibling.mt">
-      <Filter>testFiles\cast\pass</Filter>
-    </None>
-    <None Include="tests\testFiles\cast\pass\castWildcardUnbounded_pass.expected">
-      <Filter>testFiles\cast\pass</Filter>
-    </None>
-    <None Include="tests\testFiles\cast\pass\castWildcardUnbounded_pass.mt">
       <Filter>testFiles\cast\pass</Filter>
     </None>
     <None Include="tests\testFiles\cast\pass\castWithConstructor.expected">
@@ -6121,6 +6124,12 @@
     <None Include="tests\testFiles\collections\error\myt620InheritedMethodWrongArgument_error.mt">
       <Filter>testFiles\collections\error</Filter>
     </None>
+    <None Include="tests\testFiles\collections\error\myt630NewEmptyListIsProtected.mt">
+      <Filter>testFiles\collections\error</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\error\myt630NewEmptySetIsProtected.mt">
+      <Filter>testFiles\collections\error</Filter>
+    </None>
     <None Include="tests\testFiles\collections\error\priorityQueueDequeueEmptyThrows.mt">
       <Filter>testFiles\collections\error</Filter>
     </None>
@@ -7058,6 +7067,18 @@
       <Filter>testFiles\collections\pass</Filter>
     </None>
     <None Include="tests\testFiles\collections\pass\myt621NativeStoreIterationOrder.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\myt630HashCodeOfThisIsStructural.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\myt630HashCodeOfThisIsStructural.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\myt630ProtectedFactoriesHot.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\myt630ProtectedFactoriesHot.mt">
       <Filter>testFiles\collections\pass</Filter>
     </None>
     <None Include="tests\testFiles\collections\pass\nativeStoreBootstrap.mt">
@@ -10042,6 +10063,15 @@
     <None Include="tests\testFiles\generics\error\myt612NewBoxOfTWrongCast.mt">
       <Filter>testFiles\generics\error</Filter>
     </None>
+    <None Include="tests\testFiles\generics\error\myt630ClassLevelNotMethodLevel.mt">
+      <Filter>testFiles\generics\error</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\error\myt630OverrideTypeParamCountMismatch.mt">
+      <Filter>testFiles\generics\error</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\error\myt630TypeParamCountMismatch.mt">
+      <Filter>testFiles\generics\error</Filter>
+    </None>
     <None Include="tests\testFiles\generics\error\nestedInferenceConflict.mt">
       <Filter>testFiles\generics\error</Filter>
     </None>
@@ -10967,6 +10997,36 @@
       <Filter>testFiles\generics\pass</Filter>
     </None>
     <None Include="tests\testFiles\generics\pass\myt621InlinedGenericCreationKeepsCalleeTypeArgs.mt">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt630InterfaceRenamedTypeParam.expected">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt630InterfaceRenamedTypeParam.mt">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt630NoShadowClassBinding.expected">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt630NoShadowClassBinding.mt">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt630OverrideRenamedTypeParam.expected">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt630OverrideRenamedTypeParam.mt">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt630RenamedParamTyped.expected">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt630RenamedParamTyped.mt">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt630SwappedTypeParams.expected">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt630SwappedTypeParams.mt">
       <Filter>testFiles\generics\pass</Filter>
     </None>
     <None Include="tests\testFiles\generics\pass\nestedGenericArrays.expected">
@@ -15355,6 +15415,18 @@
     <None Include="tests\testFiles\library\pass\myt613SocketOwner.mt">
       <Filter>testFiles\library\pass</Filter>
     </None>
+    <None Include="tests\testFiles\library\pass\myt629LambdaNames.mt">
+      <Filter>testFiles\library\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\library\pass\myt629PoolBootstrap.mt">
+      <Filter>testFiles\library\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\library\pass\myt629ReflectFooAlpha.mt">
+      <Filter>testFiles\library\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\library\pass\myt629ReflectFooBeta.mt">
+      <Filter>testFiles\library\pass</Filter>
+    </None>
     <None Include="tests\testFiles\library\pass\patternMatchLibrary.expected">
       <Filter>testFiles\library\pass</Filter>
     </None>
@@ -16901,6 +16973,12 @@
       <Filter>testFiles\parity\pass</Filter>
     </None>
     <None Include="tests\testFiles\parity\pass\parityLambdaCapture.mt">
+      <Filter>testFiles\parity\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\parity\pass\parityLibraryLambdas.expected">
+      <Filter>testFiles\parity\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\parity\pass\parityLibraryLambdas.mt">
       <Filter>testFiles\parity\pass</Filter>
     </None>
     <None Include="tests\testFiles\parity\pass\parityNullableTerminals.expected">

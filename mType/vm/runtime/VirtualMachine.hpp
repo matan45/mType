@@ -340,6 +340,31 @@ namespace vm::runtime
             return programForFrame(frame)->getFrameName(frame.functionName);
         }
 
+        // MYT-636: after a saved call stack is put back, execute the program
+        // its top frame is in (the main program when no frame is active).
+        // The async driver restores and resumes call stacks whose top frame
+        // can be in a library's program.
+        void syncProgramToTopFrame() {
+            if (executionCtx) {
+                executionCtx->program = callStack.empty() ? program : programForFrame(callStack.back());
+            }
+        }
+
+        // MYT-636: an interop loop (invokeMethod, invokeStaticMethod,
+        // invokeLambda, executeFunction, the JIT's mini-interpreter, the async
+        // driver) ends when its frames return. Ending because the instruction
+        // pointer ran off the end of the program while frames above
+        // targetDepth are still active is an engine fault: report it instead
+        // of returning as if the call had completed (an exe ended silently
+        // with exit code 0). No-op while an await suspends the body.
+        void requireFramesUnwound(size_t targetDepth) const {
+            if (!suspendedByAwait && callStack.size() > targetDepth) {
+                reportRanPastEnd(targetDepth);
+            }
+        }
+        [[noreturn]] void reportRanPastEnd(size_t targetDepth) const;
+        std::string ranPastEndMessage(size_t targetDepth) const;
+
         // Event loop integration (lazy initialization)
         ::runtime::EventLoop* getEventLoop() const { return eventLoop.get(); }
         ::runtime::EventLoop* ensureEventLoop();  // Create EventLoop if it doesn't exist

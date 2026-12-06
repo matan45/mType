@@ -17,17 +17,15 @@ The 1.0.0 release is a stable-core release. The following advanced gaps are docu
   The receiver's value is read before the arguments run and stored when the call returns. So an argument that changes the receiver loses its change (`c.add(c.next())` adds to the value `c` had before `next()`), and a method that throws leaves the receiver as it was before the call.
 - A field of a value-class field of an array element cannot be assigned in place (`xs[i].inner.x = v` is a compile error): copy the element to a variable, change it and store it back. A method call that makes the same change is written back (`xs[i].inner.bump()`).
 - The default `equals` (a class with no `equals` of its own) compares an array field by identity: two objects holding different arrays with the same elements are not equal. Write `equals` and `hashCode` to compare array contents.
-- A method that implements a generic interface method must use the interface's type parameter names. A different name in the signature is a compile error (the implements-check compares types by name), and a renamed parameter that is not in the signature is unbound when the method is called through the interface with explicit type arguments ("Type parameter 'A' is not bound in this context"). Tracked in MYT-630.
+- An override of a generic class method may rename its type parameters only where they do not appear in its parameter types: a call through a base-class receiver is matched by parameter types, so `<A> m(A x)` does not override `<T> m(T x)` (compile error "Method parameter type invariance violation"). Explicit type arguments bind by position to the method that runs, so an interface implementation may use any names (MYT-630); both must declare as many type parameters as the method they implement or override.
 - `isClassOf`-style runtime type checks are conservative in deeply nested generic cases where runtime generic identity cannot be proven precisely.
 - A for-each source typed `Object`, or by a type parameter with no Iterable bound, is a compile error (MT-E2007). Bind the source to a typed local, or declare the bound (`T extends Iterable<Int>`). A `toArray()` call or an indexed element whose type the compiler cannot name is iterated at run time as whatever it is, an array or an Iterable, and its elements are not checked against the loop variable at compile time.
-- A field named `length` cannot be read: `x.length` is compiled as an array length whatever the type of `x` and fails at run time ("ARRAY_LENGTH: Invalid array type"). Name the field differently. Tracked in MYT-627.
+- `x.length` reads a field named `length` only when the compiler knows `x` is a class or interface (MYT-627). On a receiver typed `Object` or by a type parameter (bounded or not) it is an array length, and fails at run time ("ARRAY_LENGTH: Invalid array type") when `x` holds an object: cast to the class first (`((Rope) x).length`).
 
 ## Standard Library
 
 - A collection holds no `null` elements or keys (`IllegalArgumentException`), and a `HashMap` holding a `null` value cannot snapshot its values with `values()` (the list rejects the `null`). `getValues()` still returns them.
 - `Stream.collect` does not infer its result type through a `Stream<T>` receiver: write it on the variable (`List<Int> xs = s.collect(Collectors::toList<Int>());`). Group order in `Collectors::groupingBy` / `toMap` follows `HashMap` and is unspecified.
-- The set and list factories the abstract bases use (`AbstractSet.newEmptySet`, `AbstractList.newEmptyList`) are still public. The run-time restriction that required it is gone (MYT-623); making them `protected` is a library change of its own.
-- Calling the native `hashCode(this)` inside a class's own `hashCode()` does not recurse: the inner call answers with the content hash of the fields.
 
 ## Runtime and JIT
 

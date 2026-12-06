@@ -56,6 +56,10 @@ namespace runtimeTypes::klass
         // Kept beside the other flag: in the padding there it leaves the
         // layout of the members behind it as it was.
         bool changesThis = false;
+        // MYT-630: whether genericTypeParameters lists the method's own type
+        // parameters. A method loaded from .mtc / .mtcLib metadata records
+        // none, so checks that compare type parameters by position skip it.
+        bool typeParameterNamesKnown = true;
         std::vector<std::pair<std::string, ::types::UnifiedTypePtr>> unifiedParameters;
         // MYT-596: each declared parameter's `?`, parallel to unifiedParameters
         // (no `this`); their unified types drop it.
@@ -203,6 +207,10 @@ namespace runtimeTypes::klass
         // MYT-631: see changesThis.
         bool mutatesThis() const { return changesThis; }
         void setMutatesThis(bool mutates) { changesThis = mutates; }
+
+        // MYT-630: see typeParameterNamesKnown.
+        bool hasKnownTypeParameterNames() const { return typeParameterNamesKnown; }
+        void setTypeParameterNamesKnown(bool known) { typeParameterNamesKnown = known; }
 
         const std::vector<std::pair<std::string, ::types::UnifiedTypePtr>>& getUnifiedParameters() const
         {

@@ -8,10 +8,15 @@
 #include <string>
 #include <system_error>
 #include <vector>
+#include <iostream>
+#include <memory>
+#include <sstream>
 #include "../../project/ProjectBuilder.hpp"
 #include "../../project/ProjectConfig.hpp"
 #include "../../project/ProjectConfigParser.hpp"
 #include "../../services/ScriptAPI.hpp"
+#include "../../services/ScriptInterpreter.hpp"
+#include "../../value/NativeArray.hpp"
 
 // MYT-592: collections and streams give the same results from source, from
 // .mtc bytecode, against a library precompiled to .mtcLib, and as an exe.
@@ -36,7 +41,7 @@ namespace tests::testSuite
         // by name finds them.
         const char* const kWorkloads[] = {
             "parityCollectionsCore.mt", "parityHashMapNativeAndUserKey.mt", "parityStreamPipelineCollect.mt",
-            "parityNullableTerminals.mt", "parityLambdaCapture.mt",
+            "parityNullableTerminals.mt", "parityLambdaCapture.mt", "parityLibraryLambdas.mt",
         };
 
         std::string readFile(const fs::path& path)
@@ -109,12 +114,10 @@ namespace tests::testSuite
             }
         };
 
-        // Builds parity/lib as ParityLib.mtcLib, places it in the consumer's
-        // libs/, builds the consumer exe against it, runs it and compares the
-        // output with <consumer>.expected. Build outputs are removed.
-        void runLibraryConsumer(const std::string& consumerDir, const std::string& consumerName)
+        // Builds parity/lib as ParityLib.mtcLib and places it in the
+        // consumer's libs/ (both removed by `cleanup`). Returns the copy.
+        fs::path installParityLib(const fs::path& consumerRoot, RemoveOnExit& cleanup)
         {
-            RemoveOnExit cleanup;
             project::ProjectConfigParser parser;
             auto libConfig = parser.parse(kParity + "lib/ParityLib.mtproj");
             if (!libConfig) throw std::runtime_error("cannot parse ParityLib.mtproj");
@@ -127,10 +130,67 @@ namespace tests::testSuite
                 throw std::runtime_error("ParityLib build failed: " +
                                          (libResult.errors.empty() ? "unknown" : libResult.errors[0]));
 
-            const fs::path consumerRoot = kParity + consumerDir;
             cleanup.paths.push_back(consumerRoot / "libs");
             fs::create_directories(consumerRoot / "libs");
-            fs::copy_file(libPath, consumerRoot / "libs" / "ParityLib.mtcLib", fs::copy_options::overwrite_existing);
+            const fs::path installed = consumerRoot / "libs" / "ParityLib.mtcLib";
+            fs::copy_file(libPath, installed, fs::copy_options::overwrite_existing);
+            return installed;
+        }
+
+        void requireSameOutput(const std::string& consumerName, const fs::path& consumerRoot, const std::string& output)
+        {
+            const std::string actual = normalize(output);
+            const std::string expected = normalize(readFile(consumerRoot / (consumerName + ".expected")));
+            if (actual != expected)
+                throw std::runtime_error(consumerName + " output differs from the source run.\n\nExpected:\n" +
+                                         expected + "\nActual:\n" + actual);
+        }
+
+        // MYT-636: what the exe launcher does with its embedded program, in
+        // this process and so in the tier the test runs in (the launcher
+        // always runs with the JIT): the consumer compiled against the
+        // .mtcLib, the library loaded beside it, static initializers, then
+        // App.main.
+        void runLibraryConsumerInProcess(services::ScriptInterpreter& interp, const std::string& consumerDir,
+                                         const std::string& consumerName)
+        {
+            RemoveOnExit cleanup;
+            const fs::path consumerRoot = kParity + consumerDir;
+            const fs::path library = installParityLib(consumerRoot, cleanup);
+            project::ProjectConfigParser parser;
+            auto config = parser.parse((consumerRoot / (consumerName + ".mtproj")).string());
+            if (!config) throw std::runtime_error("cannot parse " + consumerName + ".mtproj");
+            auto program = project::ProjectBuilder().compileToProgram(*config);
+
+            std::ostringstream captured;
+            std::streambuf* previous = std::cout.rdbuf(captured.rdbuf());
+            try
+            {
+                interp.loadFromProgram(std::move(program), false);
+                interp.addLibrarySearchPath(consumerRoot.string());
+                interp.loadLibrariesWithDependencies({library.string()});
+                interp.runStaticInitializersForLoadedPrograms();
+                value::Value args = std::make_shared<value::NativeArray>(0, value::ValueType::STRING);
+                interp.callStaticMethod("App", "main", {args});
+            }
+            catch (...)
+            {
+                std::cout.rdbuf(previous);
+                throw;
+            }
+            std::cout.rdbuf(previous);
+            requireSameOutput(consumerName, consumerRoot, captured.str());
+        }
+
+        // Builds parity/lib as ParityLib.mtcLib, places it in the consumer's
+        // libs/, builds the consumer exe against it, runs it and compares the
+        // output with <consumer>.expected. Build outputs are removed.
+        void runLibraryConsumer(const std::string& consumerDir, const std::string& consumerName)
+        {
+            RemoveOnExit cleanup;
+            const fs::path consumerRoot = kParity + consumerDir;
+            installParityLib(consumerRoot, cleanup);
+            project::ProjectConfigParser parser;
             auto config = parser.parse((consumerRoot / (consumerName + ".mtproj")).string());
             if (!config) throw std::runtime_error("cannot parse " + consumerName + ".mtproj");
             const fs::path out = fs::path(config->projectRoot) / config->output.directory;
@@ -145,11 +205,7 @@ namespace tests::testSuite
                 throw std::runtime_error(consumerName + " build failed: " +
                                          (result.errors.empty() ? "unknown" : result.errors[0]));
 
-            const std::string actual = normalize(runAndCapture(exePath));
-            const std::string expected = normalize(readFile(consumerRoot / (consumerName + ".expected")));
-            if (actual != expected)
-                throw std::runtime_error(consumerName + " output differs from the source run.\n\nExpected:\n" +
-                                         expected + "\nActual:\n" + actual);
+            requireSameOutput(consumerName, consumerRoot, runAndCapture(exePath));
         }
     }
 
@@ -164,14 +220,15 @@ namespace tests::testSuite
             addMtcRoundTripTest("MYT-592 Parity .mtc: " + name, path);
         }
         addExeTest("MYT-592 Parity Exe From Source", kParity + "exe/ParityExe.mtproj");
-        // Red until MYT-636 (kept as the canary, not skipped): from the
-        // .mtcLib the consumer stops silently, exit code 0, in
-        // streamPipelineCollect (map(x -> new Int(...))); merge with
-        // `(a, b) -> a + b` stops it the same way. filter, computeIfAbsent
-        // and merge with new Int(a.getValue() + b.getValue()) work. The lines
-        // before it already match, including "native store: Int key true,
-        // user key false" (AC3).
-        addCallbackTest("MYT-592 Parity .mtcLib Consumer Exe (MYT-636 canary)", "",
+        // MYT-636: a lambda of the .mtcLib that called anything continued in
+        // the consumer's program after the call returned, and the exe ended
+        // silently with exit code 0 (from `(a, b) -> a + b` in merge on).
+        // parityLibraryLambdas runs lambdas across the boundary both ways.
+        addCallbackTest("MYT-592 Parity .mtcLib Consumer Exe", "",
                         [](services::ScriptAPI&) { runLibraryConsumer("consumer", "ParityConsumer"); });
+        addInterpreterCallbackTest("MYT-636 Parity .mtcLib Consumer In Process", "",
+                                   [](services::ScriptInterpreter& interp) {
+                                       runLibraryConsumerInProcess(interp, "consumer", "ParityConsumer");
+                                   });
     }
 }

@@ -39,10 +39,17 @@ namespace vm::compiler::visitors
         }
         else
         {
-            // .length is ALWAYS handled with ARRAY_LENGTH opcode — checked BEFORE the
-            // SoA optimization because (1) array[index].length should work for nested
-            // arrays and (2) .length is not a field in SoA structure.
-            if (memberName == "length")
+            // .length is ARRAY_LENGTH unless the receiver's static type is a
+            // class or interface (MYT-627: a class may declare a field named
+            // `length`; it was compiled as an array length by its name and
+            // failed with "ARRAY_LENGTH: Invalid array type"). An array, Object,
+            // a type parameter or an untyped receiver keeps ARRAY_LENGTH, so
+            // TypeInferenceEngine::inferMemberAccessType asks the same question.
+            // Checked BEFORE the SoA path because array[index].length must work
+            // for nested arrays and .length is not a field of an SoA structure.
+            if (memberName == "length" &&
+                ctx.typeInference.staticArrayShape(node->getObject()) !=
+                    types::TypeInferenceEngine::ArrayShape::NotArray)
             {
                 node->getObject()->accept(ctx.visitor);
                 // MYT-374: arr?.length short-circuits to null on a null array

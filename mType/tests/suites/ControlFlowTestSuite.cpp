@@ -35,7 +35,9 @@ namespace tests::testSuite
                         passPath + "continueStatement.mt");
         addOutputVerificationTest("Nested Loops with Break Continue",
                         passPath + "nestedLoopsWithBreakContinue.mt");
-        addTestFromFile("Nested Loop Break Continue Limits",
+        // MYT-630 (item 3): output-checked; its .expected (a 5-space margin
+        // and a lost "Test 1: ") never matched, unseen while unchecked.
+        addOutputVerificationTest("Nested Loop Break Continue Limits",
                         passPath + "nestedLoopBreakContinueLimits.mt");
 
         // MYT-382: break binds to the innermost loop, not an enclosing switch.

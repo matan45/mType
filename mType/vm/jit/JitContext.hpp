@@ -66,9 +66,9 @@ namespace vm::jit
         // measurably. The depth bound is INLINE_DEPTH_LIMIT (currently
         // 2) plus headroom; overflow at runtime is undefined but not
         // reachable while INLINE_DEPTH_LIMIT stays << capacity.
-        // C-string pointers are stable for the lifetime of the JIT
-        // process (interned in a static deque<string>; see
-        // JitCompiler_Objects.cpp::internInlinedClassName).
+        // C-string pointers are stable for the lifetime of the process
+        // (interned once per class name in a static set shared by every VM;
+        // see JitCompiler_ObjectCallInline.cpp::internInlinedClassName).
         static constexpr size_t MAX_INLINED_CLASS_DEPTH = 8;
         const char* inlinedCallingClassNames[MAX_INLINED_CLASS_DEPTH] = {};
         uint64_t inlinedCallingClassDepth = 0;

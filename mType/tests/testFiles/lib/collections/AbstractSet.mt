@@ -13,10 +13,10 @@ import * from "../../lib/Iterator.mt";
 import * from "../../lib/collections/AbstractCollection.mt";
 
 abstract class AbstractSet<T> extends AbstractCollection<T> implements Set<T> {
-    // An empty set of the same kind, for the set-algebra results. Internal:
-    // public only because a protected override called from the base class is
-    // rejected at run time (MYT-623); make it protected once that is fixed.
-    public abstract function newEmptySet(): Set<T>;
+    // An empty set of the same kind, for the set-algebra results. Protected:
+    // only this base calls it (MYT-630; MYT-623 lets the base call a
+    // protected override).
+    protected abstract function newEmptySet(): Set<T>;
 
     // ===== Written once =====
 

@@ -68,6 +68,15 @@ namespace project
 
         void clean(const ProjectConfig& config);
 
+        // Shared compilation pipeline: virtual source -> parse -> optimize -> bytecode.
+        // Extracts the common logic from buildLibrary and buildExecutable.
+        // The returned program is ready for serialization or direct execution
+        // (MYT-636: tests run a .mtcLib consumer in-process with it, as the
+        // exe launcher runs its embedded program).
+        vm::bytecode::BytecodeProgram compileToProgram(
+            const ProjectConfig& config,
+            std::shared_ptr<environment::Environment> environment = nullptr);
+
     private:
         ProgressCallback progressCallback;
         std::unordered_map<std::string, std::string> workspaceAliases;
@@ -91,12 +100,5 @@ namespace project
             const ProjectConfig& config) const;
 
         void reportProgress(size_t current, size_t total, const std::string& file);
-
-        // Shared compilation pipeline: virtual source -> parse -> optimize -> bytecode.
-        // Extracts the common logic from buildLibrary and buildExecutable.
-        // The returned program is ready for serialization or direct execution.
-        vm::bytecode::BytecodeProgram compileToProgram(
-            const ProjectConfig& config,
-            std::shared_ptr<environment::Environment> environment = nullptr);
     };
 }

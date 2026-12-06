@@ -17,7 +17,7 @@ namespace detail
 {
     constexpr const char* BENCHMARKS_REL = "mType/tests/testFiles/benchmarks";
 
-    inline constexpr std::array<const char*, 73> CANONICAL_SCRIPTS = {
+    inline constexpr std::array<const char*, 74> CANONICAL_SCRIPTS = {
         "arithmetic_tight_loop.mt",
         "method_dispatch.mt",
         "object_alloc.mt",
@@ -110,6 +110,9 @@ namespace detail
         // not on the non-generic hot path, so non-generic benchmarks must
         // not regress.
         "generic_dispatch_hot.mt",
+        // MYT-630: explicit type arguments on an interface receiver, staged by
+        // position and renamed to each implementation's own type parameter.
+        "generic_instance_dispatch_hot.mt",
         // Runtime feature-surface coverage beyond the core VM hot paths above.
         "try_catch_finally_hot.mt",
         "switch_dispatch_hot.mt",

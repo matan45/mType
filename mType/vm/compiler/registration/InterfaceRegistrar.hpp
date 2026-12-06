@@ -71,6 +71,23 @@ namespace vm::compiler::registration
             bool inherited = false;
         };
 
+        // MYT-630: the two methods' own type parameters are matched by
+        // position, so `<A> m(A x)` implements `<T> m(T x)`.
+        // `interfaceCompared` substitutes the interface's class parameters
+        // and renames its method parameters to placeholders in one pass;
+        // `implCompared` renames the implementation's method parameters to
+        // the same placeholders. Renaming the implementation's names to the
+        // interface's instead would accept `<A> m(T x)` where T is the
+        // class's own parameter. `interfaceShown` is the interface's side in
+        // the implementation's names, for messages. A method loaded from
+        // metadata (names unknown) is compared by name, as before.
+        struct TypeParameterMatch
+        {
+            SubstitutionMap interfaceCompared;
+            SubstitutionMap implCompared;
+            SubstitutionMap interfaceShown;
+        };
+
         std::shared_ptr<environment::Environment> environment;
         // MYT-598: the declaration that registered each interface name, as
         // ClassRegistrar keeps for classes. The same node seen again is a
@@ -111,11 +128,22 @@ namespace vm::compiler::registration
             const RequiredInterface& required,
             const runtimeTypes::klass::MethodSignature& signature
         ) const;
+        // MYT-630 (InterfaceRegistrar_TypeParameters.cpp): throws when the
+        // two methods declare a different number of type parameters.
+        TypeParameterMatch matchTypeParameters(
+            const ClassDefPtr& classDef,
+            const RequiredInterface& required,
+            const runtimeTypes::klass::MethodSignature& signature,
+            const ImplementingMethod& impl,
+            const std::string& suffix,
+            const ast::SourceLocation& location
+        ) const;
         void validateReturnType(
             const ClassDefPtr& classDef,
             const RequiredInterface& required,
             const runtimeTypes::klass::MethodSignature& signature,
             const ImplementingMethod& impl,
+            const TypeParameterMatch& match,
             const std::string& suffix,
             const ast::SourceLocation& location
         ) const;
@@ -124,9 +152,15 @@ namespace vm::compiler::registration
             const RequiredInterface& required,
             const runtimeTypes::klass::MethodSignature& signature,
             const ImplementingMethod& impl,
+            const TypeParameterMatch& match,
             const std::string& suffix,
             const ast::SourceLocation& location
         ) const;
+        // The interface's type text as compared (`compared`) and as shown.
+        std::string interfaceTypeCompared(const std::string& typeText, const TypeParameterMatch& match) const;
+        std::string interfaceTypeShown(const std::string& typeText, const TypeParameterMatch& match) const;
+        std::string implTypeCompared(const ImplementingMethod& impl, const std::string& typeText,
+                                     const TypeParameterMatch& match) const;
         std::string toClassScope(const ImplementingMethod& impl, const std::string& typeName) const;
 
         // The definition an interface declaration stands for (not registered).

@@ -2,6 +2,28 @@
 
 This file summarizes user-visible changes for mType releases.
 
+## Unreleased — follow-ups (MYT-627, MYT-629, MYT-630, MYT-636)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| `x.length` where `x` is a class or interface with a field named `length` | compiled as an array length; failed at run time ("ARRAY_LENGTH: Invalid array type") | reads the field (`this.length`, locals, parameters, globals, inherited fields, value classes, `x?.length`, `rs[i].length`). `Object`- and type-parameter-typed receivers are still array lengths | MYT-627 |
+| A lambda of a `.mtcLib` that calls a method, or a consumer's lambda run by library code | after the first call returned, the rest of the lambda ran the other program's instructions; an exe ended silently with exit code 0 | runs in the program that defined it, in both tiers; an interop call that runs off the end of a program is an error ("ran past the end of program") instead of a normal return | MYT-636 |
+| Explicit method type arguments of a call through an interface or base-class receiver | bound under the interface's (or base method's) parameter names: an implementation with other names failed ("Type parameter 'A' is not bound"); `<V, K>` for `<K, V>` swapped them | bound by position to the method that runs | MYT-630 |
+| Implements-check of a generic interface method | compared type texts by name: `<A> A id(A x)` was rejected for `<T> T id(T x)`, while `<A> m(T x)` with the class's own `T` was accepted | method type parameters matched by position; another number of type parameters is an error, for interface implementations and overrides | MYT-630 |
+| `hashCode(this)` inside a class's own `hashCode()` | the inner call was the field hash only when reached through the native, so `x.hashCode()` and `hashCode(x)` differed | always the fields' hash (the hash without that method): `x.hashCode() == hashCode(x)` | MYT-630 |
+| `AbstractSet.newEmptySet`, `AbstractList.newEmptyList` and their overrides | public | protected (the bases call them; nothing else may) | MYT-630 |
+
+Process-wide state shared by interpreters (MYT-629), for hosts that run several `ScriptInterpreter`s:
+
+- The instance pool's bucket of a class goes with the class definition; it kept up to 32 pooled instances per class of every interpreter that had ended.
+- Lambda functions are named `__lambda_<N>` counted per program: the same source compiles to the same names (and the same `.mtc`) whatever the process compiled before.
+- Reflection handles a class by its definition, not its name: `Class::forName("Foo")` in a second interpreter reflected on the first interpreter's `Foo`. An interpreter's teardown and rebuild release its handles.
+- An interpreter's teardown unloads the plugins it loaded (another interpreter's load of the same file failed with "already loaded"), and only those.
+- The `String` box cache keeps its interned keys, so it hits for text nothing else holds; the JIT keeps one copy of each inlined class name instead of one per inlined call site and compile.
+- Documented as process-wide by design: the type-argument map pool (per thread), the random generator of the unseeded `__random_nextInt` / `__random_nextFloat` natives, the debugger's working directory, `GC::shutdown` (process exit only), the bridge-arena reset on plugin unload, `RuntimeFlags::disableStackScopeRelease`, `g_jit_gc_poll_counter`, `g_loopConditionGuardHits`; `StringPool` and `ObjectInstancePool` have no mutex (their comments said they had).
+
+Fixtures (MYT-630): eight cast fixtures that used syntax mType does not have were deleted and one repaired; four generics fixtures were repaired and registered; `nestedLoopBreakContinueLimits` is output-checked with a corrected `.expected`.
+
 ## Unreleased — collections and streams (MYT-563, MYT-564)
 
 ### Removed names: the breaking release (MYT-583)

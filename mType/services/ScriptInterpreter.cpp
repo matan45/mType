@@ -16,6 +16,7 @@
 #include "BytecodeExecutionStrategy.hpp"
 #include "../reflection/ReflectionNatives.hpp"
 #include "../net/NetNatives.hpp"
+#include "../plugin/PluginLoader.hpp"
 #include "../project/mtclib/LibraryNatives.hpp"
 #include "../project/ProjectConfigParser.hpp"
 #include "MtModulesManager.hpp"
@@ -72,6 +73,13 @@ namespace services
     ScriptInterpreter::~ScriptInterpreter()
     {
         net::NetNatives::cleanup(environment.get());
+        // MYT-629: this interpreter's plugins and reflection handles; other
+        // interpreters of the process keep theirs.
+        plugin::PluginLoader::instance().unloadOwner(environment, vm);
+        if (environment)
+        {
+            reflection::ReflectionNatives::cleanup(*environment);
+        }
         project::mtclib::LibraryNatives::cleanup();
 
         cleanupRegistries();
@@ -247,6 +255,9 @@ namespace services
     {
         if (environment)
         {
+            // MYT-629: before the class registry is cleared: the handles of
+            // the classes it holds are found through it.
+            reflection::ReflectionNatives::cleanup(*environment);
             environment->resetForRebuild();
         }
 

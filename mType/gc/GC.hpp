@@ -34,7 +34,10 @@ namespace gc
         /**
          * @brief Shutdown the global GC coordinator
          *
-         * Call this at application shutdown.
+         * Call this at application shutdown only (MYT-629): the coordinator
+         * and tracker are shared by every interpreter of the process. A live
+         * VirtualMachine is no longer a root owner afterwards, and one built
+         * later starts a new coordinator.
          */
         static void shutdown();
 

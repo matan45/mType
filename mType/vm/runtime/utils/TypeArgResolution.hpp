@@ -14,6 +14,7 @@
 // places. Centralising it here keeps the precedence rule consistent
 // (per-frame typeArgBindings beats receiver class-level bindings).
 
+#include <algorithm>
 #include <cctype>
 #include <optional>
 #include <string>
@@ -66,6 +67,55 @@ namespace vm::runtime::utils
         }
 
         return nullptr;
+    }
+
+    // MYT-630: the explicit type arguments of an instance-method call are
+    // staged by position ("#0", "#1", ...): which method runs is decided at
+    // run time, and it may name its type parameters differently from the
+    // interface or base method the compiler saw (`<A> isA` implementing
+    // `<T> isA`). When the callee's frame takes them they are renamed to the
+    // callee's own parameter names. A site stages all by position or all by
+    // name; a map staged by name (static calls, functions, constructors,
+    // programs compiled before MYT-630) is left as it is.
+    inline std::string positionalTypeArgKey(size_t index)
+    {
+        return "#" + std::to_string(index);
+    }
+
+    inline bool hasPositionalTypeArgs(const TypeArgMap& staged)
+    {
+        return std::any_of(staged.begin(), staged.end(),
+                           [](const auto& entry) { return !entry.first.empty() && entry.first[0] == '#'; });
+    }
+
+    // Renames "#i" to calleeTypeParameters[i]. Positions the callee does not
+    // declare are dropped, and so is everything when the callee is unknown or
+    // not generic: nothing the call staged may stay visible under a "#" name.
+    inline void bindPositionalTypeArgs(TypeArgMap& staged, const std::vector<std::string>* calleeTypeParameters)
+    {
+        if (!hasPositionalTypeArgs(staged))
+        {
+            return;
+        }
+        std::vector<TypeArgMap::node_type> renamed;
+        if (calleeTypeParameters)
+        {
+            renamed.reserve(calleeTypeParameters->size());
+            for (size_t i = 0; i < calleeTypeParameters->size(); ++i)
+            {
+                auto node = staged.extract(positionalTypeArgKey(i));
+                if (!node.empty())
+                {
+                    node.key() = (*calleeTypeParameters)[i];
+                    renamed.push_back(std::move(node));
+                }
+            }
+        }
+        staged.clear();
+        for (auto& node : renamed)
+        {
+            staged.insert(std::move(node));
+        }
     }
 
     // MYT-603: resolve a ForwardFromCaller type argument against the caller's

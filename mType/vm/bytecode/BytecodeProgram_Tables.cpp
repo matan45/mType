@@ -11,6 +11,14 @@ namespace vm::bytecode
         return constantPool;
     }
 
+    std::string BytecodeProgram::nextLambdaName() {
+        std::string name;
+        do {
+            name = "__lambda_" + std::to_string(nextLambdaIndex++);
+        } while (functions.find(name) != functions.end());
+        return name;
+    }
+
     void BytecodeProgram::registerFunction(const std::string& name, const FunctionMetadata& metadata) {
         functions[name] = metadata;
         invalidateFunctionRanges();

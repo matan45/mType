@@ -41,6 +41,12 @@ namespace vm::compiler::visitors
         // Helper methods
         bool setupGenericTypeBindings(ast::FunctionCallNode* node, const std::string& functionName);
 
+        // MYT-630 (item 2): `hashCode(this)` written in the instance method
+        // hashCode() (no parameters) of the class being compiled, when the
+        // call means the native (no script function named hashCode).
+        bool isHashCodeOfThisInOwnHashCode(const std::string& functionName,
+                                           const std::vector<std::unique_ptr<ast::ASTNode>>& arguments) const;
+
         std::string inferTypeFromArgument(ast::ASTNode* argument);
 
         // PHASE 3: Advanced type inference helpers

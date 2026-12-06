@@ -1,63 +1,53 @@
 import * from "../../lib/primitives/Int.mt";
 
-// Test cast in generic method call with type inference
+// Casts inside generic functions: an Object cast to a type that mentions the
+// function's own type parameter (`(Container<T>) o`), with the type argument
+// given explicitly or inferred from the arguments. (MYT-630: repaired; it
+// used `Container<?>` and `as`, which mType does not have.)
 class Container<T> {
-    T item;
+    private T item;
 
-    public function setItem(T newItem): void {
-        item = newItem;
+    public constructor(T item) {
+        this.item = item;
     }
 
     public function getItem(): T {
-        return item;
+        return this.item;
     }
 }
 
-// Generic method that accepts any type
 function <T> identity(T value): T {
     return value;
 }
 
-// Generic method that works with containers
 function <T> extractFromContainer(Container<T> container): T {
     return container.getItem();
 }
 
-// Generic method with casting
-function <T> castAndExtract(Container<?> rawContainer): T {
-    Container<T> typedContainer = rawContainer as Container<T>;
-    return typedContainer.getItem();
+function <T> castAndExtract(Object erased): T {
+    Container<T> typed = (Container<T>) erased;
+    return typed.getItem();
 }
 
-// Generic method that creates and returns
 function <T> createContainer(T value): Container<T> {
-    Container<T> container = new Container<T>();
-    container.setItem(value);
-    return container;
+    return new Container<T>(value);
 }
 
 function main(): void {
-    // Test identity with type inference
     Int intValue = identity(new Int(42));
     print("Identity result: " + intValue);
 
-    // Test extract from container with inference
-    Container<Int> intContainer = new Container<Int>();
-    intContainer.setItem(new Int(100));
+    Container<Int> intContainer = new Container<Int>(new Int(100));
     Int extracted = extractFromContainer(intContainer);
     print("Extracted: " + extracted);
 
-    // Test cast and extract with explicit type
-    Container<?> wildcardContainer = intContainer as Container<?>;
-    Int castExtracted = castAndExtract<Int>(wildcardContainer);
+    Object erased = intContainer;
+    Int castExtracted = castAndExtract<Int>(erased);
     print("Cast extracted: " + castExtracted);
 
-    // Test create container with inference
     Container<Int> newContainer = createContainer(new Int(200));
-    Int fromNew = newContainer.getItem();
-    print("From new container: " + fromNew);
+    print("From new container: " + newContainer.getItem());
 
-    // Chain operations with type inference
     Container<Int> chained = createContainer(identity(new Int(300)));
     Int chainedValue = extractFromContainer(chained);
     print("Chained result: " + chainedValue);
@@ -66,3 +56,11 @@ function main(): void {
 }
 
 main();
+
+// Expected output:
+// Identity result: 42
+// Extracted: 100
+// Cast extracted: 100
+// From new container: 200
+// Chained result: 300
+// Generic method inference cast successful

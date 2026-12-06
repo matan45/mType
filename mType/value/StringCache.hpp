@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../value/ObjectInstance.hpp"
+#include "InternedString.hpp"
 #include <cstddef>
 #include <deque>
 #include <memory>
@@ -18,7 +19,12 @@ namespace value
     //   - empty string ("") is cached as a singleton (StringPool excludes
     //     len < MIN_INTERN_LENGTH, so its id can't be used as a key).
     //   - non-empty strings cache iff StringPool agrees to intern them
-    //     (in-range length); cache key is the interned poolId.
+    //     (in-range length); cache key is the interned poolId. MYT-629: the
+    //     entry holds the InternedString, so the pool entry and its id live
+    //     as long as the cache entry. The handle used to be a local of
+    //     getString: a string nobody else held left the pool on return, the
+    //     next call interned it under a new id and missed, and the cache
+    //     filled with dead ids.
     //   - cap at kMaxEntries with FIFO eviction when full so unbounded
     //     workloads don't grow the wrapper cache without bound.
     //
@@ -49,7 +55,12 @@ namespace value
             std::shared_ptr<runtimeTypes::klass::ClassDefinition> stringClassDef);
 
         std::shared_ptr<runtimeTypes::klass::ObjectInstance> emptyInstance_;
-        std::unordered_map<size_t, std::shared_ptr<runtimeTypes::klass::ObjectInstance>> cache_;
+        struct Entry
+        {
+            InternedString key;
+            std::shared_ptr<runtimeTypes::klass::ObjectInstance> box;
+        };
+        std::unordered_map<size_t, Entry> cache_;
         std::deque<size_t> insertOrder_;
         bool initialized_ = false;
     };

@@ -180,8 +180,7 @@ class HashSet<T> extends AbstractSet<T> implements Set<T> {
     }
 
     // For the set algebra in AbstractSet (union, intersection, difference).
-    // Internal; public only because of MYT-623 (see AbstractSet.mt).
-    public function newEmptySet(): Set<T> {
+    protected function newEmptySet(): Set<T> {
         return new HashSet<T>();
     }
 

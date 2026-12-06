@@ -27,10 +27,9 @@ abstract class AbstractList<T> extends AbstractCollection<T> implements List<T> 
     // Inserts at index (MYT-582).
     public abstract function add(int index, T item): void;
 
-    // An empty list of the same kind, for subList. Internal: public only
-    // because a protected override called from the base class is rejected at
-    // run time (MYT-623); make it protected once that is fixed.
-    public abstract function newEmptyList(): List<T>;
+    // An empty list of the same kind, for subList. Protected: only this base
+    // calls it (MYT-630; MYT-623 lets the base call a protected override).
+    protected abstract function newEmptyList(): List<T>;
 
     // ===== Written once =====
 

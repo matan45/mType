@@ -413,6 +413,8 @@ namespace vm::bytecode
         std::vector<Instruction> instructions;
         ConstantPool constantPool;
         std::unordered_map<std::string, FunctionMetadata> functions;
+        // MYT-629: next N of nextLambdaName(); not serialized.
+        size_t nextLambdaIndex = 0;
         std::vector<std::string> functionIndexToName;
         std::unordered_map<std::string, size_t> functionNameToIndex;
 
@@ -624,6 +626,12 @@ namespace vm::bytecode
         const std::vector<std::string>& getTopLevelLocalNames() const { return topLevelLocalNames; }
 
         void registerFunction(const std::string& name, const FunctionMetadata& metadata);
+
+        // MYT-629: the name of the next lambda compiled into this program,
+        // `__lambda_<N>` with N counted per program (skipping names already
+        // registered). The count was process-wide: the same source compiled
+        // to other names, and another .mtc, after other compiles.
+        std::string nextLambdaName();
 
         // MYT-626 (BytecodeProgram_FunctionRanges.cpp): whether two offsets
         // lie in the same innermost function, or both in global code.

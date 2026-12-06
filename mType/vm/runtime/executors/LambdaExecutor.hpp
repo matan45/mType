@@ -44,6 +44,9 @@ namespace vm::runtime
             auto lambda = std::make_shared<BytecodeLambda>();
             lambda->instructionPointer = lambdaStart;
             lambda->parameterCount = paramCount;
+            // MYT-636: lambdaStart is an offset into this program.
+            lambda->definingProgram = context.program;
+            lambda->definingProgramIndex = context.callStack.empty() ? 0 : context.callStack.back().programIndex;
 
             // MYT-197: intern the constant-pool string once at lambda creation;
             // every subsequent invocation just copies the 4-byte handle.

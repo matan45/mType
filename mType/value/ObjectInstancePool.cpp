@@ -44,7 +44,18 @@ namespace value
         runtimeTypes::klass::ClassDefinition* classDef,
         runtimeTypes::klass::ObjectInstance* obj)
     {
-        auto& bucket = pools[classDef];
+        // MYT-629: no bucket when the class died meanwhile: resetForRecycle
+        // can drop the last reference to it, and ~ClassDefinition purges the
+        // bucket. Recreating it would key a bucket by a dead class.
+        auto found = pools.find(classDef);
+        if (found == pools.end())
+        {
+            ++globalStats.poolDiscards;
+            obj->~ObjectInstance();
+            ::operator delete(obj);
+            return;
+        }
+        auto& bucket = found->second;
 
         if (bucket.slots.size() < bucket.maxSize)
         {
@@ -146,6 +157,28 @@ namespace value
     ObjectPoolStats ObjectInstancePool::getGlobalStats() const
     {
         return globalStats;
+    }
+
+    void ObjectInstancePool::onClassDestroyed(const runtimeTypes::klass::ClassDefinition* classDef) noexcept
+    {
+        getInstance().purgeClass(classDef);
+    }
+
+    void ObjectInstancePool::purgeClass(const runtimeTypes::klass::ClassDefinition* classDef) noexcept
+    {
+        auto found = pools.find(const_cast<runtimeTypes::klass::ClassDefinition*>(classDef));
+        if (found == pools.end())
+        {
+            return;
+        }
+        // Detach first: destroying a slot must not see the bucket.
+        std::vector<runtimeTypes::klass::ObjectInstance*> slots = std::move(found->second.slots);
+        pools.erase(found);
+        for (auto* obj : slots)
+        {
+            obj->~ObjectInstance();
+            ::operator delete(obj);
+        }
     }
 
     void ObjectInstancePool::clear()

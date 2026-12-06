@@ -4,6 +4,7 @@
 #include "executors/ControlFlowExecutor.hpp"
 #include "utils/ExceptionHandler.hpp"
 #include "utils/InteropExceptionDecorator.hpp"
+#include "utils/LambdaProgram.hpp"
 #include "../../errors/NullPointerException.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../errors/ScriptException.hpp"
@@ -28,6 +29,16 @@ namespace vm::runtime
         size_t savedIP = instructionPointer;
         std::vector<CallFrame> savedCallStack = callStack;
         size_t savedCurrentFinallyOffset = currentFinallyOffset;
+        // MYT-636: the lambda runs in the program that created it; the
+        // caller's program is put back on every exit.
+        const bytecode::BytecodeProgram* savedExecutionProgram =
+            executionCtx ? executionCtx->program : program;
+        auto restoreExecutionProgram = [&]() {
+            if (executionCtx)
+            {
+                executionCtx->program = savedExecutionProgram;
+            }
+        };
 
         try
         {
@@ -57,6 +68,10 @@ namespace vm::runtime
                 push(args[i]);
             }
 
+            const auto target = utils::resolveLambdaProgram(
+                *lambda, loadedPrograms, savedExecutionProgram,
+                callStack.empty() ? 0 : callStack.back().programIndex);
+
             CallFrame frame;
             frame.returnAddress = program->getInstructionCount();
             frame.frameBase = frameBase;
@@ -69,14 +84,19 @@ namespace vm::runtime
                 std::string fallback = lambda->creatingClassName.empty()
                     ? "<lambda>"
                     : lambda->creatingClassName + "::<lambda>";
-                frame.functionName = program->internFrameName(fallback);
+                frame.functionName = target.program->internFrameName(fallback);
             }
             frame.thisInstance = lambda->capturedThis;
             frame.definingClassName = lambda->creatingClassName;
             frame.originatingLambda = lambda;
+            frame.programIndex = target.index;
 
             pushCallFrame(std::move(frame));
             stats.functionCalls++;
+            if (executionCtx)
+            {
+                executionCtx->program = target.program;
+            }
 
             auto newSharedFrame = makePooledFrame();
             newSharedFrame->parentFrame = lambda->capturedFrame;
@@ -101,7 +121,7 @@ namespace vm::runtime
                 }
             }
 
-            auto* lambdaMetadata = program->getFunctionMeta(lambda->functionName);
+            auto* lambdaMetadata = target.program->getFunctionMeta(lambda->functionName);
             if (lambdaMetadata)
             {
                 size_t pushedSlots = argCount + lambda->capturedSlots.size();
@@ -171,6 +191,7 @@ namespace vm::runtime
                             }
                             instructionPointer = savedIP;
                             currentFinallyOffset = savedCurrentFinallyOffset;
+                            restoreExecutionProgram();
                             throw;
                         }
                         instructionPointer = handlerResult.newInstructionPointer;
@@ -182,6 +203,7 @@ namespace vm::runtime
                     }
                     instructionPointer++;
                 }
+                requireFramesUnwound(targetDepth);  // MYT-636
                 if (stackManager->size() > frameBase)
                     result = stackManager->pop();
                 while (stackManager->size() > frameBase)
@@ -195,6 +217,7 @@ namespace vm::runtime
             instructionPointer = savedIP;
             callStack = savedCallStack;
             currentFinallyOffset = savedCurrentFinallyOffset;
+            restoreExecutionProgram();
 
             return result;
         }
@@ -205,6 +228,7 @@ namespace vm::runtime
             instructionPointer = savedIP;
             callStack = savedCallStack;
             currentFinallyOffset = savedCurrentFinallyOffset;
+            restoreExecutionProgram();
             throw;
         }
         catch (...)
@@ -212,6 +236,7 @@ namespace vm::runtime
             instructionPointer = savedIP;
             callStack = savedCallStack;
             currentFinallyOffset = savedCurrentFinallyOffset;
+            restoreExecutionProgram();
             throw;
         }
     }

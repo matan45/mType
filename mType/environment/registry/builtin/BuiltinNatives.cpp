@@ -1,5 +1,6 @@
 #include "BuiltinNatives.hpp"
 #include "../../../value/HashUtils.hpp"
+#include "../../../constants/CallConstants.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "ValuePrinter.hpp"
@@ -41,6 +42,10 @@ namespace environment::registry::builtin
     static double atan2_fn(double y, double x) { return std::atan2(y, x); }
 
     // ---- Random ----------------------------------------------------------
+    // MYT-629: one generator per thread, shared by every interpreter on it,
+    // by design. It is seeded from random_device and scripts cannot seed it
+    // (a seeded sequence is `new Random(seed)`, lib/math/Random.mt), so no
+    // script can observe the sharing.
     static std::mt19937_64& randomEngine()
     {
         thread_local std::mt19937_64 engine{ std::random_device{}() };
@@ -276,6 +281,36 @@ namespace environment::registry::builtin
         return Value(hashValue(args[0], 0, ctx.vm.get()));
     }
 
+    // MYT-630 (item 2): `hashCode(this)` inside a class's own hashCode()
+    // compiles to this: the object's hash as if its class declared no
+    // hashCode() (its fields' hash; a field's own hashCode() still counts).
+    // The plain native would run that method again, and its guard answered
+    // the inner call the same way, so `x.hashCode()` and `hashCode(x)` could
+    // differ by one more round of the method.
+    static Value defaultHashCode_fn(::environment::NativeContext& ctx, std::span<const Value> args)
+    {
+        if (args.size() != 1)
+        {
+            throw errors::RuntimeException("hashCode: expected 1 argument(s)");
+        }
+        const Value& arg = args[0];
+        vm::runtime::VirtualMachine* vm = ctx.vm.get();
+        if (!boxedPrimitivePayload(arg))
+        {
+            if (value::isValueObject(arg))
+            {
+                const auto& obj = value::asValueObject(arg);
+                return Value(obj ? valueObjectHash(*obj, 0, vm) : int64_t{0});
+            }
+            if (value::isAnyObject(arg))
+            {
+                const auto* obj = value::asObjectInstanceRaw(arg);
+                return Value(obj ? ::value::hashutils::stringHash(obj->getContentHash()) : int64_t{0});
+            }
+        }
+        return Value(hashValue(arg, 0, vm));
+    }
+
     static Value delay_fn(::environment::NativeContext& ctx,
                           std::span<const Value> args)
     {
@@ -399,6 +434,8 @@ namespace environment::registry::builtin
         // Misc — accept any Value, dispatch internally.
         registry.registerNativeFunction("parsePrimitive", NativeBinder::bind("parsePrimitive", &parsePrimitive_fn));
         registry.registerNativeFunction("hashCode",       NativeBinder::bind(&hashCode_fn));
+        registry.registerNativeFunction(::constants::call::DEFAULT_HASH_CODE_NATIVE,
+                                        NativeBinder::bind(&defaultHashCode_fn));  // MYT-630
         registry.registerNativeFunction("strLength",      NativeBinder::bind("strLength",      &strLength_fn));
         registry.registerNativeFunction("compareStrings", NativeBinder::bind("compareStrings", &compareStrings_fn));
 

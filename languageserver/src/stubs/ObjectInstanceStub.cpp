@@ -68,3 +68,14 @@ namespace runtimeTypes::klass
     }
 
 } // namespace runtimeTypes::klass
+
+// MYT-629: ~ClassDefinition (compiled here) tells the instance pool; the
+// language server has no pool.
+#include "../../../mType/value/ObjectInstancePool.hpp"
+
+namespace value
+{
+    void ObjectInstancePool::onClassDestroyed(const runtimeTypes::klass::ClassDefinition*) noexcept
+    {
+    }
+}

@@ -2,6 +2,8 @@
 #include <cstddef>
 #include <cstdint>
 #include "ReflectionHandle.hpp"
+#include "../environment/Environment.hpp"
+#include "../environment/registry/ClassRegistry.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../value/ObjectInstance.hpp"
 #include "../value/NativeArray.hpp"
@@ -197,6 +199,14 @@ namespace reflection
     {
         // Clear the reflection handle registry to avoid stale handles between tests
         ReflectionHandleRegistry::instance().clear();
+    }
+
+    void ReflectionNatives::cleanup(const environment::Environment& owner)
+    {
+        if (auto classes = owner.getClassRegistry())
+        {
+            ReflectionHandleRegistry::instance().releaseClassesOf(*classes);
+        }
     }
 
 } // namespace reflection

@@ -110,6 +110,10 @@ namespace runtimeTypes::klass
         {
         }
 
+        // MYT-629: takes the class's bucket of pooled instances with it
+        // (value::ObjectInstancePool::onClassDestroyed).
+        ~ClassDefinition();
+
         // Query methods
         bool hasField(const std::string& fieldName) const;
         bool hasMethod(const std::string& methodName) const;

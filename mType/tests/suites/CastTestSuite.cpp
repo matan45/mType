@@ -355,14 +355,12 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED);
 
         // === GENERIC TYPE CASTING ===
-        // Note: Several advanced generic tests removed - mType doesn't support these features:
-        // REMOVED - castBoundedGenericsUpper_pass.mt (bounded generics with extends)
-        // REMOVED - castBoundedMultiple_pass.mt (multiple bounds with &)
-        // REMOVED - castCovariantGeneric_pass.mt (variance annotations)
-        // REMOVED - castContravariantGeneric_pass.mt (variance annotations)
-        // REMOVED - castWildcardUnbounded_pass.mt (wildcard types <?>)
-        // REMOVED - castRawTypeToGeneric_pass.mt (raw types without type parameters)
-        // REMOVED - castGenericMethodInference_pass.mt (wildcards + advanced inference)
+        // MYT-630: fixtures that used syntax mType does not have (variance and
+        // wildcard types, `&` bounds, raw types, `as`) were deleted; the
+        // ideas are covered by the variance*/erasure* generics fixtures and
+        // the invariance errors below.
+        addOutputVerificationTest("Cast To A Type Of The Generic Function's Own Parameter",
+                        passPath + "castGenericMethodInference_pass.mt");
         addTestFromFile("Cast Bounded Generics Lower",
                         errorPath + "castBoundedGenericsLower_error.mt",
                         TestType::ERROR_EXPECTED,
@@ -387,8 +385,6 @@ namespace tests::testSuite
                         passPath + "castMarkerInterface_pass.mt");
         addOutputVerificationTest("Cast Empty Interface",
                         passPath + "castEmptyInterface_pass.mt");
-        // REMOVED - castFunctionalInterface_pass.mt (needs testing - may not support SAM pattern)
-        // REMOVED - castMethodReference_pass.mt (method references :: not supported)
         addTestFromFile("Cast Interface Cross Partial",
                         errorPath + "castInterfaceCrossPartial_error.mt",
                         TestType::ERROR_EXPECTED);

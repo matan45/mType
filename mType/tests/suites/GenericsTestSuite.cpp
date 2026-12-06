@@ -1,4 +1,9 @@
 #include "GenericsTestSuite.hpp"
+#include <stdexcept>
+#include <string>
+#include <vector>
+#include "../../services/ScriptAPI.hpp"
+#include "../../vm/runtime/utils/TypeArgResolution.hpp"
 
 namespace tests::testSuite
 {
@@ -17,6 +22,15 @@ namespace tests::testSuite
                         passPath + "multipleTypeParameters.mt");
         addOutputVerificationTest("Generic with Primitive Types",
                         passPath + "genericWithPrimitiveTypes.mt");
+        // MYT-630 (item 3): one box class per fixture; they were never registered.
+        addOutputVerificationTest("Int Type Argument",
+                        passPath + "intTypeInGenerics.mt");
+        addOutputVerificationTest("Bool Type Argument",
+                        passPath + "boolTypeInGenerics.mt");
+        addOutputVerificationTest("Float Type Argument",
+                        passPath + "floatTypeInGenerics.mt");
+        addOutputVerificationTest("String Type Argument",
+                        passPath + "stringTypeInGenerics.mt");
         // MYT-360 regression guard — boxed-class form of `implements
         // Predicate<Int>` must keep working after primitive rejection landed.
         addOutputVerificationTest("Boxed Class In Implements Clause",
@@ -848,6 +862,7 @@ namespace tests::testSuite
                     "Type mismatch: cannot assign Bx<Tag> to Promise<Bx<Num>>");
 
         registerMyt603Tests();
+        registerMyt630Tests();
     }
 
     // === MYT-603: generic type resolution gaps ===
@@ -971,5 +986,55 @@ namespace tests::testSuite
                         errorPath + "myt612NewBoxOfTWrongCast.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot cast Box<Num> to Box<Tag>");
+    }
+
+    // === MYT-630 (item 1): method type arguments bind by position ===
+    // An implementation or override may name its method type parameters
+    // differently from the interface or base method the compiler saw.
+    void GenericsTestSuite::registerMyt630Tests()
+    {
+        addOutputVerificationTest("MYT-630 Interface Implementation Renames Its Type Parameter",
+                        passPath + "myt630InterfaceRenamedTypeParam.mt");
+        addMtcRoundTripTest("MYT-630 Interface Implementation Renames Its Type Parameter (.mtc)",
+                        passPath + "myt630InterfaceRenamedTypeParam.mt");
+        addOutputVerificationTest("MYT-630 Type Parameters Bind By Position, Not Name",
+                        passPath + "myt630SwappedTypeParams.mt");
+        addOutputVerificationTest("MYT-630 Override Renames Its Type Parameter",
+                        passPath + "myt630OverrideRenamedTypeParam.mt");
+        addOutputVerificationTest("MYT-630 Implementation Uses Other Names In Its Signature",
+                        passPath + "myt630RenamedParamTyped.mt");
+        addOutputVerificationTest("MYT-630 Method Type Argument Does Not Shadow The Class Binding",
+                        passPath + "myt630NoShadowClassBinding.mt");
+        addTestFromFile("MYT-630 Implementation Declares Another Number Of Type Parameters",
+                        errorPath + "myt630TypeParamCountMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'isA' in class 'TwoParams' declares 2 type parameter(s) but interface 'Checker' requires 1");
+        addTestFromFile("MYT-630 Class Type Parameter Is Not The Method's",
+                        errorPath + "myt630ClassLevelNotMethodLevel.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has return type 'T' but interface 'Mapper' requires 'A'");
+        addTestFromFile("MYT-630 Override Declares Another Number Of Type Parameters",
+                        errorPath + "myt630OverrideTypeParamCountMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "method 'accepts' declares 2 type parameter(s) but the method it overrides in 'Base' declares 1");
+        addCallbackTest("MYT-630 Positional Type Arguments Take The Callee's Names", "",
+            [](services::ScriptAPI&) {
+                namespace utils = vm::runtime::utils;
+                auto require = [](bool condition, const std::string& message) {
+                    if (!condition) throw std::runtime_error(message);
+                };
+                const std::vector<std::string> callee = {"V", "K"};
+                vm::runtime::TypeArgMap staged{{"#0", "Dog"}, {"#1", "Cat"}, {"#2", "Extra"}};
+                utils::bindPositionalTypeArgs(staged, &callee);
+                require(staged.size() == 2 && staged["V"] == "Dog" && staged["K"] == "Cat",
+                        "positions take the callee's names; a position it does not declare is dropped");
+                vm::runtime::TypeArgMap byName{{"T", "Dog"}};
+                utils::bindPositionalTypeArgs(byName, &callee);
+                require(byName.size() == 1 && byName["T"] == "Dog",
+                        "a map staged by name (an older .mtc, a static call) is left as it is");
+                vm::runtime::TypeArgMap unknownCallee{{"#0", "Dog"}};
+                utils::bindPositionalTypeArgs(unknownCallee, nullptr);
+                require(unknownCallee.empty(), "an unknown callee keeps nothing staged by position");
+            });
     }
 }

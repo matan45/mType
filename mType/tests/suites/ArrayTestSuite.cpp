@@ -687,5 +687,27 @@ namespace tests::testSuite
                         errorPath + "myt612ContextFreeMixedLiteral.mt",
                         TestType::ERROR_EXPECTED,
                         "Instance method 'bark' not found in class 'Object'");
+
+        // === MYT-627: `.length` follows the receiver's static type ===
+        // A class may declare a field named `length`: it compiled as an array
+        // length by its name and failed with "ARRAY_LENGTH: Invalid array type".
+        addOutputVerificationTest("MYT-627 Field length Through this",
+                        passPath + "myt627FieldLengthThroughThis.mt");
+        addOutputVerificationTest("MYT-627 Field length Through Local, Parameter, Global, Call, Chain",
+                        passPath + "myt627FieldLengthLocalParamGlobal.mt");
+        addOutputVerificationTest("MYT-627 Inherited And Non-int Field length",
+                        passPath + "myt627FieldLengthInheritedAndTyped.mt");
+        addOutputVerificationTest("MYT-627 Field length On Value Class, Safe Nav, Class Array Element",
+                        passPath + "myt627FieldLengthValueClassAndSafeNav.mt");
+        addOutputVerificationTest("MYT-627 Field length In Hot Code",
+                        passPath + "myt627FieldLengthHotLoop.mt");
+        addOutputVerificationTest("MYT-627 Array length Unchanged",
+                        passPath + "myt627ArrayLengthUnchanged.mt");
+        addOutputVerificationTest("MYT-627 Length Opcodes Fixture Runs",
+                        passPath + "myt627LengthOpcodes.mt");
+        addTestFromFile("MYT-627 Field length On Nullable Receiver Needs ?.",
+                        errorPath + "myt627NullableReceiverLength.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'length' on nullable receiver");
     }
 }
