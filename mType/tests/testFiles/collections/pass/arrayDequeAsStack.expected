@@ -1,0 +1,3 @@
+peek 5, stack [5, 4, 3, 2, 1]
+popped 5 4 3 left [2, 1]
+true false false

@@ -1,0 +1,5 @@
+copyOf 2: 2 last 6; copyOf 6: 6 slot 4 null true
+copyOfRange 1..3: 6,7
+Arrays.copyOfRange: range [3, 9) out of bounds for length 4
+indexOf 7: 2, indexOf 1: -1
+filled: 0000

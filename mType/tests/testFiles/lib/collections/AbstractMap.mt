@@ -34,7 +34,6 @@ abstract class AbstractMap<K,V> implements Map<K,V> {
     public abstract function getKeys(): K[];
     public abstract function getValues(): V[];
     public abstract function size(): int;
-    public abstract function empty(): bool;
     public abstract function iterator(): Iterator<K>;
     public abstract function toArray(): K[];
 

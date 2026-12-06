@@ -18,7 +18,7 @@ get 2 after set: 35
 remove 20: true
 remove 99: false
 size after remove: 3
-removeAt 0: true
+removeAt 0: 10
 removeAt 9 threw: Index 9 out of bounds for size 2
 get 0 after removeAt: 35
 size after addAll: 5

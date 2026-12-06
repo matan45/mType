@@ -32,7 +32,6 @@ abstract class AbstractCollection<T> implements Collection<T> {
     public abstract function clear(): void;
     public abstract function contains(T item): bool;
     public abstract function size(): int;
-    public abstract function empty(): bool;
     public abstract function iterator(): Iterator<T>;
     public abstract function toArray(): T[];
 

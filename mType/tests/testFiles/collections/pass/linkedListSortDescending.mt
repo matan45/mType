@@ -1,4 +1,4 @@
-// Test LinkedList.sortWith() with descending order comparator
+// Test LinkedList.sort() with descending order comparator
 import * from "../../lib/collections/LinkedList.mt";
 import * from "../../lib/functional/Comparator.mt";
 import * from "../../lib/primitives/Int.mt";
@@ -28,7 +28,7 @@ function main(): void {
 
     // Sort in descending order
     IntDescendingComparator comparator = new IntDescendingComparator();
-    list.sortWith(comparator);
+    list.sort(comparator);
 
     print("After descending sort:");
     for (Int num : list) {

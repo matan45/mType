@@ -30,11 +30,8 @@ interface Collection<T> extends Iterable<T> {
     // Returns the number of elements in this collection
     function size(): int;
 
-    // Returns true if this collection contains no elements.
-    // Deprecated alias of isEmpty() (MYT-574); removed by MYT-583.
-    function empty(): bool;
-
-    // Returns true if this collection contains no elements (MYT-574)
+    // Returns true if this collection contains no elements (MYT-574; the
+    // older name empty() was removed by MYT-583)
     function isEmpty(): bool;
 
     // ===== Bulk operations =====

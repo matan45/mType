@@ -27,8 +27,8 @@
 // class with 1-4 int fields and synthesized equals/hashCode, keeps its entries in a C++
 // store, and the fields above stay empty. The store intercepts these methods by name and
 // arity (StdlibContract.hpp hashMap::NATIVE_STORE_METHODS):
-//     put/2, get/1, containsKey/1, remove/1, size/0, empty/0, clear/0,
-//     getKeys/0, getValues/0, toArray/0
+//     put/2, get/1, containsKey/1, remove/1, size/0, clear/0,
+//     getKeys/0, getValues/0, toArray/0  (empty/0 was removed by MYT-583)
 // RULE: a method body may read the fields above only if the method is on that list.
 // Exceptions: the constructors, and the private resize(), which only put() calls.
 // Every other method (iterator, entryIterator, and containsValue, hashCode, equals,
@@ -200,10 +200,6 @@ class HashMap<K,V> extends AbstractMap<K,V> implements Map<K,V> {
 
     public function size(): int {
         return this.count;
-    }
-
-    public function empty(): bool {
-        return this.count == 0;
     }
 
     public function clear(): void {

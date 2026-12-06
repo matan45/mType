@@ -46,7 +46,7 @@ print(Streams::iterate<Int>(new Int(1), x -> new Int(x.getValue() * 2)).limit(10
 | `map<R>(Function<T, R>)`, `flatMap<R>(Function<T, Stream<R>>)` | |
 | `distinct()`, `distinctBy<K>(Function<T, K>)` | `equals` / `hashCode`; first occurrence kept |
 | `sorted()` | Natural order; elements must implement `Comparable`, else `ClassCastException` |
-| `sortedWith(Comparator<T>)`, `sortedBy<K>(Function<T, K>)` | Stable; sorts on the first pull |
+| `sorted(Comparator<T>)`, `sortedBy<K>(Function<T, K>)` | Stable; sorts on the first pull |
 | `limit(int)`, `skip(int)` | |
 | `takeWhile(Predicate<T>)`, `dropWhile(Predicate<T>)` | |
 | `peek(Consumer<T>)` | |
@@ -65,7 +65,7 @@ print(Streams::iterate<Int>(new Int(1), x -> new Int(x.getValue() * 2)).limit(10
 | `min(Comparator<T>): T?`, `max(Comparator<T>): T?` | `null` when empty |
 | `minBy<K>(Function<T, K>): T?`, `maxBy<K>(...)` | First among ties |
 | `reduce(BinaryOperator<T>): T?` | `null` when empty |
-| `reduceWithIdentity(T, BinaryOperator<T>): T` | |
+| `reduce(T identity, BinaryOperator<T>): T` | The identity when empty |
 | `fold<R>(R, BiFunction<R, T, R>): R` | Reduce to another type |
 | `sumInt(ToIntFunction<T>): int`, `sumFloat(ToFloatFunction<T>): float` | `0` when empty |
 | `average(ToFloatFunction<T>): float` | Empty throws `NoSuchElementException` |
@@ -98,7 +98,9 @@ Map<Int, List<Int>> byMod = Streams::of<Int>(nums).collect(Collectors::groupingB
 ```
 <sub>From `stream/pass/collectGroupingByNativeKey.mt`.</sub>
 
-Group order follows `HashMap` and is unspecified: look groups up by key.
+`groupingBy` and `toMap` return a `LinkedHashMap`: groups and entries come in
+the order of the first element with each key, so they print in a stable order
+(`{1=[1, 4, 7], 2=[2, 5], 0=[3, 6]}` above).
 
 A custom collector implements `Collector<T, R>` (`lib/stream/Collector.mt`):
 `accumulate(T item): void` receives each element in order, and

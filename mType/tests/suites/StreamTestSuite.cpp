@@ -190,7 +190,7 @@ namespace tests::testSuite
         addTestFromFile("Stream sortedWith Null Comparator",
                        errorPath + "streamSortedWithNullComparator.mt",
                        TestType::ERROR_EXPECTED,
-                       "Cannot pass nullable value to non-nullable parameter 1 of 'sortedWith'");
+                       "Cannot pass nullable value to non-nullable parameter 1 of 'sorted'");
 
         // === ARGUMENT VALIDATION ===
         if (kMyt572FailLoudStreamsFixed)
@@ -354,5 +354,21 @@ namespace tests::testSuite
                        errorPath + "streamConcatReusedParent.mt",
                        TestType::ERROR_EXPECTED,
                        "IllegalStateException: Stream has already been operated upon or closed");
+
+        // === MYT-582 JAVA-SHAPED OVERLOADS ===
+        addOutputVerificationTest("MYT-582 sorted(Comparator) Overload",
+                                  passPath + "streamSortedComparatorOverload.mt");
+        addOutputVerificationTest("MYT-582 reduce(identity, op) Overload",
+                                  passPath + "streamReduceIdentityOverload.mt");
+
+        // === MYT-585 GROUPS IN ORDER OF FIRST OCCURRENCE ===
+        addOutputVerificationTest("MYT-585 groupingBy And toMap Keep First-Occurrence Order",
+                                  passPath + "groupingByFirstOccurrenceOrder.mt");
+
+        // === MYT-583 REMOVED NAMES ===
+        addTestFromFile("MYT-583 Removed Name sortedWith",
+                       errorPath + "removedNameSortedWith.mt",
+                       TestType::ERROR_EXPECTED,
+                       "Method 'sortedWith' not found in interface 'Stream' or its parent interfaces");
     }
 }

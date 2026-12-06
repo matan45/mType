@@ -1,4 +1,4 @@
-// Test Stream.sortedWith() with descending comparator
+// Test Stream.sorted() with descending comparator
 import * from "../../lib/collections/ArrayList.mt";
 import * from "../../lib/stream/Stream.mt";
 import * from "../../lib/functional/Comparator.mt";
@@ -29,7 +29,7 @@ function main(): void {
 
     // Sort in descending order using stream
     IntDescendingComparator comparator = new IntDescendingComparator();
-    Stream<Int> stream = list.stream().sortedWith(comparator);
+    Stream<Int> stream = list.stream().sorted(comparator);
     Int[] sorted = stream.toArray();
 
     print("After sortedWith descending:");

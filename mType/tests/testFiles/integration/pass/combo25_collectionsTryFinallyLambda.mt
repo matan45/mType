@@ -14,7 +14,7 @@ interface IntConsumer {
 }
 
 function drainStack(Stack<Int> s, IntConsumer c): void {
-    while (!s.empty()) {
+    while (!s.isEmpty()) {
         Int top = s.pop();
         c.accept(top);
     }

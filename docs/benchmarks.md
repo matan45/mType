@@ -65,9 +65,9 @@ cycle detection during normal benchmark execution.
 registration. Use `--benchmark-lexer=<path>` for lexer-only timing.
 
 `list_sort_sorted_probe.mt` (MYT-568) is also excluded from both. It sorts an
-already-sorted 11000-element list with the recursive quicksort behind
-`ArrayList.sortWith`, which recurses deeper than the VM call-depth limit and
-fails with a stack overflow by design. Run it directly in each tier and record
+already-sorted 11000-element list with `ArrayList.sort`. Before MYT-576 it
+ran on a recursive quicksort that recursed deeper than the VM call-depth limit
+and failed with a stack overflow by design. Run it directly in each tier and record
 the outcome in `docs/bench-baseline.md`:
 
 ```powershell

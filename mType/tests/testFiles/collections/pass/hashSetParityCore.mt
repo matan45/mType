@@ -89,7 +89,7 @@ function <K> keyReport(string label, K[] ks, K[] seen): void {
 
 function <K> setCore(K[] ks): void {
     HashSet<K> s = new HashSet<K>();
-    print("empty at start: " + s.empty());
+    print("empty at start: " + s.isEmpty());
     int added = 0;
     for (int i = 0; i < 6; i++) {
         if (s.add(ks[i])) {
@@ -99,7 +99,7 @@ function <K> setCore(K[] ks): void {
     print("new adds returning true: " + added);
     print("duplicate add: " + s.add(ks[3]));
     print("size: " + s.size());
-    print("empty: " + s.empty());
+    print("empty: " + s.isEmpty());
     print("contains present: " + s.contains(ks[4]));
     print("contains absent: " + s.contains(ks[6]));
     keyReport<K>("toArray", ks, s.toArray());
@@ -130,7 +130,7 @@ function <K> setCore(K[] ks): void {
 
     s.clear();
     print("size after clear: " + s.size());
-    print("empty after clear: " + s.empty());
+    print("empty after clear: " + s.isEmpty());
     print("contains after clear: " + s.contains(ks[0]));
 
     HashSet<K> small = new HashSet<K>(4);

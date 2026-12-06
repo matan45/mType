@@ -1,0 +1,5 @@
+dedup in first-seen order: [5, 3, 9, 1, 7]
+remove + add 3 moves it last: [5, 9, 1, 7, 3] size 5
+intersection keeps receiver order: [5, 7]
+union: [5, 9, 1, 7, 3, 100]
+user elements: t6 t5 t4 t3 t2 t1 contains t2: true

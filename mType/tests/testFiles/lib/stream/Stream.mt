@@ -87,12 +87,12 @@ interface Stream<T> {
 
     /**
      * Returns a stream consisting of the elements of this stream, sorted
-     * according to the provided comparator.
+     * according to the provided comparator (MYT-582: the Java-shaped overload).
      *
      * @param comparator a comparator to be used to compare stream elements
      * @return the new stream
      */
-    function sortedWith(Comparator<T> comparator): Stream<T>;
+    function sorted(Comparator<T> comparator): Stream<T>;
 
     /**
      * Returns a stream consisting of the elements of this stream, truncated
@@ -156,9 +156,9 @@ interface Stream<T> {
      *
      * @param identity the identity value for the accumulating function
      * @param accumulator an associative function for combining two values
-     * @return the result of the reduction
+     * @return the result of the reduction (MYT-582: the Java-shaped overload)
      */
-    function reduceWithIdentity(T identity, BinaryOperator<T> accumulator): T;
+    function reduce(T identity, BinaryOperator<T> accumulator): T;
 
     /**
      * Returns the count of elements in this stream.

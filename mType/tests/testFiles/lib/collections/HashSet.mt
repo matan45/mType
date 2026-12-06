@@ -18,7 +18,7 @@
 // class with 1-4 int fields and synthesized equals/hashCode, keeps its elements in a C++
 // store, and the fields above stay empty. The store intercepts these methods by name and
 // arity (StdlibContract.hpp hashSet::NATIVE_STORE_METHODS):
-//     add/1, contains/1, remove/1, size/0, empty/0, clear/0, toArray/0
+//     add/1, contains/1, remove/1, size/0, clear/0, toArray/0  (empty/0 was removed by MYT-583)
 // RULE: a method body may read the fields above only if the method is on that list.
 // Exceptions: the constructors, and the private resize(), which only add() calls.
 // Every other method (iterator, and hashCode, equals, toString, the set algebra and
@@ -154,10 +154,6 @@ class HashSet<T> extends AbstractSet<T> implements Set<T> {
 
     public function size(): int {
         return this.count;
-    }
-
-    public function empty(): bool {
-        return this.count == 0;
     }
 
     public function clear(): void {

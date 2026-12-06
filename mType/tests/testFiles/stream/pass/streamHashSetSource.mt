@@ -24,7 +24,7 @@ function main(): void {
     // filter even, sort ascending so output is deterministic
     Int[] evens = set.stream()
         .filter(v -> v.getValue() % 2 == 0)
-        .sortedWith(new IntAsc())
+        .sorted(new IntAsc())
         .toArray();
 
     print("Even count: " + evens.length);

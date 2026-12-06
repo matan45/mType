@@ -16,6 +16,11 @@
 //
 // BASE (MYT-573): AbstractCollection provides addAll (through add, which pushes),
 // hashCode and toString, both in iteration order (top to bottom).
+//
+// DEQUE (MYT-584): Stack keeps implementing the whole Deque (and so Queue),
+// with no stub: the bottom-end operations (addLast, removeLast, enqueue) are
+// O(n) because the bottom is data[0]. ArrayDeque is the O(1)-at-both-ends
+// choice.
 import * from "../../lib/interfaces/Deque.mt";
 import * from "../../lib/collections/AbstractCollection.mt";
 import * from "../../lib/Iterator.mt";
@@ -59,10 +64,6 @@ class Stack<T> extends AbstractCollection<T> implements Deque<T> {
             throw new NoSuchElementException("Stack.peek: stack is empty");
         }
         return this.data[this.top];
-    }
-
-    public function empty(): bool {
-        return this.top < 0;
     }
 
     public function size(): int {
@@ -135,6 +136,11 @@ class Stack<T> extends AbstractCollection<T> implements Deque<T> {
             throw new NoSuchElementException("Stack.removeFirst: stack is empty");
         }
         return this.takeTop();
+    }
+
+    // Queue<T> (MYT-584: Deque extends Queue): the front, i.e. the top.
+    public function peekOrNull(): T? {
+        return this.peekFirstOrNull();
     }
 
     public function peekFirstOrNull(): T? {

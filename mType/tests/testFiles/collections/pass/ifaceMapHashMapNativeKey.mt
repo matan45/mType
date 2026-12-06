@@ -28,7 +28,7 @@ function countSumIter(Iterator<Int> it): string {
 
 function main(): void {
     Map<Int, Int> m = new HashMap<Int, Int>();
-    print("empty at start: " + m.empty());
+    print("empty at start: " + m.isEmpty());
     Int p1 = m.put(1, 10);
     print("put 1 previous is null: " + (p1 == null));
     m.put(2, 20);
@@ -62,7 +62,7 @@ function main(): void {
 
     m.clear();
     print("size after clear: " + m.size());
-    print("empty after clear: " + m.empty());
+    print("empty after clear: " + m.isEmpty());
     print("containsKey 2 after clear: " + m.containsKey(2));
     print("other untouched: " + other.size());
 }

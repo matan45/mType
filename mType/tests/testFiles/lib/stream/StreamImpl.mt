@@ -8,7 +8,7 @@
 //   * Arguments are checked when the operation is called: a null function
 //     argument, or a negative limit/skip, throws IllegalArgumentException and
 //     leaves the stream unconsumed.
-//   * Nothing runs before a terminal operation. sortedWith drains its
+//   * Nothing runs before a terminal operation. sorted drains its
 //     upstream on the first pull; filter and distinct never read ahead of
 //     their consumer (in filter(p).limit(k), p runs on no element after the
 //     k-th match).
@@ -111,16 +111,16 @@ class StreamImpl<T> implements Stream<T> {
 
     // Natural order (MYT-576): the elements must implement Comparable; the
     // sort throws ClassCastException naming the first element that does not.
-    // Lazy and stable, like sortedWith.
+    // Lazy and stable, like sorted(Comparator).
     public function sorted(): Stream<T> {
         this.consume();
         return new StreamImpl<T>(new SortingIterator<T>(this.source, new NaturalOrderComparator<T>()));
     }
 
     // Lazy: the upstream is drained and sorted on the first pull (MYT-572).
-    public function sortedWith(Comparator<T> comparator): Stream<T> {
+    public function sorted(Comparator<T> comparator): Stream<T> {
         if (comparator == null) {
-            throw new IllegalArgumentException("Stream.sortedWith: comparator cannot be null");
+            throw new IllegalArgumentException("Stream.sorted: comparator cannot be null");
         }
         this.consume();
         return new StreamImpl<T>(new SortingIterator<T>(this.source, comparator));
@@ -194,9 +194,9 @@ class StreamImpl<T> implements Stream<T> {
         }
     }
 
-    public function reduceWithIdentity(T identity, BinaryOperator<T> accumulator): T {
+    public function reduce(T identity, BinaryOperator<T> accumulator): T {
         if (accumulator == null) {
-            throw new IllegalArgumentException("Stream.reduceWithIdentity: accumulator cannot be null");
+            throw new IllegalArgumentException("Stream.reduce: accumulator cannot be null");
         }
         this.consume();
         try {
@@ -985,7 +985,7 @@ class KeyComparator<T, K extends Comparable<K>> implements Comparator<T> {
 
 /**
  * Iterator that sorts its source lazily: the source is drained and sorted on
- * the first hasNext()/next(), not when sortedWith() is called (MYT-572).
+ * the first hasNext()/next(), not when sorted(Comparator) is called (MYT-572).
  */
 class SortingIterator<T> implements Iterator<T> {
     private Iterator<T> source;

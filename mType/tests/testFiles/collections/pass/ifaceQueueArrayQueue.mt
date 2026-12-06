@@ -35,7 +35,7 @@ function joinIterator(Iterator<Int> it): string {
 
 function main(): void {
     Queue<Int> q = new ArrayQueue<Int>();
-    print("empty at start: " + q.empty());
+    print("empty at start: " + q.isEmpty());
     print("size at start: " + q.size());
     try {
         q.peek();
@@ -77,7 +77,7 @@ function main(): void {
     print("hashCode stable: " + (q.hashCode() == q.hashCode()));
 
     string drained = "";
-    while (!q.empty()) {
+    while (!q.isEmpty()) {
         if (drained != "") { drained = drained + ","; }
         drained = drained + q.dequeue().getValue();
     }

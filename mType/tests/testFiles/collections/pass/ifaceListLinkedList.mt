@@ -37,7 +37,7 @@ function joinIterator(Iterator<Int> it): string {
 
 function main(): void {
     List<Int> xs = new LinkedList<Int>();
-    print("empty at start: " + xs.empty());
+    print("empty at start: " + xs.isEmpty());
     print("size at start: " + xs.size());
     try {
         xs.first();
@@ -57,7 +57,7 @@ function main(): void {
     xs.add(30);
     xs.add(20);
     print("size: " + xs.size());
-    print("empty: " + xs.empty());
+    print("empty: " + xs.isEmpty());
     print("get 0: " + xs.get(0).getValue());
     Int second = xs.get(1);
     print("get 1: " + second.getValue());
@@ -107,7 +107,7 @@ function main(): void {
 
     xs.clear();
     print("size after clear: " + xs.size());
-    print("empty after clear: " + xs.empty());
+    print("empty after clear: " + xs.isEmpty());
     print("contains 60 after clear: " + xs.contains(60));
 }
 main();
@@ -133,7 +133,7 @@ main();
 // remove 20: true
 // remove 99: false
 // size after remove: 3
-// removeAt 0: true
+// removeAt 0: 10
 // removeAt 9 threw: Index 9 out of bounds for size 2
 // get 0 after removeAt: 35
 // size after addAll: 5

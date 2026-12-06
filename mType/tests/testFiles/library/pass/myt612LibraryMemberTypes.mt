@@ -42,6 +42,8 @@ class Cell<T> {
 interface Source {
     function next(): Box?;
     function take(Box b): int;
+    // MYT-581: an arity overload survives .mtc and .mtcLib packaging.
+    function take(Box b, int weight): int;
 }
 
 // MYT-631 (.mtc v18): class metadata records which methods of a value class

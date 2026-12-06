@@ -20,7 +20,7 @@ for (int i = 0; i < keys.length; i++) {
     ls.add(new Rec(keys[i], i));
 }
 rs.sort(Comparators::comparing<Rec, Int>(r -> new Int(r.key)));
-ls.sortWith((a, b) -> a.key - b.key);
+ls.sort((a, b) -> a.key - b.key);
 print("ArrayList.sort: " + rs.toString());
 print("LinkedList.sortWith: " + ls.toString());
 
@@ -28,7 +28,7 @@ ArrayList<Rec> big = new ArrayList<Rec>();
 for (int i = 0; i < 100; i++) {
     big.add(new Rec(i % 3, i));
 }
-Rec[] sorted = big.stream().sortedWith((a, b) -> a.key - b.key).toArray();
+Rec[] sorted = big.stream().sorted((a, b) -> a.key - b.key).toArray();
 bool stable = true;
 for (int i = 1; i < sorted.length; i++) {
     if (sorted[i - 1].key == sorted[i].key && sorted[i - 1].seq > sorted[i].seq) {

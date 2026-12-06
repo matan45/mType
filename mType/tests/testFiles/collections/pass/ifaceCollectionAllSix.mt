@@ -42,7 +42,7 @@ function countSumIter(Iterator<Int> it): string {
 
 function driveCollection(string name, Collection<Int> c): void {
     print("== Collection " + name + " ==");
-    print("empty at start: " + c.empty());
+    print("empty at start: " + c.isEmpty());
     print("add 1: " + c.add(1));
     print("add 2: " + c.add(2));
     print("add 2 again: " + c.add(2));
@@ -63,7 +63,7 @@ function driveCollection(string name, Collection<Int> c): void {
     print("hashCode stable: " + (c.hashCode() == c.hashCode()));
     c.clear();
     print("size after clear: " + c.size());
-    print("empty after clear: " + c.empty());
+    print("empty after clear: " + c.isEmpty());
 }
 
 function driveIterable(string name, Iterable<Int> src): void {

@@ -29,7 +29,7 @@ ArrayList<String> words = new ArrayList<String>();
 words.add(new String("pear"));
 words.add(new String("fig"));
 words.add(new String("banana"));
-words.sortWith((x, y) -> x.length() - y.length());
+words.sort((x, y) -> x.length() - y.length());
 print("sortWith alias by length: " + words.toString());
 
 LinkedList<Int> one = new LinkedList<Int>();

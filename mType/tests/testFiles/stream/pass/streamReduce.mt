@@ -10,7 +10,7 @@ function main(): void {
 
     // Test reduce with identity
     print("Testing stream reduce:");
-    Int sum = stream.reduceWithIdentity(0, (left,right)-> left + right);
+    Int sum = stream.reduce(0, (left,right)-> left + right);
 
     print("Sum of 1+2+3+4+5 = " + sum); // Should be 15
 

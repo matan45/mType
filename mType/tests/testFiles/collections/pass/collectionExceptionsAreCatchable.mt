@@ -48,7 +48,7 @@ try { al.get(-1); } catch (IndexOutOfBoundsException e) { print("ArrayList.get(-
 try { ll.get(1); } catch (IndexOutOfBoundsException e) { print("LinkedList.get(1): " + e.getMessage()); }
 try { ll.set(2, new Int(5)); } catch (IndexOutOfBoundsException e) { print("LinkedList.set(2): " + e.getMessage()); }
 try { ll.removeAt(-1); } catch (IndexOutOfBoundsException e) { print("LinkedList.removeAt(-1): " + e.getMessage()); }
-try { ll.addAt(3, new Int(5)); } catch (IndexOutOfBoundsException e) { print("LinkedList.addAt(3): " + e.getMessage()); }
+try { ll.add(3, new Int(5)); } catch (IndexOutOfBoundsException e) { print("LinkedList.add(3): " + e.getMessage()); }
 
 // --- IllegalArgumentException on null (reachable through interface receivers) ---
 List<Int> li = al;
@@ -96,7 +96,7 @@ print("sizes unchanged: " + al.size() + " " + ll.size() + " " + st.size() + " " 
 // LinkedList.get(1): Index 1 out of bounds for size 1
 // LinkedList.set(2): Index 2 out of bounds for size 1
 // LinkedList.removeAt(-1): Index -1 out of bounds for size 1
-// LinkedList.addAt(3): Index 3 out of bounds for size 1
+// LinkedList.add(3): Index 3 out of bounds for size 1
 // List.add(null): ArrayList.add: element cannot be null
 // List.contains(null): ArrayList.contains: element cannot be null
 // Deque.push(null): Stack.push: element cannot be null

@@ -20,11 +20,12 @@ abstract class AbstractList<T> extends AbstractCollection<T> implements List<T> 
     // ===== Primitives every concrete list provides =====
     public abstract function get(int index): T;
     public abstract function set(int index, T item): void;
-    public abstract function removeAt(int index): bool;
+    public abstract function removeAt(int index): T;
     public abstract function first(): T;
     public abstract function last(): T;
     public abstract function reverse(): void;
-    public abstract function insert(int index, T item): void;
+    // Inserts at index (MYT-582).
+    public abstract function add(int index, T item): void;
 
     // An empty list of the same kind, for subList. Internal: public only
     // because a protected override called from the base class is rejected at
@@ -95,11 +96,6 @@ abstract class AbstractList<T> extends AbstractCollection<T> implements List<T> 
         for (T item : items) {
             this.add(item);
         }
-    }
-
-    // Older name of sort(Comparator); kept as an alias until MYT-583.
-    public function sortWith(Comparator<T> comparator): void {
-        this.sort(comparator);
     }
 
     public function firstOrNull(): T? {

@@ -12,7 +12,7 @@ function use(Holder h, Source s): int {
     int total = n + b.value + made.value + all.length + wrapped.value - wrapped.value;
     if (m != null) { total = total + m.value; }
     Box? next = s.next();
-    if (next != null) { total = total + s.take(next); }
+    if (next != null) { total = total + s.take(next) + s.take(next, 2); }  // MYT-581 overloads
     Cell<Box> cell = new Cell<Box>(b);
     Box inside = cell.get();
     // MYT-631: `peek` does not change the value object, so a final variable

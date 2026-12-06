@@ -58,21 +58,40 @@ namespace runMain::commands
         }
     }
 
+    // `--run-cached FILE`, with an optional `--no-jit` before or after it
+    // (MYT-592: the pair used to fall through to the source path, which lexed
+    // the .mtc as a script).
     std::optional<int> handleRunCachedCommand(int argc, char* argv[])
     {
-        if (argc != 3 || std::string(argv[1]) != "--run-cached")
+        std::string cachedFile;
+        bool runCached = false;
+        bool enableJit = true;
+        for (int i = 1; i < argc; ++i)
+        {
+            const std::string arg = argv[i];
+            if (arg == "--run-cached")
+                runCached = true;
+            else if (arg == "--no-jit")
+                enableJit = false;
+            else if (cachedFile.empty())
+                cachedFile = arg;
+            else
+                return std::nullopt;
+        }
+        if (!runCached || cachedFile.empty())
         {
             return std::nullopt;
         }
-
-        std::string cachedFile = argv[2];
 
         try
         {
             std::cout << "Loading cached bytecode from " << cachedFile << "...\n";
 
             services::ScriptInterpreter interpreter;
-            interpreter.getVM()->setJitEnabled(true);
+            if (enableJit)
+            {
+                interpreter.getVM()->setJitEnabled(true);
+            }
             interpreter.runCompiledBytecode(cachedFile);
             return 0;
         }

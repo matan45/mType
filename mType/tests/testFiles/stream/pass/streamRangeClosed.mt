@@ -21,7 +21,7 @@ function main(): void {
     }
 
     // Sum via reduceWithIdentity on [1, 10]
-    Int sum = Streams::rangeClosed(1, 10).reduceWithIdentity(new Int(0), (a, b) -> a.add(b));
+    Int sum = Streams::rangeClosed(1, 10).reduce(new Int(0), (a, b) -> a.add(b));
     print("Sum 1..10: " + sum.getValue());
 
     print("Streams.rangeClosed test passed!");

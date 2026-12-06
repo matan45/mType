@@ -3,4 +3,4 @@ Stream.forEach: action cannot be null
 Stream.anyMatch: predicate cannot be null
 Stream.allMatch: predicate cannot be null
 Stream.noneMatch: predicate cannot be null
-Stream.sortedWith: comparator cannot be null
+Stream.sorted: comparator cannot be null

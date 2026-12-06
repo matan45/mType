@@ -22,7 +22,7 @@ for (int round = 0; round < 2000; round++) {
         .limit(2)
         .count();
     distinctCount = distinctCount + Streams::of<Int>(data).distinct().count();
-    Int[] sorted = Streams::of<Int>(data).sortedWith((a, b) -> a.getValue() - b.getValue()).limit(1).toArray();
+    Int[] sorted = Streams::of<Int>(data).sorted((a, b) -> a.getValue() - b.getValue()).limit(1).toArray();
     sortedFirst = sortedFirst + sorted[0].getValue();
     try {
         Streams::of<Int>(data).forEach(x -> {

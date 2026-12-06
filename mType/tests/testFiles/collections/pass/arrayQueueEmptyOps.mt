@@ -7,7 +7,7 @@ import * from "../../lib/exceptions/NoSuchElementException.mt";
 
 function main(): void {
     ArrayQueue<Int> q = new ArrayQueue<Int>();
-    print("empty: " + q.empty());
+    print("empty: " + q.isEmpty());
     print("size: " + q.size());
 
     try {

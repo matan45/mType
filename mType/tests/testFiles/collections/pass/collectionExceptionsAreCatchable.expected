@@ -19,7 +19,7 @@ ArrayList.get(-1): Index -1 out of bounds for size 1
 LinkedList.get(1): Index 1 out of bounds for size 1
 LinkedList.set(2): Index 2 out of bounds for size 1
 LinkedList.removeAt(-1): Index -1 out of bounds for size 1
-LinkedList.addAt(3): Index 3 out of bounds for size 1
+LinkedList.add(3): Index 3 out of bounds for size 1
 List.add(null): ArrayList.add: element cannot be null
 List.contains(null): ArrayList.contains: element cannot be null
 Deque.push(null): Stack.push: element cannot be null

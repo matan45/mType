@@ -68,7 +68,7 @@ when MYT-573 re-measures one file. All times are in ms.
 | Benchmark | Path under test | Sizes | JIT on | `--no-jit` | Solo JIT on | Solo `--no-jit` |
 | --- | --- | --- | ---: | ---: | ---: | ---: |
 | `collection_foreach_lambda_hot` | `xs.stream().forEach(Consumer<Int>)`; no collection has `forEach` until MYT-574 | M = 1000, N = 500 | 1023.09 | 2544.22 | 1028.33 | 2678.03 |
-| `list_sort_hot` | `ArrayList<Int>.sortWith(lambda)` → `SortUtils::quicksort` | random 2000 × 10 rounds; sorted and reversed 300 × 4 rounds | 1909.45 | 792.13 | 1910.51 | 825.45 |
+| `list_sort_hot` | `ArrayList<Int>.sort(lambda)` (was `sortWith`) → `SortUtils::quicksort` | random 2000 × 10 rounds; sorted and reversed 300 × 4 rounds | 1909.45 | 792.13 | 1910.51 | 825.45 |
 | `stream_distinct_hot` | `stream().distinct().count()` | **M = 8** (4 values × 2), N = 5000; MYT-254 limit, see below | 332.79 | 523.75 | 335.57 | 545.00 |
 | `map_iteration_hot` | keys and `entryIterator()` over `HashMap<Int,Int>` (native store) and `HashMap<GridKey,Int>` (script path) | 32 × 32 = 1024 entries per map, N = 40 | 1228.49 | 1656.96 | 1318.45 | 1659.28 |
 | `stream_collect_hot` | `stream().toArray()`, the only collecting terminal today | **M = 8**, N = 25000; MYT-254 limit, see below | 328.26 | 1078.74 | 344.17 | 1085.10 |
@@ -143,6 +143,21 @@ Exe A/B on one library: the build at the start of the branch (`0689b44e`) agains
 - **Link layout moves the call-dispatch benchmarks by 10 %.** `method_dispatch` and `deep_inheritance_hot` measured 86 and 72 ms on one build of this branch and 96 and 81 ms on the final one, with identical bytecode and no change on their path. Linking the final build's objects in reverse order gives 90 and 75 ms. An earlier version of this section listed `method_dispatch` as 14 % faster; that was the layout of that build. Other differences in the suite run behave the same way. `recursive` and `object_alloc_nested` (+6 % with the JIT there) are within 1.5 % of their starting figures in the reverse-order link. Ten `--no-jit` scripts were 5 % to 9 % slower in the one `--no-jit` round; the six that were rerun (`pattern_match_hot`, `async_await_chain`, `string_interpolation_hot`, `static_call_hot`, `boxed_bool_dispatch_hot`, `arithmetic_tight_loop`) are at or below their starting figures in the reverse-order link of the same objects. The other four (`function_call_medium_hot`, `switch_dispatch_hot`, `lambda_call_hot`, `try_catch_finally_hot`) were not rerun.
 - **Rule of thumb.** Treat a single-digit difference between two builds as noise until a second link order, or several builds, agree. Environment size (which shifts stack and heap addresses) does not move these figures: 18 paddings gave 95 to 99 ms on one exe and 86 to 88 ms on the other.
 - **Run-to-run.** One exe measured 1436 and 1564 ms on `list_iface_iteration_hot` in two rounds of the same session.
+
+### New in MYT-564: queues and ordered maps (2026-12-06, branch MYT-596-626)
+
+Scratch build of the branch (not the release binary), `--benchmark=<script> --benchmark-iterations=7`, pinned to the P-cores, idle machine. Median of the 7 measured iterations, in ms. The pairs share one workload, so each row compares implementations, not builds.
+
+| Benchmark | Path under test | Sizes | JIT on | `--no-jit` |
+| --- | --- | --- | ---: | ---: |
+| `queue_arraydeque_hot` | FIFO through `Queue<Int>`: `ArrayDeque` ring buffer | 200000 rounds, steady size 32 | 650.76 | 1729.31 |
+| `queue_arrayqueue_hot` | same workload, `ArrayQueue` | same | 649.83 | 1762.71 |
+| `queue_linkedlist_hot` | same workload, `LinkedList` | same | 1863.96 | 4282.80 |
+| `map_hashmap_int_hot` | put / get / remove / getKeys through `Map<Int, Int>`, `HashMap` (native store) | 2000 keys, 200 rounds | 376.00 | 627.31 |
+| `map_linkedhashmap_int_hot` | same workload, `LinkedHashMap` (pure `.mt`, insertion order) | same | 1297.48 | 3119.58 |
+
+- `ArrayDeque` first measured about 990 ms with the JIT: its end operations called a shared private helper. With the bodies inlined it matches `ArrayQueue` (MYT-584).
+- `LinkedHashMap` is 3.4x slower than `HashMap` with the JIT and 5.0x without: an index `HashMap<K, Int>` plus ordered arrays, all in mType code, against a native store (MYT-585). The factor is in the collections docs.
 
 ### `list_sort_hot`: sorted and reversed input
 

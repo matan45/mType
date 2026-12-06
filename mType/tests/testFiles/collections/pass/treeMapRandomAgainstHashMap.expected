@@ -1,0 +1,2 @@
+sizes equal: true, equals both ways: true true
+keys ascending: true, values agree: true, removes true, height 10 <= 1.45*log2 bound: true

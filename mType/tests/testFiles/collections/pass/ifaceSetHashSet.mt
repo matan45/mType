@@ -30,7 +30,7 @@ function countSumIter(Iterator<Int> it): string {
 
 function main(): void {
     Set<Int> s = new HashSet<Int>();
-    print("empty at start: " + s.empty());
+    print("empty at start: " + s.isEmpty());
     print("add 1: " + s.add(1));
     print("add 2: " + s.add(2));
     print("add 3: " + s.add(3));
@@ -69,7 +69,7 @@ function main(): void {
 
     s.clear();
     print("size after clear: " + s.size());
-    print("empty after clear: " + s.empty());
+    print("empty after clear: " + s.isEmpty());
     print("contains 1 after clear: " + s.contains(1));
     print("t untouched: " + t.size());
 }

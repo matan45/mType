@@ -283,6 +283,38 @@ void DocumentManagerTestSuite::registerTests(LspTestHarness& harness) {
                 "test(Animal)");
         });
 
+    // MYT-581 — an interface may overload a name by arity. Each overload is
+    // required on its own; a class providing both raises nothing, a class
+    // providing one raises exactly one diagnostic, whatever the class's
+    // declaration order.
+    harness.addTest("MYT-581: interface arity overloads are each required", []() {
+        const std::string src =
+            "class Apple {}\n"
+            "interface Acc<T> {\n"
+            "    function put(T a): void;\n"
+            "    function put(T a, T b): void;\n"
+            "}\n"
+            "class Both implements Acc<Apple> {\n"
+            "    public function put(Apple a, Apple b): void {}\n"
+            "    public function put(Apple a): void {}\n"
+            "}\n"
+            "class OnlyOne implements Acc<Apple> {\n"
+            "    public function put(Apple a): void {}\n"
+            "}\n";
+        auto docMgr = makeDocManager("file:///myt581_overloads.mt", src);
+        auto* doc = docMgr->getDocument("file:///myt581_overloads.mt");
+        require(doc != nullptr && doc->isParsed, "document should parse");
+        int missing = 0;
+        for (const auto& d : doc->diagnostics) {
+            if (d.sourceExceptionType != "MissingInterfaceMethod") continue;
+            ++missing;
+            require(d.message.find("OnlyOne") != std::string::npos,
+                "only OnlyOne lacks an overload, got: " + d.message);
+        }
+        require(missing == 1, "expected one MissingInterfaceMethod (OnlyOne lacks put(T, T)), got "
+            + std::to_string(missing));
+    });
+
     // MYT-496 — registered types now keep their full spelling on BOTH sides
     // of the implements-check, so generic and array parameters must still
     // match after substitution, and array element types are now compared.

@@ -1,0 +1,4 @@
+ofEntries: {one=1, two=2, three=3} get(two) 2 getOrDefault 4 keys [one, two, three]
+Maps.ofEntries: duplicate key a
+UnmodifiableMap.merge: the map is read-only
+copyOf is a copy: 1, equals source before change: true

@@ -733,6 +733,18 @@ namespace tests::testSuite
                                   benchmarkPath + "list_iface_iteration_hot.mt");
         addOutputVerificationTest("Benchmark: list_iface_foreach_hot",
                                   benchmarkPath + "list_iface_foreach_hot.mt");
+        // MYT-584: one FIFO workload through Queue<Int> per implementation.
+        addOutputVerificationTest("Benchmark: queue_arraydeque_hot",
+                                  benchmarkPath + "queue_arraydeque_hot.mt");
+        addOutputVerificationTest("Benchmark: queue_arrayqueue_hot",
+                                  benchmarkPath + "queue_arrayqueue_hot.mt");
+        addOutputVerificationTest("Benchmark: queue_linkedlist_hot",
+                                  benchmarkPath + "queue_linkedlist_hot.mt");
+        // MYT-585: one Int-keyed map workload per implementation.
+        addOutputVerificationTest("Benchmark: map_hashmap_int_hot",
+                                  benchmarkPath + "map_hashmap_int_hot.mt");
+        addOutputVerificationTest("Benchmark: map_linkedhashmap_int_hot",
+                                  benchmarkPath + "map_linkedhashmap_int_hot.mt");
 
         // ====================================
         // COMMENTED OUT - Test files were not created

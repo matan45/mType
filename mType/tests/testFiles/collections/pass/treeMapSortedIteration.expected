@@ -1,0 +1,7 @@
+Int for-each: 1 3 7 42 64 99
+Int toString: {1=v1, 3=v3, 7=v7, 42=v42, 64=v64, 99=v99}
+getValues first v1 last v99
+String keys(): [alpha, mid, zeta] values(): [2, 3, 1]
+entries(): alpha=2;mid=3;zeta=1;
+stream filter > 5: 4 first 7
+equals HashMap: true true hash alike true

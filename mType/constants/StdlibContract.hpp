@@ -174,13 +174,14 @@ namespace constants::stdlib {
         // method would run its .mt body against the store's empty fields.
         // containsValue is not intercepted (MYT-570): its .mt body reads the
         // values through getValues() and compares with V.equals, so a
-        // hand-written equals is honoured on every key kind.
+        // hand-written equals is honoured on every key kind. isEmpty() is
+        // not intercepted either: AbstractMap/AbstractCollection write it on
+        // size(), which is (the older name empty() was removed by MYT-583).
         constexpr const char* PUT = "put";
         constexpr const char* GET = "get";
         constexpr const char* CONTAINS_KEY = "containsKey";
         constexpr const char* REMOVE = "remove";
         constexpr const char* SIZE = "size";
-        constexpr const char* EMPTY = "empty";
         constexpr const char* CLEAR = "clear";
         constexpr const char* GET_KEYS = "getKeys";
         constexpr const char* GET_VALUES = "getValues";
@@ -190,7 +191,7 @@ namespace constants::stdlib {
         constexpr const char* TYPE_PARAMS[] = { KEY_TYPE_PARAM, VALUE_TYPE_PARAM };
         constexpr ContractMethod NATIVE_STORE_METHODS[] = {
             { PUT, 2 }, { GET, 1 }, { CONTAINS_KEY, 1 }, { REMOVE, 1 },
-            { SIZE, 0 }, { EMPTY, 0 }, { CLEAR, 0 }, { GET_KEYS, 0 },
+            { SIZE, 0 }, { CLEAR, 0 }, { GET_KEYS, 0 },
             { GET_VALUES, 0 }, { TO_ARRAY, 0 },
         };
     }
@@ -209,17 +210,16 @@ namespace constants::stdlib {
         constexpr const char* CONTAINS = "contains";
         constexpr const char* REMOVE = "remove";
         constexpr const char* TO_ARRAY = "toArray";
-        // The native-store dispatch handles these three for maps and sets in
+        // The native-store dispatch handles these two for maps and sets in
         // one shared branch, so they are the same names as HashMap's.
         constexpr const char* SIZE = hashMap::SIZE;
-        constexpr const char* EMPTY = hashMap::EMPTY;
         constexpr const char* CLEAR = hashMap::CLEAR;
 
         constexpr const char* FIELDS[] = { ELEMENTS, HASHES, CAPACITY, COUNT };
         constexpr const char* TYPE_PARAMS[] = { ELEMENT_TYPE_PARAM };
         constexpr ContractMethod NATIVE_STORE_METHODS[] = {
             { ADD, 1 }, { CONTAINS, 1 }, { REMOVE, 1 }, { SIZE, 0 },
-            { EMPTY, 0 }, { CLEAR, 0 }, { TO_ARRAY, 0 },
+            { CLEAR, 0 }, { TO_ARRAY, 0 },
         };
     }
 

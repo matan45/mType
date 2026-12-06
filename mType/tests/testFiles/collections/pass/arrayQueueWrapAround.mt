@@ -22,7 +22,7 @@ function main(): void {
 
     print("size: " + q.size());
 
-    while (!q.empty()) {
+    while (!q.isEmpty()) {
         Int v = q.dequeue();
         print("out: " + v.getValue());
     }

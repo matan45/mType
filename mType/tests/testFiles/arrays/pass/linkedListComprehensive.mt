@@ -35,7 +35,7 @@ function testLinkedListFixed(): void {
     LinkedList<String> list = new LinkedList<String>();
 
     print("Empty list size: " + list.size());
-    print("Empty list is empty: " + list.empty());
+    print("Empty list is empty: " + list.isEmpty());
 
     // Add elements
     list.add(new String("First"));
@@ -54,7 +54,7 @@ function testLinkedListFixed(): void {
     print("\n=== Test 2: Insert Operations ===");
     list.addFirst(new String("Before First"));
     list.addLast(new String("After Last"));
-    list.addAt(2, new String("Inserted"));
+    list.add(2, new String("Inserted"));
 
     print("After insertions:");
     print("Size: " + list.size());

@@ -2,11 +2,43 @@
 
 This file summarizes user-visible changes for mType releases.
 
-## Unreleased — collections and streams (MYT-563)
+## Unreleased — collections and streams (MYT-563, MYT-564)
+
+### Removed names: the breaking release (MYT-583)
+
+Each collection and stream operation now has one name. Scripts that call a removed name stop compiling ("Instance method 'empty' not found in class 'ArrayList'", "Method 'sortedWith' not found in interface 'Stream'"); rename the call as below. The counts are the call sites migrated in this repository (fixtures, examples, docs).
+
+| Removed | Use | Call sites migrated |
+|---|---|---|
+| `empty()` (every collection and map) | `isEmpty()` | 69 in 30 files |
+| `sortWith(Comparator)` (lists) | `sort(Comparator)` | 17 in 9 files |
+| `Stream.sortedWith(Comparator)` | `sorted(Comparator)` | 14 in 11 files |
+| `Stream.reduceWithIdentity(identity, op)` | `reduce(identity, op)` | 7 in 7 files |
+| `List.insert(index, item)` | `add(index, item)` | 9 in 2 files |
+| `LinkedList.addAt(index, item)` | `add(index, item)` | 5 in 3 files |
+| `List.removeAt(index): bool` | `removeAt(index): T`, the removed element | 25 calls in 11 files reviewed; 4 printed the result and now print the element |
+
+`Map.get` and `Map.put` keep returning `V` (`null` when the key is absent / had no value), as in Java: changing them to `V?` was declined (about 120 `get` and 14 used `put` results would have needed a null check). `getOrDefault` and `containsKey` are the null-free paths.
+
+### Collections and streams, advanced (MYT-564)
+
+- Interfaces may overload a method name by parameter count (MYT-581). A class must implement each overload; the implements-check matches name plus arity, so extra overloads may be declared in any order. Two same-name methods with the same parameter count in one interface are a compile error. An interface with two signatures is still not lambda-assignable.
+- Java-shaped overloads (MYT-582): `Stream.sorted(Comparator)`, `Stream.reduce(identity, op)`, `List.add(int index, T item)` beside `add(T item)`.
+- `ArrayDeque<T>`; `Deque<T> extends Queue<T>`, so `LinkedList` and `Stack` gained `peek()` / `peekOrNull()` and every deque is a `Queue<T>` (MYT-584).
+- `LinkedHashMap<K, V>` and `LinkedHashSet<T>`, insertion-ordered (MYT-585). `Collectors::groupingBy` and `toMap` return a `LinkedHashMap`: groups come in order of first occurrence.
+- `PriorityQueue<T>`, a binary heap with `PriorityQueue::natural<U>()` (MYT-586).
+- `TreeMap<K, V>` / `TreeSet<T>` (AVL trees) with the `SortedMap` / `SortedSet` interfaces: `firstKey`, `lastKey`, `floorKey`, `ceilingKey`, `lowerKey`, `higherKey` (MYT-587).
+- `lib/utils/`: `Lists`, `Sets`, `Maps` (factories `of` / `ofEntries` / `copyOf` / `empty` returning unmodifiable collections, and `unmodifiable` views), `Collections` (`sort`, `binarySearch`, `shuffle`, `min`, `max`, `reverse`, `fill`, `frequency`) and `Arrays` (`asList`, `copyOf`, `copyOfRange`, `fill`, `indexOf`) (MYT-588). `new Random(seed)` is a seeded generator (`nextBelow(bound)`).
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| `Json.serialize` of an object whose field (or an array element) holds a function value (lambda) | wrote `null`; the restored object failed on first use | `UnsupportedOperationException` naming the field (`PriorityQueue`, `TreeMap` and `TreeSet` are not serialisable) | MYT-586 |
+| Group order of `Collectors::groupingBy` / `toMap` | unspecified (`HashMap`) | order of first occurrence (`LinkedHashMap`) | MYT-585 |
+| `xs.add(i, x)` on a `List` | compile error (no 2-argument `add`) | inserts at `i` | MYT-582 |
 
 ### Migration table
 
-Old names stay as aliases until the breaking release (MYT-583); behaviour changes apply now.
+Behaviour changes of the collections and streams release. The "alias kept" rows were removed by MYT-583 (table above).
 
 | Area | Before | Now | Story |
 |---|---|---|---|
@@ -78,6 +110,8 @@ The compiler decides per method: one that only reads `this` is called as before 
 
 ### Engine fixes found by this work
 
+- A class with a generic parent (`ArrayList extends AbstractList<T>`, `GChild<T> extends GBase<T>`) lost its parent when loaded from `.mtc` or a `.mtcLib`: every inherited method was "not found" / "has no bytecode". Both loaders now link by the parent's base name and restore its type arguments (MYT-592).
+- `mType --run-cached file.mtc --no-jit` (either order) lexed the bytecode file as a script; `--run-cached` now takes `--no-jit` (MYT-592).
 - A `finally` block that calls a method kept or lost its pending exception depending on code layout; it now always rethrows it in its own frame (MYT-572).
 - JIT: `a < b && x` with a boxed right operand returned a stale value after tier-up (MYT-572).
 - The cycle collector freed live objects referenced from two fields through one Value bridge, such as doubly linked nodes (MYT-573).

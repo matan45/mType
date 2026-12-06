@@ -1,0 +1,2 @@
+1000 values dequeue in sorted order: true, empty after: true
+removed 334, 666 left, still in order: true

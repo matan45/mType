@@ -48,6 +48,9 @@ namespace tests::testFramework
         void addOutputVerificationTest(const std::string& name, const std::string& filePath);
         void addInteropTest(const std::string& name, const std::string& filePath);
         void addExeTest(const std::string& name, const std::string& mtprojPath);
+        // MYT-592: an output fixture compiled to .mtc and run from the .mtc;
+        // verified against the same <name>.expected as the source run.
+        void addMtcRoundTripTest(const std::string& name, const std::string& filePath);
         // MYT-326 — like addExeTest, but the produced exe is built with --gui
         // (windowed-subsystem launcher). Exercises the mtype-launcher-gui binary.
         void addExeGuiTest(const std::string& name, const std::string& mtprojPath);

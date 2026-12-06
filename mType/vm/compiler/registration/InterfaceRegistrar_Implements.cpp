@@ -1,5 +1,6 @@
 #include "InterfaceRegistrar.hpp"
 #include <cstddef>
+#include <optional>
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../errors/TypeException.hpp"
@@ -11,8 +12,9 @@
 //   generic arguments substituted through each `extends` link (MYT-595);
 // - a method inherited from a base class satisfies it, with the base's type
 //   parameters mapped into the implementing class's scope (MYT-594).
-// Method lookup is by name, most-derived declaring class first, first overload
-// (the pre-existing rule; same-name overloads are MYT-581's seam).
+// MYT-581: method lookup is by name plus parameter count, most-derived
+// declaring class first, so an interface may overload a name by arity and a
+// class may declare extra overloads in any order.
 //
 // MYT-607: the type-argument substitution itself is SupertypeProjector's
 // (bindParameters / substitutedSupertypes / ownerBindings), shared with the
@@ -69,21 +71,64 @@ namespace vm::compiler::registration
             return self;
         }
 
+        // The declaration of `methodName` with `arity` parameters, else the
+        // first one with that name, else `fallback`.
         ast::SourceLocation findMethodLocation(
             ast::ClassNode* classNode,
             const std::string& methodName,
+            size_t arity,
             const ast::SourceLocation& fallback)
         {
             if (!classNode) return fallback;
+            const ast::SourceLocation* firstByName = nullptr;
             for (const auto& methodNodePtr : classNode->getMethods())
             {
                 auto* methodNode = dynamic_cast<ast::nodes::classes::MethodNode*>(methodNodePtr.get());
-                if (methodNode && methodNode->getName() == methodName)
+                if (!methodNode || methodNode->getName() != methodName) continue;
+                if (methodNode->getParameterCount() == arity) return methodNode->getLocation();
+                if (!firstByName) firstByName = &methodNode->getLocation();
+            }
+            return firstByName ? *firstByName : fallback;
+        }
+
+        // Parameter count without the implicit `this`.
+        size_t userArity(const runtimeTypes::klass::MethodDefinition& method)
+        {
+            const size_t count = method.getParameters().size();
+            return (!method.isStatic() && count > 0) ? count - 1 : count;
+        }
+
+        // The overload of `methodName` declared by `owner` itself (instance
+        // methods first, then static), matching `arity` when one is given.
+        std::shared_ptr<runtimeTypes::klass::MethodDefinition> ownOverload(
+            const runtimeTypes::klass::ClassDefinition& owner,
+            const std::string& methodName,
+            std::optional<size_t> arity)
+        {
+            if (!arity) return owner.getMethod(methodName);
+            for (const auto& overloads : {owner.getAllInstanceMethodOverloads(methodName),
+                                          owner.getAllStaticMethodOverloads(methodName)})
+            {
+                for (const auto& method : overloads)
                 {
-                    return methodNode->getLocation();
+                    if (method && userArity(*method) == *arity) return method;
                 }
             }
-            return fallback;
+            return nullptr;
+        }
+
+        // How many overloads of `methodName` the class and its ancestors declare.
+        size_t overloadCount(std::shared_ptr<runtimeTypes::klass::ClassDefinition> current,
+                             const std::string& methodName)
+        {
+            size_t count = 0;
+            for (int depth = 0; current && depth <= kMaxClassChainDepth; ++depth)
+            {
+                count += current->getAllInstanceMethodOverloads(methodName).size() +
+                         current->getAllStaticMethodOverloads(methodName).size();
+                current = current->getParentClass();
+            }
+            return count;
         }
     }
 
@@ -197,14 +242,15 @@ namespace vm::compiler::registration
 
     InterfaceRegistrar::ImplementingMethod InterfaceRegistrar::findImplementingMethod(
         const ClassDefPtr& classDef,
-        const std::string& methodName
+        const std::string& methodName,
+        std::optional<size_t> arity
     ) const
     {
         ImplementingMethod found;
         ClassDefPtr current = classDef;
         for (int depth = 0; current && depth <= kMaxClassChainDepth; ++depth)
         {
-            if (auto method = current->getMethod(methodName)) {
+            if (auto method = ownOverload(*current, methodName, arity)) {
                 found.method = method;
                 found.declaringClass = current;
                 found.inherited = (current != classDef);
@@ -244,8 +290,24 @@ namespace vm::compiler::registration
     ) const
     {
         const ast::SourceLocation classLocation = classNode ? classNode->getLocation() : ast::SourceLocation();
-        const ast::SourceLocation methodLocation = findMethodLocation(classNode, signature.name, classLocation);
-        const ImplementingMethod impl = findImplementingMethod(classDef, signature.name);
+        const size_t arity = signature.parameters.size();
+        const ast::SourceLocation methodLocation = findMethodLocation(classNode, signature.name, arity, classLocation);
+        ImplementingMethod impl = findImplementingMethod(classDef, signature.name, arity);
+
+        // MYT-581: no overload with the interface's parameter count.
+        if (!impl.method) {
+            impl = findImplementingMethod(classDef, signature.name, std::nullopt);
+            if (impl.method && overloadCount(classDef, signature.name) > 1) {
+                throw errors::TypeException(
+                    "Class '" + classDef->getName() + "' has no overload of method '" + signature.name +
+                    "' with " + std::to_string(arity) + " parameters, which interface '" +
+                    required.displayName + "' requires" + viaSuffix(required.viaName),
+                    methodLocation
+                );
+            }
+            // A single overload of another arity: validateParameters words it
+            // as before ("has N parameters but interface ... requires M").
+        }
 
         // An inherited abstract method implements nothing for a concrete class.
         if (!impl.method || (impl.method->isAbstract() && !classDef->isAbstract())) {

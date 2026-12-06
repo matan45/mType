@@ -111,6 +111,7 @@ namespace vm::compiler::registration
         }
 
         auto interfaceDef = describeInterface(interfaceNode);
+        rejectSameArityOverloads(interfaceNode, *interfaceDef);
 
         // Register interface FIRST (needed for hierarchy validation)
         interfaceRegistry->registerInterface(interfaceName, interfaceDef);
@@ -180,6 +181,36 @@ namespace vm::compiler::registration
             }
         }
         return interfaceDef;
+    }
+
+    // MYT-581: an interface may overload a method name by parameter count only.
+    // Two signatures with the same name and count are ambiguous at a call
+    // site (and a lambda argument has no type until one is chosen), so they
+    // are rejected here, at the second declaration.
+    void InterfaceRegistrar::rejectSameArityOverloads(
+        ast::nodes::classes::InterfaceNode* interfaceNode,
+        const runtimeTypes::klass::InterfaceDefinition& interfaceDef) const
+    {
+        const auto& signatures = interfaceDef.getMethodSignatures();
+        for (size_t i = 1; i < signatures.size(); ++i) {
+            const auto* first = interfaceDef.findMethod(signatures[i].name, signatures[i].parameters.size());
+            if (first == &signatures[i]) continue;
+            ast::SourceLocation location = interfaceNode->getLocation();
+            size_t seen = 0;
+            for (const auto& method : interfaceNode->getMethods()) {
+                auto* functionNode = dynamic_cast<ast::FunctionNode*>(method.get());
+                if (functionNode && seen++ == i) {
+                    location = functionNode->getLocation();
+                    break;
+                }
+            }
+            throw errors::TypeException(
+                "Interface '" + interfaceDef.getName() + "' declares method '" + signatures[i].name +
+                "' twice with " + std::to_string(signatures[i].parameters.size()) +
+                " parameters; overloads of an interface method must differ in parameter count",
+                location
+            );
+        }
     }
 
     // MYT-598: whether a second declaration of an interface says exactly what

@@ -39,7 +39,7 @@ function sortSorted(int n): int {
     for (int i = 0; i < n; i = i + 1) {
         xs.add(new Int(i));
     }
-    xs.sortWith(byValue);
+    xs.sort(byValue);
     return sortedChecksum(xs);
 }
 

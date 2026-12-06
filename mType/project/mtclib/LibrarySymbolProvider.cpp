@@ -211,17 +211,15 @@ namespace project::mtclib
 
             auto& classDef = it->second;
 
-            // Try library-internal parent first
-            auto parentIt = classMap.find(classMeta.parentClassName);
-            if (parentIt != classMap.end()) {
-                classDef->setParentClass(parentIt->second);
-            } else {
-                // Fall back to environment (e.g., Object, Exception from stdlib)
-                auto parentDef = classRegistry->findClass(classMeta.parentClassName);
-                if (parentDef) {
-                    classDef->setParentClass(parentDef);
-                }
-            }
+            // Library-internal parent first, then the environment (e.g.
+            // Object, Exception from the stdlib). MYT-592: by base name, with
+            // the recorded type arguments mapped (generic parents).
+            services::LoadedDefinitionFacts::linkParent(*classDef, classMeta.parentClassName,
+                [&](const std::string& name) -> std::shared_ptr<runtimeTypes::klass::ClassDefinition> {
+                    auto parentIt = classMap.find(name);
+                    if (parentIt != classMap.end()) return parentIt->second;
+                    return classRegistry->findClass(name);
+                });
         }
 
         // MYT-611: with every stub populated and linked.

@@ -43,7 +43,7 @@ function show(Int? v): string {
 
 function main(): void {
     Deque<Int> d = new Stack<Int>();
-    print("empty at start: " + d.empty());
+    print("empty at start: " + d.isEmpty());
     try {
         d.peekFirst();
         print("peekFirst on empty: no throw");
@@ -100,7 +100,7 @@ function main(): void {
 
     d.clear();
     print("size after clear: " + d.size());
-    print("empty after clear: " + d.empty());
+    print("empty after clear: " + d.isEmpty());
 }
 main();
 

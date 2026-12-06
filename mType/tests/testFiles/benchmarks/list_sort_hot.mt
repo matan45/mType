@@ -1,6 +1,6 @@
 // MYT-568: baseline for list sorting before the MYT-573 base-class refactor.
 // TARGET: ~0.3-1s JIT-on.
-// Path: ArrayList.sortWith(Comparator) -> SortUtils::quicksort, a recursive
+// Path: ArrayList.sort(Comparator) -> SortUtils::quicksort, a recursive
 // last-pivot Lomuto quicksort (lib/utils/SortUtils.mt:24-49), with a lambda
 // comparator. Three inputs:
 //   - random:   Park-Miller LCG values, recursion depth ~O(log n);
@@ -52,7 +52,7 @@ function sortRandom(ArrayList<Int> xs, Comparator<Int> cmp, int n, int rounds): 
     int acc = 0;
     for (int r = 0; r < rounds; r = r + 1) {
         seed = fillRandom(xs, n, seed);
-        xs.sortWith(cmp);
+        xs.sort(cmp);
         int c = sortedChecksum(xs);
         if (c < 0) {
             return -1;
@@ -69,7 +69,7 @@ function sortAlreadySorted(ArrayList<Int> xs, Comparator<Int> cmp, int n, int ro
     }
     int acc = 0;
     for (int r = 0; r < rounds; r = r + 1) {
-        xs.sortWith(cmp);
+        xs.sort(cmp);
         int c = sortedChecksum(xs);
         if (c < 0) {
             return -1;
@@ -86,7 +86,7 @@ function sortReversed(ArrayList<Int> xs, Comparator<Int> cmp, int n, int rounds)
         for (int i = n - 1; i >= 0; i = i - 1) {
             xs.add(new Int(i * 7 + 3));
         }
-        xs.sortWith(cmp);
+        xs.sort(cmp);
         int c = sortedChecksum(xs);
         if (c < 0) {
             return -1;

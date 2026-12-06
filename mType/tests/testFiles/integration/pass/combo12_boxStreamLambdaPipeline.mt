@@ -26,7 +26,7 @@ function main(): void {
     // Reduce: sum
     print("--- Reduce sum ---");
     Int sum = Streams::of(numbers)
-        .reduceWithIdentity(0, (a, b) -> a + b);
+        .reduce(0, (a, b) -> a + b);
     print("Sum 1-10: " + sum.getValue());
 
     // Count

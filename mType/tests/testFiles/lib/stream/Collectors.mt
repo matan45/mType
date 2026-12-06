@@ -6,8 +6,9 @@
  * erased), so write the target type on the variable:
  *   List<Int> evens = xs.stream().filter(x -> x.getValue() % 2 == 0).collect(Collectors::toList<Int>());
  *
- * Group order in groupingBy / toMap follows HashMap and is unspecified; look
- * groups up by key or sort the keys.
+ * groupingBy and toMap return a LinkedHashMap (MYT-585): groups and entries
+ * appear in the order of the first element with that key. partitioningBy
+ * keeps a HashMap with the two keys false and true.
  *
  * This file imports collections, and nothing in the library imports it, so it
  * adds no import cycle (see the rule in Stream.mt).
@@ -16,6 +17,7 @@ import * from "Collector.mt";
 import * from "../collections/ArrayList.mt";
 import * from "../collections/HashSet.mt";
 import * from "../collections/HashMap.mt";
+import * from "../collections/LinkedHashMap.mt";
 import * from "../interfaces/List.mt";
 import * from "../interfaces/Set.mt";
 import * from "../interfaces/Map.mt";
@@ -117,12 +119,12 @@ class ToSetCollector<T> implements Collector<T, Set<T>> {
 class ToMapCollector<T, K, V> implements Collector<T, Map<K, V>> {
     Function<T, K> keyFn;
     Function<T, V> valueFn;
-    HashMap<K, V> result;
+    LinkedHashMap<K, V> result;
     bool finished;
     constructor(Function<T, K> keyFn, Function<T, V> valueFn) {
         this.keyFn = keyFn;
         this.valueFn = valueFn;
-        this.result = new HashMap<K, V>();
+        this.result = new LinkedHashMap<K, V>();
         this.finished = false;
     }
     public function accumulate(T item): void {
@@ -142,11 +144,11 @@ class ToMapCollector<T, K, V> implements Collector<T, Map<K, V>> {
 
 class GroupingCollector<T, K> implements Collector<T, Map<K, List<T>>> {
     Function<T, K> keyFn;
-    HashMap<K, List<T>> groups;
+    LinkedHashMap<K, List<T>> groups;
     bool finished;
     constructor(Function<T, K> keyFn) {
         this.keyFn = keyFn;
-        this.groups = new HashMap<K, List<T>>();
+        this.groups = new LinkedHashMap<K, List<T>>();
         this.finished = false;
     }
     public function accumulate(T item): void {

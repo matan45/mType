@@ -1,0 +1,3 @@
+restored [1, 2, 3] size 3 same text true
+still a deque [0, 1, 2, 3, 4] 4 0
+empty round trip then use [6, 7]

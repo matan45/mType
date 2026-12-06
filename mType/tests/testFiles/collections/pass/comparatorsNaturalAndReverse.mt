@@ -21,7 +21,7 @@ print("reverse: " + a.toString() + " " + b.toString());
 a.sort(Comparators::naturalOrder<Int>());
 b.sort(Comparators::naturalOrder<String>());
 print("natural: " + a.toString() + " " + b.toString());
-Int[] top = a.stream().sortedWith(Comparators::reverseOrder<Int>()).limit(2).toArray();
+Int[] top = a.stream().sorted(Comparators::reverseOrder<Int>()).limit(2).toArray();
 print("stream top two: " + top[0].getValue() + " " + top[1].getValue());
 
 // Expected output:

@@ -27,7 +27,7 @@ try { list.stream().forEach(consumers[0]); } catch (IllegalArgumentException e) 
 try { list.stream().anyMatch(predicates[0]); } catch (IllegalArgumentException e) { print(e.getMessage()); }
 try { list.stream().allMatch(predicates[0]); } catch (IllegalArgumentException e) { print(e.getMessage()); }
 try { list.stream().noneMatch(predicates[0]); } catch (IllegalArgumentException e) { print(e.getMessage()); }
-try { list.stream().sortedWith(comparators[0]); } catch (IllegalArgumentException e) { print(e.getMessage()); }
+try { list.stream().sorted(comparators[0]); } catch (IllegalArgumentException e) { print(e.getMessage()); }
 
 // Expected output:
 // Stream.filter: predicate cannot be null
@@ -35,4 +35,4 @@ try { list.stream().sortedWith(comparators[0]); } catch (IllegalArgumentExceptio
 // Stream.anyMatch: predicate cannot be null
 // Stream.allMatch: predicate cannot be null
 // Stream.noneMatch: predicate cannot be null
-// Stream.sortedWith: comparator cannot be null
+// Stream.sorted: comparator cannot be null

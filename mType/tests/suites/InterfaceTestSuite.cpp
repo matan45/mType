@@ -390,20 +390,43 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED,
                         "Class 'HalfLst' must implement method 'size' from interface 'Coll<T>' (via 'Lst<T>')");
 
-        // Probe 4/4b: same-name interface methods of different arity (MYT-581)
-        // tripwires: flip when MYT-581 lands; then un-skip the target (MYT-581 AC7)
-        addTestFromFile("MYT-565 Probe 4 Interface Arity Overload Rejected",
-                        errorPath + "probeInterfaceArityOverload.mt",
+        // Probe 4/4b: same-name interface methods of different arity. The
+        // tripwires flipped with MYT-581 (AC7); both are pass fixtures now.
+        addOutputVerificationTest("MYT-565 Probe 4 Target Interface Arity Overload",
+                        passPath + "probeInterfaceArityOverloadTarget.mt");
+        addOutputVerificationTest("MYT-565 Probe 4b Extra Overload Declared First Accepted",
+                        passPath + "probeExtraOverloadDeclaredFirst.mt");
+
+        // === MYT-581: ARITY-AWARE INTERFACE METHOD OVERLOADS ===
+        addOutputVerificationTest("MYT-581 Interface Arity Overload",
+                        passPath + "interfaceArityOverload.mt");
+        addOutputVerificationTest("MYT-581 Interface Arity Overload Via Parent Interface",
+                        passPath + "interfaceArityOverloadViaParentInterface.mt");
+        addOutputVerificationTest("MYT-581 Interface Arity Overload Inherited From Base Class",
+                        passPath + "interfaceArityOverloadInheritedFromBase.mt");
+        addOutputVerificationTest("MYT-581 Interface Arity Overload Lambda Argument",
+                        passPath + "interfaceArityOverloadLambdaArgument.mt");
+        addOutputVerificationTest("MYT-581 Interface Arity Overload Generic",
+                        passPath + "interfaceArityOverloadGeneric.mt");
+        addOutputVerificationTest("MYT-581 Interface Arity Overload Hot",
+                        passPath + "interfaceArityOverloadHot.mt");
+        addTestFromFile("MYT-581 Interface Overload Missing Arity Rejected",
+                        errorPath + "interfaceOverloadMissingArity.mt",
                         TestType::ERROR_EXPECTED,
-                        "Method 'put' in class 'SumAcc' has 1 parameters but interface");
-        addSkippedTest("MYT-565 Probe 4 Target Interface Arity Overload",
-                        "MYT-565 target, blocked by MYT-581 (implements-check compares only the "
-                        "first same-name overload). Un-skip as addOutputVerificationTest on "
-                        + passPath + "probeInterfaceArityOverloadTarget.mt");
-        addTestFromFile("MYT-565 Probe 4b Extra Overload Declared First Rejected",
-                        errorPath + "probeExtraOverloadDeclaredFirst.mt",
+                        "Class 'Partial' has no overload of method 'put' with 2 parameters, "
+                        "which interface 'Acc' requires");
+        addTestFromFile("MYT-581 Interface Same Arity Overload Rejected",
+                        errorPath + "interfaceSameArityOverload.mt",
                         TestType::ERROR_EXPECTED,
-                        "Method 'add' in class 'ArrPile' has 2 parameters but interface");
+                        "Interface 'Sink' declares method 'put' twice with 1 parameters");
+        addTestFromFile("MYT-581 Lambda Typed From The Chosen Overload",
+                        errorPath + "interfaceArityOverloadLambdaTyped.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'noSuchMethod' not found in class 'Int'");
+        addTestFromFile("MYT-581 Overloaded Interface Is Not Functional",
+                        errorPath + "interfaceArityOverloadNotFunctional.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign lambda to non-functional interface 'Op'");
 
         // Probe 6: bounded method type parameter on an interface method (fixed by MYT-593)
         addOutputVerificationTest("MYT-565 Probe 6 Target Bounded Interface Method Type Param",

@@ -55,7 +55,7 @@ namespace value
     }
 
     // The kind-specific names (put/get/add/contains, the hot ones) are tested
-    // before the shared size/empty/clear, the order the dispatch had before
+    // before the shared size/clear, the order the dispatch had before
     // MYT-570 unified it.
     bool SpecializedCollectionStorage::invokeIntercepted(std::string_view methodName,
                                                          std::span<const Value> args,
@@ -67,18 +67,13 @@ namespace value
         return handled || invokeShared(methodName, out);
     }
 
-    // size / empty / clear have the same names on maps and sets
+    // size / clear have the same names on maps and sets
     // (StdlibContract.hpp hashSet::SIZE etc. alias hashMap's).
     bool SpecializedCollectionStorage::invokeShared(std::string_view methodName, Value& out)
     {
         if (methodName == stdlib::hashMap::SIZE)
         {
             out = static_cast<int64_t>(size());
-            return true;
-        }
-        if (methodName == stdlib::hashMap::EMPTY)
-        {
-            out = empty();
             return true;
         }
         if (methodName == stdlib::hashMap::CLEAR)

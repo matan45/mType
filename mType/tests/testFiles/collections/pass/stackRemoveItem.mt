@@ -28,7 +28,7 @@ print("remove 1 (bottom): " + s.remove(new Int(1)));
 show(s);
 print("pop: " + s.pop().getValue());
 print("remove 2: " + s.remove(new Int(2)));
-print("empty: " + s.empty());
+print("empty: " + s.isEmpty());
 
 // Expected output:
 // [4 2 3 2 1 ] size 5

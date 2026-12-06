@@ -20,7 +20,7 @@ function main(): void {
         checksum = checksum * 31 + b.getValue();
         checksum = checksum * 31 + c.getValue();
     }
-    print("empty after churn: " + q.empty());
+    print("empty after churn: " + q.isEmpty());
     print("checksum: " + checksum);
 
     print("ArrayQueue multi-cycle churn test passed!");

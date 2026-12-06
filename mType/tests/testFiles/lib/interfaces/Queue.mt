@@ -25,7 +25,7 @@ interface Queue<T> extends Collection<T> {
     // function remove(T item): bool;
     // function contains(T item): bool;
     // function size(): int;
-    // function empty(): bool;
+    // function isEmpty(): bool;
     // function clear(): void;
     // function addAll(T[] items): void;
     // function hashCode(): int;

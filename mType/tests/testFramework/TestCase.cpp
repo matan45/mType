@@ -185,6 +185,10 @@ namespace tests::testFramework
                         }
                     }
                 }
+                else if (type == TestType::MTC_ROUNDTRIP)
+                {
+                    runThroughMtc(testInterpreter);
+                }
                 else if (type == TestType::DIRECT_SCRIPT_WITH_PROJECT)
                 {
                     // MYT-310 — mirror what `mType.exe script.mt` does: walk
@@ -202,6 +206,10 @@ namespace tests::testFramework
                 // Restore stdout
                 std::cout.rdbuf(oldCout);
                 output = outputBuffer.str();
+                if (type == TestType::MTC_ROUNDTRIP)
+                {
+                    output = stripMtcLoaderBanner(output);
+                }
 
                 // Determine test result based on type
                 if (type == TestType::ERROR_EXPECTED)
@@ -211,7 +219,7 @@ namespace tests::testFramework
                     errorMessage = "Expected error but test passed";
                 }
                 else if (type == TestType::OUTPUT_EXPECTED || type == TestType::SCRIPT_INTEROP
-                         || type == TestType::DIRECT_SCRIPT_WITH_PROJECT)
+                         || type == TestType::DIRECT_SCRIPT_WITH_PROJECT || type == TestType::MTC_ROUNDTRIP)
                 {
                     // Verify output against expected file
                     if (verifyOutputAgainstExpected())
@@ -348,6 +356,8 @@ namespace tests::testFramework
             return "EXE_TEST";
         case TestType::EXE_GUI_TEST:
             return "EXE_GUI_TEST";
+        case TestType::MTC_ROUNDTRIP:
+            return "MTC_ROUNDTRIP";
         default:
             return "UNKNOWN";
         }

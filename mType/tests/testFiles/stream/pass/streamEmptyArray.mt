@@ -46,7 +46,7 @@ function main(): void {
 
     // Reduce on non-empty
     print("--- Reduce non-empty ---");
-    Int sum = Streams::of(numbers).reduceWithIdentity(0, (a, b) -> a + b);
+    Int sum = Streams::of(numbers).reduce(0, (a, b) -> a + b);
     print("Sum: " + sum.getValue());
 
     // Map on empty

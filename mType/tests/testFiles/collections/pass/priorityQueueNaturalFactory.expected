@@ -1,0 +1,4 @@
+Int natural: 10 20 30
+String natural: apple mango pear
+user Comparable: 1.2 1.10 2.0
+comparing(cost): build test deploy

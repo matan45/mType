@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -60,5 +61,17 @@ namespace services
         // classes actually loaded).
         static void restoreTrivialConstructors(const std::vector<Program::ClassMetadata>& classes,
                                                const ClassMap& classMap);
+
+        // MYT-592: links `child` to its parent as the metadata records it,
+        // type arguments included ("AbstractList<T>", "GBase<Int>"): the
+        // parent is looked up by its base name and the parent's type
+        // parameters are mapped to the recorded arguments, as
+        // ClassRegistrar::linkSingleClass does from source. A lookup by the
+        // full spelling found no class, so a class with a generic parent ran
+        // from .mtc / .mtcLib with no parent: every inherited method was
+        // "not found" (ArrayList.addAll, from AbstractCollection).
+        using ClassLookup = std::function<std::shared_ptr<runtimeTypes::klass::ClassDefinition>(const std::string&)>;
+        static void linkParent(runtimeTypes::klass::ClassDefinition& child, const std::string& recordedParent,
+                               const ClassLookup& findClass);
     };
 }

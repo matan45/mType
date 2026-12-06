@@ -39,7 +39,7 @@ function countSumIter(Iterator<Int> it): string {
 
 function driveCollectionArrayList(string name, ArrayList<Int> c): void {
     print("== Collection " + name + " ==");
-    print("empty at start: " + c.empty());
+    print("empty at start: " + c.isEmpty());
     print("add 1: " + c.add(1));
     print("add 2: " + c.add(2));
     print("add 2 again: " + c.add(2));
@@ -60,12 +60,12 @@ function driveCollectionArrayList(string name, ArrayList<Int> c): void {
     print("hashCode stable: " + (c.hashCode() == c.hashCode()));
     c.clear();
     print("size after clear: " + c.size());
-    print("empty after clear: " + c.empty());
+    print("empty after clear: " + c.isEmpty());
 }
 
 function driveCollectionLinkedList(string name, LinkedList<Int> c): void {
     print("== Collection " + name + " ==");
-    print("empty at start: " + c.empty());
+    print("empty at start: " + c.isEmpty());
     print("add 1: " + c.add(1));
     print("add 2: " + c.add(2));
     print("add 2 again: " + c.add(2));
@@ -86,12 +86,12 @@ function driveCollectionLinkedList(string name, LinkedList<Int> c): void {
     print("hashCode stable: " + (c.hashCode() == c.hashCode()));
     c.clear();
     print("size after clear: " + c.size());
-    print("empty after clear: " + c.empty());
+    print("empty after clear: " + c.isEmpty());
 }
 
 function driveCollectionHashSet(string name, HashSet<Int> c): void {
     print("== Collection " + name + " ==");
-    print("empty at start: " + c.empty());
+    print("empty at start: " + c.isEmpty());
     print("add 1: " + c.add(1));
     print("add 2: " + c.add(2));
     print("add 2 again: " + c.add(2));
@@ -112,12 +112,12 @@ function driveCollectionHashSet(string name, HashSet<Int> c): void {
     print("hashCode stable: " + (c.hashCode() == c.hashCode()));
     c.clear();
     print("size after clear: " + c.size());
-    print("empty after clear: " + c.empty());
+    print("empty after clear: " + c.isEmpty());
 }
 
 function driveCollectionArrayQueue(string name, ArrayQueue<Int> c): void {
     print("== Collection " + name + " ==");
-    print("empty at start: " + c.empty());
+    print("empty at start: " + c.isEmpty());
     print("add 1: " + c.add(1));
     print("add 2: " + c.add(2));
     print("add 2 again: " + c.add(2));
@@ -138,12 +138,12 @@ function driveCollectionArrayQueue(string name, ArrayQueue<Int> c): void {
     print("hashCode stable: " + (c.hashCode() == c.hashCode()));
     c.clear();
     print("size after clear: " + c.size());
-    print("empty after clear: " + c.empty());
+    print("empty after clear: " + c.isEmpty());
 }
 
 function driveCollectionStack(string name, Stack<Int> c): void {
     print("== Collection " + name + " ==");
-    print("empty at start: " + c.empty());
+    print("empty at start: " + c.isEmpty());
     print("add 1: " + c.add(1));
     print("add 2: " + c.add(2));
     print("add 2 again: " + c.add(2));
@@ -164,7 +164,7 @@ function driveCollectionStack(string name, Stack<Int> c): void {
     print("hashCode stable: " + (c.hashCode() == c.hashCode()));
     c.clear();
     print("size after clear: " + c.size());
-    print("empty after clear: " + c.empty());
+    print("empty after clear: " + c.isEmpty());
 }
 
 function driveIterableArrayList(string name, ArrayList<Int> src): void {

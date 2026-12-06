@@ -52,18 +52,15 @@ interface Map<K,V> extends Iterable<K> {
     // Returns the number of key-value mappings in this map
     function size(): int;
 
-    // Returns true if this map contains no key-value mappings.
-    // Deprecated alias of isEmpty() (MYT-575); removed by MYT-583.
-    function empty(): bool;
-
-    // Returns true if this map contains no key-value mappings (MYT-575)
+    // Returns true if this map contains no key-value mappings (MYT-575; the
+    // older name empty() was removed by MYT-583)
     function isEmpty(): bool;
 
     // ===== MYT-575: Java/C#-style map operations =====
     // Written once in AbstractMap through get/put/containsKey/remove/getKeys/
     // getValues/size, so they behave the same on store-backed maps.
-    // get() and put() keep returning V (null when absent), as in Java; see the
-    // open decision on MYT-575.
+    // get() and put() keep returning V (null when absent), as in Java: making
+    // them V? was declined in MYT-583 (decision recorded there).
 
     // The value for key, or fallback when the key is absent
     function getOrDefault(K key, V fallback): V;

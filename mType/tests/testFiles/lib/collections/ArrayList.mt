@@ -95,10 +95,6 @@ class ArrayList<T> extends AbstractList<T> implements List<T> {
         return this.count;
     }
 
-    public function empty(): bool {
-        return this.count == 0;
-    }
-
     // Vacated slots are cleared so the list does not keep removed elements alive.
     public function clear(): void {
         for (int i = 0; i < this.count; i++) {
@@ -107,17 +103,19 @@ class ArrayList<T> extends AbstractList<T> implements List<T> {
         this.count = 0;
     }
 
-    public function removeAt(int index): bool {
+    // Removes and returns the element at index (MYT-583: was bool).
+    public function removeAt(int index): T {
         if (index < 0 || index >= this.count) {
             throw new IndexOutOfBoundsException("Index " + index + " out of bounds for size " + this.count);
         }
 
+        T removed = this.data[index];
         for (int i = index; i < this.count - 1; i++) {
             this.data[i] = this.data[i + 1];
         }
         this.count--;
         this.data[this.count] = null;
-        return true;
+        return removed;
     }
 
     public function remove(T item): bool {
@@ -127,7 +125,8 @@ class ArrayList<T> extends AbstractList<T> implements List<T> {
 
         for (int i = 0; i < this.count; i++) {
             if (this.data[i] != null && this.data[i].equals(item)) {
-                return this.removeAt(i);
+                this.removeAt(i);
+                return true;
             }
         }
         return false;
@@ -196,12 +195,12 @@ class ArrayList<T> extends AbstractList<T> implements List<T> {
     }
 
     // Inserts at index, shifting later elements right; index == size() appends.
-    public function insert(int index, T item): void {
+    public function add(int index, T item): void {
         if (index < 0 || index > this.count) {
             throw new IndexOutOfBoundsException("Index " + index + " out of bounds for size " + this.count);
         }
         if (item == null) {
-            throw new IllegalArgumentException("ArrayList.insert: element cannot be null");
+            throw new IllegalArgumentException("ArrayList.add: element cannot be null");
         }
         if (this.count >= this.capacity) {
             this.resize();

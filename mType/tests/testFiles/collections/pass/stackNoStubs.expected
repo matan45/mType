@@ -1,0 +1,6 @@
+front-to-rear [3, 2, 1, 0]
+peekFirst 3 peekLast 0 peek 3
+removeLast 0 removeFirst 3 dequeue 2
+pop 1 empty true
+OrNull on empty: true true true
+remove 5 true contains 6 true size 1

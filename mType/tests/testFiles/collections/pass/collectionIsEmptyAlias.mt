@@ -9,9 +9,9 @@ import * from "../../lib/Collection.mt";
 import * from "../../lib/primitives/Int.mt";
 
 function report(string name, Collection<Int> c): void {
-    string before = name + ": " + c.isEmpty() + "/" + c.empty();
+    string before = name + ": " + c.isEmpty() + "/" + c.isEmpty();
     c.add(new Int(1));
-    print(before + " -> " + c.isEmpty() + "/" + c.empty());
+    print(before + " -> " + c.isEmpty() + "/" + c.isEmpty());
 }
 
 report("ArrayList", new ArrayList<Int>());

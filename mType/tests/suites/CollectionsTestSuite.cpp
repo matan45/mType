@@ -7,6 +7,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include "../../constants/StdlibContract.hpp"
@@ -174,6 +175,62 @@ namespace tests::testSuite
             catch (const std::exception& e)
             {
                 failures.push_back("for-each over " + source + " did not complete: " + e.what());
+            }
+        }
+
+        // MYT-588 AC4: the unmodifiable wrappers extend no base class, so each
+        // must DECLARE every method of its interface closure (through
+        // `extends`), by name and parameter count. Interfaces have no default
+        // methods: a wrapper that inherited a mutator from a base would accept
+        // a write silently instead of throwing.
+        void checkWrapperDeclaresInterface(const environment::Environment& env, const std::string& wrapper,
+                                           const std::string& iface, Failures& failures)
+        {
+            auto classDef = env.findClass(wrapper);
+            if (!classDef)
+            {
+                failures.push_back("class " + wrapper + " not found");
+                return;
+            }
+            std::vector<std::string> pending{iface};
+            std::unordered_set<std::string> seen;
+            size_t checked = 0;
+            while (!pending.empty())
+            {
+                const std::string base = pending.back().substr(0, pending.back().find('<'));
+                pending.pop_back();
+                auto def = seen.insert(base).second ? env.findInterface(base) : nullptr;
+                if (!def) continue;
+                for (const auto& sig : def->getMethodSignatures())
+                {
+                    ++checked;
+                    bool declared = false;
+                    for (const auto& method : classDef->getAllInstanceMethodOverloads(sig.name))
+                        declared = declared || (method && method->getParameters().size() == sig.parameters.size() + 1);
+                    if (!declared)
+                        failures.push_back(wrapper + " does not declare " + base + "." + sig.name + "/" +
+                                           std::to_string(sig.parameters.size()));
+                }
+                for (const auto& parent : def->getExtendedInterfaces())
+                    pending.push_back(parent);
+            }
+            if (checked < 10)
+                failures.push_back(wrapper + ": only " + std::to_string(checked) + " methods found in " + iface);
+        }
+
+        void checkUnmodifiableWrappers(services::ScriptAPI& api)
+        {
+            const environment::Environment& env = *api.getEnvironment();
+            Failures failures;
+            checkWrapperDeclaresInterface(env, "UnmodifiableList", "List", failures);
+            checkWrapperDeclaresInterface(env, "UnmodifiableSet", "Set", failures);
+            checkWrapperDeclaresInterface(env, "UnmodifiableMap", "Map", failures);
+            if (!failures.empty())
+            {
+                std::string msg = "unmodifiable wrappers miss interface methods:";
+                for (const auto& failure : failures)
+                    msg += "\n  - " + failure;
+                throw std::runtime_error(msg);
             }
         }
 
@@ -894,7 +951,7 @@ namespace tests::testSuite
         addTestFromFile("MYT-614 Interface Method Called With Too Many Arguments",
                         errorPath + "ifaceCanaryWrongArity.mt",
                         TestType::ERROR_EXPECTED,
-                        "Method 'add' expects 1 parameter(s) but got 2");
+                        "Method 'contains' expects 1 parameter(s) but got 2");
 
         addTestFromFile("MYT-614 Interface Method Called With Too Few Arguments",
                         errorPath + "ifaceWrongArityTooFew.mt",
@@ -1141,7 +1198,7 @@ namespace tests::testSuite
         // === MYT-574 COLLECTION AND LIST API ===
         // Declared on Collection / List / Queue / Deque and written once in
         // AbstractCollection / AbstractList where public primitives suffice.
-        addOutputVerificationTest("MYT-574 isEmpty Alias Of empty",
+        addOutputVerificationTest("MYT-574 isEmpty On All Six Collections",
                                   passPath + "collectionIsEmptyAlias.mt");
         addOutputVerificationTest("MYT-574 Collection forEach",
                                   passPath + "collectionForEach.mt");
@@ -1155,7 +1212,7 @@ namespace tests::testSuite
                                   passPath + "collectionBulkOpsSelfArgument.mt");
         addOutputVerificationTest("MYT-574 stream() Through Collection Receivers",
                                   passPath + "collectionStreamViaInterface.mt");
-        addOutputVerificationTest("MYT-574 List insert",
+        addOutputVerificationTest("MYT-574 List add(index, item)",
                                   passPath + "listInsert.mt");
         addOutputVerificationTest("MYT-574 List subList Is A Copy",
                                   passPath + "listSubListIsCopy.mt");
@@ -1169,7 +1226,7 @@ namespace tests::testSuite
                                   passPath + "arrayListInitialCapacity.mt");
         addOutputVerificationTest("MYT-574 LinkedList removeEvery",
                                   passPath + "linkedListRemoveEvery.mt");
-        addTestFromFile("MYT-574 List insert Out Of Bounds Throws",
+        addTestFromFile("MYT-574 List add(index, item) Out Of Bounds Throws",
                         errorPath + "listInsertOutOfBoundsThrows.mt",
                         TestType::ERROR_EXPECTED,
                         "IndexOutOfBoundsException: Index 2 out of bounds for size 1");
@@ -1232,6 +1289,157 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-576 Sorted And Reversed 20000 Elements",
                                   passPath + "sortLargeSortedInput.mt");
 
+        // === MYT-582 JAVA-SHAPED OVERLOADS ===
+        // add(int index, T item) beside add(T item), told apart by arity
+        // (MYT-581); each overload through class and interface receivers.
+        addOutputVerificationTest("MYT-582 List add(index, item) Overload",
+                                  passPath + "listAddAtIndexOverload.mt");
+        addOutputVerificationTest("MYT-582 Overloads Via Class And Interface Receivers",
+                                  passPath + "overloadsViaInterfaceReceiver.mt");
+        addOutputVerificationTest("MYT-582 Overloads HotLoop",
+                                  passPath + "overloadsHot.mt");
+
+        // === MYT-583 REMOVED NAMES (THE BREAKING RELEASE) ===
+        addTestFromFile("MYT-583 Removed Name empty",
+                        errorPath + "removedNameEmpty.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'empty' not found in class 'ArrayList'");
+
+        // === MYT-584 ARRAYDEQUE; DEQUE EXTENDS QUEUE; STACK WITH NO STUBS ===
+        addOutputVerificationTest("MYT-584 ArrayDeque Both Ends",
+                                  passPath + "arrayDequeBothEnds.mt");
+        addOutputVerificationTest("MYT-584 ArrayDeque Wrap Around",
+                                  passPath + "arrayDequeWrapAround.mt");
+        addOutputVerificationTest("MYT-584 ArrayDeque Grow While Wrapped",
+                                  passPath + "arrayDequeGrowWhileWrapped.mt");
+        addOutputVerificationTest("MYT-584 ArrayDeque As Stack",
+                                  passPath + "arrayDequeAsStack.mt");
+        addOutputVerificationTest("MYT-584 ArrayDeque As Queue",
+                                  passPath + "arrayDequeAsQueue.mt");
+        addOutputVerificationTest("MYT-584 Every Deque Is A Queue",
+                                  passPath + "dequeIsAQueue.mt");
+        addOutputVerificationTest("MYT-584 LinkedList As Queue",
+                                  passPath + "linkedListAsQueue.mt");
+        addOutputVerificationTest("MYT-584 Stack Implements Deque With No Stubs",
+                                  passPath + "stackNoStubs.mt");
+        addOutputVerificationTest("MYT-584 ArrayDeque JSON Round Trip",
+                                  passPath + "arrayDequeJson.mt");
+        addOutputVerificationTest("MYT-584 ArrayDeque HotLoop",
+                                  passPath + "arrayDequeHot.mt");
+        addTestFromFile("MYT-584 ArrayDeque removeFirst On Empty Throws",
+                        errorPath + "arrayDequeRemoveFirstEmptyThrows.mt",
+                        TestType::ERROR_EXPECTED,
+                        "NoSuchElementException: ArrayDeque.removeFirst: deque is empty");
+
+        // === MYT-585 LINKEDHASHMAP AND LINKEDHASHSET ===
+        addOutputVerificationTest("MYT-585 LinkedHashMap Insertion Order",
+                                  passPath + "linkedHashMapInsertionOrder.mt");
+        addOutputVerificationTest("MYT-585 LinkedHashMap Order Across Resize",
+                                  passPath + "linkedHashMapOrderAcrossResize.mt");
+        addOutputVerificationTest("MYT-585 LinkedHashMap Re-put Keeps Position",
+                                  passPath + "linkedHashMapRePutKeepsPosition.mt");
+        addOutputVerificationTest("MYT-585 LinkedHashMap Remove In A Collision Chain",
+                                  passPath + "linkedHashMapRemoveCollisionChain.mt");
+        addOutputVerificationTest("MYT-585 LinkedHashMap Equals HashMap",
+                                  passPath + "linkedHashMapEqualsHashMap.mt");
+        addOutputVerificationTest("MYT-585 LinkedHashSet Insertion Order",
+                                  passPath + "linkedHashSetInsertionOrder.mt");
+        addOutputVerificationTest("MYT-585 LinkedHashMap And LinkedHashSet JSON Round Trip",
+                                  passPath + "linkedHashMapJson.mt");
+        addOutputVerificationTest("MYT-585 LinkedHashMap HotLoop",
+                                  passPath + "linkedHashMapHot.mt");
+
+        // === MYT-586 PRIORITYQUEUE ===
+        addOutputVerificationTest("MYT-586 PriorityQueue Order",
+                                  passPath + "priorityQueueOrder.mt");
+        addOutputVerificationTest("MYT-586 PriorityQueue 1000 Random Values Against Sorted",
+                                  passPath + "priorityQueueRandomAgainstSorted.mt");
+        addOutputVerificationTest("MYT-586 PriorityQueue Duplicates All Come Out",
+                                  passPath + "priorityQueueDuplicates.mt");
+        addOutputVerificationTest("MYT-586 PriorityQueue Reversed Comparator",
+                                  passPath + "priorityQueueReversedComparator.mt");
+        addOutputVerificationTest("MYT-586 PriorityQueue natural() Factory",
+                                  passPath + "priorityQueueNaturalFactory.mt");
+        addOutputVerificationTest("MYT-586 PriorityQueue Via Queue Interface",
+                                  passPath + "priorityQueueViaQueueInterface.mt");
+        addOutputVerificationTest("MYT-586 PriorityQueue HotLoop",
+                                  passPath + "priorityQueueHot.mt");
+        addTestFromFile("MYT-586 PriorityQueue dequeue On Empty Throws",
+                        errorPath + "priorityQueueDequeueEmptyThrows.mt",
+                        TestType::ERROR_EXPECTED,
+                        "NoSuchElementException: PriorityQueue.dequeue: queue is empty");
+        addTestFromFile("MYT-586 PriorityQueue JSON Is Unsupported",
+                        errorPath + "priorityQueueJsonUnsupported.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Json.serialize: a function value (field 'comparator' of 'PriorityQueue') cannot be represented in JSON");
+
+        // === MYT-587 TREEMAP AND TREESET ===
+        addOutputVerificationTest("MYT-587 TreeMap Sorted Iteration",
+                                  passPath + "treeMapSortedIteration.mt");
+        addOutputVerificationTest("MYT-587 TreeMap Navigation",
+                                  passPath + "treeMapNavigation.mt");
+        addOutputVerificationTest("MYT-587 TreeMap 10000 Ascending Keys Stay Balanced",
+                                  passPath + "treeMapAscendingInsertBalanced.mt");
+        addOutputVerificationTest("MYT-587 TreeMap Remove Leaf, One Child, Two Children, Root",
+                                  passPath + "treeMapRemoveCases.mt");
+        addOutputVerificationTest("MYT-587 TreeMap 2000 Random Operations Against HashMap",
+                                  passPath + "treeMapRandomAgainstHashMap.mt");
+        addOutputVerificationTest("MYT-587 TreeMap User Comparable Key",
+                                  passPath + "treeMapUserComparableKey.mt");
+        addOutputVerificationTest("MYT-587 TreeMap Reversed Comparator",
+                                  passPath + "treeMapReversedComparator.mt");
+        addOutputVerificationTest("MYT-587 TreeSet Basics",
+                                  passPath + "treeSetBasics.mt");
+        addOutputVerificationTest("MYT-587 TreeSet Navigation",
+                                  passPath + "treeSetNavigation.mt");
+        addOutputVerificationTest("MYT-587 TreeMap HotLoop",
+                                  passPath + "treeMapHot.mt");
+        addTestFromFile("MYT-587 TreeMap firstKey On Empty Throws",
+                        errorPath + "treeMapFirstKeyEmptyThrows.mt",
+                        TestType::ERROR_EXPECTED,
+                        "NoSuchElementException: TreeMap.firstKey: map is empty");
+        addTestFromFile("MYT-587 TreeMap JSON Is Unsupported",
+                        errorPath + "treeMapJsonUnsupported.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Json.serialize: a function value (field 'comparator' of 'TreeMap') cannot be represented in JSON");
+
+        // === MYT-588 FACTORIES, UTILITIES AND UNMODIFIABLE VIEWS ===
+        addOutputVerificationTest("MYT-588 Lists::of / copyOf / empty",
+                                  passPath + "listsOf.mt");
+        addOutputVerificationTest("MYT-588 Lists::of With An Empty Literal",
+                                  passPath + "listsOfEmptyLiteral.mt");
+        addOutputVerificationTest("MYT-588 Sets::of / copyOf / unmodifiable",
+                                  passPath + "setsOf.mt");
+        addOutputVerificationTest("MYT-588 Maps::ofEntries / copyOf",
+                                  passPath + "mapsOfEntries.mt");
+        addOutputVerificationTest("MYT-588 Unmodifiable List Reads Through, Refuses Every Write",
+                                  passPath + "unmodifiableListReadsThrough.mt");
+        addCallbackTest("MYT-588 Unmodifiable Wrappers Declare Every Interface Method",
+                        passPath + "unmodifiableWrappersCoverInterface.mt",
+                        [](services::ScriptAPI& api) { checkUnmodifiableWrappers(api); });
+        addOutputVerificationTest("MYT-588 Collections::binarySearch",
+                                  passPath + "collectionsBinarySearch.mt");
+        addOutputVerificationTest("MYT-588 Collections::shuffle Seeded",
+                                  passPath + "collectionsShuffleSeeded.mt");
+        addOutputVerificationTest("MYT-588 Collections::min / max / frequency / reverse / fill",
+                                  passPath + "collectionsMinMax.mt");
+        addOutputVerificationTest("MYT-588 Arrays::copyOf / copyOfRange / fill / indexOf",
+                                  passPath + "arraysCopyOf.mt");
+        addOutputVerificationTest("MYT-588 Arrays::asList",
+                                  passPath + "arraysAsList.mt");
+        addTestFromFile("MYT-588 Unmodifiable List add Throws",
+                        errorPath + "unmodifiableListAddThrows.mt",
+                        TestType::ERROR_EXPECTED,
+                        "UnsupportedOperationException: UnmodifiableList.add: the list is read-only");
+        addTestFromFile("MYT-588 Unmodifiable Map put Throws",
+                        errorPath + "unmodifiableMapPutThrows.mt",
+                        TestType::ERROR_EXPECTED,
+                        "UnsupportedOperationException: UnmodifiableMap.put: the map is read-only");
+        addTestFromFile("MYT-588 Lists::of Result Is Unmodifiable",
+                        errorPath + "listsOfResultIsUnmodifiable.mt",
+                        TestType::ERROR_EXPECTED,
+                        "UnsupportedOperationException: UnmodifiableList.removeAt: the list is read-only");
+
         // === MYT-569 STDLIB CONTRACT ===
         // Every stdlib name the runtime reads (constants/StdlibContract.hpp)
         // must exist in the loaded library; ArrayList, array and LinkedList
@@ -1246,5 +1454,8 @@ namespace tests::testSuite
         addCallbackTest("stdlibContractNativeStoreAttached",
                         passPath + "stdlibContractBootstrap.mt",
                         [](services::ScriptAPI& api) { checkStdlibContractNativeStore(api); });
+
+        // MYT-592 (CollectionsTestSuite_Parity.cpp)
+        setupParityTests();
     }
 }

@@ -63,7 +63,7 @@ function pinKeys(): PinKey[] {
 
 function <K> core(K[] ks): void {
     HashMap<K, Int> m = new HashMap<K, Int>();
-    print("empty at start: " + m.empty());
+    print("empty at start: " + m.isEmpty());
     print("size at start: " + m.size());
 
     int newPutsReturningNull = 0;
@@ -75,7 +75,7 @@ function <K> core(K[] ks): void {
     }
     print("new puts returning null: " + newPutsReturningNull);
     print("size after puts: " + m.size());
-    print("empty after puts: " + m.empty());
+    print("empty after puts: " + m.isEmpty());
 
     Int previous = m.put(ks[2], new Int(99));
     print("overwrite returns previous: " + previous);
@@ -96,7 +96,7 @@ function <K> core(K[] ks): void {
 
     m.clear();
     print("size after clear: " + m.size());
-    print("empty after clear: " + m.empty());
+    print("empty after clear: " + m.isEmpty());
     print("get after clear is null: " + (m.get(ks[0]) == null));
     m.put(ks[3], new Int(31));
     print("reuse after clear: " + m.size() + " " + m.get(ks[3]));

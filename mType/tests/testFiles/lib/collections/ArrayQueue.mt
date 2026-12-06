@@ -72,10 +72,6 @@ class ArrayQueue<T> extends AbstractCollection<T> implements Queue<T> {
         return this.data[this.front];
     }
 
-    public function empty(): bool {
-        return this.count == 0;
-    }
-
     public function size(): int {
         return this.count;
     }

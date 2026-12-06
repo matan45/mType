@@ -9,7 +9,7 @@ int peeks = 0;
 Int[] data = [new Int(3), new Int(1), new Int(2)];
 Stream<Int> sorted = Streams::of<Int>(data)
     .peek(x -> { peeks = peeks + 1; })
-    .sortedWith((a, b) -> a.getValue() - b.getValue());
+    .sorted((a, b) -> a.getValue() - b.getValue());
 print("after sortedWith, peeks: " + peeks);
 
 string out = "";

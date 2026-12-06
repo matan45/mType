@@ -8,8 +8,11 @@
 //
 // FAIL-LOUD CONTRACT (MYT-571): a null element throws IllegalArgumentException,
 // an index out of range throws IndexOutOfBoundsException, and first/last,
-// removeFirst/removeLast, peekFirst/peekLast, pop and dequeue on an empty list
-// throw NoSuchElementException. Nothing is printed.
+// removeFirst/removeLast, peek/peekFirst/peekLast, pop and dequeue on an empty
+// list throw NoSuchElementException. Nothing is printed.
+//
+// QUEUE (MYT-584): Deque extends Queue, so a LinkedList is also a Queue<T>
+// (enqueue at the rear; dequeue, peek and peekOrNull at the front).
 //
 // BASE (MYT-573): AbstractList provides indexOf, lastIndexOf, equals, hashCode,
 // toString and addAll.
@@ -89,9 +92,9 @@ class LinkedList<T> extends AbstractList<T> implements List<T>, Deque<T> {
     }
 
     // Inserts at index, shifting later elements right; index == size() appends.
-    public function insert(int index, T item): void {
+    public function add(int index, T item): void {
         if (item == null) {
-            throw new IllegalArgumentException("LinkedList.insert: element cannot be null");
+            throw new IllegalArgumentException("LinkedList.add: element cannot be null");
         }
 
         if (index < 0 || index > this.count) {
@@ -146,14 +149,15 @@ class LinkedList<T> extends AbstractList<T> implements List<T>, Deque<T> {
         }
     }
 
-    public function removeAt(int index): bool {
-        if (index < 0 || index >= this.count) {
+    // Removes and returns the element at index (MYT-583: was bool).
+    public function removeAt(int index): T {
+        Node<T>? nodeToRemove = this.getNodeAt(index);
+        if (nodeToRemove == null) {
             throw new IndexOutOfBoundsException("Index " + index + " out of bounds for size " + this.count);
         }
-
-        Node<T>? nodeToRemove = this.getNodeAt(index);
+        T removed = nodeToRemove.data;
         this.removeNode(nodeToRemove);
-        return true;
+        return removed;
     }
 
     public function remove(T item): bool {
@@ -209,10 +213,6 @@ class LinkedList<T> extends AbstractList<T> implements List<T>, Deque<T> {
 
     public function size(): int {
         return this.count;
-    }
-
-    public function empty(): bool {
-        return this.count == 0;
     }
 
     public function clear(): void {
@@ -297,11 +297,6 @@ class LinkedList<T> extends AbstractList<T> implements List<T>, Deque<T> {
         return new LinkedListIterator<T>(this.head);
     }
 
-    // Older name of insert(index, item); kept as an alias until MYT-583.
-    public function addAt(int index, T item): void {
-        this.insert(index, item);
-    }
-
     // For subList in AbstractList; internal (see AbstractList.newEmptyList).
     public function newEmptyList(): List<T> {
         return new LinkedList<T>();
@@ -319,6 +314,18 @@ class LinkedList<T> extends AbstractList<T> implements List<T>, Deque<T> {
             return null;
         }
         return this.tail.data;
+    }
+
+    // Queue<T> (MYT-584: Deque extends Queue): the front, as peekFirst.
+    public function peek(): T {
+        if (this.head == null) {
+            throw new NoSuchElementException("LinkedList.peek: list is empty");
+        }
+        return this.head.data;
+    }
+
+    public function peekOrNull(): T? {
+        return this.peekFirstOrNull();
     }
 
     public function peekFirst(): T {

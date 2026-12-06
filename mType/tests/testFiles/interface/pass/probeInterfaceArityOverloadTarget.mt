@@ -1,10 +1,8 @@
-// MYT-565 probe 4 TARGET (registered skipped): the desired behaviour for an
-// interface with two same-name methods of different arity, implemented by a
-// class and called through the interface-typed receiver. Today the class fails
-// the implements-check with "Method 'put' in class 'SumAcc' has 1 parameters
-// but interface 'Acc<Int>' requires 2 parameters" (pinned by
-// interface/error/probeInterfaceArityOverload.mt). Un-skip when MYT-581 lands
-// (MYT-581 AC7: "Probe 4 of MYT-565 becomes a passing fixture").
+// MYT-565 probe 4 TARGET (passing since MYT-581): an interface with two
+// same-name methods of different arity, implemented by a class and called
+// through the interface-typed receiver. Before MYT-581 the class failed the
+// implements-check with "Method 'put' in class 'SumAcc' has 1 parameters but
+// interface 'Acc<Int>' requires 2 parameters" (MYT-581 AC7).
 
 import * from "../../lib/primitives/Int.mt";
 

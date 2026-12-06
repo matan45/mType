@@ -218,22 +218,13 @@ namespace services
         // that may have been registered separately.
         if (!classMeta.parentClassName.empty())
         {
-            if (classMap.count(classMeta.parentClassName))
-            {
-                classDef->setParentClass(classMap.at(classMeta.parentClassName));
-            }
-            else
-            {
-                auto classRegistry = environment->getClassRegistry();
-                if (classRegistry)
-                {
-                    auto parentDef = classRegistry->findClass(classMeta.parentClassName);
-                    if (parentDef)
-                    {
-                        classDef->setParentClass(parentDef);
-                    }
-                }
-            }
+            auto classRegistry = environment->getClassRegistry();
+            LoadedDefinitionFacts::linkParent(*classDef, classMeta.parentClassName,
+                [&](const std::string& name) -> std::shared_ptr<runtimeTypes::klass::ClassDefinition> {
+                    auto it = classMap.find(name);
+                    if (it != classMap.end()) return it->second;
+                    return classRegistry ? classRegistry->findClass(name) : nullptr;
+                });
         }
 
         addFieldsToClass(classMeta.instanceFields, classDef, false);

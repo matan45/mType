@@ -8,6 +8,7 @@
 #include "../environment/registry/ConstructorDefinition.hpp"
 #include "../environment/registry/FieldDefinition.hpp"
 #include "../environment/registry/InterfaceDefinition.hpp"
+#include "../types/TypeSubstitutionService.hpp"
 #include "../environment/registry/MethodDefinition.hpp"
 #include "../types/RecordedType.hpp"
 #include "../types/TypeConversionUtils.hpp"
@@ -200,5 +201,28 @@ namespace services
         {
             restorer.restore(classMeta.name);
         }
+    }
+
+    void LoadedDefinitionFacts::linkParent(runtimeTypes::klass::ClassDefinition& child,
+                                           const std::string& recordedParent, const ClassLookup& findClass)
+    {
+        const auto [baseName, typeArguments] = ::types::TypeSubstitutionService().parseGenericTypeName(recordedParent);
+        auto parent = findClass(baseName);
+        if (!parent)
+        {
+            return;
+        }
+        child.setParentClass(parent);
+        if (typeArguments.empty())
+        {
+            return;
+        }
+        std::unordered_map<std::string, std::string> substitutions;
+        const auto& parameters = parent->getGenericParameters();
+        for (size_t i = 0; i < typeArguments.size() && i < parameters.size(); ++i)
+        {
+            substitutions[parameters[i].name] = typeArguments[i];
+        }
+        child.setParentTypeSubstitutionMap(substitutions);
     }
 }

@@ -1,0 +1,6 @@
+start: {10=10, 20=20, 30=30, 40=40, 50=50, 60=60, 70=70, 80=80} range 10..80 height 4
+leaf 10: {20=20, 30=30, 40=40, 50=50, 60=60, 70=70, 80=80} sorted true gone true others found true height 4
+one child 70: {20=20, 30=30, 40=40, 50=50, 60=60, 80=80} sorted true gone true others found true height 3
+two children 60: {20=20, 30=30, 40=40, 50=50, 80=80} sorted true gone true others found true height 3
+root 40: {20=20, 30=30, 50=50, 80=80} sorted true gone true others found true height 3
+remove missing: false size 4

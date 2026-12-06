@@ -5,7 +5,7 @@
  * call stack (the recursive Lomuto quicksort this replaces did on sorted input
  * of ~10000 elements). Runs of 16 are insertion-sorted first.
  *
- * Used by List.sort / sortWith, Stream.sorted / sortedWith / sortedBy.
+ * Used by List.sort, Stream.sorted / sortedBy.
  */
 import * from "../functional/Comparator.mt";
 import * from "../exceptions/IllegalArgumentException.mt";

@@ -8,6 +8,7 @@
 #include "../../../environment/registry/MethodDefinition.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 #include <utility>
@@ -88,10 +89,17 @@ namespace vm::compiler::registration
             std::unordered_set<std::string>& seen,
             int depth
         ) const;
+        // MYT-581: by name plus parameter count (without `this`), most-derived
+        // declaring class first. `std::nullopt` arity = by name only, first
+        // overload (used to word the error when no overload has the arity).
         ImplementingMethod findImplementingMethod(
             const ClassDefPtr& classDef,
-            const std::string& methodName
+            const std::string& methodName,
+            std::optional<size_t> arity
         ) const;
+        // MYT-581: same-name methods of one interface must differ in arity.
+        void rejectSameArityOverloads(ast::nodes::classes::InterfaceNode* interfaceNode,
+                                      const runtimeTypes::klass::InterfaceDefinition& interfaceDef) const;
         void validateRequiredMethods(
             const ClassDefPtr& classDef,
             ast::ClassNode* classNode,

@@ -7,7 +7,7 @@ import * from "../../lib/exceptions/NoSuchElementException.mt";
 
 function main(): void {
     Stack<Int> s = new Stack<Int>();
-    print("empty: " + s.empty());
+    print("empty: " + s.isEmpty());
     print("size: " + s.size());
 
     try {

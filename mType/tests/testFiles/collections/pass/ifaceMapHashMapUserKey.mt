@@ -94,7 +94,7 @@ function countCellIter(Iterator<CellKey> it): int {
 function main(): void {
     print("== GridKey (hand-written equals/hashCode, script HashMap) ==");
     Map<GridKey, Int> g = new HashMap<GridKey, Int>();
-    print("empty at start: " + g.empty());
+    print("empty at start: " + g.isEmpty());
     Int gp = g.put(new GridKey(1, 2), 12);
     print("put previous is null: " + (gp == null));
     g.put(new GridKey(3, 4), 34);
@@ -126,11 +126,11 @@ function main(): void {
     print("hashCode stable: " + (g.hashCode() == g.hashCode()));
     g.clear();
     print("size after clear: " + g.size());
-    print("empty after clear: " + g.empty());
+    print("empty after clear: " + g.isEmpty());
 
     print("== CellKey (synthesized equals/hashCode, native shape store) ==");
     Map<CellKey, Int> c = new HashMap<CellKey, Int>();
-    print("empty at start: " + c.empty());
+    print("empty at start: " + c.isEmpty());
     Int cp = c.put(new CellKey(1, 2), 12);
     print("put previous is null: " + (cp == null));
     c.put(new CellKey(3, 4), 34);
@@ -162,7 +162,7 @@ function main(): void {
     print("hashCode stable: " + (c.hashCode() == c.hashCode()));
     c.clear();
     print("size after clear: " + c.size());
-    print("empty after clear: " + c.empty());
+    print("empty after clear: " + c.isEmpty());
 }
 main();
 
