@@ -702,5 +702,27 @@ namespace tests::testSuite
                         errorPath + "myt612ValueFieldOfElementField.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot modify a field of a value-class field of an array element in place");
+
+        // === MYT-631: a method that changes `this` is written back too (MYT-613 item 2) ===
+        addOutputVerificationTest("MYT-631 Value Method Call Writes The Changed Value Back",
+                        passPath + "myt631ValueMethodWriteBack.mt");
+        addOutputVerificationTest("MYT-631 Value Method Write-Back In Hot Code",
+                        passPath + "myt631ValueMethodWriteBackHot.mt");
+        addTestFromFile("MYT-631 Changing Method On A Final Value-Class Variable",
+                        errorPath + "myt631MutatingCallOnFinalVariable.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot call 'bump' on final variable 'c'");
+        addTestFromFile("MYT-631 Changing Method Through A Final Value-Class Variable",
+                        errorPath + "myt631MutatingCallThroughFinalVariable.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot call 'bump' on final variable 'w'");
+        addTestFromFile("MYT-631 Changing Method On A Final Value-Class Field",
+                        errorPath + "myt631MutatingCallOnFinalField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot call 'bump' on final field 'kept'");
+        addTestFromFile("MYT-631 Field Store Through A Final Value-Class Field",
+                        errorPath + "myt631FieldStoreThroughFinalField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot modify a field of final field 'fixed'");
     }
 }

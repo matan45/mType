@@ -80,6 +80,13 @@ namespace vm::optimization::analysis
         /**
          * Check if a range can be safely optimized
          * Returns false if optimization would cross basic block boundaries
+         *
+         * MYT-628: answered from the program as it is now, not from the
+         * blocks analyze() gathered. A rewrite that changes the program's
+         * length moves every later instruction, and the peephole optimizer
+         * analyzes once per pass: the gathered offsets were then off by the
+         * rewrite's delta, so a pair whose second instruction a jump lands
+         * on could be removed.
          * @param start Start offset (inclusive)
          * @param end End offset (exclusive)
          * @return true if the range can be optimized
@@ -111,6 +118,7 @@ namespace vm::optimization::analysis
         std::unordered_set<size_t> blockEnds;                 // All basic block end offsets
         std::unordered_set<size_t> unreachableOffsets;        // Unreachable instruction offsets
         JumpTargetTracker jumpTracker;                        // Jump target tracker
+        const bytecode::BytecodeProgram* analyzedProgram = nullptr;  // The program analyze() was given
 
         /**
          * Step 1: Identify all basic block boundaries

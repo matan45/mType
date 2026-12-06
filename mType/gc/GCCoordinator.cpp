@@ -21,9 +21,30 @@ namespace gc
         }
     }
 
-    void GCCoordinator::setRootCollector(RootCollector collector)
+    void GCCoordinator::addRootCollector(const void* owner, RootCollector collector)
     {
-        rootCollector = std::move(collector);
+        removeRootCollector(owner);
+        rootCollectors.emplace_back(owner, std::move(collector));
+    }
+
+    void GCCoordinator::removeRootCollector(const void* owner)
+    {
+        std::erase_if(rootCollectors, [owner](const auto& entry) { return entry.first == owner; });
+    }
+
+    std::vector<void*> GCCoordinator::collectRoots() const
+    {
+        std::vector<void*> roots;
+        for (const auto& entry : rootCollectors)
+        {
+            if (!entry.second)
+            {
+                continue;
+            }
+            const std::vector<void*> ownerRoots = entry.second();
+            roots.insert(roots.end(), ownerRoots.begin(), ownerRoots.end());
+        }
+        return roots;
     }
 
     void GCCoordinator::setReferenceVisitor(ReferenceVisitor visitor)
@@ -114,12 +135,8 @@ namespace gc
             ~CollectionGuard() { flag = false; }
         } guard(collectionInProgress);
 
-        // Collect roots from VM
-        std::vector<void*> roots;
-        if (rootCollector)
-        {
-            roots = rootCollector();
-        }
+        // Collect roots from every live VM
+        const std::vector<void*> roots = collectRoots();
         detector->setExternalRoots(roots);
 
         // Run cycle detection

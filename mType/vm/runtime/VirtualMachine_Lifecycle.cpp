@@ -5,6 +5,7 @@
 #include "../../gc/GC.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../jit/JitCodeCache.hpp"
+#include "../jit/JitIteratorSlotCache.hpp"
 #include "../jit/JitProfiler.hpp"
 #include "../jit/ic/InlineCacheTable.hpp"
 
@@ -282,6 +283,8 @@ namespace vm::runtime
         if (jitCodeCache) jitCodeCache->clear();
         if (jitProfiler)  jitProfiler->reset();
         if (inlineCacheTable) inlineCacheTable->clear();
+        // MYT-613: keyed by ClassDefinition*, like the three above.
+        jit::clearIteratorSlotCache();
 
         // MYT-370 (rebuild regression): these sets dedup static initializers
         // within a single build (MYT-325: same class in main bytecode + a

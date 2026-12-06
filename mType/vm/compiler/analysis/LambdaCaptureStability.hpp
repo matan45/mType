@@ -3,6 +3,7 @@
 #include <functional>
 #include <string>
 #include <unordered_set>
+#include <vector>
 
 namespace ast { class ASTNode; }
 
@@ -42,9 +43,11 @@ namespace vm::compiler::analysis
      * loop that encloses the lambda and was entered after the declaration
      * (the loop runs again).
      *
-     * A store is an assignment (plain or compound), `++` / `--`, and with
+     * A store is an assignment (plain or compound), `++` / `--`, with
      * `isValueClassVariable` a field store through a value-class variable
-     * (`p.x = v` replaces p's value object, MYT-612). A typed declaration, a
+     * (`p.x = v` replaces p's value object, MYT-612), and with
+     * `changesValueClassVariable` a call through such a variable of a method
+     * that changes `this` (`p.bump()` does the same, MYT-631). A typed declaration, a
      * for-each or catch variable, a parameter and an untyped assignment the
      * compiler marked as declaring an inferred local declare a binding. Any
      * other name belongs to code outside the body (a global, a parameter of
@@ -54,10 +57,14 @@ namespace vm::compiler::analysis
     {
     public:
         using ValueClassVariable = std::function<bool(const std::string&)>;
+        // (variable, the fields the receiver goes through, method name)
+        using ValueClassCall =
+            std::function<bool(const std::string&, const std::vector<std::string>&, const std::string&)>;
 
         // `body` is the function, method or constructor body the lambda is
         // written in, or the program for top-level code.
         static CaptureStability analyze(ast::ASTNode* body, const ast::ASTNode* lambda,
-                                        const ValueClassVariable& isValueClassVariable = {});
+                                        const ValueClassVariable& isValueClassVariable = {},
+                                        const ValueClassCall& changesValueClassVariable = {});
     };
 }

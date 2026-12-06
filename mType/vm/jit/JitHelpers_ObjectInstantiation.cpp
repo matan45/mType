@@ -376,6 +376,22 @@ namespace vm::jit
         }
     }
 
+    void jit_value_to_object(value::Value* val)
+    {
+        if (!value::isValueObject(*val))
+        {
+            return;
+        }
+        const auto valueObj = value::asValueObject(*val);
+        if (!valueObj || !valueObj->getClassDefinition())
+        {
+            return;
+        }
+        auto instance = value::ObjectInstancePool::getInstance().acquire(valueObj->getClassDefinition());
+        instance->loadFromValueObject(*valueObj);
+        *val = value::Value(instance);
+    }
+
     void jit_object_to_value(value::Value* val)
     {
         if (!value::isObject(*val))
@@ -383,22 +399,7 @@ namespace vm::jit
             return;
         }
 
-        auto instance = value::asObject(*val);
-        auto classDef = instance->getClassDefinition();
-        auto valueObj = std::make_shared<value::ValueObject>(classDef);
-
-        const auto& fieldIndexMap = classDef->getFieldIndexMap();
-        for (const auto& [name, index] : fieldIndexMap)
-        {
-            valueObj->setFieldByIndex(index, instance->getFieldValue(name));
-        }
-
-        for (const auto& [param, type] : instance->getGenericTypeBindings())
-        {
-            valueObj->setGenericTypeBinding(param, type);
-        }
-
-        *val = valueObj;
+        *val = value::asObject(*val)->toValueObject();
     }
 
     // Speculative-inline value-class temp materialisation. Mirrors

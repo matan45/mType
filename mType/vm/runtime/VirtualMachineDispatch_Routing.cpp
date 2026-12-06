@@ -74,6 +74,8 @@ namespace vm::runtime
             break;
         case OpCode::OBJECT_TO_VALUE: objectExecutor->handleObjectToValue(instr);
             break;
+        case OpCode::VALUE_TO_OBJECT: objectExecutor->handleValueToObject(instr);
+            break;
         case OpCode::GET_FIELD:
             if (icEnabled && inlineCacheExecutor)
                 inlineCacheExecutor->handleGetFieldIC(instr);

@@ -51,6 +51,8 @@ namespace value
         // Field access by index (O(1))
         const Value& getFieldByIndex(size_t index) const;
         void setFieldByIndex(size_t index, const Value& value);
+        // All fields at once, in field-index order (ObjectInstance::toValueObject).
+        void assignFields(const std::vector<Value>& source) { fields = source; }
 
         // Field access by name (uses ClassDefinition field index lookup)
         Value getFieldValue(const std::string& fieldName) const;

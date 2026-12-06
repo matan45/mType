@@ -1,11 +1,13 @@
 #include "FunctionCompiler.hpp"
 #include <algorithm>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include "../../../errors/TypeException.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../analysis/LambdaCaptureStability.hpp"
 #include "../analysis/NestedReferenceCollector.hpp"
+#include "../analysis/ValueThisMutation.hpp"
 
 // MYT-612: how a lambda captures each variable (by value for a variable
 // declared in a loop around it) and the checks on those captures.
@@ -13,10 +15,12 @@ namespace vm::compiler::visitors
 {
     // MYT-612: a field store through a value-class variable replaces its value
     // object (write-back), so to the analysis it stores to the variable.
+    // MYT-631: so does a call, through the variable, of a method that changes
+    // `this`.
     analysis::CaptureStability FunctionCompiler::analyzeLambdaCaptures(
         ast::LambdaNode* node, const std::vector<variables::VariableTracker::LocalVariable>& capturedVars) const
     {
-        std::unordered_set<std::string> valueClassNames;
+        std::unordered_map<std::string, std::string> valueClassOf;  // variable -> its value class
         for (const auto& captured : capturedVars)
         {
             std::string base = captured.className.substr(0, captured.className.find('<'));
@@ -24,12 +28,18 @@ namespace vm::compiler::visitors
             auto classDef = base.empty() ? nullptr : ctx.env->findClass(base);
             if (classDef && classDef->isValueClass())
             {
-                valueClassNames.insert(captured.name);
+                valueClassOf[captured.name] = base;
             }
         }
         return analysis::LambdaCaptureStability::analyze(
             ctx.enclosingBodyRoot, node,
-            [&valueClassNames](const std::string& name) { return valueClassNames.count(name) > 0; });
+            [&valueClassOf](const std::string& name) { return valueClassOf.count(name) > 0; },
+            [&valueClassOf, this](const std::string& name, const std::vector<std::string>& fields,
+                                  const std::string& method) {
+                auto found = valueClassOf.find(name);
+                return found != valueClassOf.end() &&
+                       analysis::ValueThisMutation::callChangesVariable(found->second, fields, method, *ctx.env);
+            });
     }
 
     void FunctionCompiler::checkLambdaCaptures(

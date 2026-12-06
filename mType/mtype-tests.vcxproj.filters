@@ -4987,6 +4987,18 @@
     <None Include="tests\testFiles\class\error\myt612ValueFieldOfTemporary.mt">
       <Filter>testFiles\class\error</Filter>
     </None>
+    <None Include="tests\testFiles\class\error\myt631FieldStoreThroughFinalField.mt">
+      <Filter>testFiles\class\error</Filter>
+    </None>
+    <None Include="tests\testFiles\class\error\myt631MutatingCallOnFinalField.mt">
+      <Filter>testFiles\class\error</Filter>
+    </None>
+    <None Include="tests\testFiles\class\error\myt631MutatingCallOnFinalVariable.mt">
+      <Filter>testFiles\class\error</Filter>
+    </None>
+    <None Include="tests\testFiles\class\error\myt631MutatingCallThroughFinalVariable.mt">
+      <Filter>testFiles\class\error</Filter>
+    </None>
     <None Include="tests\testFiles\class\error\nullPointerAccess.mt">
       <Filter>testFiles\class\error</Filter>
     </None>
@@ -5603,6 +5615,18 @@
       <Filter>testFiles\class\pass</Filter>
     </None>
     <None Include="tests\testFiles\class\pass\myt621DefaultEqualsBoxAndArrayFields.mt">
+      <Filter>testFiles\class\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\class\pass\myt631ValueMethodWriteBack.expected">
+      <Filter>testFiles\class\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\class\pass\myt631ValueMethodWriteBack.mt">
+      <Filter>testFiles\class\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\class\pass\myt631ValueMethodWriteBackHot.expected">
+      <Filter>testFiles\class\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\class\pass\myt631ValueMethodWriteBackHot.mt">
       <Filter>testFiles\class\pass</Filter>
     </None>
     <None Include="tests\testFiles\class\pass\nullHandling.expected">
@@ -12313,6 +12337,12 @@
     <None Include="tests\testFiles\integration\pass\myt327BinaryCallArgTypeInference.mt">
       <Filter>testFiles\integration\pass</Filter>
     </None>
+    <None Include="tests\testFiles\integration\pass\myt628PeepholeJumpTargetAfterShrink.expected">
+      <Filter>testFiles\integration\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\integration\pass\myt628PeepholeJumpTargetAfterShrink.mt">
+      <Filter>testFiles\integration\pass</Filter>
+    </None>
     <None Include="tests\testFiles\integration\pass\namespaceClassNameCollisions.expected">
       <Filter>testFiles\integration\pass</Filter>
     </None>
@@ -13855,6 +13885,9 @@
     <None Include="tests\testFiles\lambda\error\myt613LambdaTooManyCaptures.mt">
       <Filter>testFiles\lambda\error</Filter>
     </None>
+    <None Include="tests\testFiles\lambda\error\myt631CaptureChangedByCallAfterLambda.mt">
+      <Filter>testFiles\lambda\error</Filter>
+    </None>
     <None Include="tests\testFiles\lambda\pass\basicBlockLambda.expected">
       <Filter>testFiles\lambda\pass</Filter>
     </None>
@@ -14320,6 +14353,12 @@
     <None Include="tests\testFiles\lambda\pass\myt622CapturedWriteSurvivesLaterLambda.mt">
       <Filter>testFiles\lambda\pass</Filter>
     </None>
+    <None Include="tests\testFiles\lambda\pass\myt631CaptureAfterMutatingCall.expected">
+      <Filter>testFiles\lambda\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\lambda\pass\myt631CaptureAfterMutatingCall.mt">
+      <Filter>testFiles\lambda\pass</Filter>
+    </None>
     <None Include="tests\testFiles\lambda\pass\nestedClosure.expected">
       <Filter>testFiles\lambda\pass</Filter>
     </None>
@@ -14734,6 +14773,9 @@
     <None Include="tests\testFiles\library\consumers\myt612\validUse.mt">
       <Filter>testFiles\library\consumers\myt612</Filter>
     </None>
+    <None Include="tests\testFiles\library\consumers\myt612\valueMethodOnFinal.mt">
+      <Filter>testFiles\library\consumers\myt612</Filter>
+    </None>
     <None Include="tests\testFiles\library\error\classAccessPrivate.mt">
       <Filter>testFiles\library\error</Filter>
     </None>
@@ -14831,6 +14873,9 @@
       <Filter>testFiles\library\pass</Filter>
     </None>
     <None Include="tests\testFiles\library\pass\myt613BoxesOfStoreBackedSets.mt">
+      <Filter>testFiles\library\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\library\pass\myt613SocketOwner.mt">
       <Filter>testFiles\library\pass</Filter>
     </None>
     <None Include="tests\testFiles\library\pass\patternMatchLibrary.expected">

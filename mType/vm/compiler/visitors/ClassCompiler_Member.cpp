@@ -320,7 +320,7 @@ namespace vm::compiler::visitors
         }
         else
         {
-            compileInstanceMethodCall(node);
+            compileInstanceCallWithWriteBack(node);
         }
         return std::monostate{};
     }

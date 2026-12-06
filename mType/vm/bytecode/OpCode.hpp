@@ -443,6 +443,14 @@ namespace vm::bytecode
         STRUCT_HASH_INT,
         STRUCT_EQ_INT,
 
+        // MYT-631: the value object on top of the stack becomes an object
+        // instance holding its fields (anything else is left as it is). The
+        // reverse of OBJECT_TO_VALUE. The compiler brackets a call to a
+        // value-class method that changes `this` with the two, so the call
+        // runs on an instance whose changed fields can be stored back into
+        // the variable the receiver came from.
+        VALUE_TO_OBJECT,
+
         // Sentinel — must remain the last entry. Used by isValidOpCode and
         // bytecode deserialization to range-check incoming opcode bytes
         // without requiring manual updates each time a new opcode is added.
@@ -699,6 +707,7 @@ namespace vm::bytecode
 
             case OpCode::STRUCT_HASH_INT: return "STRUCT_HASH_INT";
             case OpCode::STRUCT_EQ_INT: return "STRUCT_EQ_INT";
+            case OpCode::VALUE_TO_OBJECT: return "VALUE_TO_OBJECT";
 
             default: return "UNKNOWN";
         }

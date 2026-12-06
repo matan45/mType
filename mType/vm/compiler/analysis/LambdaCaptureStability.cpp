@@ -9,6 +9,7 @@
 #include "../../../ast/nodes/classes/ConstructorNode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
+#include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../ast/nodes/expressions/UnaryExpNode.hpp"
@@ -64,6 +65,19 @@ namespace vm::compiler::analysis
             return variable ? variable->getName() : "";
         }
 
+        // The fields a member path goes through, outermost first: {a, b} for
+        // `p.a.b`.
+        std::vector<std::string> fieldPath(ASTNode* object)
+        {
+            std::vector<std::string> path;
+            while (auto* member = dynamic_cast<MemberAccessNode*>(object))
+            {
+                path.insert(path.begin(), member->getMemberName());
+                object = member->getObject();
+            }
+            return path;
+        }
+
         // The nodes from `body` down to `lambda`, the lambda excluded; empty
         // when the lambda is not under `body` or a node kind is unknown.
         struct AncestorFinder
@@ -115,8 +129,10 @@ namespace vm::compiler::analysis
         {
         public:
             BindingWalker(const ASTNode* lambda, const std::unordered_set<const ASTNode*>& ancestors,
-                          const LambdaCaptureStability::ValueClassVariable& isValueClassVariable)
-                : lambda(lambda), ancestors(ancestors), isValueClassVariable(isValueClassVariable)
+                          const LambdaCaptureStability::ValueClassVariable& isValueClassVariable,
+                          const LambdaCaptureStability::ValueClassCall& changesValueClassVariable)
+                : lambda(lambda), ancestors(ancestors), isValueClassVariable(isValueClassVariable),
+                  changesValueClassVariable(changesValueClassVariable)
             {
                 scopes.emplace_back();
                 loops.emplace_back();
@@ -179,6 +195,7 @@ namespace vm::compiler::analysis
             const ASTNode* lambda;
             const std::unordered_set<const ASTNode*>& ancestors;
             const LambdaCaptureStability::ValueClassVariable& isValueClassVariable;
+            const LambdaCaptureStability::ValueClassCall& changesValueClassVariable;
             std::deque<Binding> bindings;
             std::vector<std::unordered_map<std::string, Binding*>> scopes;
             std::vector<std::vector<OpenLoop>> loops;  // per open callable; [0] is the body
@@ -280,6 +297,10 @@ namespace vm::compiler::analysis
                 {
                     storeThroughValueClass(member->getObject());
                 }
+                else if (auto* call = dynamic_cast<MethodCallNode*>(node))
+                {
+                    storeThroughValueCall(call);
+                }
                 else if (auto* variable = dynamic_cast<VariableNode*>(node))
                 {
                     use(resolve(variable->getName()));
@@ -322,6 +343,17 @@ namespace vm::compiler::analysis
             {
                 const std::string root = rootVariable(object);
                 if (!root.empty() && isValueClassVariable && isValueClassVariable(root))
+                {
+                    store(resolve(root));
+                }
+            }
+
+            // MYT-631: `p.bump()` writes p's changed value object back into p.
+            void storeThroughValueCall(MethodCallNode* call)
+            {
+                const std::string root = rootVariable(call->getObject());
+                if (!root.empty() && changesValueClassVariable &&
+                    changesValueClassVariable(root, fieldPath(call->getObject()), call->getMethodName()))
                 {
                     store(resolve(root));
                 }
@@ -413,7 +445,8 @@ namespace vm::compiler::analysis
     }
 
     CaptureStability LambdaCaptureStability::analyze(ast::ASTNode* body, const ast::ASTNode* lambda,
-                                                     const ValueClassVariable& isValueClassVariable)
+                                                     const ValueClassVariable& isValueClassVariable,
+                                                     const ValueClassCall& changesValueClassVariable)
     {
         CaptureStability result;
         AncestorFinder finder{lambda};
@@ -423,7 +456,7 @@ namespace vm::compiler::analysis
             result.allUnstable = true;
             return result;
         }
-        BindingWalker walker(lambda, finder.ancestors, isValueClassVariable);
+        BindingWalker walker(lambda, finder.ancestors, isValueClassVariable, changesValueClassVariable);
         walker.walk(body);
         if (walker.unknownNode)
         {

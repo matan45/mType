@@ -13,6 +13,7 @@ namespace vm::bytecode
 
     void BytecodeProgram::registerFunction(const std::string& name, const FunctionMetadata& metadata) {
         functions[name] = metadata;
+        invalidateFunctionRanges();
 
         // allPrimitiveParams is computed once at registration: the listed types
         // never need convertLambdaArgumentsToInterfaces or auto-boxing at call sites.
@@ -120,12 +121,21 @@ namespace vm::bytecode
     }
 
     void BytecodeProgram::addSourceLocation(size_t instructionOffset, uint32_t line, uint32_t column, const std::string& filename) {
-        sourceLocations[instructionOffset] = {line, column, filename};
+        // Built before the table can reallocate: `filename` may be the
+        // filename of a location already in it (a caller copying one
+        // instruction's location to another).
+        SourceLocation location{line, column, filename};
+        if (instructionOffset >= sourceLocations.size()) {
+            sourceLocations.resize(instructionOffset + 1);
+        }
+        sourceLocations[instructionOffset] = std::move(location);
     }
 
     const BytecodeProgram::SourceLocation* BytecodeProgram::getSourceLocation(size_t instructionOffset) const {
-        auto it = sourceLocations.find(instructionOffset);
-        return it != sourceLocations.end() ? &it->second : nullptr;
+        if (instructionOffset >= sourceLocations.size() || !sourceLocations[instructionOffset]) {
+            return nullptr;
+        }
+        return &*sourceLocations[instructionOffset];
     }
 
     void BytecodeProgram::setEntryPoint(size_t offset) {

@@ -126,6 +126,9 @@
     <ClInclude Include="vm\compiler\analysis\NestedReferenceCollector.hpp">
       <Filter>vm\compiler\analysis</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\analysis\ValueThisMutation.hpp">
+      <Filter>vm\compiler\analysis</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\control\ExceptionContextManager.hpp">
       <Filter>vm\compiler\control</Filter>
     </ClInclude>
@@ -557,6 +560,9 @@
     <ClCompile Include="vm\bytecode\BytecodeProgram_Edit.cpp">
       <Filter>vm\bytecode</Filter>
     </ClCompile>
+    <ClCompile Include="vm\bytecode\BytecodeProgram_FunctionRanges.cpp">
+      <Filter>vm\bytecode</Filter>
+    </ClCompile>
     <ClCompile Include="vm\bytecode\BytecodeProgram_SerializeRead.cpp">
       <Filter>vm\bytecode</Filter>
     </ClCompile>
@@ -600,6 +606,9 @@
       <Filter>vm\compiler\analysis</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\analysis\NestedReferenceCollector.cpp">
+      <Filter>vm\compiler\analysis</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\analysis\ValueThisMutation.cpp">
       <Filter>vm\compiler\analysis</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\control\ExceptionContextManager.cpp">
@@ -888,6 +897,9 @@
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\ValueFieldWriteBack.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\ValueFieldWriteBack_Call.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\VoidValueCheck.cpp">

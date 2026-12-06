@@ -178,21 +178,13 @@ namespace vm::jit
                 // loop spins forever instead of surfacing the throw.
                 // OSRManager::executeOSRLoop rethrows immediately after the
                 // JIT call returns, so the path is: helper catches → loop
-                // back-edge sees → osrExit → OSRManager rethrows. Bounded
-                // one cc.invoke + cmp + je per outer iteration.
+                // back-edge sees → osrExit → OSRManager rethrows. One
+                // compare and branch per iteration (MYT-613: it was a helper
+                // call, see emitJumpIfPendingException).
                 if (s.backEdgeTargets.find(ip) != s.backEdgeTargets.end())
                 {
-                    InvokeNode* checkInv = nullptr;
-                    s.cc.invoke(Out(checkInv),
-                                reinterpret_cast<uint64_t>(jit_has_pending_exception),
-                                FuncSignature::build<int64_t, const JitContext*>());
-                    checkInv->set_arg(0, s.ctxPtr);
-                    Gp pendingResult = s.cc.new_gp64();
-                    checkInv->set_ret(0, pendingResult);
-
                     Label noPendingExc = s.cc.new_label();
-                    s.cc.test(pendingResult, pendingResult);
-                    s.cc.je(noPendingExc);
+                    emitJumpIfPendingException(s, noPendingExc, false);
                     osrExit(s, ip);
                     s.cc.bind(noPendingExc);
                 }

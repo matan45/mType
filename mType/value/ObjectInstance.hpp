@@ -137,6 +137,13 @@ namespace runtimeTypes::klass
         // vector copy plus one synchronised hashmap fill.
         void loadFromValueObject(const value::ValueObject& src);
 
+        // The reverse (OBJECT_TO_VALUE): a new value object holding this
+        // instance's fields and type bindings. One vector copy; it was a
+        // by-name lookup per field in each tier's own loop, which a
+        // value-class method call that changes `this` now pays on every
+        // call (MYT-631).
+        std::shared_ptr<value::ValueObject> toValueObject() const;
+
         // Fast primitive type tag (avoids string comparisons in hot paths)
         value::PrimitiveTypeTag getPrimitiveTag() const { return primitiveTag_; }
 

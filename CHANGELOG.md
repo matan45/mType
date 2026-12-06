@@ -33,7 +33,40 @@ Old names stay as aliases until the breaking release (MYT-583); behaviour change
 | A script that declares its own `interface Comparable` and imports `lib/primitives` | compiled | collides with the library's `Comparable<T>` ("Interface 'Comparable' expects 1 type arguments"): rename the local interface | MYT-576 |
 | `Float.compareTo` with NaN | 0 against anything | NaN after every number, equal to NaN | MYT-576 |
 | Sorting | recursive quicksort, unstable, overflowed on ~10000 sorted elements | stable iterative merge sort | MYT-576 |
-| `Stream.min` / `max` / `reduce` | returned `T` (`null` when empty) | return `T?`: a method call on the result needs a `null` check first (assigning it to a plain `T` variable still compiles, MYT-624) | MYT-577 |
+| `Stream.min` / `max` / `reduce` | returned `T` (`null` when empty) | return `T?`: a method call on the result, or assigning it to a plain `T` variable, needs a `null` check first | MYT-577, MYT-624 |
+
+### Stricter compile-time checks
+
+Code that relied on the old behaviour now fails to compile; the fix is in the last column.
+
+| Area | Before | Now | Fix | Story |
+|---|---|---|---|---|
+| A nullable value (`T?` variable, field, call result) stored in a non-nullable variable, field or by reassignment | compiled; the `null` surfaced later | compile error "Cannot assign nullable value to non-nullable type" | check for `null` first, or declare the target `T?` | MYT-624 |
+| A nullable argument to a non-nullable interface-method parameter (`Predicate<T>.test(x)`, `map(null)` on a `Stream`) | compiled | compile error "Cannot pass nullable value to non-nullable parameter" | check for `null` first | MYT-615 |
+| An implementation that returns `T?` where its interface declares `T`, or takes `T` where the interface declares `T?` | compiled | compile error naming the method and the interface | match the interface's nullability (returning `T` for a declared `T?`, and taking `T?` for a declared `T`, stay allowed) | MYT-596 |
+| Explicit type arguments on an interface-typed receiver (`shape.convert<Int, Int>(x)`) | not counted and not bound | counted ("expects N type argument(s)", "is not generic") and bound for the call | pass the declared number | MYT-597 |
+| Two different interfaces with one name (same file or through imports) | the first one won silently | "Duplicate interface declaration"; an identical redeclaration and a diamond import of one file are accepted | rename one | MYT-598 |
+| A call to a pre-compiled library class's method (`.mtcLib`): wrong argument class or count, a nullable argument, a static method's result assigned to the wrong class | compiled | checked like a call to a source class | fix the call | MYT-613 |
+| `return value;` in a `void` function or method, or in a constructor | compiled | compile error | declare the return type, or use a bare `return;` | MYT-613 |
+| For-each over a source typed by a type parameter | "class definition not found" | iterates when the parameter is bound to an Iterable (`T extends Iterable<Int>`); a clear error otherwise | add the bound | MYT-620 |
+| A value-class method that assigns a field of `this`, called on a `final` variable or on a value object in a `final` field (`c.bump()`, `w.inner.bump()`) | compiled; the call ran on a copy and the change was dropped | compile error "Cannot call 'bump' on final variable 'c'" / "on final field 'kept'" | call it on a variable that is not final | MYT-631 |
+| A field store through a value object held in a `final` field (`box.fixed.n = 5`) | compiled; the store went through with the inline cache on, and raised "Cannot assign to final field" at run time with `--no-jit` | compile error "Cannot modify a field of final field 'fixed'" | build the value in a local and assign the field once | MYT-631 |
+
+### Value classes: a method that changes `this` changes the variable
+
+A method of a value class that assigns a field of `this` used to run on a copy that was dropped, so `c.bump()` changed nothing the caller could see. The changed value is now stored back where the receiver came from, as `p.x = v` is and as C# does for a struct (MYT-631, MYT-613).
+
+| Receiver | Before | Now |
+|---|---|---|
+| A local, a top-level variable, a static field (`total.bump()`, `Registry::total.bump()`) | unchanged after the call | holds the changed value |
+| A field, through any chain of value-class fields (`h.c.bump()`, `p.a.bump()`, `this.c.bump()`) | unchanged | the field holds the changed value |
+| An array element (`xs[i].bump()`, `ws[i].inner.bump()`); array and index are evaluated once | unchanged | the element holds the changed value |
+| A variable captured by a lambda | unchanged | changed; the call counts as an assignment for the capture rules of MYT-612 |
+| A parameter or a for-each variable | unchanged | holds the changed value; it is a copy of what was passed or iterated, which keeps its value |
+| A call result or `new` (`make().bump()`, `list.get(0).bump()`), a field read through `?.` | a copy | still a copy: the change is dropped |
+| A variable of an interface type, `Object` or a type parameter that holds a value object | a copy | still a copy (see `docs/limitations.md`) |
+
+The compiler decides per method: one that only reads `this` is called as before and costs nothing extra. A method counts as changing `this` when it assigns a field (also through a lambda it creates), calls such a method on `this`, or calls one on a field that holds a value object. Code that relied on the dropped change (a counter that always returned 1) now sees the counter count.
 
 ### Additions
 
@@ -53,6 +86,31 @@ Old names stay as aliases until the breaking release (MYT-583); behaviour change
 - The JIT now compiles functions that contain `throw` (MYT-625). Before, any such function stayed in the interpreter, and the fail-loud collections put a `throw` into most hot library methods (`list_iface_iteration_hot` ran 2× slower under the JIT). Loop OSR still leaves loops that contain `throw` to the interpreter.
 - The bytecode peephole pass is no longer quadratic in program size, which cuts the compile time of large import closures.
 - Peephole jump threading no longer walks a jump cycle for the whole program length when the cycle doesn't pass through its start. Native functions' metadata had uninitialized instruction counts, which made that walk happen on some runs and not others. A script importing `ArrayList` now compiles in ~98 ms cold instead of 90–160 ms.
+- Startup: a script importing `ArrayList` now runs in ~57 ms cold, down from ~96 ms (MYT-626). Import paths are resolved once per compile instead of once per mention, and the bytecode optimizer no longer re-keys every source location, rebuilds its jump-target set or re-sorts the function table after each rewrite. The compiled bytecode is unchanged.
+- JIT: a compiled loop no longer calls a helper at the head of every iteration to ask whether an exception is pending; it reads the flag inline. Loops of plain arithmetic run two to three times faster (`int_only_arith_hot` 40 → 18 ms, `arithmetic_tight_loop` 85 → 31 ms), and their timing no longer shifts between builds with where the linker put that helper (MYT-613).
+- A lambda's write to a captured local is no longer lost when another lambda is created later in the same function, and a lambda nested in a lambda writes the variable its parent captured (MYT-622).
+- A `protected` method overridden in a subclass can be called from the base class that declares it (MYT-623).
+- A `null` operand of a box intrinsic (`Int.getValue()`, `a.add(null)`, ...) and a method call on a `null` interface-typed receiver raise a located `NullPointerException` in both tiers. JIT-compiled `Bool` and `String` intrinsics used to read `null` as `false` / `""` (MYT-615, MYT-616).
+- The default `equals` / `hashCode` of a class compare a field holding a box by its value and a value object by its fields; an array field compares by identity. Such a class now works as a `HashMap` / `HashSet` key (MYT-621).
+- The native `hashCode(x)` calls a `hashCode()` the object's class declares, so the `hashCode()` of a collection depends on its elements' own `hashCode()` (MYT-620, MYT-621).
+- A method inherited from a generic base class and called on a subclass receiver gets its arguments boxed and checked like a call on the base (MYT-620).
+- JIT: a method that creates `new Box<T>()` with its own type parameter is no longer inlined; the inlined copy recorded the caller's `T`, so `isClassOf Box<Int>` on the result was wrong after tier-up (MYT-621).
+- A `HashMap` / `HashSet` on the native store iterates in the order of the script implementation for the same keys: it grows after an insert, not before a lookup, and a capacity argument of 0 or less gives 4 slots. `-0.0` and `0.0` are two `Float` keys in both (MYT-621).
+- A value class can be a for-each source (`GET_ITERATOR` took object instances only), and for-each over `this.method()` returning `X<T>` inside a generic class compiles (MYT-620).
+- A lambda captures only the variables it names. It used to capture every local in scope, which cost operands (the cap is 255) and copies in large functions (MYT-613).
+- Type inference of a long operator chain (`a + b + c + ...`) was exponential in its length: 24 terms took 30 s to compile.
+- Several interpreters in one process (MYT-613): each live interpreter contributes its own roots to a collection (the newest one used to replace the others, and stayed registered after its destruction); the `Int` / `Bool` / `Float` / `String` box caches no longer hand an interpreter boxes of another interpreter's classes; destroying an interpreter closes its own sockets and servers, not every one in the process.
+- A host that registers classes without running the script (`ScriptInterpreter::parseAndRegisterClasses`) now gets the members the optimizer synthesizes (structural `equals` / `hashCode`, Lombok-style members), as a run of the same script does (MYT-621).
+- The bytecode peephole pass asked a jump-target analysis made once per pass. After a rewrite that shortened the program, the offsets it had gathered were off by that amount, so a `PUSH_NULL; POP` pair could be removed although a jump landed on the `POP` (the join of a safe call `x?.m()` used as a statement): the call's result stayed on the stack. The pass now asks the program as it is, and reaches its fixed point in two rounds where it took six: the `ArrayList` script above runs in ~50 ms cold (MYT-628).
+- A peephole rewrite inside a lambda body, or inside a method of a class imported under an alias, shortened the recorded extent of only one of the functions that contain it. The other's extent ran past its last instruction, and jump threading took the code behind it for part of that function and left a chain of jumps unthreaded. Every containing function is shortened now (MYT-628).
+- A field store on a value object in a static field named without its class (`total.n = 7` inside the class) is written back, like `Registry::total.n = 7` (MYT-631).
+- The script's top-level frame reserves its local slots when the program starts, as a function frame does. They used to appear as each declaration ran (MYT-631).
+
+### Bytecode format
+
+- `.mtc` / `.mtcLib` format version 18 (was 16). Version 17: method and interface-method signatures record which parameters are nullable. Version 18: a method records whether it changes `this` (MYT-631), so code compiled against a library's stubs writes a value-class receiver back as code compiled from source does. Files of another version are rejected; recompile them. The launcher stubs must come from the same build.
+- New opcode `VALUE_TO_OBJECT` (the reverse of `OBJECT_TO_VALUE`), emitted around a value-class method call that changes `this`.
+- Source locations are written in instruction order (they used to follow a hash table's order). The reader accepts either.
 
 ## v1.1.0
 

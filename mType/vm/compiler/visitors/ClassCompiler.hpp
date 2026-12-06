@@ -66,6 +66,10 @@ namespace vm::compiler::visitors
         // compileMethodCall helpers
         void compileStaticMethodCall(ast::MethodCallNode* node);
         void compileInstanceMethodCall(ast::MethodCallNode* node);
+        // MYT-631: compileInstanceMethodCall, with the receiver written back
+        // when the call changes a value object held in a variable, a field
+        // or an array element (ValueFieldWriteBack::emitCall).
+        void compileInstanceCallWithWriteBack(ast::MethodCallNode* node);
 
         // MYT-534: compile-time "method exists" check for an instance-call
         // receiver. Skipped when the receiver is typed by a type parameter

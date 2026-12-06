@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <atomic>
 #include <functional>
+#include <utility>
 #include <vector>
 #include "GCTracker.hpp"
 #include "SuspectBuffer.hpp"
@@ -51,15 +52,28 @@ namespace gc
         size_t currentAllocationThreshold = config::ALLOCATION_THRESHOLD;
         size_t currentSuspectThreshold = config::SUSPECT_THRESHOLD;
 
-        // Callbacks for VM integration
-        RootCollector rootCollector;
+        // Callbacks for VM integration: one root collector per live owner.
+        //
+        // MYT-613: there was a single slot, taken by the most recently
+        // constructed VirtualMachine and never released. With two
+        // interpreters in a process, a collection used only the newer one's
+        // roots (the older one's frame-owned raw objects were not roots), and
+        // once the newer one was destroyed the slot held a dangling `this`.
+        std::vector<std::pair<const void*, RootCollector>> rootCollectors;
 
     public:
         GCCoordinator();
         ~GCCoordinator();
 
         // Configuration
-        void setRootCollector(RootCollector collector);
+        // Registers `collector` for `owner` (replacing the owner's previous
+        // one); every collection scans the roots of all registered owners.
+        void addRootCollector(const void* owner, RootCollector collector);
+        // Must be called before `owner` is destroyed.
+        void removeRootCollector(const void* owner);
+        size_t rootCollectorCount() const { return rootCollectors.size(); }
+        // The roots of every registered owner.
+        std::vector<void*> collectRoots() const;
         void setReferenceVisitor(ReferenceVisitor visitor);
 
         // Object lifecycle hooks

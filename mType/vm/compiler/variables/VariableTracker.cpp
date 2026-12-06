@@ -41,6 +41,18 @@ namespace vm::compiler::variables
         locals.push_back(local);
     }
 
+    bool VariableTracker::releaseLastLocal(const std::string& name)
+    {
+        if (locals.empty() || locals.back().name != name || locals.back().isCaptured ||
+            locals.back().slot + 1 != nextLocalSlot)
+        {
+            return false;
+        }
+        locals.pop_back();
+        nextLocalSlot--;
+        return true;
+    }
+
     bool VariableTracker::isLocalFinal(const std::string& name, size_t startSlot) const
     {
         for (size_t i = locals.size(); i > 0; --i) {

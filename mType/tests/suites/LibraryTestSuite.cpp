@@ -293,6 +293,59 @@ namespace tests::testSuite
                     "Deserialized body fits within the instruction array");
             });
 
+        // MYT-628: a rewrite inside a lambda body lies in two functions (the
+        // lambda and the function it is written in), and a method of a class
+        // imported under an alias is registered under both names. Only the
+        // first one the function table yielded was shortened; the other's
+        // extent ran past its last instruction, and jump threading took the
+        // code behind it for part of that function.
+        addCallbackTest("Peephole shrink shortens every function that contains it (MYT-628)",
+            "",
+            [](ScriptAPI&) {
+                BytecodeProgram prog;
+
+                // 0: JUMP over the body. Outer::run is [1, 9), its lambda [3, 7).
+                prog.emit(OpCode::JUMP, 9);
+                prog.emit(OpCode::NOP);     // 1
+                prog.emit(OpCode::NOP);     // 2
+                prog.emit(OpCode::NOP);     // 3  lambda body
+                prog.emit(OpCode::NOP);     // 4  <- replaced
+                prog.emit(OpCode::NOP);     // 5  <- replaced
+                prog.emit(OpCode::RETURN);  // 6  end of the lambda
+                prog.emit(OpCode::NOP);     // 7
+                prog.emit(OpCode::RETURN);  // 8  end of Outer::run
+                prog.emit(OpCode::HALT);    // 9
+
+                const auto registerBody = [&prog](const std::string& name, size_t start, size_t count) {
+                    BytecodeProgram::FunctionMetadata meta;
+                    meta.name = name;
+                    meta.mangledName = name;
+                    meta.startOffset = start;
+                    meta.instructionCount = count;
+                    meta.returnType = "void";
+                    meta.isNative = false;
+                    prog.registerFunction(name, meta);
+                };
+                registerBody("Outer::run", 1, 8);
+                registerBody("Alias::run", 1, 8);        // the same body under an import alias
+                registerBody("Outer::run$lambda0", 3, 4);
+                prog.setEntryPoint(0);
+
+                std::vector<BytecodeProgram::Instruction> replacement;
+                BytecodeProgram::Instruction r;
+                r.opcode = OpCode::NOP;
+                replacement.push_back(r);
+                prog.replaceInstructions(4, 2, replacement);
+                prog.updateFunctionOffsets(4 + 2, -1);
+
+                require(prog.getFunction("Outer::run$lambda0")->instructionCount == 3, "the lambda shrinks");
+                require(prog.getFunction("Outer::run")->instructionCount == 7, "the enclosing function shrinks");
+                require(prog.getFunction("Alias::run")->instructionCount == 7, "the alias of the function shrinks");
+                // HALT moved to 8: script code, like the JUMP at 0.
+                require(prog.inSameFunction(0, 8), "the instruction behind the function is script code");
+                require(!prog.inSameFunction(0, 7), "the function's last instruction is not");
+            });
+
         // MYT-286: end-to-end repro. Mirrors C:\matan\RTSDemo\scripts\game\
         // RTSCameraController.mt — @Script class with many inline-initialized
         // fields and an empty user-defined constructor, run through the real

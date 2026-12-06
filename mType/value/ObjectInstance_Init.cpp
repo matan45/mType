@@ -29,6 +29,33 @@ namespace runtimeTypes::klass
         }
     }
 
+    std::shared_ptr<value::ValueObject> ObjectInstance::toValueObject() const
+    {
+        auto valueObj = std::make_shared<value::ValueObject>(classDefinition);
+        if (!classDefinition)
+        {
+            return valueObj;
+        }
+        if (fieldVector.size() == valueObj->getFieldCount())
+        {
+            valueObj->assignFields(fieldVector);
+        }
+        else
+        {
+            // No full field vector: by name, which falls back to each
+            // field's declared value.
+            for (const auto& [name, index] : classDefinition->getFieldIndexMap())
+            {
+                valueObj->setFieldByIndex(index, getFieldValue(name));
+            }
+        }
+        for (const auto& [param, type] : genericTypeBindings)
+        {
+            valueObj->setGenericTypeBinding(param, type);
+        }
+        return valueObj;
+    }
+
     void ObjectInstance::visitReferences(const std::function<void(void*)>& callback) const
     {
         for (const auto& fieldValue : fieldVector)

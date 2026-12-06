@@ -23,6 +23,10 @@ namespace vm::compiler::visitors
 
     void ClassCompiler::compileInstanceMethodCall(ast::MethodCallNode* node)
     {
+        // MYT-631: see compileInstanceCallWithWriteBack.
+        const bool receiverOnStack = ctx.receiverOnStackCall == node;
+        ctx.receiverOnStackCall = nullptr;
+
         std::string methodName = node->getMethodName();
         const auto& arguments = node->getArguments();
         {
@@ -381,9 +385,12 @@ namespace vm::compiler::visitors
             // MYT-602: the expected type of the whole expression is not the
             // receiver's (`Stream<String> s = Streams::of(ints).map(...)`);
             // hide it so return-context inference doesn't see it.
-            ctx.pushExpectedTypeContext(types::ExpectedTypeContext::none());
-            node->getObject()->accept(ctx.visitor);
-            ctx.popExpectedTypeContext();
+            if (!receiverOnStack)
+            {
+                ctx.pushExpectedTypeContext(types::ExpectedTypeContext::none());
+                node->getObject()->accept(ctx.visitor);
+                ctx.popExpectedTypeContext();
+            }
 
             // MYT-374: desugar obj?.method() to a DUP + JUMP_IF_NULL short-circuit.
             // On a null receiver: pop it and push null; otherwise compile args and

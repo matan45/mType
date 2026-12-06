@@ -6,6 +6,8 @@
 #include <list>
 #include <memory>
 #include <vector>
+#include <optional>
+#include <utility>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -346,6 +348,9 @@ namespace vm::bytecode
             // MYT-596 / MYT-615 (.mtc v17): each parameter's declared `?`,
             // parallel to parameterTypes (which record the type without it).
             std::vector<bool> parameterNullable;
+            // MYT-631 (.mtc v18): an instance method of a value class that
+            // assigns a field of `this`.
+            bool mutatesThis = false;
         };
 
         struct ConstructorMetadata
@@ -414,7 +419,17 @@ namespace vm::bytecode
         mutable std::deque<std::string> frameNameById;
         mutable std::unordered_map<std::string_view, uint32_t> frameNameToId;
         mutable std::vector<const FunctionMetadata*> frameNameToMeta;
-        std::unordered_map<size_t, SourceLocation> sourceLocations;
+        // Indexed by instruction offset; empty where an instruction has no
+        // recorded location.
+        //
+        // MYT-626: this was an unordered_map keyed by offset. Every peephole
+        // rewrite that changes the program's length shifts the locations of
+        // all later instructions, which re-keyed half the map (collect, sort,
+        // extract and re-insert each node): about half of the bytecode
+        // optimizer's time on a standard-library import. Here a shift is one
+        // vector erase or insert. Serialized entries are written in offset
+        // order (they used to follow the map's hash order).
+        std::vector<std::optional<SourceLocation>> sourceLocations;
         std::vector<ClassMetadata> classes;
         std::vector<InterfaceMetadata> interfaces;
         std::vector<AnnotationDeclData> annotationDeclarations;
@@ -426,10 +441,20 @@ namespace vm::bytecode
         std::vector<std::string> topLevelLocalNames;
         std::string sourceFilePath;
 
-        mutable std::unordered_set<size_t> fusionUnsafeTargets;
+        // One byte per instruction offset (plus one past the end), nonzero
+        // where a fused superinstruction must not start or continue.
+        //
+        // MYT-626: this was an unordered_set cleared on every emit() and
+        // rebuilt, node by node, after every peephole rewrite: a third of
+        // the bytecode optimizer's time on a standard-library import.
+        mutable std::vector<uint8_t> fusionUnsafeTargets;
         mutable bool fusionUnsafeTargetsBuilt = false;
         void buildFusionUnsafeTargets() const;
-        void invalidateFusionUnsafeTargets() const { fusionUnsafeTargetsBuilt = false; fusionUnsafeTargets.clear(); }
+        void markFusionUnsafe(size_t offset) const
+        {
+            if (offset < fusionUnsafeTargets.size()) fusionUnsafeTargets[offset] = 1;
+        }
+        void invalidateFusionUnsafeTargets() const { fusionUnsafeTargetsBuilt = false; }
 
         mutable std::unordered_map<size_t, CachedInstructionState> cachedStates;
 
@@ -599,6 +624,15 @@ namespace vm::bytecode
         const std::vector<std::string>& getTopLevelLocalNames() const { return topLevelLocalNames; }
 
         void registerFunction(const std::string& name, const FunctionMetadata& metadata);
+
+        // MYT-626 (BytecodeProgram_FunctionRanges.cpp): whether two offsets
+        // lie in the same innermost function, or both in global code.
+        bool inSameFunction(size_t offset1, size_t offset2) const;
+        // Forgets which functions exist and in what order; the next
+        // inSameFunction() collects them again. For a pass to call before it
+        // starts, in case function metadata was changed from outside this
+        // class's own edit operations.
+        void invalidateFunctionRanges() const;
         const FunctionMetadata* getFunction(const std::string& name) const;
         const std::unordered_map<std::string, FunctionMetadata>& getFunctions() const;
         size_t getFunctionIndex(const std::string& name) const;
@@ -669,6 +703,17 @@ namespace vm::bytecode
         static void readAnnotationList(std::istream& in, std::vector<AnnotationData>& list);
 
         void updateSourceLocationsAfterOffset(size_t afterOffset, int delta);
+        // Drops the recorded locations of [offset, offset + count).
+        void clearSourceLocations(size_t offset, size_t count);
+
+        // MYT-626: see BytecodeProgram_FunctionRanges.cpp.
+        mutable std::vector<const FunctionMetadata*> functionsByStart;
+        mutable std::vector<std::pair<size_t, size_t>> functionRanges;
+        mutable std::vector<size_t> functionRangeReach;
+        mutable const BytecodeProgram* functionRangeOwner = nullptr;
+        mutable bool functionRangesStale = true;
+        void refreshFunctionRanges() const;
+        long long containingFunctionRange(size_t offset) const;
 
         // MYT-368: maintain the FunctionMetadata.instructionCount invariant
         // when peephole / future passes mutate a function body in place.

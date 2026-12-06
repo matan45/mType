@@ -149,6 +149,7 @@ namespace vm::jit
             case OpCode::ITERATOR_CLOSE:     return emitIteratorCloseOp(s);
 
             case OpCode::OBJECT_TO_VALUE:    return emitObjectToValueOp(s);
+            case OpCode::VALUE_TO_OBJECT:    return emitValueToObjectOp(s);
 
             case OpCode::STRUCT_HASH_INT:    return emitStructHashIntOp(s, instr);
             case OpCode::STRUCT_EQ_INT:      return emitStructEqIntOp(s, instr);

@@ -1,6 +1,8 @@
 #include "JitHelpers.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <exception>
 #include "guards/DeoptimizationHandler.hpp"
 #include "../bytecode/OpCode.hpp"
 #include "../../value/ValueShim.hpp"
@@ -8,6 +10,31 @@
 
 namespace vm::jit
 {
+    // MYT-613: whether "an exception is pending" can be read by compiled code
+    // as "the first word of ctx->pendingException is not zero". That holds
+    // for the three standard libraries this builds with (the word is the
+    // pointer to the exception object), but it is their private layout, so it
+    // is checked once here instead of assumed. When it does not hold, the
+    // emitter keeps calling jit_has_pending_exception.
+    bool pendingExceptionReadsAsFirstWord()
+    {
+        static const bool readable = []
+        {
+            if (sizeof(std::exception_ptr) < sizeof(void*))
+            {
+                return false;
+            }
+            const std::exception_ptr none;
+            const std::exception_ptr some = std::make_exception_ptr(0);
+            void* noneWord = nullptr;
+            void* someWord = nullptr;
+            std::memcpy(&noneWord, &none, sizeof(void*));
+            std::memcpy(&someWord, &some, sizeof(void*));
+            return noneWord == nullptr && someWord != nullptr;
+        }();
+        return readable;
+    }
+
     extern "C" {
 
         // MYT-254: see declaration in JitHelpers.hpp. Single-instruction

@@ -71,7 +71,7 @@ namespace services
 
     ScriptInterpreter::~ScriptInterpreter()
     {
-        net::NetNatives::cleanup();
+        net::NetNatives::cleanup(environment.get());
         project::mtclib::LibraryNatives::cleanup();
 
         cleanupRegistries();

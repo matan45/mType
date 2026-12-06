@@ -1,4 +1,5 @@
 #include "JitHelpers.hpp"
+#include "JitIteratorSlotCache.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "guards/DeoptimizationHandler.hpp"
@@ -85,10 +86,15 @@ namespace vm::jit
             const std::string* idxFieldName = nullptr;
         };
 
-        // thread_local so we don't need a mutex. ClassDefinition* is
-        // process-lifetime stable — no invalidation concern here. If a class
-        // is redefined (future MYT), Phase A's invalidateAll() hook should
-        // clear this too; until then class redefinition is out of scope.
+        // thread_local so we don't need a mutex.
+        //
+        // MYT-613: a ClassDefinition lives as long as its interpreter's
+        // program, not the process. A host's rebuild, or a second
+        // interpreter, frees class definitions and allocates new ones, and a
+        // new one at a reused address read the indices (or the cached "not an
+        // iterator") of the class that was there before.
+        // clearIteratorSlotCache() drops the cache whenever class definitions
+        // may be freed: VirtualMachine::reset() and ~VirtualMachine().
         thread_local std::unordered_map<const runtimeTypes::klass::ClassDefinition*,
                                          IteratorFastSlots> g_iteratorSlotCache;
 
@@ -256,6 +262,11 @@ namespace vm::jit
         {
             ctx->pendingException = std::current_exception();
         }
+    }
+
+    void clearIteratorSlotCache()
+    {
+        g_iteratorSlotCache.clear();
     }
 
     // ITERATOR_HAS_NEXT: receiver is in callArgs[0] (emitter copies it from the

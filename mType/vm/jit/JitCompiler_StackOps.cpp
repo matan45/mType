@@ -164,6 +164,7 @@ namespace vm::jit
 
             static_cast<uint8_t>(OpCode::NEW_VALUE_OBJECT),
             static_cast<uint8_t>(OpCode::OBJECT_TO_VALUE),
+            static_cast<uint8_t>(OpCode::VALUE_TO_OBJECT),  // MYT-631
             static_cast<uint8_t>(OpCode::CREATE_PROMISE),
             // MYT-625: function JIT only; canCompileLoopOSR rejects it.
             static_cast<uint8_t>(OpCode::THROW),

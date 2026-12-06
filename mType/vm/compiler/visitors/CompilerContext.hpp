@@ -95,6 +95,11 @@ namespace vm::compiler::visitors
         // MYT-612: the statement being compiled as a statement (its value is
         // unused), set by statementCleanup::compileStatement.
         ast::ASTNode* currentStatement = nullptr;
+        // MYT-631: the method call whose receiver is already on the operand
+        // stack (ValueFieldWriteBack::emitCall put an instance of the value
+        // object there), so compileInstanceMethodCall must not evaluate the
+        // receiver expression again. Cleared as soon as it is consumed.
+        ast::ASTNode* receiverOnStackCall = nullptr;
         bool inInstanceMethod = false;
         bool inStaticMethod = false;
         bool inStaticFieldInitializer = false;  // Track if we're compiling a static field initializer

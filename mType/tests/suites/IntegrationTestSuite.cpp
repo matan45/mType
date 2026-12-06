@@ -304,7 +304,9 @@ namespace tests::testSuite
                                   passPath + "inlining/inline_recursive_guard.mt");
         // MYT-167 Phase F-e: value-object receivers inline for read-only methods;
         // write-containing callees originally fell through (now materialise — see
-        // MYT-346 below).
+        // MYT-346 below). MYT-631: the three write fixtures print two lines, the
+        // call on a variable (written back) and the call through an interface
+        // (the materialised copy these were written for).
         addOutputVerificationTest("Inline Value Object Read-Only",
                                   passPath + "inlining/inline_value_object_readonly.mt");
         addOutputVerificationTest("Inline Value Object Write Skip",
@@ -317,6 +319,12 @@ namespace tests::testSuite
                                   passPath + "inlining/inline_value_object_write_osr.mt");
         addOutputVerificationTest("Inline Value Object Write Poly",
                                   passPath + "inlining/inline_value_object_write_poly.mt");
+
+        // MYT-628: a peephole pair whose second instruction a jump lands on
+        // was removed when an earlier rewrite in the same pass had shortened
+        // the program (the pass's jump-target analysis was stale).
+        addOutputVerificationTest("MYT-628 Peephole Keeps A Jump Target After A Shrinking Rewrite",
+                                  passPath + "myt628PeepholeJumpTargetAfterShrink.mt");
 
         // MYT-164 Phase F-b: internal jumps + nested inlining.
         addOutputVerificationTest("Inline With If/Else Branches",
@@ -676,7 +684,8 @@ namespace tests::testSuite
         //
         // MYT-346: value_class_mut_hot is a regression canary for the fixed
         // OSR divergence on value-class write methods (JIT once printed
-        // total=500 against the interpreter's total=2000000).
+        // total=500 against the interpreter's total=2000000). MYT-631: the
+        // receiver is written back now, so the total is 1 + 2 + ... + N.
         // ====================================
         addOutputVerificationTest("Benchmark: deep_inheritance_hot",
                                   benchmarkPath + "deep_inheritance_hot.mt");

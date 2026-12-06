@@ -50,6 +50,7 @@ namespace vm::runtime
         void handleNewStack(const bytecode::BytecodeProgram::Instruction& instr);
         void handleNewValueObject(const bytecode::BytecodeProgram::Instruction& instr);
         void handleObjectToValue(const bytecode::BytecodeProgram::Instruction& instr);
+        void handleValueToObject(const bytecode::BytecodeProgram::Instruction& instr);  // MYT-631
 
         // Field access — MYT-319: hot paths inlined for dispatch-switch inlining.
         inline void handleGetField(const bytecode::BytecodeProgram::Instruction& instr) {

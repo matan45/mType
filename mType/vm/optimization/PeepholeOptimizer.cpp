@@ -110,6 +110,9 @@ namespace vm::optimization
         size_t initialInstructionCount = program.getInstructionCount();
         bool anyOptimizationsApplied = false;
 
+        // The patterns ask the program which function an offset is in.
+        program.invalidateFunctionRanges();
+
         // Analyze the program once before optimization
         cfgAnalyzer.analyze(program);
         dataFlowAnalyzer.analyze(program);

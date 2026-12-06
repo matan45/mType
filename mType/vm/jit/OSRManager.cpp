@@ -221,6 +221,7 @@ namespace vm::jit
     void OSRManager::captureLocals(OSRState& state,
                                     size_t localBase,
                                     size_t localCount,
+                                    bool scriptFrame,
                                     vm::runtime::ExecutionContext& context)
     {
         state.locals.clear();
@@ -229,10 +230,17 @@ namespace vm::jit
         for (size_t i = 0; i < localCount; ++i)
         {
             size_t stackIdx = localBase + i;
-            if (stackIdx < context.stackManager->size())
+            const value::Value* val =
+                stackIdx < context.stackManager->size() ? &context.stackManager->getStack()[stackIdx] : nullptr;
+            // MYT-631: the script frame reserves its slots when the program
+            // starts, so a variable declared after the loop is a void slot
+            // here. Such a slot used not to exist and was captured as the
+            // int 0 below. Captured as what it holds it is BOXED, and one
+            // boxed local puts the whole loop in boxed mode
+            // (arithmetic_tight_loop: 30 -> 130 ms).
+            if (val && !(scriptFrame && value::isVoid(*val)))
             {
-                const value::Value& val = context.stackManager->getStack()[stackIdx];
-                state.locals.push_back(LocalSlotInfo{i, inferSlotType(val), val});
+                state.locals.push_back(LocalSlotInfo{i, inferSlotType(*val), *val});
             }
             else
             {
@@ -268,6 +276,7 @@ namespace vm::jit
         // only runs on the frame's own program (no cross-program tier-up).
         std::string functionName;
         size_t localCount = 0;
+        bool scriptFrame = false;
         if (!context.callStack.empty())
         {
             const auto& frame = context.callStack.back();
@@ -283,6 +292,7 @@ namespace vm::jit
                 // compiler publishes the local count out-of-band so OSR can
                 // still tier up script-scope loops.
                 localCount = program.getTopLevelLocalCount();
+                scriptFrame = true;
             }
         }
 
@@ -290,7 +300,7 @@ namespace vm::jit
             return OSRBailoutReason::NO_FUNCTION_FRAME;
 
         size_t localBase = context.callStack.empty() ? 0 : context.callStack.back().localBase;
-        captureLocals(state, localBase, localCount, context);
+        captureLocals(state, localBase, localCount, scriptFrame, context);
 
         // Operand stack above locals must be empty at JUMP_BACK for V1.
         size_t operandStackBase = localBase + localCount;

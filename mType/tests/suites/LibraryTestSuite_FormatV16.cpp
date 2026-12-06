@@ -188,6 +188,8 @@ namespace tests::testSuite
                 require(typeText(expectedParams[i].second) == typeText(actualParams[i].second),
                         what + ": parameter " + std::to_string(i + 1) + " type " + typeText(actualParams[i].second));
             }
+            // MYT-631 (format v18): whether the method changes `this`.
+            require(expected.mutatesThis() == actual.mutatesThis(), what + ": changes-this flag");
         }
 
         // A loaded class's members have the types registering it from source
@@ -195,7 +197,12 @@ namespace tests::testSuite
         void requireSourceMemberTypes(const environment::Environment& source,
                                       const environment::Environment& loaded, const std::string& loader)
         {
-            for (const char* className : {"Holder", "Cell"})
+            // MYT-631: the comparison below is of two flags; these say which.
+            require(source.findClass("Tally")->findInstanceMethod("bump", 0)->mutatesThis(),
+                    "source: Tally.bump changes this");
+            require(!source.findClass("Tally")->findInstanceMethod("peek", 0)->mutatesThis(),
+                    "source: Tally.peek does not change this");
+            for (const char* className : {"Holder", "Cell", "Tally"})
             {
                 auto expected = source.findClass(className);
                 auto actual = loaded.findClass(className);
@@ -273,6 +280,7 @@ namespace tests::testSuite
     void LibraryTestSuite::setupFormatV16Tests()
     {
         // MYT-596 / MYT-615: also the v17 additions (parameter nullability).
+        // MYT-631: and v18 (whether a method changes `this`).
         addCallbackTest("MYT-611 v16 metadata round-trips through serialization",
             "",
             [](ScriptAPI&) {
@@ -295,6 +303,7 @@ namespace tests::testSuite
                 method.parameterTypes = {"Holder", "int"};
                 method.parameterNames = {"other", "weight"};
                 method.parameterNullable = {true, false};  // v17
+                method.mutatesThis = true;  // v18 (MYT-631)
                 classMeta.instanceMethods.push_back(method);
                 BytecodeProgram::ConstructorMetadata ctor;
                 ctor.parameterTypes = {"int"};
@@ -345,6 +354,7 @@ namespace tests::testSuite
                 require(loaded.instanceMethods.at(0).returnNullable, "method return nullability");
                 require(loaded.instanceMethods.at(0).parameterNullable == method.parameterNullable,
                         "method parameter nullability");
+                require(loaded.instanceMethods.at(0).mutatesThis, "method changes-this flag");
                 const auto& loadedCtor = loaded.constructors.at(0);
                 require(loadedCtor.access == static_cast<uint8_t>(ast::AccessModifier::PROTECTED), "constructor access");
                 require(loadedCtor.trivial, "constructor trivial flag");
@@ -511,6 +521,8 @@ namespace tests::testSuite
                     {"staticReturnWrongClass.mt", "cannot assign Box to Tag"},
                     {"staticParamWrongClass.mt", "parameter 1 expects Box but got Tag"},
                     {"paramNullable.mt", "Cannot pass nullable value to non-nullable parameter 1 of 'put'"},
+                    // MYT-631: the stubs say which value-class methods change `this`.
+                    {"valueMethodOnFinal.mt", "Cannot call 'bump' on final variable 't'"},
                     {"paramCount.mt", "expects 1 parameter(s) but got 2"},
                 };
                 std::string failures;

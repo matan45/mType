@@ -336,6 +336,12 @@ namespace vm::jit
     // JitCompiler_ObjectInstantiation.cpp). Used after helpers that stash an
     // error on ctx->pendingException.
     void emitPendingExceptionExit(JitEmissionState& s);
+    // MYT-613: jumps to `target` when ctx->pendingException is set
+    // (`whenPending`) or when it is not. One compare against the context
+    // where the exception pointer's layout allows it
+    // (pendingExceptionReadsAsFirstWord), the helper call otherwise.
+    void emitJumpIfPendingException(JitEmissionState& s, const asmjit::Label& target,
+                                    bool whenPending = true);
     // The compile's pending-exception exit label (created on first use; bound
     // by the function and OSR compiles). MYT-606: jumped to directly by
     // helpers that report an error through their return value.

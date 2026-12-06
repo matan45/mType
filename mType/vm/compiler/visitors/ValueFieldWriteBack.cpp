@@ -1,9 +1,12 @@
 #include "ValueFieldWriteBack.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include "CompilerContext.hpp"
+#include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../overload/StaticMemberOwner.hpp"
+#include "../../../ast/GenericType.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/expressions/IndexAccessNode.hpp"
@@ -34,24 +37,45 @@ namespace vm::compiler::visitors
 
     bool ValueFieldWriteBack::isValueObject(ast::ASTNode* node) const
     {
+        return !valueClassOf(node).empty();
+    }
+
+    std::string ValueFieldWriteBack::valueClassOf(ast::ASTNode* node) const
+    {
         if (!node || isThis(node))
         {
-            return false;
+            return "";
         }
         std::string className = ::types::TypeConversionUtils::stripNullable(
             ctx.typeInference.inferExpressionClassName(node));
-        className = className.substr(0, className.find('<'));
+        auto* variable = dynamic_cast<ast::VariableNode*>(node);
+        if (className.empty() && variable &&
+            ctx.variableTracker.resolveLocal(variable->getName(), frameStart()) == SIZE_MAX)
+        {
+            className = ::types::TypeConversionUtils::stripNullable(staticFieldTypeOfCurrentClass(variable->getName()));
+        }
         if (className.empty() || ::types::TypeConversionUtils::hasArraySuffix(className))
         {
-            return false;
+            return "";
         }
+        className = className.substr(0, className.find('<'));
         auto classDef = ctx.env->findClass(className);
-        return classDef && classDef->isValueClass();
+        return classDef && classDef->isValueClass() ? className : "";
     }
 
     void ValueFieldWriteBack::emit(ast::ASTNode* receiver, const std::string& field, const Emit& emitFieldValue,
                                    ast::ASTNode* site)
     {
+        // A final field holding the value object cannot take the changed
+        // copy (the interpreter refused the store at run time; the inline
+        // cache let it through).
+        const std::string blocked = finalTargetOf(receiver);
+        if (blocked.rfind("final field", 0) == 0)
+        {
+            throw errors::TypeException(
+                "Cannot modify a field of " + blocked + ": changing a field replaces its value object",
+                site->getLocation());
+        }
         const bool asStatement = ctx.currentStatement == site;
         const FieldPath path = emitWrite(receiver, field, emitFieldValue, site, !asStatement);
         if (!asStatement)
@@ -182,19 +206,30 @@ namespace vm::compiler::visitors
 
     std::string ValueFieldWriteBack::staticFieldOfCurrentClass(const std::string& name) const
     {
+        return staticFieldNodeOfCurrentClass(name) ? ctx.currentClassNode->getClassName() + "::" + name : "";
+    }
+
+    std::string ValueFieldWriteBack::staticFieldTypeOfCurrentClass(const std::string& name) const
+    {
+        const ast::FieldNode* field = staticFieldNodeOfCurrentClass(name);
+        return field && field->getGenericType() ? field->getGenericType()->toString() : "";
+    }
+
+    const ast::FieldNode* ValueFieldWriteBack::staticFieldNodeOfCurrentClass(const std::string& name) const
+    {
         if (!ctx.currentClassNode)
         {
-            return "";
+            return nullptr;
         }
         for (const auto& field : ctx.currentClassNode->getFields())
         {
             auto* fieldNode = dynamic_cast<ast::FieldNode*>(field.get());
             if (fieldNode && fieldNode->getName() == name && fieldNode->getIsStatic())
             {
-                return ctx.currentClassNode->getClassName() + "::" + name;
+                return fieldNode;
             }
         }
-        return "";
+        return nullptr;
     }
 
     size_t ValueFieldWriteBack::frameStart() const

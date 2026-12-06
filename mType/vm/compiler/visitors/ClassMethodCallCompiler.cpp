@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <set>
 #include "GenericScopeHelper.hpp"
+#include "ValueFieldWriteBack.hpp"
 #include "../validation/CompileTimeValidator.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -266,5 +267,25 @@ namespace vm::compiler::visitors
                              static_cast<uint64_t>(methodNameIndex),
                              static_cast<uint64_t>(arguments.size()), node);
         }
+    }
+
+    // MYT-631: `p.bump()` where bump assigns a field of `this` and p is a
+    // value object. The call runs on an instance of p's value; afterwards the
+    // instance is turned back into a value object and stored where p came
+    // from, as `p.x = v` is (MYT-612). It used to be dropped, so the call
+    // changed nothing the caller could see.
+    void ClassCompiler::compileInstanceCallWithWriteBack(ast::MethodCallNode* node)
+    {
+        ValueFieldWriteBack writeBack(ctx);
+        if (!writeBack.appliesToCall(node))
+        {
+            compileInstanceMethodCall(node);
+            return;
+        }
+        writeBack.emitCall(node, [this, node] {
+            // The receiver is on the stack: compile the arguments and the call.
+            ctx.receiverOnStackCall = node;
+            compileInstanceMethodCall(node);
+        });
     }
 }

@@ -12,7 +12,7 @@ namespace vm::bytecode
         // BytecodeProgram_SerializeWrite.cpp. Reader rejects any other value
         // with a "recompile" diagnostic so a stale .mtc cannot silently
         // misexecute against a newer interpreter.
-        constexpr uint32_t BYTECODE_FORMAT_VERSION = 17;
+        constexpr uint32_t BYTECODE_FORMAT_VERSION = 18;
     }
 
     BytecodeProgram BytecodeProgram::deserialize(std::istream& in) {
@@ -195,7 +195,11 @@ namespace vm::bytecode
             in.read(reinterpret_cast<char*>(&filenameIndex), sizeof(filenameIndex));
             loc.filename = filenamePool[filenameIndex];
 
-            sourceLocations[offset] = loc;
+            // A location past the last instruction can never be asked for;
+            // a corrupt offset must not size the table.
+            if (offset <= instructions.size()) {
+                addSourceLocation(offset, loc.line, loc.column, loc.filename);
+            }
         }
     }
 

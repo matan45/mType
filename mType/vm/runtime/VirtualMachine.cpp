@@ -30,6 +30,7 @@
 #include "../../runtime/EventLoop.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../jit/JitCodeCache.hpp"
+#include "../jit/JitIteratorSlotCache.hpp"
 #include "../jit/JitCompiler.hpp"
 #include "../jit/JitProfiler.hpp"
 #include "../jit/OSRManager.hpp"
@@ -66,14 +67,24 @@ namespace vm::runtime
         // Wire up root collector so GC can scan VM stack and call frames.
         if (auto* coordinator = gc::GC::get())
         {
-            coordinator->setRootCollector([this]() { return collectGCRoots(); });
+            coordinator->addRootCollector(this, [this]() { return collectGCRoots(); });
         }
 
         // Executors are initialized in execute() once a program is bound,
         // because ExecutionContext requires a valid program pointer.
     }
 
-    VirtualMachine::~VirtualMachine() = default;
+    VirtualMachine::~VirtualMachine()
+    {
+        // MYT-613: the collector captures `this`; it stayed registered after
+        // the VM was gone.
+        if (auto* coordinator = gc::GC::get())
+        {
+            coordinator->removeRootCollector(this);
+        }
+        // The cache is keyed by class definitions this VM's programs may own.
+        jit::clearIteratorSlotCache();
+    }
 
     void VirtualMachine::setPendingTypeArgs(std::unordered_map<std::string, std::string> bindings)
     {
@@ -145,6 +156,15 @@ namespace vm::runtime
             mainFrame.thisInstance = nullptr;
             mainFrame.definingClassName = "";
             callStack.push_back(mainFrame);
+            // MYT-631: the script frame's local slots exist from the start, as
+            // a function frame's do (FunctionExecutor pushes localCount of
+            // them). They used to appear as each declaration ran, so a slot
+            // the compiler takes in the middle of an expression sat on top of
+            // an operand that was still needed.
+            while (stackManager->size() < program->getTopLevelLocalCount())
+            {
+                stackManager->push(value::Value(std::monostate{}));
+            }
         }
 
         try

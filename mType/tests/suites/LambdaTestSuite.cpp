@@ -310,6 +310,13 @@ namespace tests::testSuite
                         errorPath + "myt612PerIterationValueFieldWrite.mt",
                         TestType::ERROR_EXPECTED,
                         "assigned after the lambda captures it");
+        // MYT-631: a call of a method that changes `this` stores to the variable too.
+        addOutputVerificationTest("MYT-631 Changing Method Before The Capture, Reading Method After",
+                        passPath + "myt631CaptureAfterMutatingCall.mt");
+        addTestFromFile("MYT-631 Changing Method On A Captured Loop Value Object",
+                        errorPath + "myt631CaptureChangedByCallAfterLambda.mt",
+                        TestType::ERROR_EXPECTED,
+                        "assigned after the lambda captures it");
 
         // === MYT-622: a lambda's store to a captured local is not lost ===
         // Creating a later lambda in the same function, and nested lambdas.

@@ -9,71 +9,6 @@
 
 namespace vm::optimization::patterns
 {
-    namespace
-    {
-        // The non-native functions' [start, end) ranges, sorted by start.
-        // Scanning getFunctions() for every jump on every chain step was the
-        // biggest single cost of compiling a large import closure. Rebuilt
-        // only when the program, its length or its function count changes: a
-        // same-length rewrite never moves a function and a length-changing one
-        // changes the length. Even a stale table could only report two
-        // offsets of one function as different (no threading), since compiled
-        // jumps never cross a function boundary.
-        struct FunctionRangeIndex
-        {
-            const bytecode::BytecodeProgram* program = nullptr;
-            size_t instructionCount = static_cast<size_t>(-1);
-            size_t functionCount = 0;
-            std::vector<std::pair<size_t, size_t>> ranges;
-        };
-
-        const FunctionRangeIndex& functionRangeIndex(const bytecode::BytecodeProgram& program)
-        {
-            thread_local FunctionRangeIndex index;
-            const auto& functions = program.getFunctions();
-            if (index.program == &program &&
-                index.instructionCount == program.getInstructionCount() &&
-                index.functionCount == functions.size())
-            {
-                return index;
-            }
-            index.program = &program;
-            index.instructionCount = program.getInstructionCount();
-            index.functionCount = functions.size();
-            index.ranges.clear();
-            for (const auto& entry : functions)
-            {
-                const auto& meta = entry.second;
-                // Natives own no instructions (their offsets are placeholders).
-                if (meta.isNative || meta.instructionCount == 0)
-                {
-                    continue;
-                }
-                index.ranges.emplace_back(meta.startOffset, meta.startOffset + meta.instructionCount);
-            }
-            std::sort(index.ranges.begin(), index.ranges.end());
-            return index;
-        }
-
-        // The innermost function range holding `offset` (a lambda body may sit
-        // inside its enclosing function's range), or -1 for global code.
-        long long containingRange(const FunctionRangeIndex& index, size_t offset)
-        {
-            const auto& ranges = index.ranges;
-            auto it = std::upper_bound(ranges.begin(), ranges.end(),
-                                       std::make_pair(offset, static_cast<size_t>(-1)));
-            while (it != ranges.begin())
-            {
-                --it;
-                if (offset < it->second)
-                {
-                    return static_cast<long long>(it - ranges.begin());
-                }
-            }
-            return -1;
-        }
-    }
-
     using namespace bytecode;
 
     bool JumpThreadingPattern::matches(const BytecodeProgram& program,
@@ -258,9 +193,10 @@ namespace vm::optimization::patterns
     bool JumpThreadingPattern::areInSameFunction(const bytecode::BytecodeProgram& program,
                                                   size_t offset1, size_t offset2)
     {
-        // Both in global code (-1), or both in the same innermost function.
-        const auto& index = functionRangeIndex(program);
-        return containingRange(index, offset1) == containingRange(index, offset2);
+        // MYT-626: the program keeps its functions' ranges up to date across
+        // rewrites; this pattern used to rebuild and sort a table of them
+        // after every rewrite that changed the program's length.
+        return program.inSameFunction(offset1, offset2);
     }
 
 } // namespace vm::optimization::patterns

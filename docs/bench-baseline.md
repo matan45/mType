@@ -114,6 +114,36 @@ Two separate costs are folded into these numbers:
 
 Compile time accounts for about 130 ms of each "new library" figure. Two later fixes cut it: jump threading had been walking a jump cycle across the whole program, and native function metadata had uninitialized counts. A cold `import ArrayList` script now takes about 98 ms (it was a bimodal 90–160 ms; the pre-epic library takes 49 ms). Moving the stream terminals' loops out of their `try` (an experiment) gained nothing, so that change was not made.
 
+### Re-measured after MYT-596..626 (2026-12-05, branch MYT-596-626)
+
+Exe A/B on one library: the build at the start of the branch (`0689b44e`) against the final tree, both linked from the same Release objects plus the changed translation units (a scratch build, not the release binary). Whole suite with `--benchmark`, two JIT rounds and one `--no-jit` round, alternating, pinned to the P-cores, idle machine. Figures are the min of the per-run `min` column, in ms. Provisional until the suite is rerun on a release build.
+
+**New row** (MYT-620 housekeeping). `list_iface_foreach_hot` is the for-each companion of `list_iface_iteration_hot`: the same data through a `List<Int>`-typed variable, lowered to `GET_ITERATOR` / `ITERATOR_HAS_NEXT` / `ITERATOR_NEXT` instead of interface calls.
+
+| Benchmark | Path under test | Sizes | JIT on | `--no-jit` | Solo JIT on | Solo `--no-jit` |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| `list_iface_foreach_hot` | `for (Int x : xs)` over a `List<Int>`-typed variable | M = 1000, N = 2000 | 319.68 | 4898.62 | 321.12 | 4895.14 |
+| `list_iface_iteration_hot` (same run, for comparison) | explicit `Iterator<Int>` | M = 1000, N = 2000 | 1450.52 | 5050.84 | | |
+
+**Whole suite** (rerun on the final tree, which also holds MYT-631 and MYT-628): geomean final / start is 0.933 with the JIT (73 scripts) and 0.988 with `--no-jit` (one round).
+
+| Benchmark | JIT before | JIT after | Cause |
+|---|---|---|---|
+| `arithmetic_tight_loop` | 83.7 | 31.2 (−63 %) | MYT-613: the pending-exception test at each loop head is inline, not a helper call |
+| `int_only_arith_hot` | 39.0 | 17.5 (−55 %) | same |
+| `bitwise_tight_loop` | 76.0 | 51.7 (−32 %) | same |
+| `short_circuit_chain` | 68.6 | 53.5 (−22 %) | same |
+| `for_each_loop` | 175.2 | 135.5 (−23 %) | MYT-626 and MYT-628: about 40 ms less compile time |
+| `collections_hash_hot` | 359.7 | 285.5 (−21 %) | compile time; the same test after each call |
+| `list_iface_foreach_hot` | 356.2 | 314.3 (−12 %) | compile time |
+| `value_class_mut_hot` | 465.3 | 652.7 (+40 %) | MYT-631: the benchmark does other work now (below) |
+
+- **`value_class_mut_hot` (MYT-631).** `c.bumpAndGet()` used to run on a copy that was dropped, so the counter stayed at 0 and the total was N. The changed value is written back into `c` now, and the total is 1 + 2 + ... + N. Each call builds an instance from the value object, calls, allocates a value object from the instance and stores it: 652.7 ms against 465.3 with the JIT, 2678 against 2334 with `--no-jit`. A method that only reads `this` is compiled as before (`inline_value_object_hot`: 170 ms before, 171 ms after).
+- **Compile time (MYT-626, MYT-628).** A script that imports `ArrayList` and calls one stream runs in about 50 ms cold (96 ms at the start of the branch, 57 ms after MYT-626, 49 ms before MYT-563). MYT-628 took the peephole pass from six rounds to two. Every benchmark that imports a collection carries that difference in its figure.
+- **Link layout moves the call-dispatch benchmarks by 10 %.** `method_dispatch` and `deep_inheritance_hot` measured 86 and 72 ms on one build of this branch and 96 and 81 ms on the final one, with identical bytecode and no change on their path. Linking the final build's objects in reverse order gives 90 and 75 ms. An earlier version of this section listed `method_dispatch` as 14 % faster; that was the layout of that build. Other differences in the suite run behave the same way. `recursive` and `object_alloc_nested` (+6 % with the JIT there) are within 1.5 % of their starting figures in the reverse-order link. Ten `--no-jit` scripts were 5 % to 9 % slower in the one `--no-jit` round; the six that were rerun (`pattern_match_hot`, `async_await_chain`, `string_interpolation_hot`, `static_call_hot`, `boxed_bool_dispatch_hot`, `arithmetic_tight_loop`) are at or below their starting figures in the reverse-order link of the same objects. The other four (`function_call_medium_hot`, `switch_dispatch_hot`, `lambda_call_hot`, `try_catch_finally_hot`) were not rerun.
+- **Rule of thumb.** Treat a single-digit difference between two builds as noise until a second link order, or several builds, agree. Environment size (which shifts stack and heap addresses) does not move these figures: 18 paddings gave 95 to 99 ms on one exe and 86 to 88 ms on the other.
+- **Run-to-run.** One exe measured 1436 and 1564 ms on `list_iface_iteration_hot` in two rounds of the same session.
+
 ### `list_sort_hot`: sorted and reversed input
 
 `SortUtils::quicksort` (`mType/tests/testFiles/lib/utils/SortUtils.mt:24-49`)

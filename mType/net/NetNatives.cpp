@@ -160,13 +160,14 @@ namespace net
         reg->registerNativeFunction("__net_tcpserver_stop",        { nullptr, __net_tcpserver_stop });
     }
 
-    void NetNatives::cleanup()
+    void NetNatives::cleanup(const void* owner)
     {
+        const std::vector<int> closedServers = SocketRegistry::instance().cleanupOwner(owner);
+        std::lock_guard<std::mutex> lk(g_serverCallbackMutex);
+        for (int handle : closedServers)
         {
-            std::lock_guard<std::mutex> lk(g_serverCallbackMutex);
-            g_serverCallbacks.clear();
+            g_serverCallbacks.erase(handle);
         }
-        SocketRegistry::instance().cleanup();
     }
 
     void NetNatives::validateArgCount(std::span<const value::Value> args, size_t expected,
@@ -290,7 +291,7 @@ namespace net
     {
         validateArgCount(args, 0, "__net_socket_create");
         auto sock = std::make_shared<SocketImpl>();
-        return static_cast<int64_t>(SocketRegistry::instance().registerSocket(sock));
+        return static_cast<int64_t>(SocketRegistry::instance().registerSocket(sock, ctx.env.get()));
     }
 
     value::Value NetNatives::__net_socket_connectAsync(void* userData, environment::NativeContext& ctx,
@@ -372,7 +373,7 @@ namespace net
     {
         validateArgCount(args, 0, "__net_tcpserver_create");
         auto srv = std::make_shared<SocketServerImpl>();
-        return static_cast<int64_t>(SocketRegistry::instance().registerServer(srv));
+        return static_cast<int64_t>(SocketRegistry::instance().registerServer(srv, ctx.env.get()));
     }
 
     value::Value NetNatives::__net_tcpserver_listen(void* userData, environment::NativeContext& ctx,
@@ -390,10 +391,10 @@ namespace net
             [env, vm, loop, handle](uintptr_t clientFd) {
 #ifdef _WIN32
                 int clientHandle = SocketRegistry::instance().registerSocket(
-                    std::make_shared<SocketImpl>(clientFd));
+                    std::make_shared<SocketImpl>(clientFd), env.get());
 #else
                 int clientHandle = SocketRegistry::instance().registerSocket(
-                    std::make_shared<SocketImpl>(static_cast<int>(clientFd)));
+                    std::make_shared<SocketImpl>(static_cast<int>(clientFd)), env.get());
 #endif
                 if (loop) loop->post([env, vm, handle, clientHandle]() {
                     auto cbs = getCallbacks(handle);

@@ -69,6 +69,7 @@ namespace vm::bytecode
         }
         BytecodeIOHelper::writePrimitive(out, method.returnNullable);  // v16
         BytecodeIOHelper::writePrimitiveVector(out, method.parameterNullable);  // v17
+        BytecodeIOHelper::writePrimitive(out, method.mutatesThis);  // v18
     }
 
     void BytecodeProgram::writeConstructorMetadata(std::ostream& out, const ConstructorMetadata& ctor) const {

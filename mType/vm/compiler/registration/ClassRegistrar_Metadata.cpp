@@ -183,6 +183,7 @@ namespace vm::compiler::registration
             if (!method) continue;
             auto& target = method->getIsStatic() ? metadata.staticMethods : metadata.instanceMethods;
             target.push_back(methodMetadata(*method, environment));
+            target.back().mutatesThis = methodsChangingThis.count(method) > 0;  // MYT-631 (.mtc v18)
             if (method->getIsStatic()) {
                 registerStaticMethodFunction(*method, classNode->getClassName());
             }

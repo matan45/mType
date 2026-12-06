@@ -132,6 +132,23 @@ namespace services
         std::filesystem::path normalizeFilePath(const std::filesystem::path& filePath,
                                                bool allowFallback);
 
+        // MYT-626: resolvePath / resolvePathConsistently without their memo.
+        std::string resolvePathUncached(const std::string& path);
+        std::string resolvePathConsistentlyUncached(const std::string& path);
+
+        // MYT-626: results of resolvePath (keyed by the importing file's
+        // directory and the path as written) and of resolvePathConsistently
+        // (keyed by the path). Each resolution canonicalizes through the file
+        // system (open, final-path query, close); an import closure asks for
+        // the same few dozen paths hundreds of times, from the resolver, the
+        // compiler and the evaluated/imported bookkeeping. An ImportManager
+        // serves one parse or compile, during which files do not move; the
+        // setters that change what a path resolves to drop both memos. A
+        // failed resolution is not remembered.
+        std::unordered_map<std::string, std::string> resolvedPathMemo;
+        std::unordered_map<std::string, std::string> consistentPathMemo;
+        void forgetResolvedPaths();
+
         // SECURITY: ensure a resolved path lives inside baseDirectory.
         // Throws errors::FileException on path-traversal attempts. Used by
         // resolvePath() to reject absolute or `..`-laden imports that would

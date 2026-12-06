@@ -72,6 +72,10 @@ namespace vm::compiler::registration
 
     private:
         std::shared_ptr<environment::Environment> environment;
+        // MYT-631: instance methods of value classes found to change `this`
+        // when their class was registered (ValueThisMutation); read again
+        // when the class metadata is written.
+        std::unordered_set<const ast::MethodNode*> methodsChangingThis;
         bytecode::BytecodeProgram& program;
         InterfaceRegistrar* interfaceRegistrar;
         std::unique_ptr<ClassInheritanceValidator> inheritanceValidator;

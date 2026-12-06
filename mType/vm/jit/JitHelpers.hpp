@@ -30,6 +30,10 @@ namespace vm::jit
     // never trigger the threshold on a pathological schedule.
     extern size_t g_jit_gc_poll_counter;
 
+    // MYT-613 (JitHelpers_OSR.cpp): true when compiled code may test
+    // ctx->pendingException by reading its first word.
+    bool pendingExceptionReadsAsFirstWord();
+
     /**
      * C-linkage helper functions callable from JIT-compiled code.
      * These handle the Value variant manipulation at JIT boundaries,
@@ -388,6 +392,9 @@ namespace vm::jit
     void jit_stack_scope_enter(JitContext* ctx);
     void jit_stack_scope_leave(JitContext* ctx);
     void jit_object_to_value(value::Value* val);
+    // MYT-631: VALUE_TO_OBJECT, in place. Same result as the interpreter's
+    // ObjectExecutor::handleValueToObject.
+    void jit_value_to_object(value::Value* val);
     void jit_create_promise(JitContext* ctx, value::Value* val);
     void jit_object_to_value_create_promise(JitContext* ctx, value::Value* val);
 

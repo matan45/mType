@@ -44,6 +44,16 @@ interface Source {
     function take(Box b): int;
 }
 
+// MYT-631 (.mtc v18): class metadata records which methods of a value class
+// change `this`. Code compiled against the stubs writes the receiver of
+// `bump` back and leaves the receiver of `peek` alone.
+value class Tally {
+    public int n;
+    public constructor(int n) { this.n = n; }
+    public function bump(): void { this.n = this.n + 1; }
+    public function peek(): int { return this.n; }
+}
+
 Holder h = new Holder();
 print(h.get().value + h.count);
 

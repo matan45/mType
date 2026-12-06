@@ -159,6 +159,27 @@ namespace vm::jit
         return true;
     }
 
+    // MYT-631: VALUE_TO_OBJECT rewrites the top of the stack in place, as
+    // OBJECT_TO_VALUE does. The slot is typed BOXED afterwards: a value
+    // object became an instance, anything else stayed what it was.
+    bool emitValueToObjectOp(JitEmissionState& s)
+    {
+        if (topType(s) == SlotType::OBJECT)
+            return true;
+
+        auto& cc = s.cc;
+        constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
+        Gp addr = cc.new_gp64();
+        cc.lea(addr, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 1) * valueSize)));
+        InvokeNode* inv;
+        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_value_to_object),
+                  FuncSignature::build<void, value::Value*>());
+        inv->set_arg(0, addr);
+        popType(s);
+        s.slotTypes.push_back(SlotType::BOXED);
+        return true;
+    }
+
     // OBJECT_TO_VALUE: if TOS is already a VALUE_OBJECT, no-op. Otherwise
     // call jit_object_to_value to convert in place.
     bool emitObjectToValueOp(JitEmissionState& s)

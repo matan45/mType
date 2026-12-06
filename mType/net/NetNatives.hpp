@@ -18,8 +18,11 @@ namespace net
         // Register all __net_* functions in the environment.
         static void registerAll(std::shared_ptr<environment::Environment> env);
 
-        // Process-exit cleanup: close all open sockets/servers and join threads.
-        static void cleanup();
+        // Teardown of the interpreter whose Environment is `owner`: closes
+        // the sockets and servers it opened and joins their threads.
+        // MYT-613: this used to close every socket and server of the process,
+        // so destroying one interpreter cut the connections of the others.
+        static void cleanup(const void* owner);
 
     private:
         using NativeContext = environment::NativeContext;

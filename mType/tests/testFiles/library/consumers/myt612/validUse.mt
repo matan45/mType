@@ -15,5 +15,10 @@ function use(Holder h, Source s): int {
     if (next != null) { total = total + s.take(next); }
     Cell<Box> cell = new Cell<Box>(b);
     Box inside = cell.get();
-    return total + inside.value + cell.item.value;
+    // MYT-631: `peek` does not change the value object, so a final variable
+    // may call it; `bump` needs a variable that can take the changed value.
+    final Tally fixed = new Tally(1);
+    Tally counted = new Tally(1);
+    counted.bump();
+    return total + inside.value + cell.item.value + fixed.peek() + counted.peek();
 }

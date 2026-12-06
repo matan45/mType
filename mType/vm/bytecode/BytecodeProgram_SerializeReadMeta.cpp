@@ -209,6 +209,7 @@ namespace vm::bytecode
         }
         method.returnNullable = BytecodeIOHelper::readPrimitive<bool>(in);  // v16
         method.parameterNullable = BytecodeIOHelper::readPrimitiveVector<bool>(in);  // v17
+        method.mutatesThis = BytecodeIOHelper::readPrimitive<bool>(in);  // v18
     }
 
     void BytecodeProgram::readConstructorMetadata(std::istream& in, ConstructorMetadata& ctor) {

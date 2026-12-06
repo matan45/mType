@@ -1,6 +1,7 @@
 #include "ClassRegistrar.hpp"
 #include "AnnotationRetention.hpp"
 #include "../../MethodSignature.hpp"
+#include "../analysis/ValueThisMutation.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../ast/nodes/classes/ConstructorNode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
@@ -201,6 +202,15 @@ namespace vm::compiler::registration
         const std::string& className,
         std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDef)
     {
+        // MYT-631: the methods of a value class that change `this`. Kept for
+        // the class metadata (methodsChangingThis), so a compiled library
+        // says the same as this registration.
+        std::unordered_set<const ast::MethodNode*> mutating;
+        if (classNode->isValueClass()) {
+            mutating = analysis::ValueThisMutation::mutatingMethods(*classNode, *environment);
+            methodsChangingThis.insert(mutating.begin(), mutating.end());
+        }
+
         for (const auto& method : classNode->getMethods()) {
             auto* methodNode = dynamic_cast<ast::nodes::classes::MethodNode*>(method.get());
             if (!methodNode) continue;
@@ -225,6 +235,7 @@ namespace vm::compiler::registration
             );
 
             methodDef->setSourceLocation(methodNode->getLocation());
+            methodDef->setMutatesThis(mutating.count(methodNode) > 0);
 
             if (methodNode->getGenericReturnType()) {
                 methodDef->setUnifiedReturnType(

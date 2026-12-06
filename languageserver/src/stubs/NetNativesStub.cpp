@@ -7,7 +7,7 @@ namespace net
         // No-op for LSP
     }
 
-    void NetNatives::cleanup() {
+    void NetNatives::cleanup(const void* owner) {
         // No-op for LSP
     }
 

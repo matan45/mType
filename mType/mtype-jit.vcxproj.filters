@@ -396,6 +396,9 @@
     <ClInclude Include="vm\jit\JitHelpers_Objects.hpp">
       <Filter>vm\jit</Filter>
     </ClInclude>
+    <ClInclude Include="vm\jit\JitIteratorSlotCache.hpp">
+      <Filter>vm\jit</Filter>
+    </ClInclude>
     <ClInclude Include="vm\jit\JitProfiler.hpp">
       <Filter>vm\jit</Filter>
     </ClInclude>
@@ -699,6 +702,9 @@
       <Filter>vm\jit</Filter>
     </ClCompile>
     <ClCompile Include="vm\jit\JitCompiler_ObjectCallMethod.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\jit\JitCompiler_ObjectCallMethodInline.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
     <ClCompile Include="vm\jit\JitCompiler_ObjectCallProtocol.cpp">

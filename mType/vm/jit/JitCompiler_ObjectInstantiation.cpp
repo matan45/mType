@@ -244,8 +244,25 @@ namespace vm::jit
 
     void emitPendingExceptionExit(JitEmissionState& s)
     {
+        emitJumpIfPendingException(s, pendingExceptionExitLabel(s));
+    }
+
+    // MYT-613: this test runs after every helper that can fail and at the
+    // head of every OSR-compiled loop iteration. It was a call to
+    // jit_has_pending_exception each time: in a loop of plain integer
+    // arithmetic that call was a large part of the iteration, and its cost
+    // moved with where the linker happened to put the helper, so such
+    // benchmarks shifted by several percent between builds that changed
+    // nothing in the JIT.
+    void emitJumpIfPendingException(JitEmissionState& s, const Label& target, bool whenPending)
+    {
         auto& cc = s.cc;
-        const Label exitLabel = pendingExceptionExitLabel(s);
+        if (pendingExceptionReadsAsFirstWord())
+        {
+            cc.cmp(qword_ptr(s.ctxPtr, offsetof(JitContext, pendingException)), 0);
+            if (whenPending) cc.jne(target); else cc.je(target);
+            return;
+        }
         InvokeNode* checkInv = nullptr;
         cc.invoke(Out(checkInv),
                   reinterpret_cast<uint64_t>(jit_has_pending_exception),
@@ -254,7 +271,7 @@ namespace vm::jit
         Gp pendingResult = cc.new_gp64();
         checkInv->set_ret(0, pendingResult);
         cc.test(pendingResult, pendingResult);
-        cc.jnz(exitLabel);
+        if (whenPending) cc.jnz(target); else cc.jz(target);
     }
 
     // AWAIT is shaped like CREATE_PROMISE: TOS holds the Value to resolve,

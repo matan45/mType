@@ -30,7 +30,7 @@ namespace vm::bytecode
         //       field and return nullability; constructor access and trivial
         //       (copy-only) constructors; and a record for the implicit
         //       constructor of a class that declares none.
-        constexpr uint32_t BYTECODE_FORMAT_VERSION = 17;
+        constexpr uint32_t BYTECODE_FORMAT_VERSION = 18;
     }
 
     std::string BytecodeProgram::disassemble() const {
@@ -244,10 +244,15 @@ namespace vm::bytecode
         std::vector<std::string> filenamePool;
         std::unordered_map<std::string, uint32_t> filenameIndexMap;
 
-        for (const auto& [offset, loc] : sourceLocations) {
-            if (filenameIndexMap.find(loc.filename) == filenameIndexMap.end()) {
-                filenameIndexMap[loc.filename] = static_cast<uint32_t>(filenamePool.size());
-                filenamePool.push_back(loc.filename);
+        size_t count = 0;
+        for (const auto& entry : sourceLocations) {
+            if (!entry) {
+                continue;
+            }
+            ++count;
+            if (filenameIndexMap.find(entry->filename) == filenameIndexMap.end()) {
+                filenameIndexMap[entry->filename] = static_cast<uint32_t>(filenamePool.size());
+                filenamePool.push_back(entry->filename);
             }
         }
 
@@ -259,9 +264,12 @@ namespace vm::bytecode
             out.write(filename.data(), len);
         }
 
-        size_t count = sourceLocations.size();
         out.write(reinterpret_cast<const char*>(&count), sizeof(count));
-        for (const auto& [offset, loc] : sourceLocations) {
+        for (size_t offset = 0; offset < sourceLocations.size(); ++offset) {
+            if (!sourceLocations[offset]) {
+                continue;
+            }
+            const SourceLocation& loc = *sourceLocations[offset];
             out.write(reinterpret_cast<const char*>(&offset), sizeof(offset));
             out.write(reinterpret_cast<const char*>(&loc.line), sizeof(loc.line));
             out.write(reinterpret_cast<const char*>(&loc.column), sizeof(loc.column));

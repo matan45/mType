@@ -9,7 +9,7 @@ namespace net
         return inst;
     }
 
-    int SocketRegistry::registerSocket(std::shared_ptr<ISocket> socket)
+    int SocketRegistry::registerSocket(std::shared_ptr<ISocket> socket, const void* owner)
     {
         std::lock_guard<std::mutex> lock(mutex);
         int handle = nextSocketHandle.fetch_add(1);
@@ -18,6 +18,7 @@ namespace net
             throw std::runtime_error("connection:socket handle counter exhausted");
         }
         sockets[handle] = std::move(socket);
+        socketOwners[handle] = owner;
         return handle;
     }
 
@@ -41,6 +42,7 @@ namespace net
             if (it == sockets.end()) return;
             sock = it->second;
             sockets.erase(it);
+            socketOwners.erase(handle);
         }
         if (sock)
         {
@@ -48,7 +50,7 @@ namespace net
         }
     }
 
-    int SocketRegistry::registerServer(std::shared_ptr<ISocketServer> server)
+    int SocketRegistry::registerServer(std::shared_ptr<ISocketServer> server, const void* owner)
     {
         std::lock_guard<std::mutex> lock(mutex);
         int handle = nextServerHandle.fetch_add(1);
@@ -57,6 +59,7 @@ namespace net
             throw std::runtime_error("connection:server handle counter exhausted");
         }
         servers[handle] = std::move(server);
+        serverOwners[handle] = owner;
         return handle;
     }
 
@@ -80,6 +83,7 @@ namespace net
             if (it == servers.end()) return;
             srv = it->second;
             servers.erase(it);
+            serverOwners.erase(handle);
         }
         if (srv)
         {
@@ -95,6 +99,8 @@ namespace net
             std::lock_guard<std::mutex> lock(mutex);
             socksCopy.swap(sockets);
             serversCopy.swap(servers);
+            socketOwners.clear();
+            serverOwners.clear();
         }
         for (auto& kv : serversCopy)
         {
@@ -104,5 +110,27 @@ namespace net
         {
             if (kv.second) try { kv.second->close(); } catch (...) {}
         }
+    }
+
+    std::vector<int> SocketRegistry::cleanupOwner(const void* owner)
+    {
+        const auto handlesOf = [this, owner](const std::unordered_map<int, const void*>& owners)
+        {
+            std::vector<int> handles;
+            std::lock_guard<std::mutex> lock(mutex);
+            for (const auto& [handle, handleOwner] : owners)
+            {
+                if (handleOwner == owner) handles.push_back(handle);
+            }
+            return handles;
+        };
+
+        // Servers first, as cleanup() does. The sockets are listed after the
+        // servers have stopped: a stopped server accepts no more sockets for
+        // this owner, so none can be registered behind this call's back.
+        const std::vector<int> serverHandles = handlesOf(serverOwners);
+        for (int handle : serverHandles) closeServer(handle);
+        for (int handle : handlesOf(socketOwners)) closeSocket(handle);
+        return serverHandles;
     }
 }

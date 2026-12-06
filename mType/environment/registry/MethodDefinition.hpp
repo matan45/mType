@@ -50,6 +50,12 @@ namespace runtimeTypes::klass
         // Unified type information for runtime type resolution
         ::types::UnifiedTypePtr unifiedReturnType;
         bool returnNullable = false;
+        // MYT-631: an instance method of a value class that assigns a field
+        // of `this` (see vm/compiler/analysis/ValueThisMutation). A call to it
+        // on a variable stores the changed value back into the variable.
+        // Kept beside the other flag: in the padding there it leaves the
+        // layout of the members behind it as it was.
+        bool changesThis = false;
         std::vector<std::pair<std::string, ::types::UnifiedTypePtr>> unifiedParameters;
         // MYT-596: each declared parameter's `?`, parallel to unifiedParameters
         // (no `this`); their unified types drop it.
@@ -193,6 +199,10 @@ namespace runtimeTypes::klass
             return index < parameterNullable.size() && parameterNullable[index];
         }
         void setParameterNullable(std::vector<bool> nullable) { parameterNullable = std::move(nullable); }
+
+        // MYT-631: see changesThis.
+        bool mutatesThis() const { return changesThis; }
+        void setMutatesThis(bool mutates) { changesThis = mutates; }
 
         const std::vector<std::pair<std::string, ::types::UnifiedTypePtr>>& getUnifiedParameters() const
         {
