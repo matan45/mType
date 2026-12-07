@@ -164,6 +164,18 @@ namespace value
         getInstance().purgeClass(classDef);
     }
 
+    namespace poolhooks
+    {
+        // MYT-629: called by ~ClassDefinition. A ClassDefinition keyed a
+        // bucket here, and a host that reloads scripts, or runs one
+        // interpreter after another, kept a bucket of pooled instances for
+        // every class that had died.
+        void onClassDestroyed(const runtimeTypes::klass::ClassDefinition* classDef) noexcept
+        {
+            ObjectInstancePool::onClassDestroyed(classDef);
+        }
+    }
+
     void ObjectInstancePool::purgeClass(const runtimeTypes::klass::ClassDefinition* classDef) noexcept
     {
         auto found = pools.find(const_cast<runtimeTypes::klass::ClassDefinition*>(classDef));
