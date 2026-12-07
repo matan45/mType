@@ -13,6 +13,7 @@
 #include "../../environment/Environment.hpp"
 #include "context/ExecutionContext.hpp"
 #include "stack/StackManager.hpp"
+#include "utils/NativeStack.hpp"
 
 // Forward declarations for JIT
 namespace vm::jit {
@@ -546,9 +547,13 @@ namespace vm::runtime
         // JIT helper (MYT-146): allocate a multi-dimensional array. Mirrors
         // ArrayExecutor::handleNewArrayMulti's post-pop dispatch but takes
         // pre-popped dimensions so it's callable without an ExecutionContext.
+        // `sourceProgram`: the program whose constant pool holds the type
+        // name (the JIT function's; null: the main program).
         value::Value createMultiArrayFromJit(uint32_t typeNameIndex,
                                              const std::vector<int64_t>& dimensions,
-                                             size_t totalDimensions);
+                                             size_t totalDimensions,
+                                             bool plainStorage = false,
+                                             const bytecode::BytecodeProgram* sourceProgram = nullptr);
 
         // Reset VM state
         void reset();
@@ -643,6 +648,20 @@ namespace vm::runtime
         // JIT native depth tracking (public for JIT helpers access)
         static constexpr size_t MAX_JIT_NATIVE_DEPTH = 256;
         size_t getJitNativeDepth() const { return jitNativeDepth; }
+
+        // MYT-637: whether compiled code may run another native frame here:
+        // fewer than MAX_JIT_NATIVE_DEPTH nested JIT frames AND enough native
+        // stack left (utils::nativeStack::kJitHeadroom). The count alone let
+        // a recursion of ~4 KB frames overflow a 1 MB stack at depth 250.
+        // When false the call runs in the interpreter, whose calls live on
+        // the VM's own call stack (no exception is thrown, so nothing has to
+        // unwind through the deep native frames). Also gates the JIT compiler
+        // and OSR, which need the same room.
+        bool canEnterJitNatively() const noexcept
+        {
+            return jitNativeDepth < MAX_JIT_NATIVE_DEPTH &&
+                   utils::nativeStack::remaining() >= utils::nativeStack::kJitHeadroom;
+        }
         void incrementJitNativeDepth() { ++jitNativeDepth; }
         void decrementJitNativeDepth() { --jitNativeDepth; }
 

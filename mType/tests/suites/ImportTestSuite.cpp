@@ -87,6 +87,9 @@ namespace tests::testSuite
                         "mType/tests/testFiles/import/pass/importNestedCollections.mt");
         addOutputVerificationTest("Import Random Math",
                         "mType/tests/testFiles/import/pass/importRandomMath.mt");
+        // MYT-634: the files compile and every method that called a static method runs.
+        addOutputVerificationTest("Import Matrix3f, Matrix4f and Quaternion (MYT-634)",
+                        "mType/tests/testFiles/import/pass/importLibMathMatrixQuaternion.mt");
 
         // === GENERICS IMPORTS (6 tests) ===
         addOutputVerificationTest("Import Generic Class",

@@ -14,6 +14,7 @@
 #include "../../../types/TypeConversionUtils.hpp"
 #include "ArrayLiteralElementType.hpp"
 #include "ExpectedTypeScope.hpp"
+#include "GenericScopeHelper.hpp"
 #include "NumericWidening.hpp"
 
 namespace vm::compiler::visitors
@@ -45,17 +46,28 @@ namespace vm::compiler::visitors
         const auto& sizeExpressions = node->getSizeExpressions();
         size_t dimensionCount = node->getDimensionCount();
 
+        // MYT-635: `new T[n]` for a type parameter T is plain object storage
+        // (operand 1 = 1, as for literals). The run time resolves an element
+        // class by name, so a class that happens to share the parameter's name
+        // (a class `K` and HashMap's `new K[capacity]`) made a SoA array of that
+        // class: its fresh slots are not null, and HashMap.put probed forever.
+        const std::string elementTypeName = node->getElementTypeInfo().toString();
+        const bool plainStorage = isTypeParamInScope(ctx, elementTypeName);
+
         if (dimensionCount == 1) {
             // Single-dimensional array: new Type[size]
             // Compile size expression and push onto stack
             sizeExpressions[0]->accept(ctx.visitor);  // Will need visitor delegation
 
-            // Get element type info
-            const auto& typeInfo = node->getElementTypeInfo();
-            size_t typeNameIndex = ctx.program.getConstantPool().addString(typeInfo.toString());
+            size_t typeNameIndex = ctx.program.getConstantPool().addString(elementTypeName);
 
             // Emit NEW_ARRAY with element type and source location
-            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, static_cast<uint64_t>(typeNameIndex), node);
+            if (plainStorage) {
+                ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, static_cast<uint64_t>(typeNameIndex),
+                                             static_cast<uint64_t>(1), node);
+            } else {
+                ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, static_cast<uint64_t>(typeNameIndex), node);
+            }
         }
         else {
             // Multi-dimensional array: new Type[size1][size2]...
@@ -67,17 +79,19 @@ namespace vm::compiler::visitors
                 }
             }
 
-            // Get element type info
-            const auto& typeInfo = node->getElementTypeInfo();
-            size_t typeNameIndex = ctx.program.getConstantPool().addString(typeInfo.toString());
+            size_t typeNameIndex = ctx.program.getConstantPool().addString(elementTypeName);
 
-            // Emit NEW_ARRAY_MULTI with element type, total dimensions, and specified dimensions
-            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY_MULTI,
-                           std::vector<uint64_t>{
-                               static_cast<uint64_t>(typeNameIndex),
-                               static_cast<uint64_t>(dimensionCount),
-                               static_cast<uint64_t>(specifiedDimensions)
-                           }, node);
+            // Emit NEW_ARRAY_MULTI with element type, total dimensions, and
+            // specified dimensions; MYT-635: operand 3 = 1 for plain storage.
+            std::vector<uint64_t> operands{
+                static_cast<uint64_t>(typeNameIndex),
+                static_cast<uint64_t>(dimensionCount),
+                static_cast<uint64_t>(specifiedDimensions)
+            };
+            if (plainStorage) {
+                operands.push_back(1);
+            }
+            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY_MULTI, operands, node);
         }
 
         return std::monostate{};

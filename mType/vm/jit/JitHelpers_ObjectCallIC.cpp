@@ -303,7 +303,9 @@ namespace vm::jit
                         }
                     }
 
-                    if (directTarget && !entry->receiverIsValueObject)
+                    // MYT-637: no room for another native frame: the
+                    // interpreter path below (callMethodFromJitDirect).
+                    if (directTarget && !entry->receiverIsValueObject && ctx->vm->canEnterJitNatively())
                     {
                         // callArgs[0] is already the receiver and [1..argCount]
                         // are the args — same layout jit_call_method_direct

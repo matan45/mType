@@ -15,6 +15,7 @@
 #include "../../value/ObjectInstance.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../runtime/VirtualMachine.hpp"
+#include "../runtime/executors/ArrayExecutor.hpp"
 #include "../runtime/utils/NativeArrayAccess.hpp"
 
 namespace vm::jit
@@ -71,8 +72,13 @@ namespace vm::jit
             dimensions.push_back(size);
         }
 
+        // MYT-635: operand 3 of the instruction (plain storage for a type
+        // parameter element) is read here; the emitted call does not pass it.
+        const bool plainStorage = ctx->program && ip < ctx->program->getInstructions().size() &&
+            vm::runtime::ArrayExecutor::multiArrayPlainStorage(ctx->program->getInstructions()[ip]);
         *dest = ctx->vm->createMultiArrayFromJit(typeIndex, dimensions,
-                                                  static_cast<size_t>(totalDims));
+                                                  static_cast<size_t>(totalDims), plainStorage,
+                                                  ctx->program);
         return kJitOk;
     }
 

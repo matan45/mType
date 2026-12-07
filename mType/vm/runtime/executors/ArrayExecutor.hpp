@@ -153,11 +153,20 @@ namespace vm::runtime
         // MYT-146: shared multi-dim factory usable from the interpreter executor
         // and from JIT runtime helpers. Takes pre-popped dimension sizes so it is
         // independent of any ExecutionContext.
+        // MYT-635: `plainStorage` (NEW_ARRAY_MULTI operand 3, set for a type
+        // parameter element) keeps the innermost level out of SoA storage.
         static value::Value buildMultiArray(
             environment::registry::ClassRegistry* classRegistry,
             const std::string& elementTypeName,
             const std::vector<int64_t>& dimensions,
-            size_t totalDimensions);
+            size_t totalDimensions,
+            bool plainStorage = false);
+
+        // MYT-635: NEW_ARRAY_MULTI's operand 3.
+        static bool multiArrayPlainStorage(const bytecode::BytecodeProgram::Instruction& instr)
+        {
+            return instr.numOperands() > 3 && instr.operandAt(3) == 1;
+        }
 
         // SoA Field Access Optimization (avoids object materialization)
         inline void handleArrayGetField(const bytecode::BytecodeProgram::Instruction& instr) {

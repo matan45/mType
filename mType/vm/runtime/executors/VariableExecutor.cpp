@@ -4,6 +4,7 @@
 #include "../../../value/ObjectInstance.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../value/ValueTypeUtils.hpp"
+#include "../utils/FinalFieldStore.hpp"
 
 namespace vm::runtime
 {
@@ -102,24 +103,9 @@ namespace vm::runtime
             return false;
         }
 
-        // Field found - check if it's final.
-        if (fieldDef->isFinal()) {
-            if (fieldDef->isStatic()) {
-                if (fieldDef->isInitialized()) {
-                    utils::ErrorLocationHelper::throwRuntimeError(context,
-                        "Cannot assign to final field '" + varName + "'");
-                }
-            } else {
-                size_t idx = thisInstance->getClassDefinition()->getFieldIndex(varName);
-                if (idx != SIZE_MAX)
-                {
-                    if (!value::isVoid(thisInstance->getFieldByIndex(idx)))
-                    {
-                        utils::ErrorLocationHelper::throwRuntimeError(context,
-                            "Cannot assign to final field '" + varName + "'");
-                    }
-                }
-            }
+        // Field found: the final-field rule every SET_FIELD route uses (MYT-632).
+        if (utils::finalField::storeWouldReassign(*thisInstance, *fieldDef, varName)) {
+            utils::ErrorLocationHelper::throwRuntimeError(context, utils::finalField::message(varName));
         }
 
         // Set the field value

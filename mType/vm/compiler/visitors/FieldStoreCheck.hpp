@@ -43,6 +43,22 @@ namespace vm::compiler::visitors
                         ast::ASTNode* value,
                         const ast::SourceLocation& location) const;
 
+        // MYT-632: a final instance field is assigned only by a constructor of
+        // the class that declares it, through `this` (`this.f = v`; an
+        // unqualified `f = v` is refused by StatementCompiler::emitFieldStore).
+        // A lambda written in a constructor is not the constructor, and a
+        // subclass constructor does not assign its parent's final fields.
+        // `throughThis`: the receiver is `this`. A second store by the
+        // constructor itself is refused at run time
+        // (vm::runtime::utils::finalField).
+        void checkFinal(const std::string& receiverType,
+                        const std::string& fieldName,
+                        bool throughThis,
+                        const ast::SourceLocation& location) const;
+
+        // MYT-632: `receiver` is the `this` expression.
+        static bool isThisReceiver(const ast::ASTNode* receiver);
+
         // The assignability check alone; emits nothing.
         void validateStore(const std::string& receiverType,
                            const std::string& fieldName,

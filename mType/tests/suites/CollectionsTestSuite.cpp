@@ -1472,6 +1472,15 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED,
                         "Cannot access protected method 'newEmptyList' of class 'ArrayList' from global scope");
 
+        // === MYT-635: A USER CLASS NAMED LIKE HASHMAP'S TYPE PARAMETERS ===
+        // `new K[capacity]` resolved K to a user class K by name: a SoA array
+        // with non-null fresh slots, so put() probed forever. Type parameter
+        // arrays are plain storage now (ArrayCompiler).
+        addOutputVerificationTest("MYT-635 HashMap With A Key Class Named K",
+                        passPath + "myt635HashMapKeyClassNamedK.mt");
+        addOutputVerificationTest("MYT-635 HashMap With A Class Named V",
+                        passPath + "myt635HashMapValueClassNamedV.mt");
+
         // MYT-592 (CollectionsTestSuite_Parity.cpp)
         setupParityTests();
     }

@@ -258,6 +258,12 @@ namespace vm::jit
             cc.cmp(depth, static_cast<int32_t>(
                 vm::runtime::VirtualMachine::MAX_JIT_NATIVE_DEPTH));
             cc.jae(fallbackLabel);
+            // MYT-637: and the native stack bytes. Frames differ in size (a
+            // ~4 KB frame overflowed a 1 MB stack at depth 250, below the
+            // count's limit), so this frame's own address (its operand area)
+            // is compared with the thread's floor; below it, the fallback.
+            cc.cmp(s.stackBase, Mem(s.ctxPtr, static_cast<int32_t>(offsetof(JitContext, nativeStackFloor))));
+            cc.jb(fallbackLabel);
 
             // ---- Direct path ----
 

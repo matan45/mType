@@ -33,7 +33,7 @@ arr[0] = new SmartContainer(1, 2);
 arr[1] = new SmartContainer(2, 2);
 arr[2] = new SmartContainer(3, 2);
 
-for (int i = 0; i < ((SmartContainer)arr[1]).getScaled()-1; i = i++) {
+for (int i = 0; i < ((SmartContainer)arr[1]).getScaled()-1; i++) {
     print(((SmartContainer)arr[i]).getScaled());
 }
 

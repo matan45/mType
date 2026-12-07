@@ -13,6 +13,7 @@
 #include "../../../value/ValueShim.hpp"
 #include "../../../ast/AccessModifier.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
+#include "../utils/FinalFieldStore.hpp"
 #include "../utils/NullCheckUtils.hpp"
 #include "../utils/BoxingUtils.hpp"
 #include <span>
@@ -170,23 +171,9 @@ namespace vm::runtime
                 throw errors::FieldNotFoundException(fieldName, instance->getClassDefinition()->getName());
             }
 
-            if (fieldDef->isFinal()) {
-                if (fieldDef->isStatic()) {
-                    if (fieldDef->isInitialized()) {
-                        utils::ErrorLocationHelper::throwRuntimeError(context,
-                            "Cannot assign to final field '" + fieldName + "'");
-                    }
-                } else {
-                    size_t idx = instance->getClassDefinition()->getFieldIndex(fieldName);
-                    if (idx != SIZE_MAX)
-                    {
-                        if (!value::isVoid(instance->getFieldByIndex(idx)))
-                        {
-                            utils::ErrorLocationHelper::throwRuntimeError(context,
-                                "Cannot assign to final field '" + fieldName + "'");
-                        }
-                    }
-                }
+            // MYT-632: the same rule as every inline-cache route.
+            if (utils::finalField::storeWouldReassign(*instance, *fieldDef, fieldName)) {
+                utils::ErrorLocationHelper::throwRuntimeError(context, utils::finalField::message(fieldName));
             }
 
             // Validate access control — use the class that OWNS the field.

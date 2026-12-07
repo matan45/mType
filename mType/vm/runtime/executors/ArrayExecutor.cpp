@@ -77,7 +77,8 @@ namespace vm::runtime
         std::reverse(dimensions.begin(), dimensions.end());
 
         auto classRegistry = environment ? environment->getClassRegistry().get() : nullptr;
-        value::Value result = buildMultiArray(classRegistry, elementTypeName, dimensions, totalDimensions);
+        value::Value result = buildMultiArray(classRegistry, elementTypeName, dimensions, totalDimensions,
+                                              multiArrayPlainStorage(instr));
         context.stackManager->push(result);
     }
 
@@ -87,7 +88,8 @@ namespace vm::runtime
         environment::registry::ClassRegistry* classRegistry,
         const std::string& elementTypeName,
         const std::vector<int64_t>& dimensions,
-        size_t totalDimensions)
+        size_t totalDimensions,
+        bool plainStorage)
     {
         value::ValueType elemType = ::types::TypeConversionUtils::stringToValueType(elementTypeName);
         bool isPrimitive = (elemType == value::ValueType::INT ||
@@ -131,6 +133,9 @@ namespace vm::runtime
                 }
                 const size_t currentDimSize = static_cast<size_t>(dimensions[dimIndex]);
                 if (dimIndex == totalDimensions - 1) {
+                    if (plainStorage) {
+                        return std::make_shared<value::NativeArray>(currentDimSize, elemType, elementTypeName);
+                    }
                     return mType::value::arrays::ArrayFactory::create1DArray(
                         currentDimSize, elemType, elementTypeName, nullptr, classRegistry);
                 }

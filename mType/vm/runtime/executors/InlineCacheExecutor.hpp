@@ -301,6 +301,15 @@ namespace vm::runtime
             size_t fieldIndex,
             bytecode::OpCode cachedOp);
 
+        // MYT-632: SET_FIELD's IC miss on a final field: the interpreter's
+        // store (it refuses a second store), then an entry cached as final.
+        void storeFinalFieldOnMiss(const bytecode::BytecodeProgram::Instruction& instr,
+                                   const value::Value& objectValue,
+                                   const value::Value& newValue,
+                                   const runtimeTypes::klass::ClassDefinition* classDef,
+                                   bool isStatic,
+                                   const std::string& fieldName);
+
         // MYT-194: shape miss on GET_FIELD_CACHED / SET_FIELD_CACHED. Two
         // concrete helpers rather than one parameterized — matches MYT-173's
         // direct style (revert opcode + re-entry handler are hardcoded).

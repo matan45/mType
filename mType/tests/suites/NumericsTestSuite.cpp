@@ -244,5 +244,17 @@ namespace tests::testSuite
         // === MYT-611: a method call on a primitive receiver boxes it in JIT code ===
         addOutputVerificationTest("MYT-611 JIT Method Call On A Primitive Receiver",
                         passPath + "myt611JitMethodOnPrimitiveReceiver.mt");
+
+        // === MYT-633: postfix yields the old value, prefix the new one ===
+        // Postfix yielded the new value; `a[i]++` stored nothing; `C::s++`
+        // read as a value left none (IncrementCompiler).
+        addOutputVerificationTest("MYT-633 Postfix Yields The Old Value On Every Operand",
+                        passPath + "myt633PostfixYieldsOldValue.mt");
+        addOutputVerificationTest("MYT-633 Postfix And Prefix Values In Hot Loops",
+                        passPath + "myt633PostfixInHotLoops.mt");
+        addTestFromFile("MYT-633 Increment Of A Call Result",
+                        errorPath + "myt633IncrementOfCallResult.mt",
+                        TestType::ERROR_EXPECTED,
+                        "The operand of '++' must be a variable, a field or an array element");
     }
 }

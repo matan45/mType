@@ -110,6 +110,14 @@ namespace vm::jit
         // and fix the underlying overrun rather than reintroducing the kill
         // switch.
 
+        // MYT-637: compiling the loop and running it natively need native
+        // stack the interpreter does not: deep in a recursion the loop keeps
+        // running here, and is not counted toward its OSR threshold.
+        if (!vm.canEnterJitNatively())
+        {
+            return false;
+        }
+
         LoopId loopId{jumpBackOffset};
 
         auto cacheIt = osrCache.find(jumpBackOffset);

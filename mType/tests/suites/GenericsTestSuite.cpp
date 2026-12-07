@@ -1036,5 +1036,11 @@ namespace tests::testSuite
                 utils::bindPositionalTypeArgs(unknownCallee, nullptr);
                 require(unknownCallee.empty(), "an unknown callee keeps nothing staged by position");
             });
+
+        // === MYT-635: `new T[n]` for a type parameter is plain storage ===
+        // A class sharing the parameter's name made it a SoA array of that
+        // class (non-null fresh slots), in one and two dimensions.
+        addOutputVerificationTest("MYT-635 Type Parameter Array Ignores A Class Of The Same Name",
+                        passPath + "myt635TypeParameterArrayIgnoresClassName.mt");
     }
 }

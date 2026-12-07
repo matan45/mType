@@ -170,15 +170,21 @@ namespace vm::runtime
 
     value::Value VirtualMachine::createMultiArrayFromJit(uint32_t typeNameIndex,
                                                           const std::vector<int64_t>& dimensions,
-                                                          size_t totalDimensions)
+                                                          size_t totalDimensions,
+                                                          bool plainStorage,
+                                                          const bytecode::BytecodeProgram* sourceProgram)
     {
-        if (!program)
+        // MYT-635: the name is read from the JIT function's own program, as
+        // jit_new_array does (a library function's index is into its pool).
+        const bytecode::BytecodeProgram* namesProgram = sourceProgram ? sourceProgram : program;
+        if (!namesProgram)
         {
             throw errors::RuntimeException("JIT multi-array fallback: no program loaded");
         }
         const std::string& elementTypeName =
-            program->getConstantPool().getString(typeNameIndex);
+            namesProgram->getConstantPool().getString(typeNameIndex);
         auto classRegistry = environment ? environment->getClassRegistry().get() : nullptr;
-        return ArrayExecutor::buildMultiArray(classRegistry, elementTypeName, dimensions, totalDimensions);
+        return ArrayExecutor::buildMultiArray(classRegistry, elementTypeName, dimensions, totalDimensions,
+                                              plainStorage);
     }
 }

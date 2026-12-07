@@ -157,7 +157,9 @@ namespace vm::runtime
 
         // Profiling
         case OpCode::PROFILE_ENTER:
-            if (jitEnabled && jitProfiler && !callStack.empty())
+            // MYT-637: the JIT compiler needs native stack: an entry deep in a
+            // recursion is not counted (the function tiers up from a shallower one).
+            if (jitEnabled && jitProfiler && !callStack.empty() && canEnterJitNatively())
             {
                 // MYT-197: resolve the frame's handle to the owning program's
                 // interned name. JitProfiler + JitCompiler still key on

@@ -267,6 +267,9 @@
     <ClInclude Include="vm\compiler\visitors\GenericScopeHelper.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\IncrementCompiler.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\visitors\InferredLocalType.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
@@ -498,6 +501,9 @@
     <ClInclude Include="vm\runtime\utils\ExceptionHandler.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
+    <ClInclude Include="vm\runtime\utils\FinalFieldStore.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
     <ClInclude Include="vm\runtime\utils\GenericArithmetic.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
@@ -514,6 +520,9 @@
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
     <ClInclude Include="vm\runtime\utils\NativeObjectMethods.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\runtime\utils\NativeStack.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
     <ClInclude Include="vm\runtime\utils\NativeStoreAttacher.hpp">
@@ -782,6 +791,9 @@
     <ClCompile Include="vm\compiler\visitors\ClassCompiler_New.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\ClassCompiler_Super.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\visitors\ClassMethodCallCompiler.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
@@ -846,6 +858,9 @@
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\GenericScopeHelper.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\IncrementCompiler.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\InferredLocalType.cpp">
@@ -1191,6 +1206,9 @@
       <Filter>vm\runtime\utils</Filter>
     </ClCompile>
     <ClCompile Include="vm\runtime\utils\NativeObjectMethods.cpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\runtime\utils\NativeStack.cpp">
       <Filter>vm\runtime\utils</Filter>
     </ClCompile>
     <ClCompile Include="vm\runtime\utils\NativeStoreAttacher.cpp">

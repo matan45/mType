@@ -5062,6 +5062,36 @@
     <None Include="tests\testFiles\class\error\myt631MutatingCallThroughFinalVariable.mt">
       <Filter>testFiles\class\error</Filter>
     </None>
+    <None Include="tests\testFiles\class\error\myt632FinalFieldBareIncrementInMethod.mt">
+      <Filter>testFiles\class\error</Filter>
+    </None>
+    <None Include="tests\testFiles\class\error\myt632FinalFieldInConstructorLambda.mt">
+      <Filter>testFiles\class\error</Filter>
+    </None>
+    <None Include="tests\testFiles\class\error\myt632FinalFieldIncrementInMethod.mt">
+      <Filter>testFiles\class\error</Filter>
+    </None>
+    <None Include="tests\testFiles\class\error\myt632FinalFieldOfAnotherObject.mt">
+      <Filter>testFiles\class\error</Filter>
+    </None>
+    <None Include="tests\testFiles\class\error\myt632FinalFieldOfArrayElement.mt">
+      <Filter>testFiles\class\error</Filter>
+    </None>
+    <None Include="tests\testFiles\class\error\myt632FinalFieldSecondStoreHot.mt">
+      <Filter>testFiles\class\error</Filter>
+    </None>
+    <None Include="tests\testFiles\class\error\myt632FinalFieldStoreOutsideConstructor.mt">
+      <Filter>testFiles\class\error</Filter>
+    </None>
+    <None Include="tests\testFiles\class\error\myt632FinalFieldThroughSuper.mt">
+      <Filter>testFiles\class\error</Filter>
+    </None>
+    <None Include="tests\testFiles\class\error\myt632FinalObjectFieldStoreInFunction.mt">
+      <Filter>testFiles\class\error</Filter>
+    </None>
+    <None Include="tests\testFiles\class\error\myt632FinalParentFieldInChildConstructor.mt">
+      <Filter>testFiles\class\error</Filter>
+    </None>
     <None Include="tests\testFiles\class\error\nullPointerAccess.mt">
       <Filter>testFiles\class\error</Filter>
     </None>
@@ -5690,6 +5720,12 @@
       <Filter>testFiles\class\pass</Filter>
     </None>
     <None Include="tests\testFiles\class\pass\myt631ValueMethodWriteBackHot.mt">
+      <Filter>testFiles\class\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\class\pass\myt632FinalFieldsAssignedInConstructor.expected">
+      <Filter>testFiles\class\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\class\pass\myt632FinalFieldsAssignedInConstructor.mt">
       <Filter>testFiles\class\pass</Filter>
     </None>
     <None Include="tests\testFiles\class\pass\nullHandling.expected">
@@ -7081,6 +7117,18 @@
     <None Include="tests\testFiles\collections\pass\myt630ProtectedFactoriesHot.mt">
       <Filter>testFiles\collections\pass</Filter>
     </None>
+    <None Include="tests\testFiles\collections\pass\myt635HashMapKeyClassNamedK.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\myt635HashMapKeyClassNamedK.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\myt635HashMapValueClassNamedV.expected">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\collections\pass\myt635HashMapValueClassNamedV.mt">
+      <Filter>testFiles\collections\pass</Filter>
+    </None>
     <None Include="tests\testFiles\collections\pass\nativeStoreBootstrap.mt">
       <Filter>testFiles\collections\pass</Filter>
     </None>
@@ -7808,6 +7856,24 @@
       <Filter>testFiles\controlFlow\pass</Filter>
     </None>
     <None Include="tests\testFiles\controlFlow\pass\mutualRecursion.mt">
+      <Filter>testFiles\controlFlow\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\controlFlow\pass\myt637BoxedThenSelfDirectRecursion.expected">
+      <Filter>testFiles\controlFlow\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\controlFlow\pass\myt637BoxedThenSelfDirectRecursion.mt">
+      <Filter>testFiles\controlFlow\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\controlFlow\pass\myt637DeepRecursionHotLoopAtBottom.expected">
+      <Filter>testFiles\controlFlow\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\controlFlow\pass\myt637DeepRecursionHotLoopAtBottom.mt">
+      <Filter>testFiles\controlFlow\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\controlFlow\pass\myt637DeepRecursionStreamPipeline.expected">
+      <Filter>testFiles\controlFlow\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\controlFlow\pass\myt637DeepRecursionStreamPipeline.mt">
       <Filter>testFiles\controlFlow\pass</Filter>
     </None>
     <None Include="tests\testFiles\controlFlow\pass\nestedFunctionCalls.expected">
@@ -11029,6 +11095,12 @@
     <None Include="tests\testFiles\generics\pass\myt630SwappedTypeParams.mt">
       <Filter>testFiles\generics\pass</Filter>
     </None>
+    <None Include="tests\testFiles\generics\pass\myt635TypeParameterArrayIgnoresClassName.expected">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\generics\pass\myt635TypeParameterArrayIgnoresClassName.mt">
+      <Filter>testFiles\generics\pass</Filter>
+    </None>
     <None Include="tests\testFiles\generics\pass\nestedGenericArrays.expected">
       <Filter>testFiles\generics\pass</Filter>
     </None>
@@ -11696,6 +11768,12 @@
       <Filter>testFiles\import\pass</Filter>
     </None>
     <None Include="tests\testFiles\import\pass\importIntPrimitive.mt">
+      <Filter>testFiles\import\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\import\pass\importLibMathMatrixQuaternion.expected">
+      <Filter>testFiles\import\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\import\pass\importLibMathMatrixQuaternion.mt">
       <Filter>testFiles\import\pass</Filter>
     </None>
     <None Include="tests\testFiles\import\pass\importListCollection.expected">
@@ -16366,6 +16444,9 @@
     <None Include="tests\testFiles\numerics\error\myt611JitQuickenedLocalFloatRejected.mt">
       <Filter>testFiles\numerics\error</Filter>
     </None>
+    <None Include="tests\testFiles\numerics\error\myt633IncrementOfCallResult.mt">
+      <Filter>testFiles\numerics\error</Filter>
+    </None>
     <None Include="tests\testFiles\numerics\error\shiftAmountNegative_error.mt">
       <Filter>testFiles\numerics\error</Filter>
     </None>
@@ -16658,6 +16739,18 @@
       <Filter>testFiles\numerics\pass</Filter>
     </None>
     <None Include="tests\testFiles\numerics\pass\myt611JitValueObjectEquals.mt">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt633PostfixInHotLoops.expected">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt633PostfixInHotLoops.mt">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt633PostfixYieldsOldValue.expected">
+      <Filter>testFiles\numerics\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\numerics\pass\myt633PostfixYieldsOldValue.mt">
       <Filter>testFiles\numerics\pass</Filter>
     </None>
     <None Include="tests\testFiles\numerics\pass\negativeModuloOperands.expected">

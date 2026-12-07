@@ -81,7 +81,7 @@ class Derived extends Base {
 
 - `final class C` — cannot be extended.
 - `final function f()` — cannot be overridden.
-- `final` on a local or field — write-once.
+- `final` on a local or field — write-once. A final field is assigned by its initializer or by a constructor of the class that declares it, through `this` (`this.count = count;`). Any other store is a compile error: from a method, another object of the class (`other.count = 1`), a subclass constructor, `super.count`, or a lambda written in the constructor.
 
 ## Static
 

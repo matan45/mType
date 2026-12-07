@@ -4,6 +4,7 @@
 #include <exception>
 #include <string>
 #include "../../value/ValueType.hpp"
+#include "../runtime/utils/NativeStack.hpp"
 
 // Forward declarations
 namespace vm::runtime {
@@ -88,5 +89,12 @@ namespace vm::jit
         // so they don't need to unwind through asmjit-generated frames (no SEH).
         // Callers must check and rethrow after JIT code returns.
         std::exception_ptr pendingException = nullptr;
+
+        // MYT-637: the lowest native stack address at which compiled code may
+        // start another frame on this thread (nativeStack::jitFloor; 0 never
+        // trips). The self-recursive call guard compares the stack against
+        // it, so a recursion of large frames falls back to the interpreter
+        // before the native stack runs out. Set for the constructing thread.
+        std::uintptr_t nativeStackFloor = vm::runtime::utils::nativeStack::jitFloor();
     };
 }

@@ -331,6 +331,8 @@ namespace vm::jit
         size_t fieldIndex = cache.entries[0].fieldIndex;
         if (!shape || fieldIndex == SIZE_MAX) return false;
         if (shape->isValueClass()) return false;
+        // MYT-632: a final field's store checks the slot (jit_set_field_ic).
+        if (cache.entries[0].isFinal) return false;
 
         auto& cc = s.cc;
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;

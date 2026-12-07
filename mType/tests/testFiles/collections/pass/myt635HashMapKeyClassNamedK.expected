@@ -1,0 +1,6 @@
+1
+size 40
+get 1 2
+get 40 400
+contains 41 false
+words 2 2

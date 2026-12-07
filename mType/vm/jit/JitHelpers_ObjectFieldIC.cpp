@@ -7,6 +7,7 @@
 #include "../runtime/VirtualMachine.hpp"
 #include "../runtime/utils/BoxingUtils.hpp"
 #include "../runtime/utils/ErrorLocationHelper.hpp"
+#include "../runtime/utils/FinalFieldStore.hpp"
 #include "../runtime/utils/NullCheckUtils.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../../environment/registry/ClassRegistry.hpp"
@@ -89,6 +90,26 @@ namespace vm::jit
         throw errors::AccessViolationException(
             fieldName, "field", modifier, targetClassName, callingCtx,
             errors::SourceLocation());
+    }
+
+    // MYT-632: the interpreter's error, at this store.
+    [[noreturn]] static void throwFinalFieldStore(JitContext* ctx, size_t ip, uint32_t fieldNameIndex)
+    {
+        vm::runtime::utils::ErrorLocationHelper::throwErrorAt<errors::RuntimeException>(
+            ctx->program, ip,
+            vm::runtime::utils::finalField::message(ctx->program->getConstantPool().getString(fieldNameIndex)));
+    }
+
+    // MYT-632: a store by name refuses a second store into a final field.
+    // Returns the field's definition (null when the class has none).
+    static std::shared_ptr<runtimeTypes::klass::FieldDefinition> requireFinalFieldUnassigned(
+        runtimeTypes::klass::ObjectInstance* instance, const std::string& fieldName,
+        JitContext* ctx, size_t ip, uint32_t fieldNameIndex)
+    {
+        auto fieldDef = instance->getField(fieldName);
+        if (fieldDef && vm::runtime::utils::finalField::storeWouldReassign(*instance, *fieldDef, fieldName))
+            throwFinalFieldStore(ctx, ip, fieldNameIndex);
+        return fieldDef;
     }
 
     // Takes raw ObjectInstance* so STACK_OBJECT receivers (no shared_ptr) flow
@@ -376,6 +397,8 @@ namespace vm::jit
             {
                 if (!instance->hasFieldVector())
                     instance->ensureFieldVector();
+                if (entry->isFinal && vm::runtime::utils::finalField::slotAssigned(*instance, entry->fieldIndex))
+                    throwFinalFieldStore(ctx, bytecodeOffset, fieldNameIndex);
                 instance->setFieldByIndex(entry->fieldIndex, *newValue);
                 *destValue = *newValue;
                 return true;
@@ -385,19 +408,23 @@ namespace vm::jit
         const std::string& fieldName =
             ctx->program->getConstantPool().getString(fieldNameIndex);
 
+        // MYT-632: the interpreter's rule and order (ObjectExecutor::handleSetField):
+        // the final check, then the access check.
+        const auto fieldDef = requireFinalFieldUnassigned(instance, fieldName, ctx, bytecodeOffset, fieldNameIndex);
+        const bool isFinal = fieldDef && fieldDef->isFinal();
         validateFieldAccessIfNeeded(instance, fieldName, classDef, ctx);
 
         instance->setField(fieldName, *newValue);
         *destValue = *newValue;
 
-        if (cache.state != ICState::MEGAMORPHIC)
+        if (cache.state != ICState::MEGAMORPHIC && !(fieldDef && fieldDef->isStatic()))
         {
             size_t fieldIndex = classDef->getFieldIndex(fieldName);
             if (fieldIndex != SIZE_MAX)
             {
                 if (!instance->hasFieldVector())
                     instance->ensureFieldVector();
-                cache.addEntry(classDef, fieldIndex);
+                cache.addEntry(classDef, fieldIndex, isFinal);
             }
         }
         return true;
@@ -416,9 +443,11 @@ namespace vm::jit
                                         ctx, bytecodeOffset, fieldNameIndex))
             return;
 
+        // No inline-cache table: the same checks as the miss path above.
         const std::string& fieldName =
             ctx->program->getConstantPool().getString(fieldNameIndex);
 
+        requireFinalFieldUnassigned(instance, fieldName, ctx, bytecodeOffset, fieldNameIndex);
         validateFieldAccessIfNeeded(instance, fieldName, classDef, ctx);
 
         instance->setField(fieldName, *newValue);
@@ -430,7 +459,9 @@ namespace vm::jit
                              JitContext* ctx, size_t bytecodeOffset,
                              uint32_t fieldNameIndex, uint8_t flags)
     {
-        if (const auto* entry = cachedFieldEntry(object, ctx, bytecodeOffset))
+        // MYT-632: a final entry's check can throw: it takes the path below.
+        const auto* entry = cachedFieldEntry(object, ctx, bytecodeOffset);
+        if (entry && !entry->isFinal)
         {
             auto* instance = value::asObjectInstanceRaw(*object);
             if (!instance->hasFieldVector())

@@ -294,7 +294,7 @@ namespace vm::runtime
     void VirtualMachine::executeCallWithJit(
         const bytecode::BytecodeProgram::Instruction& instr)
     {
-        if (jitEnabled && jitCodeCache && jitNativeDepth < MAX_JIT_NATIVE_DEPTH
+        if (jitEnabled && jitCodeCache && canEnterJitNatively()  // MYT-637: depth and native stack bytes
             && !inJitFallbackInterpreter)
         {
             const auto* activeProgram = executionCtx ? executionCtx->program : program;
@@ -316,7 +316,7 @@ namespace vm::runtime
     void VirtualMachine::executeCallFastWithJit(
         const bytecode::BytecodeProgram::Instruction& instr)
     {
-        if (jitEnabled && jitCodeCache && jitNativeDepth < MAX_JIT_NATIVE_DEPTH
+        if (jitEnabled && jitCodeCache && canEnterJitNatively()  // MYT-637: depth and native stack bytes
             && !inJitFallbackInterpreter)
         {
             const auto* activeProgram = executionCtx ? executionCtx->program : program;

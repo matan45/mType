@@ -724,5 +724,53 @@ namespace tests::testSuite
                         errorPath + "myt631FieldStoreThroughFinalField.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot modify a field of final field 'fixed'");
+
+        // === MYT-632: a final field is stored only by its class's constructors ===
+        // The inline-cache store path of both tiers used to skip the final
+        // check, so `b.count = 5` went through unless --no-jit. A store
+        // outside a constructor of the declaring class is now a compile
+        // error; the run-time check stays as the backstop on every route.
+        addOutputVerificationTest("MYT-632 Final Fields Assigned In Constructors",
+                        passPath + "myt632FinalFieldsAssignedInConstructor.mt");
+        addTestFromFile("MYT-632 Final Field Store Outside A Constructor",
+                        errorPath + "myt632FinalFieldStoreOutsideConstructor.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign to final field 'count' of class 'Box' outside a constructor of 'Box'");
+        addTestFromFile("MYT-632 Final Object Field Store In A Function",
+                        errorPath + "myt632FinalObjectFieldStoreInFunction.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign to final field 'fixed' of class 'Holder' outside a constructor of 'Holder'");
+        addTestFromFile("MYT-632 Final Field Increment In A Method",
+                        errorPath + "myt632FinalFieldIncrementInMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign to final field 'c' of class 'Tally' outside a constructor of 'Tally'");
+        addTestFromFile("MYT-632 Final Field Bare-Name Increment In A Method",
+                        errorPath + "myt632FinalFieldBareIncrementInMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign to final field 'c' of class 'Tally' outside a constructor of 'Tally'");
+        addTestFromFile("MYT-632 Final Field Of Another Object In A Constructor",
+                        errorPath + "myt632FinalFieldOfAnotherObject.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign to final field 'c' of class 'Pair' of another object");
+        addTestFromFile("MYT-632 Parent's Final Field In A Child Constructor",
+                        errorPath + "myt632FinalParentFieldInChildConstructor.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign to final field 'c' of class 'Base' outside a constructor of 'Base'");
+        addTestFromFile("MYT-632 Final Field In A Constructor's Lambda",
+                        errorPath + "myt632FinalFieldInConstructorLambda.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign to final field 'c' of class 'Lam' outside a constructor of 'Lam'");
+        addTestFromFile("MYT-632 Final Field Through super",
+                        errorPath + "myt632FinalFieldThroughSuper.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign to final field 'c' of class 'Base' outside a constructor of 'Base'");
+        addTestFromFile("MYT-632 Final Field Of An Array Element",
+                        errorPath + "myt632FinalFieldOfArrayElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign to final field 'count' of class 'Box' outside a constructor of 'Box'");
+        addTestFromFile("MYT-632 Second Final Store After The Constructor Is Hot",
+                        errorPath + "myt632FinalFieldSecondStoreHot.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign to final field 'c'");
     }
 }

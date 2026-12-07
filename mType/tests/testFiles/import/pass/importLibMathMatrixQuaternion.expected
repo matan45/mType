@@ -1,0 +1,16 @@
+m3 singular inverse is identity: true
+m3 inverse times m is identity: true
+m4 singular inverse is identity: true
+m4 translationFromVec: true
+m4 scaleUniform: true
+m4 scaleFromVec: true
+m4 moved point is (2, 3, 4): true
+q zero normalize is identity: true
+q zero inverse is identity: true
+q fromEulerAnglesVec(0, 0, 0) is identity: true
+q fromToRotation, same direction, is identity: true
+q fromToRotation, opposite direction, turns x to -x: true
+q half turn angle is pi: true
+q getAngle clamps w: true
+q getAngle leaves the field: true
+q getAngle on a final variable: true

@@ -8,6 +8,9 @@
 #include "GenericScopeHelper.hpp"
 #include "NumericWidening.hpp"
 #include "../../../ast/nodes/expressions/ArrayLiteralNode.hpp"
+#include "../../../ast/nodes/expressions/VariableNode.hpp"
+#include "../../../ast/nodes/classes/ClassNode.hpp"
+#include "../../../errors/TypeException.hpp"
 #include "../types/SupertypeProjector.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
@@ -27,6 +30,44 @@ namespace vm::compiler::visitors
         VoidValueCheck::requireValue(ctx, value);  // MYT-612
         validateStore(receiverType, fieldName, value, location);
         emitWidening(receiverType, fieldName, value);
+    }
+
+    void FieldStoreCheck::checkFinal(const std::string& receiverType,
+                                     const std::string& fieldName,
+                                     bool throughThis,
+                                     const ast::SourceLocation& location) const
+    {
+        if (receiverType.empty())
+        {
+            return;
+        }
+        const std::string receiver = ::types::TypeConversionUtils::stripNullable(receiverType);
+        auto receiverClass = ctx.env->findClass(::types::TypeConversionUtils::extractBaseTypeName(receiver));
+        ClassPtr owner = receiverClass ? receiverClass->getFieldOwnerInHierarchy(fieldName, receiverClass) : nullptr;
+        auto field = owner ? owner->getField(fieldName) : nullptr;
+        if (!field || !field->isFinal() || field->isStatic())
+        {
+            return;
+        }
+        const auto& frames = ctx.functionFrameManager;
+        const bool inOwnersConstructor = frames.isInFunction() && frames.currentFrame().isConstructor &&
+                                         ctx.currentClassNode &&
+                                         ctx.currentClassNode->getClassName() == owner->getName();
+        if (throughThis && inOwnersConstructor)
+        {
+            return;
+        }
+        const std::string what = "Cannot assign to final field '" + fieldName + "' of class '" + owner->getName() + "'";
+        throw errors::TypeException(
+            inOwnersConstructor ? what + " of another object: a constructor assigns final fields through 'this' only"
+                                : what + " outside a constructor of '" + owner->getName() + "'",
+            location);
+    }
+
+    bool FieldStoreCheck::isThisReceiver(const ast::ASTNode* receiver)
+    {
+        const auto* variable = dynamic_cast<const ast::nodes::expressions::VariableNode*>(receiver);
+        return variable && variable->getName() == "this";
     }
 
     void FieldStoreCheck::emitWidening(const std::string& receiverType,

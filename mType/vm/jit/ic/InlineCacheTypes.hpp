@@ -27,6 +27,10 @@ namespace vm::jit::ic
     {
         const runtimeTypes::klass::ClassDefinition* shape = nullptr;
         size_t fieldIndex = SIZE_MAX;
+        // MYT-632: a store site's entry for a final field. Its hit path checks
+        // the slot is still unassigned (utils::finalField), and the site is
+        // never promoted to SET_FIELD_CACHED nor inlined by the JIT.
+        bool isFinal = false;
     };
 
     struct FieldInlineCache
@@ -47,7 +51,8 @@ namespace vm::jit::ic
             return nullptr;
         }
 
-        bool addEntry(const runtimeTypes::klass::ClassDefinition* shape, size_t fieldIndex)
+        bool addEntry(const runtimeTypes::klass::ClassDefinition* shape, size_t fieldIndex,
+                      bool isFinal = false)
         {
             // Check for duplicate — shape already cached
             if (lookup(shape) != nullptr)
@@ -61,7 +66,7 @@ namespace vm::jit::ic
                 return false;
             }
 
-            entries[entryCount] = {shape, fieldIndex};
+            entries[entryCount] = {shape, fieldIndex, isFinal};
             ++entryCount;
 
             if (entryCount == 1)

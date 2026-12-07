@@ -2,6 +2,20 @@
 
 This file summarizes user-visible changes for mType releases.
 
+## Unreleased — fixes (MYT-632 to MYT-637)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| A store to a `final` field: `obj.f = v`, `obj.f++`, `arr[i].f = v`, `super.f = v` | compiled; went through with the JIT and inline caches on (the default), refused at run time only with `--no-jit` | a compile error unless it is `this.f = v` in a constructor of the class that declares the field ("Cannot assign to final field 'f' of class 'C' outside a constructor of 'C'"); a lambda written in a constructor, a subclass constructor and another object of the class count as outside. A second store by the constructor itself is refused at run time in both tiers | MYT-632 |
+| Postfix `x++` / `x--` read as a value | yielded the new value (`int b = a++` gave `b == a`; `xs[i++]` read the element at the new index) | yields the value before the change, on locals, globals, fields, static fields, value-object fields and array elements; prefix yields the new value | MYT-633 |
+| Code that relied on the old postfix value | `i = i++` incremented `i` | `i = i++` leaves `i` unchanged, as in Java and C# (a loop with it as its update no longer ends). One fixture in the repository did this (`castInForLoop_pass.mt`, now `i++`); the library and the examples have none | MYT-633 |
+| `a[i]++` / `a[i]--` | stored nothing (computed `a[i] + 1` and left it on the stack) | stores the element; the array and the index are evaluated once | MYT-633 |
+| `C::s++` read as a value, or as a `for` loop's update | left no value (`int x = C::s++` read a stray stack value) | yields the old value; as a loop update it is a statement | MYT-633 |
+| `++` / `--` on anything else (`f()++`) | compiled to `f() + 1` | compile error | MYT-633 |
+| `lib/math` `Matrix3f`, `Matrix4f`, `Quaternion` | did not compile (static calls written `Class.method()`) | compile; `Class::method()` | MYT-634 |
+| `new T[n]` for a type parameter `T` (HashMap's `new K[capacity]`) when a class with the same name exists | built an array of that class: from 16 elements its fresh slots were not `null` (HashMap.put with a key class named `K` never returned) | plain storage, null-filled, whatever classes exist; also `new T[r][c]` | MYT-635 |
+| Deep recursion with the JIT | JIT frames were bounded by a count (256), not bytes: ~4 KB frames overflowed the 1 MB stack from ~250 deep, and the process died with 0xC00000FD and no message (a stream pipeline at the bottom: from depth 200) | the JIT also measures the native stack left; deeper calls, compiles and OSR entries run in the interpreter, whose calls live on the VM's call stack (limit 10000 frames, with its "Stack overflow" error) | MYT-637 |
+
 ## Unreleased — follow-ups (MYT-627, MYT-629, MYT-630, MYT-636)
 
 | Area | Before | Now | Story |
