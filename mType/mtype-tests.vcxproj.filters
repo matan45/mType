@@ -936,6 +936,12 @@
     <ClInclude Include="tests\testFramework\LauncherSearchPaths.hpp">
       <Filter>testFramework</Filter>
     </ClInclude>
+    <ClInclude Include="tests\testFramework\ProcessStateReset.hpp">
+      <Filter>testFramework</Filter>
+    </ClInclude>
+    <ClInclude Include="tests\testFramework\SmallStackThread.hpp">
+      <Filter>testFramework</Filter>
+    </ClInclude>
     <ClInclude Include="tests\testFramework\TestCase.hpp">
       <Filter>testFramework</Filter>
     </ClInclude>
@@ -1037,6 +1043,9 @@
     <ClCompile Include="tests\suites\LibraryTestSuite_ProcessState.cpp">
       <Filter>suites</Filter>
     </ClCompile>
+    <ClCompile Include="tests\suites\LibraryTestSuite_WorkerThreads.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
     <ClCompile Include="tests\suites\LombokTestSuite.cpp">
       <Filter>suites</Filter>
     </ClCompile>
@@ -1064,6 +1073,9 @@
     <ClCompile Include="tests\suites\ScriptApiNativeTestSuite.cpp">
       <Filter>suites</Filter>
     </ClCompile>
+    <ClCompile Include="tests\suites\ScriptApiNativeTestSuite_NativeStack.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
     <ClCompile Include="tests\suites\SparseMultiArrayTestSuite.cpp">
       <Filter>suites</Filter>
     </ClCompile>
@@ -1084,6 +1096,12 @@
     </ClCompile>
     <ClCompile Include="tests\suites\WorkspaceTestSuite_Xml.cpp">
       <Filter>suites</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\testFramework\ProcessStateReset.cpp">
+      <Filter>testFramework</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\testFramework\SmallStackThread.cpp">
+      <Filter>testFramework</Filter>
     </ClCompile>
     <ClCompile Include="tests\testFramework\TestCase.cpp">
       <Filter>testFramework</Filter>
@@ -15505,6 +15523,9 @@
     <None Include="tests\testFiles\library\pass\myt629ReflectFooBeta.mt">
       <Filter>testFiles\library\pass</Filter>
     </None>
+    <None Include="tests\testFiles\library\pass\myt641GcTracked.mt">
+      <Filter>testFiles\library\pass</Filter>
+    </None>
     <None Include="tests\testFiles\library\pass\patternMatchLibrary.expected">
       <Filter>testFiles\library\pass</Filter>
     </None>
@@ -17504,6 +17525,9 @@
       <Filter>testFiles\scriptapi</Filter>
     </None>
     <None Include="tests\testFiles\scriptapi\myt612Functions.mt">
+      <Filter>testFiles\scriptapi</Filter>
+    </None>
+    <None Include="tests\testFiles\scriptapi\myt642NestedCallbacks.mt">
       <Filter>testFiles\scriptapi</Filter>
     </None>
     <None Include="tests\testFiles\scriptapi\staticFinalInterop.mt">

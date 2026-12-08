@@ -1,5 +1,6 @@
 #include "TestCase.hpp"
 #include "LauncherSearchPaths.hpp"
+#include "ProcessStateReset.hpp"
 #include <cstddef>
 #include "../../errors/UndefinedException.hpp"
 #include "../../errors/TypeException.hpp"
@@ -11,9 +12,6 @@
 #include "../../vm/runtime/VirtualMachine.hpp"
 #include "../../vm/bytecode/BytecodeProgram.hpp"
 #include "../../runtime/EventLoop.hpp"
-#include "../../reflection/ReflectionNatives.hpp"
-#include "../../json/JsonNatives.hpp"
-#include "../../gc/GC.hpp"
 #include "../../project/ProjectConfigParser.hpp"
 #include "../../project/ProjectBuilder.hpp"
 #include <fstream>
@@ -79,22 +77,7 @@ namespace tests::testFramework
 
         auto startTime = std::chrono::high_resolution_clock::now();
 
-        // Clear interface validation cache to prevent contamination between tests
-        ScriptInterpreter interpreter;
-        auto env = interpreter.getEnvironment();
-        if (env) {
-            auto interfaceRegistry = env->getInterfaceRegistry();
-            if (interfaceRegistry) {
-                interfaceRegistry->clearValidationCache();
-            }
-        }
-
-        // Clear reflection handle registry to prevent stale handles between tests
-        reflection::ReflectionNatives::cleanup();
-        json::JsonNatives::cleanup();
-
-        // Reset GC state to prevent cross-test contamination
-        gc::GC::reset();
+        resetProcessStateBetweenTests();
 
         if (type == TestType::NATIVE_CALLBACK)
         {

@@ -135,6 +135,18 @@ namespace net
             inst->setField("handle", static_cast<int64_t>(handle));
             return inst;
         }
+
+        // MYT-640: the VM's event loop (created on first use). Every async
+        // native settles its promise through it, on the VM thread; without a
+        // loop the promise used to be settled on the worker thread.
+        ::runtime::EventLoop& loopOf(environment::NativeContext& ctx, const char* funcName)
+        {
+            if (!ctx.vm)
+            {
+                throw errors::RuntimeException(std::string(funcName) + ": VM context is not available");
+            }
+            return *ctx.vm->ensureEventLoop();
+        }
     }
 
     void NetNatives::registerAll(std::shared_ptr<environment::Environment> env)
@@ -204,8 +216,7 @@ namespace net
         int64_t     timeoutMs = extractInt(args[4], "__net_http_sendAsync");
 
         auto env = ctx.env;
-        auto vm  = ctx.vm;
-        ::runtime::EventLoop* loop = vm ? vm->getEventLoop() : nullptr;
+        ::runtime::EventLoop& loop = loopOf(ctx, "__net_http_sendAsync");
 
         HttpRequestData req;
         req.method    = method;
@@ -220,6 +231,8 @@ namespace net
                 HttpClientImpl client;
                 return client.send(req);
             },
+            // On the VM thread (MYT-640): looks up classes and takes
+            // instances from the pool.
             [env](HttpResponseData resp) -> value::Value {
                 auto classDef = env->findClass("HttpResponse");
                 if (!classDef)
@@ -240,8 +253,7 @@ namespace net
         validateArgCount(args, 1, "__net_dns_resolveAsync");
         std::string host = extractString(args[0], "__net_dns_resolveAsync");
 
-        auto vm   = ctx.vm;
-        ::runtime::EventLoop* loop = vm ? vm->getEventLoop() : nullptr;
+        ::runtime::EventLoop& loop = loopOf(ctx, "__net_dns_resolveAsync");
 
         auto promise = runAsync<std::vector<std::string>>(
             loop,
@@ -301,8 +313,7 @@ namespace net
         int         handle = static_cast<int>(extractInt(args[0], "__net_socket_connectAsync"));
         std::string host   = extractString(args[1], "__net_socket_connectAsync");
         int64_t     port   = extractInt(args[2], "__net_socket_connectAsync");
-        auto vm = ctx.vm;
-        ::runtime::EventLoop* loop = vm ? vm->getEventLoop() : nullptr;
+        ::runtime::EventLoop& loop = loopOf(ctx, "__net_socket_connectAsync");
         auto promise = runAsyncVoid(loop, [handle, host, port]() {
             SocketRegistry::instance().getSocket(handle)->connect(host, static_cast<int>(port));
         });
@@ -315,8 +326,7 @@ namespace net
         validateArgCount(args, 2, "__net_socket_sendAsync");
         int         handle = static_cast<int>(extractInt(args[0], "__net_socket_sendAsync"));
         std::string data   = extractString(args[1], "__net_socket_sendAsync");
-        auto vm = ctx.vm;
-        ::runtime::EventLoop* loop = vm ? vm->getEventLoop() : nullptr;
+        ::runtime::EventLoop& loop = loopOf(ctx, "__net_socket_sendAsync");
         auto promise = runAsync<int>(loop, [handle, data]() {
             return SocketRegistry::instance().getSocket(handle)->send(data);
         }, [](int sent) -> value::Value { return static_cast<int64_t>(sent); });
@@ -329,8 +339,7 @@ namespace net
         validateArgCount(args, 2, "__net_socket_receiveAsync");
         int     handle   = static_cast<int>(extractInt(args[0], "__net_socket_receiveAsync"));
         int64_t maxBytes = extractInt(args[1], "__net_socket_receiveAsync");
-        auto vm = ctx.vm;
-        ::runtime::EventLoop* loop = vm ? vm->getEventLoop() : nullptr;
+        ::runtime::EventLoop& loop = loopOf(ctx, "__net_socket_receiveAsync");
         auto promise = runAsync<std::string>(loop, [handle, maxBytes]() {
             return SocketRegistry::instance().getSocket(handle)->recv(static_cast<int>(maxBytes));
         }, [](std::string s) -> value::Value { return s; });
@@ -385,7 +394,8 @@ namespace net
         auto srv = SocketRegistry::instance().getServer(handle);
         auto env = ctx.env;
         auto vm  = ctx.vm;
-        ::runtime::EventLoop* loop = vm ? vm->getEventLoop() : nullptr;
+        // The server's callbacks keep `vm` alive, and with it the loop.
+        ::runtime::EventLoop* loop = &loopOf(ctx, "__net_tcpserver_listen");
 
         srv->start(static_cast<int>(port),
             [env, vm, loop, handle](uintptr_t clientFd) {
@@ -396,7 +406,7 @@ namespace net
                 int clientHandle = SocketRegistry::instance().registerSocket(
                     std::make_shared<SocketImpl>(static_cast<int>(clientFd)), env.get());
 #endif
-                if (loop) loop->post([env, vm, handle, clientHandle]() {
+                loop->post([env, vm, handle, clientHandle]() {
                     auto cbs = getCallbacks(handle);
                     if (cbs.hasOnConnection && vm)
                         invokeCallback(vm.get(), cbs.onConnection,
@@ -404,7 +414,7 @@ namespace net
                 });
             },
             [vm, loop, handle, env](const std::string& errMsg) {
-                if (loop) loop->post([vm, handle, errMsg, env]() {
+                loop->post([vm, handle, errMsg, env]() {
                     auto cbs = getCallbacks(handle);
                     if (cbs.hasOnError && vm)
                     {

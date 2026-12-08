@@ -54,7 +54,23 @@ namespace vm::bytecode
         frameNameToMeta[handle.id] = &functions[name];
     }
 
+    void BytecodeProgram::rebuildFrameTables() const {
+        frameNameToId.clear();
+        frameNameToMeta.assign(frameNameById.size(), nullptr);
+        for (uint32_t id = 0; id < frameNameById.size(); ++id) {
+            const std::string& name = frameNameById[id];
+            frameNameToId.emplace(std::string_view(name), id);
+            const auto function = functions.find(name);
+            if (function != functions.end()) {
+                frameNameToMeta[id] = &function->second;
+            }
+        }
+    }
+
     FunctionNameHandle BytecodeProgram::internFrameName(std::string_view name) const {
+        if (frameTablesStale()) {
+            rebuildFrameTables();  // MYT-641: this program is a copy
+        }
         auto it = frameNameToId.find(name);
         if (it != frameNameToId.end()) {
             return FunctionNameHandle{ it->second };
@@ -84,7 +100,14 @@ namespace vm::bytecode
 
     const BytecodeProgram::FunctionMetadata* BytecodeProgram::getFunctionMeta(FunctionNameHandle handle) const {
         if (handle.id >= frameNameToMeta.size()) {
-            return nullptr;
+            if (!frameTablesStale()) {
+                return nullptr;
+            }
+            // MYT-641: this program is a copy and its tables are still
+            // empty. Checked on this path only, so a lookup that is in range
+            // costs what it did.
+            rebuildFrameTables();
+            return handle.id < frameNameToMeta.size() ? frameNameToMeta[handle.id] : nullptr;
         }
         return frameNameToMeta[handle.id];
     }

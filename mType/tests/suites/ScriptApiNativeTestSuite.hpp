@@ -20,5 +20,9 @@ namespace tests::testSuite
         explicit ScriptApiNativeTestSuite()
             : TestSuite("ScriptAPI Native Test Suite") {}
         void setupTests() override;
+
+    private:
+        // MYT-642 (ScriptApiNativeTestSuite_NativeStack.cpp).
+        void setupNativeStackTests();
     };
 }

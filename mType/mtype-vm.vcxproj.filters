@@ -560,6 +560,9 @@
     <ClCompile Include="runtime\EventLoop.cpp">
       <Filter>runtime</Filter>
     </ClCompile>
+    <ClCompile Include="runtime\EventLoop_Inbox.cpp">
+      <Filter>runtime</Filter>
+    </ClCompile>
     <ClCompile Include="vm\MethodSignature.cpp">
       <Filter>vm</Filter>
     </ClCompile>
@@ -1062,6 +1065,9 @@
       <Filter>vm\runtime</Filter>
     </ClCompile>
     <ClCompile Include="vm\runtime\VirtualMachineLoop.cpp">
+      <Filter>vm\runtime</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\runtime\VirtualMachineNestedLoop.cpp">
       <Filter>vm\runtime</Filter>
     </ClCompile>
     <ClCompile Include="vm\runtime\VirtualMachine_Lifecycle.cpp">

@@ -14,6 +14,7 @@ namespace runtime
           , running(false)
           , shouldStop(false)
           , agingInterval(100) // Default: 1 priority point per 100ms
+          , inbox(std::make_shared<Inbox>())
     {
     }
 
@@ -21,12 +22,25 @@ namespace runtime
     {
         stop();
 
+        // MYT-640: close the inbox first, so a background thread that is
+        // still running finds it closed. What it already handed over is
+        // destroyed here, on the loop's thread and outside the lock (a
+        // callback's destructor may release script values).
+        std::deque<std::function<void()>> undelivered;
+        {
+            std::lock_guard<std::mutex> lock(inbox->mutex);
+            inbox->closed = true;
+            undelivered.swap(inbox->callbacks);
+            inbox->completed.clear();
+        }
+        undelivered.clear();
+        pendingCompletions.clear();
+
         // Clean up all remaining tasks to prevent memory leaks
         allTasks.clear();
         suspendedTasks.clear();
         readyQueue.clear();
         delayedTasks.clear();
-        pendingCallbacks.clear();
     }
 
     size_t EventLoop::scheduleTask(
@@ -179,23 +193,8 @@ namespace runtime
 
     bool EventLoop::tick()
     {
-        // Process callbacks from background threads. Drain the queue under
-        // the lock, then execute callbacks WITHOUT the lock held — callbacks
-        // may legitimately call post() / scheduleTask() / resumeTask() (e.g.
-        // a promise resolution that resumes a suspended task), all of which
-        // lock queueMutex themselves. Holding the lock across callback
-        // execution would re-lock it on the same thread and trigger
-        // resource_deadlock_would_occur.
-        std::deque<std::function<void()>> drained;
-        {
-            drained.swap(pendingCallbacks);
-        }
-        while (!drained.empty())
-        {
-            auto callback = std::move(drained.front());
-            drained.pop_front();
-            callback();
-        }
+        // Process callbacks and completions from background threads.
+        drainInbox();
 
         // Move delayed tasks that are ready
         moveReadyDelayedTasks();
@@ -208,8 +207,12 @@ namespace runtime
 
         if (!task)
         {
-            // No tasks ready - check if we have suspended or delayed tasks
-            bool hasWork = !suspendedTasks.empty() || !delayedTasks.empty();
+            // No tasks ready - check if we have suspended or delayed tasks,
+            // or a background operation whose completion is still to come
+            // (MYT-640): a body that awaits a network promise from a native
+            // callback is no suspended task, and nothing else would settle
+            // the promise once the loop stopped.
+            bool hasWork = !suspendedTasks.empty() || !delayedTasks.empty() || !pendingCompletions.empty();
 
             if (hasWork)
             {
@@ -233,11 +236,6 @@ namespace runtime
     void EventLoop::stop()
     {
         shouldStop = true;
-    }
-
-    void EventLoop::post(std::function<void()> callback)
-    {
-        pendingCallbacks.push_back(callback);
     }
 
     void EventLoop::executeTask(std::shared_ptr<Task> task)

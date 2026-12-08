@@ -91,10 +91,16 @@ namespace gc
         static const GCStats* getStats();
 
         /**
-         * @brief Reset all GC state (for test isolation)
+         * @brief Reset GC state between runs (for test isolation)
          *
-         * Clears all tracked objects, suspects, and statistics.
-         * Use between tests to ensure clean state.
+         * The coordinator and the tracker are shared by every interpreter of
+         * the process, so what is reset depends on who is alive (MYT-641):
+         * - no interpreter alive: tracked objects, suspects, statistics and
+         *   collection thresholds;
+         * - an interpreter alive (a VirtualMachine is registered as a root
+         *   owner): statistics and thresholds, and the entries of objects
+         *   that are already dead. Its live tracked objects and suspects are
+         *   kept, so its reference cycles stay collectable.
          */
         static void reset();
     };

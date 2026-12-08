@@ -418,9 +418,45 @@ namespace vm::bytecode
         std::vector<std::string> functionIndexToName;
         std::unordered_map<std::string, size_t> functionNameToIndex;
 
+        // A lookup table derived from this program's own containers: it holds
+        // pointers or views into them. A copy of the program must not carry
+        // it over, or the copy points into the original and reads freed
+        // memory once the original is gone (MYT-641). A copy starts with the
+        // table empty and fills it on first use; a move keeps it, because the
+        // containers' elements keep their addresses.
+        //
+        // The inline caches (cachedStates) are not such a table and are
+        // copied as they are: once a program has run, its instructions are
+        // rewritten to cached forms that need their entry. They hold pointers
+        // to the original's functions and to the classes of the build that
+        // ran it, so copy a program before it runs (as the .mtcLib builder
+        // does); for a second run of the same source, compile it again.
+        template <typename Table>
+        struct OwnTable : Table
+        {
+            OwnTable() = default;
+            OwnTable(const OwnTable&) : Table() {}
+            OwnTable& operator=(const OwnTable& other)
+            {
+                if (this != &other)
+                {
+                    static_cast<Table&>(*this) = Table();
+                }
+                return *this;
+            }
+            OwnTable(OwnTable&&) noexcept = default;
+            OwnTable& operator=(OwnTable&&) noexcept = default;
+        };
+
         mutable std::deque<std::string> frameNameById;
-        mutable std::unordered_map<std::string_view, uint32_t> frameNameToId;
-        mutable std::vector<const FunctionMetadata*> frameNameToMeta;
+        // Keyed by views into frameNameById; values index it.
+        mutable OwnTable<std::unordered_map<std::string_view, uint32_t>> frameNameToId;
+        // Pointers into `functions`, indexed like frameNameById.
+        mutable OwnTable<std::vector<const FunctionMetadata*>> frameNameToMeta;
+        // Fills the two tables above from frameNameById and `functions`
+        // (after a copy left them empty).
+        void rebuildFrameTables() const;
+        bool frameTablesStale() const { return frameNameToMeta.size() != frameNameById.size(); }
         // Indexed by instruction offset; empty where an instruction has no
         // recorded location.
         //

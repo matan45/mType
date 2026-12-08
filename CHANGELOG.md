@@ -2,6 +2,25 @@
 
 This file summarizes user-visible changes for mType releases.
 
+## Unreleased — fixes (MYT-640 to MYT-642)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| A recursion through native callbacks: reflection's `Method.invoke` and `Constructor.newInstance`, a `toString()` run by a string concatenation | each level runs a nested interpreter loop on the native stack; past ~210 levels (1 MB stack) the process ended with 0xC00000FD and no message, in both tiers | ends with a located error, "Stack overflow: the native stack is exhausted by nested calls from native code into the script", with the last frames of the call stack. About 180 levels fit in 1 MB | MYT-642 |
+| A script exception thrown inside nested native callbacks | ended the process with 0xC00000FD when it had ~45 levels to cross: each level rethrew inside its catch block, and those stack up on the native stack | reaches its `catch` from any depth the recursion itself can reach | MYT-642 |
+| Network natives (`Http`, `TcpSocket`, DNS): where the result is built | a worker thread built the script values (the `HttpResponse` and its header map, the address array), using the instance pool and the class registry while the VM thread ran; with no event loop it also settled the promise, and ran whatever awaited it, on the worker thread | the worker returns plain data; the VM thread builds the values and settles the promise when the event loop runs | MYT-640 |
+| `EventLoop::post`, called by network threads | pushed onto a queue the VM thread swaps out, with no lock. A script that echoes 20 messages over a loopback `TcpServer` ended with an access violation in 7 runs of 10 (both tiers) | locked: the same script completes in every run (20 of 20). A worker that outlives its interpreter finds the loop's inbox closed and touches nothing | MYT-640 |
+| The event loop while a network operation is in flight | stopped when no task was suspended, so a body that awaits a network promise from a native callback (an async `TcpServer` handler, an async method a host calls) could be left unfinished | has work until the operation completes: `EventLoop::run` (within its 10-second limit) and a host's `while (loop->tick())` keep going, so a script that ends with a receive nobody answers now waits for it | MYT-640 |
+| A callback posted to the event loop that throws | took every callback and completion queued behind it in the same tick with it | what is behind it stays queued for the next tick | MYT-640 |
+
+For hosts (MYT-640): an async network native now creates the VM's event loop if there is none, and its promise settles only when the host ticks that loop (`vm->getEventLoop()->tick()`), as a task scheduled by `ScriptAPI::callMethod` already does.
+
+For hosts (MYT-642): a call into the VM (`invokeMethod`, `invokeLambda`, `createObject`, `callFunction`) now needs free native stack: 128 KB, or a quarter of the calling thread's stack when that is less, so a thread with a small stack can still call. With less, the call fails with the stack-overflow error above.
+
+Test harness (MYT-641): `TestCase` built a second interpreter for every test and kept it alive until the test ended; it is gone (the validation cache it cleared was its own). `GC::reset` now keeps the tracked objects of an interpreter that is alive, so the reset between tests no longer leaves a live interpreter's reference cycles uncollectable, and the harness clears reflection handles process-wide only when no interpreter is alive.
+
+That second interpreter had been hiding a use-after-free (MYT-641): a copy of a `BytecodeProgram` kept frame-name tables that pointed into the program it was copied from, and read freed memory once that one was gone (the rebuild test copied a program, then freed the original; without the extra interpreter that suite crashed in 2 runs of 25 with `--no-jit`). A copy now builds its own tables. Its inline caches are still copied as they are (MYT-645), so copy a program before it runs, as the `.mtcLib` builder does; the rebuild test now loads a freshly compiled program, as a host does.
+
 ## Unreleased — fixes (MYT-632 to MYT-637)
 
 | Area | Before | Now | Story |

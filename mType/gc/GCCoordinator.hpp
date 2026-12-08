@@ -103,7 +103,10 @@ namespace gc
         // Tracker access
         GCTracker& getTracker() { return GCTracker::getInstance(); }
 
-        // Reset all GC state (for test isolation)
+        // Reset GC state between runs (for test isolation). Statistics and
+        // collection thresholds always; the tracked objects and suspects only
+        // when no root owner is registered. While an interpreter is alive its
+        // tracked objects are kept and only dead entries are dropped (MYT-641).
         void reset();
 
     private:

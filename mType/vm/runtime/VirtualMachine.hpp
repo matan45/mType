@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <memory>
 #include <optional>
 #include <algorithm>
@@ -366,6 +367,53 @@ namespace vm::runtime
         [[noreturn]] void reportRanPastEnd(size_t targetDepth) const;
         std::string ranPastEndMessage(size_t targetDepth) const;
 
+        // MYT-642: an interop entry point runs a nested interpreter loop on
+        // the native stack. Called before each of them starts its loop:
+        // throws the located "Stack overflow" error while there is still
+        // room for it to leave (utils::nativeStack::interopHeadroom),
+        // instead of the process ending with a native stack overflow. The
+        // mini-interpreter (runJitMiniInterpret) makes the same check itself,
+        // because its callers have pushed a frame it must pop first.
+        bool nativeStackLeftForInterop() const noexcept {
+            return utils::nativeStack::roomForInterop();
+        }
+        void requireNativeStackForInterop() const {
+            if (!nativeStackLeftForInterop()) {
+                reportNativeStackExhausted();
+            }
+        }
+        [[noreturn]] void reportNativeStackExhausted() const;
+        std::string nativeStackExhaustedMessage() const;
+
+        // What ended a nested instruction loop (VirtualMachineNestedLoop.cpp).
+        enum class NestedLoopEnd
+        {
+            Returned,            // its frames returned, the program ended, or an await suspended it
+            Threw,               // an exception no frame above the boundary handles
+            ThrewBelowBoundary,  // MYT-111: the handler is in a caller's frame, which
+                                 // handleUserException has already unwound to
+        };
+
+        // The instruction loop of the interop entry points (invokeMethod,
+        // invokeStaticMethod, invokeLambda, createObject, executeFunction):
+        // runs until the call stack is back at `targetDepth`. A user
+        // exception with a handler above the boundary continues there.
+        //
+        // MYT-642: one that escapes is handed back in `escaped`, not rethrown
+        // from inside the catch block (utils/NativeStack.hpp). The loop is a
+        // function of its own so that its catch blocks leave by returning:
+        // leaving them for code after the loop, in the same function, made
+        // the compiler spill the loop's registers on every instruction.
+        // Other exceptions pass through untouched.
+        NestedLoopEnd runNestedLoop(size_t targetDepth, bool stopOnAwait, bool countInstructions,
+                                    std::optional<std::exception_ptr>& escaped);
+
+        // The same for the mini-interpreter (runJitMiniInterpret), which
+        // handles a user exception only when the frame it started has a
+        // handler in scope. False when an exception escaped: `escaped`
+        // holds it.
+        bool runMiniInterpretLoop(size_t savedCallStackDepth, std::optional<std::exception_ptr>& escaped);
+
         // Event loop integration (lazy initialization)
         ::runtime::EventLoop* getEventLoop() const { return eventLoop.get(); }
         ::runtime::EventLoop* ensureEventLoop();  // Create EventLoop if it doesn't exist
@@ -467,8 +515,9 @@ namespace vm::runtime
         // pops back to savedCallStackDepth, pops the return value, restores
         // IP (and the saved program if switchedProgram), and returns it. On
         // any exception it unwinds intermediate frames, restores stack/IP/
-        // program, decrements jitNativeDepth, and re-throws the original
-        // exception object intact (the throw; preserves type and what()).
+        // program, decrements jitNativeDepth, and rethrows the exception
+        // (same type and what()) after the catch block that caught it has
+        // ended (MYT-642). Before the loop it checks the native stack.
         value::Value runJitMiniInterpret(size_t savedIP,
                                           size_t savedCallStackDepth,
                                           size_t savedStackSize,

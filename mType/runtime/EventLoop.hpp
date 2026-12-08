@@ -2,11 +2,14 @@
 
 #include "../value/ValueType.hpp"
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <deque>
+#include <mutex>
 #include <unordered_map>
 #include <functional>
 #include <chrono>
+#include <vector>
 
 namespace vm::runtime {
     // Forward declarations
@@ -107,10 +110,15 @@ namespace runtime {
      * for promises and resume when promises are fulfilled.
      *
      * Design:
-     * - Single-threaded (no thread safety overhead)
+     * - Single-threaded: tasks, promises and every script value belong to
+     *   the loop's thread (the VM thread). Nothing here is locked except
+     *   the inbox below.
      * - Cooperative (tasks must explicitly yield)
      * - Priority-based scheduling
      * - Supports delayed execution (setTimeout)
+     * - Background threads (network workers, a server's accept thread) reach
+     *   the loop through post() and the signal of expectCompletion() only
+     *   (MYT-640); both go through the mutex-guarded inbox, drained by tick().
      *
      * Usage:
      * @code
@@ -206,10 +214,30 @@ namespace runtime {
         void stop();
 
         /**
-         * @brief Post a callback to run on next event loop iteration
-         * Thread-safe - can be called from background threads
+         * @brief Post a callback to run on the loop's thread at the next tick
+         *
+         * Thread-safe: may be called from a background thread while the
+         * loop is alive (the caller keeps it alive). The callback is
+         * destroyed on the loop's thread, after it ran or with the loop.
          */
         void post(std::function<void()> callback);
+
+        /**
+         * @brief Expect a background operation to complete (MYT-640)
+         *
+         * Call on the loop's thread. `onComplete` stays with the loop: it
+         * runs on the loop's thread at the first tick after the returned
+         * signal was called, and is destroyed there (after it ran, or with
+         * the loop). So it may own script values and promises. Until then
+         * the loop has work: tick() returns true and run() keeps going.
+         *
+         * The returned signal is all the background thread needs. It holds
+         * neither the loop nor `onComplete`, may be called from any thread,
+         * and does nothing once the loop is gone: a worker that outlives its
+         * interpreter touches no VM state. Call it once, after the plain
+         * data `onComplete` reads has been written.
+         */
+        std::function<void()> expectCompletion(std::function<void()> onComplete);
 
         /**
          * @brief Get a task by ID
@@ -225,8 +253,25 @@ namespace runtime {
         std::shared_ptr<Task> selectNextTask();
         void cleanupCompletedTasks();
 
-        // Queue of callbacks from background threads
-        std::deque<std::function<void()>> pendingCallbacks;
+        // What background threads hand to the loop: the only state of the
+        // loop another thread touches, always under `mutex`. Shared with the
+        // completion signals so one called after the loop is gone finds the
+        // inbox closed instead of a dangling loop.
+        struct Inbox
+        {
+            std::mutex mutex;
+            std::deque<std::function<void()>> callbacks;  // post()
+            std::deque<std::uint64_t> completed;          // signalled completions
+            bool closed = false;                          // the loop is gone
+        };
+        std::shared_ptr<Inbox> inbox;
+
+        // expectCompletion's callbacks, by id. Loop thread only.
+        std::unordered_map<std::uint64_t, std::function<void()>> pendingCompletions;
+        std::uint64_t nextCompletionId = 1;
+
+        // Runs what background threads handed over since the last tick.
+        void drainInbox();
     };
 
 } // namespace runtime

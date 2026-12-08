@@ -243,6 +243,47 @@ namespace tests::testSuite
             require(first != nullptr, "the cache should give a box for an internable string");
             require(first == second, "MYT-629: the same text must get the cached box the second time");
         }
+
+        // MYT-641: the harness resets the GC before every test, and the GC's
+        // tracker is shared by every interpreter of the process. The reset
+        // forgot the tracked objects of an interpreter that was still alive
+        // (the cycle collector could never free its cycles afterwards), and
+        // the harness itself kept one alive across the reset.
+        void checkGcResetKeepsALiveInterpretersObjects()
+        {
+            auto& tracker = gc::GCTracker::getInstance();
+            void* tracked = nullptr;
+            {
+                ScriptInterpreter keeper;
+                keeper.parseAndRegisterClasses("mType/tests/testFiles/library/pass/myt641GcTracked.mt");
+                const value::Value held = keeper.callFunction("makeLink");
+                tracked = value::isAnyObject(held) ? value::asObjectInstanceRaw(held) : nullptr;
+                require(tracked != nullptr && tracker.getHeader(tracked) != nullptr,
+                        "makeLink() should return an object the GC tracks");
+
+                gc::GC::reset();
+                require(tracker.getHeader(tracked) != nullptr,
+                        "MYT-641: a GC reset must keep the tracked objects of an interpreter that is alive");
+                require(tracker.isObjectAlive(tracked), "the kept entry should still refer to the live object");
+            }
+            // The object died with its interpreter: now the reset drops its entry.
+            gc::GC::reset();
+            require(tracker.getHeader(tracked) == nullptr,
+                    "a GC reset should drop the entries of objects that are dead");
+        }
+
+        // The harness used to build a second interpreter in TestCase::execute
+        // and keep it for the whole test, so no test ever ran with the one
+        // live interpreter the process-wide resets assume.
+        void checkHarnessKeepsNoSecondInterpreter()
+        {
+            auto* coordinator = gc::GC::get();
+            require(coordinator != nullptr, "the GC is not initialized");
+            require(coordinator->rootCollectorCount() == 1,
+                    "MYT-641: a test should run with one live interpreter (its own), found " +
+                    std::to_string(coordinator->rootCollectorCount()) +
+                    " (the harness built another, or an earlier test left one alive)");
+        }
     }
 
     void LibraryTestSuite::setupProcessStateTests()
@@ -279,5 +320,13 @@ namespace tests::testSuite
         addCallbackTest("MYT-629 the String box cache hits for text nobody else holds",
             "",
             [](ScriptAPI&) { checkStringCacheHitsForUnheldText(); });
+
+        // === MYT-641: the harness's GC reset and live interpreters ===
+        addCallbackTest("MYT-641 a GC reset keeps a live interpreter's tracked objects",
+            "",
+            [](ScriptAPI&) { checkGcResetKeepsALiveInterpretersObjects(); });
+        addCallbackTest("MYT-641 a test runs with one live interpreter",
+            "",
+            [](ScriptAPI&) { checkHarnessKeepsNoSecondInterpreter(); });
     }
 }

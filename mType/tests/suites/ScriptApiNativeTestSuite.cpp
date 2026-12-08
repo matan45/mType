@@ -10,8 +10,12 @@
 #include "../../errors/RuntimeException.hpp"
 
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <random>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 
 namespace tests::testSuite
 {
@@ -44,6 +48,28 @@ namespace tests::testSuite
 
         const std::string kMyt612Functions =
             "mType/tests/testFiles/scriptapi/myt612Functions.mt";
+
+        // `source` compiled by an interpreter of its own and read back from
+        // its .mtc: a program that has never run, as a host loads one.
+        vm::bytecode::BytecodeProgram compileAfresh(const std::string& source)
+        {
+            namespace fs = std::filesystem;
+            // A name of its own: two test processes may run at once.
+            const fs::path mtc = fs::temp_directory_path() /
+                                 ("scriptapi_rebuild_" + fs::path(source).stem().string() + "_" +
+                                  std::to_string(std::random_device{}()) + ".mtc");
+            {
+                services::ScriptInterpreter compiler;
+                compiler.compileToFile(source, mtc.string());
+            }
+            std::ifstream in(mtc, std::ios::binary);
+            require(in.good(), "could not read back " + mtc.string());
+            vm::bytecode::BytecodeProgram program = vm::bytecode::BytecodeProgram::deserialize(in);
+            in.close();
+            std::error_code ignored;
+            fs::remove(mtc, ignored);
+            return program;
+        }
 
         // Extract an int64 from a Class value's _nativeHandle field.
         // Proves identity checks without leaking internals to the test.
@@ -116,13 +142,41 @@ namespace tests::testSuite
                 interp.parseAndRegisterClasses(kStaticFinalInterop);
                 requireIntValue(interp.getStaticField("Myt370Constants", "RIGHT"), 1, "RIGHT (first build)");
 
-                vm::bytecode::BytecodeProgram rebuilt = *interp.getVM()->getProgram();
+                // The rebuild loads a program compiled afresh, as a host does.
+                // MYT-641: this used to load a copy of the program that had
+                // just run, whose frame-name tables and inline caches pointed
+                // into the original, freed by resetForRebuild. It went
+                // unnoticed while the harness kept a second interpreter alive
+                // through every test; without it this suite crashed in 2 runs
+                // of 25 (--no-jit).
+                vm::bytecode::BytecodeProgram rebuilt = compileAfresh(kStaticFinalInterop);
                 interp.resetForRebuild();
                 interp.loadFromProgram(std::move(rebuilt), /*runStaticInitializers=*/true);
 
                 requireIntValue(interp.getStaticField("Myt370Constants", "LEFT"), 0, "LEFT (after rebuild)");
                 requireIntValue(interp.getStaticField("Myt370Constants", "RIGHT"), 1, "RIGHT (after rebuild)");
                 requireIntValue(interp.getStaticField("Myt370Constants", "MIDDLE"), 2, "MIDDLE (after rebuild)");
+            });
+
+        // MYT-641: a copy of a program has frame-name tables of its own.
+        // They used to point into the program it was copied from.
+        addInterpreterCallbackTest("MYT-641 a copied program owns its frame-name tables",
+            "",
+            [](services::ScriptInterpreter&) {
+                const vm::bytecode::BytecodeProgram original = compileAfresh(kStaticFinalInterop);
+                const vm::bytecode::BytecodeProgram copy = original;
+                size_t checked = 0;
+                for (const auto& [name, metadata] : copy.getFunctions())
+                {
+                    const auto handle = copy.internFrameName(name);
+                    require(handle == original.internFrameName(name),
+                            "a copy should keep the frame-name handle of '" + name + "'");
+                    require(copy.getFunctionMeta(handle) == &metadata,
+                            "MYT-641: the copy's metadata of '" + name +
+                            "' should be its own, not the copied program's");
+                    ++checked;
+                }
+                require(checked > 0, "the fixture should define functions");
             });
 
         addCallbackTest("MYT-370 getStaticField returns initialized static finals",
@@ -338,5 +392,7 @@ namespace tests::testSuite
                     requireBoolValue(api.callFunction("same", {one, one}), true, "same(1, 1)");
                 }
             });
+
+        setupNativeStackTests();
     }
 }

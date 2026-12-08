@@ -72,6 +72,7 @@ namespace tests::testSuite
         setupSerializationTests();
         setupFormatV16Tests();
         setupProcessStateTests();
+        setupWorkerThreadTests();
         setupTypeSignatureTests();
         setupDependencyResolverTests();
         setupMtcLibBuilderTests();

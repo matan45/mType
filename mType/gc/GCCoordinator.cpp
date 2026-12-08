@@ -203,11 +203,23 @@ namespace gc
             // Spin wait
         }
 
-        // Clear suspect buffer
-        suspects->clear();
-
-        // Reset tracker
-        GCTracker::getInstance().reset();
+        if (rootCollectors.empty())
+        {
+            // No interpreter is alive: nothing tracked can still be reached
+            // by a collection that matters. Forget it all.
+            suspects->clear();
+            GCTracker::getInstance().reset();
+        }
+        else
+        {
+            // MYT-641: the tracker is shared by every interpreter of the
+            // process, and one is alive (it is a root owner). Forgetting its
+            // objects would leave its reference cycles uncollected for the
+            // rest of its life, so only entries of dead objects go. The
+            // suspects stay too: a kept header still says `buffered`.
+            GCTracker::getInstance().cleanupDeadObjects();
+            GCTracker::getInstance().resetAllocationCount();  // counts toward the next collection
+        }
 
         // Reset stats
         stats.reset();

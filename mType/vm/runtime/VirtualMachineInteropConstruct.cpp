@@ -2,6 +2,9 @@
 #include "utils/TypeArgResolution.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <exception>
+#include <optional>
+#include <utility>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -113,6 +116,10 @@ namespace vm::runtime
         std::vector<CallFrame> savedCallStack = callStack;
         size_t savedCurrentFinallyOffset = currentFinallyOffset;
 
+        // MYT-642: an exception leaves through `escaped`, rethrown after the
+        // catch blocks (never inside one: see utils/NativeStack.hpp). An
+        // optional, so a call that throws nothing constructs nothing.
+        std::optional<std::exception_ptr> escaped;
         try
         {
             if (!program)
@@ -178,6 +185,10 @@ namespace vm::runtime
                 return value::Value(instance);
             }
 
+            // MYT-642: from here the constructor body runs in a nested loop
+            // (the paths above return without one and stay check-free).
+            requireNativeStackForInterop();
+
             // Phase 2b (allocation perf): resolve constructor bytecode + frame
             // name once per (ctor, program) pair and cache on ConstructorDefinition.
             // Eliminates a per-call string concat + getFunction hashmap hit +
@@ -235,55 +246,24 @@ namespace vm::runtime
             instructionPointer = ctorMetadata->startOffset;
             if (controlFlowExecutor)
             {
-                // executionCtx->program so cross-library calls fetch the correct bytecode.
-                auto& ctorCurrentProgram = executionCtx->program;
-                size_t targetDepth = savedCallStack.size();
-                // VK-1378: debug hook so breakpoints inside constructors invoked
-                // through interop (createObject) pause too.
-                bool debugActive = isDebugActive();
-                while (callStack.size() > targetDepth)
+                const size_t targetDepth = savedCallStack.size();
+                const NestedLoopEnd loopEnd = runNestedLoop(
+                    targetDepth, /*stopOnAwait=*/false, /*countInstructions=*/false, escaped);
+                if (loopEnd == NestedLoopEnd::ThrewBelowBoundary)
                 {
-                    if (instructionPointer >= ctorCurrentProgram->getInstructionCount())
-                        break;
-                    const auto& instr = ctorCurrentProgram->getInstruction(instructionPointer);
-                    if (debugActive)
+                    // MYT-111: put back what the handler unwound, for the
+                    // outer VM loop's own handler.
+                    callStack = savedCallStack;
+                    while (stackManager->size() > frameBase)
                     {
-                        debugPauseIfNeeded();
+                        stackManager->pop();
                     }
-                    try
-                    {
-                        executeInstruction(instr);
-                    }
-                    catch (errors::UserException& e)
-                    {
-                        auto handlerResult = exceptionHandler->handleUserException(
-                            e, instructionPointer, currentFinallyOffset);
-                        if (!handlerResult.handled)
-                        {
-                            throw;
-                        }
-                        // MYT-111: handler found the catch in a caller frame
-                        // above our reflective boundary. Roll back its mutations
-                        // so the outer VM loop's own handler runs fresh.
-                        if (callStack.size() < targetDepth)
-                        {
-                            callStack = savedCallStack;
-                            while (stackManager->size() > frameBase)
-                            {
-                                stackManager->pop();
-                            }
-                            instructionPointer = savedIP;
-                            currentFinallyOffset = savedCurrentFinallyOffset;
-                            throw;
-                        }
-                        instructionPointer = handlerResult.newInstructionPointer;
-                        if (handlerResult.jumpedToFinally)
-                        {
-                            enterFinallyWithPending(e, handlerResult.newInstructionPointer);
-                        }
-                        continue;
-                    }
-                    instructionPointer++;
+                    instructionPointer = savedIP;
+                    currentFinallyOffset = savedCurrentFinallyOffset;
+                }
+                if (loopEnd != NestedLoopEnd::Returned)
+                {
+                    std::rethrow_exception(std::move(*escaped));  // to the handlers below
                 }
                 while (stackManager->size() > frameBase)
                     stackManager->pop();
@@ -303,18 +283,16 @@ namespace vm::runtime
         {
             // MYT-46: decorate using LIVE callStack BEFORE state restore.
             utils::decorateFromCallStack(e, callStack, program);
-            instructionPointer = savedIP;
-            callStack = savedCallStack;
-            currentFinallyOffset = savedCurrentFinallyOffset;
-            throw;
+            escaped.emplace(std::current_exception());
         }
         catch (...)
         {
-            instructionPointer = savedIP;
-            callStack = savedCallStack;
-            currentFinallyOffset = savedCurrentFinallyOffset;
-            throw;
+            escaped.emplace(std::current_exception());
         }
+        instructionPointer = savedIP;
+        callStack = savedCallStack;
+        currentFinallyOffset = savedCurrentFinallyOffset;
+        std::rethrow_exception(std::move(*escaped));
     }
 
     value::Value VirtualMachine::createStackObject(const std::string& className,

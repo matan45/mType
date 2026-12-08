@@ -2,6 +2,9 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
+#include <optional>
+#include <utility>
 #include <sstream>
 // All executor headers needed for unique_ptr<Executor> default destructor.
 #include "executors/ArithmeticExecutor.hpp"
@@ -215,12 +218,17 @@ namespace vm::runtime
             }
         };
 
+        // MYT-642: an exception leaves through `escaped`, rethrown after the
+        // catch blocks (never inside one: see utils/NativeStack.hpp). An
+        // optional, so a call that throws nothing constructs nothing.
+        std::optional<std::exception_ptr> escaped;
         try
         {
             if (!program)
             {
                 throw errors::RuntimeException("No program loaded");
             }
+            requireNativeStackForInterop();  // MYT-642
 
             auto* funcMetadata = program->getFunction(functionName);
             if (!funcMetadata)
@@ -264,53 +272,15 @@ namespace vm::runtime
 
             value::Value result = std::monostate{};
             const size_t targetDepth = savedCallStack.size();
-            bool debugActive = isDebugActive();
-            auto& currentProgram = executionCtx->program;
-
-            while (callStack.size() > targetDepth)
+            const NestedLoopEnd loopEnd = runNestedLoop(
+                targetDepth, /*stopOnAwait=*/true, /*countInstructions=*/true, escaped);
+            if (loopEnd == NestedLoopEnd::ThrewBelowBoundary)
             {
-                if (instructionPointer >= currentProgram->getInstructionCount())
-                {
-                    break;
-                }
-                if (suspendedByAwait)
-                {
-                    break;
-                }
-
-                const auto& instr = currentProgram->getInstruction(instructionPointer);
-                if (debugActive)
-                {
-                    debugPauseIfNeeded();
-                }
-
-                try
-                {
-                    executeInstruction(instr);
-                }
-                catch (errors::UserException& e)
-                {
-                    auto handlerResult = exceptionHandler->handleUserException(
-                        e, instructionPointer, currentFinallyOffset);
-                    if (!handlerResult.handled)
-                    {
-                        throw;
-                    }
-                    if (callStack.size() < targetDepth)
-                    {
-                        restoreReentrantState();
-                        throw;
-                    }
-                    instructionPointer = handlerResult.newInstructionPointer;
-                    if (handlerResult.jumpedToFinally)
-                    {
-                        enterFinallyWithPending(e, handlerResult.newInstructionPointer);
-                    }
-                    continue;
-                }
-
-                stats.instructionsExecuted++;
-                instructionPointer++;
+                restoreReentrantState();  // MYT-111: what the handler unwound
+            }
+            if (loopEnd != NestedLoopEnd::Returned)
+            {
+                std::rethrow_exception(std::move(*escaped));  // to the handlers below
             }
 
             requireFramesUnwound(targetDepth);  // MYT-636
@@ -328,14 +298,14 @@ namespace vm::runtime
             // saved one — the live stack still contains any frame pushed by
             // interpretLoop. The decorator no-ops on empty stacks.
             utils::decorateFromCallStack(e, callStack, program);
-            restoreReentrantState();
-            throw;
+            escaped.emplace(std::current_exception());
         }
         catch (...)
         {
-            restoreReentrantState();
-            throw;
+            escaped.emplace(std::current_exception());
         }
+        restoreReentrantState();
+        std::rethrow_exception(std::move(*escaped));
     }
 
     void VirtualMachine::push(const value::Value& value)
@@ -383,5 +353,33 @@ namespace vm::runtime
     void VirtualMachine::reportRanPastEnd(size_t targetDepth) const
     {
         throw errors::RuntimeException(ranPastEndMessage(targetDepth));
+    }
+
+    void VirtualMachine::reportNativeStackExhausted() const
+    {
+        throw errors::RuntimeException(nativeStackExhaustedMessage());
+    }
+
+    std::string VirtualMachine::nativeStackExhaustedMessage() const
+    {
+        // Same shape as stackOverflowMessage, which reports the VM's own
+        // frame limit; this one is reached first when every script call
+        // nests a native call (reflection, a callback run by native code).
+        std::ostringstream oss;
+        oss << "Stack overflow: the native stack is exhausted by nested calls from native code "
+            << "into the script (" << callStack.size() << " call frames deep).\n";
+        oss << "This may indicate infinite recursion through reflection or a native callback.\n";
+        oss << "Call stack trace (most recent call last):\n";
+        const size_t startIdx = callStack.size() > 10 ? callStack.size() - 10 : 0;
+        for (size_t i = startIdx; i < callStack.size(); ++i)
+        {
+            oss << "  [" << i << "] " << frameName(callStack[i]);
+            if (!callStack[i].definingClassName.empty())
+            {
+                oss << " (in class " << callStack[i].definingClassName << ")";
+            }
+            oss << "\n";
+        }
+        return oss.str();
     }
 }
