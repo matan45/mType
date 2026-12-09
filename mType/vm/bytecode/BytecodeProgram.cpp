@@ -123,6 +123,25 @@ namespace vm::bytecode
 
     BytecodeProgram::BytecodeProgram() : entryPoint(0) {}
 
+    BytecodeProgram BytecodeProgram::clone() const
+    {
+        if (vmClaim.taken)
+        {
+            // MYT-645: its instructions may be rewritten to forms that need
+            // the VM's inline-cache state, which points at that VM's classes.
+            throw std::logic_error(
+                "BytecodeProgram::clone: a program a VM has taken cannot be cloned "
+                "(its instructions and inline caches belong to that VM); compile the source again");
+        }
+        BytecodeProgram copy(*this);
+        // Filled only while a VM runs the program: empty here, cleared in case.
+        copy.cachedStates.clear();
+        copy.primitiveWrapperCache.clear();
+        copy.objectConstructionCache.clear();
+        copy.jitStableSlotPool.clear();
+        return copy;
+    }
+
     namespace
     {
         // MYT-318: per-opcode minimum operand count. Verified once at program

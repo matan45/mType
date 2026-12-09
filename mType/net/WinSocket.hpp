@@ -43,13 +43,17 @@ namespace net
         // onAccept is invoked on the worker thread for each accepted client FD.
         // onError is invoked on the worker thread for accept-loop errors.
         void start(int port,
+                   const std::string& host,
                    std::function<void(uintptr_t)> onAccept,
                    std::function<void(const std::string&)> onError) override;
 
         void stop() override;
 
+        int boundPort() const override { return boundPortValue.load(); }
+
     private:
         std::atomic<uintptr_t> listenFd;
+        std::atomic<int> boundPortValue{0};
         std::thread acceptThread;
         std::atomic<bool> stopping;
         std::mutex stateMutex;

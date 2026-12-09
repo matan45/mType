@@ -2,6 +2,11 @@ import * from "../collections/HashMap.mt";
 import * from "../primitives/String.mt";
 import * from "HttpRequest.mt";
 import * from "HttpResponse.mt";
+// MYT-644: what a failed request rejects with, so a script can catch it.
+import * from "exceptions/ConnectionException.mt";
+import * from "exceptions/TimeoutException.mt";
+import * from "exceptions/DnsException.mt";
+import * from "exceptions/HttpException.mt";
 
 // Static facade for HTTP requests. Sync methods delegate to the async natives
 // and await internally; pass an HttpRequest to override timeouts or headers.

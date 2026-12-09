@@ -419,18 +419,21 @@ namespace vm::bytecode
         std::unordered_map<std::string, size_t> functionNameToIndex;
 
         // A lookup table derived from this program's own containers: it holds
-        // pointers or views into them. A copy of the program must not carry
-        // it over, or the copy points into the original and reads freed
-        // memory once the original is gone (MYT-641). A copy starts with the
-        // table empty and fills it on first use; a move keeps it, because the
-        // containers' elements keep their addresses.
+        // pointers or views into them. A copy of the program (clone()) must
+        // not carry it over, or the copy points into the original and reads
+        // freed memory once the original is gone (MYT-641). A copy starts
+        // with the table empty and fills it on first use; a move keeps it,
+        // because the containers' elements keep their addresses.
         //
-        // The inline caches (cachedStates) are not such a table and are
-        // copied as they are: once a program has run, its instructions are
-        // rewritten to cached forms that need their entry. They hold pointers
-        // to the original's functions and to the classes of the build that
-        // ran it, so copy a program before it runs (as the .mtcLib builder
-        // does); for a second run of the same source, compile it again.
+        // The inline caches (cachedStates) cannot be handled that way: once a
+        // VM runs the program, its instructions are rewritten in place to
+        // cached and specialized forms, and their state points at this
+        // program's functions and at that VM's classes and JIT code. Some
+        // rewrites (ADD to ADD_INT) are recorded only in the VM, so a copy
+        // cannot be turned back into the generic program either. Hence
+        // MYT-645: a program is not copyable, and clone() refuses a program
+        // a VM has taken (vmClaim). For a second run, compile the source
+        // again.
         template <typename Table>
         struct OwnTable : Table
         {
@@ -496,6 +499,21 @@ namespace vm::bytecode
 
         mutable std::unordered_map<size_t, CachedInstructionState> cachedStates;
 
+        // MYT-645: set once a VM takes the program (setProgram,
+        // addLoadedProgram, execute, runStaticInitializers). From then on the
+        // VM rewrites its instructions and fills its side tables, so clone()
+        // refuses it. A copy starts untaken; a move carries the claim along.
+        struct VmClaim
+        {
+            bool taken = false;
+            VmClaim() = default;
+            VmClaim(const VmClaim&) noexcept {}
+            VmClaim& operator=(const VmClaim&) noexcept { taken = false; return *this; }
+            VmClaim(VmClaim&&) noexcept = default;
+            VmClaim& operator=(VmClaim&&) noexcept = default;
+        };
+        mutable VmClaim vmClaim;
+
     public:
         // MYT-TBD (box/unbox perf): per-classIndex cache for the primitive-
         // wrapper allocation fast path used by jit_new_value_object. First
@@ -556,7 +574,27 @@ namespace vm::bytecode
 
     public:
         BytecodeProgram();
+        BytecodeProgram(BytecodeProgram&&) = default;
+        BytecodeProgram& operator=(BytecodeProgram&&) = default;
+        // MYT-645: no implicit copy (see OwnTable above): a copy of a program
+        // a VM has run would carry inline caches that point into the
+        // original. Move it, or clone() one that has not run.
+        BytecodeProgram& operator=(const BytecodeProgram&) = delete;
+        ~BytecodeProgram() = default;
 
+        // A copy of a program no VM has taken (as the compiler or the .mtc
+        // reader produced it). Throws std::logic_error for a program a VM has
+        // taken: compile the source again instead.
+        BytecodeProgram clone() const;
+        // Called by the VM when it takes the program (see vmClaim).
+        void markTakenByVm() const noexcept { vmClaim.taken = true; }
+        bool isTakenByVm() const noexcept { return vmClaim.taken; }
+
+    private:
+        // Only clone() copies.
+        BytecodeProgram(const BytecodeProgram&) = default;
+
+    public:
         // Materialize a stable, heap-owned copy of operand slice
         // [start, start+count) drawn from `instr` and return a pointer that
         // remains valid for the program's lifetime. JIT-compile call sites

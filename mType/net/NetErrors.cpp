@@ -1,11 +1,16 @@
 #include "NetErrors.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <exception>
+#include <iostream>
+#include <utility>
+#include "../value/AsyncPromiseValue.hpp"
 #include "../value/ObjectInstance.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../value/ObjectInstancePool.hpp"
 #include "../errors/UserException.hpp"
 #include "../errors/RuntimeException.hpp"
+#include "../vm/runtime/utils/ErrorLocationHelper.hpp"
 
 namespace net
 {
@@ -33,40 +38,103 @@ namespace net
             if (kind == "http") return "HttpException";
             return "NetworkException";
         }
+
+        // The class for `className`, or NetworkException when the script has
+        // not loaded it.
+        std::shared_ptr<runtimeTypes::klass::ClassDefinition> findNetClass(
+            const environment::Environment& env, const std::string& className)
+        {
+            if (auto classDef = env.findClass(className)) return classDef;
+            if (className != "NetworkException") return env.findClass("NetworkException");
+            return nullptr;
+        }
+
+        // An instance of a Network*Exception class. The constructor does not
+        // run, so every field the class declares is set here.
+        value::Value newNetException(const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
+                                     const std::string& message)
+        {
+            auto instance = value::ObjectInstancePool::getInstance().acquire(classDef);
+            instance->setField("message", message);
+            instance->setField("stackTrace", std::string{});
+            if (classDef->getName() == "HttpException")
+            {
+                instance->setField("status", static_cast<int64_t>(0));
+            }
+            return value::Value(instance);
+        }
     }
 
-    [[noreturn]] void throwNetError(std::shared_ptr<environment::Environment> env,
-                                    const std::string& message)
-    {
-        auto [kind, rest] = splitKind(message);
-        std::string className = kindToClassName(kind);
-        throwTypedNetError(env, className, rest, 0);
-    }
-
-    [[noreturn]] void throwTypedNetError(std::shared_ptr<environment::Environment> env,
-                                         const std::string& className,
-                                         const std::string& message,
-                                         int statusCode)
+    std::optional<NetError> makeNetError(const std::shared_ptr<environment::Environment>& env,
+                                         const std::string& raw)
     {
         if (!env)
         {
-            throw errors::RuntimeException("net error (no env): " + message);
+            return std::nullopt;
         }
-        auto classDef = env->findClass(className);
-        if (!classDef)
+        auto [kind, rest] = splitKind(raw);
+        if (auto classDef = findNetClass(*env, kindToClassName(kind)))
         {
-            // Fall back to plain RuntimeException if the mType-side class hasn't
-            // been loaded yet (e.g. the lib isn't imported in this script).
-            throw errors::RuntimeException(className + ": " + message);
+            return NetError{newNetException(classDef, rest), classDef->getName()};
+        }
+        auto fallback = vm::runtime::utils::ErrorLocationHelper::makeUserExceptionInstance(
+            env, "RuntimeException", rest);
+        if (!fallback)
+        {
+            return std::nullopt;
+        }
+        return NetError{fallback->value, fallback->className};
+    }
+
+    void rejectWithNetError(value::AsyncPromiseValue& promise,
+                            const std::shared_ptr<environment::Environment>& env,
+                            const std::string& raw) noexcept
+    {
+        // Building the instance must not keep the promise from settling: an
+        // awaiting task would wait forever.
+        std::optional<NetError> error;
+        try
+        {
+            error = makeNetError(env, raw);
+        }
+        catch (const std::exception& e)
+        {
+            std::cerr << "[net] could not build the exception for '" << raw << "': " << e.what() << std::endl;
+        }
+        catch (...)
+        {
+            std::cerr << "[net] could not build the exception for '" << raw << "'" << std::endl;
         }
 
-        auto instance = value::ObjectInstancePool::getInstance().acquire(classDef);
-        instance->setField("message", message);
-        if (statusCode != 0)
+        try
         {
-            instance->setField("status", static_cast<int64_t>(statusCode));
+            if (error)
+            {
+                promise.rejectWithException(error->instance, error->className, raw);
+            }
+            else
+            {
+                promise.reject(raw);
+            }
         }
+        catch (const std::exception& e)
+        {
+            std::cerr << "[net] promise reject failed: " << e.what() << std::endl;
+        }
+        catch (...)
+        {
+            std::cerr << "[net] promise reject failed: unknown error" << std::endl;
+        }
+    }
 
-        throw errors::UserException(value::Value(instance), className);
+    [[noreturn]] void throwNetError(const std::shared_ptr<environment::Environment>& env,
+                                    const std::string& raw)
+    {
+        auto error = makeNetError(env, raw);
+        if (!error)
+        {
+            throw errors::RuntimeException(raw);
+        }
+        throw errors::UserException(error->instance, error->className);
     }
 }

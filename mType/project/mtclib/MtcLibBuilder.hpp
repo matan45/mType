@@ -14,8 +14,10 @@ namespace project::mtclib
     class MtcLibBuilder
     {
     public:
+        // MYT-645: takes the program (moved into the library): a program
+        // is not copyable.
         static MtcLibProgram build(
-            const vm::bytecode::BytecodeProgram& program,
+            vm::bytecode::BytecodeProgram&& program,
             const ProjectConfig& config,
             const environment::registry::ExportRegistry& exportRegistry);
 

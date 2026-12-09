@@ -16,6 +16,8 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <type_traits>
+#include <utility>
 
 namespace tests::testSuite
 {
@@ -117,6 +119,34 @@ namespace tests::testSuite
             require(value::isBool(value), label + " must return a bool");
             require(value::asBool(value) == expected, label + " returned unexpected bool value");
         }
+
+        // MYT-645: a program is moved, never copied implicitly (a copy of one
+        // a VM has run would carry inline caches into the original).
+        static_assert(!std::is_copy_constructible_v<vm::bytecode::BytecodeProgram>,
+                      "MYT-645: BytecodeProgram must not be copy-constructible");
+        static_assert(!std::is_copy_assignable_v<vm::bytecode::BytecodeProgram>,
+                      "MYT-645: BytecodeProgram must not be copy-assignable");
+        static_assert(std::is_move_constructible_v<vm::bytecode::BytecodeProgram> &&
+                      std::is_move_assignable_v<vm::bytecode::BytecodeProgram>,
+                      "MYT-645: BytecodeProgram must stay movable");
+
+        // Loads `program` into `interp` (inline caches on, the tier of the
+        // running test) and reads every static through a method many times,
+        // so the call and field sites take their cached forms.
+        void runStaticReadersWarm(services::ScriptInterpreter& interp,
+                                  vm::bytecode::BytecodeProgram program, bool jit)
+        {
+            interp.getVM()->setJitEnabled(jit);
+            interp.getVM()->setICEnabled(true);
+            interp.loadFromProgram(std::move(program), /*runStaticInitializers=*/true);
+            for (int round = 0; round < 300; ++round)
+            {
+                requireIntValue(interp.callStaticMethod("Myt370Constants", "staticPointSumViaClassAccess", {}),
+                                7, "staticPointSumViaClassAccess");
+                requireIntValue(interp.callStaticMethod("Myt370Constants", "staticArrayMiddleViaClassAccess", {}),
+                                13, "staticArrayMiddleViaClassAccess");
+            }
+        }
     }
 
     void ScriptApiNativeTestSuite::setupTests()
@@ -164,7 +194,7 @@ namespace tests::testSuite
             "",
             [](services::ScriptInterpreter&) {
                 const vm::bytecode::BytecodeProgram original = compileAfresh(kStaticFinalInterop);
-                const vm::bytecode::BytecodeProgram copy = original;
+                const vm::bytecode::BytecodeProgram copy = original.clone();
                 size_t checked = 0;
                 for (const auto& [name, metadata] : copy.getFunctions())
                 {
@@ -177,6 +207,44 @@ namespace tests::testSuite
                     ++checked;
                 }
                 require(checked > 0, "the fixture should define functions");
+            });
+
+        // MYT-645: once a VM has taken a program, its instructions and inline
+        // caches belong to that VM. clone() refuses it instead of producing
+        // a copy whose caches point into the original.
+        addInterpreterCallbackTest("MYT-645 a program a VM has taken cannot be cloned",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                services::ScriptInterpreter host;
+                runStaticReadersWarm(host, compileAfresh(kStaticFinalInterop), interp.getVM()->isJitEnabled());
+                const vm::bytecode::BytecodeProgram* taken = host.getVM()->getProgram();
+                require(taken != nullptr, "the interpreter should hold the program it loaded");
+                bool refused = false;
+                try
+                {
+                    vm::bytecode::BytecodeProgram copy = taken->clone();
+                }
+                catch (const std::logic_error&)
+                {
+                    refused = true;
+                }
+                require(refused, "MYT-645: clone() of a program a VM has run should throw std::logic_error");
+            });
+
+        // MYT-645: a clone made before the program runs is a program of its
+        // own: it runs after the original and its interpreter are gone.
+        addInterpreterCallbackTest("MYT-645 a clone made before running runs on its own",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                const bool jit = interp.getVM()->isJitEnabled();
+                vm::bytecode::BytecodeProgram original = compileAfresh(kStaticFinalInterop);
+                vm::bytecode::BytecodeProgram copy = original.clone();
+                {
+                    services::ScriptInterpreter first;
+                    runStaticReadersWarm(first, std::move(original), jit);
+                }
+                services::ScriptInterpreter second;
+                runStaticReadersWarm(second, std::move(copy), jit);
             });
 
         addCallbackTest("MYT-370 getStaticField returns initialized static finals",
@@ -394,5 +462,6 @@ namespace tests::testSuite
             });
 
         setupNativeStackTests();
+        setupNestedUnwindTests();
     }
 }

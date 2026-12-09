@@ -24,5 +24,7 @@ namespace tests::testSuite
     private:
         // MYT-642 (ScriptApiNativeTestSuite_NativeStack.cpp).
         void setupNativeStackTests();
+        // MYT-643 (ScriptApiNativeTestSuite_NestedUnwind.cpp).
+        void setupNestedUnwindTests();
     };
 }

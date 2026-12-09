@@ -167,10 +167,9 @@ namespace vm::runtime
                     {
                         auto rejection = std::move(pendingAwaitRejection.value());
                         pendingAwaitRejection.reset();
-                        throw errors::UserException(
-                            rejection.exceptionValue,
-                            rejection.exceptionTypeName.empty() ? "RuntimeException" : rejection.exceptionTypeName
-                        );
+                        // MYT-644: the AWAIT advanced the instruction pointer
+                        // before the task suspended.
+                        throwAwaitRejection(rejection, currentProgram, instructionPointer - 1);
                     }
 
                     // GC: Periodic collection check. Also the cadence at which we

@@ -73,6 +73,7 @@ namespace tests::testSuite
         setupFormatV16Tests();
         setupProcessStateTests();
         setupWorkerThreadTests();
+        setupNetErrorTests();
         setupTypeSignatureTests();
         setupDependencyResolverTests();
         setupMtcLibBuilderTests();

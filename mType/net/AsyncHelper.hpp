@@ -1,5 +1,6 @@
 #pragma once
 
+#include "NetErrors.hpp"
 #include "../value/AsyncPromiseValue.hpp"
 #include "../runtime/EventLoop.hpp"
 
@@ -28,16 +29,14 @@ namespace net
             }
         }
 
+        // MYT-644: with an environment the promise is rejected with a
+        // Network*Exception instance (NetErrors.hpp), which a script can
+        // catch; getError() keeps the raw text either way.
         inline void settleReject(const std::shared_ptr<value::AsyncPromiseValue>& promise,
+                                 const std::shared_ptr<environment::Environment>& env,
                                  const std::string& msg)
         {
-            try { promise->reject(msg); }
-            catch (const std::exception& e) {
-                std::cerr << "[net] promise reject failed: " << e.what() << std::endl;
-            }
-            catch (...) {
-                std::cerr << "[net] promise reject failed: unknown error" << std::endl;
-            }
+            rejectWithNetError(*promise, env, msg);
         }
 
         // What a worker thread leaves for the VM thread: plain data only.
@@ -87,20 +86,25 @@ namespace net
     // reason. Callers should prefix the message with "dns:", "timeout:", or
     // "connection:" so NetErrors can map it to the right mType exception
     // class. A `convert` that throws rejects the promise the same way.
+    //
+    // MYT-644: pass the script's environment (`ctx.env`) so the rejection
+    // carries a Network*Exception instance a script can catch. Without one
+    // the promise is rejected with the text only, which `catch` cannot match.
     template<typename T>
     std::shared_ptr<value::AsyncPromiseValue> runAsync(
         ::runtime::EventLoop& eventLoop,
         std::function<T()> work,
-        std::function<value::Value(T)> convert)
+        std::function<value::Value(T)> convert,
+        std::shared_ptr<environment::Environment> env = nullptr)
     {
         auto promise = std::make_shared<value::AsyncPromiseValue>();
         auto outcome = std::make_shared<detail::WorkOutcome<T>>();
 
         auto signalDone = eventLoop.expectCompletion(
-            [promise, outcome, convert = std::move(convert)]() {
+            [promise, outcome, convert = std::move(convert), env = std::move(env)]() {
                 if (!outcome->result.has_value())
                 {
-                    detail::settleReject(promise, outcome->error);
+                    detail::settleReject(promise, env, outcome->error);
                     return;
                 }
                 try
@@ -109,7 +113,7 @@ namespace net
                 }
                 catch (const std::exception& e)
                 {
-                    detail::settleReject(promise, e.what());
+                    detail::settleReject(promise, env, e.what());
                 }
             });
 
@@ -134,11 +138,13 @@ namespace net
     // Variant for void-returning work: the promise resolves with null.
     inline std::shared_ptr<value::AsyncPromiseValue> runAsyncVoid(
         ::runtime::EventLoop& eventLoop,
-        std::function<void()> work)
+        std::function<void()> work,
+        std::shared_ptr<environment::Environment> env = nullptr)
     {
         return runAsync<bool>(
             eventLoop,
             [work = std::move(work)]() { work(); return true; },
-            [](bool) -> value::Value { return nullptr; });
+            [](bool) -> value::Value { return nullptr; },
+            std::move(env));
     }
 }

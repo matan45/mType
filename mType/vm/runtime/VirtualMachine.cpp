@@ -133,6 +133,7 @@ namespace vm::runtime
     value::Value VirtualMachine::execute(const bytecode::BytecodeProgram& bytecodeProgram)
     {
         program = &bytecodeProgram;
+        bytecodeProgram.markTakenByVm();  // MYT-645
 
         if (savedState.has_value())
         {
@@ -192,31 +193,8 @@ namespace vm::runtime
 
     value::Value VirtualMachine::executeFunction(const std::string& functionName, const std::vector<value::Value>& args)
     {
-        size_t savedIP = instructionPointer;
-        std::vector<CallFrame> savedCallStack = callStack;
-        size_t savedStackSize = stackManager->size();
-        size_t savedCurrentFinallyOffset = currentFinallyOffset;
-        const bytecode::BytecodeProgram* savedExecutionProgram =
-            executionCtx ? executionCtx->program : program;
-
-        auto restoreReentrantState = [&]() {
-            while (callStack.size() > savedCallStack.size())
-            {
-                callStack.back().releaseStackObjects();
-                callStack.pop_back();
-            }
-            instructionPointer = savedIP;
-            callStack = savedCallStack;
-            currentFinallyOffset = savedCurrentFinallyOffset;
-            while (stackManager->size() > savedStackSize)
-            {
-                stackManager->pop();
-            }
-            if (executionCtx)
-            {
-                executionCtx->program = savedExecutionProgram;
-            }
-        };
+        // MYT-643: what to put back when the call ends (see NestedEntry).
+        const NestedEntry entry = captureNestedEntry();
 
         // MYT-642: an exception leaves through `escaped`, rethrown after the
         // catch blocks (never inside one: see utils/NativeStack.hpp). An
@@ -259,7 +237,7 @@ namespace vm::runtime
             }
 
             CallFrame frame;
-            frame.returnAddress = savedIP;
+            frame.returnAddress = entry.ip;
             frame.frameBase = frameBase;
             frame.localBase = frameBase;
             frame.functionName = program->internFrameName(functionName);
@@ -271,26 +249,31 @@ namespace vm::runtime
             instructionPointer = funcMetadata->startOffset;
 
             value::Value result = std::monostate{};
-            const size_t targetDepth = savedCallStack.size();
-            const NestedLoopEnd loopEnd = runNestedLoop(
-                targetDepth, /*stopOnAwait=*/true, /*countInstructions=*/true, escaped);
-            if (loopEnd == NestedLoopEnd::ThrewBelowBoundary)
-            {
-                restoreReentrantState();  // MYT-111: what the handler unwound
-            }
-            if (loopEnd != NestedLoopEnd::Returned)
+            // MYT-643: the frame returns to entry.ip, the caller's own
+            // instruction. The handler search stops at the boundary, so a
+            // try around the native call in the caller is found by the
+            // caller's loop, not here (it used to be found here, and the
+            // exception returned as this call's result).
+            if (!runNestedLoop(entry.depth, /*stopOnAwait=*/true, /*countInstructions=*/true, escaped))
             {
                 std::rethrow_exception(std::move(*escaped));  // to the handlers below
             }
 
-            requireFramesUnwound(targetDepth);  // MYT-636
+            requireFramesUnwound(entry.depth);  // MYT-636
             if (!suspendedByAwait && stackManager->size() > frameBase)
             {
                 result = stackManager->pop();
             }
 
-            restoreReentrantState();
+            restoreNestedEntry(entry);
             return result;
+        }
+        catch (errors::UserException&)
+        {
+            // MYT-643: the handler stopped at the boundary, so the frames
+            // below it (the caller's) are still on the stack: decorating
+            // would replace the trace the throw recorded with theirs.
+            escaped.emplace(std::current_exception());
         }
         catch (errors::ScriptException& e)
         {
@@ -304,7 +287,7 @@ namespace vm::runtime
         {
             escaped.emplace(std::current_exception());
         }
-        restoreReentrantState();
+        restoreNestedEntry(entry);
         std::rethrow_exception(std::move(*escaped));
     }
 

@@ -13,8 +13,21 @@ class TcpServer {
         this.handle = __net_tcpserver_create();
     }
 
+    // Port 0 lets the system pick a free port; getPort() tells which.
+    // Throws ConnectionException when the port cannot be bound.
     public function listen(int port): void {
         __net_tcpserver_listen(this.handle, port);
+    }
+
+    // MYT-644: listens on one IPv4 address only, e.g. "127.0.0.1" for a
+    // server only this machine can reach.
+    public function listen(int port, string host): void {
+        __net_tcpserver_listenOn(this.handle, host, port);
+    }
+
+    // MYT-644: the port the server listens on (0 before listen()).
+    public function getPort(): int {
+        return __net_tcpserver_port(this.handle);
     }
 
     public function onConnection(AsyncConsumer<TcpSocket> callback): void {

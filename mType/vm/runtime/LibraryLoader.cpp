@@ -69,9 +69,8 @@ namespace vm::runtime
         const vm::bytecode::BytecodeProgram& program,
         std::shared_ptr<environment::Environment> env)
     {
-        // Build a minimal MtcLibProgram wrapper for the symbol provider
-        project::mtclib::MtcLibProgram wrapper;
-        wrapper.bytecodeProgram = program;
-        project::mtclib::LibrarySymbolProvider::registerLibrarySymbols(wrapper, env);
+        // MYT-645: straight from the program. This used to copy the whole
+        // program into an MtcLibProgram wrapper on every library load.
+        project::mtclib::LibrarySymbolProvider::registerLibrarySymbols(program, env);
     }
 }

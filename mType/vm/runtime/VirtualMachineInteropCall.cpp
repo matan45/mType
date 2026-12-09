@@ -49,11 +49,9 @@ namespace vm::runtime
                                               const std::string& methodName,
                                               std::span<const value::Value> args)
     {
-        // Save current state up front so the typed catch can decorate the
-        // exception against the LIVE callStack before we restore.
-        size_t savedIP = instructionPointer;
-        std::vector<CallFrame> savedCallStack = callStack;
-        size_t savedCurrentFinallyOffset = currentFinallyOffset;
+        // MYT-643: what to put back when the call ends (its depth, not a
+        // copy of the call stack: see NestedEntry).
+        const NestedEntry entry = captureNestedEntry();
 
         // MYT-642: an exception leaves through `escaped`, rethrown after the
         // catch blocks (never inside one: see utils/NativeStack.hpp). An
@@ -151,8 +149,8 @@ namespace vm::runtime
             if (method->getIsAsync())
             {
                 auto outerPromise = std::make_shared<value::AsyncPromiseValue>();
-                driveAsyncInvocation(outerPromise, savedIP, savedCallStack,
-                                     savedCurrentFinallyOffset, frameBase);
+                driveAsyncInvocation(outerPromise, entry.ip, callStackPrefix(entry.depth),
+                                     entry.finallyOffset, frameBase);
                 return value::Value(
                     std::static_pointer_cast<value::PromiseValue>(outerPromise));
             }
@@ -160,26 +158,11 @@ namespace vm::runtime
             value::Value result = std::monostate{};
             if (controlFlowExecutor)
             {
-                const size_t targetDepth = savedCallStack.size();
-                const NestedLoopEnd loopEnd = runNestedLoop(
-                    targetDepth, /*stopOnAwait=*/true, /*countInstructions=*/false, escaped);
-                if (loopEnd == NestedLoopEnd::ThrewBelowBoundary)
-                {
-                    // MYT-111: put back what the handler unwound, for the
-                    // outer VM loop's own handler.
-                    callStack = savedCallStack;
-                    while (stackManager->size() > frameBase)
-                    {
-                        stackManager->pop();
-                    }
-                    instructionPointer = savedIP;
-                    currentFinallyOffset = savedCurrentFinallyOffset;
-                }
-                if (loopEnd != NestedLoopEnd::Returned)
+                if (!runNestedLoop(entry.depth, /*stopOnAwait=*/true, /*countInstructions=*/false, escaped))
                 {
                     std::rethrow_exception(std::move(*escaped));  // to the handlers below
                 }
-                requireFramesUnwound(targetDepth);  // MYT-636
+                requireFramesUnwound(entry.depth);  // MYT-636
                 if (!suspendedByAwait && stackManager->size() > frameBase)
                     result = stackManager->pop();
                 if (!suspendedByAwait)
@@ -202,12 +185,15 @@ namespace vm::runtime
                 return result;
             }
 
-            // Restore state
-            instructionPointer = savedIP;
-            callStack = savedCallStack;
-            currentFinallyOffset = savedCurrentFinallyOffset;
-
+            restoreNestedEntry(entry);
             return result;
+        }
+        catch (errors::UserException&)
+        {
+            // MYT-643: the handler stopped at the boundary, so the frames
+            // below it (the caller's) are still on the stack: decorating
+            // would replace the trace the throw recorded with theirs.
+            escaped.emplace(std::current_exception());
         }
         catch (errors::ScriptException& e)
         {
@@ -219,10 +205,7 @@ namespace vm::runtime
         {
             escaped.emplace(std::current_exception());
         }
-        // Restore state on error
-        instructionPointer = savedIP;
-        callStack = savedCallStack;
-        currentFinallyOffset = savedCurrentFinallyOffset;
+        restoreNestedEntry(entry);
         std::rethrow_exception(std::move(*escaped));
     }
 
@@ -230,11 +213,8 @@ namespace vm::runtime
                                                     const std::string& methodName,
                                                     std::span<const value::Value> args)
     {
-        // Save current state up front so the typed catch can decorate the
-        // exception against the LIVE callStack before we restore.
-        size_t savedIP = instructionPointer;
-        std::vector<CallFrame> savedCallStack = callStack;
-        size_t savedCurrentFinallyOffset = currentFinallyOffset;
+        // MYT-643: what to put back when the call ends (see NestedEntry).
+        const NestedEntry entry = captureNestedEntry();
 
         // MYT-642: an exception leaves through `escaped`, rethrown after the
         // catch blocks (never inside one: see utils/NativeStack.hpp). An
@@ -330,8 +310,8 @@ namespace vm::runtime
             if (method->getIsAsync())
             {
                 auto outerPromise = std::make_shared<value::AsyncPromiseValue>();
-                driveAsyncInvocation(outerPromise, savedIP, savedCallStack,
-                                     savedCurrentFinallyOffset, frameBase);
+                driveAsyncInvocation(outerPromise, entry.ip, callStackPrefix(entry.depth),
+                                     entry.finallyOffset, frameBase);
                 return value::Value(
                     std::static_pointer_cast<value::PromiseValue>(outerPromise));
             }
@@ -339,26 +319,11 @@ namespace vm::runtime
             value::Value result = std::monostate{};
             if (controlFlowExecutor)
             {
-                const size_t targetDepth = savedCallStack.size();
-                const NestedLoopEnd loopEnd = runNestedLoop(
-                    targetDepth, /*stopOnAwait=*/true, /*countInstructions=*/false, escaped);
-                if (loopEnd == NestedLoopEnd::ThrewBelowBoundary)
-                {
-                    // MYT-111: put back what the handler unwound, for the
-                    // outer VM loop's own handler.
-                    callStack = savedCallStack;
-                    while (stackManager->size() > frameBase)
-                    {
-                        stackManager->pop();
-                    }
-                    instructionPointer = savedIP;
-                    currentFinallyOffset = savedCurrentFinallyOffset;
-                }
-                if (loopEnd != NestedLoopEnd::Returned)
+                if (!runNestedLoop(entry.depth, /*stopOnAwait=*/true, /*countInstructions=*/false, escaped))
                 {
                     std::rethrow_exception(std::move(*escaped));  // to the handlers below
                 }
-                requireFramesUnwound(targetDepth);  // MYT-636
+                requireFramesUnwound(entry.depth);  // MYT-636
                 if (!suspendedByAwait && stackManager->size() > frameBase)
                     result = stackManager->pop();
                 if (!suspendedByAwait)
@@ -379,12 +344,15 @@ namespace vm::runtime
                 return result;
             }
 
-            // Restore state
-            instructionPointer = savedIP;
-            callStack = savedCallStack;
-            currentFinallyOffset = savedCurrentFinallyOffset;
-
+            restoreNestedEntry(entry);
             return result;
+        }
+        catch (errors::UserException&)
+        {
+            // MYT-643: the handler stopped at the boundary, so the frames
+            // below it (the caller's) are still on the stack: decorating
+            // would replace the trace the throw recorded with theirs.
+            escaped.emplace(std::current_exception());
         }
         catch (errors::ScriptException& e)
         {
@@ -396,10 +364,7 @@ namespace vm::runtime
         {
             escaped.emplace(std::current_exception());
         }
-        // Restore state on error
-        instructionPointer = savedIP;
-        callStack = savedCallStack;
-        currentFinallyOffset = savedCurrentFinallyOffset;
+        restoreNestedEntry(entry);
         std::rethrow_exception(std::move(*escaped));
     }
 }

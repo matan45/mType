@@ -1,5 +1,6 @@
 #include "VirtualMachine.hpp"
 #include <cstddef>
+#include "utils/ErrorLocationHelper.hpp"
 #include "utils/ExceptionHandler.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../errors/RuntimeException.hpp"
@@ -54,10 +55,10 @@ namespace vm::runtime
 
         if (promise->isRejected())
         {
-            throw errors::UserException(
-                promise->getExceptionValue(),
-                promise->getExceptionTypeName()
-            );
+            throwAwaitRejection(
+                PendingAwaitRejection{promise->getExceptionValue(), promise->getExceptionTypeName(),
+                                      promise->getError()},
+                executionCtx ? executionCtx->program : program, instructionPointer);
         }
 
         auto asyncPromise = std::dynamic_pointer_cast<value::AsyncPromiseValue>(promise);
@@ -135,6 +136,28 @@ namespace vm::runtime
         suspendedByAwait = true;
     }
 
+    void VirtualMachine::throwAwaitRejection(const PendingAwaitRejection& rejection,
+                                             const bytecode::BytecodeProgram* prog,
+                                             size_t awaitIP) const
+    {
+        const std::string typeName =
+            rejection.exceptionTypeName.empty() ? "RuntimeException" : rejection.exceptionTypeName;
+        const auto* loc = prog ? prog->getSourceLocation(awaitIP) : nullptr;
+        const errors::SourceLocation location =
+            loc ? errors::SourceLocation(loc->filename, loc->line, loc->column) : errors::SourceLocation{};
+
+        if (!value::isObject(rejection.exceptionValue))
+        {
+            if (auto instance = utils::ErrorLocationHelper::makeUserExceptionInstance(
+                    environment, typeName, rejection.errorMessage))
+            {
+                throw errors::UserException(instance->value, instance->className, location);
+            }
+        }
+        // An exception object, or no exception class loaded at all.
+        throw errors::UserException(rejection.exceptionValue, typeName, location);
+    }
+
     VirtualMachine::VMState VirtualMachine::saveState() const
     {
         VMState state;
@@ -195,7 +218,8 @@ namespace vm::runtime
             {
                 auto rej = std::move(interopPendingRejection.value());
                 interopPendingRejection.reset();
-                throw errors::UserException(rej.exceptionValue, rej.exceptionTypeName);
+                // The AWAIT already advanced the instruction pointer.
+                throwAwaitRejection(rej, currentProgram, instructionPointer - 1);
             }
 
             while (callStack.size() > targetDepth)

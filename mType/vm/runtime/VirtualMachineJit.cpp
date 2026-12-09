@@ -22,12 +22,7 @@ namespace vm::runtime
         const bytecode::BytecodeProgram* savedProgram,
         bool switchedProgram)
     {
-        while (callStack.size() > savedCallStackDepth)
-        {
-            // MYT-208: release stack-promoted allocations before pop.
-            callStack.back().releaseStackObjects();
-            callStack.pop_back();
-        }
+        popFramesTo(savedCallStackDepth);
         instructionPointer = savedIP;
         while (stackManager->size() > savedStackSize)
         {
@@ -66,8 +61,9 @@ namespace vm::runtime
         }
         if (!dispatchInScope || !exceptionHandler) return false;
 
+        // MYT-643: never below the mini-interpreter's entry frame.
         auto result = exceptionHandler->handleUserException(
-            e, instructionPointer, currentFinallyOffset);
+            e, instructionPointer, currentFinallyOffset, savedCallStackDepth);
         if (!result.handled || callStack.size() <= savedCallStackDepth)
             return false;
 

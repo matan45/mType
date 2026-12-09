@@ -27,21 +27,10 @@ namespace vm::runtime
                                                const value::Value* args,
                                                size_t argCount)
     {
-        // Save current state up front so the typed catch can decorate the
-        // exception against the LIVE callStack before we restore.
-        size_t savedIP = instructionPointer;
-        std::vector<CallFrame> savedCallStack = callStack;
-        size_t savedCurrentFinallyOffset = currentFinallyOffset;
-        // MYT-636: the lambda runs in the program that created it; the
-        // caller's program is put back on every exit.
-        const bytecode::BytecodeProgram* savedExecutionProgram =
-            executionCtx ? executionCtx->program : program;
-        auto restoreExecutionProgram = [&]() {
-            if (executionCtx)
-            {
-                executionCtx->program = savedExecutionProgram;
-            }
-        };
+        // MYT-643: what to put back when the call ends (see NestedEntry).
+        // MYT-636: that includes the caller's program; the lambda runs in
+        // the program that created it.
+        const NestedEntry entry = captureNestedEntry();
 
         // MYT-642: an exception leaves through `escaped`, rethrown after the
         // catch blocks (never inside one: see utils/NativeStack.hpp). An
@@ -77,7 +66,7 @@ namespace vm::runtime
             }
 
             const auto target = utils::resolveLambdaProgram(
-                *lambda, loadedPrograms, savedExecutionProgram,
+                *lambda, loadedPrograms, entry.executionProgram,
                 callStack.empty() ? 0 : callStack.back().programIndex);
 
             CallFrame frame;
@@ -151,8 +140,8 @@ namespace vm::runtime
             if (lambdaMetadata && lambdaMetadata->isAsync)
             {
                 auto outerPromise = std::make_shared<value::AsyncPromiseValue>();
-                driveAsyncInvocation(outerPromise, savedIP, savedCallStack,
-                                     savedCurrentFinallyOffset, frameBase);
+                driveAsyncInvocation(outerPromise, entry.ip, callStackPrefix(entry.depth),
+                                     entry.finallyOffset, frameBase);
                 return value::Value(
                     std::static_pointer_cast<value::PromiseValue>(outerPromise));
             }
@@ -160,27 +149,11 @@ namespace vm::runtime
             value::Value result = std::monostate{};
             if (controlFlowExecutor)
             {
-                const size_t targetDepth = savedCallStack.size();
-                const NestedLoopEnd loopEnd = runNestedLoop(
-                    targetDepth, /*stopOnAwait=*/false, /*countInstructions=*/false, escaped);
-                if (loopEnd == NestedLoopEnd::ThrewBelowBoundary)
-                {
-                    // MYT-111: put back what the handler unwound, for the
-                    // outer VM loop's own handler.
-                    callStack = savedCallStack;
-                    while (stackManager->size() > frameBase)
-                    {
-                        stackManager->pop();
-                    }
-                    instructionPointer = savedIP;
-                    currentFinallyOffset = savedCurrentFinallyOffset;
-                    restoreExecutionProgram();
-                }
-                if (loopEnd != NestedLoopEnd::Returned)
+                if (!runNestedLoop(entry.depth, /*stopOnAwait=*/false, /*countInstructions=*/false, escaped))
                 {
                     std::rethrow_exception(std::move(*escaped));  // to the handlers below
                 }
-                requireFramesUnwound(targetDepth);  // MYT-636
+                requireFramesUnwound(entry.depth);  // MYT-636
                 if (stackManager->size() > frameBase)
                     result = stackManager->pop();
                 while (stackManager->size() > frameBase)
@@ -191,12 +164,15 @@ namespace vm::runtime
                 result = interpretLoop();
             }
 
-            instructionPointer = savedIP;
-            callStack = savedCallStack;
-            currentFinallyOffset = savedCurrentFinallyOffset;
-            restoreExecutionProgram();
-
+            restoreNestedEntry(entry);
             return result;
+        }
+        catch (errors::UserException&)
+        {
+            // MYT-643: the handler stopped at the boundary, so the frames
+            // below it (the caller's) are still on the stack: decorating
+            // would replace the trace the throw recorded with theirs.
+            escaped.emplace(std::current_exception());
         }
         catch (errors::ScriptException& e)
         {
@@ -208,10 +184,7 @@ namespace vm::runtime
         {
             escaped.emplace(std::current_exception());
         }
-        instructionPointer = savedIP;
-        callStack = savedCallStack;
-        currentFinallyOffset = savedCurrentFinallyOffset;
-        restoreExecutionProgram();
+        restoreNestedEntry(entry);
         std::rethrow_exception(std::move(*escaped));
     }
 }

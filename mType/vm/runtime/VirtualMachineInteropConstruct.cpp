@@ -110,11 +110,11 @@ namespace vm::runtime
 
     value::Value VirtualMachine::createObject(const std::string& className, std::span<const value::Value> args)
     {
-        // Save current state up front so the typed catch can decorate the
-        // exception against the LIVE callStack before we restore.
-        size_t savedIP = instructionPointer;
-        std::vector<CallFrame> savedCallStack = callStack;
-        size_t savedCurrentFinallyOffset = currentFinallyOffset;
+        // MYT-643: what to put back when the constructor ends (see
+        // NestedEntry). This used to copy the whole call stack, also for
+        // the trivial constructors below that push no frame: the JIT's
+        // NEW_OBJECT reaches here for every allocation it does not inline.
+        const NestedEntry entry = captureNestedEntry();
 
         // MYT-642: an exception leaves through `escaped`, rethrown after the
         // catch blocks (never inside one: see utils/NativeStack.hpp). An
@@ -246,22 +246,7 @@ namespace vm::runtime
             instructionPointer = ctorMetadata->startOffset;
             if (controlFlowExecutor)
             {
-                const size_t targetDepth = savedCallStack.size();
-                const NestedLoopEnd loopEnd = runNestedLoop(
-                    targetDepth, /*stopOnAwait=*/false, /*countInstructions=*/false, escaped);
-                if (loopEnd == NestedLoopEnd::ThrewBelowBoundary)
-                {
-                    // MYT-111: put back what the handler unwound, for the
-                    // outer VM loop's own handler.
-                    callStack = savedCallStack;
-                    while (stackManager->size() > frameBase)
-                    {
-                        stackManager->pop();
-                    }
-                    instructionPointer = savedIP;
-                    currentFinallyOffset = savedCurrentFinallyOffset;
-                }
-                if (loopEnd != NestedLoopEnd::Returned)
+                if (!runNestedLoop(entry.depth, /*stopOnAwait=*/false, /*countInstructions=*/false, escaped))
                 {
                     std::rethrow_exception(std::move(*escaped));  // to the handlers below
                 }
@@ -273,11 +258,15 @@ namespace vm::runtime
                 interpretLoop();
             }
 
-            instructionPointer = savedIP;
-            callStack = savedCallStack;
-            currentFinallyOffset = savedCurrentFinallyOffset;
-
+            restoreNestedEntry(entry);
             return instance;
+        }
+        catch (errors::UserException&)
+        {
+            // MYT-643: the handler stopped at the boundary, so the frames
+            // below it (the caller's) are still on the stack: decorating
+            // would replace the trace the throw recorded with theirs.
+            escaped.emplace(std::current_exception());
         }
         catch (errors::ScriptException& e)
         {
@@ -289,9 +278,7 @@ namespace vm::runtime
         {
             escaped.emplace(std::current_exception());
         }
-        instructionPointer = savedIP;
-        callStack = savedCallStack;
-        currentFinallyOffset = savedCurrentFinallyOffset;
+        restoreNestedEntry(entry);
         std::rethrow_exception(std::move(*escaped));
     }
 

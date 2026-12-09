@@ -248,11 +248,9 @@ namespace tests::testSuite
         std::string compileAgainstStubs(const BytecodeProgram& libraryProgram, const std::string& consumerPath)
         {
             require(fs::exists(consumerPath), "consumer not found at: " + consumerPath);
-            project::mtclib::MtcLibProgram library;
-            library.bytecodeProgram = libraryProgram;
             environment::EnvironmentBuilder envBuilder;
             auto env = envBuilder.build();
-            project::mtclib::LibrarySymbolProvider::registerLibrarySymbols(library, env);
+            project::mtclib::LibrarySymbolProvider::registerLibrarySymbols(libraryProgram, env);
 
             auto importManager = std::make_unique<services::ImportManager>();
             importManager->setCurrentFilePath(consumerPath);

@@ -1,7 +1,9 @@
 #include "VirtualMachine.hpp"
 #include <cstddef>
+#include <cstdint>
 #include <exception>
 #include <optional>
+#include <vector>
 #include "utils/ExceptionHandler.hpp"
 #include "../../errors/UserException.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
@@ -19,15 +21,16 @@ namespace vm::runtime
     // hook too. Otherwise breakpoints in engine-invoked methods (onUpdate
     // etc.), constructors and lambda callbacks never pause.
     //
-    // MYT-111 (ThrewBelowBoundary): the handler found the catch in a caller
-    // frame above the boundary and has already unwound callStack and pushed
-    // the exception value. That state only makes sense to the *outer* VM
-    // loop; this one cannot resume from it (the instruction pointer is in a
-    // popped frame). The caller rolls the handler's changes back, so the
-    // outer loop sees its own state and runs its own handler.
-    VirtualMachine::NestedLoopEnd VirtualMachine::runNestedLoop(size_t targetDepth, bool stopOnAwait,
-                                                                bool countInstructions,
-                                                                std::optional<std::exception_ptr>& escaped)
+    // MYT-111 / MYT-643: a catch in a frame below the boundary belongs to the
+    // code that made the native call. The handler search stops at the
+    // boundary (targetDepth is its unwind floor), so the exception escapes
+    // here with the caller's frames untouched; once it has crossed the
+    // native call, the outer loop's own handler finds that catch. (The
+    // search used to unwind those frames too, and the entry points put a
+    // copy of the whole call stack back.)
+    bool VirtualMachine::runNestedLoop(size_t targetDepth, bool stopOnAwait,
+                                       bool countInstructions,
+                                       std::optional<std::exception_ptr>& escaped)
     {
         auto& currentProgram = executionCtx->program;
         const bool debugActive = isDebugActive();
@@ -49,11 +52,13 @@ namespace vm::runtime
             catch (errors::UserException& e)
             {
                 auto handlerResult = exceptionHandler->handleUserException(
-                    e, instructionPointer, currentFinallyOffset);
-                if (!handlerResult.handled || callStack.size() < targetDepth)
+                    e, instructionPointer, currentFinallyOffset, targetDepth);
+                // With the floor a handled exception stays above it; the size
+                // test only guards that.
+                if (!handlerResult.handled || callStack.size() <= targetDepth)
                 {
                     escaped.emplace(std::current_exception());
-                    return handlerResult.handled ? NestedLoopEnd::ThrewBelowBoundary : NestedLoopEnd::Threw;
+                    return false;
                 }
                 instructionPointer = handlerResult.newInstructionPointer;
                 if (handlerResult.jumpedToFinally)
@@ -68,7 +73,52 @@ namespace vm::runtime
             }
             instructionPointer++;
         }
-        return NestedLoopEnd::Returned;
+        return true;
+    }
+
+    VirtualMachine::NestedEntry VirtualMachine::captureNestedEntry() const noexcept
+    {
+        return NestedEntry{instructionPointer, callStack.size(), stackManager->size(),
+                           currentFinallyOffset, executionCtx ? executionCtx->program : program};
+    }
+
+    void VirtualMachine::popFramesTo(size_t depth) noexcept
+    {
+        while (callStack.size() > depth)
+        {
+            // MYT-208: release stack-promoted allocations before pop.
+            callStack.back().releaseStackObjects();
+            callStack.pop_back();
+        }
+    }
+
+    void VirtualMachine::restoreNestedEntry(const NestedEntry& entry)
+    {
+        popFramesTo(entry.depth);
+        while (stackManager->size() > entry.stackSize)
+        {
+            stackManager->pop();
+        }
+        instructionPointer = entry.ip;
+        currentFinallyOffset = entry.finallyOffset;
+        if (executionCtx)
+        {
+            executionCtx->program = entry.executionProgram;
+        }
+        // A finally block of a popped frame was running with an exception
+        // pending. Left set, the next TRY_BEGIN / TRY_END at that depth
+        // (ownsPendingException) would rethrow it in unrelated code.
+        if (pendingException != nullptr && pendingFinallyDepth != SIZE_MAX &&
+            pendingFinallyDepth > entry.depth)
+        {
+            clearPendingException();
+        }
+    }
+
+    std::vector<CallFrame> VirtualMachine::callStackPrefix(size_t depth) const
+    {
+        return std::vector<CallFrame>(callStack.begin(),
+                                      callStack.begin() + static_cast<std::ptrdiff_t>(depth));
     }
 
     bool VirtualMachine::runMiniInterpretLoop(size_t savedCallStackDepth,

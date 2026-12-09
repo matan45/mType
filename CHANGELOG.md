@@ -2,6 +2,24 @@
 
 This file summarizes user-visible changes for mType releases.
 
+## Unreleased — follow-ups (MYT-643 to MYT-645)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| A rejected network promise (`TcpSocket`, `Http`, DNS) | rejected with its text only (`connection:...`), so `await` threw a `RuntimeException` with no object that no `catch` matched: the script ended with "Error at <unknown>:1:1: User exception thrown: RuntimeException" | rejects with a `ConnectionException`, `TimeoutException`, `DnsException` or `HttpException` (a `NetworkException` without a known prefix), whose `getMessage()` is the text after the prefix; `catch (ConnectionException e)`, `catch (NetworkException e)` and `catch (Exception e)` all match. `TcpSocket` and `Http` import those classes | MYT-644 |
+| Any other awaited promise rejected with text only (a native's `reject(text)`, a task that failed in C++) | the same uncatchable `RuntimeException`, located at `<unknown>:1:1` | a `RuntimeException` (or `Exception`, whichever the script loaded) carrying the text, located at the `await` | MYT-644 |
+| `TcpServer.listen` that cannot bind | ended the script with a native error | throws a `ConnectionException` ("bind failed on port ..."); listening twice is a `NetworkException` | MYT-644 |
+| `TcpServer` on a free port | no way to learn the port | `listen(0)` lets the system pick one and `getPort()` returns it; `listen(port, host)` listens on one IPv4 address (`"127.0.0.1"`: only this machine, no firewall prompt) | MYT-644 |
+| An exception inside a call from native code into the VM (`Method.invoke`, `Constructor.newInstance`, a lambda or method a host or plugin calls, `ScriptAPI::callFunction`) | the handler search also unwound the frames below the call, and the call then put a copy of them back. Objects those frames allocated on the stack were released twice (a later allocation could share storage: an access violation with the JIT), a `catch` in the frame that made the native call ran with that frame's locals gone, as did the script after a native that swallowed the exception, and an exception thrown by a function re-entered by name was returned as that call's result when the caller had a `try` around it | the search stops at the call; the frames below it are searched once, by their own loop, after the exception has crossed the native call | MYT-643 |
+| The cost of a call from native code into the VM | each call copied the whole call stack (about 430 bytes a frame) on entry and assigned it back on exit, also for a constructor with nothing to run: memory grew with the square of a reflective recursion's depth (1500 levels on an 8 MB stack: 933 MB, 0.3 s) | each call keeps the call stack's depth and pops back to it (the same recursion: 18 MB, 0.1 s). JIT-compiled code that calls a lambda or a constructor through the VM is faster: `lambda_call_hot` -24%, `lambda_closure_hot` -21%, `collection_foreach_lambda_hot` -11%, `reflection_lookup_hot` -7% | MYT-643 |
+| Copying a `BytecodeProgram` | an implicit copy of a program that had run carried inline caches pointing into the original and at that run's classes | not copyable; `clone()` copies a program no VM has taken and throws `std::logic_error` for one that a VM has. The `.mtcLib` builder takes its program by move, and loading a library no longer copies the library's whole program | MYT-645 |
+
+For hosts (MYT-643): `VirtualMachine::executeFunction` (`ScriptAPI::callFunction`) called from a native that a script calls inside `try` now throws the exception to that `try`, instead of returning the exception object as the result.
+
+For hosts (MYT-644): `net::runAsync` / `runAsyncVoid` take the environment (`ctx.env`) as an optional last argument; with it a failure rejects with a `Network*Exception` instance. `getError()` keeps the raw `"connection:..."` text either way.
+
+For hosts (MYT-645): `BytecodeProgram` is move-only. To run the same source twice, compile it again, or `clone()` the program before any VM takes it.
+
 ## Unreleased — fixes (MYT-640 to MYT-642)
 
 | Area | Before | Now | Story |
@@ -19,7 +37,7 @@ For hosts (MYT-642): a call into the VM (`invokeMethod`, `invokeLambda`, `create
 
 Test harness (MYT-641): `TestCase` built a second interpreter for every test and kept it alive until the test ended; it is gone (the validation cache it cleared was its own). `GC::reset` now keeps the tracked objects of an interpreter that is alive, so the reset between tests no longer leaves a live interpreter's reference cycles uncollectable, and the harness clears reflection handles process-wide only when no interpreter is alive.
 
-That second interpreter had been hiding a use-after-free (MYT-641): a copy of a `BytecodeProgram` kept frame-name tables that pointed into the program it was copied from, and read freed memory once that one was gone (the rebuild test copied a program, then freed the original; without the extra interpreter that suite crashed in 2 runs of 25 with `--no-jit`). A copy now builds its own tables. Its inline caches are still copied as they are (MYT-645), so copy a program before it runs, as the `.mtcLib` builder does; the rebuild test now loads a freshly compiled program, as a host does.
+That second interpreter had been hiding a use-after-free (MYT-641): a copy of a `BytecodeProgram` kept frame-name tables that pointed into the program it was copied from, and read freed memory once that one was gone (the rebuild test copied a program, then freed the original; without the extra interpreter that suite crashed in 2 runs of 25 with `--no-jit`). A copy now builds its own tables. (Since MYT-645 a program is not copyable at all: see above.) The rebuild test now loads a freshly compiled program, as a host does.
 
 ## Unreleased — fixes (MYT-632 to MYT-637)
 

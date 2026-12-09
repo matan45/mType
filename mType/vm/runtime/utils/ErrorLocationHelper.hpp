@@ -4,6 +4,7 @@
 #include "../context/ExecutionContext.hpp"
 #include "../../../errors/RuntimeException.hpp"
 #include "../../../errors/SourceLocation.hpp"
+#include "../../../value/ValueType.hpp"
 
 namespace environment { class Environment; }
 
@@ -123,6 +124,23 @@ namespace vm::runtime::utils
          * is left empty — the dispatch loop attaches the catch-site IP.
          */
         [[noreturn]] static void throwUserException(
+            const std::shared_ptr<environment::Environment>& env,
+            const std::string& typeName,
+            const std::string& message);
+
+        /**
+         * MYT-644: the instance throwUserException would throw, without
+         * throwing it: an instance of `typeName` (or of the RuntimeException
+         * -> Exception fallback) with `message` set and an empty
+         * `stackTrace`. Empty when none of those classes is loaded. For code
+         * that settles a promise or builds the exception elsewhere.
+         */
+        struct ExceptionInstance
+        {
+            value::Value value;
+            std::string className;
+        };
+        static std::optional<ExceptionInstance> makeUserExceptionInstance(
             const std::shared_ptr<environment::Environment>& env,
             const std::string& typeName,
             const std::string& message);

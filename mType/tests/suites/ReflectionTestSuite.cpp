@@ -132,6 +132,17 @@ namespace tests::testSuite
                         passPath + "reflectInvokeMethodThrowsCaughtByCaller.mt");
         addOutputVerificationTest("Reflect New Instance Throws Caught By Caller",
                         passPath + "reflectNewInstanceThrowsCaughtByCaller.mt");
+        // MYT-643: the reflective call's handler search stops at the call,
+        // so the frames below it are unwound once, by the caller's loop
+        // (stack objects released once, a finally run once), and an
+        // uncaught exception keeps the location it was thrown at.
+        addOutputVerificationTest("MYT-643 Reflect Invoke Catch Below Boundary Keeps Frames",
+                        passPath + "reflectInvokeCatchBelowBoundaryKeepsFrames.mt");
+        addOutputVerificationTest("MYT-643 Reflect Invoke Finally Below Boundary Runs Once",
+                        passPath + "reflectInvokeFinallyBelowBoundaryRunsOnce.mt");
+        addTestFromFile("MYT-643 Reflect Invoke Uncaught Keeps Throw Site",
+                        errorPath + "reflectInvokeUncaughtKeepsThrowSite.mt", TestType::ERROR_EXPECTED,
+                        "reflectInvokeUncaughtKeepsThrowSite.mt:12:9");
 
         // === FIELD GET/SET TESTS ===
         // Round-trip and static-write paths (Field.get/set, setStaticFieldValue)

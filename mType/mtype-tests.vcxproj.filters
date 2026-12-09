@@ -574,6 +574,9 @@
     <Filter Include="testFiles\network">
       <UniqueIdentifier>{1102C663-7D18-C4F9-C68F-4F1B32E59481}</UniqueIdentifier>
     </Filter>
+    <Filter Include="testFiles\network\error">
+      <UniqueIdentifier>{2A226426-9659-ACBD-9F63-10E10B1AD3B6}</UniqueIdentifier>
+    </Filter>
     <Filter Include="testFiles\network\pass">
       <UniqueIdentifier>{B78A1085-A384-39D7-8CF1-CFE7788A9F43}</UniqueIdentifier>
     </Filter>
@@ -1040,6 +1043,9 @@
     <ClCompile Include="tests\suites\LibraryTestSuite_FormatV16.cpp">
       <Filter>suites</Filter>
     </ClCompile>
+    <ClCompile Include="tests\suites\LibraryTestSuite_NetErrors.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
     <ClCompile Include="tests\suites\LibraryTestSuite_ProcessState.cpp">
       <Filter>suites</Filter>
     </ClCompile>
@@ -1074,6 +1080,9 @@
       <Filter>suites</Filter>
     </ClCompile>
     <ClCompile Include="tests\suites\ScriptApiNativeTestSuite_NativeStack.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\suites\ScriptApiNativeTestSuite_NestedUnwind.cpp">
       <Filter>suites</Filter>
     </ClCompile>
     <ClCompile Include="tests\suites\SparseMultiArrayTestSuite.cpp">
@@ -15976,6 +15985,21 @@
     <None Include="tests\testFiles\modifiers\pass\staticFinalGenericInit.mt">
       <Filter>testFiles\modifiers\pass</Filter>
     </None>
+    <None Include="tests\testFiles\network\error\myt644RejectionUncaught.mt">
+      <Filter>testFiles\network\error</Filter>
+    </None>
+    <None Include="tests\testFiles\network\myt644ExceptionOnly.mt">
+      <Filter>testFiles\network</Filter>
+    </None>
+    <None Include="tests\testFiles\network\myt644NetErrorClasses.mt">
+      <Filter>testFiles\network</Filter>
+    </None>
+    <None Include="tests\testFiles\network\myt644PlainRejection.mt">
+      <Filter>testFiles\network</Filter>
+    </None>
+    <None Include="tests\testFiles\network\myt644PlainRejectionUncaught.mt">
+      <Filter>testFiles\network</Filter>
+    </None>
     <None Include="tests\testFiles\network\pass\HttpResponseTest.mt">
       <Filter>testFiles\network\pass</Filter>
     </None>
@@ -15986,6 +16010,48 @@
       <Filter>testFiles\network\pass</Filter>
     </None>
     <None Include="tests\testFiles\network\pass\TcpEchoTest.mt">
+      <Filter>testFiles\network\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\network\pass\myt644ListenErrorsCaught.expected">
+      <Filter>testFiles\network\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\network\pass\myt644ListenErrorsCaught.mt">
+      <Filter>testFiles\network\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\network\pass\myt644LoopbackEcho.expected">
+      <Filter>testFiles\network\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\network\pass\myt644LoopbackEcho.mt">
+      <Filter>testFiles\network\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\network\pass\myt644LoopbackRefused.expected">
+      <Filter>testFiles\network\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\network\pass\myt644LoopbackRefused.mt">
+      <Filter>testFiles\network\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\network\pass\myt644LoopbackTimeout.expected">
+      <Filter>testFiles\network\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\network\pass\myt644LoopbackTimeout.mt">
+      <Filter>testFiles\network\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\network\pass\myt644RejectionCaught.expected">
+      <Filter>testFiles\network\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\network\pass\myt644RejectionCaught.mt">
+      <Filter>testFiles\network\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\network\pass\myt644RejectionThroughInterop.expected">
+      <Filter>testFiles\network\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\network\pass\myt644RejectionThroughInterop.mt">
+      <Filter>testFiles\network\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\network\pass\myt644RejectionWarm.expected">
+      <Filter>testFiles\network\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\network\pass\myt644RejectionWarm.mt">
       <Filter>testFiles\network\pass</Filter>
     </None>
     <None Include="tests\testFiles\network\pass\runNetworkTests.mt">
@@ -17161,6 +17227,9 @@
     <None Include="tests\testFiles\reflection\error\reflectForNameNull.mt">
       <Filter>testFiles\reflection\error</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\error\reflectInvokeUncaughtKeepsThrowSite.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\pass\annotationReflection.expected">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
@@ -17467,6 +17536,18 @@
     <None Include="tests\testFiles\reflection\pass\reflectInheritedMethods.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\pass\reflectInvokeCatchBelowBoundaryKeepsFrames.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\reflectInvokeCatchBelowBoundaryKeepsFrames.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\reflectInvokeFinallyBelowBoundaryRunsOnce.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\reflectInvokeFinallyBelowBoundaryRunsOnce.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\pass\reflectInvokeMethodThrowsCaughtByCaller.expected">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
@@ -17528,6 +17609,12 @@
       <Filter>testFiles\scriptapi</Filter>
     </None>
     <None Include="tests\testFiles\scriptapi\myt642NestedCallbacks.mt">
+      <Filter>testFiles\scriptapi</Filter>
+    </None>
+    <None Include="tests\testFiles\scriptapi\myt643GenericRecursion.mt">
+      <Filter>testFiles\scriptapi</Filter>
+    </None>
+    <None Include="tests\testFiles\scriptapi\myt643NestedUnwind.mt">
       <Filter>testFiles\scriptapi</Filter>
     </None>
     <None Include="tests\testFiles\scriptapi\staticFinalInterop.mt">

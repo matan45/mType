@@ -19,6 +19,7 @@
 // frame-size growth measurably regressed object_alloc-style benchmarks
 // where every constructor invocation pushes a CallFrame, even though no
 // generics are involved.
+#include <cstddef>
 #include <unordered_map>
 #include <string>
 #include <vector>
@@ -42,6 +43,9 @@ namespace vm::runtime
         public:
             TypeArgMap* acquire();
             void release(TypeArgMap* m) noexcept;
+            // MYT-643: how many maps the pool owns: the most generic frames
+            // (and frame copies) that were alive at once on this thread.
+            size_t ownedCount() const noexcept { return owned_.size(); }
 
         private:
             std::vector<std::unique_ptr<TypeArgMap>> owned_;

@@ -142,6 +142,15 @@ namespace vm::runtime
         // uses) so the two can't clobber each other.
         std::optional<PendingAwaitRejection> interopPendingRejection;
 
+        // MYT-644: throws what an `await` of a rejected promise raises, as a
+        // user exception located at the AWAIT (`awaitIP` in `prog`). A
+        // rejection that carries only a message (a native's reject(text), a
+        // task that failed in C++) gets a RuntimeException instance with that
+        // message: without an object no `catch` could match it.
+        [[noreturn]] void throwAwaitRejection(const PendingAwaitRejection& rejection,
+                                              const bytecode::BytecodeProgram* prog,
+                                              size_t awaitIP) const;
+
         // Execution statistics
         ExecutionStats stats;
         std::chrono::steady_clock::time_point executionStart;
@@ -296,6 +305,7 @@ namespace vm::runtime
                 staticInitializedPrograms.erase(program);
             }
             program = prog;
+            if (prog) { prog->markTakenByVm(); }  // MYT-645
             if (executionCtx) { executionCtx->program = prog; }
             // Ensure main program is at index 0 in loadedPrograms
             if (loadedPrograms.empty()) {
@@ -307,6 +317,7 @@ namespace vm::runtime
 
         // Multi-program support (library loading)
         void addLoadedProgram(const bytecode::BytecodeProgram* prog) {
+            if (prog) { prog->markTakenByVm(); }  // MYT-645
             loadedPrograms.push_back(prog);
         }
         [[nodiscard]] bool removeLoadedProgram(const bytecode::BytecodeProgram* prog) {
@@ -385,19 +396,14 @@ namespace vm::runtime
         [[noreturn]] void reportNativeStackExhausted() const;
         std::string nativeStackExhaustedMessage() const;
 
-        // What ended a nested instruction loop (VirtualMachineNestedLoop.cpp).
-        enum class NestedLoopEnd
-        {
-            Returned,            // its frames returned, the program ended, or an await suspended it
-            Threw,               // an exception no frame above the boundary handles
-            ThrewBelowBoundary,  // MYT-111: the handler is in a caller's frame, which
-                                 // handleUserException has already unwound to
-        };
-
         // The instruction loop of the interop entry points (invokeMethod,
         // invokeStaticMethod, invokeLambda, createObject, executeFunction):
         // runs until the call stack is back at `targetDepth`. A user
-        // exception with a handler above the boundary continues there.
+        // exception with a handler above the boundary continues there; the
+        // handler search stops at `targetDepth` (MYT-643: its unwind floor),
+        // so the frames below the boundary are left as they were. True when
+        // the loop ended (its frames returned, the program ended, or an await
+        // suspended it); false when a user exception escaped.
         //
         // MYT-642: one that escapes is handed back in `escaped`, not rethrown
         // from inside the catch block (utils/NativeStack.hpp). The loop is a
@@ -405,8 +411,33 @@ namespace vm::runtime
         // leaving them for code after the loop, in the same function, made
         // the compiler spill the loop's registers on every instruction.
         // Other exceptions pass through untouched.
-        NestedLoopEnd runNestedLoop(size_t targetDepth, bool stopOnAwait, bool countInstructions,
-                                    std::optional<std::exception_ptr>& escaped);
+        bool runNestedLoop(size_t targetDepth, bool stopOnAwait, bool countInstructions,
+                           std::optional<std::exception_ptr>& escaped);
+
+        // MYT-643: what an interop entry point puts back when its call ends.
+        // It keeps the call stack's depth, not a copy of the stack: the
+        // exception handler never unwinds below that depth, and the frames
+        // the call pushed are popped, so the caller's frames are as they
+        // were. (A copy per call made nested calls cost O(depth) each and a
+        // reflective recursion O(depth^2) memory.)
+        struct NestedEntry
+        {
+            size_t ip;
+            size_t depth;
+            size_t stackSize;
+            size_t finallyOffset;
+            const bytecode::BytecodeProgram* executionProgram;
+        };
+        NestedEntry captureNestedEntry() const noexcept;
+        // Pops the frames above entry.depth (releasing their stack objects),
+        // drains the operand stack to entry.stackSize, restores the
+        // instruction pointer, the finally offset and the executing program,
+        // and drops a pending finally-exception a popped frame owned.
+        void restoreNestedEntry(const NestedEntry& entry);
+        void popFramesTo(size_t depth) noexcept;
+        // The frames below `depth`, for the async driver, which swaps whole
+        // call stacks across awaits.
+        std::vector<CallFrame> callStackPrefix(size_t depth) const;
 
         // The same for the mini-interpreter (runJitMiniInterpret), which
         // handles a user exception only when the frame it started has a

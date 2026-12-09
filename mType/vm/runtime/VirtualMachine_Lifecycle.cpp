@@ -13,6 +13,7 @@ namespace vm::runtime
 {
     void VirtualMachine::runStaticInitializers(const bytecode::BytecodeProgram& bytecodeProgram)
     {
+        bytecodeProgram.markTakenByVm();  // MYT-645
         // Idempotency check first — return immediately for an already-
         // initialized program without touching `program` or executionCtx.
         if (staticInitializedPrograms.count(&bytecodeProgram) > 0)

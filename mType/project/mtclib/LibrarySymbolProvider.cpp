@@ -62,8 +62,15 @@ namespace project::mtclib
         const std::vector<std::string>& selectedSymbols,
         const std::unordered_map<std::string, std::string>& aliases)
     {
-        const auto& program = library.bytecodeProgram;
+        registerLibrarySymbols(library.bytecodeProgram, environment, selectedSymbols, aliases);
+    }
 
+    void LibrarySymbolProvider::registerLibrarySymbols(
+        const vm::bytecode::BytecodeProgram& program,
+        std::shared_ptr<environment::Environment> environment,
+        const std::vector<std::string>& selectedSymbols,
+        const std::unordered_map<std::string, std::string>& aliases)
+    {
         // Build filter set (empty = allow all)
         std::unordered_set<std::string> filter(selectedSymbols.begin(), selectedSymbols.end());
 
