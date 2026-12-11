@@ -42,8 +42,12 @@ namespace mtype::lsp
             const std::string& wrapper,
             const std::string& uri) const;
 
+        // MYT-441 — the project's aliases, for `@pkg/...` import spellings.
+        void setProjectConfig(std::shared_ptr<ProjectConfigProvider> config);
+
     private:
         DocumentManager* documentManager_;
         std::shared_ptr<analysis::WorkspaceSymbolIndex> workspaceIndex_;
+        std::shared_ptr<ProjectConfigProvider> projectConfig_;
     };
 }

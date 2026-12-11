@@ -3,11 +3,10 @@
 #include "internal/CompletionHelpers.hpp"
 
 #include "../analysis/WorkspaceSymbolIndex.hpp"
-#include "../utils/ImportUtils.hpp"
+#include "../imports/ImportEditBuilder.hpp"
 #include "../utils/StringUtils.hpp"
 #include "../utils/UriUtils.hpp"
 #include "../../../mType/environment/registry/ClassRegistry.hpp"
-#include "../../../mType/util/ImportScan.hpp"
 
 #include <chrono>
 #include <optional>
@@ -18,10 +17,13 @@ namespace mtype::lsp
 {
     namespace
     {
+        // MYT-441 — the import edits come from imports::ImportEditBuilder, as
+        // the quick fix's do: alias spelling, merging into an existing import
+        // of the same file, and no item when the name is already visible.
         std::optional<CompletionItem> buildAutoImportItem(
             const analysis::WorkspaceSymbol& match,
             const std::string& referencingPath,
-            int insertLine,
+            const imports::ImportEditBuilder& builder,
             const std::unordered_set<std::string>& existingLabels,
             std::unordered_set<std::string>& emittedAutoImports)
         {
@@ -31,12 +33,12 @@ namespace mtype::lsp
             const std::string symbolPath = UriUtils::uriToFilePath(match.fileUri);
             if (symbolPath == referencingPath) return std::nullopt;
 
-            const std::string spelling =
-                analysis::WorkspaceSymbolIndex::computeImportSpelling(
-                    symbolPath, referencingPath);
-
+            const std::string spelling = builder.spellingFor(symbolPath);
             const std::string duplicateKey = loweredName + "\n" + spelling;
             if (!emittedAutoImports.insert(duplicateKey).second) return std::nullopt;
+
+            auto importEdits = builder.edits({match.name}, symbolPath);
+            if (importEdits.empty()) return std::nullopt;
 
             CompletionItem item;
             item.label = match.name;
@@ -44,8 +46,7 @@ namespace mtype::lsp
             item.detail = "Auto-import from \"" + spelling + "\"";
             item.insertText = match.name;
             item.filterText = match.name;
-            item.additionalTextEdits.push_back(
-                utils::buildImportInsertEdit(insertLine, match.name, spelling));
+            item.additionalTextEdits = std::move(importEdits);
             return item;
         }
     }
@@ -55,6 +56,11 @@ namespace mtype::lsp
         std::shared_ptr<analysis::WorkspaceSymbolIndex> workspaceIndex)
         : documentManager_(docMgr),
           workspaceIndex_(std::move(workspaceIndex)) {}
+
+    void AutoImportCompletionProvider::setProjectConfig(std::shared_ptr<ProjectConfigProvider> config)
+    {
+        projectConfig_ = std::move(config);
+    }
 
     std::vector<CompletionItem> AutoImportCompletionProvider::getAutoImportCompletions(
         const std::string& uri,
@@ -76,7 +82,7 @@ namespace mtype::lsp
         // or cursor move) auto-imports start surfacing.
         if (!workspaceIndex_->waitForReady(std::chrono::milliseconds(0))) return items;
 
-        auto matches = workspaceIndex_->findByPrefix(typedPrefix, /*maxResults=*/20);
+        auto matches = workspaceIndex_->findByPrefix(typedPrefix, /*maxResults=*/20, uri);
         if (matches.empty()) return items;
 
         // Names already surfaced by the in-scope enumeration — skip them
@@ -92,10 +98,10 @@ namespace mtype::lsp
         }
 
         const std::string referencingPath = UriUtils::uriToFilePath(uri);
-        const int insertLine = util::findImportInsertLine(doc->content);
+        const imports::ImportEditBuilder builder(*doc, projectConfig_);
         std::unordered_set<std::string> emittedAutoImports;
         for (const auto& match : matches) {
-            if (auto item = buildAutoImportItem(match, referencingPath, insertLine,
+            if (auto item = buildAutoImportItem(match, referencingPath, builder,
                                                 existingLabels, emittedAutoImports)) {
                 items.push_back(std::move(*item));
             }
@@ -121,20 +127,18 @@ namespace mtype::lsp
         // Non-blocking — same rationale as getAutoImportCompletions above.
         if (!workspaceIndex_->waitForReady(std::chrono::milliseconds(0))) return;
 
-        auto matches = workspaceIndex_->findByName(wrapper, /*maxResults=*/1);
-        if (matches.empty()) return;
+        auto matches = workspaceIndex_->findByName(wrapper, /*maxResults=*/1, uri);
+        if (matches.empty() || !doc) return;
 
         const auto& match = matches.front();
         const std::string referencingPath = UriUtils::uriToFilePath(uri);
         const std::string symbolPath = UriUtils::uriToFilePath(match.fileUri);
         if (symbolPath == referencingPath) return;
 
-        const std::string spelling =
-            analysis::WorkspaceSymbolIndex::computeImportSpelling(
-                symbolPath, referencingPath);
-        const int insertLine = doc ? util::findImportInsertLine(doc->content) : 0;
-        item.detail = "Auto-import from \"" + spelling + "\"";
-        item.additionalTextEdits.push_back(
-            utils::buildImportInsertEdit(insertLine, wrapper, spelling));
+        const imports::ImportEditBuilder builder(*doc, projectConfig_);
+        auto importEdits = builder.edits({wrapper}, symbolPath);
+        if (importEdits.empty()) return;
+        item.detail = "Auto-import from \"" + builder.spellingFor(symbolPath) + "\"";
+        for (auto& importEdit : importEdits) item.additionalTextEdits.push_back(std::move(importEdit));
     }
 }

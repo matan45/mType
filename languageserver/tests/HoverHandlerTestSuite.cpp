@@ -826,6 +826,60 @@ void HoverHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(!result.has_value() || result->contents.find("Car::engine") == std::string::npos,
             "the local engine shadows the field, got: " + (result ? result->contents : std::string()));
     });
+
+    // MYT-429 — the signature lines are pinned byte for byte: signature help
+    // labels reuse these formatters (analysis/SignatureLabel), so a change to
+    // either must be a deliberate one.
+
+    harness.addTest("MYT-429 function overload hover text is exact", []() {
+        const std::string src =
+            "function ovr(int x): int { return x; }\n"
+            "function ovr(int x, string s): int { return x; }\n"
+            "ovr(1);\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        HoverHandler handler(docMgr.get());
+        auto result = handler.handleHover("file:///t.mt", {2, 1});
+        require(result.has_value(), "expected hover for ovr");
+        require(result->contents ==
+                    "```mtype\nfunction ovr(int x) : int\nfunction ovr(int x, string s) : int\n```",
+            "got: " + result->contents);
+    });
+
+    harness.addTest("MYT-429 constructor hover text is exact", []() {
+        const std::string src =
+            "class Bar {\n"
+            "    public constructor(int x, string label) {}\n"
+            "}\n"
+            "Bar b = new Bar(5, \"a\");\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        HoverHandler handler(docMgr.get());
+        auto result = handler.handleHover("file:///t.mt", {3, 13});
+        require(result.has_value(), "expected hover for new Bar");
+        require(result->contents == "```mtype\npublic Bar(int x, string label)\n```",
+            "got: " + result->contents);
+    });
+
+    harness.addTest("MYT-429 instance and static method hover text is exact", []() {
+        const std::string src =
+            "class Foo {\n"
+            "    public constructor() {}\n"
+            "    public function bar(string s, int n): void {}\n"
+            "    public static function ping(int n): int { return n; }\n"
+            "}\n"
+            "Foo f = new Foo();\n"
+            "f.bar(\"hi\", 1);\n"
+            "Foo::ping(7);\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        HoverHandler handler(docMgr.get());
+        auto method = handler.handleHover("file:///t.mt", {6, 3});
+        require(method.has_value(), "expected hover for bar");
+        require(method->contents == "```mtype\npublic Foo::bar(string s, int n) : void\n```",
+            "got: " + method->contents);
+        auto ping = handler.handleHover("file:///t.mt", {7, 7});
+        require(ping.has_value(), "expected hover for ping");
+        require(ping->contents == "```mtype\npublic static Foo::ping(int n) : int\n```",
+            "got: " + ping->contents);
+    });
 }
 
 } // namespace mtype::lsp::test

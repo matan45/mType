@@ -28,6 +28,22 @@ void addMissingDiagnostics(CodeAction& target, const std::vector<Diagnostic>& ex
 
 } // namespace
 
+std::vector<CodeAction> CodeActionMerger::filterByKinds(std::vector<CodeAction> actions,
+                                                        const std::vector<std::string>& only) {
+    if (only.empty()) return actions;
+    auto wanted = [&only](const CodeAction& action) {
+        if (!action.kind) return false;
+        const std::string& kind = *action.kind;
+        return std::any_of(only.begin(), only.end(), [&kind](const std::string& k) {
+            return kind == k || (kind.size() > k.size() && kind.compare(0, k.size(), k) == 0 && kind[k.size()] == '.');
+        });
+    };
+    actions.erase(std::remove_if(actions.begin(), actions.end(),
+                                 [&](const CodeAction& a) { return !wanted(a); }),
+                  actions.end());
+    return actions;
+}
+
 std::vector<CodeAction> CodeActionMerger::mergeDuplicates(std::vector<CodeAction> actions) {
     std::vector<CodeAction> merged;
     merged.reserve(actions.size());

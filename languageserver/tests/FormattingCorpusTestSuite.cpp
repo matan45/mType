@@ -11,8 +11,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -83,13 +85,42 @@ LexResult lexAll(const std::string& text) {
     return result;
 }
 
-// organizeImports may legitimately reorder and de-duplicate the leading import
-// statements, so those compare as a sorted set; everything after them must
-// match token for token.
+// The formatter organizes the leading import statements (MYT-442): it may
+// reorder them, de-duplicate them and merge selective imports of one file.
+// So they compare as what they import: per path (`lib` ones apart), whether
+// it is a wildcard and the set of `name` / `name as alias` entries. Everything
+// after them must match token for token.
+struct ImportedFrom {
+    bool wildcard = false;
+    std::set<std::string> names;
+    bool operator==(const ImportedFrom&) const = default;
+};
+using ImportSet = std::map<std::string, ImportedFrom>;
+
 struct SplitTokens {
-    std::vector<TokenList> imports;
+    ImportSet imports;
     TokenList rest;
 };
+
+void addImport(ImportSet& imports, const TokenList& tokens, std::size_t begin, std::size_t end) {
+    std::string key;
+    ImportedFrom facts;
+    for (std::size_t k = begin + 1; k < end; ++k) {
+        const auto& t = tokens[k];
+        if (t.type == token::TokenType::STRING_LITERAL) key += t.text;
+        else if (t.type == token::TokenType::MULTIPLY) facts.wildcard = true;
+        else if (t.type == token::TokenType::IDENTIFIER && k == begin + 1 && t.text == "lib") key = "lib:";
+        else if (t.type == token::TokenType::IDENTIFIER && t.text != "as") {
+            const bool aliased = k + 2 < end && tokens[k + 1].type == token::TokenType::IDENTIFIER
+                && tokens[k + 1].text == "as";
+            facts.names.insert(aliased ? t.text + " as " + tokens[k + 2].text : t.text);
+            if (aliased) k += 2;
+        }
+    }
+    auto& entry = imports[key];
+    entry.wildcard = entry.wildcard || facts.wildcard;
+    entry.names.insert(facts.names.begin(), facts.names.end());
+}
 
 SplitTokens splitLeadingImports(const TokenList& tokens) {
     SplitTokens split;
@@ -100,14 +131,11 @@ SplitTokens splitLeadingImports(const TokenList& tokens) {
                && tokens[end].type != token::TokenType::END) {
             ++end;
         }
+        addImport(split.imports, tokens, i, end);
         if (end < tokens.size() && tokens[end].type == token::TokenType::SEMICOLON) ++end;
-        split.imports.emplace_back(tokens.begin() + static_cast<std::ptrdiff_t>(i),
-                                   tokens.begin() + static_cast<std::ptrdiff_t>(end));
         i = end;
     }
     split.rest.assign(tokens.begin() + static_cast<std::ptrdiff_t>(i), tokens.end());
-    std::sort(split.imports.begin(), split.imports.end());
-    split.imports.erase(std::unique(split.imports.begin(), split.imports.end()), split.imports.end());
     return split;
 }
 
@@ -136,7 +164,7 @@ void compareTokens(const std::string& name, const std::string& original,
     SplitTokens a = splitLeadingImports(before.tokens);
     SplitTokens b = splitLeadingImports(after.tokens);
     if (a.imports != b.imports) {
-        report.failures.push_back(name + ": the set of import statements changed");
+        report.failures.push_back(name + ": what the imports bring in changed");
     } else if (a.rest != b.rest) {
         report.failures.push_back(name + ": " + describeFirstDifference(a.rest, b.rest));
     }

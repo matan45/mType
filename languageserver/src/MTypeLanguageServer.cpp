@@ -89,6 +89,12 @@ namespace mtype::lsp
         // documents.
         callHierarchyHandler_ = std::make_unique<CallHierarchyHandler>(
             documentManager_.get(), workspaceIndex_);
+        // MYT-433 / MYT-435 — implementation and type hierarchy read the
+        // workspace type graph, so closed files count too.
+        implementationHandler_ = std::make_unique<ImplementationHandler>(
+            documentManager_.get(), workspaceIndex_);
+        typeHierarchyHandler_ = std::make_unique<TypeHierarchyHandler>(
+            documentManager_.get(), workspaceIndex_);
 
         // Set up diagnostics publisher
         diagnosticsHandler_->setPublisher(
@@ -252,6 +258,22 @@ namespace mtype::lsp
         {
             handleCallHierarchyOutgoingCalls(id, params);
         }
+        else if (method == "textDocument/implementation")
+        {
+            handleImplementation(id, params);
+        }
+        else if (method == "textDocument/prepareTypeHierarchy")
+        {
+            handlePrepareTypeHierarchy(id, params);
+        }
+        else if (method == "typeHierarchy/supertypes")
+        {
+            handleTypeHierarchySupertypes(id, params);
+        }
+        else if (method == "typeHierarchy/subtypes")
+        {
+            handleTypeHierarchySubtypes(id, params);
+        }
         else
         {
             sendError(id, -32601, "Method not found: " + method);
@@ -346,7 +368,13 @@ namespace mtype::lsp
             },
             {"hoverProvider", true},
             {"definitionProvider", true},
-            {"codeActionProvider", true}, // Quick fixes and refactorings
+            // Quick fixes, refactorings and (MYT-442) Organize Imports, which a
+            // client can ask for alone through `context.only`.
+            {
+                "codeActionProvider", {
+                    {"codeActionKinds", json::array({"quickfix", "refactor", "source.organizeImports"})}
+                }
+            },
             {
                 "codeLensProvider", {
                     {"resolveProvider", false}
@@ -399,7 +427,10 @@ namespace mtype::lsp
             // v1 covers direct syntactic calls between top-level
             // functions, class methods, and constructors. See
             // CallHierarchyHandler for the scope/resolution rules.
-            {"callHierarchyProvider", true}
+            {"callHierarchyProvider", true},
+            // MYT-433 / MYT-435 — over the workspace type graph.
+            {"implementationProvider", true},
+            {"typeHierarchyProvider", true}
         };
 
         json result = {
@@ -696,38 +727,7 @@ namespace mtype::lsp
         }
     }
 
-    void MTypeLanguageServer::handleCodeAction(const json& id, const json& params)
-    {
-        std::string uri = params["textDocument"]["uri"];
-        Range range = params["range"];
-
-        // Parse the context.diagnostics list. VS Code sends every diagnostic
-        // attached to the cursor range here so the server can match each
-        // action to a specific diagnostic via the `data` blob and the
-        // `code` field. Previously this list was silently dropped.
-        std::vector<Diagnostic> diagnostics;
-        if (params.contains("context") && params["context"].contains("diagnostics"))
-        {
-            const auto& diagsJson = params["context"]["diagnostics"];
-            if (diagsJson.is_array())
-            {
-                for (const auto& diagJson : diagsJson)
-                {
-                    diagnostics.push_back(diagJson.get<Diagnostic>());
-                }
-            }
-        }
-
-        auto actions = codeActionHandler_->handleCodeAction(uri, range, diagnostics);
-
-        json result = json::array();
-        for (const auto& action : actions)
-        {
-            result.push_back(action.toJson());
-        }
-
-        sendResponse(id, result);
-    }
+    // handleCodeAction and handleSignatureHelp: MTypeLanguageServer_Editing.cpp.
 
     void MTypeLanguageServer::handleCodeLens(const json& id, const json& params)
     {
@@ -870,23 +870,6 @@ namespace mtype::lsp
             sendResponse(id, result.edit.toJson());
         } catch (const std::exception&) {
             sendError(id, -32602, "invalid rename request");
-        }
-    }
-
-    void MTypeLanguageServer::handleSignatureHelp(const json& id, const json& params)
-    {
-        std::string uri = params["textDocument"]["uri"];
-        Position position = params["position"];
-
-        auto help = signatureHelpHandler_->handleSignatureHelp(uri, position);
-
-        if (help)
-        {
-            sendResponse(id, help->toJson());
-        }
-        else
-        {
-            sendResponse(id, nullptr);
         }
     }
 

@@ -31,6 +31,7 @@
 #include "analysis/TypeHierarchy.hpp"
 #include "analysis/MemberAtCursor.hpp"
 #include "analysis/MemberHoverText.hpp"
+#include "analysis/SignatureLabel.hpp"
 #include "utils/ProjectConfigProvider.hpp"
 #include "utils/UriUtils.hpp"
 #include <sstream>
@@ -397,11 +398,13 @@ void DocumentManager::parseDocument(const std::string& uri) {
 
         doc->isParsed = true;
         doc->lastParseSucceeded = parseSucceeded;
+        doc->registrationSucceeded = registrationOk;
 
     } catch (const std::exception& e) {
         doc->diagnostics.push_back(diagnostics::fromException(e));
         doc->isParsed = false;
         doc->lastParseSucceeded = false;
+        doc->registrationSucceeded = false;
     }
 }
 
@@ -568,24 +571,6 @@ std::optional<DocumentManager::SymbolLocation> DocumentManager::findDefinition(
     return lookupSymbolLocation(*doc, symbolName);
 }
 
-std::string DocumentManager::renderValueTypeName(
-    value::ValueType vt, const std::string& className) const {
-    switch (vt) {
-        case value::ValueType::INT: return "int";
-        case value::ValueType::FLOAT: return "float";
-        case value::ValueType::BOOL: return "bool";
-        case value::ValueType::STRING: return "string";
-        case value::ValueType::VOID: return "void";
-        case value::ValueType::OBJECT:
-            return className.empty() ? "object" : className;
-        case value::ValueType::LAMBDA: return "lambda";
-        case value::ValueType::ARRAY:
-            return className.empty() ? "array" : className;
-        case value::ValueType::NULL_TYPE: return "null";
-        default: return "unknown";
-    }
-}
-
 DocumentManager::CallContext DocumentManager::classifyCallContext(
     const std::string& content, int line, int character) const {
     CallContext ctx;
@@ -690,20 +675,6 @@ DocumentManager::CallContext DocumentManager::classifyCallContext(
     return ctx;
 }
 
-std::string DocumentManager::formatFunctionSignature(
-    const runtimeTypes::global::FunctionDefinition& fn) const {
-    std::string out;
-    if (fn.getIsAsync()) out += "async ";
-    out += "function " + fn.getName() + "(";
-    const auto& params = fn.getParameters();
-    for (size_t i = 0; i < params.size(); ++i) {
-        if (i > 0) out += ", ";
-        out += params[i].second.toString() + " " + params[i].first;
-    }
-    out += ") : " + renderValueTypeName(fn.getReturnType(), fn.getReturnClassName());
-    return out;
-}
-
 // MYT-359 / MYT-425 / MYT-496 — member hover. The AST path types the
 // receiver even where classifyCallContext's text walk can't (`getFoo().play()`,
 // `arr[0].play()`, `(c ? a : b).play()`) and keeps the receiver's generic
@@ -732,21 +703,6 @@ std::optional<std::string> DocumentManager::memberHoverAt(
         if (!text.empty()) return text;
     }
     return std::nullopt;
-}
-
-std::string DocumentManager::formatConstructorSignature(
-    const std::string& className,
-    const runtimeTypes::klass::ConstructorDefinition& ctor) const {
-    std::string out;
-    out += std::string(ast::accessModifierToString(ctor.getAccessModifier())) + " ";
-    out += className + "(";
-    const auto& params = ctor.getParametersWithTypes();
-    for (size_t i = 0; i < params.size(); ++i) {
-        if (i > 0) out += ", ";
-        out += params[i].second.toString() + " " + params[i].first;
-    }
-    out += ")";
-    return out;
 }
 
 std::string DocumentManager::formatClassHover(
@@ -783,13 +739,13 @@ std::string DocumentManager::formatClassHover(
         auto it = instanceFields.find(fieldName);
         if (it == instanceFields.end() || !it->second) continue;
         const auto& f = *it->second;
-        out += "\n    " + f.getName() + ": " + renderValueTypeName(f.getType(), "");
+        out += "\n    " + f.getName() + ": " + analysis::renderValueTypeName(f.getType(), "");
     }
 
     // Constructors.
     for (const auto& ctor : cls.getConstructors()) {
         if (!ctor) continue;
-        out += "\n    " + formatConstructorSignature(cls.getName(), *ctor);
+        out += "\n    " + analysis::constructorSignatureLabel(cls.getName(), *ctor).text;
     }
 
     // Method signatures in declaration order; hide compiler-synthesized ones
@@ -877,7 +833,7 @@ std::optional<std::string> DocumentManager::getTypeInfo(
         auto varDef = doc->environment->findVariable(symbolName);
         if (varDef) {
             return symbolName + ": "
-                + renderValueTypeName(varDef->getType(), varDef->getClassName());
+                + analysis::renderValueTypeName(varDef->getType(), varDef->getClassName());
         }
 
         // Classify call site once so each branch can route precisely.
@@ -894,7 +850,7 @@ std::optional<std::string> DocumentManager::getTypeInfo(
                 for (const auto& ctor : cls->getConstructors()) {
                     if (!ctor) continue;
                     if (!out.empty()) out += "\n";
-                    out += formatConstructorSignature(symbolName, *ctor);
+                    out += analysis::constructorSignatureLabel(symbolName, *ctor).text;
                 }
                 if (!out.empty()) return out;
             }
@@ -915,7 +871,7 @@ std::optional<std::string> DocumentManager::getTypeInfo(
             for (const auto& fn : overloads) {
                 if (!fn) continue;
                 if (!out.empty()) out += "\n";
-                out += formatFunctionSignature(*fn);
+                out += analysis::functionSignatureLabel(*fn).text;
             }
             if (!out.empty()) return out;
         }

@@ -1,6 +1,7 @@
 #include "ImportResolver.hpp"
 #include "EnvironmentMerge.hpp"
 #include "SymbolRegistrationVisitor.hpp"
+#include "../utils/ImportPathResolver.hpp"
 #include "../utils/MemoryFileReader.hpp"
 #include "../utils/UriUtils.hpp"
 #include "../../../mType/lexer/Lexer.hpp"
@@ -11,6 +12,14 @@
 #include "../../../mType/ast/nodes/statements/ProgramNode.hpp"
 #include "../../../mType/ast/nodes/classes/ClassNode.hpp"
 #include "../../../mType/ast/nodes/classes/InterfaceNode.hpp"
+#include "../../../mType/ast/nodes/annotations/AnnotationDeclarationNode.hpp"
+#include "../../../mType/ast/nodes/expressions/BoolNode.hpp"
+#include "../../../mType/ast/nodes/expressions/FloatNode.hpp"
+#include "../../../mType/ast/nodes/expressions/IntegerNode.hpp"
+#include "../../../mType/ast/nodes/expressions/NullNode.hpp"
+#include "../../../mType/ast/nodes/expressions/StringNode.hpp"
+#include "../../../mType/ast/nodes/functions/FunctionNode.hpp"
+#include "../../../mType/ast/nodes/statements/AssignmentNode.hpp"
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -26,9 +35,7 @@ namespace {
 using ImportSpec = ImportResolver::ImportSpec;
 
 std::string normalizePath(const std::string& path) {
-    std::error_code ec;
-    fs::path canonical = fs::weakly_canonical(fs::path(path), ec);
-    return ec ? path : canonical.string();
+    return utils::normalizeImportPath(path);
 }
 
 bool readFile(const std::string& path, std::string& out) {
@@ -100,6 +107,44 @@ std::vector<ImportSpec> regexImportSpecs(const std::string& content) {
         }
     }
     return specs;
+}
+
+bool isLiteral(const ast::ASTNode* node) {
+    using namespace ast::nodes::expressions;
+    return dynamic_cast<const IntegerNode*>(node) || dynamic_cast<const FloatNode*>(node)
+        || dynamic_cast<const BoolNode*>(node) || dynamic_cast<const StringNode*>(node)
+        || dynamic_cast<const NullNode*>(node);
+}
+
+// MYT-442 — the top-level names a file declares (what the compiler exports,
+// ImportHelper::collectExportedSymbols, plus annotation types), and whether
+// it is opaque: an `@Builder` class (its generated companion isn't in the
+// source), or top-level code beyond declarations and literal globals.
+void scanTopLevel(const ast::ASTNode* root, std::unordered_set<std::string>& names, bool& opaque) {
+    using namespace ast::nodes;
+    const auto* program = asProgram(root);
+    if (!program) {
+        opaque = true;
+        return;
+    }
+    for (const auto& stmt : program->getStatements()) {
+        const ast::ASTNode* node = stmt.get();
+        if (const auto* cls = dynamic_cast<const classes::ClassNode*>(node)) {
+            names.insert(cls->getClassName());
+            if (cls->hasAnnotation("Builder")) opaque = true;
+        } else if (const auto* iface = dynamic_cast<const classes::InterfaceNode*>(node)) {
+            names.insert(iface->getName());
+        } else if (const auto* fn = dynamic_cast<const functions::FunctionNode*>(node)) {
+            names.insert(fn->getName());
+        } else if (const auto* anno = dynamic_cast<const annotations::AnnotationDeclarationNode*>(node)) {
+            names.insert(anno->getName());
+        } else if (const auto* global = dynamic_cast<const statements::AssignmentNode*>(node)) {
+            names.insert(global->getVariableName());
+            if (!isLiteral(global->getValue())) opaque = true;
+        } else if (!dynamic_cast<const statements::ImportNode*>(node)) {
+            opaque = true;
+        }
+    }
 }
 
 void collectDeclaredTypeNames(const ast::ASTNode* root,
@@ -278,9 +323,11 @@ std::optional<ImportResolver::FileEntry> ImportResolver::parseEntry(const std::s
         visitor.processProgram(program.get(), path);
         entry.locations = visitor.getSymbolLocations();
         collectDeclaredTypeNames(program.get(), entry.typeNames);
+        scanTopLevel(program.get(), entry.declaredNames, entry.closureOpaque);
 
         for (const auto& spec : collectImportSpecs(program.get())) {
             entry.typeNames.insert(spec.names.begin(), spec.names.end());
+            entry.declaredNames.insert(spec.names.begin(), spec.names.end());
             const std::string nested = spec.library ? "" : resolveTarget(path, spec.path);
             if (nested.empty()) {
                 entry.selfComplete = false;
@@ -294,24 +341,43 @@ std::optional<ImportResolver::FileEntry> ImportResolver::parseEntry(const std::s
     }
 }
 
+std::optional<std::unordered_set<std::string>> ImportResolver::visibleNamesThrough(
+    const std::string& fromFilePath, const std::string& importPath) {
+    const std::string path = resolveTarget(fromFilePath, importPath);
+    if (path.empty()) {
+        return std::nullopt;
+    }
+    std::unordered_set<std::string> names;
+    std::unordered_set<std::string> visited{normalizePath(fromFilePath)};
+    if (!collectVisibleNames(path, names, visited)) {
+        return std::nullopt;
+    }
+    return names;
+}
+
+bool ImportResolver::collectVisibleNames(const std::string& path, std::unordered_set<std::string>& names,
+                                         std::unordered_set<std::string>& visited) {
+    if (!visited.insert(path).second) {
+        return true;  // already counted (or the importing file itself)
+    }
+    const FileEntry* entry = loadEntry(path);
+    if (!entry || !entry->selfComplete || entry->closureOpaque) {
+        return false;
+    }
+    names.insert(entry->declaredNames.begin(), entry->declaredNames.end());
+    for (const auto& nested : entry->nestedPaths) {
+        if (!collectVisibleNames(nested, names, visited)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 std::string ImportResolver::resolveTarget(const std::string& fromFilePath,
                                           const std::string& importPath) const {
-    if (importPath.empty()) {
-        return "";
-    }
-    const std::string baseDir = fs::path(fromFilePath).parent_path().string();
-    std::string resolved;
-    if (projectConfig_ && projectConfig_->isLoaded()) {
-        resolved = projectConfig_->resolveImport(baseDir, importPath);
-    }
-    if (resolved.empty()) {
-        resolved = (fs::path(baseDir) / importPath).string();
-    }
-    std::error_code ec;
-    if (!fs::is_regular_file(fs::path(resolved), ec)) {
-        return "";
-    }
-    return normalizePath(resolved);
+    // Shared with the import-edit builder (MYT-441), so a quick fix finds the
+    // statement that already imports a file the way resolution does.
+    return utils::resolveImportFile(projectConfig_.get(), fromFilePath, importPath);
 }
 
 } // namespace mtype::lsp

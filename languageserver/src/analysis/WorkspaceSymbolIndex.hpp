@@ -127,22 +127,28 @@ namespace mtype::lsp::analysis
         void revertToDisk(const std::string& fileUri);
 
         /**
-         * Top-level lookup. Returns at most `maxResults` matches; the
-         * order is alphabetic by `fileUri` for determinism.
+         * Top-level lookup. Returns at most `maxResults` matches, ordered
+         * alphabetically by `fileUri`; with `referencingUri` (the file that
+         * would import the symbol, MYT-441), nearest first: fewer `..`
+         * steps, then fewer path segments, then `fileUri`. Ranked before
+         * the cap is applied.
          */
         std::vector<WorkspaceSymbol> findByName(
             const std::string& name,
-            std::size_t maxResults = 5) const;
+            std::size_t maxResults = 5,
+            const std::string& referencingUri = {}) const;
 
         /**
          * Top-level prefix lookup for completion. Matches names
          * case-insensitively but returns original symbol spelling.
          * An empty prefix returns nothing (auto-import completion relies
-         * on that); use `listAll` to enumerate.
+         * on that); use `listAll` to enumerate. `referencingUri` breaks
+         * ties between same-named symbols by proximity, as in findByName.
          */
         std::vector<WorkspaceSymbol> findByPrefix(
             const std::string& prefix,
-            std::size_t maxResults = 20) const;
+            std::size_t maxResults = 20,
+            const std::string& referencingUri = {}) const;
 
         /**
          * Every indexed top-level symbol, ranked the same way as

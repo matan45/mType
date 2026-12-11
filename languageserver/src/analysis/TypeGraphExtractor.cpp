@@ -206,6 +206,7 @@ namespace mtype::lsp::analysis
             TypeMember m = memberBase(owner, method, method.getName(), TypeMemberKind::Method, ctx);
             m.arity = method.getParameterCount();
             m.paramTypes = paramSpellings(method.getGenericParameters());
+            for (const auto& param : method.getGenericTypeParameters()) m.typeParams.push_back(param.name);
             m.type = typeSpelling(method.getGenericReturnType());
             m.access = method.getAccessModifier();
             m.isStatic = method.getIsStatic();
@@ -221,6 +222,7 @@ namespace mtype::lsp::analysis
             TypeMember m = memberBase(owner, fn, fn.getName(), TypeMemberKind::Method, ctx);
             m.arity = fn.getParameterCount();
             m.paramTypes = paramSpellings(fn.getGenericParameters());
+            for (const auto& param : fn.getGenericTypeParameters()) m.typeParams.push_back(param.name);
             m.type = typeSpelling(fn.getGenericReturnType());
             m.access = ::ast::AccessModifier::PUBLIC; // interface members are public
             m.isAbstract = true;

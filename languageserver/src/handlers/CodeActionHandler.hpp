@@ -24,15 +24,32 @@ public:
         DocumentManager* docMgr,
         std::shared_ptr<analysis::WorkspaceSymbolIndex> workspaceIndex = nullptr);
 
+    // `only` is the request's `context.only` (MYT-442): when given, just the
+    // actions of those kinds. The `source.organizeImports` action is offered
+    // only when asked for (`source` or `source.organizeImports`).
     std::vector<CodeAction> handleCodeAction(
+        const std::string& uri,
+        const Range& range,
+        const std::vector<Diagnostic>& diagnostics,
+        const std::vector<std::string>& only = {}
+    );
+
+    void setProjectConfig(std::shared_ptr<ProjectConfigProvider> config);
+
+    // MYT-442 — Organize Imports for the whole document: the leading imports
+    // merged and sorted, and (closure-safe) the unused ones removed. Its edit
+    // is empty when nothing changes. CodeActionHandler_OrganizeImports.cpp.
+    CodeAction organizeImportsAction(const std::string& uri);
+
+private:
+    // Every quick fix the diagnostics allow, then the diagnostic-agnostic
+    // refactors at the cursor (unmerged; handleCodeAction merges).
+    std::vector<CodeAction> quickFixesAndRefactors(
         const std::string& uri,
         const Range& range,
         const std::vector<Diagnostic>& diagnostics
     );
 
-    void setProjectConfig(std::shared_ptr<ProjectConfigProvider> config);
-
-private:
     // ----- Diagnostic-driven dispatch (MYT-35 Phase 5) -----
 
     // Look at the diagnostic's `data` blob and `code` field, then route

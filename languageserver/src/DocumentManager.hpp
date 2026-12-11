@@ -1,8 +1,10 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <memory>
 #include <vector>
 
@@ -50,6 +52,9 @@ struct Document {
     // MYT-428 — the current `content` parsed: `ast` and `environment` are
     // its own, not the last good parse's (or empty, if it never parsed).
     bool lastParseSucceeded = false;
+    // MYT-442 — that parse's symbols also registered without an error, so
+    // the environment is complete (Organize Imports removes nothing otherwise).
+    bool registrationSucceeded = false;
     // MYT-35 — diagnostics are stored as the shared core model. Both
     // parser and semantic-analysis exceptions get converted at the
     // catch site (DocumentManager::parseDocument) via
@@ -134,6 +139,12 @@ public:
     // Call before re-parsing open documents.
     void importFileChanged(const std::string& uri, bool existenceChanged);
 
+    // MYT-442 — every name `import ... from "<importPath>"` in the document
+    // `uri` makes visible (ImportResolver::visibleNamesThrough); nullopt when
+    // that isn't certain. DocumentManager_Imports.cpp.
+    std::optional<std::unordered_set<std::string>> importVisibleNames(const std::string& uri,
+                                                                      const std::string& importPath);
+
     // Query methods
     std::string getWordAtPosition(const std::string& uri, int line, int character) const;
     std::vector<std::string> getIdentifiersInScope(const std::string& uri, int line) const;
@@ -174,8 +185,8 @@ private:
     // MYT-357 — rich hover formatting helpers. classifyCallContext probes the
     // text immediately preceding the hovered word so getTypeInfo can route to
     // the right registry: `new X(...)`, `obj.x`, and `Class::x` each map to a
-    // different lookup. Formatters live next to getTypeInfo because the hover
-    // path is the only consumer; SignatureHelp keeps its own renderer.
+    // different lookup. Function, constructor and method lines come from
+    // analysis/SignatureLabel, which signature help shares (MYT-429).
     struct CallContext {
         enum class Kind { Bare, Constructor, Method, StaticMethod };
         Kind kind = Kind::Bare;
@@ -187,13 +198,9 @@ private:
     };
 
     CallContext classifyCallContext(const std::string& content, int line, int character) const;
-    std::string renderValueTypeName(value::ValueType vt, const std::string& className) const;
-    std::string formatFunctionSignature(const runtimeTypes::global::FunctionDefinition& fn) const;
     std::optional<std::string> memberHoverAt(const Document& doc, const CallContext& ctx,
                                              int line, int character,
                                              const std::string& symbolName) const;
-    std::string formatConstructorSignature(const std::string& className,
-                                           const runtimeTypes::klass::ConstructorDefinition& ctor) const;
     std::string formatClassHover(const runtimeTypes::klass::ClassDefinition& cls) const;
     std::string formatInterfaceHover(const runtimeTypes::klass::InterfaceDefinition& iface) const;
 };

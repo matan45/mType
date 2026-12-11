@@ -87,6 +87,21 @@ public:
      */
     bool clearOpenBuffer(const std::string& filePath);
 
+    /**
+     * MYT-442 — every name `import ... from "<importPath>"`, written in
+     * `fromFilePath`, makes visible: what its file and, transitively, the
+     * files it imports declare (classes, interfaces, functions, annotation
+     * types, top-level variables) plus the names and aliases their selective
+     * imports list. That is the compiler's rule: even a selective import
+     * compiles the whole file. nullopt when the answer isn't certain: a file
+     * in the chain doesn't resolve or parse, an import in the chain is a
+     * library one, or a file is "opaque" (an `@Builder` class, whose
+     * generated companion isn't in the source, or top-level code that does
+     * more than declare, which may have effects).
+     */
+    std::optional<std::unordered_set<std::string>> visibleNamesThrough(const std::string& fromFilePath,
+                                                                       const std::string& importPath);
+
     /** One import statement, as far as resolution cares. */
     struct ImportSpec {
         std::string path;                 // as written, e.g. "./shapes/Circle.mt"
@@ -102,7 +117,14 @@ private:
         std::vector<std::string> nestedPaths;          // its own imports, resolved
         std::unordered_set<std::string> typeNames;     // declared + selected + aliases
         bool selfComplete = true;                      // all its own imports resolved
+        // MYT-442 — every top-level name it declares, plus its own selective
+        // imports' names and aliases; and whether it is opaque (see above).
+        std::unordered_set<std::string> declaredNames;
+        bool closureOpaque = false;
     };
+
+    bool collectVisibleNames(const std::string& path, std::unordered_set<std::string>& names,
+                             std::unordered_set<std::string>& visited);
 
     /** Where merged symbols go: the importing document's state. */
     struct MergeTarget {

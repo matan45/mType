@@ -3,7 +3,7 @@
 #include "AccessorCodegen.hpp"
 #include "LifecycleCodegen.hpp"
 #include "../analysis/WorkspaceSymbolIndex.hpp"
-#include "../utils/ImportUtils.hpp"
+#include "../imports/ImportEditBuilder.hpp"
 #include "../utils/ProjectConfigProvider.hpp"
 #include "../utils/UriUtils.hpp"
 #include "../../../mType/ast/nodes/classes/ClassNode.hpp"
@@ -15,7 +15,6 @@
 #include "../../../mType/environment/registry/ClassDefinition.hpp"
 #include "../../../mType/environment/registry/MethodDefinition.hpp"
 #include "../../../mType/types/TypeSubstitutionService.hpp"
-#include "../../../mType/util/ImportScan.hpp"
 #include "../analysis/InterfaceConformance.hpp"
 #include "../analysis/InterfaceHierarchyWalker.hpp"
 #include "../analysis/MemberHits.hpp"
@@ -448,36 +447,6 @@ std::string buildMethodStub(
     return methodBuilder.str();
 }
 
-std::string aliasImportSpelling(
-    const mtype::lsp::ProjectConfigProvider& config,
-    const std::string& symbolFilePath)
-{
-    std::error_code ec;
-    const fs::path symbolPath = fs::weakly_canonical(fs::path(symbolFilePath), ec);
-    if (ec) return "";
-
-    for (const auto& [alias, aliasPathText] : config.getAliases()) {
-        std::error_code aliasEc;
-        const fs::path aliasPath = fs::weakly_canonical(fs::path(aliasPathText), aliasEc);
-        if (aliasEc) continue;
-
-        std::error_code relEc;
-        fs::path rel = fs::relative(symbolPath, aliasPath, relEc);
-        if (relEc || rel.empty()) continue;
-        const std::string relText = rel.generic_string();
-        if (relText.rfind("..", 0) == 0) continue;
-
-        std::string spelling = alias + "/" + relText;
-        if (spelling.size() < 3
-            || spelling.compare(spelling.size() - 3, 3, ".mt") != 0) {
-            spelling += ".mt";
-        }
-        return spelling;
-    }
-
-    return "";
-}
-
 } // namespace
 
 namespace mtype::lsp {
@@ -492,6 +461,29 @@ void CodeActionHandler::setProjectConfig(std::shared_ptr<ProjectConfigProvider> 
 }
 
 std::vector<CodeAction> CodeActionHandler::handleCodeAction(
+    const std::string& uri,
+    const Range& range,
+    const std::vector<Diagnostic>& diagnostics,
+    const std::vector<std::string>& only
+) {
+    // MYT-442 — a request for source actions only (Organize Imports) skips
+    // the quick fixes and refactors.
+    const bool sourceOnly = !only.empty() && std::all_of(only.begin(), only.end(),
+        [](const std::string& kind) { return kind.rfind("source", 0) == 0; });
+    std::vector<CodeAction> actions;
+    if (!sourceOnly) actions = quickFixesAndRefactors(uri, range, diagnostics);
+
+    const bool wantsOrganize = std::any_of(only.begin(), only.end(), [](const std::string& kind) {
+        return kind == "source" || kind == "source.organizeImports";
+    });
+    if (wantsOrganize) actions.push_back(organizeImportsAction(uri));
+
+    // MYT-445 — the editor sends every diagnostic on the line, so a type used
+    // twice there (`Circle c = new Circle();`) would offer the same import twice.
+    return CodeActionMerger::filterByKinds(CodeActionMerger::mergeDuplicates(std::move(actions)), only);
+}
+
+std::vector<CodeAction> CodeActionHandler::quickFixesAndRefactors(
     const std::string& uri,
     const Range& range,
     const std::vector<Diagnostic>& diagnostics
@@ -528,10 +520,7 @@ std::vector<CodeAction> CodeActionHandler::handleCodeAction(
 
     auto lifecycleActions = generateLifecycleMethodsAction(uri, range.start.line);
     actions.insert(actions.end(), lifecycleActions.begin(), lifecycleActions.end());
-
-    // MYT-445 — the editor sends every diagnostic on the line, so a type used
-    // twice there (`Circle c = new Circle();`) would offer the same import twice.
-    return CodeActionMerger::mergeDuplicates(std::move(actions));
+    return actions;
 }
 
 std::vector<CodeAction> CodeActionHandler::generateFixesForDiagnostic(
@@ -612,12 +601,13 @@ std::vector<CodeAction> CodeActionHandler::generateMissingImportFixes(
     // finishes would see an empty index and offer no quick fix.
     workspaceIndex_->waitForReady(std::chrono::milliseconds(50));
 
-    auto matches = workspaceIndex_->findByName(identifier, /*maxResults=*/5);
+    // MYT-441 — nearest declaration first, ranked before the cap.
+    auto matches = workspaceIndex_->findByName(identifier, /*maxResults=*/5, uri);
     if (matches.empty()) return actions;
 
-    // MYT-51 — insertion-line scan extracted to util::findImportInsertLine
-    // so the auto-import completion path produces byte-identical edits.
-    const int insertLine = util::findImportInsertLine(doc->content);
+    // MYT-441 — one builder for every import edit: alias spelling, merging
+    // into an existing import of the same file, nothing when already visible.
+    const imports::ImportEditBuilder builder(*doc, projectConfig_);
     const std::string referencingPath = UriUtils::uriToFilePath(uri);
 
     for (const auto& match : matches)
@@ -628,18 +618,16 @@ std::vector<CodeAction> CodeActionHandler::generateMissingImportFixes(
             continue; // self-import would be nonsense
         }
 
-        const std::string spelling =
-            analysis::WorkspaceSymbolIndex::computeImportSpelling(
-                symbolPath, referencingPath);
+        auto importEdits = builder.edits({identifier}, symbolPath);
+        if (importEdits.empty()) continue;
 
         CodeAction action;
-        action.title = "Add import '" + identifier + "' from \"" + spelling + "\"";
+        action.title = "Add import '" + identifier + "' from \"" + builder.spellingFor(symbolPath) + "\"";
         action.kind = "quickfix";
         action.diagnostics.push_back(diagnostic);
 
         WorkspaceEdit edit;
-        edit.changes[uri].push_back(
-            utils::buildImportInsertEdit(insertLine, identifier, spelling));
+        edit.changes[uri] = std::move(importEdits);
         action.edit = edit;
 
         actions.push_back(std::move(action));
@@ -738,18 +726,16 @@ std::vector<CodeAction> CodeActionHandler::generatePrimitiveInGenericFixes(
 
     if (!alreadyImported && workspaceIndex_) {
         workspaceIndex_->waitForReady(std::chrono::milliseconds(50));
-        auto matches = workspaceIndex_->findByName(boxed, /*maxResults=*/1);
+        auto matches = workspaceIndex_->findByName(boxed, /*maxResults=*/1, uri);
         if (!matches.empty()) {
             const std::string referencingPath = UriUtils::uriToFilePath(uri);
             const std::string symbolPath =
                 UriUtils::uriToFilePath(matches.front().fileUri);
             if (symbolPath != referencingPath) {
-                const std::string spelling =
-                    analysis::WorkspaceSymbolIndex::computeImportSpelling(
-                        symbolPath, referencingPath);
-                const int insertLine = util::findImportInsertLine(doc->content);
-                edit.changes[uri].push_back(
-                    utils::buildImportInsertEdit(insertLine, boxed, spelling));
+                const imports::ImportEditBuilder builder(*doc, projectConfig_);
+                for (auto& importEdit : builder.edits({boxed}, symbolPath)) {
+                    edit.changes[uri].push_back(std::move(importEdit));
+                }
             }
         }
     }
@@ -1000,9 +986,8 @@ std::vector<CodeAction> CodeActionHandler::getImplementInterfaceActions(
 
     // Auto-import any referenced types not already in scope. Mirrors
     // the missing-import quick fix's approach: skip self-references,
-    // route through the workspace symbol index, and reuse
-    // util::findImportInsertLine + buildImportInsertEdit so the
-    // emitted import lines match the rest of the codebase byte for byte.
+    // route through the workspace symbol index, and write the edits with
+    // the shared imports::ImportEditBuilder (MYT-441).
     if (workspaceIndex_ && !referencedTypes.empty()) {
         const auto genericParams = collectClassGenericParams(
             target->node, target->declarationText);
@@ -1016,9 +1001,10 @@ std::vector<CodeAction> CodeActionHandler::getImplementInterfaceActions(
         workspaceIndex_->waitForReady(std::chrono::milliseconds(50));
 
         const std::string referencingPath = UriUtils::uriToFilePath(uri);
-        const int insertLine = util::findImportInsertLine(doc->content);
-        std::unordered_set<std::string> emittedSpellings;
 
+        // MYT-441 — the names to import, grouped by declaring file (in first-
+        // seen order) so each file gets one statement or one merge.
+        std::vector<std::pair<std::string, std::vector<std::string>>> namesByFile;
         for (const auto& typeName : referencedTypes) {
             if (typeName == target->node->getClassName()) continue;
             if (implementedInterfaceNames.count(typeName) > 0) continue;
@@ -1027,27 +1013,26 @@ std::vector<CodeAction> CodeActionHandler::getImplementInterfaceActions(
             if (classRegistry && classRegistry->hasClass(typeName)) continue;
             if (interfaceRegistry && interfaceRegistry->findInterface(typeName)) continue;
 
-            auto matches = workspaceIndex_->findByName(typeName, /*maxResults=*/1);
+            auto matches = workspaceIndex_->findByName(typeName, /*maxResults=*/1, uri);
             if (matches.empty()) continue;
-            const auto& match = matches.front();
 
-            const std::string symbolPath = UriUtils::uriToFilePath(match.fileUri);
+            const std::string symbolPath = UriUtils::uriToFilePath(matches.front().fileUri);
             if (symbolPath == referencingPath) continue;
 
-            std::string spelling;
-            if (projectConfig_ && projectConfig_->isLoaded()) {
-                spelling = aliasImportSpelling(*projectConfig_, symbolPath);
+            auto group = std::find_if(namesByFile.begin(), namesByFile.end(),
+                [&symbolPath](const auto& entry) { return entry.first == symbolPath; });
+            if (group == namesByFile.end()) {
+                namesByFile.push_back({symbolPath, {}});
+                group = namesByFile.end() - 1;
             }
-            if (spelling.empty()) {
-                spelling = analysis::WorkspaceSymbolIndex::computeImportSpelling(
-                    symbolPath, referencingPath);
+            group->second.push_back(typeName);
+        }
+
+        const imports::ImportEditBuilder builder(*doc, projectConfig_);
+        for (const auto& [symbolPath, names] : namesByFile) {
+            for (auto& importEdit : builder.edits(names, symbolPath)) {
+                edit.changes[uri].push_back(std::move(importEdit));
             }
-
-            const std::string dedupKey = typeName + "\n" + spelling;
-            if (!emittedSpellings.insert(dedupKey).second) continue;
-
-            edit.changes[uri].push_back(
-                utils::buildImportInsertEdit(insertLine, typeName, spelling));
         }
     }
 

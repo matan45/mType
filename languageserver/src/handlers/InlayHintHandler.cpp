@@ -197,8 +197,8 @@ InlayHintHandler::InlayHintHandler(DocumentManager* docMgr)
     : documentManager_(docMgr) {}
 
 bool InlayHintHandler::isBuiltInName(const std::string& name) {
-    // Mirrors SignatureHelpHandler::getBuiltInSignature. Per MYT-295
-    // user choice, built-ins do not receive parameter-name hints.
+    // The names of analysis::builtinSignatures() (BuiltinSignatures.hpp). Per
+    // MYT-295 user choice, built-ins do not receive parameter-name hints.
     static const std::unordered_set<std::string> kBuiltins = {
         "print", "hashCode", "strLength", "parsePrimitive"
     };

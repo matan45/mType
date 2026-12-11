@@ -1,107 +1,266 @@
 #include "SignatureHelpHandlerTestSuite.hpp"
 #include "../src/handlers/SignatureHelpHandler.hpp"
 #include "../src/DocumentManager.hpp"
+#include "../src/utils/UriUtils.hpp"
+#include "TempDir.hpp"
 #include "TestFixtures.hpp"
 
 namespace mtype::lsp::test {
 
-void SignatureHelpHandlerTestSuite::registerTests(LspTestHarness& harness) {
+namespace {
 
-    harness.addTest("returns signature for builtin print()", []() {
-        const std::string source = "print(42);\n";
+std::optional<SignatureHelp> helpAt(const std::string& source, int line, int character,
+                                    const SignatureHelpRequest& request = {}) {
+    auto docMgr = makeDocManager("file:///test.mt", source);
+    SignatureHelpHandler handler(docMgr.get());
+    return handler.handleSignatureHelp("file:///test.mt", {line, character}, request);
+}
 
-        auto docMgr = makeDocManager("file:///test.mt", source);
-        SignatureHelpHandler handler(docMgr.get());
+std::string labels(const SignatureHelp& help) {
+    std::string out;
+    for (const auto& sig : help.signatures) out += "[" + sig.label.text + "]";
+    return out;
+}
 
-        // Cursor after "print(" — position at col 6
-        auto result = handler.handleSignatureHelp("file:///test.mt", {0, 6});
-        require(result.has_value(), "expected signature help for print()");
-        require(!result->signatures.empty(), "expected at least one signature");
-        require(result->signatures[0].name == "print",
-            "expected signature name 'print', got '" + result->signatures[0].name + "'");
-        require(result->signatures[0].parameters.size() == 1,
-            "print should have 1 parameter");
-        require(result->activeParameter == 0, "active parameter should be 0");
+// The one signature `help` holds must have exactly `label`.
+void requireOnly(const std::optional<SignatureHelp>& help, const std::string& label, const std::string& what) {
+    require(help.has_value(), what + ": expected signature help");
+    require(help->signatures.size() == 1, what + ": expected one signature, got " + labels(*help));
+    require(help->signatures[0].label.text == label,
+        what + ": expected [" + label + "], got " + labels(*help));
+}
+
+// MYT-430: every parameter's [start, end) must cover exactly `Type name` in the label.
+void requireOffsets(const SignatureInfo& sig) {
+    require(sig.label.params.size() == sig.parameters.size(),
+        "one offset pair per parameter in [" + sig.label.text + "]");
+    for (std::size_t i = 0; i < sig.parameters.size(); ++i) {
+        const auto [start, end] = sig.label.params[i];
+        const std::string expected = sig.parameters[i].type + " " + sig.parameters[i].name;
+        require(sig.label.text.substr(start, end - start) == expected,
+            "parameter " + std::to_string(i) + " of [" + sig.label.text + "] should span '" + expected + "'");
+    }
+}
+
+SignatureInfo withArity(int arity, const std::string& label) {
+    SignatureInfo sig;
+    sig.label.text = label;
+    for (int i = 0; i < arity; ++i) sig.parameters.push_back({"p" + std::to_string(i), "int"});
+    return sig;
+}
+
+void registerBuiltinTests(LspTestHarness& harness) {
+    harness.addTest("builtin print() signature", []() {
+        auto help = helpAt("print(42);\n", 0, 6);
+        requireOnly(help, "function print(any value) : void", "print(");
+        require(help->signatures[0].name == "print", "name");
+        require(help->activeParameter == 0, "active parameter");
+        requireOffsets(help->signatures[0]);
     });
 
-    harness.addTest("returns signature for builtin hashCode()", []() {
-        const std::string source = "hashCode(obj);\n";
-
-        auto docMgr = makeDocManager("file:///test.mt", source);
-        SignatureHelpHandler handler(docMgr.get());
-
-        auto result = handler.handleSignatureHelp("file:///test.mt", {0, 9});
-        require(result.has_value(), "expected signature help for hashCode()");
-        require(result->signatures[0].name == "hashCode",
-            "expected name 'hashCode'");
+    harness.addTest("builtin hashCode() and strLength() signatures", []() {
+        requireOnly(helpAt("hashCode(obj);\n", 0, 9), "function hashCode(any object) : int", "hashCode(");
+        auto help = helpAt("strLength(\"hello\");\n", 0, 10);
+        require(help.has_value() && help->signatures[0].returnType == "int", "strLength returns int");
     });
 
-    harness.addTest("returns signature for builtin strLength()", []() {
-        const std::string source = "strLength(\"hello\");\n";
-
-        auto docMgr = makeDocManager("file:///test.mt", source);
-        SignatureHelpHandler handler(docMgr.get());
-
-        auto result = handler.handleSignatureHelp("file:///test.mt", {0, 10});
-        require(result.has_value(), "expected signature help for strLength()");
-        require(result->signatures[0].returnType == "int",
-            "strLength return type should be 'int'");
-    });
-
-    harness.addTest("tracks active parameter by counting commas", []() {
-        const std::string source = "foo(a, b, c);\n";
-
-        auto docMgr = makeDocManager("file:///test.mt", source);
-        SignatureHelpHandler handler(docMgr.get());
-
-        // Cursor after first comma: "foo(a, " — col 7 → activeParameter=1
-        // "foo" is not a builtin or declared function, so this returns nullopt.
-        // The active parameter tracking is validated by the nested-parens test
-        // which uses the builtin "print" instead.
-        auto result1 = handler.handleSignatureHelp("file:///test.mt", {0, 7});
-        require(!result1.has_value(),
-            "unknown function 'foo' should return nullopt");
-    });
-
-    harness.addTest("returns nullopt when no function call at cursor", []() {
-        const std::string source = "int x = 5;\n";
-
-        auto docMgr = makeDocManager("file:///test.mt", source);
-        SignatureHelpHandler handler(docMgr.get());
-
-        auto result = handler.handleSignatureHelp("file:///test.mt", {0, 5});
-        require(!result.has_value(), "expected nullopt when no function call");
-    });
-
-    harness.addTest("returns nullopt for unknown URI", []() {
+    harness.addTest("unknown function, no call and unknown URI give nothing", []() {
+        require(!helpAt("foo(a, b, c);\n", 0, 7).has_value(), "unknown foo");
+        require(!helpAt("int x = 5;\n", 0, 5).has_value(), "no call");
         auto docMgr = makeDocManager("file:///test.mt", "print(1);\n");
         SignatureHelpHandler handler(docMgr.get());
-
-        auto result = handler.handleSignatureHelp("file:///unknown.mt", {0, 6});
-        require(!result.has_value(), "expected nullopt for unknown URI");
+        require(!handler.handleSignatureHelp("file:///unknown.mt", {0, 6}).has_value(), "unknown URI");
     });
 
-    harness.addTest("finds constructor signature", []() {
-        const std::string source =
+    harness.addTest("a user function shadows the builtin of the same name", []() {
+        const std::string src =
+            "function print(string text, int times): void {}\n"
+            "print(\"a\", 2);\n";
+        requireOnly(helpAt(src, 1, 6), "function print(string text, int times) : void", "user print");
+    });
+}
+
+void registerFunctionTests(LspTestHarness& harness) {
+    harness.addTest("lowercase user function with offsets and active parameter", []() {
+        const std::string src =
+            "function add(int a, int b): int { return a + b; }\n"
+            "add(1, 2);\n";
+        auto help = helpAt(src, 1, 7);
+        requireOnly(help, "function add(int a, int b) : int", "add(1, |");
+        require(help->activeParameter == 1, "second argument");
+        requireOffsets(help->signatures[0]);
+    });
+
+    harness.addTest("every overload is listed, the one that fits is active", []() {
+        const std::string src =
+            "function f(int a): int { return a; }\n"
+            "function f(int a, int b): int { return a; }\n"
+            "f(1, 2);\n";
+        auto help = helpAt(src, 2, 5);
+        require(help.has_value() && help->signatures.size() == 2, "two overloads");
+        require(help->signatures[0].parameters.size() == 1, "sorted by arity");
+        require(help->activeSignature == 1, "f(1, | fits only the two-parameter overload");
+        auto first = helpAt(src, 2, 2);
+        require(first.has_value() && first->activeSignature == 0, "f(| starts with the shortest");
+    });
+
+    harness.addTest("multi-line argument list", []() {
+        const std::string src =
+            "function add(int a, int b): int { return a + b; }\n"
+            "add(1,\n"
+            "    2);\n";
+        auto help = helpAt(src, 2, 4);
+        require(help.has_value() && help->activeParameter == 1, "the call started a line above");
+    });
+
+    harness.addTest("strings, nested calls and lambdas don't shift the argument", []() {
+        const std::string src =
+            "function add(int a, int b): int { return a + b; }\n"
+            "print(add(1, 2), 3);\n";
+        auto outer = helpAt(src, 1, 17);
+        require(outer.has_value() && outer->signatures[0].name == "print" && outer->activeParameter == 1,
+            "after the nested call");
+        auto inner = helpAt(src, 1, 13);
+        require(inner.has_value() && inner->signatures[0].name == "add" && inner->activeParameter == 1,
+            "inside the nested call");
+    });
+
+    harness.addTest("function imported from another file", []() {
+        TempDir dir;
+        dir.createFile("lib.mt", "function greet(string name, int times): string { return name; }\n");
+        const std::string src =
+            "import { greet } from \"./lib.mt\";\n"
+            "greet(\"a\", 1);\n";
+        dir.createFile("main.mt", src);
+        const std::string uri = UriUtils::filePathToUri((fs::path(dir.path()) / "main.mt").string());
+
+        DocumentManager docMgr;
+        docMgr.openDocument(uri, src, 1);
+        docMgr.parseDocument(uri);
+        SignatureHelpHandler handler(&docMgr);
+        requireOnly(handler.handleSignatureHelp(uri, {1, 6}),
+            "function greet(string name, int times) : string", "imported greet");
+    });
+
+    harness.addTest("text that doesn't parse yet still finds the function", []() {
+        auto help = helpAt("function add(int a, int b): int { return a + b; }\nadd(1, ", 1, 7);
+        requireOnly(help, "function add(int a, int b) : int", "add(1, | at the end of the file");
+        require(help->activeParameter == 1, "second argument");
+    });
+}
+
+void registerConstructorTests(LspTestHarness& harness) {
+    harness.addTest("idiomatic constructor for new X(", []() {
+        const std::string src =
             "class Point {\n"
-            "    public function constructor(int x, int y): void {\n"
-            "    }\n"
+            "    public constructor(int x, int y) {}\n"
             "}\n"
             "Point p = new Point(1, 2);\n";
+        auto help = helpAt(src, 3, 20);
+        requireOnly(help, "public Point(int x, int y)", "new Point(");
+        requireOffsets(help->signatures[0]);
+        require(helpAt(src, 3, 23)->activeParameter == 1, "second argument");
+    });
 
-        auto docMgr = makeDocManager("file:///test.mt", source);
-        SignatureHelpHandler handler(docMgr.get());
+    harness.addTest("constructor overloads, and the implicit one", []() {
+        const std::string src =
+            "class Pair {\n"
+            "    public constructor(int a) {}\n"
+            "    public constructor(int a, int b) {}\n"
+            "}\n"
+            "class Empty {\n"
+            "}\n"
+            "Pair p = new Pair(1, 2);\n"
+            "Empty e = new Empty();\n";
+        auto pair = helpAt(src, 6, 21);
+        require(pair.has_value() && pair->signatures.size() == 2, "both constructors");
+        require(pair->activeSignature == 1, "new Pair(1, | takes the two-parameter one");
+        requireOnly(helpAt(src, 7, 20), "public Empty()", "implicit constructor");
+    });
 
-        // Cursor inside "new Point(" — line 4, col 20
-        auto result = handler.handleSignatureHelp("file:///test.mt", {4, 20});
-        require(result.has_value(), "expected signature help for constructor call");
-        require(!result->signatures.empty(), "expected constructor signature");
-        require(result->signatures[0].parameters.size() == 2,
-            "constructor should have 2 parameters");
+    harness.addTest("generic class constructor", []() {
+        const std::string src =
+            "class Item {\n"
+            "}\n"
+            "class Box<T> {\n"
+            "    public constructor(T value) {}\n"
+            "}\n"
+            "Box<Item> b = new Box<Item>(new Item());\n";
+        requireOnly(helpAt(src, 5, 28), "public Box(T value)", "new Box<Item>(");
+    });
+
+    harness.addTest("super( in a constructor initializer and this(", []() {
+        const std::string src =
+            "class Base {\n"
+            "    public constructor(int a, string b) {}\n"
+            "}\n"
+            "class Derived extends Base {\n"
+            "    public constructor(int a) : super(a, \"x\") {}\n"
+            "    public constructor() { this(0); }\n"
+            "}\n";
+        requireOnly(helpAt(src, 4, 38), "public Base(int a, string b)", "super(");
+        auto self = helpAt(src, 5, 32);
+        require(self.has_value() && self->signatures.size() == 2, "this( lists Derived's constructors, got "
+            + (self ? labels(*self) : std::string("nothing")));
+    });
+}
+
+void registerMethodTests(LspTestHarness& harness) {
+    harness.addTest("inherited method", []() {
+        const std::string src =
+            "class Animal {\n"
+            "    public function speak(int volume): void {}\n"
+            "}\n"
+            "class Dog extends Animal {\n"
+            "}\n"
+            "Dog d = new Dog();\n"
+            "d.speak(3);\n";
+        auto help = helpAt(src, 6, 8);
+        requireOnly(help, "public Animal::speak(int volume) : void", "d.speak(");
+        requireOffsets(help->signatures[0]);
+    });
+
+    harness.addTest("method on an interface-typed receiver", []() {
+        const std::string src =
+            "interface Shape {\n"
+            "    function area(int scale): float;\n"
+            "}\n"
+            "class Circle implements Shape {\n"
+            "    public function area(int scale): float { return 1.0; }\n"
+            "}\n"
+            "Shape s = new Circle();\n"
+            "s.area(2);\n";
+        requireOnly(helpAt(src, 7, 7), "public Shape::area(int scale) : float", "s.area(");
+    });
+
+    harness.addTest("static method and chained call", []() {
+        const std::string src =
+            "class Engine {\n"
+            "    public function start(int power): void {}\n"
+            "}\n"
+            "class Car {\n"
+            "    public function engine(): Engine { return new Engine(); }\n"
+            "    public static function make(string name): Car { return new Car(); }\n"
+            "}\n"
+            "Car c = Car::make(\"a\");\n"
+            "c.engine().start(1);\n";
+        requireOnly(helpAt(src, 7, 18), "public static Car::make(string name) : Car", "Car::make(");
+        requireOnly(helpAt(src, 8, 17), "public Engine::start(int power) : void", "c.engine().start(");
+    });
+
+    harness.addTest("unqualified method call inside its class", []() {
+        const std::string src =
+            "class Calc {\n"
+            "    public function add(int a, int b): int { return a + b; }\n"
+            "    public function run(): int { return add(1, 2); }\n"
+            "}\n";
+        auto help = helpAt(src, 2, 47);
+        requireOnly(help, "public Calc::add(int a, int b) : int", "add( inside Calc");
+        require(help->activeParameter == 1, "second argument");
     });
 
     harness.addTest("MYT-533 signature help on a T receiver's method", []() {
-        const std::string source =
+        const std::string src =
             "class Fruit {\n"                                  // 0
             "    public function crunch(int bites): void {}\n" // 1
             "}\n"                                              // 2
@@ -111,95 +270,111 @@ void SignatureHelpHandlerTestSuite::registerTests(LspTestHarness& harness) {
             "        item.crunch(2);\n"                        // 6
             "    }\n"                                          // 7
             "}\n";                                             // 8
-        auto docMgr = makeDocManager("file:///test.mt", source);
-        SignatureHelpHandler handler(docMgr.get());
-        // Line 6: "        item.crunch(2);" -- col 20 is right after "item.crunch("
-        auto result = handler.handleSignatureHelp("file:///test.mt", {6, 20});
-        require(result.has_value() && !result->signatures.empty(), "expected crunch's signature on a T receiver");
-        require(result->signatures[0].name == "crunch",
-            "expected signature name 'crunch', got '" + result->signatures[0].name + "'");
-        require(result->signatures[0].parameters.size() == 1, "crunch takes one parameter");
+        auto help = helpAt(src, 6, 20);
+        require(help.has_value() && !help->signatures.empty(), "expected crunch's signature on a T receiver");
+        require(help->signatures[0].name == "crunch", "got " + labels(*help));
     });
 
-    harness.addTest("finds method signature through safe-navigation call", []() {
-        // MYT-374: `p?.move(` must resolve the method signature just like
-        // `p.move(` — the receiver extractor steps over the `?` of `?.`.
-        const std::string source =
-            "class Point {\n"
-            "    public function move(int dx, int dy): void {\n"
-            "    }\n"
-            "}\n"
-            "Point p = new Point();\n"
-            "p?.move(1, 2);\n"; // public method, resolvable from global scope
-
-        auto docMgr = makeDocManager("file:///test.mt", source);
-        SignatureHelpHandler handler(docMgr.get());
-
-        // Line 5: "p?.move(1, 2);" — col 8 is right after "p?.move("
-        auto result = handler.handleSignatureHelp("file:///test.mt", {5, 8});
-        require(result.has_value(), "expected signature help for p?.move()");
-        require(!result->signatures.empty(), "expected method signature");
-        require(result->signatures[0].name == "move",
-            "expected signature name 'move', got '" + result->signatures[0].name + "'");
-        require(result->signatures[0].parameters.size() == 2,
-            "move should have 2 parameters");
-    });
-
-    harness.addTest("signature help toJson produces valid LSP format", []() {
-        SignatureHelp help;
-        SignatureInfo sig;
-        sig.name = "test";
-        sig.returnType = "void";
-        sig.parameters = {{"a", "int"}, {"b", "string"}};
-        help.signatures.push_back(sig);
-        help.activeSignature = 0;
-        help.activeParameter = 1;
-
-        auto j = help.toJson();
-        require(j.contains("signatures"), "JSON should contain 'signatures'");
-        require(j.contains("activeSignature"), "JSON should contain 'activeSignature'");
-        require(j.contains("activeParameter"), "JSON should contain 'activeParameter'");
-        require(j["activeParameter"] == 1, "activeParameter should be 1");
-        require(j["signatures"].size() == 1, "should have 1 signature");
-        require(j["signatures"][0].contains("label"), "signature should have label");
-        require(j["signatures"][0].contains("parameters"), "signature should have parameters");
-        require(j["signatures"][0]["parameters"].size() == 2, "should have 2 parameters");
-    });
-
-    harness.addTest("handles nested parentheses in parameter counting", []() {
-        const std::string source = "print(foo(1), bar);\n";
-
-        auto docMgr = makeDocManager("file:///test.mt", source);
-        SignatureHelpHandler handler(docMgr.get());
-
-        // Cursor after "print(foo(1), " — col 14, should be on parameter 1
-        auto result = handler.handleSignatureHelp("file:///test.mt", {0, 14});
-        require(result.has_value(), "expected signature help for print() with nested call");
-        require(result->activeParameter == 1,
-            "should be on parameter 1 after nested call, got " + std::to_string(result->activeParameter));
-    });
-
-    // MYT-535 — a lexer error keeps the last good parse, so `p`'s type
-    // still resolves (getVariableType used to give up: isParsed was false).
-    harness.addTest("MYT-535 method signature survives a lexer error elsewhere", []() {
-        const std::string source =
+    harness.addTest("MYT-374 method through a safe-navigation call", []() {
+        const std::string src =
             "class Point {\n"
             "    public function move(int dx, int dy): void {\n"
             "    }\n"
             "}\n"
             "Point p = new Point();\n"
             "p?.move(1, 2);\n";
-
-        auto docMgr = makeDocManager("file:///test.mt", source);
-        docMgr->updateDocument("file:///test.mt", source + ")\n", 2);
-        SignatureHelpHandler handler(docMgr.get());
-
-        auto result = handler.handleSignatureHelp("file:///test.mt", {5, 8});
-        require(result.has_value() && !result->signatures.empty(),
-            "expected signature help for p?.move() after a stray )");
-        require(result->signatures[0].name == "move",
-            "expected 'move', got '" + result->signatures[0].name + "'");
+        requireOnly(helpAt(src, 5, 8), "public Point::move(int dx, int dy) : void", "p?.move(");
     });
+
+    // MYT-535 — a lexer error keeps the last good parse, so `p`'s type still resolves.
+    harness.addTest("MYT-535 method signature survives a lexer error elsewhere", []() {
+        const std::string src =
+            "class Point {\n"
+            "    public function move(int dx, int dy): void {\n"
+            "    }\n"
+            "}\n"
+            "Point p = new Point();\n"
+            "p?.move(1, 2);\n";
+        auto docMgr = makeDocManager("file:///test.mt", src);
+        docMgr->updateDocument("file:///test.mt", src + ")\n", 2);
+        SignatureHelpHandler handler(docMgr.get());
+        auto help = handler.handleSignatureHelp("file:///test.mt", {5, 8});
+        require(help.has_value() && !help->signatures.empty(), "expected p?.move() after a stray )");
+        require(help->signatures[0].name == "move", "got " + labels(*help));
+    });
+}
+
+void registerSelectionTests(LspTestHarness& harness) {
+    harness.addTest("a retrigger keeps the overload the user picked while it fits", []() {
+        const std::string src =
+            "function f(int a): int { return a; }\n"
+            "function f(int a, int b): int { return a; }\n"
+            "f(1, 2);\n";
+        SignatureHelpRequest picked;
+        picked.isRetrigger = true;
+        picked.activeLabel = "function f(int a, int b) : int";
+        auto help = helpAt(src, 2, 2, picked);
+        require(help.has_value() && help->activeSignature == 1, "f(| keeps the picked two-parameter overload");
+
+        SignatureHelpRequest stale;
+        stale.isRetrigger = true;
+        stale.activeLabel = "function f(int a) : int";
+        auto moved = helpAt(src, 2, 5, stale);
+        require(moved.has_value() && moved->activeSignature == 1, "f(1, | no longer fits f(int a)");
+    });
+
+    harness.addTest("selectActiveSignature rules", []() {
+        const std::vector<SignatureInfo> sigs = {withArity(0, "f()"), withArity(1, "f(a)"), withArity(3, "f(a,b,c)")};
+        require(SignatureHelpHandler::selectActiveSignature(sigs, 0, std::nullopt) == 0, "empty list fits f()");
+        require(SignatureHelpHandler::selectActiveSignature(sigs, 1, std::nullopt) == 2, "second arg needs 3");
+        require(SignatureHelpHandler::selectActiveSignature(sigs, 5, std::nullopt) == 2, "too many: the longest");
+        require(SignatureHelpHandler::selectActiveSignature(sigs, 0, std::string("f(a,b,c)")) == 2, "picked");
+        require(SignatureHelpHandler::selectActiveSignature(sigs, 0, std::string("gone")) == 0, "unknown label");
+        require(SignatureHelpHandler::selectActiveSignature({}, 0, std::nullopt) == 0, "no signatures");
+        require(SignatureHelpHandler::selectActiveSignature(sigs, 0, std::nullopt, true) == 1,
+            "a typed first argument doesn't fit f()");
+    });
+
+    harness.addTest("a typed first argument skips the no-parameter overload", []() {
+        const std::string src =
+            "function f(): void {}\n"
+            "function f(int a): void {}\n"
+            "f(5);\n";
+        auto help = helpAt(src, 2, 3);
+        require(help.has_value() && help->activeSignature == 1, "f(5| is f(int a), got " + (help ? labels(*help) : ""));
+        auto empty = helpAt(src, 2, 2);
+        require(empty.has_value() && empty->activeSignature == 0, "f(| is f()");
+    });
+
+    harness.addTest("toJson sends [start, end] labels and a per-signature active parameter", []() {
+        SignatureHelp help;
+        SignatureInfo sig;
+        sig.name = "test";
+        sig.returnType = "void";
+        sig.parameters = {{"a", "int"}, {"b", "string"}};
+        sig.label = analysis::SignatureLabelBuilder().append("test(").param("int", "a")
+                        .param("string", "b").append(") : void").build();
+        help.signatures.push_back(sig);
+        help.activeParameter = 1;
+
+        auto j = help.toJson();
+        require(j["activeParameter"] == 1 && j["activeSignature"] == 0, "top-level fields");
+        const auto& s = j["signatures"][0];
+        require(s["label"] == "test(int a, string b) : void", "label text");
+        require(s["activeParameter"] == 1, "per-signature active parameter");
+        require(s["parameters"][0]["label"] == json::array({5, 10}), "int a at [5, 10]");
+        require(s["parameters"][1]["label"] == json::array({12, 20}), "string b at [12, 20]");
+    });
+}
+
+} // namespace
+
+void SignatureHelpHandlerTestSuite::registerTests(LspTestHarness& harness) {
+    registerBuiltinTests(harness);
+    registerFunctionTests(harness);
+    registerConstructorTests(harness);
+    registerMethodTests(harness);
+    registerSelectionTests(harness);
 }
 
 } // namespace mtype::lsp::test

@@ -1,11 +1,11 @@
 #include "MemberHoverText.hpp"
 
 #include "MemberAtCursor.hpp"
+#include "SignatureLabel.hpp"
 #include "TypeHierarchy.hpp"
 
 #include "../../../mType/ast/AccessModifier.hpp"
 #include "../../../mType/environment/registry/FieldDefinition.hpp"
-#include "../../../mType/environment/registry/MethodDefinition.hpp"
 
 namespace mtype::lsp::analysis
 {
@@ -35,21 +35,7 @@ namespace mtype::lsp::analysis
 
     std::string formatMethodHover(const MethodHit& hit)
     {
-        std::string out = std::string(ast::accessModifierToString(hit.access)) + " ";
-        if (hit.isStatic) out += "static ";
-        if (hit.method) {
-            if (hit.method->getIsAsync()) out += "async ";
-            if (hit.method->isAbstract()) out += "abstract ";
-            if (hit.method->isFinal()) out += "final ";
-        }
-        out += hit.owner + "::" + hit.name + "(";
-        for (std::size_t i = 0; i < hit.params.size(); ++i) {
-            if (i > 0) out += ", ";
-            out += hit.params[i].second + " " + hit.params[i].first;
-        }
-        out += ")";
-        if (!hit.returnType.empty()) out += " : " + hit.returnType;
-        return out;
+        return methodSignatureLabel(hit).text;
     }
 
     std::string formatFieldHover(const FieldHit& hit)
