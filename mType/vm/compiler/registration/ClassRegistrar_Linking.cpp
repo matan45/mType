@@ -50,7 +50,7 @@ namespace vm::compiler::registration
 
                 // MYT-50: run missing-@Override checker for implicit-Object parents.
                 if (compiler_) {
-                    auto warns = analysis::OverrideAnnotationChecker::check(*classDef);
+                    auto warns = ::analysis::OverrideAnnotationChecker::check(*classDef);
                     for (auto& w : warns) {
                         compiler_->addWarning(std::move(w));
                     }
@@ -108,7 +108,7 @@ namespace vm::compiler::registration
             // MYT-50: missing-@Override warnings; checker is read-only and
             // skips classes without a parent, so it's safe once linked.
             if (compiler_) {
-                auto warns = analysis::OverrideAnnotationChecker::check(*classDef);
+                auto warns = ::analysis::OverrideAnnotationChecker::check(*classDef);
                 for (auto& w : warns) {
                     compiler_->addWarning(std::move(w));
                 }

@@ -63,6 +63,13 @@ namespace vm::bytecode
 
     void BytecodeProgram::Instruction::loadOperands(const uint64_t* src, size_t count)
     {
+        // MYT-612: the count is a uint8_t; a larger one was truncated, which
+        // left operandAt() reading past the operands it reported.
+        if (count > 255)
+        {
+            throw std::length_error("instruction has " + std::to_string(count) +
+                                    " operands; at most 255 are supported");
+        }
         operandCount = static_cast<uint8_t>(count);
         size_t inline_n = count < 3 ? count : 3;
         for (size_t i = 0; i < inline_n; ++i) inlineOperands[i] = src[i];
@@ -115,6 +122,25 @@ namespace vm::bytecode
     // === BytecodeProgram ===
 
     BytecodeProgram::BytecodeProgram() : entryPoint(0) {}
+
+    BytecodeProgram BytecodeProgram::clone() const
+    {
+        if (vmClaim.taken)
+        {
+            // MYT-645: its instructions may be rewritten to forms that need
+            // the VM's inline-cache state, which points at that VM's classes.
+            throw std::logic_error(
+                "BytecodeProgram::clone: a program a VM has taken cannot be cloned "
+                "(its instructions and inline caches belong to that VM); compile the source again");
+        }
+        BytecodeProgram copy(*this);
+        // Filled only while a VM runs the program: empty here, cleared in case.
+        copy.cachedStates.clear();
+        copy.primitiveWrapperCache.clear();
+        copy.objectConstructionCache.clear();
+        copy.jitStableSlotPool.clear();
+        return copy;
+    }
 
     namespace
     {
@@ -191,9 +217,7 @@ namespace vm::bytecode
             case OpCode::ADD_INT_STORE_LOCAL:
                 return 1;
 
-            // Fused local-array ops (compiler-emitted).
-            case OpCode::ARRAY_GET_INT_LOCAL:
-            case OpCode::ARRAY_SET_INT_LOCAL:
+            // Fused local-array op (compiler-emitted).
             case OpCode::ARRAY_LENGTH_LOCAL:
                 return 1;
 

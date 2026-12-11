@@ -1,5 +1,6 @@
 #include "ClassRegistrar.hpp"
 #include "AnnotationRetention.hpp"
+#include "FunctionRegistrar.hpp"
 #include "../../MethodSignature.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../ast/nodes/classes/ConstructorNode.hpp"
@@ -7,237 +8,219 @@
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 #include "../../../types/TypeConversionBridge.hpp"
+#include "../../../types/RecordedType.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../environment/registry/MethodDefinition.hpp"
 
 namespace vm::compiler::registration
 {
+    namespace
+    {
+        using Metadata = bytecode::BytecodeProgram;
+        using AnnotationNodes = std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>;
+
+        // MYT-108 / MYT-109: typed-arg annotations, SOURCE-retention stripped
+        // so they don't reach the bytecode/runtime layers.
+        std::vector<Metadata::AnnotationData> retainedAnnotations(
+            const AnnotationNodes& nodes, const std::shared_ptr<environment::Environment>& environment)
+        {
+            std::vector<Metadata::AnnotationData> retained;
+            for (const auto& annotationNode : nodes) {
+                if (!annotationNode || !shouldRetainAnnotation(*annotationNode, environment)) continue;
+                Metadata::AnnotationData annot;
+                populateAnnotationData(annot, *annotationNode);
+                retained.push_back(std::move(annot));
+            }
+            return retained;
+        }
+
+        // MYT-110: per-parameter annotations, parallel to the parameters.
+        std::vector<std::vector<Metadata::AnnotationData>> parameterAnnotations(
+            const std::vector<AnnotationNodes>& perParameter, size_t parameterCount,
+            const std::shared_ptr<environment::Environment>& environment)
+        {
+            std::vector<std::vector<Metadata::AnnotationData>> result(parameterCount);
+            for (size_t pi = 0; pi < parameterCount && pi < perParameter.size(); ++pi) {
+                result[pi] = retainedAnnotations(perParameter[pi], environment);
+            }
+            return result;
+        }
+
+        // The value type recorded for a parameter without a named type.
+        value::ValueType parameterValueType(const std::shared_ptr<ast::GenericType>& genType)
+        {
+            if (!genType) return value::ValueType::VOID;
+            auto uType = ::types::TypeConversionBridge::toUnifiedType(genType);
+            return uType->isGenericParameter() ? value::ValueType::OBJECT : uType->toValueType();
+        }
+
+        Metadata::FieldMetadata fieldMetadata(const ast::FieldNode& field,
+                                              const std::shared_ptr<environment::Environment>& environment)
+        {
+            Metadata::FieldMetadata fieldMeta;
+            fieldMeta.name = field.getName();
+            // MYT-612: the declared type ("Box"), not its value type ("object").
+            fieldMeta.type = ::types::RecordedType::of(field.getGenericType().get(), field.getType());
+            fieldMeta.isStatic = field.getIsStatic();
+            fieldMeta.isFinal = field.getIsFinal();
+            fieldMeta.isPrivate = field.getAccessModifier() == ast::AccessModifier::PRIVATE;
+            fieldMeta.isProtected = field.getAccessModifier() == ast::AccessModifier::PROTECTED;
+            // MYT-611 (.mtc v16): the declared `?`, as registerSingleClass records it.
+            if (const auto& genericType = field.getGenericType()) {
+                fieldMeta.nullability = static_cast<uint8_t>(genericType->isNullable()
+                    ? runtimeTypes::klass::FieldNullability::Nullable
+                    : runtimeTypes::klass::FieldNullability::NonNull);
+            }
+            fieldMeta.annotations = retainedAnnotations(field.getAnnotations(), environment);
+            return fieldMeta;
+        }
+
+        Metadata::MethodMetadata methodMetadata(const ast::MethodNode& method,
+                                                const std::shared_ptr<environment::Environment>& environment)
+        {
+            Metadata::MethodMetadata methodMeta;
+            methodMeta.name = method.getName();
+            // MYT-612: declared types, as for fields.
+            methodMeta.returnType = ::types::RecordedType::of(method.getGenericReturnType().get(), method.getReturnType());
+            methodMeta.isStatic = method.getIsStatic();
+            methodMeta.isFinal = method.isFinal();
+            methodMeta.isPrivate = method.getAccessModifier() == ast::AccessModifier::PRIVATE;
+            methodMeta.isProtected = method.getAccessModifier() == ast::AccessModifier::PROTECTED;
+            methodMeta.isAbstract = method.isAbstract();
+            methodMeta.startOffset = 0;
+            // MYT-611 (.mtc v16): the declared `?` of the return type.
+            methodMeta.returnNullable = method.getGenericReturnType() && method.getGenericReturnType()->isNullable();
+
+            const auto& genericParams = method.getGenericParameters();
+            for (const auto& [paramName, genType] : genericParams) {
+                methodMeta.parameterTypes.push_back(::types::RecordedType::of(genType.get(), parameterValueType(genType)));
+                methodMeta.parameterNames.push_back(paramName);
+                // MYT-596 (.mtc v17): the declared `?` (the recorded type drops it).
+                methodMeta.parameterNullable.push_back(genType && genType->isNullable());
+            }
+            methodMeta.annotations = retainedAnnotations(method.getAnnotations(), environment);
+            methodMeta.parameterAnnotations =
+                parameterAnnotations(method.getParameterAnnotations(), genericParams.size(), environment);
+            return methodMeta;
+        }
+
+        // MYT-279 / MYT-602: a static method as a callable function, so
+        // caller-side inference (findOverloadMetadata) resolves same-file
+        // `Class::staticMethod()` forward references, generic ones included
+        // (type parameters and FunctionRegistrar's usage). The shape mirrors
+        // collectMethodParameters so MethodCompilerHelper's later overwrite
+        // (same qualified name) is byte-compatible.
+        Metadata::FunctionMetadata staticMethodFunction(const ast::MethodNode& method)
+        {
+            Metadata::FunctionMetadata fm;
+            const auto& methodGenericParams = method.getGenericParameters();
+            for (const auto& [pname, ptype] : methodGenericParams) {
+                fm.parameterNames.push_back(pname);
+                fm.parameterTypes.push_back(::types::TypeConversionUtils::stripNullable(ptype ? ptype->toString() : "void"));
+                fm.parameterNullable.push_back(ptype && ptype->isNullable());
+            }
+            const auto& genReturn = method.getGenericReturnType();
+            fm.returnType = genReturn ? genReturn->toString()
+                                      : ::types::TypeConversionUtils::getTypeDisplayName(method.getReturnType());
+            fm.startOffset = 0;
+            fm.instructionCount = 0;
+            fm.localCount = 0;
+            fm.parameterCount = fm.parameterNames.size();
+            fm.isStatic = true;
+            fm.isNative = false;
+            fm.isAsync = method.getIsAsync();
+            if (method.isGeneric()) {
+                for (const auto& param : method.getGenericTypeParameters()) {
+                    fm.genericTypeParameters.push_back(param.name);
+                }
+                fm.parameterTypeParameterUsage = computeParameterTypeParameterUsage(
+                    methodGenericParams, method.getGenericTypeParameters());
+            }
+            return fm;
+        }
+
+        Metadata::ConstructorMetadata constructorMetadata(const ast::ConstructorNode& ctor,
+                                                          const std::shared_ptr<environment::Environment>& environment)
+        {
+            Metadata::ConstructorMetadata ctorMeta;
+            ctorMeta.startOffset = 0;
+            ctorMeta.access = static_cast<uint8_t>(ctor.getAccessModifier());  // MYT-611 (.mtc v16)
+            const auto& params = ctor.getParametersWithTypes();
+            for (const auto& param : params) {
+                ctorMeta.parameterNames.push_back(param.first);
+                ctorMeta.parameterTypes.push_back(param.second.toString());
+            }
+            ctorMeta.annotations = retainedAnnotations(ctor.getAnnotations(), environment);
+            ctorMeta.parameterAnnotations =
+                parameterAnnotations(ctor.getParameterAnnotations(), params.size(), environment);
+            return ctorMeta;
+        }
+    }
+
     bytecode::BytecodeProgram::ClassMetadata ClassRegistrar::extractClassMetadata(ast::ClassNode* classNode) const
     {
         bytecode::BytecodeProgram::ClassMetadata metadata;
-
         metadata.name = classNode->getClassName();
         metadata.parentClassName = classNode->hasParentClass() ? classNode->getParentClassName() : "";
         metadata.isAbstract = classNode->isAbstract();
         metadata.isFinal = classNode->isFinal();
         metadata.isValueClass = classNode->isValueClass();
-
-        for (const auto& iface : classNode->getImplementedInterfaces()) {
-            metadata.implementedInterfaces.push_back(iface);
-        }
-
+        metadata.implementedInterfaces = classNode->getImplementedInterfaces();
         for (const auto& param : classNode->getGenericParameters()) {
             metadata.genericParameters.push_back(param.name);
         }
-
-        // MYT-108: typed-arg annotations on class. MYT-109 strips SOURCE-
-        // retention here so they don't reach the bytecode/runtime layers.
-        for (const auto& annotationNode : classNode->getAnnotations()) {
-            if (!annotationNode) continue;
-            if (!shouldRetainAnnotation(*annotationNode, environment)) continue;
-            bytecode::BytecodeProgram::AnnotationData annot;
-            populateAnnotationData(annot, *annotationNode);
-            metadata.annotations.push_back(std::move(annot));
-        }
+        metadata.annotations = retainedAnnotations(classNode->getAnnotations(), environment);
 
         for (const auto& fieldNode : classNode->getFields()) {
             auto* field = dynamic_cast<ast::FieldNode*>(fieldNode.get());
             if (!field) continue;
-
-            bytecode::BytecodeProgram::FieldMetadata fieldMeta;
-            fieldMeta.name = field->getName();
-            fieldMeta.type = ::types::TypeConversionUtils::getTypeDisplayName(field->getType());
-            fieldMeta.isStatic = field->getIsStatic();
-            fieldMeta.isFinal = field->getIsFinal();
-
-            auto accessMod = field->getAccessModifier();
-            fieldMeta.isPrivate = (accessMod == ast::AccessModifier::PRIVATE);
-            fieldMeta.isProtected = (accessMod == ast::AccessModifier::PROTECTED);
-
-            // MYT-108 / MYT-109: typed-arg annotations, SOURCE-retention stripped.
-            for (const auto& annotationNode : field->getAnnotations()) {
-                if (!annotationNode) continue;
-                if (!shouldRetainAnnotation(*annotationNode, environment)) continue;
-                bytecode::BytecodeProgram::AnnotationData annot;
-                populateAnnotationData(annot, *annotationNode);
-                fieldMeta.annotations.push_back(std::move(annot));
-            }
-
-            if (field->getIsStatic()) {
-                metadata.staticFields.push_back(fieldMeta);
-            } else {
-                metadata.instanceFields.push_back(fieldMeta);
-            }
+            auto& target = field->getIsStatic() ? metadata.staticFields : metadata.instanceFields;
+            target.push_back(fieldMetadata(*field, environment));
         }
 
         for (const auto& methodNode : classNode->getMethods()) {
             auto* method = dynamic_cast<ast::MethodNode*>(methodNode.get());
             if (!method) continue;
-
-            bytecode::BytecodeProgram::MethodMetadata methodMeta;
-            methodMeta.name = method->getName();
-            methodMeta.returnType = ::types::TypeConversionUtils::getTypeDisplayName(method->getReturnType());
-            methodMeta.isStatic = method->getIsStatic();
-            methodMeta.isFinal = method->isFinal();
-
-            auto accessMod = method->getAccessModifier();
-            methodMeta.isPrivate = (accessMod == ast::AccessModifier::PRIVATE);
-            methodMeta.isProtected = (accessMod == ast::AccessModifier::PROTECTED);
-            methodMeta.isAbstract = method->isAbstract();
-            methodMeta.startOffset = 0;
-
-            const auto& genericParams = method->getGenericParameters();
-            for (const auto& [paramName, genType] : genericParams) {
-                value::ValueType vType = value::ValueType::VOID;
-                if (genType) {
-                    auto uType = ::types::TypeConversionBridge::toUnifiedType(genType);
-                    vType = uType->isGenericParameter() ? value::ValueType::OBJECT : uType->toValueType();
-                }
-                methodMeta.parameterTypes.push_back(::types::TypeConversionUtils::getTypeDisplayName(vType));
-                methodMeta.parameterNames.push_back(paramName);
-            }
-
-            // MYT-108 / MYT-109: method annotations.
-            for (const auto& annotationNode : method->getAnnotations()) {
-                if (!annotationNode) continue;
-                if (!shouldRetainAnnotation(*annotationNode, environment)) continue;
-                bytecode::BytecodeProgram::AnnotationData annot;
-                populateAnnotationData(annot, *annotationNode);
-                methodMeta.annotations.push_back(std::move(annot));
-            }
-
-            // MYT-110: per-parameter annotations, parallel to AST parameters.
-            const auto& methodParamAnnots = method->getParameterAnnotations();
-            methodMeta.parameterAnnotations.resize(genericParams.size());
-            for (size_t pi = 0; pi < genericParams.size(); ++pi) {
-                if (pi >= methodParamAnnots.size()) continue;
-                for (const auto& annotationNode : methodParamAnnots[pi]) {
-                    if (!annotationNode) continue;
-                    if (!shouldRetainAnnotation(*annotationNode, environment)) continue;
-                    bytecode::BytecodeProgram::AnnotationData annot;
-                    populateAnnotationData(annot, *annotationNode);
-                    methodMeta.parameterAnnotations[pi].push_back(std::move(annot));
-                }
-            }
-
+            auto& target = method->getIsStatic() ? metadata.staticMethods : metadata.instanceMethods;
+            target.push_back(methodMetadata(*method, environment));
+            target.back().mutatesThis = methodsChangingThis.count(method) > 0;  // MYT-631 (.mtc v18)
             if (method->getIsStatic()) {
-                metadata.staticMethods.push_back(methodMeta);
-            } else {
-                metadata.instanceMethods.push_back(methodMeta);
-            }
-
-            // MYT-279: pre-register non-generic STATIC methods as callable
-            // functions so caller-side type inference (findOverloadMetadata)
-            // can resolve same-file Class::staticMethod() forward references.
-            //
-            // Skipped intentionally:
-            //   * Instance methods — this.method() resolves via instanceMethods
-            //     above; shadowing with a placeholder would break generic
-            //     return inference (e.g. T[] toArray()).
-            //   * Generic static methods — setupGenericTypeBindings would
-            //     treat the placeholder as authoritative; mirroring
-            //     FunctionRegistrar's type-parameter-usage population here is
-            //     non-trivial. Generic forward refs are a follow-up.
-            //
-            // Shape mirrors collectMethodParameters so MethodCompilerHelper's
-            // later overwrite (same qualified name) is byte-compatible.
-            if (method->getIsStatic() && !method->isGeneric())
-            {
-                const std::string ownerClassName = classNode->getClassName();
-
-                std::vector<std::string> fmParamNames;
-                std::vector<std::string> fmParamTypes;
-                std::vector<bool>        fmParamNullable;
-
-                const auto& methodGenericParams = method->getGenericParameters();
-                for (const auto& [pname, ptype] : methodGenericParams)
-                {
-                    fmParamNames.push_back(pname);
-                    std::string ts = ptype ? ptype->toString() : "void";
-                    bool isNullable = ptype && ptype->isNullable();
-                    ts = ::types::TypeConversionUtils::stripNullable(ts);
-                    fmParamTypes.push_back(ts);
-                    fmParamNullable.push_back(isNullable);
-                }
-
-                std::string fmReturnType;
-                if (auto genReturn = method->getGenericReturnType())
-                {
-                    fmReturnType = genReturn->toString();
-                }
-                else
-                {
-                    fmReturnType = ::types::TypeConversionUtils::getTypeDisplayName(method->getReturnType());
-                }
-
-                std::string qualifiedName = vm::MethodSignature(method->getName(), fmParamTypes)
-                    .toMangledName(ownerClassName, /*isStatic=*/true);
-                // Bare "Class::method" entry: callers parse `A::names()` into a
-                // FunctionCallNode whose name is "A::names" (no $static, no
-                // /sig). findOverloadMetadata's exact-match lookup uses that
-                // raw name; without this entry zero-param static calls can't
-                // resolve. Mirrors FunctionRegistrar registering both the bare
-                // funcName and mangledName for free functions.
-                const std::string bareQualifiedName = ownerClassName + "::" + method->getName();
-
-                bytecode::BytecodeProgram::FunctionMetadata fm;
-                fm.name              = qualifiedName;
-                fm.startOffset       = 0;
-                fm.instructionCount  = 0;
-                fm.localCount        = 0;
-                fm.parameterCount    = fmParamNames.size();
-                fm.parameterNames    = fmParamNames;
-                fm.parameterTypes    = fmParamTypes;
-                fm.parameterNullable = fmParamNullable;
-                fm.returnType        = fmReturnType;
-                fm.isStatic          = true;
-                fm.isNative          = false;
-                fm.isAsync           = method->getIsAsync();
-                program.registerFunction(qualifiedName, fm);
-                program.registerFunction(bareQualifiedName, fm);
+                registerStaticMethodFunction(*method, classNode->getClassName());
             }
         }
 
         for (const auto& ctorNode : classNode->getConstructors()) {
-            auto* ctor = dynamic_cast<ast::ConstructorNode*>(ctorNode.get());
-            if (!ctor) continue;
-
-            bytecode::BytecodeProgram::ConstructorMetadata ctorMeta;
-            ctorMeta.startOffset = 0;
-
-            const auto& params = ctor->getParametersWithTypes();
-            for (const auto& param : params) {
-                ctorMeta.parameterNames.push_back(param.first);
-                ctorMeta.parameterTypes.push_back(param.second.toString());
+            if (auto* ctor = dynamic_cast<ast::ConstructorNode*>(ctorNode.get())) {
+                metadata.constructors.push_back(constructorMetadata(*ctor, environment));
             }
-
-            // MYT-108 / MYT-109: ctor annotations.
-            for (const auto& annotationNode : ctor->getAnnotations()) {
-                if (!annotationNode) continue;
-                if (!shouldRetainAnnotation(*annotationNode, environment)) continue;
-                bytecode::BytecodeProgram::AnnotationData annot;
-                populateAnnotationData(annot, *annotationNode);
-                ctorMeta.annotations.push_back(std::move(annot));
-            }
-
-            // MYT-110: per-parameter annotations.
-            const auto& ctorParamAnnots = ctor->getParameterAnnotations();
-            ctorMeta.parameterAnnotations.resize(params.size());
-            for (size_t pi = 0; pi < params.size(); ++pi) {
-                if (pi >= ctorParamAnnots.size()) continue;
-                for (const auto& annotationNode : ctorParamAnnots[pi]) {
-                    if (!annotationNode) continue;
-                    if (!shouldRetainAnnotation(*annotationNode, environment)) continue;
-                    bytecode::BytecodeProgram::AnnotationData annot;
-                    populateAnnotationData(annot, *annotationNode);
-                    ctorMeta.parameterAnnotations[pi].push_back(std::move(annot));
-                }
-            }
-
-            metadata.constructors.push_back(ctorMeta);
         }
 
+        // MYT-611 (.mtc v16): a class that declares no constructor still has
+        // one (registerSingleClass adds it; its bytecode runs the field
+        // initializers). Without a record, a loaded class had no constructor
+        // and `new P()` skipped the initializers.
+        if (classNode->getConstructors().empty()) {
+            bytecode::BytecodeProgram::ConstructorMetadata implicitCtor;
+            implicitCtor.startOffset = 0;
+            implicitCtor.access = static_cast<uint8_t>(ast::AccessModifier::PUBLIC);
+            metadata.constructors.push_back(implicitCtor);
+        }
         return metadata;
+    }
+
+    void ClassRegistrar::registerStaticMethodFunction(const ast::MethodNode& method, const std::string& ownerClassName) const
+    {
+        auto fm = staticMethodFunction(method);
+        const std::string qualifiedName = vm::MethodSignature(method.getName(), fm.parameterTypes)
+            .toMangledName(ownerClassName, /*isStatic=*/true);
+        fm.name = qualifiedName;
+        program.registerFunction(qualifiedName, fm);
+        // Bare "Class::method" entry: callers parse `A::names()` into a
+        // FunctionCallNode named "A::names" (no $static, no /sig), and
+        // findOverloadMetadata's exact-match lookup uses that raw name.
+        // Mirrors FunctionRegistrar registering both the bare funcName and
+        // mangledName for free functions.
+        program.registerFunction(ownerClassName + "::" + method.getName(), fm);
     }
 
     std::vector<std::string> ClassRegistrar::parseGenericTypeArguments(const std::string& classNameWithGenerics) const

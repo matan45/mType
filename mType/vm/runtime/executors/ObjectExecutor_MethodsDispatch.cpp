@@ -4,16 +4,66 @@
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../utils/BoxingUtils.hpp"
 #include "../utils/MethodResolver.hpp"
-#include "../../../value/HashUtils.hpp"
+#include "../utils/NativeObjectMethods.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
-#include "../../../services/ScriptAPI.hpp"
 #include "../../../debugger/DebugHookHelper.hpp"
 #include "../../profiler/ProfilerHookHelper.hpp"
 #include "../../../errors/SourceLocation.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
 
 using vm::runtime::utils::autoBoxPrimitive;
+
+namespace
+{
+    using MethodLookup = runtimeTypes::klass::ClassDefinition::MethodLookupResult;
+
+    // MYT-623: a protected method that the calling class declares (or inherits)
+    // stays callable from that class when dispatch reaches an override in a
+    // subclass - the template-method pattern. The access check below sees the
+    // override's class, and the caller is an ancestor of it, not a subclass.
+    bool callerDeclaresOverriddenMethod(
+        vm::runtime::ObjectExecutor& executor,
+        environment::Environment& environment,
+        const vm::runtime::validation::AccessContext& access,
+        const std::string& callName,
+        size_t argCount)
+    {
+        if (access.callingClassName.empty() ||
+            !executor.isSubclass(access.targetClassName, access.callingClassName)) {
+            return false;
+        }
+        auto callerClass = environment.getClassRegistry()->findClass(access.callingClassName);
+        if (!callerClass) {
+            return false;
+        }
+        auto declared = callerClass->findInstanceMethodForCallNameCached(callName, argCount);
+        return declared.method &&
+               declared.method->getAccessModifier() != ast::AccessModifier::PRIVATE;
+    }
+
+    void validateDispatchedMethodAccess(
+        vm::runtime::ObjectExecutor& executor,
+        environment::Environment& environment,
+        const std::string& simpleMethodName,
+        const std::string& callName,
+        size_t argCount,
+        const MethodLookup& lookup)
+    {
+        const ast::AccessModifier modifier = lookup.method->getAccessModifier();
+        if (modifier == ast::AccessModifier::PUBLIC) {
+            return;
+        }
+        auto accessContext = executor.createAccessContext(lookup.definingClassName, false);
+        if (modifier == ast::AccessModifier::PROTECTED &&
+            !accessContext.isSameClass && !accessContext.isSubclass &&
+            callerDeclaresOverriddenMethod(executor, environment, accessContext, callName, argCount)) {
+            return;
+        }
+        vm::runtime::validation::AccessValidator::validateMethodAccess(
+            simpleMethodName, modifier, accessContext);
+    }
+}
 
 namespace vm::runtime
 {
@@ -52,8 +102,7 @@ namespace vm::runtime
             definingClassName = lookupResult.definingClassName;
             qualifiedName = lookupResult.qualifiedName;
 
-            auto accessContext = createAccessContext(definingClassName, false);
-            validation::AccessValidator::validateMethodAccess(simpleMethodName, lookupResult.method->getAccessModifier(), accessContext);
+            validateDispatchedMethodAccess(*this, *environment, simpleMethodName, methodName, argCount, lookupResult);
         } else {
             // New path: methodName already contains full signature like "Container::describe/int".
             // For virtual dispatch, replace the declared class with the ACTUAL object class
@@ -63,8 +112,7 @@ namespace vm::runtime
             if (lookupResult.method) {
                 definingClassName = lookupResult.definingClassName;
 
-                auto accessContext = createAccessContext(definingClassName, false);
-                validation::AccessValidator::validateMethodAccess(simpleMethodName, lookupResult.method->getAccessModifier(), accessContext);
+                validateDispatchedMethodAccess(*this, *environment, simpleMethodName, methodName, argCount, lookupResult);
 
                 qualifiedName = lookupResult.qualifiedName;
             }
@@ -77,62 +125,17 @@ namespace vm::runtime
         const bytecode::BytecodeProgram* targetProgram = resolution.program;
         qualifiedName = resolution.qualifiedName;
 
-        if (!funcMetadata && (simpleMethodName == "toString" || simpleMethodName == "equals" ||
-                              simpleMethodName == "hashCode" || simpleMethodName == "getClass")) {
+        if (!funcMetadata && utils::NativeObjectMethods::isObjectMethodName(simpleMethodName)) {
             // Native Object method fallback — when no bytecode exists for an Object method,
             // dispatch to native C++ implementations. This handles both direct Object method
             // calls and cases where overload resolution selects the Object signature (e.g.,
-            // equals(null) resolving to equals(Object) when the class only has equals(SpecificType))
-            auto computeHashCode = [&instance]() -> int64_t {
-                return ::value::hashutils::stringHash(instance->getContentHash());
-            };
-
-            if (simpleMethodName == "toString") {
-                context.stackManager->push(classDef->getName() + "@" + std::to_string(computeHashCode()));
-                return;
-            }
-            if (simpleMethodName == "equals") {
-                // Default Object.equals() — content-based equality. Iterates
-                // the declared instance fields and compares element-wise via
-                // ObjectInstance::contentEqualsImpl. `==` stays reference-only
-                // (see objectIdentity.mt); user overrides customize further.
-                // Per implicitObjectInheritance.mt and objectEqualsNull.mt,
-                // two instances of the same class with identical field values
-                // compare equal.
-                if (argCount >= 1) {
-                    const auto& otherVal = args[0];
-                    // MYT-208: also accept STACK_OBJECT arguments.
-                    if (value::isAnyObject(otherVal)) {
-                        auto* otherPtr = value::asObjectInstanceRaw(otherVal);
-                        if (otherPtr) {
-                            context.stackManager->push(instance->contentEquals(*otherPtr));
-                        } else {
-                            context.stackManager->push(false);
-                        }
-                    } else {
-                        context.stackManager->push(false);
-                    }
-                } else {
-                    context.stackManager->push(false);
-                }
-                return;
-            }
-            if (simpleMethodName == "hashCode") {
-                context.stackManager->push(computeHashCode());
-                return;
-            }
-            if (simpleMethodName == "getClass") {
-                // MYT-42: route through ScriptAPI so language-side
-                // obj.getClass() and native ScriptAPI::getClass are the
-                // same code path. Builds the parameterized canonical name
-                // from the instance's reified type and calls Class.forName.
-                services::ScriptAPI api(environment, vm, context.program);
-                // MYT-208: pass the original receiver Value so getClass works
-                // for both OBJECT and STACK_OBJECT receivers without re-boxing.
-                context.stackManager->push(
-                    api.getClass(receiverValue).asValue());
-                return;
-            }
+            // equals(null) resolving to equals(Object) when the class only has equals(SpecificType)).
+            // Shared with the JIT fallback in VirtualMachine::callMethodFromJit (MYT-570).
+            value::Value result;
+            utils::NativeObjectMethods::tryInvoke(receiverValue, *instance, simpleMethodName, args,
+                                                  environment, vm, context.program, result);
+            context.stackManager->push(std::move(result));
+            return;
         }
         if (!funcMetadata) {
             utils::ErrorLocationHelper::throwRuntimeError(context,
@@ -274,6 +277,16 @@ namespace vm::runtime
         // tag-branches the frame.thisInstance / thisInstanceRaw assignment
         // and pushes the original Value onto the stack as `this`.
         if (!value::isAnyObject(objectValue)) {
+            // MYT-615: the compiler marks every instance call's receiver as
+            // non-null, so checkNullReceiver above is skipped; a null that
+            // gets here anyway (an unset array element or field, a null
+            // passed through an interface-typed parameter) is the script's
+            // NullPointerException, not a VM-internal error.
+            if (utils::isNullValue(objectValue)) {
+                utils::ErrorLocationHelper::throwUserException(context, environment,
+                    "NullPointerException",
+                    utils::nullReceiverCallMessage(methodName));
+            }
             utils::ErrorLocationHelper::throwUserException(context, environment,
                 "RuntimeException",
                 "CALL_METHOD requires an object instance or lambda");

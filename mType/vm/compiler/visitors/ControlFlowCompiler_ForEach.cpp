@@ -1,17 +1,43 @@
 #include "ControlFlowCompiler.hpp"
+#include "../types/NullAssignmentScan.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "StatementCleanup.hpp"
+#include "ForEachSource.hpp"
 #include "../../bytecode/OpCode.hpp"
-#include "../../../ast/nodes/expressions/IndexAccessNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../errors/TypeException.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
+#include "../../../constants/StdlibContract.hpp"
 
 namespace vm::compiler::visitors
 {
+    namespace stdlib = ::constants::stdlib;
+
+    namespace
+    {
+        // MYT-612: the frame-relative slot of the local just declared, as the
+        // other statements emit it. The for-each emitted the tracker's
+        // absolute slot, which is the relative one only while the frame
+        // starts at slot 0: in a function compiled after one whose lambdas
+        // kept their slots, its loop variable and counters went to the wrong
+        // slots.
+        size_t lastDeclaredSlot(CompilerContext& ctx)
+        {
+            size_t slot = ctx.variableTracker.getNextLocalSlot() - 1;
+            if (ctx.functionFrameManager.isInFunction())
+            {
+                slot -= ctx.functionFrameManager.currentFrame().localStartSlot;
+            }
+            return slot;
+        }
+    }
+
     value::Value ControlFlowCompiler::compileForEach(ast::ForEachNode* node)
     {
+        // MYT-608: what the loop assigns is unknown at its next iteration.
+        types::NullAssignmentScan::invalidateLoop(ctx.nullNarrowing, {node->getBody()});
         std::string varName = node->getVariableName();
         value::ValueType varType = node->getVariableType();
         const auto& varTypeInfo = node->getVariableTypeInfo();
@@ -19,6 +45,9 @@ namespace vm::compiler::visitors
         if (varTypeInfo.baseType == value::ValueType::OBJECT && !varTypeInfo.className.empty()) {
             varClassName = varTypeInfo.className;
         }
+        // MYT-612: `for (Box? b : boxes)` declares a nullable variable; the
+        // `?` used to be dropped, so `b.value` compiled without a null check.
+        const bool varNullable = varTypeInfo.isNullable;
 
         ctx.variableTracker.beginScope();
 
@@ -26,21 +55,14 @@ namespace vm::compiler::visitors
         node->getCollection()->accept(ctx.visitor);
 
         // Determine if we're iterating over an array or a collection.
-        // Array indicators: explicit ARRAY type, IndexAccessNode collection,
-        // toArray() method call, or "[]" in the inferred type name.
+        // Array indicators: explicit ARRAY type, the source's shape (an
+        // indexed element or a toArray() call of array type, see
+        // foreachSource::shapeSaysArray), an ARRAY-typed local, or "[]" in
+        // the inferred type name.
 
         bool isArrayFromTypeInfo = (varType == value::ValueType::ARRAY);
 
-        bool isArrayType = (isArrayFromTypeInfo ||
-                           dynamic_cast<ast::IndexAccessNode*>(node->getCollection()) != nullptr);
-
-        if (auto methodCall = dynamic_cast<ast::MethodCallNode*>(node->getCollection()))
-        {
-            if (methodCall->getMethodName() == "toArray")
-            {
-                isArrayType = true;
-            }
-        }
+        bool isArrayType = isArrayFromTypeInfo || foreachSource::shapeSaysArray(ctx, node->getCollection());
 
         // Check if the collection is a variable and look up its type
         if (auto varNode = dynamic_cast<ast::nodes::expressions::VariableNode*>(node->getCollection()))
@@ -61,24 +83,32 @@ namespace vm::compiler::visitors
             }
         }
 
+        std::string collectionClassNameForFastPath = foreachSource::typeName(ctx, node->getCollection());
+
         // Also check if type inference reports this as an array type (e.g., "T[]", "Int[]", "String[]")
-        if (!isArrayType) {
-            std::string collectionClassName = ctx.typeInference.inferExpressionClassName(node->getCollection());
-            if (collectionClassName.find("[]") != std::string::npos) {
-                isArrayType = true;
-            }
+        // MYT-599: `ArrayList<Num[]>` is a list, not an array.
+        if (!isArrayType && ::types::TypeConversionUtils::hasArraySuffix(collectionClassNameForFastPath)) {
+            isArrayType = true;
         }
 
-        std::string collectionClassNameForFastPath =
-            ctx.typeInference.inferExpressionClassName(node->getCollection());
+        // MYT-620: a source of unknown type takes the iterator loop, with
+        // nothing to check at compile time (see foreachSource::isUntyped).
+        const bool untypedSource = !isArrayType && foreachSource::isUntyped(ctx, node->getCollection());
+        if (untypedSource) {
+            collectionClassNameForFastPath.clear();
+        } else if (!isArrayType) {
+            collectionClassNameForFastPath =
+                foreachSource::iterableBoundOfTypeParameter(ctx, collectionClassNameForFastPath, node);
+        }
+
         std::string collectionBaseClassName = collectionClassNameForFastPath;
         size_t collectionGenericStart = collectionBaseClassName.find('<');
         if (collectionGenericStart != std::string::npos) {
             collectionBaseClassName = collectionBaseClassName.substr(0, collectionGenericStart);
         }
-        bool isArrayListType = !isArrayType && collectionBaseClassName == "ArrayList";
+        bool isArrayListType = !isArrayType && collectionBaseClassName == stdlib::arrayList::NAME;
 
-        if (!isArrayType) {
+        if (!isArrayType && !untypedSource) {
             std::string collectionClassName = collectionClassNameForFastPath;
             if (collectionClassName.empty()) {
                 collectionClassName = "Object";
@@ -113,7 +143,7 @@ namespace vm::compiler::visitors
             // can't tier them up.
             ctx.variableTracker.declareLocal("__foreach_array__", value::ValueType::OBJECT, "");
             ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-            size_t arraySlot = ctx.variableTracker.getNextLocalSlot() - 1;
+            size_t arraySlot = lastDeclaredSlot(ctx);
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(arraySlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
 
@@ -124,7 +154,7 @@ namespace vm::compiler::visitors
             // Store length in local
             ctx.variableTracker.declareLocal("__foreach_length__", value::ValueType::INT, "");
             ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-            size_t lengthSlot = ctx.variableTracker.getNextLocalSlot() - 1;
+            size_t lengthSlot = lastDeclaredSlot(ctx);
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(lengthSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
 
@@ -133,7 +163,7 @@ namespace vm::compiler::visitors
                            static_cast<uint64_t>(ctx.program.getConstantPool().addInteger(0)), node);
             ctx.variableTracker.declareLocal("__foreach_counter__", value::ValueType::INT, "");
             ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-            size_t counterSlot = ctx.variableTracker.getNextLocalSlot() - 1;
+            size_t counterSlot = lastDeclaredSlot(ctx);
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(counterSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
 
@@ -153,9 +183,9 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_GET, node);
 
             // Store in loop variable (per-iter — needs POP for STORE_LOCAL re-push)
-            ctx.variableTracker.declareLocal(varName, varType, varClassName);
+            ctx.variableTracker.declareLocal(varName, varType, varClassName, varNullable);
             ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-            size_t loopVarSlot = ctx.variableTracker.getNextLocalSlot() - 1;
+            size_t loopVarSlot = lastDeclaredSlot(ctx);
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(loopVarSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
 
@@ -166,9 +196,7 @@ namespace vm::compiler::visitors
             // Compile body
             // MYT-271: braceless foreach-bodies need the same cleanup as braced.
             if (node->getBody()) {
-                size_t feBodyOffsetBefore = ctx.program.getCurrentOffset();
-                node->getBody()->accept(ctx.visitor);
-                statementCleanup::emitStatementCleanup(ctx, node->getBody(), feBodyOffsetBefore);
+                statementCleanup::compileStatement(ctx, node->getBody());
             }
 
             // `continue` inside the body must jump to the counter increment, not to the
@@ -208,27 +236,27 @@ namespace vm::compiler::visitors
             // snapshot followed by indexed array reads.
             ctx.variableTracker.declareLocal("__foreach_arraylist__", value::ValueType::OBJECT, collectionClassNameForFastPath);
             ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-            size_t listSlot = ctx.variableTracker.getNextLocalSlot() - 1;
+            size_t listSlot = lastDeclaredSlot(ctx);
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(listSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
 
-            size_t dataFieldIndex = ctx.program.getConstantPool().addString("data");
+            size_t dataFieldIndex = ctx.program.getConstantPool().addString(stdlib::arrayList::DATA);
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(listSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::INLINE_GET_FIELD, static_cast<uint64_t>(dataFieldIndex), node);
 
             ctx.variableTracker.declareLocal("__foreach_arraylist_data__", value::ValueType::ARRAY, "");
             ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-            size_t dataSlot = ctx.variableTracker.getNextLocalSlot() - 1;
+            size_t dataSlot = lastDeclaredSlot(ctx);
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(dataSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
 
-            size_t countFieldIndex = ctx.program.getConstantPool().addString("count");
+            size_t countFieldIndex = ctx.program.getConstantPool().addString(stdlib::arrayList::COUNT);
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(listSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::INLINE_GET_FIELD, static_cast<uint64_t>(countFieldIndex), node);
 
             ctx.variableTracker.declareLocal("__foreach_length__", value::ValueType::INT, "");
             ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-            size_t lengthSlot = ctx.variableTracker.getNextLocalSlot() - 1;
+            size_t lengthSlot = lastDeclaredSlot(ctx);
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(lengthSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
 
@@ -236,7 +264,7 @@ namespace vm::compiler::visitors
                            static_cast<uint64_t>(ctx.program.getConstantPool().addInteger(0)), node);
             ctx.variableTracker.declareLocal("__foreach_counter__", value::ValueType::INT, "");
             ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-            size_t counterSlot = ctx.variableTracker.getNextLocalSlot() - 1;
+            size_t counterSlot = lastDeclaredSlot(ctx);
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(counterSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
 
@@ -253,9 +281,9 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(counterSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_GET, node);
 
-            ctx.variableTracker.declareLocal(varName, varType, varClassName);
+            ctx.variableTracker.declareLocal(varName, varType, varClassName, varNullable);
             ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-            size_t loopVarSlot = ctx.variableTracker.getNextLocalSlot() - 1;
+            size_t loopVarSlot = lastDeclaredSlot(ctx);
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(loopVarSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
 
@@ -263,9 +291,7 @@ namespace vm::compiler::visitors
             ctx.loopManager.enterLoop(loopStart, continueTarget);
 
             if (node->getBody()) {
-                size_t feBodyOffsetBefore = ctx.program.getCurrentOffset();
-                node->getBody()->accept(ctx.visitor);
-                statementCleanup::emitStatementCleanup(ctx, node->getBody(), feBodyOffsetBefore);
+                statementCleanup::compileStatement(ctx, node->getBody());
             }
 
             size_t incrementStart = ctx.program.getCurrentOffset();
@@ -324,7 +350,7 @@ namespace vm::compiler::visitors
             // Store iterator in local variable (STORE_LOCAL re-pushes — POP it)
             ctx.variableTracker.declareLocal("__foreach_iterator__", value::ValueType::OBJECT, "");
             ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-            size_t iteratorSlot = ctx.variableTracker.getNextLocalSlot() - 1;
+            size_t iteratorSlot = lastDeclaredSlot(ctx);
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(iteratorSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
 
@@ -351,9 +377,9 @@ namespace vm::compiler::visitors
             }
 
             // Store in loop variable (per-iter — needs POP for STORE_LOCAL re-push)
-            ctx.variableTracker.declareLocal(varName, varType, varClassName);
+            ctx.variableTracker.declareLocal(varName, varType, varClassName, varNullable);
             ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-            size_t loopVarSlot = ctx.variableTracker.getNextLocalSlot() - 1;
+            size_t loopVarSlot = lastDeclaredSlot(ctx);
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(loopVarSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
 
@@ -364,9 +390,7 @@ namespace vm::compiler::visitors
             // Compile body
             // MYT-271: braceless foreach-bodies need the same cleanup as braced.
             if (node->getBody()) {
-                size_t feBodyOffsetBefore = ctx.program.getCurrentOffset();
-                node->getBody()->accept(ctx.visitor);
-                statementCleanup::emitStatementCleanup(ctx, node->getBody(), feBodyOffsetBefore);
+                statementCleanup::compileStatement(ctx, node->getBody());
             }
 
             // `continue` inside the body re-runs the hasNext check at loopStart.

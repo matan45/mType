@@ -2,6 +2,7 @@
 // Iterates over keys in a hash-based map
 
 import * from "../Iterator.mt";
+import * from "../exceptions/NoSuchElementException.mt";
 
 class HashMapKeyIterator<K> implements Iterator<K> {
     private K[] keys;
@@ -24,8 +25,7 @@ class HashMapKeyIterator<K> implements Iterator<K> {
 
     public function next(): K {
         if (!this.hasNext()) {
-            print("Error: No more elements in iterator");
-            return null;
+            throw new NoSuchElementException("Iterator has no more elements");
         }
         K key = this.keys[this.currentIndex];
         this.currentIndex = this.currentIndex + 1;

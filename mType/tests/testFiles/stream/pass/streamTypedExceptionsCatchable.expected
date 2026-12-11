@@ -1,0 +1,9 @@
+reuse after terminal: Stream has already been operated upon or closed
+reuse after intermediate: Stream has already been operated upon or closed
+child still works: 2
+limit(-1): Stream.limit: maxSize must not be negative, was -1
+skip(-2): Stream.skip: n must not be negative, was -2
+filter(null): Stream.filter: predicate cannot be null
+rejected calls left it usable: 2
+average(): Stream.average: stream is empty
+caught as RuntimeException: 2

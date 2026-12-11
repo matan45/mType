@@ -4,6 +4,7 @@
 #include "../context/ExecutionContext.hpp"
 #include "../../../errors/RuntimeException.hpp"
 #include "../../../errors/SourceLocation.hpp"
+#include "../../../value/ValueType.hpp"
 
 namespace environment { class Environment; }
 
@@ -67,6 +68,25 @@ namespace vm::runtime::utils
         }
 
         /**
+         * MYT-611: throwError with an explicit program + instruction offset,
+         * for JIT helpers (compiled code does not advance the context's
+         * instruction pointer). Same exception and location the interpreter
+         * raises at that instruction.
+         */
+        template<typename ExceptionType>
+        [[noreturn]] static void throwErrorAt(const bytecode::BytecodeProgram* program,
+                                              size_t instructionPointer, const std::string& message)
+        {
+            const auto* loc = program ? program->getSourceLocation(instructionPointer) : nullptr;
+            if (loc) {
+                errors::SourceLocation errorLoc(loc->filename, loc->line, loc->column);
+                throw ExceptionType(message, errorLoc);
+            } else {
+                throw ExceptionType(message);
+            }
+        }
+
+        /**
          * Construct an instance of the user-level Exception subclass `typeName`
          * (resolved through the running environment's ClassRegistry), populate
          * its `message` field, and throw it as `errors::UserException` so the
@@ -86,11 +106,41 @@ namespace vm::runtime::utils
             const std::string& message);
 
         /**
+         * MYT-608: the same bridge with an explicit program + instruction
+         * offset, for JIT helpers whose ExecutionContext does not track the
+         * compiled code's position. Location and exception class match what
+         * the interpreter raises at that instruction.
+         */
+        [[noreturn]] static void throwUserExceptionAt(
+            const bytecode::BytecodeProgram* program,
+            size_t instructionPointer,
+            const std::shared_ptr<environment::Environment>& env,
+            const std::string& typeName,
+            const std::string& message);
+
+        /**
          * Same bridge for native callers that hold an Environment but no
          * ExecutionContext (e.g. reflection / net natives). Source location
          * is left empty — the dispatch loop attaches the catch-site IP.
          */
         [[noreturn]] static void throwUserException(
+            const std::shared_ptr<environment::Environment>& env,
+            const std::string& typeName,
+            const std::string& message);
+
+        /**
+         * MYT-644: the instance throwUserException would throw, without
+         * throwing it: an instance of `typeName` (or of the RuntimeException
+         * -> Exception fallback) with `message` set and an empty
+         * `stackTrace`. Empty when none of those classes is loaded. For code
+         * that settles a promise or builds the exception elsewhere.
+         */
+        struct ExceptionInstance
+        {
+            value::Value value;
+            std::string className;
+        };
+        static std::optional<ExceptionInstance> makeUserExceptionInstance(
             const std::shared_ptr<environment::Environment>& env,
             const std::string& typeName,
             const std::string& message);

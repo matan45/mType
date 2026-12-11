@@ -72,6 +72,15 @@ namespace vm::bytecode
                 func.localVariableNames[j] = localName;
             }
 
+            // MYT-611 (v16): parameter types, nullability, async flag and
+            // type parameters.
+            func.parameterTypes = BytecodeIOHelper::readStringVector(in);
+            func.parameterNullable = BytecodeIOHelper::readPrimitiveVector<bool>(in);
+            func.isAsync = BytecodeIOHelper::readPrimitive<bool>(in);
+            func.genericTypeParameters = BytecodeIOHelper::readStringVector(in);
+            readv::validateCount(func.parameterTypes.size(), constants::security::MAX_PARAMETERS_PER_FUNCTION,
+                                 "function parameter types");
+
             size_t entryCount;
             in.read(reinterpret_cast<char*>(&entryCount), sizeof(entryCount));
             readv::validateCount(entryCount, constants::security::MAX_EXCEPTION_TABLE_ENTRIES, "function exception table entries");
@@ -174,6 +183,7 @@ namespace vm::bytecode
         field.isPrivate = BytecodeIOHelper::readPrimitive<bool>(in);
         field.isProtected = BytecodeIOHelper::readPrimitive<bool>(in);
         readAnnotationList(in, field.annotations);
+        field.nullability = BytecodeIOHelper::readPrimitive<uint8_t>(in);  // v16
     }
 
     void BytecodeProgram::readMethodMetadata(std::istream& in, MethodMetadata& method) {
@@ -197,6 +207,9 @@ namespace vm::bytecode
         for (size_t i = 0; i < paramCount; ++i) {
             readAnnotationList(in, method.parameterAnnotations[i]);
         }
+        method.returnNullable = BytecodeIOHelper::readPrimitive<bool>(in);  // v16
+        method.parameterNullable = BytecodeIOHelper::readPrimitiveVector<bool>(in);  // v17
+        method.mutatesThis = BytecodeIOHelper::readPrimitive<bool>(in);  // v18
     }
 
     void BytecodeProgram::readConstructorMetadata(std::istream& in, ConstructorMetadata& ctor) {
@@ -212,6 +225,20 @@ namespace vm::bytecode
         ctor.parameterAnnotations.assign(paramCount, {});
         for (size_t i = 0; i < paramCount; ++i) {
             readAnnotationList(in, ctor.parameterAnnotations[i]);
+        }
+        // v16: access and the trivial-constructor copies.
+        ctor.access = BytecodeIOHelper::readPrimitive<uint8_t>(in);
+        ctor.trivial = BytecodeIOHelper::readPrimitive<bool>(in);
+        size_t copyCount = 0;
+        in.read(reinterpret_cast<char*>(&copyCount), sizeof(copyCount));
+        if (!in) throw std::runtime_error("Malformed bytecode: failed to read constructor copy count");
+        // No limit is named for fields; one copy per field at most in practice.
+        readv::validateCount(copyCount, constants::security::MAX_EXCEPTION_TABLE_ENTRIES, "constructor field copies");
+        ctor.trivialAssignments.reserve(copyCount);
+        for (size_t i = 0; i < copyCount; ++i) {
+            std::string fieldName = BytecodeIOHelper::readString(in);
+            const size_t parameterIndex = BytecodeIOHelper::readPrimitive<size_t>(in);
+            ctor.trivialAssignments.emplace_back(std::move(fieldName), parameterIndex);
         }
     }
 
@@ -324,6 +351,8 @@ namespace vm::bytecode
         sig.parameterTypes = BytecodeIOHelper::readStringVector(in);
         sig.parameterNames = BytecodeIOHelper::readStringVector(in);
         sig.genericTypeParameters = BytecodeIOHelper::readStringVector(in);
+        sig.returnNullable = BytecodeIOHelper::readPrimitive<bool>(in);  // v16
+        sig.parameterNullable = BytecodeIOHelper::readPrimitiveVector<bool>(in);  // v17
     }
 
     void BytecodeProgram::readInterfaceMetadata(std::istream& in, InterfaceMetadata& meta) {

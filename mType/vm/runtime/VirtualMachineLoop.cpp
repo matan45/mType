@@ -43,11 +43,13 @@ namespace vm::runtime
             program, instructionPointer, callStack, maxCallStackSize,
             stackManager, stats, executionStart,
             debuggingEnabled, currentSourceFile, currentSourceLine);
+        executionCtx->loadedPrograms = &loadedPrograms;  // MYT-630
 
         stackOpsExecutor = std::make_unique<StackOperationsExecutor>(*executionCtx);
         comparisonExecutor = std::make_unique<ComparisonExecutor>(*executionCtx);
         logicalExecutor = std::make_unique<LogicalExecutor>(*executionCtx);
         arithmeticExecutor = std::make_unique<ArithmeticExecutor>(*executionCtx);
+        arithmeticExecutor->setVirtualMachine(this);  // MYT-612
         bitwiseExecutor = std::make_unique<BitwiseExecutor>(*executionCtx);
         controlFlowExecutor = std::make_unique<ControlFlowExecutor>(*executionCtx, this);
         if (jitEnabled && osrManager) {
@@ -165,10 +167,9 @@ namespace vm::runtime
                     {
                         auto rejection = std::move(pendingAwaitRejection.value());
                         pendingAwaitRejection.reset();
-                        throw errors::UserException(
-                            rejection.exceptionValue,
-                            rejection.exceptionTypeName.empty() ? "RuntimeException" : rejection.exceptionTypeName
-                        );
+                        // MYT-644: the AWAIT advanced the instruction pointer
+                        // before the task suspended.
+                        throwAwaitRejection(rejection, currentProgram, instructionPointer - 1);
                     }
 
                     // GC: Periodic collection check. Also the cadence at which we
@@ -187,15 +188,17 @@ namespace vm::runtime
 
                     // Pending-exception suppression on RETURN inside a finally
                     // block (Java/C# semantics: a return inside finally
-                    // suppresses the pending exception).
+                    // suppresses the pending exception). Only a RETURN of the
+                    // frame that owns the finally: a method the finally block
+                    // calls returns normally. Comparing offsets alone let such
+                    // a method's RETURN swallow the exception whenever its code
+                    // sat above the finally block (MYT-572).
                     if (pendingException != nullptr &&
                         (instr.opcode == bytecode::OpCode::RETURN || instr.opcode == bytecode::OpCode::RETURN_VALUE) &&
-                        currentFinallyOffset != SIZE_MAX &&
-                        currentFinallyOffset == pendingFinallyOffset &&
-                        instructionPointer > currentFinallyOffset)
+                        ownsPendingException() &&
+                        instructionPointer > pendingFinallyOffset)
                     {
-                        pendingException.reset();
-                        pendingFinallyOffset = SIZE_MAX;
+                        clearPendingException();
                     }
 
                     // Debug hook: breakpoints / stepping. debugActive is
@@ -330,13 +333,15 @@ namespace vm::runtime
                     instructionPointer = result.newInstructionPointer;
                     if (result.jumpedToFinally)
                     {
-                        pendingException = std::make_unique<errors::UserException>(e);
-                        pendingFinallyOffset = result.newInstructionPointer;
+                        enterFinallyWithPending(e, result.newInstructionPointer);
                     }
-                    else
+                    else if (pendingException == nullptr || callStack.size() <= pendingFinallyDepth)
                     {
-                        pendingException.reset();
-                        pendingFinallyOffset = SIZE_MAX;
+                        // Caught in the frame that owns the pending exception
+                        // or above it: the new exception replaced it. A catch
+                        // inside a method called from the finally block leaves
+                        // the pending exception in place.
+                        clearPendingException();
                     }
                     stats.instructionsExecuted++;
                 }

@@ -2,6 +2,14 @@
 // This tests various scenarios where objects reference each other in circular patterns
 
 // Test 1: Simple circular reference (A -> B -> A)
+import * from "../../lib/exceptions/Exception.mt";
+
+// MYT-624: a nullable result that is known to be set where it is read. Turns
+// a `T?` into a `T`, and fails loudly if it is null after all.
+function <T> linked(T? value): T {
+    if (value == null) { throw new Exception("linked: unexpected null"); }
+    return value;
+}
 print("Testing simple circular reference:");
 
 class Node {
@@ -33,15 +41,15 @@ Node nodeB = new Node("B");
 nodeA.setNext(nodeB);
 nodeB.setNext(nodeA);
 
-Node nextOfA = nodeA.getNext();
+Node nextOfA = linked<Node>(nodeA.getNext());
 print("NodeA -> " + nextOfA.getName());
-Node nextOfB = nodeB.getNext();
+Node nextOfB = linked<Node>(nodeB.getNext());
 print("NodeB -> " + nextOfB.getName());
-Node tempA = nodeA.getNext();
-Node tempANext = tempA.getNext();
+Node tempA = linked<Node>(nodeA.getNext());
+Node tempANext = linked<Node>(tempA.getNext());
 print("NodeA -> NodeB -> " + tempANext.getName());
-Node tempB = nodeB.getNext();
-Node tempBNext = tempB.getNext();
+Node tempB = linked<Node>(nodeB.getNext());
+Node tempBNext = linked<Node>(tempB.getNext());
 print("NodeB -> NodeA -> " + tempBNext.getName());
 
 // Test 2: Self-reference
@@ -73,10 +81,10 @@ SelfRef selfObj = new SelfRef("SelfReference");
 selfObj.setSelf();
 
 print("Object value: " + selfObj.getValue());
-SelfRef selfRef1 = selfObj.getSelf();
+SelfRef selfRef1 = linked<SelfRef>(selfObj.getSelf());
 print("Self reference value: " + selfRef1.getValue());
-SelfRef tempSelf = selfObj.getSelf();
-SelfRef tempSelfSelf = tempSelf.getSelf();
+SelfRef tempSelf = linked<SelfRef>(selfObj.getSelf());
+SelfRef tempSelfSelf = linked<SelfRef>(tempSelf.getSelf());
 print("Self->Self value: " + tempSelfSelf.getValue());
 
 // Test 3: Complex circular chain (A -> B -> C -> A)
@@ -121,18 +129,18 @@ node3.setLink(node1);
 
 // Traverse the circular chain
 print("Chain traversal:");
-ChainNode link1 = node1.getLink();
+ChainNode link1 = linked<ChainNode>(node1.getLink());
 print(node1.getId() + " -> " + link1.getId());
-ChainNode link2 = node2.getLink();
+ChainNode link2 = linked<ChainNode>(node2.getLink());
 print(node2.getId() + " -> " + link2.getId());
-ChainNode link3 = node3.getLink();
+ChainNode link3 = linked<ChainNode>(node3.getLink());
 print(node3.getId() + " -> " + link3.getId());
 
 // Full circle traversal
 ChainNode current = node1;
 for (int i = 0; i < 6; i++) {
     print("Step " + i + ": " + current.getId() + " (data=" + current.getData() + ")");
-    ChainNode nextLink = current.getLink();
+    ChainNode nextLink = linked<ChainNode>(current.getLink());
     current = nextLink;
 }
 
@@ -190,15 +198,15 @@ Child childObj = new Child("ChildObject");
 parentObj.setChild(childObj);
 childObj.setParent(parentObj);
 
-Child pChild = parentObj.getChild();
+Child pChild = linked<Child>(parentObj.getChild());
 print("Parent -> Child: " + pChild.getName());
-Parent cParent = childObj.getParent();
+Parent cParent = linked<Parent>(childObj.getParent());
 print("Child -> Parent: " + cParent.getName());
-Child tempChild2 = parentObj.getChild();
-Parent tempChild2Parent = tempChild2.getParent();
+Child tempChild2 = linked<Child>(parentObj.getChild());
+Parent tempChild2Parent = linked<Parent>(tempChild2.getParent());
 print("Parent -> Child -> Parent: " + tempChild2Parent.getName());
-Parent tempParent2 = childObj.getParent();
-Child tempParent2Child = tempParent2.getChild();
+Parent tempParent2 = linked<Parent>(childObj.getParent());
+Child tempParent2Child = linked<Child>(tempParent2.getChild());
 print("Child -> Parent -> Child: " + tempParent2Child.getName());
 
 // Test 5: Doubly linked circular structure
@@ -251,14 +259,14 @@ dnode3.setNext(dnode1);
 dnode3.setPrev(dnode2);
 
 print("Doubly linked circular traversal:");
-DNode d1next = dnode1.getNext();
-DNode d1prev = dnode1.getPrev();
+DNode d1next = linked<DNode>(dnode1.getNext());
+DNode d1prev = linked<DNode>(dnode1.getPrev());
 print(dnode1.getData() + " -> next: " + d1next.getData() + ", prev: " + d1prev.getData());
-DNode d2next = dnode2.getNext();
-DNode d2prev = dnode2.getPrev();
+DNode d2next = linked<DNode>(dnode2.getNext());
+DNode d2prev = linked<DNode>(dnode2.getPrev());
 print(dnode2.getData() + " -> next: " + d2next.getData() + ", prev: " + d2prev.getData());
-DNode d3next = dnode3.getNext();
-DNode d3prev = dnode3.getPrev();
+DNode d3next = linked<DNode>(dnode3.getNext());
+DNode d3prev = linked<DNode>(dnode3.getPrev());
 print(dnode3.getData() + " -> next: " + d3next.getData() + ", prev: " + d3prev.getData());
 
 // Test 6: Graph-like circular references
@@ -303,14 +311,14 @@ gnode2.setNeighbors(gnode3, gnode1);
 gnode3.setNeighbors(gnode1, gnode2);
 
 print("Graph structure:");
-GraphNode g1n1 = gnode1.getNeighbor1();
-GraphNode g1n2 = gnode1.getNeighbor2();
+GraphNode g1n1 = linked<GraphNode>(gnode1.getNeighbor1());
+GraphNode g1n2 = linked<GraphNode>(gnode1.getNeighbor2());
 print(gnode1.getLabel() + " -> " + g1n1.getLabel() + ", " + g1n2.getLabel());
-GraphNode g2n1 = gnode2.getNeighbor1();
-GraphNode g2n2 = gnode2.getNeighbor2();
+GraphNode g2n1 = linked<GraphNode>(gnode2.getNeighbor1());
+GraphNode g2n2 = linked<GraphNode>(gnode2.getNeighbor2());
 print(gnode2.getLabel() + " -> " + g2n1.getLabel() + ", " + g2n2.getLabel());
-GraphNode g3n1 = gnode3.getNeighbor1();
-GraphNode g3n2 = gnode3.getNeighbor2();
+GraphNode g3n1 = linked<GraphNode>(gnode3.getNeighbor1());
+GraphNode g3n2 = linked<GraphNode>(gnode3.getNeighbor2());
 print(gnode3.getLabel() + " -> " + g3n1.getLabel() + ", " + g3n2.getLabel());
 
 // Test 7: Circular reference with null breaking
@@ -322,14 +330,14 @@ Node breakNode2 = new Node("Break2");
 breakNode1.setNext(breakNode2);
 breakNode2.setNext(breakNode1);
 
-Node bn1Next = breakNode1.getNext();
-Node bn1NextNext = bn1Next.getNext();
+Node bn1Next = linked<Node>(breakNode1.getNext());
+Node bn1NextNext = linked<Node>(bn1Next.getNext());
 print("Before breaking: " + bn1Next.getName() + " -> " + bn1NextNext.getName());
 
 // Break the circular reference
 breakNode2.setNext(null);
 
-Node afterBreak = breakNode1.getNext();
+Node afterBreak = linked<Node>(breakNode1.getNext());
 print("After breaking: " + afterBreak.getName());
 Node? afterBreakNext = afterBreak.getNext();
 if (afterBreakNext == null) {
@@ -382,13 +390,13 @@ MultiRef multi2 = new MultiRef("Multi2");
 multi1.setRefs(multi2, multi1, multi2);
 multi2.setRefs(multi1, multi2, multi1);
 
-MultiRef m1r1 = multi1.getRef1();
-MultiRef m1r2 = multi1.getRef2();
-MultiRef m1r3 = multi1.getRef3();
+MultiRef m1r1 = linked<MultiRef>(multi1.getRef1());
+MultiRef m1r2 = linked<MultiRef>(multi1.getRef2());
+MultiRef m1r3 = linked<MultiRef>(multi1.getRef3());
 print("Multi1 refs: " + m1r1.getName() + ", " + m1r2.getName() + ", " + m1r3.getName());
-MultiRef m2r1 = multi2.getRef1();
-MultiRef m2r2 = multi2.getRef2();
-MultiRef m2r3 = multi2.getRef3();
+MultiRef m2r1 = linked<MultiRef>(multi2.getRef1());
+MultiRef m2r2 = linked<MultiRef>(multi2.getRef2());
+MultiRef m2r3 = linked<MultiRef>(multi2.getRef3());
 print("Multi2 refs: " + m2r1.getName() + ", " + m2r2.getName() + ", " + m2r3.getName());
 
 // Test 9: Indirect circular reference through method returns
@@ -430,7 +438,7 @@ IndirectRef ind2 = new IndirectRef("Indirect2");
 ind1.setPartner(ind2);
 ind2.setPartner(ind1);
 
-IndirectRef ind1PP = ind1.getPartnerOfPartner();
+IndirectRef ind1PP = linked<IndirectRef>(ind1.getPartnerOfPartner());
 print("Indirect reference: " + ind1.getId() + " -> partner's partner: " + ind1PP.getId());
 
 // Test 10: Circular reference with modification
@@ -474,10 +482,10 @@ print("Initial state: " + mod1.getValue() + " -> " + mod2.getValue());
 
 // Modify through circular reference
 mod1.increment();
-ModNode modNext1 = mod1.getNext();
+ModNode modNext1 = linked<ModNode>(mod1.getNext());
 modNext1.increment();
-ModNode tempMod = mod1.getNext();
-ModNode modNext2 = tempMod.getNext();
+ModNode tempMod = linked<ModNode>(mod1.getNext());
+ModNode modNext2 = linked<ModNode>(tempMod.getNext());
 modNext2.increment();
 
 print("After modifications: " + mod1.getValue() + " -> " + mod2.getValue());

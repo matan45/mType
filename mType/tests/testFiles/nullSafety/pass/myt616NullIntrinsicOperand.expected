@@ -1,0 +1,11 @@
+Int.getValue: Cannot call method 'getValue' on null object
+Int.add: Cannot call method 'add' with a null argument
+Int.add: Cannot call method 'add' on null object
+Int.equals: Cannot call method 'equals' with a null argument
+Float.getValue: Cannot call method 'getValue' on null object
+Bool.getValue: Cannot call method 'getValue' on null object
+Bool.and: Cannot call method 'and' with a null argument
+Bool.not: Cannot call method 'not' on null object
+String.length: Cannot call method 'length' on null object
+String.equals: Cannot call method 'equals' with a null argument
+String.concat: Cannot call method 'concat' on null object

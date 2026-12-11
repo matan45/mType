@@ -1,0 +1,30 @@
+ArrayList.first: ArrayList.first: list is empty
+ArrayList.last: ArrayList.last: list is empty
+LinkedList.first: LinkedList.first: list is empty
+LinkedList.last: LinkedList.last: list is empty
+LinkedList.removeFirst: LinkedList.removeFirst: list is empty
+LinkedList.removeLast: LinkedList.removeLast: list is empty
+LinkedList.peekFirst: LinkedList.peekFirst: list is empty
+LinkedList.peekLast: LinkedList.peekLast: list is empty
+LinkedList.pop: LinkedList.pop: list is empty
+LinkedList.dequeue: LinkedList.dequeue: list is empty
+Stack.pop: Stack.pop: stack is empty
+Stack.peek: Stack.peek: stack is empty
+Stack.removeLast: Stack.removeLast: stack is empty
+Stack.peekLast: Stack.peekLast: stack is empty
+ArrayQueue.dequeue: ArrayQueue.dequeue: queue is empty
+ArrayQueue.peek: ArrayQueue.peek: queue is empty
+ArrayList.removeAt(1): Index 1 out of bounds for size 1
+ArrayList.get(-1): Index -1 out of bounds for size 1
+LinkedList.get(1): Index 1 out of bounds for size 1
+LinkedList.set(2): Index 2 out of bounds for size 1
+LinkedList.removeAt(-1): Index -1 out of bounds for size 1
+LinkedList.add(3): Index 3 out of bounds for size 1
+List.add(null): ArrayList.add: element cannot be null
+List.contains(null): ArrayList.contains: element cannot be null
+Deque.push(null): Stack.push: element cannot be null
+Queue.enqueue(null): ArrayQueue.enqueue: element cannot be null
+LinkedList.indexOf(null): List.indexOf: element cannot be null
+ListIterator.next: Iterator has no more elements
+caught as RuntimeException: 3
+sizes unchanged: 1 1 0 0

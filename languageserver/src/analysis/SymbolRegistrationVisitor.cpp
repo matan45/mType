@@ -47,7 +47,7 @@ std::shared_ptr<runtimeTypes::klass::MethodDefinition> buildMethodDefinition(
     ParamList params;
     UnifiedParamList unifiedParams;
     declaredParams(node.getGenericParameters(), params, unifiedParams);
-    return std::make_shared<runtimeTypes::klass::MethodDefinition>(
+    auto method = std::make_shared<runtimeTypes::klass::MethodDefinition>(
         node.getName(),
         node.getReturnType(),
         params,
@@ -55,9 +55,14 @@ std::shared_ptr<runtimeTypes::klass::MethodDefinition> buildMethodDefinition(
         node.getIsStatic(),
         analysis::unifiedTypeOf(node.getGenericReturnType().get()),
         unifiedParams,
-        std::vector<ast::GenericTypeParameter>{},
+        // MYT-630: the implements-check matches them by position.
+        node.getGenericTypeParameters(),
         std::unordered_map<std::string, std::string>{},
         node.getAccessModifier());
+    // MYT-594 — the implements-check needs it: an inherited abstract method
+    // does not implement an interface method for a concrete class.
+    method->setAbstract(node.isAbstract());
+    return method;
 }
 
 // The UnifiedType lets hover / ReceiverTypeResolver resolve the declared

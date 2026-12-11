@@ -1,4 +1,6 @@
 #include "JitHelpers.hpp"
+#include "../runtime/utils/NullCheckUtils.hpp"
+#include "../runtime/utils/ErrorLocationHelper.hpp"
 #include "JitHelpers_Objects.hpp"
 #include "JitCodeCache.hpp"
 #include "guards/DeoptimizationHandler.hpp"
@@ -161,113 +163,6 @@ namespace vm::jit
         return ic::MethodProtocolFastKind::NONE;
     }
 
-    // Direct JIT->JIT method dispatch recreates the runtime boundary that
-    // callMethodFromJitDirect used to provide. A raw function pointer isn't
-    // enough: library callees must run with their owning BytecodeProgram
-    // (constant pool, metadata, nested IC lookups) and the VM call stack
-    // needs a method frame while the nested JIT body is active so exception
-    // handling, access checks, and stack traces see the callee.
-    void jit_call_method_direct(JitContext* ctx,
-                                 const void* cachedJit,
-                                 const bytecode::BytecodeProgram* calleeProgram,
-                                 const void* funcMetadata,
-                                 size_t argCountPlusReceiver)
-    {
-        if (ctx->pendingException) return;
-        if (!cachedJit || !ctx->vm) return;
-        const auto* funcMeta =
-            static_cast<const bytecode::BytecodeProgram::FunctionMetadata*>(funcMetadata);
-        if (!calleeProgram || !funcMeta) return;
-
-        // Mirror tryJitDispatchResolved's native-recursion guard.
-        if (ctx->vm->getJitNativeDepth() >= vm::runtime::VirtualMachine::MAX_JIT_NATIVE_DEPTH)
-        {
-            try {
-                throw errors::RuntimeException(
-                    "JIT: native recursion depth exceeded in direct dispatch");
-            } catch (...) {
-                ctx->pendingException = std::current_exception();
-            }
-            return;
-        }
-
-        auto fn = reinterpret_cast<void(*)(JitContext*)>(const_cast<void*>(cachedJit));
-        const std::string& qualifiedName = funcMeta->mangledName.empty()
-            ? funcMeta->name : funcMeta->mangledName;
-
-        size_t calleeProgramIndex = 0;
-        const auto& loadedPrograms = ctx->vm->getLoadedPrograms();
-        if (!ctx->vm->getCallStack().empty())
-            calleeProgramIndex = ctx->vm->getCallStack().back().programIndex;
-        for (size_t i = 0; i < loadedPrograms.size(); ++i)
-        {
-            if (loadedPrograms[i] == calleeProgram)
-            {
-                calleeProgramIndex = i;
-                break;
-            }
-        }
-
-        std::string definingClassName;
-        size_t colonPos = qualifiedName.find("::");
-        if (colonPos != std::string::npos)
-            definingClassName = qualifiedName.substr(0, colonPos);
-
-        const size_t savedStackSize = ctx->stackManager ? ctx->stackManager->size() : 0;
-        vm::runtime::CallFrame frame;
-        frame.returnAddress = ctx->vm->getInstructionPointer();
-        frame.frameBase = savedStackSize;
-        frame.localBase = savedStackSize;
-        frame.functionName = calleeProgram->internFrameName(qualifiedName);
-        frame.definingClassName = definingClassName;
-        frame.programIndex = calleeProgramIndex;
-        if (argCountPlusReceiver > 0)
-        {
-            const value::Value& receiver = ctx->callArgs[0];
-            if (value::isObject(receiver))
-                frame.thisInstance = value::asObject(receiver);
-            else if (value::isStackObject(receiver))
-                frame.thisInstanceRaw = value::asObjectInstanceRaw(receiver);
-        }
-        ctx->vm->pushCallFrame(std::move(frame));
-        bool framePushed = true;
-
-        JitContext nestedCtx{};
-        nestedCtx.args = ctx->callArgs;
-        nestedCtx.argCount = argCountPlusReceiver;
-        nestedCtx.hasReturnValue = false;
-        nestedCtx.program = calleeProgram;
-        nestedCtx.stackManager = ctx->stackManager;
-        nestedCtx.environment = ctx->environment;
-        nestedCtx.vm = ctx->vm;
-        nestedCtx.jitCodeCache = ctx->jitCodeCache;
-        nestedCtx.icTable = ctx->icTable;
-        nestedCtx.callingClassName = definingClassName.empty()
-            ? ctx->callingClassName : definingClassName;
-
-        ctx->vm->incrementJitNativeDepth();
-        try {
-            fn(&nestedCtx);
-        } catch (...) {
-            ctx->pendingException = std::current_exception();
-        }
-        ctx->vm->decrementJitNativeDepth();
-        if (framePushed)
-        {
-            ctx->vm->popCallStack();
-            framePushed = false;
-        }
-
-        if (nestedCtx.pendingException && !ctx->pendingException) {
-            ctx->pendingException = nestedCtx.pendingException;
-            return;
-        }
-        if (ctx->pendingException) return;
-
-        ctx->returnValue = std::move(nestedCtx.returnValue);
-        ctx->hasReturnValue = nestedCtx.hasReturnValue;
-    }
-
     void jit_call_method_ic(JitContext* ctx,
                              size_t bytecodeOffset,
                              uint32_t methodNameIndex,
@@ -298,6 +193,14 @@ namespace vm::jit
 
             const std::string& rawMethodName =
                 ctx->program->getConstantPool().getString(methodNameIndex);
+            // MYT-615: a null receiver is the script's NullPointerException at
+            // the call's location, as the interpreter raises it.
+            if (vm::runtime::utils::isNullValue(receiverValue))
+            {
+                vm::runtime::utils::ErrorLocationHelper::throwUserExceptionAt(
+                    ctx->program, bytecodeOffset, ctx->vm->getEnvironment(), "NullPointerException",
+                    vm::runtime::utils::nullReceiverCallMessage(rawMethodName));
+            }
             if (trySpecializedCollectionCall(ctx, rawMethodName, argCount))
             {
                 return;
@@ -400,7 +303,9 @@ namespace vm::jit
                         }
                     }
 
-                    if (directTarget && !entry->receiverIsValueObject)
+                    // MYT-637: no room for another native frame: the
+                    // interpreter path below (callMethodFromJitDirect).
+                    if (directTarget && !entry->receiverIsValueObject && ctx->vm->canEnterJitNatively())
                     {
                         // callArgs[0] is already the receiver and [1..argCount]
                         // are the args — same layout jit_call_method_direct
@@ -494,10 +399,6 @@ namespace vm::jit
                     }
                 }
             }
-        }
-        catch (const OSRDeoptException&)
-        {
-            throw;
         }
         catch (...)
         {

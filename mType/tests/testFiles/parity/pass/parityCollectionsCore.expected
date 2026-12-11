@@ -1,0 +1,3 @@
+lists [1, 3, 2] [1, 3, 2] equal true
+set size 2 contains a true
+map x 6 size 2 getOrDefault 9

@@ -1,6 +1,8 @@
 #include "InlineCacheExecutor.hpp"
 #include "ObjectExecutor.hpp"
+#include "../VirtualMachine.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
+#include "../utils/FinalFieldStore.hpp"
 #include "../utils/NullCheckUtils.hpp"
 #include "../validation/AccessValidator.hpp"
 
@@ -24,9 +26,7 @@ namespace vm::runtime
         {
             if (utils::isNullValue(objectValue))
             {
-                const std::string& fieldName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
-                utils::ErrorLocationHelper::throwError<errors::NullPointerException>(context,
-                    "Cannot access field '" + fieldName + "' on null object");
+                throwNullFieldReceiver(instr, false);
             }
         }
 
@@ -125,8 +125,7 @@ namespace vm::runtime
         {
             if (utils::isNullValue(objectValue))
             {
-                utils::ErrorLocationHelper::throwError<errors::NullPointerException>(context,
-                    "Cannot set field '" + fieldName + "' on null object");
+                throwNullFieldReceiver(instr, true);
             }
         }
 
@@ -151,6 +150,10 @@ namespace vm::runtime
                 {
                     instance->ensureFieldVector();
                 }
+                if (entry->isFinal && utils::finalField::slotAssigned(*instance, entry->fieldIndex))
+                {
+                    utils::ErrorLocationHelper::throwRuntimeError(context, utils::finalField::message(fieldName));
+                }
                 instance->setFieldByIndex(entry->fieldIndex, newValue);
                 // Push newValue for assignment chaining.
                 context.stackManager->push(newValue);
@@ -160,6 +163,12 @@ namespace vm::runtime
 
         // IC miss — validate access then cache.
         auto fieldDef = instance->getField(fieldName);
+
+        if (fieldDef && fieldDef->isFinal())
+        {
+            storeFinalFieldOnMiss(instr, objectValue, newValue, classDef, fieldDef->isStatic(), fieldName);
+            return;
+        }
 
         if (fieldDef && fieldDef->getAccessModifier() != ast::AccessModifier::PUBLIC)
         {
@@ -189,6 +198,33 @@ namespace vm::runtime
                 // MYT-194: see handleGetFieldIC — promote once IC hits MONO.
                 tryPromoteFieldToCached(instr, classDef, fieldIndex,
                                          bytecode::OpCode::SET_FIELD_CACHED);
+            }
+        }
+    }
+
+    void InlineCacheExecutor::storeFinalFieldOnMiss(const bytecode::BytecodeProgram::Instruction& instr,
+                                                    const value::Value& objectValue,
+                                                    const value::Value& newValue,
+                                                    const runtimeTypes::klass::ClassDefinition* classDef,
+                                                    bool isStatic,
+                                                    const std::string& fieldName)
+    {
+        using namespace vm::jit::ic;
+
+        // The interpreter's store refuses a second store into the field.
+        context.stackManager->push(objectValue);
+        context.stackManager->push(newValue);
+        objectExecutor->handleSetField(instr);
+
+        // Cached as final: the hit path checks the slot, and the site is
+        // never promoted to SET_FIELD_CACHED nor inlined by the JIT.
+        FieldInlineCache& cache = icTable.getFieldIC(context.instructionPointer);
+        if (cache.state != ICState::MEGAMORPHIC && !isStatic)
+        {
+            size_t fieldIndex = classDef->getFieldIndex(fieldName);
+            if (fieldIndex != SIZE_MAX)
+            {
+                cache.addEntry(classDef, fieldIndex, /*isFinal*/ true);
             }
         }
     }
@@ -394,5 +430,14 @@ namespace vm::runtime
         state.cachedFieldIndex = SIZE_MAX;
         if (state.cachedFieldDeoptCount < 255) ++state.cachedFieldDeoptCount;
         handleSetFieldIC(mut);
+    }
+
+    void InlineCacheExecutor::throwNullFieldReceiver(const bytecode::BytecodeProgram::Instruction& instr,
+                                                     bool isSet) const
+    {
+        const std::string& fieldName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
+        utils::ErrorLocationHelper::throwUserException(
+            context, vm ? vm->getEnvironment() : nullptr, "NullPointerException",
+            std::string(isSet ? "Cannot set field '" : "Cannot access field '") + fieldName + "' on null object");
     }
 }

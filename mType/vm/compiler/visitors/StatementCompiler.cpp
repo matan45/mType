@@ -3,8 +3,10 @@
 #include <cstdint>
 #include "StatementCleanup.hpp"
 #include "GenericScopeHelper.hpp"
+#include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/UndefinedException.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 #include "../validation/CompileTimeValidator.hpp"
 
 namespace vm::compiler::visitors
@@ -14,26 +16,84 @@ namespace vm::compiler::visitors
     {
     }
 
-    bool StatementCompiler::detectReassignment(const std::string& name, std::string& existingClassName)
+    AssignmentTarget StatementCompiler::resolveAssignmentTarget(const std::string& name) const
     {
-        bool isReassignment = false;
-
+        AssignmentTarget target;
+        if (name.find("::") != std::string::npos)
+        {
+            target.kind = AssignmentTarget::Kind::StaticField;
+            return target;
+        }
         if (ctx.functionFrameManager.isInFunction())
         {
-            existingClassName = ctx.variableTracker.getLocalClassNameByName(name);
-            if (!existingClassName.empty() || ctx.variableTracker.existsInCurrentScope(name))
+            const size_t startSlot = ctx.functionFrameManager.currentFrame().localStartSlot;
+            if (const auto* local = ctx.variableTracker.findVisibleLocal(name, startSlot))
             {
-                isReassignment = true;
+                target.kind = AssignmentTarget::Kind::Local;
+                target.type = local->type;
+                target.className = local->className;
+                target.nullable = local->isNullable;
+                target.relativeSlot = local->slot - startSlot;
+                return target;
+            }
+        }
+        // MYT-604: a field of the current class before a same-named global.
+        if (findAssignableField(name))
+        {
+            target.kind = AssignmentTarget::Kind::Field;
+            return target;
+        }
+        if (ctx.globalRegistry.exists(name))
+        {
+            target.kind = AssignmentTarget::Kind::Global;
+            target.type = ctx.globalRegistry.getType(name);
+            target.className = ctx.globalRegistry.getClassName(name);
+            target.nullable = ctx.globalRegistry.isNullable(name);
+            return target;
+        }
+        // Global scope runs in a frame with an empty name.
+        const bool inFunction = ctx.functionFrameManager.isInFunction() &&
+                                !ctx.functionFrameManager.getCurrentFunctionName().empty();
+        target.kind = inFunction ? AssignmentTarget::Kind::NewLocal : AssignmentTarget::Kind::Undeclared;
+        return target;
+    }
+
+    StatementCompiler::AssignableField StatementCompiler::findAssignableField(const std::string& name) const
+    {
+        AssignableField found;
+        // The runtime classRegistry isn't populated for the current class yet
+        // at compile time, so its own fields come from the ClassNode's AST.
+        if (!ctx.currentClassNode || !ctx.functionFrameManager.isInFunction())
+        {
+            return found;
+        }
+        for (const auto& fieldPtr : ctx.currentClassNode->getFields())
+        {
+            auto* fieldNode = dynamic_cast<ast::FieldNode*>(fieldPtr.get());
+            if (fieldNode && fieldNode->getName() == name)
+            {
+                found.ownField = fieldNode;
+                return found;
             }
         }
 
-        if (!isReassignment && ctx.globalRegistry.exists(name))
+        auto classRegistry = ctx.env->getClassRegistry();
+        if (!ctx.currentClassNode->hasParentClass() || !classRegistry)
         {
-            isReassignment = true;
-            existingClassName = ctx.globalRegistry.getClassName(name);
+            return found;
         }
-
-        return isReassignment;
+        auto parentClass = classRegistry->findClass(ctx.currentClassNode->getParentClassName());
+        while (parentClass)
+        {
+            if (auto field = parentClass->getField(name))
+            {
+                found.declaringParent = parentClass;
+                found.inheritedField = field;
+                return found;
+            }
+            parentClass = parentClass->hasParentClass() ? parentClass->getParentClass() : nullptr;
+        }
+        return found;
     }
 
     void StatementCompiler::validateClassOrInterfaceType(ast::AssignmentNode* node)
@@ -43,7 +103,7 @@ namespace vm::compiler::visitors
         if (varType == value::ValueType::OBJECT && !node->getClassName().empty())
         {
             std::string className = node->getClassName();
-            bool isArrayType = className.find("[]") != std::string::npos;
+            bool isArrayType = ::types::TypeConversionUtils::hasArraySuffix(className);
             // MYT-534: a type parameter declared in scope (any spelling: Item,
             // Elem, T1) is not a class to look up; the single-letter shape
             // stays as the fallback for names that leak out of their scope.
@@ -147,9 +207,7 @@ namespace vm::compiler::visitors
         const auto& statements = node->getStatements();
         for (auto& stmt : statements)
         {
-            size_t offsetBefore = ctx.program.getCurrentOffset();
-            stmt->accept(ctx.visitor);
-            emitStatementCleanup(stmt.get(), offsetBefore);
+            statementCleanup::compileStatement(ctx, stmt.get());
         }
 
         if (emitStackScope)
@@ -180,9 +238,7 @@ namespace vm::compiler::visitors
         const auto& statements = node->getStatements();
         for (auto& stmt : statements)
         {
-            size_t offsetBefore = ctx.program.getCurrentOffset();
-            stmt->accept(ctx.visitor);
-            emitStatementCleanup(stmt.get(), offsetBefore);
+            statementCleanup::compileStatement(ctx, stmt.get());
         }
 
         if (shouldManageScope) {
@@ -236,11 +292,6 @@ namespace vm::compiler::visitors
         }
 
         return true;
-    }
-
-    void StatementCompiler::emitStatementCleanup(ast::ASTNode* stmt, size_t offsetBefore)
-    {
-        statementCleanup::emitStatementCleanup(ctx, stmt, offsetBefore);
     }
 
     bool StatementCompiler::isExpressionStatement(ast::ASTNode* node) const

@@ -58,6 +58,14 @@ namespace vm::jit
     void emitCallMethodOpGeneric(JitEmissionState& s,
                                   const bytecode::BytecodeProgram::Instruction& instr);
 
+    // Speculative inlining of a CALL_METHOD site
+    // (JitCompiler_ObjectCallMethodInline.cpp). Checks IC presence, callee
+    // eligibility and boxed mode, then emits the MONO or POLY form with its
+    // slow path. False when the site is not inlined: the caller emits the
+    // call another way.
+    bool tryEmitInlinedMethodCall(JitEmissionState& s,
+                                  const bytecode::BytecodeProgram::Instruction& instr);
+
     // Defined in JitCompiler_ObjectCallMethod.cpp. Looks up the cached JIT
     // pointer for an IC entry, falling back to a fresh JitCodeCache probe if
     // the slot is null (callee tiered up after IC fill). Returns nullptr for
@@ -101,6 +109,7 @@ namespace vm::jit
     bool emitIteratorNextOp(JitEmissionState& s);
     bool emitIteratorCloseOp(JitEmissionState& s);
     bool emitObjectToValueOp(JitEmissionState& s);
+    bool emitValueToObjectOp(JitEmissionState& s);  // MYT-631
 
     // JitCompiler_ObjectTypes.cpp
     bool emitInstanceofOp(JitEmissionState& s,
@@ -130,6 +139,8 @@ namespace vm::jit
     bool emitStackScopeEnterOp(JitEmissionState& s);
     bool emitStackScopeLeaveOp(JitEmissionState& s);
     bool emitCreatePromiseOp(JitEmissionState& s);
+    // MYT-625: THROW through jit_throw_value and the pending-exception exit.
+    bool emitThrowOp(JitEmissionState& s);
     bool emitObjectToValueCreatePromiseOp(JitEmissionState& s);
     bool emitAwaitOp(JitEmissionState& s);
 }

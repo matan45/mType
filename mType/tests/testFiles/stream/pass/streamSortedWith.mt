@@ -1,4 +1,4 @@
-// Test Stream.sortedWith() with custom comparator
+// Test Stream.sorted() with custom comparator
 import * from "../../lib/collections/ArrayList.mt";
 import * from "../../lib/stream/Stream.mt";
 import * from "../../lib/functional/Comparator.mt";
@@ -28,7 +28,7 @@ function main(): void {
 
     // Sort using stream
     IntAscendingComparator comparator = new IntAscendingComparator();
-    Stream<Int> stream = list.stream().sortedWith(comparator);
+    Stream<Int> stream = list.stream().sorted(comparator);
     Int[] sorted = stream.toArray();
 
     print("After sortedWith:");

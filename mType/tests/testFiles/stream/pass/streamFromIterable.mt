@@ -31,7 +31,7 @@ function main(): void {
     set.add(7);
     set.add(3);
     set.add(11);
-    Int[] fromSet = Streams::fromIterable<Int>(set).sortedWith(new IntAsc()).toArray();
+    Int[] fromSet = Streams::fromIterable<Int>(set).sorted(new IntAsc()).toArray();
     print("Set length: " + fromSet.length);
     for (Int v : fromSet) {
         print(v);

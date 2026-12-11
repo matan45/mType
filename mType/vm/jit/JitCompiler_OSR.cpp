@@ -162,6 +162,7 @@ namespace vm::jit
             if (labelIt != s.labels.end())
             {
                 // MYT-211: see emitCodegenLoop in JitCompiler_Core.cpp.
+                reconcileShortCircuitMerge(s, ip);
                 flushAllHints(s);
                 s.cc.bind(labelIt->second);
                 invalidateAllHints(s);
@@ -177,26 +178,19 @@ namespace vm::jit
                 // loop spins forever instead of surfacing the throw.
                 // OSRManager::executeOSRLoop rethrows immediately after the
                 // JIT call returns, so the path is: helper catches → loop
-                // back-edge sees → osrExit → OSRManager rethrows. Bounded
-                // one cc.invoke + cmp + je per outer iteration.
+                // back-edge sees → osrExit → OSRManager rethrows. One
+                // compare and branch per iteration (MYT-613: it was a helper
+                // call, see emitJumpIfPendingException).
                 if (s.backEdgeTargets.find(ip) != s.backEdgeTargets.end())
                 {
-                    InvokeNode* checkInv = nullptr;
-                    s.cc.invoke(Out(checkInv),
-                                reinterpret_cast<uint64_t>(jit_has_pending_exception),
-                                FuncSignature::build<int64_t, const JitContext*>());
-                    checkInv->set_arg(0, s.ctxPtr);
-                    Gp pendingResult = s.cc.new_gp64();
-                    checkInv->set_ret(0, pendingResult);
-
                     Label noPendingExc = s.cc.new_label();
-                    s.cc.test(pendingResult, pendingResult);
-                    s.cc.je(noPendingExc);
+                    emitJumpIfPendingException(s, noPendingExc, false);
                     osrExit(s, ip);
                     s.cc.bind(noPendingExc);
                 }
             }
 
+            dropDeadHints(s);
             const auto& instr = program.getInstruction(ip);
             s.currentIP = ip;
 
@@ -330,6 +324,25 @@ namespace vm::jit
 
         emitCleanup(s);
         cc.mov(byte_ptr(ctxPtr, offsetof(JitContext, hasReturnValue)), 0);
+
+        // MYT-601/608: pending-exception exit, reached only by a jump from a
+        // failing helper (emitPendingExceptionExit / emitStatusExit), bound
+        // as in emitFunctionBody. STORE_LOCAL writes locals through to
+        // memory, so they are current at every such jump: write them back
+        // and flag the exit. OSRManager hands them to the interpreter before
+        // rethrowing, so a catch in this function sees the loop's state
+        // (it used to see the locals from OSR entry).
+        if (s.hasAwaitDeoptExit)
+        {
+            cc.ret();
+            cc.bind(s.functionDeoptExitLabel);
+            invalidateAllHints(s);
+            emitLocalsWriteBack(s);
+            cc.mov(byte_ptr(ctxPtr, offsetof(JitContext, osrFaultExit)), 1);
+            emitCleanup(s);
+            cc.mov(byte_ptr(ctxPtr, offsetof(JitContext, hasReturnValue)), 0);
+            cc.ret();
+        }
         return true;
     }
 

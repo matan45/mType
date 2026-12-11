@@ -81,6 +81,22 @@ namespace vm::jit
         emitUnbox(s, addr, stackIdx, targetType);
     }
 
+    void emitMirrorBoxedPayload(JitEmissionState& s, int stackIdx)
+    {
+        auto& cc = s.cc;
+        constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
+        Gp addr = cc.new_gp64();
+        cc.lea(addr, Mem(s.boxedBase, static_cast<int32_t>(stackIdx * valueSize)));
+        InvokeNode* inv;
+        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_unbox_int),
+                  FuncSignature::build<int64_t, const value::Value*>());
+        inv->set_arg(0, addr);
+        Gp payload = cc.new_gp64();
+        inv->set_ret(0, payload);
+        cc.mov(Mem(s.stackBase, stackIdx * 8), payload);
+        clearSlotHint(s, stackIdx);  // MYT-611: memory only
+    }
+
     void emitBoxOrCopy(JitEmissionState& s, Gp destAddr,
                        int stackOff, SlotType type)
     {

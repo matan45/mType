@@ -11,8 +11,17 @@ namespace vm::bytecode
         return constantPool;
     }
 
+    std::string BytecodeProgram::nextLambdaName() {
+        std::string name;
+        do {
+            name = "__lambda_" + std::to_string(nextLambdaIndex++);
+        } while (functions.find(name) != functions.end());
+        return name;
+    }
+
     void BytecodeProgram::registerFunction(const std::string& name, const FunctionMetadata& metadata) {
         functions[name] = metadata;
+        invalidateFunctionRanges();
 
         // allPrimitiveParams is computed once at registration: the listed types
         // never need convertLambdaArgumentsToInterfaces or auto-boxing at call sites.
@@ -45,7 +54,23 @@ namespace vm::bytecode
         frameNameToMeta[handle.id] = &functions[name];
     }
 
+    void BytecodeProgram::rebuildFrameTables() const {
+        frameNameToId.clear();
+        frameNameToMeta.assign(frameNameById.size(), nullptr);
+        for (uint32_t id = 0; id < frameNameById.size(); ++id) {
+            const std::string& name = frameNameById[id];
+            frameNameToId.emplace(std::string_view(name), id);
+            const auto function = functions.find(name);
+            if (function != functions.end()) {
+                frameNameToMeta[id] = &function->second;
+            }
+        }
+    }
+
     FunctionNameHandle BytecodeProgram::internFrameName(std::string_view name) const {
+        if (frameTablesStale()) {
+            rebuildFrameTables();  // MYT-641: this program is a copy
+        }
         auto it = frameNameToId.find(name);
         if (it != frameNameToId.end()) {
             return FunctionNameHandle{ it->second };
@@ -75,7 +100,14 @@ namespace vm::bytecode
 
     const BytecodeProgram::FunctionMetadata* BytecodeProgram::getFunctionMeta(FunctionNameHandle handle) const {
         if (handle.id >= frameNameToMeta.size()) {
-            return nullptr;
+            if (!frameTablesStale()) {
+                return nullptr;
+            }
+            // MYT-641: this program is a copy and its tables are still
+            // empty. Checked on this path only, so a lookup that is in range
+            // costs what it did.
+            rebuildFrameTables();
+            return handle.id < frameNameToMeta.size() ? frameNameToMeta[handle.id] : nullptr;
         }
         return frameNameToMeta[handle.id];
     }
@@ -120,12 +152,21 @@ namespace vm::bytecode
     }
 
     void BytecodeProgram::addSourceLocation(size_t instructionOffset, uint32_t line, uint32_t column, const std::string& filename) {
-        sourceLocations[instructionOffset] = {line, column, filename};
+        // Built before the table can reallocate: `filename` may be the
+        // filename of a location already in it (a caller copying one
+        // instruction's location to another).
+        SourceLocation location{line, column, filename};
+        if (instructionOffset >= sourceLocations.size()) {
+            sourceLocations.resize(instructionOffset + 1);
+        }
+        sourceLocations[instructionOffset] = std::move(location);
     }
 
     const BytecodeProgram::SourceLocation* BytecodeProgram::getSourceLocation(size_t instructionOffset) const {
-        auto it = sourceLocations.find(instructionOffset);
-        return it != sourceLocations.end() ? &it->second : nullptr;
+        if (instructionOffset >= sourceLocations.size() || !sourceLocations[instructionOffset]) {
+            return nullptr;
+        }
+        return &*sourceLocations[instructionOffset];
     }
 
     void BytecodeProgram::setEntryPoint(size_t offset) {
@@ -146,6 +187,18 @@ namespace vm::bytecode
 
     void BytecodeProgram::registerClass(const ClassMetadata& classMeta) {
         classes.push_back(classMeta);
+    }
+
+    void BytecodeProgram::markTrivialConstructor(const std::string& className, size_t constructorIndex,
+                                                 std::vector<std::pair<std::string, size_t>> copies) {
+        for (auto& classMeta : classes) {
+            if (classMeta.name == className && constructorIndex < classMeta.constructors.size()) {
+                auto& ctor = classMeta.constructors[constructorIndex];
+                ctor.trivial = true;
+                ctor.trivialAssignments = std::move(copies);
+                return;
+            }
+        }
     }
 
     const std::vector<BytecodeProgram::ClassMetadata>& BytecodeProgram::getClasses() const {

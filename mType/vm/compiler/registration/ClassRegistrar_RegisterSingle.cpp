@@ -1,6 +1,7 @@
 #include "ClassRegistrar.hpp"
 #include "AnnotationRetention.hpp"
 #include "../../MethodSignature.hpp"
+#include "../analysis/ValueThisMutation.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../ast/nodes/classes/ConstructorNode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
@@ -82,9 +83,8 @@ namespace vm::compiler::registration
 
         classRegistry->registerClass(className, classDef);
 
-        if (interfaceRegistrar && !classDef->getImplementedInterfaces().empty()) {
-            interfaceRegistrar->validateInterfaceImplementations(classDef, classNode);
-        }
+        // MYT-594: the implements-check needs the linked parent chain, so it
+        // runs after linking (ClassRegistrar::validateImplementedInterfaces).
 
         auto classMetadata = extractClassMetadata(classNode);
         program.registerClass(classMetadata);
@@ -202,6 +202,15 @@ namespace vm::compiler::registration
         const std::string& className,
         std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDef)
     {
+        // MYT-631: the methods of a value class that change `this`. Kept for
+        // the class metadata (methodsChangingThis), so a compiled library
+        // says the same as this registration.
+        std::unordered_set<const ast::MethodNode*> mutating;
+        if (classNode->isValueClass()) {
+            mutating = analysis::ValueThisMutation::mutatingMethods(*classNode, *environment);
+            methodsChangingThis.insert(mutating.begin(), mutating.end());
+        }
+
         for (const auto& method : classNode->getMethods()) {
             auto* methodNode = dynamic_cast<ast::nodes::classes::MethodNode*>(method.get());
             if (!methodNode) continue;
@@ -226,18 +235,24 @@ namespace vm::compiler::registration
             );
 
             methodDef->setSourceLocation(methodNode->getLocation());
+            methodDef->setMutatesThis(mutating.count(methodNode) > 0);
 
             if (methodNode->getGenericReturnType()) {
                 methodDef->setUnifiedReturnType(
                     ::types::TypeConversionBridge::toUnifiedType(methodNode->getGenericReturnType()));
+                // MYT-608: keep the declared `?` for read-side null checks.
+                methodDef->setReturnNullable(methodNode->getGenericReturnType()->isNullable());
             }
             {
                 std::vector<std::pair<std::string, ::types::UnifiedTypePtr>> convertedParams;
+                std::vector<bool> paramNullable;  // MYT-596: the declared `?`
                 for (const auto& [pName, genType] : methodNode->getGenericParameters()) {
                     convertedParams.emplace_back(pName,
                         ::types::TypeConversionBridge::toUnifiedType(genType));
+                    paramNullable.push_back(genType && genType->isNullable());
                 }
                 methodDef->setUnifiedParameters(convertedParams);
+                methodDef->setParameterNullable(std::move(paramNullable));
             }
             methodDef->setGenericTypeParameters(methodNode->getGenericTypeParameters());
 
@@ -364,6 +379,16 @@ namespace vm::compiler::registration
                 fieldNode->getIsFinal(),
                 fieldNode->getAccessModifier()
             );
+
+            // MYT-604: TypeConversionBridge drops the declared `?` (turning it
+            // on there would also enable read-side field null safety, MYT-596),
+            // so the field write check gets it from here.
+            if (const auto& genericType = fieldNode->getGenericType())
+            {
+                fieldDef->setDeclaredNullability(genericType->isNullable()
+                    ? runtimeTypes::klass::FieldNullability::Nullable
+                    : runtimeTypes::klass::FieldNullability::NonNull);
+            }
 
             // MYT-108: field annotations (drop SOURCE-retention per MYT-109).
             for (const auto& annotation : fieldNode->getAnnotations()) {

@@ -16,9 +16,12 @@
 #include "../../value/ValueShim.hpp"
 #include "../../value/AsyncPromiseValue.hpp"
 #include "../../value/PrimitiveTypeTag.hpp"
+#include "../../constants/StdlibContract.hpp"
 
 namespace vm::runtime
 {
+    namespace stdlib = ::constants::stdlib;
+
     void VirtualMachine::executeInstruction(const bytecode::BytecodeProgram::Instruction& instr)
     {
         using OpCode = bytecode::OpCode;
@@ -67,6 +70,8 @@ namespace vm::runtime
         case OpCode::MOD: arithmeticExecutor->handleMod();
             break;
         case OpCode::NEG: arithmeticExecutor->handleNeg();
+            break;
+        case OpCode::INT_TO_FLOAT: arithmeticExecutor->handleIntToFloat();
             break;
         case OpCode::INC: arithmeticExecutor->handleInc();
             break;
@@ -277,7 +282,7 @@ namespace vm::runtime
                 const auto& instance = value::asObject(tos);
                 if (instance->getPrimitiveTag() == value::PrimitiveTypeTag::INT)
                 {
-                    value::Value field = instance->getFieldValue("value");
+                    value::Value field = instance->getFieldValue(stdlib::box::VALUE);
                     if (value::isInt(field))
                     {
                         int64_t raw = value::asInt(field);
@@ -342,7 +347,7 @@ namespace vm::runtime
                 const auto& instance = value::asObject(discriminant);
                 if (instance && instance->getPrimitiveTag() == value::PrimitiveTypeTag::STRING)
                 {
-                    boxedStringField = instance->getFieldValue("value");
+                    boxedStringField = instance->getFieldValue(stdlib::box::VALUE);
                     if (value::isAnyString(boxedStringField))
                     {
                         stringValue = &boxedStringField;
@@ -354,7 +359,7 @@ namespace vm::runtime
                 const auto& instance = value::asValueObject(discriminant);
                 if (instance && instance->getPrimitiveTag() == value::PrimitiveTypeTag::STRING)
                 {
-                    boxedStringField = instance->getFieldValue("value");
+                    boxedStringField = instance->getFieldValue(stdlib::box::VALUE);
                     if (value::isAnyString(boxedStringField))
                     {
                         stringValue = &boxedStringField;

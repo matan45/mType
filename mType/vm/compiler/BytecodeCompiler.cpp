@@ -3,9 +3,11 @@
 #include "../../ast/nodes/annotations/AnnotationDeclarationNode.hpp"
 #include "../../ast/nodes/statements/ImportNode.hpp"
 #include "../../optimizer/passes/annotation_folding/AnnotationConstantResolver.hpp"
+#include "../../types/RecordedType.hpp"
 #include "../../types/TypeConversionUtils.hpp"
 #include "../../types/TypeConversionBridge.hpp"
 #include "analysis/NestedReferenceCollector.hpp"
+#include "visitors/GenericScopeHelper.hpp"
 #include <stdexcept>
 
 namespace
@@ -78,6 +80,22 @@ namespace vm::compiler
         typeInference.setGenericTypeBindingsStack(&context.genericTypeBindingStack);
         typeInference.setResolvedFunctionCallTypes(&context.resolvedFunctionCallTypes);
         typeInference.setNullNarrowingTracker(&context.nullNarrowing);
+        // MYT-608: a bare field name and `this.f` are one null-fact key.
+        context.nullNarrowing.setKeyResolver([&inference = typeInference](const std::string& key) {
+            return inference.canonicalNullKey(key);
+        });
+        // MYT-612: a name is a global where no local of that name is visible.
+        context.nullNarrowing.setGlobalPredicate([this](const std::string& name) {
+            const size_t start = context.functionFrameManager.isInFunction()
+                ? context.functionFrameManager.currentFrame().localStartSlot : 0;
+            return context.variableTracker.resolveLocal(name, start) == SIZE_MAX &&
+                   context.globalRegistry.exists(name);
+        });
+        // MYT-600: generic-argument invariance treats type parameters in scope
+        // (class, method, function) as non-concrete, whatever their spelling.
+        typeValidator.setTypeParameterOracle([this](const std::string& name) {
+            return visitors::isTypeParamInScope(context, name);
+        });
 
         context.compileTimeValidator = compileTimeValidator.get();
         classRegistrar.setCompileTimeValidator(compileTimeValidator.get());
@@ -104,6 +122,11 @@ namespace vm::compiler
             metadata.isNative = true;
             metadata.parameterCount = 0;
             metadata.startOffset = 0;
+            // A native owns no instructions. Left unset this was heap garbage,
+            // which made offset-range scans over getFunctions() (peephole
+            // jump threading) "find" natives at random.
+            metadata.instructionCount = 0;
+            metadata.localCount = 0;
             metadata.returnType = "";
             applyBuiltinNativeMetadata(name, metadata);
             program.registerFunction(name, metadata);
@@ -160,7 +183,11 @@ namespace vm::compiler
         }
 
         // Visit the root node to generate bytecode
-        root->accept(*this);
+        {
+            // MYT-611: top-level lambdas are analysed against the program.
+            visitors::EnclosingBodyScope topLevelBody(context, root, /*programLevel=*/true);
+            root->accept(*this);
+        }
 
         // Publish the top-level local count before tearing the frame down —
         // OSR needs this to tier-up loops at script scope (the top-level
@@ -280,7 +307,12 @@ namespace vm::compiler
                 if (auto* funcNode = dynamic_cast<ast::FunctionNode*>(method.get())) {
                     bytecode::BytecodeProgram::InterfaceMethodSignature sig;
                     sig.name = funcNode->getName();
-                    sig.returnType = ::types::TypeConversionUtils::getTypeDisplayName(funcNode->getReturnType());
+                    // MYT-612: declared types ("Box"), not value types ("object").
+                    sig.returnType = ::types::RecordedType::of(funcNode->getGenericReturnType().get(),
+                                                               funcNode->getReturnType());
+                    // MYT-611 (.mtc v16): the declared `?` of the return type.
+                    sig.returnNullable = funcNode->getGenericReturnType() &&
+                                         funcNode->getGenericReturnType()->isNullable();
 
                     const auto& params = funcNode->getGenericParameters();
                     for (const auto& [paramName, genType] : params) {
@@ -289,8 +321,10 @@ namespace vm::compiler
                             auto uType = ::types::TypeConversionBridge::toUnifiedType(genType);
                             vType = uType->isGenericParameter() ? value::ValueType::OBJECT : uType->toValueType();
                         }
-                        sig.parameterTypes.push_back(::types::TypeConversionUtils::getTypeDisplayName(vType));
+                        sig.parameterTypes.push_back(::types::RecordedType::of(genType.get(), vType));
                         sig.parameterNames.push_back(paramName);
+                        // MYT-615 (.mtc v17): the declared `?` of the parameter.
+                        sig.parameterNullable.push_back(genType && genType->isNullable());
                     }
 
                     const auto& methodGenericParams = funcNode->getGenericTypeParameters();
@@ -329,6 +363,9 @@ namespace vm::compiler
     void BytecodeCompiler::linkParentClasses(ast::ASTNode* node)
     {
         classRegistrar.linkParentClasses(node);
+        // MYT-594/595: the implements-check needs every parent link and its
+        // type substitutions in place, including for imported classes.
+        classRegistrar.validateImplementedInterfaces(node);
     }
 
     void BytecodeCompiler::applyImportAliases(ast::ASTNode* node)

@@ -18,15 +18,19 @@ class Child extends Parent {
 Class childClass = Class::forName("Child");
 print("Child class name: " + childClass.getName());
 
-Class parentClass = childClass.getSuperclass();
+Class? parentClass = childClass.getSuperclass();
 if (parentClass != null) {
     print("Child's superclass: " + parentClass.getName());
 } else {
     print("Child has no superclass");
 }
 
-// Test Parent's superclass
-Class grandParentClass = parentClass.getSuperclass();
+// Test Parent's superclass (MYT-624: getSuperclass() returns Class?, so each
+// step of the chain is checked before the next)
+Class? grandParentClass = null;
+if (parentClass != null) {
+    grandParentClass = parentClass.getSuperclass();
+}
 if (grandParentClass != null) {
     print("Parent's superclass: " + grandParentClass.getName());
 } else {
@@ -34,7 +38,10 @@ if (grandParentClass != null) {
 }
 
 // Test GrandParent's superclass (should be null or Object)
-Class gpSuperclass = grandParentClass.getSuperclass();
+Class? gpSuperclass = null;
+if (grandParentClass != null) {
+    gpSuperclass = grandParentClass.getSuperclass();
+}
 if (gpSuperclass != null) {
     print("GrandParent's superclass: " + gpSuperclass.getName());
 } else {

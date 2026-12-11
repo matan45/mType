@@ -35,7 +35,9 @@ namespace tests::testSuite
                         passPath + "continueStatement.mt");
         addOutputVerificationTest("Nested Loops with Break Continue",
                         passPath + "nestedLoopsWithBreakContinue.mt");
-        addTestFromFile("Nested Loop Break Continue Limits",
+        // MYT-630 (item 3): output-checked; its .expected (a 5-space margin
+        // and a lost "Test 1: ") never matched, unseen while unchecked.
+        addOutputVerificationTest("Nested Loop Break Continue Limits",
                         passPath + "nestedLoopBreakContinueLimits.mt");
 
         // MYT-382: break binds to the innermost loop, not an enclosing switch.
@@ -486,5 +488,35 @@ namespace tests::testSuite
                         passPath + "finallyMasksTryException.mt");
         addOutputVerificationTest("Deeply Nested Blocks",
                         passPath + "deeplyNestedBlocks.mt");
+
+        // === MYT-612: a case label has the switch expression's type ===
+        addTestFromFile("MYT-612 Int Case Labels On A Bool Switch",
+                        errorPath + "myt612SwitchBoolCaseInt.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Switch case value of type int cannot match a switch on bool");
+        addTestFromFile("MYT-612 String Case Label On An Int Switch",
+                        errorPath + "myt612SwitchIntCaseString.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Switch case value of type string cannot match a switch on int");
+
+        // === MYT-572: JIT short-circuit merge with a boxed right operand ===
+        // `count < max && this.flag` returned the stale boxed slot on the jump
+        // path after tier-up (JitCompiler_ControlFlow.cpp
+        // reconcileShortCircuitMerge). Found through LimitingIterator.hasNext.
+        addOutputVerificationTest("MYT-572 Short-Circuit With Boxed Right Operand HotLoop",
+                                  passPath + "shortCircuitBoxedOperandHot.mt");
+
+        // === MYT-637: deep recursion under the JIT stays on the native stack ===
+        // The JIT bounded its native recursion by a frame count (256), not by
+        // bytes; ~4 KB frames overflowed a 1 MB stack from depth ~250 and the
+        // process died with 0xC00000FD. Both run in both tiers.
+        addOutputVerificationTest("MYT-637 Recursion 900 Deep With A Hot Loop At The Bottom",
+                                  passPath + "myt637DeepRecursionHotLoopAtBottom.mt");
+        addOutputVerificationTest("MYT-637 Recursion 400 Deep With A Stream Pipeline At The Bottom",
+                                  passPath + "myt637DeepRecursionStreamPipeline.mt");
+        // The JIT's direct self-call checks the stack bytes too: a
+        // self-recursion with large frames below a deep boxed one.
+        addOutputVerificationTest("MYT-637 Self-Recursion Below A Deep Recursion",
+                                  passPath + "myt637BoxedThenSelfDirectRecursion.mt");
     }
 }

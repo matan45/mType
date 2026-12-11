@@ -1,0 +1,8 @@
+ArrayList addRange(self): true -> [1, 2, 3, 1, 2, 3]
+LinkedList addRange(self): true -> [1, 2, 3, 1, 2, 3]
+HashSet addRange(self): false, size 3
+containsAll(self): true
+retainAll(self): false, size 6
+ArrayList removeAll(self): true, empty true
+LinkedList removeAll(self): true, empty true
+HashSet removeAll(self): true, empty true

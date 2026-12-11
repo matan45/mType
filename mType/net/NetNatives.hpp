@@ -6,9 +6,11 @@
 #include "../environment/Environment.hpp"
 #include "../environment/registry/NativeRegistry.hpp"
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace vm::runtime { class VirtualMachine; }
+namespace runtime { class EventLoop; }
 
 namespace net
 {
@@ -18,8 +20,11 @@ namespace net
         // Register all __net_* functions in the environment.
         static void registerAll(std::shared_ptr<environment::Environment> env);
 
-        // Process-exit cleanup: close all open sockets/servers and join threads.
-        static void cleanup();
+        // Teardown of the interpreter whose Environment is `owner`: closes
+        // the sockets and servers it opened and joins their threads.
+        // MYT-613: this used to close every socket and server of the process,
+        // so destroying one interpreter cut the connections of the others.
+        static void cleanup(const void* owner);
 
     private:
         using NativeContext = environment::NativeContext;
@@ -39,14 +44,22 @@ namespace net
         static value::Value __net_socket_isConnected(void* userData, NativeContext& ctx, std::span<const value::Value> args);
         static value::Value __net_socket_setTimeout(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
-        // ---- TCP server -------------------------------------------------
+        // ---- TCP server (NetNatives_Server.cpp) --------------------------
         static value::Value __net_tcpserver_create(void* userData, NativeContext& ctx, std::span<const value::Value> args);
         static value::Value __net_tcpserver_listen(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        // MYT-644: listen on one address; the port actually bound.
+        static value::Value __net_tcpserver_listenOn(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        static value::Value __net_tcpserver_port(void* userData, NativeContext& ctx, std::span<const value::Value> args);
         static value::Value __net_tcpserver_onConnection(void* userData, NativeContext& ctx, std::span<const value::Value> args);
         static value::Value __net_tcpserver_onError(void* userData, NativeContext& ctx, std::span<const value::Value> args);
         static value::Value __net_tcpserver_stop(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
         // ---- helpers ----------------------------------------------------
+        // MYT-640: the VM's event loop (created on first use).
+        static ::runtime::EventLoop& loopOf(NativeContext& ctx, const char* funcName);
+        // listen and listenOn; a failure throws a catchable ConnectionException.
+        static void startServer(NativeContext& ctx, int handle, const std::string& host,
+                                int64_t port, const char* funcName);
         static void validateArgCount(std::span<const value::Value> args, size_t expected,
                                      const std::string& funcName);
         static std::string extractString(const value::Value& arg, const std::string& funcName);

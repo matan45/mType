@@ -1,4 +1,6 @@
 #include "JitHelpers.hpp"
+#include <optional>
+#include "../runtime/utils/TypeArgResolution.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/ObjectInstancePool.hpp"
@@ -10,6 +12,7 @@
 #include "../runtime/RuntimeFlags.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
+#include "../../constants/StdlibContract.hpp"
 #include "guards/DeoptimizationHandler.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -145,6 +148,14 @@ namespace vm::jit
             std::string baseClassName =
                 parseGenericTypeName(className, ctx->environment, genericTypeBindings);
 
+            // MYT-570: a HashMap / HashSet must be created through
+            // VirtualMachine::createObject, which attaches the native store.
+            // Their constructors are not trivial today; this keeps a future
+            // trivial one from silently skipping the store.
+            if (baseClassName == ::constants::stdlib::hashMap::NAME ||
+                baseClassName == ::constants::stdlib::hashSet::NAME)
+                return;
+
             auto classDef = ctx->environment->findClass(baseClassName);
             if (!classDef)
                 return;
@@ -197,12 +208,22 @@ namespace vm::jit
             if (!entry.classDef || entry.argCount != argCount)
                 return false;
 
+            // MYT-612: the cache keeps the spelled type arguments; a type
+            // parameter among them takes this creation's frame binding.
+            auto acquire = [&]() {
+                if (entry.genericTypeBindings.empty())
+                    return value::ObjectInstancePool::getInstance().acquire(entry.classDef);
+                std::optional<vm::runtime::utils::CreationTypeArgs> resolved;
+                if (ctx->vm)
+                    resolved = vm::runtime::utils::resolvedCreationTypeArgs(entry.genericTypeBindings,
+                                                                            ctx->vm->getCallStack());
+                return value::ObjectInstancePool::getInstance().acquire(
+                    entry.classDef, resolved ? *resolved : entry.genericTypeBindings);
+            };
+
             if (entry.trivialConstructorFastPath)
             {
-                auto instance = entry.genericTypeBindings.empty()
-                    ? value::ObjectInstancePool::getInstance().acquire(entry.classDef)
-                    : value::ObjectInstancePool::getInstance().acquire(
-                          entry.classDef, entry.genericTypeBindings);
+                auto instance = acquire();
                 instance->ensureFieldVector();
                 for (const auto& [fieldIdx, paramIdx] : entry.trivialFieldIndexAssignments)
                 {
@@ -217,10 +238,7 @@ namespace vm::jit
 
             if (entry.defaultNoCtorFastPath)
             {
-                auto instance = entry.genericTypeBindings.empty()
-                    ? value::ObjectInstancePool::getInstance().acquire(entry.classDef)
-                    : value::ObjectInstancePool::getInstance().acquire(
-                          entry.classDef, entry.genericTypeBindings);
+                auto instance = acquire();
                 *dest = value::Value(instance);
                 return true;
             }
@@ -251,10 +269,6 @@ namespace vm::jit
             }
 
             throw errors::RuntimeException("JIT: cannot create object '" + className + "'");
-        }
-        catch (const OSRDeoptException&)
-        {
-            throw;
         }
         catch (...)
         {
@@ -289,10 +303,6 @@ namespace vm::jit
             }
 
             throw errors::RuntimeException("JIT: cannot create value object '" + className + "'");
-        }
-        catch (const OSRDeoptException&)
-        {
-            throw;
         }
         catch (...)
         {
@@ -360,14 +370,26 @@ namespace vm::jit
 
             throw errors::RuntimeException("JIT: cannot create stack object '" + className + "'");
         }
-        catch (const OSRDeoptException&)
-        {
-            throw;
-        }
         catch (...)
         {
             ctx->pendingException = std::current_exception();
         }
+    }
+
+    void jit_value_to_object(value::Value* val)
+    {
+        if (!value::isValueObject(*val))
+        {
+            return;
+        }
+        const auto valueObj = value::asValueObject(*val);
+        if (!valueObj || !valueObj->getClassDefinition())
+        {
+            return;
+        }
+        auto instance = value::ObjectInstancePool::getInstance().acquire(valueObj->getClassDefinition());
+        instance->loadFromValueObject(*valueObj);
+        *val = value::Value(instance);
     }
 
     void jit_object_to_value(value::Value* val)
@@ -377,22 +399,7 @@ namespace vm::jit
             return;
         }
 
-        auto instance = value::asObject(*val);
-        auto classDef = instance->getClassDefinition();
-        auto valueObj = std::make_shared<value::ValueObject>(classDef);
-
-        const auto& fieldIndexMap = classDef->getFieldIndexMap();
-        for (const auto& [name, index] : fieldIndexMap)
-        {
-            valueObj->setFieldByIndex(index, instance->getFieldValue(name));
-        }
-
-        for (const auto& [param, type] : instance->getGenericTypeBindings())
-        {
-            valueObj->setGenericTypeBinding(param, type);
-        }
-
-        *val = valueObj;
+        *val = value::asObject(*val)->toValueObject();
     }
 
     // Speculative-inline value-class temp materialisation. Mirrors

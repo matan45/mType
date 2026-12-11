@@ -31,7 +31,7 @@ function main(): void {
 
     // Int reduce
     print("--- Int reduce ---");
-    Int product = Streams::of(numbers).reduceWithIdentity(1, (a, b) -> a * b);
+    Int product = Streams::of(numbers).reduce(1, (a, b) -> a * b);
     print("Product 1*2*3*4*5: " + product.getValue());
 
     // Int allMatch / anyMatch

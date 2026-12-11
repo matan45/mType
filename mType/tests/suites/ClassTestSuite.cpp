@@ -248,6 +248,10 @@ namespace tests::testSuite
                         passPath + "objectAsType.mt");
         addOutputVerificationTest("Object Equals Null",
                         passPath + "objectEqualsNull.mt");
+        // MYT-621 (item 1), MYT-620 (item 7): default equals/hashCode over
+        // box, value-object and array fields
+        addOutputVerificationTest("MYT-621 Default Equals And HashCode Over Box And Array Fields",
+                        passPath + "myt621DefaultEqualsBoxAndArrayFields.mt");
         addOutputVerificationTest("Value Class Object Methods",
                         passPath + "valueClassObjectMethods.mt");
 
@@ -542,6 +546,14 @@ namespace tests::testSuite
                         passPath + "valueClassCopySemantics.mt");
         addOutputVerificationTest("Value Class Structural Equality",
                         passPath + "valueClassEquality.mt");
+        // MYT-570 (bug 1): equals on a value class without its own equals
+        // compares fields, like ==; it was always false, and threw once compiled.
+        addOutputVerificationTest("MYT-570 Value Class Default Equals",
+                        passPath + "valueClassDefaultEquals.mt");
+        // MYT-570: the native Object methods in JIT-compiled code (they threw
+        // "has no bytecode" there).
+        addOutputVerificationTest("MYT-570 Object Methods Without Bytecode HotLoop",
+                        passPath + "objectNativeMethodsHot.mt");
         addOutputVerificationTest("Value Class Implements Interface",
                         passPath + "valueClassImplements.mt");
         addOutputVerificationTest("Value Class Nested",
@@ -638,5 +650,127 @@ namespace tests::testSuite
                         passPath + "fieldShadowingParent.mt");
         addOutputVerificationTest("Static Field In Abstract Class",
                         passPath + "staticFieldInAbstractClass.mt");
+
+        // === MYT-565: capability probes for the collections/Stream design (spike) ===
+        // Probe 3: field inherited from a GENERIC parent, by bare name (MYT-498).
+        // Backs the MYT-573 rule "abstract bases declare no fields". The
+        // `this.field` half is covered by genericInheritance.mt above.
+        // tripwires: both flip when MYT-498 lands (read prints 3; write prints 99 / 99)
+        addTestFromFile("MYT-565 Probe 3 Inherited Generic Field Bare Read Rejected",
+                        errorPath + "probeInheritedFieldRead.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Variable 'baseCount' is not defined");
+        addOutputVerificationTest("MYT-565 Probe 3w Inherited Generic Field Bare Write Shadows",
+                        passPath + "probeInheritedFieldWriteBareShadows.mt");
+
+        // === MYT-608: statics bind to the declaring class; unqualified calls ===
+        addOutputVerificationTest("MYT-608 Static Methods And Fields Through A Subclass",
+                        passPath + "myt608StaticViaSubclass.mt");
+        addTestFromFile("MYT-608 Unqualified Static Call Arguments Are Checked",
+                        errorPath + "myt608UnqualifiedStaticArgMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'S::f' parameter 1 expects int but got string");
+
+        // === MYT-610: the trivial-constructor fast path matches the constructor's bytecode ===
+        addOutputVerificationTest("MYT-610 Trivial Constructor Binds Same-Named Parameters",
+                        passPath + "myt610TrivialCtorAutoBind.mt");
+        addOutputVerificationTest("MYT-610 Implicit Super Runs The Parent Constructor",
+                        passPath + "myt610TrivialCtorImplicitSuper.mt");
+        addOutputVerificationTest("MYT-610 Literal Field Initializers Run",
+                        passPath + "myt610TrivialCtorLiteralInitializer.mt");
+        addOutputVerificationTest("MYT-610 Non-Literal Field Initializers Run Per Instance",
+                        passPath + "myt610TrivialCtorNonLiteralInitializer.mt");
+        addOutputVerificationTest("MYT-610 Int Argument Widens Into A Float Field",
+                        passPath + "myt610TrivialCtorIntToFloatField.mt");
+        addOutputVerificationTest("MYT-610 Empty Parent Constructors Keep The Fast Path",
+                        passPath + "myt610TrivialCtorEmptyParentChain.mt");
+        addOutputVerificationTest("MYT-610 JIT Field Read Off A Temporary Object",
+                        passPath + "myt610JitFieldReadOffTemporary.mt");
+
+        // === MYT-612: a field store on a value object is written back (C# struct rule) ===
+        addOutputVerificationTest("MYT-612 Value Field Store Writes The Copy Back",
+                        passPath + "myt612ValueFieldWriteBack.mt");
+        addTestFromFile("MYT-612 Field Of A Value-Class Temporary",
+                        errorPath + "myt612ValueFieldOfTemporary.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot modify a field of a value-class temporary");
+        addTestFromFile("MYT-612 Field Of A Final Value-Class Variable",
+                        errorPath + "myt612ValueFieldOfFinal.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot modify a field of final variable 'p'");
+        addTestFromFile("MYT-612 Field Of A Field Of A Value-Class Array Element",
+                        errorPath + "myt612ValueFieldOfElementField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot modify a field of a value-class field of an array element in place");
+
+        // === MYT-631: a method that changes `this` is written back too (MYT-613 item 2) ===
+        addOutputVerificationTest("MYT-631 Value Method Call Writes The Changed Value Back",
+                        passPath + "myt631ValueMethodWriteBack.mt");
+        addOutputVerificationTest("MYT-631 Value Method Write-Back In Hot Code",
+                        passPath + "myt631ValueMethodWriteBackHot.mt");
+        addTestFromFile("MYT-631 Changing Method On A Final Value-Class Variable",
+                        errorPath + "myt631MutatingCallOnFinalVariable.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot call 'bump' on final variable 'c'");
+        addTestFromFile("MYT-631 Changing Method Through A Final Value-Class Variable",
+                        errorPath + "myt631MutatingCallThroughFinalVariable.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot call 'bump' on final variable 'w'");
+        addTestFromFile("MYT-631 Changing Method On A Final Value-Class Field",
+                        errorPath + "myt631MutatingCallOnFinalField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot call 'bump' on final field 'kept'");
+        addTestFromFile("MYT-631 Field Store Through A Final Value-Class Field",
+                        errorPath + "myt631FieldStoreThroughFinalField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot modify a field of final field 'fixed'");
+
+        // === MYT-632: a final field is stored only by its class's constructors ===
+        // The inline-cache store path of both tiers used to skip the final
+        // check, so `b.count = 5` went through unless --no-jit. A store
+        // outside a constructor of the declaring class is now a compile
+        // error; the run-time check stays as the backstop on every route.
+        addOutputVerificationTest("MYT-632 Final Fields Assigned In Constructors",
+                        passPath + "myt632FinalFieldsAssignedInConstructor.mt");
+        addTestFromFile("MYT-632 Final Field Store Outside A Constructor",
+                        errorPath + "myt632FinalFieldStoreOutsideConstructor.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign to final field 'count' of class 'Box' outside a constructor of 'Box'");
+        addTestFromFile("MYT-632 Final Object Field Store In A Function",
+                        errorPath + "myt632FinalObjectFieldStoreInFunction.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign to final field 'fixed' of class 'Holder' outside a constructor of 'Holder'");
+        addTestFromFile("MYT-632 Final Field Increment In A Method",
+                        errorPath + "myt632FinalFieldIncrementInMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign to final field 'c' of class 'Tally' outside a constructor of 'Tally'");
+        addTestFromFile("MYT-632 Final Field Bare-Name Increment In A Method",
+                        errorPath + "myt632FinalFieldBareIncrementInMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign to final field 'c' of class 'Tally' outside a constructor of 'Tally'");
+        addTestFromFile("MYT-632 Final Field Of Another Object In A Constructor",
+                        errorPath + "myt632FinalFieldOfAnotherObject.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign to final field 'c' of class 'Pair' of another object");
+        addTestFromFile("MYT-632 Parent's Final Field In A Child Constructor",
+                        errorPath + "myt632FinalParentFieldInChildConstructor.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign to final field 'c' of class 'Base' outside a constructor of 'Base'");
+        addTestFromFile("MYT-632 Final Field In A Constructor's Lambda",
+                        errorPath + "myt632FinalFieldInConstructorLambda.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign to final field 'c' of class 'Lam' outside a constructor of 'Lam'");
+        addTestFromFile("MYT-632 Final Field Through super",
+                        errorPath + "myt632FinalFieldThroughSuper.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign to final field 'c' of class 'Base' outside a constructor of 'Base'");
+        addTestFromFile("MYT-632 Final Field Of An Array Element",
+                        errorPath + "myt632FinalFieldOfArrayElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign to final field 'count' of class 'Box' outside a constructor of 'Box'");
+        addTestFromFile("MYT-632 Second Final Store After The Constructor Is Hot",
+                        errorPath + "myt632FinalFieldSecondStoreHot.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign to final field 'c'");
     }
 }

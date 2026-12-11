@@ -3,11 +3,12 @@
 #include "MtcPathResolver.hpp"
 #include "../../types/TypeSignature.hpp"
 #include "../../version/Version.hpp"
+#include <utility>
 
 namespace project::mtclib
 {
     MtcLibProgram MtcLibBuilder::build(
-        const vm::bytecode::BytecodeProgram& program,
+        vm::bytecode::BytecodeProgram&& program,
         const ProjectConfig& config,
         const environment::registry::ExportRegistry& exportRegistry)
     {
@@ -29,8 +30,8 @@ namespace project::mtclib
         // cross-library symbol references (MYT-72+)
         lib.imports = {};
 
-        // Embed the full bytecode program
-        lib.bytecodeProgram = program;
+        // Embed the full bytecode program (the exports above are read first).
+        lib.bytecodeProgram = std::move(program);
 
         return lib;
     }

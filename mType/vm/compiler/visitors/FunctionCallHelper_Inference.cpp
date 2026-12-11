@@ -1,4 +1,7 @@
 #include "FunctionCallHelper.hpp"
+#include "ArrayLiteralRetype.hpp"
+#include "ParameterValidator.hpp"
+#include "../../../environment/registry/TypeCatalog.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../../errors/TypeException.hpp"
@@ -179,6 +182,14 @@ namespace vm::compiler::visitors
                     typeBindings[binding.parameterName] = binding.concreteType;
                     continue;
                 }
+                // MYT-602: a primitive argument is auto-boxed into its Box
+                // class: `Box::create(true)` for a `Box<Bool>` binds T = Bool.
+                const auto catalog = ctx.env->getTypeCatalog();
+                if (catalog && !it->second.empty() && catalog->getBoxClassName(it->second) == binding.concreteType)
+                {
+                    typeBindings[binding.parameterName] = binding.concreteType;
+                    continue;
+                }
 
                 throw errors::TypeException(
                     "Type parameter '" + binding.parameterName +
@@ -190,29 +201,55 @@ namespace vm::compiler::visitors
         }
     }
 
+    std::string FunctionCallHelper::resolveStaticCallMetadataName(ast::FunctionCallNode* node,
+                                                                  const std::string& functionName)
+    {
+        std::string qualified = functionName;
+        if (qualified.rfind("this::", 0) == 0 && ctx.currentClassNode)
+        {
+            qualified = ctx.currentClassNode->getClassName() + qualified.substr(4);
+        }
+        // MYT-610: the method is after the LAST `::` (`A::B::m` names `m`
+        // on `A::B`), as for static fields.
+        const size_t scope = qualified.rfind("::");
+        const std::string className = qualified.substr(0, scope);
+        const std::string methodName = qualified.substr(scope + 2);
+        auto classDef = ctx.env->findClass(className);
+        if (!classDef)
+        {
+            return functionName;
+        }
+
+        return overloadResolver->resolveStaticMethodOverload(
+            className, methodName, node->getArguments(), node->getLocation());
+    }
+
     void FunctionCallHelper::validateFunctionParameters(ast::FunctionCallNode* node, const std::string& functionName,
+                                                        const std::string& resolvedFunctionName,
                                                         const std::vector<std::unique_ptr<ast::ASTNode>>& arguments)
     {
-        // Skip method calls (contain "::") — those validate via the method path.
+        // MYT-602: static calls (`Cls::m(x)`) are checked like method calls,
+        // against the resolved overload. They used to skip every check.
         if (functionName.find("::") != std::string::npos)
+        {
+            ParameterValidator(ctx).validateMethodParameters(functionName, resolvedFunctionName,
+                                                             arguments, node->getLocation());
+            return;
+        }
+
+        // MYT-602: an overloaded call is checked against the overload that
+        // resolution picked (its mangled name). The bare name holds whichever
+        // overload registered last, so only skip when no overload was picked
+        // (inside a class, or when the explicit-type-argument filter found
+        // none and resolution fell back to the bare name).
+        auto funcRegistry = ctx.env->getFunctionRegistry();
+        if (funcRegistry && resolvedFunctionName == functionName &&
+            funcRegistry->getAllFunctionOverloads(functionName).size() > 1)
         {
             return;
         }
 
-        // Multiple overloads: overload resolution handles selection; skip count/type
-        // checks here so we don't reject a call against the first overload's signature.
-        auto funcRegistry = ctx.env->getFunctionRegistry();
-        if (funcRegistry)
-        {
-            auto overloads = funcRegistry->getAllFunctionOverloads(functionName);
-
-            if (overloads.size() > 1)
-            {
-                return;
-            }
-        }
-
-        const auto* funcMetadata = ctx.program.getFunction(functionName);
+        const auto* funcMetadata = ctx.program.getFunction(resolvedFunctionName);
         if (!funcMetadata)
         {
             return;
@@ -238,6 +275,11 @@ namespace vm::compiler::visitors
         {
             return;
         }
+
+        // The callee's own type parameters can survive substitution; they are
+        // never concrete type arguments.
+        const std::unordered_set<std::string> calleeTypeParameters(
+            funcMetadata->genericTypeParameters.begin(), funcMetadata->genericTypeParameters.end());
 
         for (size_t i = 0; i < arguments.size(); ++i)
         {
@@ -275,10 +317,20 @@ namespace vm::compiler::visitors
                 expectedType != "string" && expectedType != "bool" &&
                 expectedType != "void")
             {
-                bool expectedIsArray = (expectedType.find("[]") != std::string::npos ||
+                bool expectedIsArray = (::types::TypeConversionUtils::hasArraySuffix(expectedType) ||
                                        expectedType.find("Array<") == 0);
                 if (expectedIsArray && argType == value::ValueType::ARRAY)
                 {
+                    // MYT-602: same rule as an assignment (it used to accept any array).
+                    if (auto mismatch = mismatchedArrayArgument(ctx, arguments[i].get(), expectedType,
+                                                                &calleeTypeParameters, node->getLocation()))
+                    {
+                        throw errors::TypeException(
+                            "Function '" + functionName + "' parameter " + std::to_string(i + 1) +
+                            " expects " + expectedType + " but got " + *mismatch,
+                            node->getLocation()
+                        );
+                    }
                     continue;
                 }
 
@@ -316,72 +368,28 @@ namespace vm::compiler::visitors
                 {
                     std::string argClassName = ctx.typeInference.inferExpressionClassName(arguments[i].get());
 
-                    // Normalize array types: "int[]" -> "Array<int>", "int[][]" -> "Array<Array<int>>".
-                    auto normalizeArrayType = [](const std::string& type) -> std::string
+                    // MYT-600: the shared assignability rule. A generic argument
+                    // of the parameter's own class used to be accepted without
+                    // comparing type arguments ("validates at runtime").
+                    if (!argClassName.empty() && !dynamic_cast<ast::NullNode*>(arguments[i].get()) &&
+                        ctx.typeValidator.classifyObjectAssignment(expectedType, argClassName, &calleeTypeParameters) !=
+                            types::TypeValidator::ObjectAssignability::Ok)
                     {
-                        std::string normalized = type;
-                        size_t arrayDepth = 0;
-
-                        while (normalized.length() >= 2 && normalized.substr(normalized.length() - 2) == "[]")
-                        {
-                            arrayDepth++;
-                            normalized = normalized.substr(0, normalized.length() - 2);
-                        }
-
-                        for (size_t i = 0; i < arrayDepth; ++i)
-                        {
-                            normalized = "Array<" + normalized + ">";
-                        }
-
-                        return normalized;
-                    };
-
-                    std::string normalizedArgClassName = normalizeArrayType(argClassName);
-                    std::string normalizedExpectedType = normalizeArrayType(expectedType);
-
-                    // Non-nullable values are always assignable to nullable parameters.
-                    normalizedExpectedType = ::types::TypeConversionUtils::stripNullable(normalizedExpectedType);
-
-                    if (!argClassName.empty() && normalizedArgClassName != normalizedExpectedType)
-                    {
-                        bool isGenericMatch = false;
-                        size_t expectedAngle = normalizedExpectedType.find('<');
-                        size_t argAngle = normalizedArgClassName.find('<');
-
-                        if (expectedAngle != std::string::npos && argAngle != std::string::npos)
-                        {
-                            // Both are generic types with the same base — argument
-                            // compatibility validates at runtime.
-                            std::string expectedBase = normalizedExpectedType.substr(0, expectedAngle);
-                            std::string argBase = normalizedArgClassName.substr(0, argAngle);
-                            if (expectedBase == argBase)
-                            {
-                                isGenericMatch = true;
-                            }
-                        }
-
-                        if (!isGenericMatch)
-                        {
-                            std::string resolvedExpected = ::types::TypeConversionUtils::stripNullable(expectedType);
-                            if (!ctx.typeValidator.isClassCompatible(argClassName, resolvedExpected))
-                            {
-                                if (!dynamic_cast<ast::NullNode*>(arguments[i].get()))
-                                {
-                                    throw errors::TypeException(
-                                        "Function '" + functionName + "' parameter " + std::to_string(i + 1) +
-                                        " expects " + expectedType + " but got " + argClassName,
-                                        node->getLocation()
-                                    );
-                                }
-                            }
-                        }
+                        throw errors::TypeException(
+                            "Function '" + functionName + "' parameter " + std::to_string(i + 1) +
+                            " expects " + expectedType + " but got " + argClassName,
+                            node->getLocation()
+                        );
                     }
                 }
             }
-            // Primitive types: exact match except int->float widening.
+            // Primitive types: exact match except int->float widening (MYT-610:
+            // the shared rule, TypeConversionUtils::canImplicitlyConvert).
             else if (expectedType != argTypeStr)
             {
-                if (!(expectedType == "float" && argTypeStr == "int"))
+                if (!::types::TypeConversionUtils::canImplicitlyConvert(
+                        ::types::TypeConversionUtils::stringToValueType(argTypeStr),
+                        ::types::TypeConversionUtils::stringToValueType(expectedType)))
                 {
                     throw errors::TypeException(
                         "Function '" + functionName + "' parameter " + std::to_string(i + 1) +

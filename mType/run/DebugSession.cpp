@@ -177,7 +177,7 @@ void runInDebugModePort(const std::string& filename,
         std::future<uintptr_t> clientFuture = clientPromise.get_future();
         std::atomic<bool> accepted{false};
 
-        server.start(port,
+        server.start(port, /*host: every interface*/ "",
             [&](uintptr_t fd)
             {
                 bool expected = false;

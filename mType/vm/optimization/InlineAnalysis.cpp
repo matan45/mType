@@ -1,8 +1,12 @@
 #include "InlineAnalysis.hpp"
+#include <unordered_set>
+#include <cctype>
 #include <cstdint>
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../bytecode/OpCode.hpp"
 #include "../jit/ic/InlineCacheTypes.hpp"
+#include "../../constants/StdlibContract.hpp"
+#include <string>
 
 namespace vm::optimization
 {
@@ -11,6 +15,88 @@ namespace vm::optimization
     using vm::jit::ic::ICState;
     using vm::jit::ic::MethodICEntry;
     using vm::jit::ic::MethodInlineCache;
+
+    // MYT-570: true when the instruction creates a HashMap or HashSet. Creating
+    // one attaches a native store keyed by the K / T binding of the creating
+    // frame; an inlined body has no frame of its own, so `new HashSet<T>()`
+    // would bind T against the caller and could attach a store with the wrong
+    // key type (the MYT-601 hazard below, now with wrong answers instead of an
+    // imprecise isClassOf).
+    static bool createsNativeStoreCollection(const BytecodeProgram& program,
+                                             const BytecodeProgram::Instruction& instr)
+    {
+        const std::string& className =
+            program.getConstantPool().getString(static_cast<uint32_t>(instr.inlineOperands[0]));
+        const std::string baseName = className.substr(0, className.find('<'));
+        return baseName == ::constants::stdlib::hashMap::NAME ||
+               baseName == ::constants::stdlib::hashSet::NAME;
+    }
+
+    // MYT-621: whether a creation's type arguments name a type parameter of
+    // the callee: `new Box<T>()` in a method of Holder<T> or in a generic
+    // method. Such an argument is bound at run time against the top call
+    // frame (utils::resolveCreationTypeArgs). An inlined body has no frame of
+    // its own (the MYT-601 hazard), so the caller's bindings would be used and
+    // the object would record the caller's T: `isClassOf Box<Int>` and casts
+    // on it answered for the wrong type. True also when the callee's class is
+    // not in this program, where its type parameters cannot be read.
+    static bool createsWithCalleeTypeParameter(const BytecodeProgram& program,
+                                               const BytecodeProgram::FunctionMetadata& callee,
+                                               const BytecodeProgram::Instruction& instr)
+    {
+        const std::string& className =
+            program.getConstantPool().getString(static_cast<uint32_t>(instr.inlineOperands[0]));
+        const size_t open = className.find('<');
+        if (open == std::string::npos)
+        {
+            return false;
+        }
+
+        std::unordered_set<std::string> typeParameters(callee.genericTypeParameters.begin(),
+                                                       callee.genericTypeParameters.end());
+        const size_t scope = callee.name.find("::");
+        std::string owner = scope == std::string::npos ? std::string() : callee.name.substr(0, scope);
+        for (int depth = 0; !owner.empty() && depth < 64; ++depth)
+        {
+            owner = owner.substr(0, owner.find('<'));
+            const BytecodeProgram::ClassMetadata* ownerMeta = nullptr;
+            for (const auto& classMeta : program.getClasses())
+            {
+                if (classMeta.name == owner)
+                {
+                    ownerMeta = &classMeta;
+                    break;
+                }
+            }
+            if (!ownerMeta)
+            {
+                return true;  // a class of another program: its parameters are unknown here
+            }
+            typeParameters.insert(ownerMeta->genericParameters.begin(), ownerMeta->genericParameters.end());
+            owner = ownerMeta->parentClassName;
+        }
+        if (typeParameters.empty())
+        {
+            return false;
+        }
+
+        std::string identifier;
+        for (size_t i = open; i <= className.size(); ++i)
+        {
+            const char c = i < className.size() ? className[i] : '\0';
+            if (std::isalnum(static_cast<unsigned char>(c)) || c == '_')
+            {
+                identifier += c;
+                continue;
+            }
+            if (!identifier.empty() && typeParameters.count(identifier) > 0)
+            {
+                return true;
+            }
+            identifier.clear();
+        }
+        return false;
+    }
 
     // Scan callee bytecode for any opcode that disqualifies F-b inlining.
     // Order matches the Decision enum preference — the first disqualifying
@@ -111,6 +197,25 @@ namespace vm::optimization
                 case OpCode::STRING_BUILD:
                     return InlineDecision::HAS_UNSUPPORTED_OPCODE;
 
+                // MYT-601: an inlined body has no call frame of its own, so a
+                // type parameter would resolve against the caller's frame
+                // (INSTANCEOF_TYPEPARAM / CAST_TYPEPARAM), and bindings staged
+                // for a nested call would land on whichever frame is pushed
+                // next (BIND_TYPE_ARGS). Covers methods using a class-level T.
+                case OpCode::INSTANCEOF_TYPEPARAM:
+                case OpCode::CAST_TYPEPARAM:
+                case OpCode::BIND_TYPE_ARGS:
+                    return InlineDecision::HAS_UNSUPPORTED_OPCODE;
+
+                // MYT-570: see createsNativeStoreCollection.
+                // MYT-621: see createsWithCalleeTypeParameter.
+                case OpCode::NEW_OBJECT:
+                case OpCode::NEW_STACK:
+                    if (createsNativeStoreCollection(program, instr) ||
+                        createsWithCalleeTypeParameter(program, callee, instr))
+                        return InlineDecision::HAS_UNSUPPORTED_OPCODE;
+                    break;
+
                 // MYT-352: NEW_STACK is now inlineable. MYT-208 originally
                 // rejected it because the inlined NEW_STACK would push to the
                 // caller's stackObjects[] and the 32-slot per-frame cap would
@@ -140,8 +245,6 @@ namespace vm::optimization
                 // actually lives at (0 + inlineLocalsBase) * localStride, so
                 // the baked index reads garbage from the caller's frame.
                 // Reject until the _LOCAL emitters respect inlineLocalsBase.
-                case OpCode::ARRAY_GET_INT_LOCAL:
-                case OpCode::ARRAY_SET_INT_LOCAL:
                 case OpCode::ARRAY_LENGTH_LOCAL:
                     return InlineDecision::HAS_UNSUPPORTED_OPCODE;
 
@@ -201,6 +304,13 @@ namespace vm::optimization
 
         if (callee->instructionCount == 0)
             return InlineDecision::CALLEE_NOT_FOUND;
+
+        // MYT-601: a call to a generic function or method stages
+        // BIND_TYPE_ARGS for a frame that inlining never pushes; the bindings
+        // would be lost and leak into the next frame push, where they beat
+        // the receiver's class-level bindings. Keep generic callees out of line.
+        if (!callee->genericTypeParameters.empty())
+            return InlineDecision::UNKNOWN_SHAPE;
 
         const size_t sizeLimit = containsNewStack(program, *callee)
             ? INLINE_SCOPE_STACK_SIZE_LIMIT

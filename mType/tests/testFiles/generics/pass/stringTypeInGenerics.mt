@@ -1,14 +1,16 @@
 // Test that String type is now allowed in generics (Pure OOP)
 // This should PASS - String is now a proper object type
+// MYT-630: registered; the box classes live in lib/primitives and are imported.
+import * from "../../lib/primitives/String.mt";
 
 class Container<T> {
     T value;
 
-    function setValue(T val): void {
+    public function setValue(T val): void {
         value = val;
     }
 
-    function getValue(): T {
+    public function getValue(): T {
         return value;
     }
 }

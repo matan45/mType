@@ -79,16 +79,16 @@ tree.add(new String("Root"));
 tree.add(new String("Left"));
 tree.add(new String("Right"));
 
-BinaryNode<String> root = tree.getRoot();
+BinaryNode<String>? root = tree.getRoot();
 if (root != null) {
     print("Root: " + root.getValue());
 
-    BinaryNode<String> left = root.getLeft();
+    BinaryNode<String>? left = root.getLeft();
     if (left != null) {
         print("Left: " + left.getValue());
     }
 
-    BinaryNode<String> right = root.getRight();
+    BinaryNode<String>? right = root.getRight();
     if (right != null) {
         print("Right: " + right.getValue());
     }

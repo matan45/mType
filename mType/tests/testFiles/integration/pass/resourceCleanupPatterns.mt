@@ -182,8 +182,8 @@ function testResourcePoolPattern(): void {
     ResourcePool pool = new ResourcePool();
     print("Pool created - Open handles: " + FileHandle::getOpenHandleCount());
     
-    FileHandle acquired1 = pool.getAvailableResource();
-    FileHandle acquired2 = pool.getAvailableResource();
+    FileHandle? acquired1 = pool.getAvailableResource();
+    FileHandle? acquired2 = pool.getAvailableResource();
     
     if (acquired1 != null) {
         print("Acquired resource: " + acquired1.getFilename());

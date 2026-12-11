@@ -5,6 +5,7 @@
 #include "../../gc/GC.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../jit/JitCodeCache.hpp"
+#include "../jit/JitIteratorSlotCache.hpp"
 #include "../jit/JitProfiler.hpp"
 #include "../jit/ic/InlineCacheTable.hpp"
 
@@ -12,6 +13,7 @@ namespace vm::runtime
 {
     void VirtualMachine::runStaticInitializers(const bytecode::BytecodeProgram& bytecodeProgram)
     {
+        bytecodeProgram.markTakenByVm();  // MYT-645
         // Idempotency check first — return immediately for an already-
         // initialized program without touching `program` or executionCtx.
         if (staticInitializedPrograms.count(&bytecodeProgram) > 0)
@@ -186,38 +188,7 @@ namespace vm::runtime
                 executionCtx->pendingTypeArgs.reset();
             }
 
-            std::ostringstream oss;
-            oss << "Stack overflow: Maximum call stack depth of "
-                << maxCallStackSize << " exceeded.\n";
-            oss << "This may indicate infinite recursion.\n";
-            oss << "Call stack trace (most recent call first):\n";
-
-            auto frameNameOf = [&](const CallFrame& f) -> const std::string& {
-                const bytecode::BytecodeProgram* p =
-                    (f.programIndex < loadedPrograms.size())
-                        ? loadedPrograms[f.programIndex]
-                        : program;
-                return p->getFrameName(f.functionName);
-            };
-            size_t startIdx = callStack.size() > 10 ? callStack.size() - 10 : 0;
-            for (size_t i = startIdx; i < callStack.size(); ++i)
-            {
-                oss << "  [" << i << "] " << frameNameOf(callStack[i]);
-                if (!callStack[i].definingClassName.empty())
-                {
-                    oss << " (in class " << callStack[i].definingClassName << ")";
-                }
-                oss << "\n";
-            }
-
-            oss << "  [" << callStack.size() << "] " << frameNameOf(frame);
-            if (!frame.definingClassName.empty())
-            {
-                oss << " (in class " << frame.definingClassName << ")";
-            }
-            oss << " <- stack overflow here\n";
-
-            throw errors::RuntimeException(oss.str());
+            throw errors::RuntimeException(stackOverflowMessage(frame));
         }
 
         // MYT-228: same consume-and-clear convention as
@@ -225,10 +196,40 @@ namespace vm::runtime
         // Hot path: pendingTypeArgs is null, single branch.
         if (executionCtx && executionCtx->pendingTypeArgs)
         {
-            frame.typeArgBindings.adopt(executionCtx->pendingTypeArgs.releasePtr());
+            executionCtx->adoptPendingTypeArgs(frame);  // MYT-630: positional arguments renamed
         }
 
         callStack.push_back(std::move(frame));
+    }
+
+    std::string VirtualMachine::stackOverflowMessage(const CallFrame& overflowing) const
+    {
+        std::ostringstream oss;
+        oss << "Stack overflow: Maximum call stack depth of "
+            << maxCallStackSize << " exceeded.\n";
+        oss << "This may indicate infinite recursion.\n";
+        oss << "Call stack trace (most recent call first):\n";
+
+        auto describe = [&](const CallFrame& f) {
+            const bytecode::BytecodeProgram* p =
+                (f.programIndex < loadedPrograms.size()) ? loadedPrograms[f.programIndex] : program;
+            oss << p->getFrameName(f.functionName);
+            if (!f.definingClassName.empty())
+            {
+                oss << " (in class " << f.definingClassName << ")";
+            }
+        };
+        const size_t startIdx = callStack.size() > 10 ? callStack.size() - 10 : 0;
+        for (size_t i = startIdx; i < callStack.size(); ++i)
+        {
+            oss << "  [" << i << "] ";
+            describe(callStack[i]);
+            oss << "\n";
+        }
+        oss << "  [" << callStack.size() << "] ";
+        describe(overflowing);
+        oss << " <- stack overflow here\n";
+        return oss.str();
     }
 
     void VirtualMachine::popCallStack()
@@ -283,6 +284,8 @@ namespace vm::runtime
         if (jitCodeCache) jitCodeCache->clear();
         if (jitProfiler)  jitProfiler->reset();
         if (inlineCacheTable) inlineCacheTable->clear();
+        // MYT-613: keyed by ClassDefinition*, like the three above.
+        jit::clearIteratorSlotCache();
 
         // MYT-370 (rebuild regression): these sets dedup static initializers
         // within a single build (MYT-325: same class in main bytecode + a

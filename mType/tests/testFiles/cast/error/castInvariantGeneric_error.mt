@@ -1,45 +1,26 @@
-import * from "../../lib/primitives/Int.mt";
-
-// Test invariant generic cast error case
+// Error: generic classes are invariant, so a Container<Dog> is not a
+// Container<Animal>; allowing the cast would let an Animal be stored in a
+// container of dogs. (MYT-611: this fixture used the unsupported `as`
+// operator and failed at parse time.)
 class Animal {
-    public function getType(): void {
-        print("Animal");
-    }
+    public constructor() {}
+    public function getType(): string { return "Animal"; }
 }
 
 class Dog extends Animal {
-    public function getType(): void {
-        print("Dog");
-    }
+    public constructor() {}
+    public function getType(): string { return "Dog"; }
 }
 
-// Container - both reads and writes T (invariant)
 class Container<T> {
-    T item;
-
-    public function setItem(T newItem): void {
-        item = newItem;
-    }
-
-    public function getItem(): T {
-        return item;
-    }
+    public T item;
+    public constructor(T item) { this.item = item; }
+    public function setItem(T newItem): void { this.item = newItem; }
+    public function getItem(): T { return this.item; }
 }
 
-function main(): void {
-    // Create container with Dog
-    Container<Dog> dogContainer = new Container<Dog>();
-    dogContainer.setItem(new Dog());
-
-    // ERROR: Cannot cast Container<Dog> to Container<Animal>
-    // This is unsafe because Container allows both reading and writing
-    // If we allowed this, we could put a Cat into a Container<Dog>
-    Container<Animal> animalContainer = dogContainer as Container<Animal>;
-
-    // This would be type-unsafe
-    animalContainer.setItem(new Animal());
-
-    print("This should not execute");
-}
-
-main();
+Container<Dog> dogContainer = new Container<Dog>(new Dog());
+Object o = dogContainer;
+Container<Animal> animalContainer = (Container<Animal>) o;  // Error
+animalContainer.setItem(new Animal());
+print("This should not execute");

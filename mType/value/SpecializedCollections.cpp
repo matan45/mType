@@ -5,9 +5,11 @@
 #include "../gc/WriteBarrier.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../value/ObjectInstance.hpp"
+#include <cmath>
 #include <functional>
 // Key extraction, boxing, and materialization live in
-// SpecializedCollectionsBoxing.cpp to keep this file focused on the
+// SpecializedCollectionsBoxing.cpp, and method dispatch (the intercept list)
+// in SpecializedCollectionsDispatch.cpp, to keep this file focused on the
 // storage core (probe/insert/erase/resize, hash, equality).
 
 namespace value
@@ -24,32 +26,6 @@ namespace value
         int64_t maskedHash(size_t hash)
         {
             return static_cast<int64_t>(hash & 0x7FFFFFFF);
-        }
-
-        bool storedValuesEqual(const Value& stored, const Value& candidate)
-        {
-            if (isNullType(stored) || isNullType(candidate))
-            {
-                return isNullType(stored) && isNullType(candidate);
-            }
-
-            if (isValueObject(stored) && isValueObject(candidate))
-            {
-                auto lhs = asValueObject(stored);
-                auto rhs = asValueObject(candidate);
-                if (!lhs || !rhs) return lhs == rhs;
-                return lhs->equals(*rhs);
-            }
-
-            if (isAnyObject(stored) && isAnyObject(candidate))
-            {
-                auto* lhs = asObjectInstanceRaw(stored);
-                auto* rhs = asObjectInstanceRaw(candidate);
-                if (!lhs || !rhs) return lhs == rhs;
-                return lhs->contentEquals(*rhs);
-            }
-
-            return stored == candidate;
         }
     }
 
@@ -199,7 +175,10 @@ namespace value
         case PrimitiveTypeTag::INT:
             return a.intValue == b.intValue;
         case PrimitiveTypeTag::FLOAT:
-            return a.floatValue == b.floatValue;
+            // MYT-621: -0.0 and 0.0 are two keys, as in HashMap.mt, which
+            // compares the stored hash (of the bit pattern) before equals.
+            // `==` alone merged them whenever they met in a probe cluster.
+            return a.floatValue == b.floatValue && std::signbit(a.floatValue) == std::signbit(b.floatValue);
         case PrimitiveTypeTag::BOOL:
             return a.boolValue == b.boolValue;
         case PrimitiveTypeTag::STRING:
@@ -291,11 +270,6 @@ namespace value
         Key key;
         if (kind_ != Kind::MAP || !extractKey(keyValue, key)) return false;
 
-        if ((count_ + 1) > entries_.size() * 3 / 4)
-        {
-            resize(entries_.size() * 2);
-        }
-
         size_t slot = 0;
         bool found = false;
         if (!findSlot(key, slot, found)) return false;
@@ -312,7 +286,21 @@ namespace value
         entries_[slot].value = value;
         ++count_;
         oldValue = nullptr;
+        growAfterInsert();
         return true;
+    }
+
+    // MYT-621: grows as HashMap.mt / HashSet.mt do: after inserting a new key
+    // that takes the table past 3/4 full. It grew before looking the key up,
+    // so an update or a duplicate add at 3/4 full resized too, and the
+    // iteration order of the two implementations drifted apart. The table is
+    // never full when a key is looked up: an insert that reaches 3/4 doubles it.
+    void SpecializedCollectionStorage::growAfterInsert()
+    {
+        if (count_ > entries_.size() * 3 / 4)
+        {
+            resize(entries_.size() * 2);
+        }
     }
 
     bool SpecializedCollectionStorage::get(const Value& keyValue, Value& out) const
@@ -354,27 +342,11 @@ namespace value
         return true;
     }
 
-    bool SpecializedCollectionStorage::containsStoredValue(const Value& value) const
-    {
-        if (kind_ != Kind::MAP) return false;
-        for (const auto& entry : entries_)
-        {
-            if (!entry.occupied) continue;
-            if (storedValuesEqual(entry.value, value)) return true;
-        }
-        return false;
-    }
-
     bool SpecializedCollectionStorage::add(const Value& item)
     {
         if (kind_ != Kind::SET) return false;
         Key key;
         if (!extractKey(item, key)) return false;
-
-        if ((count_ + 1) > entries_.size() * 3 / 4)
-        {
-            resize(entries_.size() * 2);
-        }
 
         size_t slot = 0;
         bool found = false;
@@ -385,6 +357,7 @@ namespace value
         entries_[slot].key = std::move(key);
         entries_[slot].value = std::monostate{};
         ++count_;
+        growAfterInsert();
         return true;
     }
 
@@ -392,6 +365,15 @@ namespace value
     {
         if (kind_ != Kind::SET) return false;
         return containsKey(item);
+    }
+
+    void SpecializedCollectionStorage::visitReferenceValues(const std::function<void(const Value&)>& callback) const
+    {
+        if (kind_ != Kind::MAP) return;
+        for (const auto& entry : entries_)
+        {
+            if (entry.occupied) callback(entry.value);
+        }
     }
 
     void SpecializedCollectionStorage::visitReferences(const std::function<void(void*)>& callback) const
@@ -405,29 +387,4 @@ namespace value
         }
     }
 
-    bool SpecializedCollectionStorage::isSpecializedMethod(const std::string& methodName, size_t argCount) const
-    {
-        if (kind_ == Kind::MAP)
-        {
-            return (methodName == "put" && argCount == 2) ||
-                   (methodName == "get" && argCount == 1) ||
-                   (methodName == "containsKey" && argCount == 1) ||
-                   (methodName == "remove" && argCount == 1) ||
-                   (methodName == "size" && argCount == 0) ||
-                   (methodName == "empty" && argCount == 0) ||
-                   (methodName == "clear" && argCount == 0) ||
-                   (methodName == "getKeys" && argCount == 0) ||
-                   (methodName == "getValues" && argCount == 0) ||
-                   (methodName == "toArray" && argCount == 0) ||
-                   (methodName == "containsValue" && argCount == 1);
-        }
-
-        return (methodName == "add" && argCount == 1) ||
-               (methodName == "contains" && argCount == 1) ||
-               (methodName == "remove" && argCount == 1) ||
-               (methodName == "size" && argCount == 0) ||
-               (methodName == "empty" && argCount == 0) ||
-               (methodName == "clear" && argCount == 0) ||
-               (methodName == "toArray" && argCount == 0);
-    }
 }

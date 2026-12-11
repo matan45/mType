@@ -3,8 +3,8 @@
 // sibling Cat. The fallback must not erase the element's concrete runtime
 // class.
 //
-// The cast must throw (ERROR_EXPECTED). The uncaught cast surfaces only as
-// "User exception thrown: Exception", so the exact message is not asserted.
+// The cast must throw (ERROR_EXPECTED). The suite pins the cast message
+// (MYT-608).
 print("Testing wrong-sibling cast from base-typed array");
 
 class Animal {

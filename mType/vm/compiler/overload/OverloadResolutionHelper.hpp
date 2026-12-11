@@ -12,6 +12,30 @@
 
 namespace vm::compiler::overload
 {
+    // MYT-608: the only overload taking `argCount` arguments, or nullptr when
+    // none or several do. When no overload accepts the arguments, resolving
+    // to that one lets the parameter check name the mismatch ("parameter 1
+    // expects Bx<Num> but got Bx<Tag>") instead of "no matching overload".
+    template <typename Overload, typename ParameterCount>
+    std::shared_ptr<Overload> soleOverloadWithArity(const std::vector<std::shared_ptr<Overload>>& overloads,
+                                                    size_t argCount, ParameterCount parameterCount)
+    {
+        std::shared_ptr<Overload> only;
+        for (const auto& overload : overloads)
+        {
+            if (parameterCount(*overload) != argCount)
+            {
+                continue;
+            }
+            if (only)
+            {
+                return nullptr;
+            }
+            only = overload;
+        }
+        return only;
+    }
+
     /**
      * Helper class for resolving method and function overloads during bytecode compilation
      * Uses OverloadResolver to select the best matching overload based on argument types

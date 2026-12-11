@@ -4,6 +4,7 @@
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../utils/BoxingUtils.hpp"
 #include "../../../value/ValueObject.hpp"
+#include "../../../value/ObjectInstancePool.hpp"
 
 namespace vm::runtime
 {
@@ -63,21 +64,26 @@ namespace vm::runtime
             return;
         }
 
-        auto instance = value::asObject(topValue);
-        auto classDef = instance->getClassDefinition();
+        context.stackManager->push(value::Value(value::asObject(topValue)->toValueObject()));
+    }
 
-        auto valueObj = std::make_shared<value::ValueObject>(classDef);
-
-        const auto& fieldIndexMap = classDef->getFieldIndexMap();
-        for (const auto& [name, index] : fieldIndexMap) {
-            valueObj->setFieldByIndex(index, instance->getFieldValue(name));
+    // MYT-631: the instance a call on a value object runs on, made explicit
+    // (invokeValueObjectMethod builds the same one and drops it after the
+    // call). Here it stays on the stack, so the compiler can turn it back
+    // into a value object once the method has changed it.
+    void ObjectExecutor::handleValueToObject(const bytecode::BytecodeProgram::Instruction& /*instr*/) {
+        const value::Value top = context.stackManager->peek(0);
+        if (!value::isValueObject(top)) {
+            return;  // null, or already an instance: the call that follows deals with it
         }
-
-        for (const auto& [param, type] : instance->getGenericTypeBindings()) {
-            valueObj->setGenericTypeBinding(param, type);
+        const auto valueObj = value::asValueObject(top);
+        if (!valueObj || !valueObj->getClassDefinition()) {
+            return;
         }
-
-        context.stackManager->push(value::Value(valueObj));
+        auto instance = value::ObjectInstancePool::getInstance().acquire(valueObj->getClassDefinition());
+        instance->loadFromValueObject(*valueObj);
+        context.stackManager->pop();
+        context.stackManager->push(value::Value(instance));
     }
 
     // MYT-319: handleGetField / handleSetField / handleInlineSetField /
@@ -245,7 +251,12 @@ namespace vm::runtime
     {
         std::string currentClassName = getCurrentClassName();
         bool isSameClass = (currentClassName == targetClassName);
-        bool isSubclassCheck = isSubclass(currentClassName, targetClassName);
+        // The parent-chain walk is skipped for the same class: the validator
+        // only asks isSubclass when the classes differ (protected access), and
+        // isSubclass(X, X) is false anyway. Every `this.field` in a method ran
+        // the walk, so field access slowed with each ancestor (MYT-573 put two
+        // abstract bases under every collection).
+        bool isSubclassCheck = !isSameClass && isSubclass(currentClassName, targetClassName);
 
         // Static field initialization (SET) happens in global scope.
         // Allow SET during static init (no call stack or in __script_main__).

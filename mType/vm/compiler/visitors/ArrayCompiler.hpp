@@ -5,6 +5,7 @@
 #include "../../../ast/nodes/expressions/IndexAccessNode.hpp"
 #include "../../../ast/nodes/statements/IndexAssignmentNode.hpp"
 #include "../../../value/ValueType.hpp"
+#include <string>
 
 namespace vm::compiler::visitors
 {
@@ -26,5 +27,16 @@ namespace vm::compiler::visitors
 
     private:
         CompilerContext& ctx;
+
+        // Array literals: element-type checks that throw before any bytecode
+        // is emitted, then one DUP / index / value / ARRAY_SET per element.
+        void validateLiteralElements(ast::ArrayLiteralNode* node);
+        void emitLiteralElements(ast::ArrayLiteralNode* node, const std::string& elementType);
+
+        // Index assignment: the indexed array's element type ("Int[]" ->
+        // "Int"), or "" when unknown.
+        std::string indexedElementType(ast::ASTNode* arrayNode);
+        bool tryEmitAutoBoxedElement(ast::IndexAssignmentNode* node, const std::string& elementType);
+        void validateElementStore(ast::IndexAssignmentNode* node, const std::string& elementType);
     };
 }

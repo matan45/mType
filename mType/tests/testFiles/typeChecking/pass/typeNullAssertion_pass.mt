@@ -24,7 +24,7 @@ class Account {
 }
 
 class Bank {
-    Account account;
+    Account? account;
 
     constructor() {
         account = null;
@@ -34,7 +34,11 @@ class Bank {
         account = new Account(username, initialBalance);
     }
 
+    // MYT-608: `account` is declared `Account?`; the guard narrows it.
     public function getAccount(): Account {
+        if (account == null) {
+            throw "No account";
+        }
         return account;
     }
 

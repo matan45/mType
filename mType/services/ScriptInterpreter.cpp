@@ -16,6 +16,7 @@
 #include "BytecodeExecutionStrategy.hpp"
 #include "../reflection/ReflectionNatives.hpp"
 #include "../net/NetNatives.hpp"
+#include "../plugin/PluginLoader.hpp"
 #include "../project/mtclib/LibraryNatives.hpp"
 #include "../project/ProjectConfigParser.hpp"
 #include "MtModulesManager.hpp"
@@ -71,7 +72,14 @@ namespace services
 
     ScriptInterpreter::~ScriptInterpreter()
     {
-        net::NetNatives::cleanup();
+        net::NetNatives::cleanup(environment.get());
+        // MYT-629: this interpreter's plugins and reflection handles; other
+        // interpreters of the process keep theirs.
+        plugin::PluginLoader::instance().unloadOwner(environment, vm);
+        if (environment)
+        {
+            reflection::ReflectionNatives::cleanup(*environment);
+        }
         project::mtclib::LibraryNatives::cleanup();
 
         cleanupRegistries();
@@ -247,6 +255,9 @@ namespace services
     {
         if (environment)
         {
+            // MYT-629: before the class registry is cleared: the handles of
+            // the classes it holds are found through it.
+            reflection::ReflectionNatives::cleanup(*environment);
             environment->resetForRebuild();
         }
 
@@ -308,6 +319,15 @@ namespace services
             // IMPORTANT: resolve all imports BEFORE compilation so
             // imported classes are included in the bytecode.
             importResolver->resolveImports(ast.get());
+
+            // MYT-621: the passes a normal run applies (interpretScript), so a
+            // class registered for a host has the members they synthesize:
+            // structural equals/hashCode, Lombok members. Without them a host
+            // saw other classes than a run of the same script: an int-only
+            // key class had no equals/hashCode, so its maps took the generic
+            // path instead of the native store.
+            optimizer::passes::annotation_folding::AnnotationConstantResolver::resolve(ast.get());
+            ast = optimizationService->applyOptimizations(std::move(ast), environment);
 
             // Compile the AST to bytecode — classes are registered as a
             // side effect by ClassRegistrar. We deliberately don't execute,

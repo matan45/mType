@@ -1,4 +1,12 @@
 #include "StatementCompiler.hpp"
+#include "NullableValueCheck.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
+#include "VoidValueCheck.hpp"
+#include "ArrayLiteralRetype.hpp"
+#include "FieldStoreCheck.hpp"
+#include "InferredLocalType.hpp"
+#include "NumericWidening.hpp"
+#include "../overload/StaticMemberOwner.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
@@ -9,37 +17,46 @@
 
 namespace vm::compiler::visitors
 {
-    void StatementCompiler::validateReassignmentType(ast::AssignmentNode* node, const std::string& existingClassName)
+    // MYT-608/609: the value of `name = value` is checked against the
+    // variable's declared type, primitives included (`int x = 1; x = "s";`
+    // and `x += 0.5` on an int are rejected, as in Java and C#), and a Box
+    // value stored into a primitive variable is unboxed. An untyped variable
+    // (VOID: an inference gap) is not checked.
+    void StatementCompiler::validateReassignmentType(ast::AssignmentNode* node, const AssignmentTarget& target)
     {
         auto* value = node->getValue();
-        if (existingClassName.empty() || !value)
+        // MYT-612: `x = quiet();` (quiet returns void) has no value.
+        VoidValueCheck::requireValue(ctx, value);
+        const value::ValueType targetType = target.checkedType();
+        if (!value || targetType == value::ValueType::VOID)
         {
             return;
         }
 
-        std::string valueClassName = ctx.typeInference.inferExpressionClassName(value);
-        value::ValueType valueType = ctx.typeInference.inferExpressionType(value);
-        bool isNullValue = ctx.typeInference.isEffectivelyNullLiteral(value);
+        const value::ValueType valueType = ctx.typeInference.inferExpressionType(value);
+        const std::string targetClassName = ctx.resolveGenericType(target.className);
+        // MYT-606: `a = [new Dog()]` on an Animal[] is checked like the
+        // declaration `Animal[] a = [new Dog()]` (MYT-137).
+        const std::string valueClassName = retypeArrayLiteralForTarget(
+            ctx, value, targetClassName,
+            ctx.resolveGenericType(ctx.typeInference.inferExpressionClassName(value)), node->getLocation());
 
-        bool existingIsNullable = true;
-        std::string varName = node->getVariableName();
-        if (ctx.functionFrameManager.isInFunction())
+        ctx.typeValidator.validateAssignment(targetType, targetClassName, valueType, valueClassName,
+                                             ctx.typeInference.isEffectivelyNullLiteral(value),
+                                             node->getLocation(), target.nullable);
+        // MYT-624: `b = a;` with a nullable `a` on a variable declared without
+        // `?` (after the type check, so a wrong class is reported as that).
+        if (!target.nullable)
         {
-            existingIsNullable = ctx.variableTracker.getLocalNullableByName(varName);
+            NullableValueCheck::requireNonNull(
+                ctx, value,
+                targetClassName.empty() ? ::types::TypeConversionUtils::getTypeDisplayName(targetType)
+                                        : targetClassName,
+                node->getLocation());
         }
-        else if (ctx.globalRegistry.exists(varName))
+        if (targetType != value::ValueType::OBJECT)
         {
-            existingIsNullable = ctx.globalRegistry.isNullable(varName);
-        }
-
-        if (!valueClassName.empty() || valueType != value::ValueType::OBJECT)
-        {
-            std::string resolvedExistingClassName = ctx.resolveGenericType(existingClassName);
-            std::string resolvedValueClassName = ctx.resolveGenericType(valueClassName);
-
-            ctx.typeValidator.validateAssignment(value::ValueType::OBJECT, resolvedExistingClassName,
-                                                 valueType, resolvedValueClassName, isNullValue, node->getLocation(),
-                                                 existingIsNullable);
+            emitDeclarationAutoUnbox(value, targetType, valueType, valueClassName);
         }
     }
 
@@ -92,44 +109,7 @@ namespace vm::compiler::visitors
 
         if (isInRealFunction)
         {
-            if (ctx.variableTracker.existsInCurrentScope(name))
-            {
-                throw errors::EnvironmentException(
-                    "Variable '" + name + "' is already defined in this scope",
-                    node->getLocation()
-                );
-            }
-
-            // C# semantics: lambdas cannot shadow outer-scope captured variables.
-            if (ctx.functionFrameManager.isInLambda())
-            {
-                const auto& frame = ctx.functionFrameManager.currentFrame();
-                for (const auto& capturedName : frame.capturedVariableNames)
-                {
-                    if (name == capturedName)
-                    {
-                        throw errors::TypeException(
-                            "Local variable '" + name + "' shadows outer scope variable. "
-                            "Variable shadowing is not allowed in lambdas (C# semantics).",
-                            node->getLocation());
-                    }
-                }
-            }
-
-            ctx.variableTracker.declareLocal(name, varType, node->getClassName(), node->isNullableType(), node->getIsFinal());
-            ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-
-            size_t absoluteSlot = ctx.variableTracker.getNextLocalSlot() - 1;
-            size_t relativeSlot = absoluteSlot - ctx.functionFrameManager.currentFrame().localStartSlot;
-            size_t nameIndex = ctx.program.getConstantPool().addString(name);
-            const auto& frame = ctx.functionFrameManager.currentFrame();
-            if (frame.scopeDepthStart == 0 && frame.localStartSlot == 0)
-            {
-                ctx.program.setTopLevelLocalName(relativeSlot, name);
-            }
-            ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL,
-                                         static_cast<uint64_t>(relativeSlot),
-                                         static_cast<uint64_t>(nameIndex), node);
+            declareAndStoreLocal(node, varType, node->getClassName(), node->isNullableType());
             return;
         }
 
@@ -164,192 +144,168 @@ namespace vm::compiler::visitors
                                      }, node);
     }
 
-    void StatementCompiler::emitVariableReassignment(ast::AssignmentNode* node, bool isReassignment)
+    void StatementCompiler::declareAndStoreLocal(ast::AssignmentNode* node, value::ValueType type,
+                                                 const std::string& className, bool nullable)
     {
-        std::string name = node->getVariableName();
-        value::ValueType varType = node->getVariableType();
-
-        // Static field assignment: ClassName::fieldName.
-        if (name.find("::") != std::string::npos)
+        const std::string& name = node->getVariableName();
+        if (ctx.variableTracker.existsInCurrentScope(name))
         {
-            size_t nameIndex = ctx.program.getConstantPool().addString(name);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::SET_STATIC, static_cast<uint64_t>(nameIndex), node);
-            return;
-        }
-
-        size_t localSlot = SIZE_MAX;
-        if (ctx.functionFrameManager.isInFunction())
-        {
-            localSlot = ctx.variableTracker.resolveLocal(name,
-                                                         ctx.functionFrameManager.currentFrame().localStartSlot);
-        }
-
-        if (localSlot != SIZE_MAX)
-        {
-            // MYT-247: reject reassignment of a final local at compile time.
-            size_t startSlot = ctx.functionFrameManager.currentFrame().localStartSlot;
-            if (ctx.variableTracker.isLocalFinal(name, startSlot))
-            {
-                throw errors::TypeException(
-                    "Cannot reassign final local variable '" + name + "'",
-                    node->getLocation()
-                );
-            }
-
-            // MYT-215: mark mutated so the lambda-capture-in-loop check can
-            // reject the captures.
-            size_t absoluteSlot = localSlot + ctx.functionFrameManager.currentFrame().localStartSlot;
-            ctx.variableTracker.markVariableAsMutated(absoluteSlot);
-
-            size_t nameIndex = ctx.program.getConstantPool().addString(name);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL,
-                                         static_cast<uint64_t>(localSlot),
-                                         static_cast<uint64_t>(nameIndex), node);
-            return;
-        }
-
-        // Check instance fields BEFORE treating as type-inferred local — fields
-        // would otherwise be incorrectly registered as local variables. The
-        // runtime classRegistry isn't populated yet at compile time, so walk
-        // the current ClassNode's AST directly.
-        if (ctx.currentClassNode && ctx.functionFrameManager.isInFunction())
-        {
-            const auto& fields = ctx.currentClassNode->getFields();
-            for (const auto& fieldPtr : fields)
-            {
-                if (auto* fieldNode = dynamic_cast<ast::FieldNode*>(fieldPtr.get()))
-                {
-                    if (fieldNode->getName() == name)
-                    {
-                        if (fieldNode->getIsFinal())
-                        {
-                            throw errors::TypeException(
-                                "Cannot modify final field '" + name + "' of class '" +
-                                ctx.currentClassNode->getClassName() + "'",
-                                node->getLocation()
-                            );
-                        }
-
-                        if (fieldNode->getIsStatic())
-                        {
-                            std::string qualifiedName = ctx.currentClassNode->getClassName() + "::" + name;
-                            size_t nameIndex = ctx.program.getConstantPool().addString(qualifiedName);
-                            ctx.emitter.emitWithLocation(bytecode::OpCode::SET_STATIC, static_cast<uint64_t>(nameIndex),
-                                                         node);
-                            return;
-                        }
-                        else
-                        {
-                            // Instance field: LOAD_LOCAL 0 (this), value, SET_FIELD
-                            ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, 0u, node);
-                            ctx.emitter.emitWithLocation(bytecode::OpCode::SWAP, node);
-                            size_t fieldNameIndex = ctx.program.getConstantPool().addString(name);
-                            ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD,
-                                                         static_cast<uint64_t>(fieldNameIndex), node);
-                            return;
-                        }
-                    }
-                }
-            }
-
-            if (ctx.currentClassNode->hasParentClass())
-            {
-                auto classRegistry = ctx.env->getClassRegistry();
-                if (classRegistry)
-                {
-                    std::string parentClassName = ctx.currentClassNode->getParentClassName();
-                    auto parentClass = classRegistry->findClass(parentClassName);
-
-                    while (parentClass)
-                    {
-                        auto field = parentClass->getField(name);
-                        if (field)
-                        {
-                            if (field->isFinal())
-                            {
-                                throw errors::TypeException(
-                                    "Cannot modify final field '" + name + "' inherited from class '" +
-                                    parentClass->getName() + "'",
-                                    node->getLocation()
-                                );
-                            }
-
-                            if (field->isStatic())
-                            {
-                                std::string qualifiedName = parentClass->getName() + "::" + name;
-                                size_t nameIndex = ctx.program.getConstantPool().addString(qualifiedName);
-                                ctx.emitter.emitWithLocation(bytecode::OpCode::SET_STATIC,
-                                                             static_cast<uint64_t>(nameIndex), node);
-                                return;
-                            }
-                            else
-                            {
-                                ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, 0u, node);
-                                ctx.emitter.emitWithLocation(bytecode::OpCode::SWAP, node);
-                                size_t fieldNameIndex = ctx.program.getConstantPool().addString(name);
-                                ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD,
-                                                             static_cast<uint64_t>(fieldNameIndex), node);
-                                return;
-                            }
-                        }
-
-                        parentClass = parentClass->hasParentClass() ? parentClass->getParentClass() : nullptr;
-                    }
-                }
-            }
-        }
-
-        // In a real function with no existing var and not a reassignment: new
-        // type-inferred local declaration. Global scope has an empty function name.
-        std::string currentFunctionName = ctx.functionFrameManager.getCurrentFunctionName();
-        bool isRealFunction = ctx.functionFrameManager.isInFunction() && !currentFunctionName.empty();
-        if (isRealFunction && !isReassignment)
-        {
-            if (ctx.variableTracker.existsInCurrentScope(name))
-            {
-                throw errors::EnvironmentException(
-                    "Variable '" + name + "' is already defined in this scope",
-                    node->getLocation()
-                );
-            }
-
-            if (ctx.functionFrameManager.isInLambda())
-            {
-                const auto& frame = ctx.functionFrameManager.currentFrame();
-                for (const auto& capturedName : frame.capturedVariableNames)
-                {
-                    if (name == capturedName)
-                    {
-                        throw errors::TypeException(
-                            "Local variable '" + name + "' shadows outer scope variable. "
-                            "Variable shadowing is not allowed in lambdas (C# semantics).",
-                            node->getLocation());
-                    }
-                }
-            }
-
-            ctx.variableTracker.declareLocal(name, varType, node->getClassName(), node->isNullableType(), node->getIsFinal());
-            ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-
-            size_t absoluteSlot = ctx.variableTracker.getNextLocalSlot() - 1;
-            size_t relativeSlot = absoluteSlot - ctx.functionFrameManager.currentFrame().localStartSlot;
-            size_t nameIndex = ctx.program.getConstantPool().addString(name);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL,
-                                         static_cast<uint64_t>(relativeSlot),
-                                         static_cast<uint64_t>(nameIndex), node);
-            return;
-        }
-
-        if (!ctx.globalRegistry.exists(name))
-        {
-            throw errors::UndefinedException(
-                "Cannot assign to undeclared variable '" + name + "'. "
-                "Did you forget to declare it with a type?",
+            throw errors::EnvironmentException(
+                "Variable '" + name + "' is already defined in this scope",
                 node->getLocation()
             );
         }
 
+        // C# semantics: lambdas cannot shadow outer-scope captured variables.
+        if (ctx.functionFrameManager.isInLambda())
+        {
+            for (const auto& capturedName : ctx.functionFrameManager.currentFrame().capturedVariableNames)
+            {
+                if (name == capturedName)
+                {
+                    throw errors::TypeException(
+                        "Local variable '" + name + "' shadows outer scope variable. "
+                        "Variable shadowing is not allowed in lambdas (C# semantics).",
+                        node->getLocation());
+                }
+            }
+        }
+
+        ctx.variableTracker.declareLocal(name, type, className, nullable, node->getIsFinal());
+        ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
+        // MYT-608: a new variable of that name: no older fact applies to it.
+        ctx.nullNarrowing.invalidate(name);
+
+        const auto& frame = ctx.functionFrameManager.currentFrame();
+        size_t relativeSlot = ctx.variableTracker.getNextLocalSlot() - 1 - frame.localStartSlot;
         size_t nameIndex = ctx.program.getConstantPool().addString(name);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_VAR, static_cast<uint64_t>(nameIndex), node);
+        if (frame.scopeDepthStart == 0 && frame.localStartSlot == 0)
+        {
+            ctx.program.setTopLevelLocalName(relativeSlot, name);
+        }
+        ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL,
+                                     static_cast<uint64_t>(relativeSlot),
+                                     static_cast<uint64_t>(nameIndex), node);
+    }
+
+    void StatementCompiler::emitVariableReassignment(ast::AssignmentNode* node, const AssignmentTarget& target)
+    {
+        switch (target.kind)
+        {
+        case AssignmentTarget::Kind::StaticField:
+            emitStaticFieldStore(node);
+            return;
+        case AssignmentTarget::Kind::Local:
+            emitLocalStore(node, target);
+            return;
+        case AssignmentTarget::Kind::Field:
+            emitFieldStore(node);
+            return;
+        case AssignmentTarget::Kind::Global:
+        {
+            // MYT-606: `f = 2` on a float global stores a float.
+            NumericWidening::widenTo(ctx, target.type, node->getValue());
+            size_t nameIndex = ctx.program.getConstantPool().addString(node->getVariableName());
+            ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_VAR, static_cast<uint64_t>(nameIndex), node);
+            // MYT-608: facts about the stored name no longer hold.
+            ctx.nullNarrowing.invalidate(node->getVariableName());
+            return;
+        }
+        case AssignmentTarget::Kind::NewLocal:
+        {
+            // MYT-609: `x = value;` in a function declares x with the value's type.
+            const InferredLocalType inferred = InferredLocalType::of(ctx, node);
+            node->markDeclaresInferredLocal();  // MYT-612: for LambdaCaptureStability
+            declareAndStoreLocal(node, inferred.type, inferred.className, inferred.nullable);
+            return;
+        }
+        case AssignmentTarget::Kind::Undeclared:
+            break;
+        }
+        throw errors::UndefinedException(
+            "Cannot assign to undeclared variable '" + node->getVariableName() + "'. "
+            "Did you forget to declare it with a type?",
+            node->getLocation()
+        );
+    }
+
+    // Static field assignment: ClassName::fieldName.
+    void StatementCompiler::emitStaticFieldStore(ast::AssignmentNode* node)
+    {
+        const std::string& name = node->getVariableName();
+        const size_t scope = name.rfind("::");
+        FieldStoreCheck(ctx).checkStore(name.substr(0, scope), name.substr(scope + 2),
+                                        node->getValue(), node->getLocation());
+        // MYT-608: write where the field is declared (`Sub::COUNT` is Base's).
+        size_t nameIndex = ctx.program.getConstantPool().addString(
+            overload::StaticMemberOwner::qualifiedStaticField(*ctx.env, name));
+        ctx.emitter.emitWithLocation(bytecode::OpCode::SET_STATIC, static_cast<uint64_t>(nameIndex), node);
+    }
+
+    void StatementCompiler::emitLocalStore(ast::AssignmentNode* node, const AssignmentTarget& target)
+    {
+        const std::string& name = node->getVariableName();
+        const size_t startSlot = ctx.functionFrameManager.currentFrame().localStartSlot;
+
+        // MYT-247: reject reassignment of a final local at compile time.
+        if (ctx.variableTracker.isLocalFinal(name, startSlot))
+        {
+            throw errors::TypeException(
+                "Cannot reassign final local variable '" + name + "'",
+                node->getLocation()
+            );
+        }
+
+        // MYT-215: mark mutated so the lambda-capture-in-loop check can
+        // reject the captures.
+        ctx.variableTracker.markVariableAsMutated(target.relativeSlot + startSlot);
+
+        // MYT-606: `f = 2` on a float local or captured variable stores a float.
+        NumericWidening::widenTo(ctx, target.type, node->getValue());
+        size_t nameIndex = ctx.program.getConstantPool().addString(name);
+        ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL,
+                                     static_cast<uint64_t>(target.relativeSlot),
+                                     static_cast<uint64_t>(nameIndex), node);
+        // MYT-608: facts about the stored name no longer hold.
+        ctx.nullNarrowing.invalidate(name);
+    }
+
+    void StatementCompiler::emitFieldStore(ast::AssignmentNode* node)
+    {
+        const std::string& name = node->getVariableName();
+        auto field = findAssignableField(name);
+        const std::string& ownerName = field.ownField
+            ? ctx.currentClassNode->getClassName()
+            : field.declaringParent->getName();
+        const bool isFinal = field.ownField ? field.ownField->getIsFinal() : field.inheritedField->isFinal();
+        const bool isStatic = field.ownField ? field.ownField->getIsStatic() : field.inheritedField->isStatic();
+        if (isFinal)
+        {
+            throw errors::TypeException(
+                "Cannot modify final field '" + name + "' " +
+                (field.ownField ? "of class '" : "inherited from class '") + ownerName + "'",
+                node->getLocation()
+            );
+        }
+
+        FieldStoreCheck(ctx).checkStore(ctx.currentClassNode->getClassName(), name,
+                                        node->getValue(), node->getLocation());
+        // MYT-608: the bare name is this field's key (`this.f`).
+        ctx.nullNarrowing.invalidate(name);
+
+        if (isStatic)
+        {
+            std::string qualifiedName = ownerName + "::" + name;
+            size_t nameIndex = ctx.program.getConstantPool().addString(qualifiedName);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::SET_STATIC, static_cast<uint64_t>(nameIndex),
+                                         node);
+            return;
+        }
+        // Instance field: LOAD_LOCAL 0 (this), value, SET_FIELD
+        ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, 0u, node);
+        ctx.emitter.emitWithLocation(bytecode::OpCode::SWAP, node);
+        size_t fieldNameIndex = ctx.program.getConstantPool().addString(name);
+        ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD,
+                                     static_cast<uint64_t>(fieldNameIndex), node);
     }
 }

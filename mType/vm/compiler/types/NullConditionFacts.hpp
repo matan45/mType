@@ -1,5 +1,6 @@
 #pragma once
 
+#include "NullFactKey.hpp"
 #include "NullNarrowingTracker.hpp"
 #include "../../../ast/ASTNode.hpp"
 #include "../../../ast/NodeClassesDeclaration.hpp"
@@ -8,6 +9,7 @@
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../token/TokenType.hpp"
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -74,22 +76,25 @@ namespace vm::compiler::types
             return false;
         }
 
+        // MYT-608: the checked side is a variable or a field path
+        // (`this.f`, `x.f.g`): NullFactKey.
         const bool leftIsNull = dynamic_cast<ast::NullNode*>(left) != nullptr;
         const bool rightIsNull = dynamic_cast<ast::NullNode*>(right) != nullptr;
-        auto* leftVar = dynamic_cast<ast::VariableNode*>(left);
-        auto* rightVar = dynamic_cast<ast::VariableNode*>(right);
-
-        if (rightIsNull && leftVar)
+        std::optional<std::string> key;
+        if (rightIsNull)
         {
-            varName = leftVar->getName();
-            return true;
+            key = NullFactKey::of(left);
         }
-        if (leftIsNull && rightVar)
+        else if (leftIsNull)
         {
-            varName = rightVar->getName();
-            return true;
+            key = NullFactKey::of(right);
         }
-        return false;
+        if (!key)
+        {
+            return false;
+        }
+        varName = *key;
+        return true;
     }
 
     inline NullConditionFacts analyzeNullCondition(ast::ASTNode* node)
@@ -184,5 +189,28 @@ namespace vm::compiler::types
     private:
         NullNarrowingTracker& tracker_;
         bool active_;
+    };
+
+    // MYT-608: a body compiled behind a barrier: a function or method body
+    // sees no outer facts (All), a lambda body only variable ones (Paths).
+    class NullNarrowingBarrier
+    {
+    public:
+        NullNarrowingBarrier(NullNarrowingTracker& tracker, NullNarrowingTracker::Barrier barrier)
+            : tracker_(tracker)
+        {
+            tracker_.enterScope(barrier);
+        }
+
+        ~NullNarrowingBarrier()
+        {
+            tracker_.exitScope();
+        }
+
+        NullNarrowingBarrier(const NullNarrowingBarrier&) = delete;
+        NullNarrowingBarrier& operator=(const NullNarrowingBarrier&) = delete;
+
+    private:
+        NullNarrowingTracker& tracker_;
     };
 }

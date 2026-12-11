@@ -1,0 +1,7 @@
+Int through T: true
+Float through T: true
+Bool through T: true
+String through T: true
+statically typed String: true
+same as the box's own hashCode(): true
+different values differ: true

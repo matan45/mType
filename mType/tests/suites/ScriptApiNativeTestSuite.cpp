@@ -10,8 +10,14 @@
 #include "../../errors/RuntimeException.hpp"
 
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <random>
 #include <stdexcept>
 #include <string>
+#include <system_error>
+#include <type_traits>
+#include <utility>
 
 namespace tests::testSuite
 {
@@ -41,6 +47,31 @@ namespace tests::testSuite
 
         const std::string kStaticFinalInterop =
             "mType/tests/testFiles/scriptapi/staticFinalInterop.mt";
+
+        const std::string kMyt612Functions =
+            "mType/tests/testFiles/scriptapi/myt612Functions.mt";
+
+        // `source` compiled by an interpreter of its own and read back from
+        // its .mtc: a program that has never run, as a host loads one.
+        vm::bytecode::BytecodeProgram compileAfresh(const std::string& source)
+        {
+            namespace fs = std::filesystem;
+            // A name of its own: two test processes may run at once.
+            const fs::path mtc = fs::temp_directory_path() /
+                                 ("scriptapi_rebuild_" + fs::path(source).stem().string() + "_" +
+                                  std::to_string(std::random_device{}()) + ".mtc");
+            {
+                services::ScriptInterpreter compiler;
+                compiler.compileToFile(source, mtc.string());
+            }
+            std::ifstream in(mtc, std::ios::binary);
+            require(in.good(), "could not read back " + mtc.string());
+            vm::bytecode::BytecodeProgram program = vm::bytecode::BytecodeProgram::deserialize(in);
+            in.close();
+            std::error_code ignored;
+            fs::remove(mtc, ignored);
+            return program;
+        }
 
         // Extract an int64 from a Class value's _nativeHandle field.
         // Proves identity checks without leaking internals to the test.
@@ -88,6 +119,34 @@ namespace tests::testSuite
             require(value::isBool(value), label + " must return a bool");
             require(value::asBool(value) == expected, label + " returned unexpected bool value");
         }
+
+        // MYT-645: a program is moved, never copied implicitly (a copy of one
+        // a VM has run would carry inline caches into the original).
+        static_assert(!std::is_copy_constructible_v<vm::bytecode::BytecodeProgram>,
+                      "MYT-645: BytecodeProgram must not be copy-constructible");
+        static_assert(!std::is_copy_assignable_v<vm::bytecode::BytecodeProgram>,
+                      "MYT-645: BytecodeProgram must not be copy-assignable");
+        static_assert(std::is_move_constructible_v<vm::bytecode::BytecodeProgram> &&
+                      std::is_move_assignable_v<vm::bytecode::BytecodeProgram>,
+                      "MYT-645: BytecodeProgram must stay movable");
+
+        // Loads `program` into `interp` (inline caches on, the tier of the
+        // running test) and reads every static through a method many times,
+        // so the call and field sites take their cached forms.
+        void runStaticReadersWarm(services::ScriptInterpreter& interp,
+                                  vm::bytecode::BytecodeProgram program, bool jit)
+        {
+            interp.getVM()->setJitEnabled(jit);
+            interp.getVM()->setICEnabled(true);
+            interp.loadFromProgram(std::move(program), /*runStaticInitializers=*/true);
+            for (int round = 0; round < 300; ++round)
+            {
+                requireIntValue(interp.callStaticMethod("Myt370Constants", "staticPointSumViaClassAccess", {}),
+                                7, "staticPointSumViaClassAccess");
+                requireIntValue(interp.callStaticMethod("Myt370Constants", "staticArrayMiddleViaClassAccess", {}),
+                                13, "staticArrayMiddleViaClassAccess");
+            }
+        }
     }
 
     void ScriptApiNativeTestSuite::setupTests()
@@ -113,13 +172,79 @@ namespace tests::testSuite
                 interp.parseAndRegisterClasses(kStaticFinalInterop);
                 requireIntValue(interp.getStaticField("Myt370Constants", "RIGHT"), 1, "RIGHT (first build)");
 
-                vm::bytecode::BytecodeProgram rebuilt = *interp.getVM()->getProgram();
+                // The rebuild loads a program compiled afresh, as a host does.
+                // MYT-641: this used to load a copy of the program that had
+                // just run, whose frame-name tables and inline caches pointed
+                // into the original, freed by resetForRebuild. It went
+                // unnoticed while the harness kept a second interpreter alive
+                // through every test; without it this suite crashed in 2 runs
+                // of 25 (--no-jit).
+                vm::bytecode::BytecodeProgram rebuilt = compileAfresh(kStaticFinalInterop);
                 interp.resetForRebuild();
                 interp.loadFromProgram(std::move(rebuilt), /*runStaticInitializers=*/true);
 
                 requireIntValue(interp.getStaticField("Myt370Constants", "LEFT"), 0, "LEFT (after rebuild)");
                 requireIntValue(interp.getStaticField("Myt370Constants", "RIGHT"), 1, "RIGHT (after rebuild)");
                 requireIntValue(interp.getStaticField("Myt370Constants", "MIDDLE"), 2, "MIDDLE (after rebuild)");
+            });
+
+        // MYT-641: a copy of a program has frame-name tables of its own.
+        // They used to point into the program it was copied from.
+        addInterpreterCallbackTest("MYT-641 a copied program owns its frame-name tables",
+            "",
+            [](services::ScriptInterpreter&) {
+                const vm::bytecode::BytecodeProgram original = compileAfresh(kStaticFinalInterop);
+                const vm::bytecode::BytecodeProgram copy = original.clone();
+                size_t checked = 0;
+                for (const auto& [name, metadata] : copy.getFunctions())
+                {
+                    const auto handle = copy.internFrameName(name);
+                    require(handle == original.internFrameName(name),
+                            "a copy should keep the frame-name handle of '" + name + "'");
+                    require(copy.getFunctionMeta(handle) == &metadata,
+                            "MYT-641: the copy's metadata of '" + name +
+                            "' should be its own, not the copied program's");
+                    ++checked;
+                }
+                require(checked > 0, "the fixture should define functions");
+            });
+
+        // MYT-645: once a VM has taken a program, its instructions and inline
+        // caches belong to that VM. clone() refuses it instead of producing
+        // a copy whose caches point into the original.
+        addInterpreterCallbackTest("MYT-645 a program a VM has taken cannot be cloned",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                services::ScriptInterpreter host;
+                runStaticReadersWarm(host, compileAfresh(kStaticFinalInterop), interp.getVM()->isJitEnabled());
+                const vm::bytecode::BytecodeProgram* taken = host.getVM()->getProgram();
+                require(taken != nullptr, "the interpreter should hold the program it loaded");
+                bool refused = false;
+                try
+                {
+                    vm::bytecode::BytecodeProgram copy = taken->clone();
+                }
+                catch (const std::logic_error&)
+                {
+                    refused = true;
+                }
+                require(refused, "MYT-645: clone() of a program a VM has run should throw std::logic_error");
+            });
+
+        // MYT-645: a clone made before the program runs is a program of its
+        // own: it runs after the original and its interpreter are gone.
+        addInterpreterCallbackTest("MYT-645 a clone made before running runs on its own",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                const bool jit = interp.getVM()->isJitEnabled();
+                vm::bytecode::BytecodeProgram original = compileAfresh(kStaticFinalInterop);
+                vm::bytecode::BytecodeProgram copy = original.clone();
+                {
+                    services::ScriptInterpreter first;
+                    runStaticReadersWarm(first, std::move(original), jit);
+                }
+                services::ScriptInterpreter second;
+                runStaticReadersWarm(second, std::move(copy), jit);
             });
 
         addCallbackTest("MYT-370 getStaticField returns initialized static finals",
@@ -305,5 +430,38 @@ namespace tests::testSuite
                 require(nameStr == "Int",
                     "args[0].getName() should be Int, got " + nameStr);
             });
+
+        // === MYT-612: embedding API and runtime equality ===
+
+        // A script's functions stay callable after runScript returns. The
+        // compiled program was a stack local of the execution strategy, so
+        // callFunction after runScript read freed memory.
+        addInterpreterCallbackTest("MYT-612 callFunction after runScript",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                interp.runScript(kMyt612Functions);
+                requireIntValue(interp.callFunction("twice", {value::Value(int64_t{21})}), 42, "twice(21)");
+                requireIntValue(interp.callFunction("twice", {value::Value(int64_t{4})}), 8, "twice(4)");
+            });
+
+        // `==` no longer equates a bool with the int 0 or 1, so `!=` is its
+        // negation (both answered true for `true` and `1`). The 300 calls
+        // reach the JIT's helpers, which share the interpreter's rule.
+        addCallbackTest("MYT-612 bool and int compare unequal in both tiers",
+            kMyt612Functions,
+            [](ScriptAPI& api) {
+                const value::Value yes(true);
+                const value::Value one(int64_t{1});
+                for (int i = 0; i < 300; ++i)
+                {
+                    requireBoolValue(api.callFunction("same", {yes, one}), false, "same(true, 1)");
+                    requireBoolValue(api.callFunction("differ", {yes, one}), true, "differ(true, 1)");
+                    requireBoolValue(api.callFunction("same", {one, yes}), false, "same(1, true)");
+                    requireBoolValue(api.callFunction("same", {one, one}), true, "same(1, 1)");
+                }
+            });
+
+        setupNativeStackTests();
+        setupNestedUnwindTests();
     }
 }

@@ -1,0 +1,7 @@
+Int key present: 10
+Int key absent: -1
+String key present: 5
+String key absent: 0
+user key present: three
+user key absent: none
+isEmpty: false true

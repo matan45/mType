@@ -30,9 +30,16 @@ namespace vm::compiler::variables
 
         // Variable resolution
         size_t resolveLocal(const std::string& name, size_t startSlot) const;
+        // The innermost visible local of that name in the current function
+        // frame (slot >= startSlot), or nullptr. resolveLocal's lookup.
+        const LocalVariable* findVisibleLocal(const std::string& name, size_t startSlot) const;
 
         // Variable declaration
         void declareLocal(const std::string& name, value::ValueType type, const std::string& className = "", bool isNullable = false, bool isFinal = false);
+        // MYT-631: gives back the slot of a compiler temporary as soon as it
+        // is done with, so the next one reuses it. Only the most recently
+        // declared local can go; returns whether it did.
+        bool releaseLastLocal(const std::string& name);
 
         // MYT-247: check whether a local variable in the current function frame
         // (slot >= startSlot) was declared with the `final` modifier.

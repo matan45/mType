@@ -1,10 +1,7 @@
-// CANARY (MYT-350): for-each over a ternary expression loses the iterable's
-// element type — same family as the nested-generic canaries. `pickA ? a : b`
-// (both ArrayList<Int>) collapses to Object at the for-each position, so the
-// for-each header rejects with MT-E2007. This widens the observed surface
-// beyond nested collections: any Object-typed iterable expression hits the
-// same inference gap. See memory:project_foreach_loses_nested_generic_type.
-// Keep failing until fixed.
+// MYT-350 (fixed; was a keep-failing canary): for-each over a ternary
+// expression keeps the iterable's element type. `pickA ? a : b` (both
+// ArrayList<Int>) used to collapse to Object at the for-each position, so the
+// loop was rejected with MT-E2007, like the nested-generic fixtures.
 import * from "../../lib/collections/ArrayList.mt";
 import * from "../../lib/primitives/Int.mt";
 

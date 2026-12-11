@@ -1,7 +1,17 @@
 // String - Object wrapper for string values
 // Provides a pure OOP interface for string operations
 // Internally uses string pooling for memory efficiency
-public value class String {
+//
+// NAMES THE RUNTIME READS (MYT-569): pinned in mType/constants/StdlibContract.hpp
+// (constants::stdlib::box). Rename here and there together, or the
+// stdlibContractNames test in CollectionsTestSuite fails.
+//   class: String   fields: value, which must stay field 0 (the VM unboxes by
+//   name and by index 0)
+import * from "../interfaces/Comparable.mt";
+
+// Natural ordering (MYT-576): lexicographic by byte (UTF-8 code units), through
+// the native compareStrings; `<` and `>` reject string operands.
+public value class String implements Comparable<String> {
     private string value;
 
     // Constructors
@@ -41,10 +51,7 @@ public value class String {
     }
 
     public function compareTo(String other): int {
-        // Lexicographic comparison
-        if (this.value < other.value) return -1;
-        if (this.value > other.value) return 1;
-        return 0;
+        return compareStrings(this.value, other.value);
     }
 
     // Utility methods (Object interface)

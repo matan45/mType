@@ -46,7 +46,7 @@ public:
 
     inline void handleInvokeIntAdd() {
         value::Value argValue = context.stackManager->pop();
-        int64_t arg = unboxIntFromValue(argValue);
+        int64_t arg = unboxIntFromValue(argValue, Operand::Argument);
 
         value::Value receiverValue = context.stackManager->pop();
         int64_t receiver = unboxIntFromValue(receiverValue);
@@ -57,7 +57,7 @@ public:
 
     inline void handleInvokeIntSub() {
         value::Value argValue = context.stackManager->pop();
-        int64_t arg = unboxIntFromValue(argValue);
+        int64_t arg = unboxIntFromValue(argValue, Operand::Argument);
         value::Value receiverValue = context.stackManager->pop();
         int64_t receiver = unboxIntFromValue(receiverValue);
         context.stackManager->push(receiver - arg);
@@ -65,7 +65,7 @@ public:
 
     inline void handleInvokeIntMul() {
         value::Value argValue = context.stackManager->pop();
-        int64_t arg = unboxIntFromValue(argValue);
+        int64_t arg = unboxIntFromValue(argValue, Operand::Argument);
         value::Value receiverValue = context.stackManager->pop();
         int64_t receiver = unboxIntFromValue(receiverValue);
         context.stackManager->push(receiver * arg);
@@ -73,7 +73,7 @@ public:
 
     inline void handleInvokeIntDiv() {
         value::Value argValue = context.stackManager->pop();
-        int64_t arg = unboxIntFromValue(argValue);
+        int64_t arg = unboxIntFromValue(argValue, Operand::Argument);
 
         if (arg == 0) {
             utils::ErrorLocationHelper::throwRuntimeError(context, "Division by zero in Int.divide()");
@@ -86,7 +86,7 @@ public:
 
     inline void handleInvokeIntMod() {
         value::Value argValue = context.stackManager->pop();
-        int64_t arg = unboxIntFromValue(argValue);
+        int64_t arg = unboxIntFromValue(argValue, Operand::Argument);
 
         if (arg == 0) {
             utils::ErrorLocationHelper::throwRuntimeError(context, "Modulo by zero in Int.modulo()");
@@ -111,7 +111,7 @@ public:
 
     inline void handleInvokeIntEquals() {
         value::Value argValue = context.stackManager->pop();
-        int64_t arg = unboxIntFromValue(argValue);
+        int64_t arg = unboxIntFromValue(argValue, Operand::Argument);
         value::Value receiverValue = context.stackManager->pop();
         int64_t receiver = unboxIntFromValue(receiverValue);
         bool result = (receiver == arg);
@@ -120,7 +120,7 @@ public:
 
     inline void handleInvokeIntCompare() {
         value::Value argValue = context.stackManager->pop();
-        int64_t arg = unboxIntFromValue(argValue);
+        int64_t arg = unboxIntFromValue(argValue, Operand::Argument);
         value::Value receiverValue = context.stackManager->pop();
         int64_t receiver = unboxIntFromValue(receiverValue);
         int result = (receiver < arg) ? -1 : (receiver > arg) ? 1 : 0;
@@ -145,7 +145,7 @@ public:
     // Inline comparison ops (MYT-155).
     inline void handleInvokeIntLessThan() {
         value::Value argValue = context.stackManager->pop();
-        int64_t arg = unboxIntFromValue(argValue);
+        int64_t arg = unboxIntFromValue(argValue, Operand::Argument);
         value::Value receiverValue = context.stackManager->pop();
         int64_t receiver = unboxIntFromValue(receiverValue);
         context.stackManager->push(receiver < arg);
@@ -153,7 +153,7 @@ public:
 
     inline void handleInvokeIntLessEqual() {
         value::Value argValue = context.stackManager->pop();
-        int64_t arg = unboxIntFromValue(argValue);
+        int64_t arg = unboxIntFromValue(argValue, Operand::Argument);
         value::Value receiverValue = context.stackManager->pop();
         int64_t receiver = unboxIntFromValue(receiverValue);
         context.stackManager->push(receiver <= arg);
@@ -161,7 +161,7 @@ public:
 
     inline void handleInvokeIntGreaterThan() {
         value::Value argValue = context.stackManager->pop();
-        int64_t arg = unboxIntFromValue(argValue);
+        int64_t arg = unboxIntFromValue(argValue, Operand::Argument);
         value::Value receiverValue = context.stackManager->pop();
         int64_t receiver = unboxIntFromValue(receiverValue);
         context.stackManager->push(receiver > arg);
@@ -169,7 +169,7 @@ public:
 
     inline void handleInvokeIntGreaterEqual() {
         value::Value argValue = context.stackManager->pop();
-        int64_t arg = unboxIntFromValue(argValue);
+        int64_t arg = unboxIntFromValue(argValue, Operand::Argument);
         value::Value receiverValue = context.stackManager->pop();
         int64_t receiver = unboxIntFromValue(receiverValue);
         context.stackManager->push(receiver >= arg);
@@ -177,7 +177,7 @@ public:
 
     inline void handleInvokeFloatLessThan() {
         value::Value argValue = context.stackManager->pop();
-        double arg = unboxFloatFromValue(argValue);
+        double arg = unboxFloatFromValue(argValue, Operand::Argument);
         value::Value receiverValue = context.stackManager->pop();
         double receiver = unboxFloatFromValue(receiverValue);
         context.stackManager->push(receiver < arg);
@@ -185,7 +185,7 @@ public:
 
     inline void handleInvokeFloatLessEqual() {
         value::Value argValue = context.stackManager->pop();
-        double arg = unboxFloatFromValue(argValue);
+        double arg = unboxFloatFromValue(argValue, Operand::Argument);
         value::Value receiverValue = context.stackManager->pop();
         double receiver = unboxFloatFromValue(receiverValue);
         context.stackManager->push(receiver <= arg);
@@ -193,7 +193,7 @@ public:
 
     inline void handleInvokeFloatGreaterThan() {
         value::Value argValue = context.stackManager->pop();
-        double arg = unboxFloatFromValue(argValue);
+        double arg = unboxFloatFromValue(argValue, Operand::Argument);
         value::Value receiverValue = context.stackManager->pop();
         double receiver = unboxFloatFromValue(receiverValue);
         context.stackManager->push(receiver > arg);
@@ -201,7 +201,7 @@ public:
 
     inline void handleInvokeFloatGreaterEqual() {
         value::Value argValue = context.stackManager->pop();
-        double arg = unboxFloatFromValue(argValue);
+        double arg = unboxFloatFromValue(argValue, Operand::Argument);
         value::Value receiverValue = context.stackManager->pop();
         double receiver = unboxFloatFromValue(receiverValue);
         context.stackManager->push(receiver >= arg);
@@ -211,7 +211,7 @@ public:
 
     inline void handleInvokeFloatAdd() {
         value::Value argValue = context.stackManager->pop();
-        double arg = unboxFloatFromValue(argValue);
+        double arg = unboxFloatFromValue(argValue, Operand::Argument);
         value::Value receiverValue = context.stackManager->pop();
         double receiver = unboxFloatFromValue(receiverValue);
         // Lazy re-boxing: push raw primitive
@@ -220,7 +220,7 @@ public:
 
     inline void handleInvokeFloatSub() {
         value::Value argValue = context.stackManager->pop();
-        double arg = unboxFloatFromValue(argValue);
+        double arg = unboxFloatFromValue(argValue, Operand::Argument);
         value::Value receiverValue = context.stackManager->pop();
         double receiver = unboxFloatFromValue(receiverValue);
         context.stackManager->push(receiver - arg);
@@ -228,7 +228,7 @@ public:
 
     inline void handleInvokeFloatMul() {
         value::Value argValue = context.stackManager->pop();
-        double arg = unboxFloatFromValue(argValue);
+        double arg = unboxFloatFromValue(argValue, Operand::Argument);
         value::Value receiverValue = context.stackManager->pop();
         double receiver = unboxFloatFromValue(receiverValue);
         context.stackManager->push(receiver * arg);
@@ -236,7 +236,7 @@ public:
 
     inline void handleInvokeFloatDiv() {
         value::Value argValue = context.stackManager->pop();
-        double arg = unboxFloatFromValue(argValue);
+        double arg = unboxFloatFromValue(argValue, Operand::Argument);
 
         if (arg == 0.0) {
             utils::ErrorLocationHelper::throwRuntimeError(context, "Division by zero in Float.divide()");
@@ -261,7 +261,7 @@ public:
 
     inline void handleInvokeFloatEquals() {
         value::Value argValue = context.stackManager->pop();
-        double arg = unboxFloatFromValue(argValue);
+        double arg = unboxFloatFromValue(argValue, Operand::Argument);
         value::Value receiverValue = context.stackManager->pop();
         double receiver = unboxFloatFromValue(receiverValue);
         bool result = (receiver == arg);
@@ -270,7 +270,7 @@ public:
 
     inline void handleInvokeFloatCompare() {
         value::Value argValue = context.stackManager->pop();
-        double arg = unboxFloatFromValue(argValue);
+        double arg = unboxFloatFromValue(argValue, Operand::Argument);
         value::Value receiverValue = context.stackManager->pop();
         double receiver = unboxFloatFromValue(receiverValue);
         int64_t result = (receiver < arg) ? -1 : (receiver > arg) ? 1 : 0;
@@ -281,7 +281,7 @@ public:
 
     inline void handleInvokeBoolAnd() {
         value::Value argValue = context.stackManager->pop();
-        bool arg = unboxBoolFromValue(argValue);
+        bool arg = unboxBoolFromValue(argValue, Operand::Argument);
         value::Value receiverValue = context.stackManager->pop();
         bool receiver = unboxBoolFromValue(receiverValue);
         context.stackManager->push(value::Value(receiver && arg));
@@ -289,7 +289,7 @@ public:
 
     inline void handleInvokeBoolOr() {
         value::Value argValue = context.stackManager->pop();
-        bool arg = unboxBoolFromValue(argValue);
+        bool arg = unboxBoolFromValue(argValue, Operand::Argument);
         value::Value receiverValue = context.stackManager->pop();
         bool receiver = unboxBoolFromValue(receiverValue);
         context.stackManager->push(value::Value(receiver || arg));
@@ -297,7 +297,7 @@ public:
 
     inline void handleInvokeBoolXor() {
         value::Value argValue = context.stackManager->pop();
-        bool arg = unboxBoolFromValue(argValue);
+        bool arg = unboxBoolFromValue(argValue, Operand::Argument);
         value::Value receiverValue = context.stackManager->pop();
         bool receiver = unboxBoolFromValue(receiverValue);
         // Mirror Bool.xor: (a||b) && !(a&&b), equivalent to a != b for bools.
@@ -312,7 +312,7 @@ public:
 
     inline void handleInvokeBoolEquals() {
         value::Value argValue = context.stackManager->pop();
-        bool arg = unboxBoolFromValue(argValue);
+        bool arg = unboxBoolFromValue(argValue, Operand::Argument);
         value::Value receiverValue = context.stackManager->pop();
         bool receiver = unboxBoolFromValue(receiverValue);
         context.stackManager->push(value::Value(receiver == arg));
@@ -331,7 +331,7 @@ public:
 
     inline void handleInvokeStringEquals() {
         value::Value argValue = context.stackManager->pop();
-        std::string arg = unboxStringFromValue(argValue);
+        std::string arg = unboxStringFromValue(argValue, Operand::Argument);
         value::Value receiverValue = context.stackManager->pop();
         std::string receiver = unboxStringFromValue(receiverValue);
         context.stackManager->push(value::Value(receiver == arg));
@@ -349,14 +349,16 @@ private:
 
     // === Helper Methods — out-of-line in .cpp (ObjectInstancePool / ValueObject / StringPool / ClassDefinition) ===
 
-    int64_t unboxInt(const std::shared_ptr<runtimeTypes::klass::ObjectInstance>& obj);
-    double unboxFloat(const std::shared_ptr<runtimeTypes::klass::ObjectInstance>& obj);
+    // Which operand of the intrinsic a value is; a null one raises a
+    // NullPointerException naming the call (MYT-616).
+    enum class Operand { Receiver, Argument };
 
     // Value-based unbox: handles both ObjectInstance and ValueObject
-    int64_t unboxIntFromValue(const value::Value& val);
-    double unboxFloatFromValue(const value::Value& val);
-    bool unboxBoolFromValue(const value::Value& val);
-    std::string unboxStringFromValue(const value::Value& val);
+    int64_t unboxIntFromValue(const value::Value& val, Operand role = Operand::Receiver);
+    double unboxFloatFromValue(const value::Value& val, Operand role = Operand::Receiver);
+    bool unboxBoolFromValue(const value::Value& val, Operand role = Operand::Receiver);
+    std::string unboxStringFromValue(const value::Value& val, Operand role = Operand::Receiver);
+    [[noreturn]] void throwNullOperand(Operand role);
 
     // Box that returns appropriate type (ValueObject if value class, ObjectInstance otherwise)
     value::Value boxIntValue(int64_t val);

@@ -12,7 +12,7 @@ From the repo root:
 bin\mType\Release\x64\mType.exe --benchmark
 ```
 
-This runs the 48-script canonical suite with 1 warmup + 3 measured iterations,
+This runs the 72-script canonical suite with 1 warmup + 3 measured iterations,
 JIT on, and prints a human-readable table.
 
 ## Flags
@@ -51,9 +51,11 @@ one-sided upward.
 
 ## Coverage Notes
 
-The canonical suite is fixed in `BenchmarkRunner.cpp`; adding a `.mt` file does
-not automatically add it to `--benchmark`. Add new deterministic scripts there
-and register them in `IntegrationTestSuite.cpp` with a sibling `.expected`.
+The canonical suite is fixed in `CANONICAL_SCRIPTS`
+(`mType/run/BenchmarkRunner_Internal.hpp`); adding a `.mt` file does not
+automatically add it to `--benchmark`. Add new deterministic scripts there
+(and bump the `std::array` size to match) and register them in
+`IntegrationTestSuite.cpp` with a sibling `.expected`.
 
 The suite includes both ordinary allocation workloads and `gc_cycle_churn.mt`,
 which creates short-lived cyclic object graphs to exercise GC safepoints and
@@ -61,6 +63,17 @@ cycle detection during normal benchmark execution.
 
 `lexer_stress.mt` is intentionally excluded from the VM suite and correctness
 registration. Use `--benchmark-lexer=<path>` for lexer-only timing.
+
+`list_sort_sorted_probe.mt` (MYT-568) is also excluded from both. It sorts an
+already-sorted 11000-element list with `ArrayList.sort`. Before MYT-576 it
+ran on a recursive quicksort that recursed deeper than the VM call-depth limit
+and failed with a stack overflow by design. Run it directly in each tier and record
+the outcome in `docs/bench-baseline.md`:
+
+```powershell
+bin\mType\Release\x64\mType.exe mType\tests\testFiles\benchmarks\list_sort_sorted_probe.mt
+bin\mType\Release\x64\mType.exe --no-jit mType\tests\testFiles\benchmarks\list_sort_sorted_probe.mt
+```
 
 ## Updating The Baseline
 
@@ -71,8 +84,18 @@ bin\mType\Release\x64\mType.exe --benchmark --jit-stats > bench.jit.txt
 bin\mType\Release\x64\mType.exe --benchmark --no-jit > bench.nojit.txt
 ```
 
+On a hybrid CPU (P-cores + E-cores), pin the runs to the P-cores first. An
+unpinned run can move onto an E-core partway through and read about 2× slow
+from that point on; see the 2026-12-04 section of `docs/bench-baseline.md`.
+Child processes inherit the mask, so set it in a throwaway shell:
+
+```powershell
+# P-cores are logical processors 0-15 on the i9-14900HX dev machine.
+[Diagnostics.Process]::GetCurrentProcess().ProcessorAffinity = [IntPtr]0xFFFF
+```
+
 Copy the numbers into `docs/bench-baseline.md` under a new dated section.
-Record machine, commit SHA, build mode, and the exact invocation.
+Record machine, commit SHA, build mode, CPU affinity, and the exact invocation.
 
 The benchmark scripts' `print(...)` lines are deterministic for a given commit.
 If they change, semantics changed, not just performance.

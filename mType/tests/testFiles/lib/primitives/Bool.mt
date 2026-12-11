@@ -1,6 +1,15 @@
 // Bool - Object wrapper for boolean values
 // Provides a pure OOP interface for boolean operations
-public value class Bool {
+//
+// NAMES THE RUNTIME READS (MYT-569): pinned in mType/constants/StdlibContract.hpp
+// (constants::stdlib::box). Rename here and there together, or the
+// stdlibContractNames test in CollectionsTestSuite fails.
+//   class: Bool   fields: value, which must stay field 0 (the VM unboxes by
+//   name and by index 0)
+import * from "../interfaces/Comparable.mt";
+
+// Natural ordering (MYT-576): false before true.
+public value class Bool implements Comparable<Bool> {
     private bool value;
 
     // Constructors
@@ -42,6 +51,12 @@ public value class Bool {
     // Comparison
     public function equals(Bool other): bool {
         return this.value == other.value;
+    }
+
+    public function compareTo(Bool other): int {
+        if (this.value == other.value) return 0;
+        if (this.value) return 1;
+        return -1;
     }
 
     // Utility methods (Object interface)

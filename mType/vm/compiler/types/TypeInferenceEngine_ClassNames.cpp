@@ -113,8 +113,8 @@ namespace vm::compiler::types
             }
         }
 
-        std::string functionName = funcCall->getFunctionName();
-        const auto* funcMetadata = findOverloadMetadata(
+        std::string functionName = callNameInContext(funcCall);
+        const auto* funcMetadata = findCallMetadata(
             functionName,
             funcCall->getArgumentCount(),
             funcCall->getArguments());
@@ -123,7 +123,19 @@ namespace vm::compiler::types
             if (funcMetadata->returnType != "int" && funcMetadata->returnType != "float" &&
                 funcMetadata->returnType != "string" && funcMetadata->returnType != "bool" &&
                 funcMetadata->returnType != "void" && funcMetadata->returnType != "object") {
-                return ::types::TypeConversionUtils::stripNullable(resolveGenericType(funcMetadata->returnType));
+                // MYT-600: explicit type arguments substitute anywhere in the
+                // return type (`Bx<T>`), and a type parameter left unbound
+                // makes the type unknown instead of leaking "Bx<Item>".
+                std::string returnType = funcMetadata->returnType;
+                if (auto substituted = substituteCallTypeArguments(
+                        returnType, funcMetadata->genericTypeParameters, funcCall->getGenericTypeArguments())) {
+                    returnType = *substituted;
+                }
+                std::string resolved = ::types::TypeConversionUtils::stripNullable(resolveGenericType(returnType));
+                if (mentionsUnboundTypeParameter(resolved, funcMetadata->genericTypeParameters)) {
+                    return "";
+                }
+                return resolved;
             }
         }
 
@@ -175,22 +187,18 @@ namespace vm::compiler::types
     {
         std::string className = inferExpressionClassName(memberAccess->getObject());
         if (!className.empty()) {
+            // MYT-603: own or inherited field, seen through the receiver
+            // (`b.value` on a Bx<Num> is Num; it was unknown).
+            if (auto fieldTypeName = receiverFieldTypeName(className, memberAccess->getMemberName(), nullptr)) {
+                if (*fieldTypeName != "int" && *fieldTypeName != "float" &&
+                    *fieldTypeName != "string" && *fieldTypeName != "bool" &&
+                    *fieldTypeName != "void") {
+                    return *fieldTypeName;
+                }
+            }
             auto classDef = environment->findClass(className);
             if (classDef) {
                 std::string memberName = memberAccess->getMemberName();
-
-                auto field = classDef->getField(memberName);
-                if (field) {
-                    if (field->hasUnifiedType()) {
-                        std::string fieldTypeName = ::types::TypeConversionUtils::stripNullable(
-                            field->getUnifiedType()->toString());
-                        if (fieldTypeName != "int" && fieldTypeName != "float" &&
-                            fieldTypeName != "string" && fieldTypeName != "bool" &&
-                            fieldTypeName != "void") {
-                            return fieldTypeName;
-                        }
-                    }
-                }
 
                 auto method = classDef->getMethod(memberName);
                 if (method) {
@@ -219,40 +227,17 @@ namespace vm::compiler::types
         const auto* funcMetadata = findInstanceMethodMetadata(className, methodCall);
 
         // Generic methods: substitute call-site type arguments into the return
-        // type (handles plain "T" and array forms like "T[]"/"T[][]").
+        // type, anywhere in it ("T", "T[]", "Bx<T[]>" - MYT-600).
         if (methodCall->hasGenericTypeArguments() && funcMetadata && !funcMetadata->genericTypeParameters.empty())
         {
-            const auto& genericTypeArgs = methodCall->getGenericTypeArguments();
-            const auto& genericTypeParams = funcMetadata->genericTypeParameters;
-            std::string returnType = funcMetadata->returnType;
-
-            std::unordered_map<std::string, std::string> substitutions;
-            for (size_t i = 0; i < genericTypeParams.size() && i < genericTypeArgs.size(); ++i)
+            if (auto substituted = substituteCallTypeArguments(
+                    funcMetadata->returnType, funcMetadata->genericTypeParameters,
+                    methodCall->getGenericTypeArguments()))
             {
-                substitutions[genericTypeParams[i]] = genericTypeArgs[i];
-            }
-
-            if (!substitutions.empty())
-            {
-                size_t arrayPos = returnType.find('[');
-                if (arrayPos != std::string::npos)
-                {
-                    std::string elementType = returnType.substr(0, arrayPos);
-                    std::string arrayDimensions = returnType.substr(arrayPos);
-                    auto it = substitutions.find(elementType);
-                    if (it != substitutions.end())
-                    {
-                        return it->second + arrayDimensions;
-                    }
-                }
-                else
-                {
-                    auto it = substitutions.find(returnType);
-                    if (it != substitutions.end())
-                    {
-                        return it->second;
-                    }
-                }
+                // MYT-603: "T?" substitutes to "Num?"; the class is "Num".
+                // The receiver's class parameters are substituted too.
+                return ::types::TypeConversionUtils::stripNullable(applyReceiverTypeArguments(
+                    *substituted, className, metadataOwnerClassName(funcMetadata)));
             }
         }
 
@@ -261,10 +246,12 @@ namespace vm::compiler::types
              funcMetadata->genericTypeParameters.size() == methodCall->getGenericTypeArguments().size());
 
         if (funcMetadata && genericArityMatches && !funcMetadata->returnType.empty()) {
-            std::string returnType = applyGenericMethodReturnSubstitutions(
-                funcMetadata->returnType,
-                methodCall,
-                funcMetadata->genericTypeParameters);
+            std::string returnType = applyReceiverTypeArguments(
+                applyGenericMethodReturnSubstitutions(
+                    funcMetadata->returnType,
+                    methodCall,
+                    funcMetadata->genericTypeParameters),
+                className, metadataOwnerClassName(funcMetadata));
             if (isUnresolvedGenericReturnTypeName(returnType) ||
                 isReceiverTypeParameterName(returnType, className)) {
                 return "";
@@ -279,7 +266,10 @@ namespace vm::compiler::types
 
         auto methodDef = resolveEnvironmentMethodCall(methodCall);
         if (methodDef) {
-            std::string returnType = getMethodDefinitionReturnTypeName(methodDef, methodCall);
+            // MYT-603: seen through the receiver ("T" on a Bx<Num> is "Num").
+            std::string returnType = applyReceiverTypeArguments(
+                getMethodDefinitionReturnTypeName(methodDef, methodCall),
+                className, methodOwnerClassName(className, methodDef));
             // MYT-534: a return typed by the receiver's own (or an ancestor's)
             // type parameter is unknown here, whatever the parameter's spelling.
             if (isUnresolvedGenericReturnTypeName(returnType) ||
@@ -290,6 +280,15 @@ namespace vm::compiler::types
             std::string resolvedReturnType = ::types::TypeConversionUtils::stripNullable(resolveGenericType(returnType));
             if ((classifiedType == value::ValueType::OBJECT || classifiedType == value::ValueType::ARRAY) &&
                 resolvedReturnType != "object") {
+                return resolvedReturnType;
+            }
+        }
+
+        // MYT-603: an interface receiver (`List<Num> l; l.get(0)`).
+        if (auto interfaceReturn = interfaceMethodReturnTypeName(className, methodCall)) {
+            value::ValueType classifiedType = classifyReturnTypeName(*interfaceReturn);
+            std::string resolvedReturnType = ::types::TypeConversionUtils::stripNullable(*interfaceReturn);
+            if (classifiedType == value::ValueType::OBJECT || classifiedType == value::ValueType::ARRAY) {
                 return resolvedReturnType;
             }
         }
@@ -319,17 +318,45 @@ namespace vm::compiler::types
     {
         if (arrayLit->getElementCount() > 0) {
             const auto& elements = arrayLit->getElements();
-            value::ValueType elementType = inferExpressionType(elements[0].get());
+            // MYT-612: the kind comes from the first element that is not a
+            // null literal (`[null, new Dog()]` was typed from the null).
+            size_t first = 0;
+            while (first + 1 < elements.size() && isEffectivelyNullLiteral(elements[first].get())) {
+                ++first;
+            }
+            value::ValueType elementType = inferExpressionType(elements[first].get());
 
-            if (elementType == value::ValueType::INT) return "int[]";
-            if (elementType == value::ValueType::FLOAT) return "float[]";
+            // MYT-606: int and float elements join to float, as the literal
+            // is built (`[1, 2.5]` is a float[]; it used to be an int[]).
+            if (elementType == value::ValueType::INT || elementType == value::ValueType::FLOAT) {
+                for (const auto& element : elements) {
+                    if (inferExpressionType(element.get()) == value::ValueType::FLOAT) return "float[]";
+                }
+                return elementType == value::ValueType::INT ? "int[]" : "float[]";
+            }
             if (elementType == value::ValueType::STRING) return "string[]";
             if (elementType == value::ValueType::BOOL) return "bool[]";
             if (elementType == value::ValueType::OBJECT) {
-                std::string elementClassName = inferExpressionClassName(elements[0].get());
-                if (!elementClassName.empty()) {
-                    return elementClassName + "[]";
+                // MYT-612: elements of more than one class build an Object[]
+                // (ArrayLiteralElementType::fromElements), so that is the
+                // literal's type; it was the first element's class.
+                std::string common;
+                for (const auto& element : elements) {
+                    if (isEffectivelyNullLiteral(element.get())) continue;
+                    const std::string name = inferExpressionClassName(element.get());
+                    if (name.empty()) continue;
+                    if (!common.empty() && name != common) return "Object[]";
+                    common = name;
                 }
+                if (!common.empty()) {
+                    return common + "[]";
+                }
+            }
+            // MYT-600: a nested literal (`[[1, 2], [3]]`) has array elements,
+            // so it gains a dimension; it used to fall through to "int[]".
+            if (elementType == value::ValueType::ARRAY) {
+                std::string elementClassName = inferExpressionClassName(elements[0].get());
+                return elementClassName.empty() ? "" : elementClassName + "[]";
             }
         }
         return "int[]";
@@ -455,7 +482,14 @@ namespace vm::compiler::types
         }
 
         if (auto* binOp = dynamic_cast<ast::BinaryOpNode*>(node)) {
-            return inferBinaryOpClassName(binOp);
+            // Each operation of a chain once per outermost inference.
+            BinaryInferenceScope scope(*this);
+            if (auto known = binaryClassNameMemo.find(binOp); known != binaryClassNameMemo.end()) {
+                return known->second;
+            }
+            std::string inferred = inferBinaryOpClassName(binOp);
+            binaryClassNameMemo.emplace(binOp, inferred);
+            return inferred;
         }
 
         if (auto* awaitExpr = dynamic_cast<ast::nodes::expressions::AwaitExpression*>(node)) {

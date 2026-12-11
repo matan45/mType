@@ -1,4 +1,5 @@
-// Test ArrayList.sortWith() with String comparator
+// Test ArrayList.sort() with String comparator. The sort is stable
+// (MYT-576): banana and cherry have the same length and keep their order.
 import * from "../../lib/collections/ArrayList.mt";
 import * from "../../lib/functional/Comparator.mt";
 import * from "../../lib/primitives/String.mt";
@@ -38,7 +39,7 @@ function main(): void {
 
     // Sort by string length
     StringComparator comparator = new StringComparator();
-    list.sortWith(comparator);
+    list.sort(comparator);
 
     print("After sort (by length):");
     for (String str : list) {

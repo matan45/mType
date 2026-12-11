@@ -3,6 +3,8 @@
 #include <cstddef>
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
+#include "../../../types/TypeSubstitutionService.hpp"
+#include <vector>
 
 namespace vm::compiler::types
 {
@@ -112,6 +114,13 @@ namespace vm::compiler::types
         // derivedClass may be an interface that extends baseClass
         auto interfaceDef = environment->findInterface(derivedBaseName);
         if (interfaceDef) {
+            // A value of an interface type is an object reference, so it widens
+            // to Object as a class value does through its parent chain
+            // (MYT-573: `xs.equals(ys)` with ys typed List<T>, against
+            // equals(Object), was rejected).
+            if (baseBaseName == "Object") {
+                return true;
+            }
             std::unordered_set<std::string> visited;
             if (checkInterfaceHierarchy(derivedBaseName, baseBaseName, visited)) {
                 return true;
@@ -159,8 +168,9 @@ namespace vm::compiler::types
             return true;
         }
 
+        // MYT-600: the same class with other type arguments is not the inner type.
         if (stripGenericParameters(valueClassName) == stripGenericParameters(innerType)) {
-            return true;
+            return !typeArgumentsConflict(innerType, valueClassName, nullptr);
         }
 
         std::string normalizedInnerType = normalizeArrayType(innerType);
@@ -173,76 +183,40 @@ namespace vm::compiler::types
     void TypeValidator::validateObjectTypeAssignment(const std::string& varClassName, const std::string& valueClassName,
                                                      const ast::SourceLocation& location) const
     {
-        // Non-nullable T is always assignable to nullable T?, so strip suffix first.
-        std::string varClass = ::types::TypeConversionUtils::stripNullable(varClassName);
-        std::string valueClass = ::types::TypeConversionUtils::stripNullable(valueClassName);
-
-        if (varClass == valueClass)
+        switch (classifyObjectAssignment(varClassName, valueClassName))
+        {
+        case ObjectAssignability::Ok:
             return;
-
-        if ((varClass == "Array" || varClass.find("Array<") == 0) &&
-            valueClass.find("[]") != std::string::npos) {
-            return;
-        }
-
-        if (validatePromiseTypeAssignment(varClass, valueClass)) {
-            return;
-        }
-
-        // MYT-137: strict declaration-time array invariance. Element types
-        // must match EXACTLY at the assignment site — `Animal[] a = new Dog[1]`
-        // and `Animal[] a = dogs` (where dogs is Dog[]) are both rejected at
-        // compile time. The historical covariant escape (allow when value's
-        // element is a subtype of var's) is gone; that masks the array-store
-        // soundness hole because once the alias is established the runtime
-        // can no longer tell that the storage is actually Dog-typed.
-        //
-        // Array literals like `Shape[] shapes = [new A(), new B(), new C()]`
-        // remain valid: StatementCompiler's decl path validates each element
-        // against the declared element type and retypes the literal to the
-        // declared array type before reaching this check (see
-        // StatementCompiler.cpp ~line 892, MYT-137 target-type-guided inference).
-        bool varIsArray = (varClass.find("[]") != std::string::npos);
-        bool valueIsArray = (valueClass.find("[]") != std::string::npos);
-
-        if (varIsArray && valueIsArray) {
-            std::string varElementType = varClass.substr(0, varClass.find("[]"));
-            std::string valueElementType = valueClass.substr(0, valueClass.find("[]"));
-
-            // Generic-arg whitespace is not load-bearing: the parser preserves
-            // user-written spacing ("Pair<String, Int>") while UnifiedType /
-            // bytecode emit a no-space canonical ("Pair<String,Int>"). Both
-            // refer to the same reified type. Strip all spaces before the
-            // strict comparison so identical types don't trip the invariance
-            // check on cosmetic differences. mType identifiers contain no
-            // spaces, so stripping is safe.
-            auto stripSpaces = [](std::string s) {
-                s.erase(std::remove(s.begin(), s.end(), ' '), s.end());
-                return s;
-            };
-            if (stripSpaces(varElementType) != stripSpaces(valueElementType)) {
-                throw errors::TypeException(
-                    "Array covariance violation: cannot assign " + valueElementType + "[] to " +
-                    varElementType + "[] (array element types are invariant; covariance must be "
-                    "explicit via array literal or runtime cast)",
-                    location
-                );
-            }
-            return;
-        }
-
-        std::string normalizedVarClass = normalizeArrayType(varClass);
-        std::string normalizedValueClass = normalizeArrayType(valueClass);
-
-        std::string baseVarClass = stripGenericParameters(normalizedVarClass);
-        std::string baseValueClass = stripGenericParameters(normalizedValueClass);
-
-        if (!isClassCompatible(baseValueClass, baseVarClass)) {
+        case ObjectAssignability::ArrayDimensionMismatch:
             throw errors::TypeException(
-                "Type mismatch: cannot assign " + valueClassName + " to " + varClassName,
+                "Array dimension mismatch: cannot assign " +
+                ::types::TypeConversionUtils::stripNullable(valueClassName) + " to " +
+                ::types::TypeConversionUtils::stripNullable(varClassName),
                 location
             );
+        case ObjectAssignability::ArrayElementMismatch:
+            // MYT-137: strict declaration-time array invariance. `Animal[] a =
+            // new Dog[1]` and `Animal[] a = dogs` are both rejected: once the
+            // alias exists the runtime can no longer tell that the storage is
+            // Dog-typed. Array literals like `Shape[] s = [new A(), new B()]`
+            // stay valid: they are retyped to the declared array type first
+            // (retypeArrayLiteralForTarget, MYT-137 target-type-guided inference).
+            throw errors::TypeException(
+                "Array covariance violation: cannot assign " +
+                ::types::TypeConversionUtils::arrayElementTypeName(valueClassName) + "[] to " +
+                ::types::TypeConversionUtils::arrayElementTypeName(varClassName) +
+                "[] (array element types are invariant; covariance must be "
+                "explicit via array literal or runtime cast)",
+                location
+            );
+        case ObjectAssignability::BaseMismatch:
+        case ObjectAssignability::TypeArgumentMismatch:
+            break;
         }
+        throw errors::TypeException(
+            "Type mismatch: cannot assign " + valueClassName + " to " + varClassName,
+            location
+        );
     }
 
     void TypeValidator::validatePrimitiveToObjectAssignment(value::ValueType varType, const std::string& varClassName,
@@ -332,10 +306,12 @@ namespace vm::compiler::types
         // Arrays may be tagged as ARRAY or OBJECT depending on context.
         bool varIsArray = (varType == value::ValueType::ARRAY) ||
                          (varType == value::ValueType::OBJECT && !varClassName.empty() &&
-                          (varClassName.find("[]") != std::string::npos || varClassName.find("Array<") == 0));
+                          (::types::TypeConversionUtils::hasArraySuffix(varClassName) ||
+                           varClassName.find("Array<") == 0));
         bool valueIsArray = (valueType == value::ValueType::ARRAY) ||
                            (valueType == value::ValueType::OBJECT && !valueClassName.empty() &&
-                            (valueClassName.find("[]") != std::string::npos || valueClassName.find("Array<") == 0));
+                            (::types::TypeConversionUtils::hasArraySuffix(valueClassName) ||
+                             valueClassName.find("Array<") == 0));
 
         if (varIsArray && valueIsArray) {
             if (!varClassName.empty() && !valueClassName.empty()) {

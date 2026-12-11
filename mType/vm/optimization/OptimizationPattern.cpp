@@ -87,8 +87,6 @@ namespace vm::optimization
                opcode == OpCode::SET_STATIC ||
                opcode == OpCode::SUPER_SET_FIELD ||
                opcode == OpCode::ARRAY_SET ||
-               opcode == OpCode::ARRAY_SET_INT ||
-               opcode == OpCode::ARRAY_SET_INT_LOCAL ||
                opcode == OpCode::ARRAY_SET_FIELD ||
                opcode == OpCode::CALL ||
                opcode == OpCode::CALL_METHOD ||
@@ -136,12 +134,12 @@ namespace vm::optimization
             case OpCode::GT_INT:
             case OpCode::ARRAY_GET:
             case OpCode::ARRAY_GET_ALIAS:
-            case OpCode::ARRAY_GET_INT:
             case OpCode::SWAP:
                 return 2;
 
             // Unary operations consume 1
             case OpCode::NEG:
+            case OpCode::INT_TO_FLOAT:
             case OpCode::NOT:
             case OpCode::POP:
             case OpCode::RETURN_VALUE:
@@ -216,8 +214,8 @@ namespace vm::optimization
             case OpCode::GT_INT:
             case OpCode::ARRAY_GET:
             case OpCode::ARRAY_GET_ALIAS:
-            case OpCode::ARRAY_GET_INT:
             case OpCode::NEG:
+            case OpCode::INT_TO_FLOAT:
             case OpCode::NOT:
             case OpCode::INC:
             case OpCode::DEC:

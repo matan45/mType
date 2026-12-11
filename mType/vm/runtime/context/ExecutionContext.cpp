@@ -1,4 +1,5 @@
 #include "ExecutionContext.hpp"
+#include "../utils/TypeArgResolution.hpp"
 #include <cstddef>
 #include "../../../errors/RuntimeException.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
@@ -75,9 +76,26 @@ namespace vm::runtime
         // single branch.
         if (pendingTypeArgs)
         {
-            frame.typeArgBindings.adopt(pendingTypeArgs.releasePtr());
+            adoptPendingTypeArgs(frame);
         }
 
         callStack.push_back(std::move(frame));
+    }
+
+    void ExecutionContext::adoptPendingTypeArgs(CallFrame& frame)
+    {
+        TypeArgMap* staged = pendingTypeArgs.releasePtr();
+        if (utils::hasPositionalTypeArgs(*staged))
+        {
+            // The frame's program, not `program`: a call into a library
+            // switches `program` only after the push.
+            const bytecode::BytecodeProgram* owner =
+                (loadedPrograms && frame.programIndex < loadedPrograms->size())
+                    ? (*loadedPrograms)[frame.programIndex]
+                    : program;
+            const auto* callee = owner ? owner->getFunctionMeta(frame.functionName) : nullptr;
+            utils::bindPositionalTypeArgs(*staged, callee ? &callee->genericTypeParameters : nullptr);
+        }
+        frame.typeArgBindings.adopt(staged);
     }
 }

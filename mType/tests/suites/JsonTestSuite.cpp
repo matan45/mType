@@ -68,7 +68,8 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED);
         addTestFromFile("Unknown Class",
                         errorPath + "unknownClass.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Unknown class 'NonExistentClass'");
         addTestFromFile("Empty JSON",
                         errorPath + "emptyJson.mt",
                         TestType::ERROR_EXPECTED);

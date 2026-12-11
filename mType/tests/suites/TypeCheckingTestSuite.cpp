@@ -464,5 +464,284 @@ namespace tests::testSuite
         addTestFromFile("Jagged Array Mismatch Error",
                         errorPath + "jaggedArrayMismatch.mt",
                         TestType::ERROR_EXPECTED);
+
+        // === MYT-600: writes to fields are type-checked ===
+        addOutputVerificationTest("MYT-600 Field Stores Accepted",
+                        passPath + "myt600FieldStoresAccepted.mt");
+        addTestFromFile("MYT-600 Field Store obj.f",
+                        errorPath + "myt600FieldMemberStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-600 Field Store Through Generic Receiver",
+                        errorPath + "myt600FieldGenericReceiver.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-600 Field Store Type Argument Mismatch",
+                        errorPath + "myt600FieldTypeArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Bx<Tag> to Bx<Num>");
+        addTestFromFile("MYT-600 Field Store this.f",
+                        errorPath + "myt600FieldThisStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-600 Field Store Unqualified",
+                        errorPath + "myt600FieldUnqualifiedStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-600 Field Store Inherited Unqualified",
+                        errorPath + "myt600FieldInheritedStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-600 Field Store super.f",
+                        errorPath + "myt600FieldSuperStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-600 Field Store C::F",
+                        errorPath + "myt600FieldStaticStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-600 Field Initializer",
+                        errorPath + "myt600FieldInitializer.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-600 Static Field Initializer",
+                        errorPath + "myt600FieldStaticInitializer.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-600 Field Store arr[i].f",
+                        errorPath + "myt600FieldArrayElementStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+
+        // === MYT-604: a literal null needs a nullable field ===
+        addOutputVerificationTest("MYT-604 Null Into Nullable And Type-Parameter Fields",
+                        passPath + "myt604NullableFieldStores.mt");
+        addTestFromFile("MYT-604 Null Into Non-Nullable Field: Object Write",
+                        errorPath + "myt604NullIntoFieldObjWrite.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to non-nullable type");
+        addTestFromFile("MYT-604 Null Into Non-Nullable Field: this.f Write",
+                        errorPath + "myt604NullIntoFieldThisWrite.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to non-nullable type");
+        addTestFromFile("MYT-604 Null Into Non-Nullable Field: Unqualified Write",
+                        errorPath + "myt604NullIntoFieldUnqualified.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to non-nullable type");
+        addTestFromFile("MYT-604 Null Into Non-Nullable Field: Initializer",
+                        errorPath + "myt604NullIntoFieldInitializer.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to non-nullable type");
+        addTestFromFile("MYT-604 Null Into Non-Nullable Field: Static Field Write",
+                        errorPath + "myt604NullIntoStaticField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to non-nullable type");
+        addTestFromFile("MYT-604 Null Into Non-Nullable Field: Generic-Typed Field",
+                        errorPath + "myt604NullIntoGenericField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to non-nullable type");
+        addTestFromFile("MYT-604 Null Into Non-Nullable Field: Bounded Type Parameter Field",
+                        errorPath + "myt604NullIntoBoundedTypeParamField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to non-nullable type");
+
+        // === MYT-604: an unqualified write is checked against the field it stores to ===
+        addOutputVerificationTest("MYT-604 Field Write Not Checked Against Same-Named Global",
+                        passPath + "myt604FieldShadowsGlobalReassign.mt");
+        addOutputVerificationTest("MYT-604 Null Into Nullable Field Beside Same-Named Global",
+                        passPath + "myt604NullableFieldUnqualifiedNull.mt");
+        addTestFromFile("MYT-604 Field Write Mismatch Despite Same-Named Global",
+                        errorPath + "myt604FieldVsGlobalTypeMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Num to Tag");
+
+        // === MYT-604: constructor parameters are typed ===
+        addOutputVerificationTest("MYT-604 Typed Constructor Parameters",
+                        passPath + "myt604CtorTypedParams.mt");
+        addTestFromFile("MYT-604 Constructor Auto-Binding Type Mismatch",
+                        errorPath + "myt604CtorAutoBindMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-604 Constructor Parameter Into Field Mismatch",
+                        errorPath + "myt604CtorThisFieldMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-604 Nullable Constructor Parameter Dereference",
+                        errorPath + "myt604CtorNullableParamDeref.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'v' on nullable receiver");
+
+        // === MYT-606: int and float literal elements join to float[] ===
+        addOutputVerificationTest("MYT-606 Int/Float Literal Is A float[]",
+                        passPath + "myt606LiteralIntFloatJoin.mt");
+        // MYT-611: the element check now reports the float itself; the pin
+        // was "cannot assign float[] to int[]" (the whole-literal check).
+        addTestFromFile("MYT-606 Int/Float Literal Rejected For int[]",
+                        errorPath + "myt606IntArrayFromFloatLiteral.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array literal type mismatch: expected 'int' but got 'float' at index 1");
+
+        // === MYT-608: a typed statement always declares (shadows a global) ===
+        addOutputVerificationTest("MYT-608 Typed Declaration Shadows A Global",
+                        passPath + "myt608TypedDeclShadowsGlobal.mt");
+        addTestFromFile("MYT-608 Same-Scope Redeclaration Still Rejected",
+                        errorPath + "myt608SameScopeRedeclare.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Variable 'a' is already defined in this scope");
+
+        // === MYT-609: type-inferred locals; every store checked against the declared type ===
+        addOutputVerificationTest("MYT-609 Inferred Locals Have Their Initializer's Type",
+                        passPath + "myt609InferredLocalTypes.mt");
+        addOutputVerificationTest("MYT-609 Interface Call Result Has Its Declared Type",
+                        passPath + "myt609InferredInterfaceCallLocal.mt");
+        addTestFromFile("MYT-609 Inferred Int Local Rejects A String",
+                        errorPath + "myt609InferredLocalStringStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign string to int");
+        addTestFromFile("MYT-609 Typed Int Local Rejects A String",
+                        errorPath + "myt609TypedLocalStringStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign string to int");
+        addTestFromFile("MYT-609 Int Global Rejects A String",
+                        errorPath + "myt609GlobalStringStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign string to int");
+        addTestFromFile("MYT-609 Float Store Into Int Local Rejected",
+                        errorPath + "myt609FloatToIntStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign float to int");
+        addTestFromFile("MYT-609 Inferred Object Local Keeps Its Class",
+                        errorPath + "myt609InferredLocalClassMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-609 Null Initializer Cannot Be Inferred",
+                        errorPath + "myt609InferNullLocal.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot infer type for local variable 'x'");
+        addTestFromFile("MYT-609 Void Call Initializer Cannot Be Inferred",
+                        errorPath + "myt609InferVoidCallLocal.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot infer type for local variable 'x'");
+
+        // === MYT-611: a box compares with a variable of its primitive ===
+        addOutputVerificationTest("MYT-611 Box Ordered Against An Int Or Float Variable",
+                        passPath + "myt611BoxCompareWithIntVariable.mt");
+        addOutputVerificationTest("MYT-611 Box Equals A Variable Of Its Primitive",
+                        passPath + "myt611BoxEqualsPrimitiveVariable.mt");
+        addTestFromFile("MYT-611 Comparison Error Names The Operator",
+                        errorPath + "myt611CompareOperatorNameInError.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot apply '<' to object and int");
+        addTestFromFile("MYT-611 Non-Box Object Equals Int Rejected",
+                        errorPath + "myt611ObjectEqualsIntRejected.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot apply '==' to object and int");
+
+        // === MYT-611: a void call cannot initialize an inferred local, wherever the method is declared ===
+        addTestFromFile("MYT-611 Void Method Declared Later In The Class",
+                        errorPath + "myt611VoidInstanceMethodLaterDeclared.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot infer type for local variable 'x': its initializer returns void");
+        addTestFromFile("MYT-611 Void Method Called By Its Bare Name",
+                        errorPath + "myt611VoidBareInstanceMethodCall.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot infer type for local variable 'x': its initializer returns void");
+        addTestFromFile("MYT-611 Inherited Void Method",
+                        errorPath + "myt611VoidInheritedMethodInferred.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot infer type for local variable 'x': its initializer returns void");
+        addTestFromFile("MYT-611 Void Method Through An Interface",
+                        errorPath + "myt611VoidInterfaceMethodInferred.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot infer type for local variable 'x': its initializer returns void");
+        addOutputVerificationTest("MYT-611 Later-Declared Method Types An Inferred Local",
+                        passPath + "myt611LaterDeclaredMethodInferred.mt");
+
+        // === MYT-612: a void call has no value anywhere a value is needed ===
+        addTestFromFile("MYT-612 Void Call As Declaration",
+                        errorPath + "myt612VoidAsDeclaration.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
+        addTestFromFile("MYT-612 Void Call As Object Declaration",
+                        errorPath + "myt612VoidAsObjectDeclaration.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
+        addTestFromFile("MYT-612 Void Call As Reassignment",
+                        errorPath + "myt612VoidAsReassignment.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
+        addTestFromFile("MYT-612 Void Call As Argument",
+                        errorPath + "myt612VoidAsArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
+        addTestFromFile("MYT-612 Void Call As Native Argument",
+                        errorPath + "myt612VoidAsNativeArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
+        addTestFromFile("MYT-612 Void Call As Return",
+                        errorPath + "myt612VoidAsReturn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
+        addTestFromFile("MYT-612 Void Call As Field Store",
+                        errorPath + "myt612VoidAsFieldStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
+        addTestFromFile("MYT-612 Void Call As Array Element",
+                        errorPath + "myt612VoidAsArrayElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
+        addTestFromFile("MYT-612 Void Call As Array Literal Element",
+                        errorPath + "myt612VoidAsArrayLiteralElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
+        addTestFromFile("MYT-612 Void Call As Ternary Branch",
+                        errorPath + "myt612VoidAsTernaryBranch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
+        addTestFromFile("MYT-612 Void Call As Method Argument",
+                        errorPath + "myt612VoidAsMethodArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
+        addTestFromFile("MYT-612 Void Call As Constructor Argument",
+                        errorPath + "myt612VoidAsConstructorArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'quiet()' as a value: it returns void");
+
+        // === MYT-612: `==` between references follows Java's rule ===
+        addOutputVerificationTest("MYT-612 Parent And Child References Compare",
+                        passPath + "myt612ParentChildRefEquality.mt");
+        addTestFromFile("MYT-612 Unrelated Classes Do Not Compare",
+                        errorPath + "myt612UnrelatedClassEquality.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Invalid operation: cannot apply '==' to Dog and Car");
+        addTestFromFile("MYT-612 Final Class And Foreign Interface Do Not Compare",
+                        errorPath + "myt612FinalClassInterfaceEquality.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Invalid operation: cannot apply '==' to Rock and Named");
+
+        // === MYT-612: inference and the compiler agree on box arithmetic ===
+        addOutputVerificationTest("MYT-612 Box Arithmetic Inferred As The Compiler Emits It",
+                        passPath + "myt612BoxArithmeticInference.mt");
+
+        // === MYT-613: `return <value>;` where there is nothing to return to ===
+        addTestFromFile("MYT-613 Value Returned From A Void Function",
+                        errorPath + "myt613ReturnValueFromVoidFunction.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot return a value from a function with return type 'void'");
+        addTestFromFile("MYT-613 Value Returned From A Void Method",
+                        errorPath + "myt613ReturnValueFromVoidMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot return a value from a function with return type 'void'");
+        addTestFromFile("MYT-613 Value Returned From A Constructor",
+                        errorPath + "myt613ReturnValueFromConstructor.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot return a value from a constructor");
+        addOutputVerificationTest("MYT-613 Bare Returns Still Compile",
+                        passPath + "myt613BareReturnsCompile.mt");
+
+        // === A long chain of binary operations is inferred once per operation ===
+        // (it was 2^n: this file did not finish compiling)
+        addOutputVerificationTest("Long Binary Operation Chains Compile In Linear Time",
+                        passPath + "longBinaryChainCompiles.mt");
     }
 }

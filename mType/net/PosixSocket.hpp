@@ -42,13 +42,17 @@ namespace net
         ~PosixSocketServer() override;
 
         void start(int port,
+                   const std::string& host,
                    std::function<void(uintptr_t)> onAccept,
                    std::function<void(const std::string&)> onError) override;
 
         void stop() override;
 
+        int boundPort() const override { return boundPortValue.load(); }
+
     private:
         std::atomic<int> listenFd;
+        std::atomic<int> boundPortValue{0};
         std::thread acceptThread;
         std::atomic<bool> stopping;
         std::mutex stateMutex;

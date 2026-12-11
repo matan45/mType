@@ -14,11 +14,13 @@ namespace gc
             coordinator = std::make_unique<GCCoordinator>();
 
             // Set up the reference visitor
-            coordinator->setReferenceVisitor([](void* object, std::function<void(void*)> callback) {
+            coordinator->setReferenceVisitor([](void* object, std::function<void(const CycleDetector::Edge&)> callback) {
                 GCObjectHeader* header = GCTracker::getInstance().getHeader(object);
                 if (header)
                 {
-                    visitReferences(object, header->type, callback);
+                    visitEdges(object, header->type, [&callback](const GCEdge& edge) {
+                        callback(CycleDetector::Edge{edge.object, edge.bridge, edge.bridgeRefs});
+                    });
                 }
             });
 

@@ -4,8 +4,8 @@
 
 class GCNode {
     public int value;
-    public GCNode next;
-    public GCNode other;
+    public GCNode? next;
+    public GCNode? other;
 
     public constructor(int value) {
         this.value = value;
@@ -32,6 +32,11 @@ function makeCycle(int seed): int {
     c.link(d, a);
     d.link(a, b);
 
+    // MYT-608: `next` is declared `GCNode?`; link() set it, so the paths
+    // are checked once and read narrowed.
+    if (a.next == null || b.next == null || c.next == null) {
+        return -1;
+    }
     return a.value + a.next.value + b.next.value + c.next.value;
 }
 

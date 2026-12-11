@@ -44,6 +44,12 @@ namespace json
             const std::unordered_map<std::string, std::string>& bindings,
             std::shared_ptr<JsonValue>& jsonObj);
 
+        // MYT-586: a function value (lambda) has no JSON form. It used to be
+        // written as null, so a deserialised object (a PriorityQueue's or a
+        // TreeMap's comparator) failed later instead; now serialising throws
+        // UnsupportedOperationException. `where` names the field, or is empty.
+        [[noreturn]] void rejectFunctionValue(const std::string& where) const;
+
         // Collection serialization
         static bool isCollectionType(const std::string& typeName);
         std::shared_ptr<JsonValue> serializeCollection(

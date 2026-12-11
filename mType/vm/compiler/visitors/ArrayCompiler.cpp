@@ -1,4 +1,5 @@
 #include "ArrayCompiler.hpp"
+#include "VoidValueCheck.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
@@ -9,9 +10,32 @@
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../ast/nodes/classes/NewNode.hpp"
 #include "../../../errors/TypeException.hpp"
+#include "../../../types/TypeDescriptors.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
+#include "ArrayLiteralElementType.hpp"
+#include "ExpectedTypeScope.hpp"
+#include "GenericScopeHelper.hpp"
+#include "NumericWidening.hpp"
 
 namespace vm::compiler::visitors
 {
+    namespace
+    {
+        // The syntactic kind of an array-literal element for the literal's own
+        // consistency check: "int", "float", "string", "bool", "null",
+        // "object:<Class>" for a `new`, or "unknown".
+        std::string literalElementKind(ast::ASTNode* element)
+        {
+            if (dynamic_cast<ast::IntegerNode*>(element)) return "int";
+            if (dynamic_cast<ast::FloatNode*>(element)) return "float";
+            if (dynamic_cast<ast::StringNode*>(element)) return "string";
+            if (dynamic_cast<ast::BoolNode*>(element)) return "bool";
+            if (dynamic_cast<ast::NullNode*>(element)) return "null";
+            if (auto* newNode = dynamic_cast<ast::NewNode*>(element)) return "object:" + newNode->getClassName();
+            return "unknown";
+        }
+    }
+
     ArrayCompiler::ArrayCompiler(CompilerContext& context)
         : ctx(context)
     {
@@ -22,17 +46,28 @@ namespace vm::compiler::visitors
         const auto& sizeExpressions = node->getSizeExpressions();
         size_t dimensionCount = node->getDimensionCount();
 
+        // MYT-635: `new T[n]` for a type parameter T is plain object storage
+        // (operand 1 = 1, as for literals). The run time resolves an element
+        // class by name, so a class that happens to share the parameter's name
+        // (a class `K` and HashMap's `new K[capacity]`) made a SoA array of that
+        // class: its fresh slots are not null, and HashMap.put probed forever.
+        const std::string elementTypeName = node->getElementTypeInfo().toString();
+        const bool plainStorage = isTypeParamInScope(ctx, elementTypeName);
+
         if (dimensionCount == 1) {
             // Single-dimensional array: new Type[size]
             // Compile size expression and push onto stack
             sizeExpressions[0]->accept(ctx.visitor);  // Will need visitor delegation
 
-            // Get element type info
-            const auto& typeInfo = node->getElementTypeInfo();
-            size_t typeNameIndex = ctx.program.getConstantPool().addString(typeInfo.toString());
+            size_t typeNameIndex = ctx.program.getConstantPool().addString(elementTypeName);
 
             // Emit NEW_ARRAY with element type and source location
-            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, static_cast<uint64_t>(typeNameIndex), node);
+            if (plainStorage) {
+                ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, static_cast<uint64_t>(typeNameIndex),
+                                             static_cast<uint64_t>(1), node);
+            } else {
+                ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, static_cast<uint64_t>(typeNameIndex), node);
+            }
         }
         else {
             // Multi-dimensional array: new Type[size1][size2]...
@@ -44,17 +79,19 @@ namespace vm::compiler::visitors
                 }
             }
 
-            // Get element type info
-            const auto& typeInfo = node->getElementTypeInfo();
-            size_t typeNameIndex = ctx.program.getConstantPool().addString(typeInfo.toString());
+            size_t typeNameIndex = ctx.program.getConstantPool().addString(elementTypeName);
 
-            // Emit NEW_ARRAY_MULTI with element type, total dimensions, and specified dimensions
-            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY_MULTI,
-                           std::vector<uint64_t>{
-                               static_cast<uint64_t>(typeNameIndex),
-                               static_cast<uint64_t>(dimensionCount),
-                               static_cast<uint64_t>(specifiedDimensions)
-                           }, node);
+            // Emit NEW_ARRAY_MULTI with element type, total dimensions, and
+            // specified dimensions; MYT-635: operand 3 = 1 for plain storage.
+            std::vector<uint64_t> operands{
+                static_cast<uint64_t>(typeNameIndex),
+                static_cast<uint64_t>(dimensionCount),
+                static_cast<uint64_t>(specifiedDimensions)
+            };
+            if (plainStorage) {
+                operands.push_back(1);
+            }
+            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY_MULTI, operands, node);
         }
 
         return std::monostate{};
@@ -62,34 +99,44 @@ namespace vm::compiler::visitors
 
     value::Value ArrayCompiler::compileArrayLiteral(ast::ArrayLiteralNode* node)
     {
+        validateLiteralElements(node);
+
+        // MYT-606: built with its element type (it used to be "Object" for
+        // every literal), so it answers isClassOf and casts like `new X[n]`.
+        const std::string elementType = ArrayLiteralElementType(ctx).choose(node);
+
+        ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_INT,
+                       static_cast<uint64_t>(ctx.program.getConstantPool().addInteger(
+                           static_cast<int64_t>(node->getElements().size()))), node);
+        const size_t typeNameIndex = ctx.program.getConstantPool().addString(elementType);
+        if (ArrayLiteralElementType::isPrimitiveElement(elementType))
+        {
+            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, static_cast<uint64_t>(typeNameIndex), node);
+        }
+        else
+        {
+            // Operand 1 = 1: plain object storage, never SoA. A literal's
+            // elements are often existing objects, and SoA copies their fields
+            // on store, so `a[0]` would stop being `n`. Literals used to be
+            // "Object" arrays, which keep identity; the JIT never builds SoA.
+            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, static_cast<uint64_t>(typeNameIndex),
+                                         static_cast<uint64_t>(1), node);
+        }
+
+        emitLiteralElements(node, elementType);
+        // Array reference is still on stack
+        return std::monostate{};
+    }
+
+    void ArrayCompiler::validateLiteralElements(ast::ArrayLiteralNode* node)
+    {
         const auto& elements = node->getElements();
         size_t elementCount = elements.size();
-
-        // Type validation - check that all elements have compatible types
         if (elementCount > 0) {
             std::string expectedType;
             bool isFirstElement = true;
-
             for (size_t i = 0; i < elementCount; ++i) {
-                std::string currentType;
-
-                // Determine type of current element
-                if (dynamic_cast<ast::IntegerNode*>(elements[i].get())) {
-                    currentType = "int";
-                } else if (dynamic_cast<ast::FloatNode*>(elements[i].get())) {
-                    currentType = "float";
-                } else if (dynamic_cast<ast::StringNode*>(elements[i].get())) {
-                    currentType = "string";
-                } else if (dynamic_cast<ast::BoolNode*>(elements[i].get())) {
-                    currentType = "bool";
-                } else if (dynamic_cast<ast::NullNode*>(elements[i].get())) {
-                    currentType = "null";
-                } else if (auto* newNode = dynamic_cast<ast::NewNode*>(elements[i].get())) {
-                    currentType = "object:" + newNode->getClassName();
-                } else {
-                    currentType = "unknown";
-                }
-
+                std::string currentType = literalElementKind(elements[i].get());
                 if (isFirstElement) {
                     expectedType = currentType;
                     isFirstElement = false;
@@ -129,39 +176,26 @@ namespace vm::compiler::visitors
                 }
             }
         }
+    }
 
-        // Push array size onto stack
-        ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_INT,
-                       static_cast<uint64_t>(ctx.program.getConstantPool().addInteger(static_cast<int64_t>(elementCount))), node);
-
-        // Create array with generic "Object" type (type will be inferred from elements)
-        size_t typeNameIndex = ctx.program.getConstantPool().addString("Object");
-        ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, static_cast<uint64_t>(typeNameIndex), node);
-
-        // Array is now on stack. For each element:
-        // 1. Duplicate array reference
-        // 2. Push index
-        // 3. Push element value (with auto-boxing if needed)
-        // 4. Call ARRAY_SET
-        for (size_t i = 0; i < elementCount; ++i) {
+    void ArrayCompiler::emitLiteralElements(ast::ArrayLiteralNode* node, const std::string& elementType)
+    {
+        // Each element compiles under its own element type (a nested literal
+        // then takes the inner array type), not the whole array's type.
+        const auto elementContext = ExpectedTypeScope::forArrayElement(elementType);
+        const auto& elements = node->getElements();
+        for (size_t i = 0; i < elements.size(); ++i) {
             ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, node);  // Duplicate array reference
-
-            // Push index
             ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_INT,
                            static_cast<uint64_t>(ctx.program.getConstantPool().addInteger(static_cast<int64_t>(i))), node);
-
-            // Compile element value
-            // Note: Auto-boxing for array literals is handled by VariableCompiler
-            // during array variable declaration, not here
-            elements[i]->accept(ctx.visitor);
-
-            // Set array element with source location
+            {
+                ExpectedTypeScope scope(ctx, elementContext);
+                elements[i]->accept(ctx.visitor);
+            }
+            // MYT-606: an int element of a float literal is stored as a float.
+            NumericWidening::widenTo(ctx, elementType, elements[i].get());
             ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_SET, node);
         }
-
-        // Array reference is still on stack
-
-        return std::monostate{};
     }
 
     value::Value ArrayCompiler::compileIndexAccess(ast::IndexAccessNode* node)
@@ -186,83 +220,102 @@ namespace vm::compiler::visitors
         // Compile index expression
         node->getIndex()->accept(ctx.visitor);  // Will need visitor delegation
 
-        // PHASE 4: Check for auto-boxing (primitive value to Box array element)
-        bool autoBoxed = false;
-        value::ValueType arrayType = ctx.typeInference.inferExpressionType(node->getObject());
+        const std::string elementType = indexedElementType(node->getObject());
+        VoidValueCheck::requireValue(ctx, node->getValue());  // MYT-612
 
-        if (arrayType == value::ValueType::ARRAY)
+        // PHASE 4: auto-boxing (primitive value to Box array element)
+        if (!tryEmitAutoBoxedElement(node, elementType))
         {
-            std::string arrayClassName = ctx.typeInference.inferExpressionClassName(node->getObject());
-            // Extract element type from array type (e.g., "Int[]" -> "Int")
-            size_t bracketPos = arrayClassName.find('[');
-            if (bracketPos != std::string::npos && arrayClassName.back() == ']')
+            validateElementStore(node, elementType);
             {
-                std::string elementType = arrayClassName.substr(0, bracketPos);
-
-                // Get value type information for validation
-                value::ValueType valueType = ctx.typeInference.inferExpressionType(node->getValue());
-                std::string valueClassName = ctx.typeInference.inferExpressionClassName(node->getValue());
-                bool isNullValue = ctx.typeInference.isEffectivelyNullLiteral(node->getValue());
-
-                // Check if element type is a Box type and value needs boxing
-                if (elementType == "Int" || elementType == "Float" ||
-                    elementType == "Bool" || elementType == "String")
-                {
-                    if ((elementType == "Int" && valueType == value::ValueType::INT) ||
-                        (elementType == "Float" && valueType == value::ValueType::FLOAT) ||
-                        (elementType == "Bool" && valueType == value::ValueType::BOOL) ||
-                        (elementType == "String" && valueType == value::ValueType::STRING))
-                    {
-                        // Auto-box: compile value, then wrap in NEW_OBJECT or NEW_VALUE_OBJECT
-                        node->getValue()->accept(ctx.visitor);
-                        size_t classNameIndex = ctx.program.getConstantPool().addString(elementType);
-                        auto boxClassDef = ctx.env->findClass(elementType);
-                        bool boxIsValue = boxClassDef && boxClassDef->isValueClass();
-                        if (boxIsValue) {
-                            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_VALUE_OBJECT,
-                                                         static_cast<uint64_t>(classNameIndex),
-                                                         1u, node->getValue());
-                            ctx.emitter.emitWithLocation(bytecode::OpCode::OBJECT_TO_VALUE, node->getValue());
-                        } else {
-                            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_OBJECT,
-                                                         static_cast<uint64_t>(classNameIndex),
-                                                         1u, node->getValue());
-                        }
-                        autoBoxed = true;
-                    }
-                }
-
-                // Type validation: ensure value is compatible with array element type
-                // Skip validation if auto-boxing occurred (already validated above)
-                if (!autoBoxed)
-                {
-                    // Only validate for object array elements (not primitives)
-                    bool isPrimitiveArray = (elementType == "int" || elementType == "float" ||
-                                            elementType == "bool" || elementType == "string");
-
-                    if (!isPrimitiveArray && valueType == value::ValueType::OBJECT)
-                    {
-                        // Use TypeValidator to check if value type is compatible with element type
-                        ctx.typeValidator.validateAssignment(
-                            value::ValueType::OBJECT, elementType,  // Expected: array element type
-                            valueType, valueClassName,               // Actual: value being assigned
-                            isNullValue, node->getLocation()
-                        );
-                    }
-                }
+                // MYT-606: a literal row takes the row type (`grid[0] = [1, 2]`).
+                ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArrayLiteral(node->getValue(), elementType));
+                node->getValue()->accept(ctx.visitor);
             }
-        }
-
-        // If not auto-boxed, compile value normally
-        if (!autoBoxed)
-        {
-            node->getValue()->accept(ctx.visitor);
+            // MYT-606: `a[i] = 3` on a float[] stores a float.
+            NumericWidening::widenTo(ctx, elementType, node->getValue());
         }
 
         // Emit ARRAY_SET to store element with source location
         ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_SET, node);
 
         return std::monostate{};
+    }
+
+    std::string ArrayCompiler::indexedElementType(ast::ASTNode* arrayNode)
+    {
+        if (ctx.typeInference.inferExpressionType(arrayNode) != value::ValueType::ARRAY)
+        {
+            return "";
+        }
+        std::string arrayClassName = ctx.typeInference.inferExpressionClassName(arrayNode);
+        // Element type of the array ("Int[]" -> "Int"). MYT-599: peel a
+        // trailing `[]` only, so "Box<Int[]>[]" gives "Box<Int[]>". MYT-600:
+        // peel ONE dimension, so the element of "Num[][]" is "Num[]".
+        if (!::types::TypeConversionUtils::hasArraySuffix(arrayClassName))
+        {
+            return "";
+        }
+        return ::types::TypeConversionUtils::peelArrayDimension(arrayClassName);
+    }
+
+    bool ArrayCompiler::tryEmitAutoBoxedElement(ast::IndexAssignmentNode* node, const std::string& elementType)
+    {
+        value::ValueType valueType = ctx.typeInference.inferExpressionType(node->getValue());
+        if (!((elementType == "Int" && valueType == value::ValueType::INT) ||
+              (elementType == "Float" && valueType == value::ValueType::FLOAT) ||
+              (elementType == "Bool" && valueType == value::ValueType::BOOL) ||
+              (elementType == "String" && valueType == value::ValueType::STRING)))
+        {
+            return false;
+        }
+
+        // Auto-box: compile value, then wrap in NEW_OBJECT or NEW_VALUE_OBJECT
+        node->getValue()->accept(ctx.visitor);
+        size_t classNameIndex = ctx.program.getConstantPool().addString(elementType);
+        auto boxClassDef = ctx.env->findClass(elementType);
+        bool boxIsValue = boxClassDef && boxClassDef->isValueClass();
+        if (boxIsValue) {
+            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_VALUE_OBJECT,
+                                         static_cast<uint64_t>(classNameIndex),
+                                         1u, node->getValue());
+            ctx.emitter.emitWithLocation(bytecode::OpCode::OBJECT_TO_VALUE, node->getValue());
+        } else {
+            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_OBJECT,
+                                         static_cast<uint64_t>(classNameIndex),
+                                         1u, node->getValue());
+        }
+        return true;
+    }
+
+    void ArrayCompiler::validateElementStore(ast::IndexAssignmentNode* node, const std::string& elementType)
+    {
+        // Type validation: ensure value is compatible with array element type.
+        // Only object and array elements are validated (not primitives).
+        if (elementType.empty())
+        {
+            return;
+        }
+        value::ValueType valueType = ctx.typeInference.inferExpressionType(node->getValue());
+        bool isPrimitiveArray = (elementType == "int" || elementType == "float" ||
+                                elementType == "bool" || elementType == "string");
+        // MYT-600: a row of `Num[][]` is an array; rows are
+        // validated too (`grid[0] = new Num(1)` used to compile).
+        value::ValueType elementValueType = ::types::TypeConversionUtils::hasArraySuffix(elementType)
+            ? value::ValueType::ARRAY : value::ValueType::OBJECT;
+
+        if (!isPrimitiveArray &&
+            (valueType == value::ValueType::OBJECT || valueType == value::ValueType::ARRAY))
+        {
+            std::string valueClassName = ctx.typeInference.inferExpressionClassName(node->getValue());
+            bool isNullValue = ctx.typeInference.isEffectivelyNullLiteral(node->getValue());
+            // Use TypeValidator to check if value type is compatible with element type
+            ctx.typeValidator.validateAssignment(
+                elementValueType, elementType,           // Expected: array element type
+                valueType, valueClassName,               // Actual: value being assigned
+                isNullValue, node->getLocation()
+            );
+        }
     }
 }
 

@@ -1,0 +1,5 @@
+min 2 max 9
+empty max is null: true
+frequency of 9: 2, of 5: 0
+reversed [7, 2, 9, 2, 9, 4]
+filled [0, 0, 0, 0, 0, 0]

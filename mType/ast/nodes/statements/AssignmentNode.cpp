@@ -105,6 +105,7 @@ namespace ast::nodes::statements
 
         clonedAssignment->setVisibility(visibility);
         clonedAssignment->setNullableType(nullableType);
+        if (declaresInferredLocal) clonedAssignment->markDeclaresInferredLocal();
 
         return clonedAssignment;
     }

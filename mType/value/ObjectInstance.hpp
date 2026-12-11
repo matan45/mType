@@ -27,6 +27,10 @@ namespace runtimeTypes::klass
 
         // Depth-limited helpers to prevent infinite recursion on circular references
         std::string getContentHashImpl(int depth) const;
+        // One field's contribution to the content hash (boxes as the primitive
+        // they hold, value objects by their fields; MYT-621).
+        static void appendFieldContentHash(std::string& hash, const Value& field, int depth);
+        static constexpr int MAX_CONTENT_DEPTH = 10;
         bool contentEqualsImpl(const ObjectInstance& other, int depth) const;
 
         // GC: Flag to track if this instance is registered with GC
@@ -88,6 +92,10 @@ namespace runtimeTypes::klass
 
         // Efficient traversal of all references for GC
         void visitReferences(const std::function<void(void*)>& callback) const;
+        // The Values behind visitReferences (fields, then native-store values),
+        // by reference: the cycle collector counts references per Value bridge
+        // (gc::GCEdge).
+        void visitReferenceValues(const std::function<void(const value::Value&)>& callback) const;
 
         // GC: Clear all field values to break reference cycles
         void clearAllFields() { 
@@ -106,6 +114,11 @@ namespace runtimeTypes::klass
         // Content-based equality comparison for collections
         bool contentEquals(const ObjectInstance& other) const;
 
+        // MYT-570: default equals against a value-class argument (VALUE_OBJECT).
+        // Compares like ValueObject::equals (same class, fields by Value==), the
+        // comparison `==` on value objects and the native store already use.
+        bool contentEquals(const value::ValueObject& other) const;
+
         // Phase 6 (IC): Indexed field access for inline caching
         void ensureFieldVector();
         const Value& getFieldByIndex(size_t index) const;
@@ -123,6 +136,13 @@ namespace runtimeTypes::klass
         // gcRegistered probe and folds the per-field machinery into a single
         // vector copy plus one synchronised hashmap fill.
         void loadFromValueObject(const value::ValueObject& src);
+
+        // The reverse (OBJECT_TO_VALUE): a new value object holding this
+        // instance's fields and type bindings. One vector copy; it was a
+        // by-name lookup per field in each tier's own loop, which a
+        // value-class method call that changes `this` now pays on every
+        // call (MYT-631).
+        std::shared_ptr<value::ValueObject> toValueObject() const;
 
         // Fast primitive type tag (avoids string comparisons in hot paths)
         value::PrimitiveTypeTag getPrimitiveTag() const { return primitiveTag_; }

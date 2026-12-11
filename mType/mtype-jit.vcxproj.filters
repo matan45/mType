@@ -396,10 +396,16 @@
     <ClInclude Include="vm\jit\JitHelpers_Objects.hpp">
       <Filter>vm\jit</Filter>
     </ClInclude>
+    <ClInclude Include="vm\jit\JitIteratorSlotCache.hpp">
+      <Filter>vm\jit</Filter>
+    </ClInclude>
     <ClInclude Include="vm\jit\JitProfiler.hpp">
       <Filter>vm\jit</Filter>
     </ClInclude>
     <ClInclude Include="vm\jit\LoopProfiler.hpp">
+      <Filter>vm\jit</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\jit\NativeStoreCallGate.hpp">
       <Filter>vm\jit</Filter>
     </ClInclude>
     <ClInclude Include="vm\jit\OSRManager.hpp">
@@ -641,6 +647,9 @@
     <ClCompile Include="vm\jit\JitCompiler_ArithInvokeInt.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
+    <ClCompile Include="vm\jit\JitCompiler_ArithUnary.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
     <ClCompile Include="vm\jit\JitCompiler_Arithmetic.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
@@ -659,6 +668,9 @@
     <ClCompile Include="vm\jit\JitCompiler_Calls.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
+    <ClCompile Include="vm\jit\JitCompiler_Compare.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
     <ClCompile Include="vm\jit\JitCompiler_ControlFlow.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
@@ -674,6 +686,9 @@
     <ClCompile Include="vm\jit\JitCompiler_Frame.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
+    <ClCompile Include="vm\jit\JitCompiler_GuardedUnbox.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
     <ClCompile Include="vm\jit\JitCompiler_Locals.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
@@ -687,6 +702,9 @@
       <Filter>vm\jit</Filter>
     </ClCompile>
     <ClCompile Include="vm\jit\JitCompiler_ObjectCallMethod.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\jit\JitCompiler_ObjectCallMethodInline.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
     <ClCompile Include="vm\jit\JitCompiler_ObjectCallProtocol.cpp">
@@ -725,7 +743,13 @@
     <ClCompile Include="vm\jit\JitHelpers_ArithmeticBoxed.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
+    <ClCompile Include="vm\jit\JitHelpers_ArrayErrors.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
     <ClCompile Include="vm\jit\JitHelpers_Arrays.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\jit\JitHelpers_CheckedUnbox.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
     <ClCompile Include="vm\jit\JitHelpers_Core.cpp">
@@ -737,10 +761,16 @@
     <ClCompile Include="vm\jit\JitHelpers_OSR.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
+    <ClCompile Include="vm\jit\JitHelpers_ObjectCallDirect.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
     <ClCompile Include="vm\jit\JitHelpers_ObjectCallIC.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
     <ClCompile Include="vm\jit\JitHelpers_ObjectCalls.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\jit\JitHelpers_ObjectFieldIC.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
     <ClCompile Include="vm\jit\JitHelpers_ObjectFields.cpp">
@@ -762,6 +792,9 @@
       <Filter>vm\jit</Filter>
     </ClCompile>
     <ClCompile Include="vm\jit\LoopProfiler.cpp">
+      <Filter>vm\jit</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\jit\NativeStoreCallGate.cpp">
       <Filter>vm\jit</Filter>
     </ClCompile>
     <ClCompile Include="vm\jit\OSRManager.cpp">

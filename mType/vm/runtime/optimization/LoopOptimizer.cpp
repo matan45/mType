@@ -133,7 +133,6 @@ namespace vm::runtime::optimization
 
             // Array stores also count as modifications
             if (instr.opcode == bytecode::OpCode::ARRAY_SET ||
-                instr.opcode == bytecode::OpCode::ARRAY_SET_INT ||
                 instr.opcode == bytecode::OpCode::ARRAY_SET_FIELD) {
                 // Arrays are on the stack, but we should mark that array modification happens
                 // This is conservative - we don't track which specific array

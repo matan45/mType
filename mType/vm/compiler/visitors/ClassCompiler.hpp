@@ -39,6 +39,10 @@ namespace vm::compiler::visitors
         value::Value compileNew(ast::NewNode* node);
         value::Value compileMemberAccess(ast::MemberAccessNode* node);
         value::Value compileMemberAssignment(ast::MemberAssignmentNode* node);
+        // MYT-612: the parts of compileMemberAssignment.
+        void compileElementFieldAssignment(ast::MemberAssignmentNode* node);
+        void compileObjectFieldAssignment(ast::MemberAssignmentNode* node, bool safe);
+        void invalidateMemberFacts(ast::ASTNode* receiverNode, const std::string& memberName, bool safe);
         value::Value compileMethodCall(ast::MethodCallNode* node);
         value::Value compileSuperConstructorCall(ast::SuperConstructorCallNode* node);
         value::Value compileThisConstructorCall(ast::ThisConstructorCallNode* node);
@@ -62,6 +66,10 @@ namespace vm::compiler::visitors
         // compileMethodCall helpers
         void compileStaticMethodCall(ast::MethodCallNode* node);
         void compileInstanceMethodCall(ast::MethodCallNode* node);
+        // MYT-631: compileInstanceMethodCall, with the receiver written back
+        // when the call changes a value object held in a variable, a field
+        // or an array element (ValueFieldWriteBack::emitCall).
+        void compileInstanceCallWithWriteBack(ast::MethodCallNode* node);
 
         // MYT-534: compile-time "method exists" check for an instance-call
         // receiver. Skipped when the receiver is typed by a type parameter
@@ -78,6 +86,11 @@ namespace vm::compiler::visitors
 
         // Check if receiver expression is known to be non-nullable
         bool isReceiverNonNullable(ast::ASTNode* receiverNode);
+
+        // MYT-606: compiles a value stored into `receiverType`'s field; an
+        // array literal takes the field's element type.
+        void compileFieldValue(const std::string& receiverType, const std::string& fieldName,
+                               ast::ASTNode* value);
 
         // Phase 2 (allocation perf): intersect definite-assignment sets across
         // all constructors of the class and push the result onto ClassDefinition.
@@ -98,6 +111,14 @@ namespace vm::compiler::visitors
         // bindings is empty. Identical operand layout to
         // FunctionCallHelper::emitBindTypeArgsIfNeeded. Forward-from-caller
         // detection delegates to isTypeParamInScope (GenericScopeHelper.hpp).
+        // MYT-602: `S::m<A, B>(...)` explicit type arguments bound to the
+        // static method's type parameters (empty without type arguments).
+        std::unordered_map<std::string, std::string> staticCallTypeArgBindings(
+            ast::MethodCallNode* node,
+            const bytecode::BytecodeProgram::FunctionMetadata* methodMetadata,
+            const std::string& className,
+            const std::string& methodName) const;
+
         void emitBindTypeArgsForMethodCall(
             ast::ASTNode* node,
             const std::unordered_map<std::string, std::string>& bindings);

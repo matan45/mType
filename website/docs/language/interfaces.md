@@ -54,6 +54,29 @@ print(d.getArea());
 
 The static type of `d` is `Drawable`; the runtime dispatches to `Circle.draw` and `Circle.getArea`.
 
+Arguments of a call through an interface are checked against the interface's signature, like a class method's: a parameter typed by the interface's type parameter takes the receiver's type argument (`accept(T v)` on a `Consumer<Num>` takes a `Num`), and a primitive is not an `Object`.
+
+## Overloads by Parameter Count
+
+An interface may declare several methods with one name when their parameter
+counts differ. A class must implement each of them, and a call through the
+interface picks the one with the matching number of arguments (a lambda
+argument takes its type from that method):
+
+```mtype
+interface Counter {
+    function bump(): int;
+    function bump(int by): int;
+}
+```
+<sub>From `interface/pass/interfaceArityOverload.mt`.</sub>
+
+Two methods with the same name and the same parameter count in one interface
+are a compile error ("declares method 'put' twice with 1 parameters"):
+overloads that differ only by parameter type are not supported. An interface
+with two methods is not a functional interface, so a lambda cannot be assigned
+to it.
+
 ## Generic Interfaces
 
 Interfaces can take type parameters:

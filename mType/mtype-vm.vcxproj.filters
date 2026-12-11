@@ -111,10 +111,22 @@
     <ClInclude Include="vm\compiler\ImportHelper.hpp">
       <Filter>vm\compiler</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\analysis\AstChildren.hpp">
+      <Filter>vm\compiler\analysis</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\compiler\analysis\ClosureAssignmentScan.hpp">
+      <Filter>vm\compiler\analysis</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\analysis\DefiniteAssignmentAnalyzer.hpp">
       <Filter>vm\compiler\analysis</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\analysis\LambdaCaptureStability.hpp">
+      <Filter>vm\compiler\analysis</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\analysis\NestedReferenceCollector.hpp">
+      <Filter>vm\compiler\analysis</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\compiler\analysis\ValueThisMutation.hpp">
       <Filter>vm\compiler\analysis</Filter>
     </ClInclude>
     <ClInclude Include="vm\compiler\control\ExceptionContextManager.hpp">
@@ -138,6 +150,9 @@
     <ClInclude Include="vm\compiler\overload\OverloadResolver.hpp">
       <Filter>vm\compiler\overload</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\overload\StaticMemberOwner.hpp">
+      <Filter>vm\compiler\overload</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\registration\AnnotationRetention.hpp">
       <Filter>vm\compiler\registration</Filter>
     </ClInclude>
@@ -153,16 +168,28 @@
     <ClInclude Include="vm\compiler\registration\InterfaceRegistrar.hpp">
       <Filter>vm\compiler\registration</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\types\BoxOperatorPlan.hpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\types\ExpectedTypeContext.hpp">
       <Filter>vm\compiler\types</Filter>
     </ClInclude>
     <ClInclude Include="vm\compiler\types\GenericPatternAnalyzer.hpp">
       <Filter>vm\compiler\types</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\types\NullAssignmentScan.hpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\types\NullConditionFacts.hpp">
       <Filter>vm\compiler\types</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\types\NullFactKey.hpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\types\NullNarrowingTracker.hpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\compiler\types\SupertypeProjector.hpp">
       <Filter>vm\compiler\types</Filter>
     </ClInclude>
     <ClInclude Include="vm\compiler\types\TypeInferenceEngine.hpp">
@@ -172,6 +199,9 @@
       <Filter>vm\compiler\types</Filter>
     </ClInclude>
     <ClInclude Include="vm\compiler\types\TypeValidator.hpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\compiler\types\UnqualifiedCallTarget.hpp">
       <Filter>vm\compiler\types</Filter>
     </ClInclude>
     <ClInclude Include="vm\compiler\validation\CompileTimeValidator.hpp">
@@ -195,16 +225,37 @@
     <ClInclude Include="vm\compiler\visitors\ArrayCompiler.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\ArrayLiteralElementType.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\ArrayLiteralRetype.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\AssignmentTarget.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\visitors\ClassCompiler.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
     <ClInclude Include="vm\compiler\visitors\CompilerContext.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\ConstructorAutoBind.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\visitors\ControlFlowCompiler.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\ExpectedTypeScope.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\visitors\ExpressionCompiler.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\FieldStoreCheck.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\ForEachSource.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
     <ClInclude Include="vm\compiler\visitors\FunctionCallHelper.hpp">
@@ -216,10 +267,22 @@
     <ClInclude Include="vm\compiler\visitors\GenericScopeHelper.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\IncrementCompiler.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\InferredLocalType.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\visitors\LiteralCompiler.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
     <ClInclude Include="vm\compiler\visitors\MethodCompilerHelper.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\NullableValueCheck.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\NumericWidening.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
     <ClInclude Include="vm\compiler\visitors\ParameterValidator.hpp">
@@ -231,7 +294,19 @@
     <ClInclude Include="vm\compiler\visitors\StatementCompiler.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\TrivialConstructorMarker.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\visitors\TryStatementHelper.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\TypedArgumentCompiler.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\ValueFieldWriteBack.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\VoidValueCheck.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
     <ClInclude Include="vm\optimization\BytecodeOptimizationConfig.hpp">
@@ -342,6 +417,9 @@
     <ClInclude Include="vm\runtime\VirtualMachine.hpp">
       <Filter>vm\runtime</Filter>
     </ClInclude>
+    <ClInclude Include="vm\runtime\VmToStringInvoker.hpp">
+      <Filter>vm\runtime</Filter>
+    </ClInclude>
     <ClInclude Include="vm\runtime\context\ExecutionContext.hpp">
       <Filter>vm\runtime\context</Filter>
     </ClInclude>
@@ -411,6 +489,9 @@
     <ClInclude Include="vm\runtime\utils\BoxingUtils.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
+    <ClInclude Include="vm\runtime\utils\CastCompatibility.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
     <ClInclude Include="vm\runtime\utils\CheckedArithmetic.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
@@ -420,16 +501,55 @@
     <ClInclude Include="vm\runtime\utils\ExceptionHandler.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
+    <ClInclude Include="vm\runtime\utils\FinalFieldStore.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\runtime\utils\GenericArithmetic.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
     <ClInclude Include="vm\runtime\utils\InteropExceptionDecorator.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\runtime\utils\LambdaProgram.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
     <ClInclude Include="vm\runtime\utils\MethodResolver.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
+    <ClInclude Include="vm\runtime\utils\NativeArrayAccess.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\runtime\utils\NativeObjectMethods.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\runtime\utils\NativeStack.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\runtime\utils\NativeStoreAttacher.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
     <ClInclude Include="vm\runtime\utils\NullCheckUtils.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
+    <ClInclude Include="vm\runtime\utils\NumericCompare.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\runtime\utils\PrimitiveUnbox.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\runtime\utils\RuntimeSubtypeChecker.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
     <ClInclude Include="vm\runtime\utils\TypeArgResolution.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\runtime\utils\UserThrow.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\runtime\utils\ValueConcat.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\runtime\utils\ValueEquality.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
     <ClInclude Include="vm\runtime\validation\AccessValidator.hpp">
@@ -438,6 +558,9 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="runtime\EventLoop.cpp">
+      <Filter>runtime</Filter>
+    </ClCompile>
+    <ClCompile Include="runtime\EventLoop_Inbox.cpp">
       <Filter>runtime</Filter>
     </ClCompile>
     <ClCompile Include="vm\MethodSignature.cpp">
@@ -452,6 +575,9 @@
     <ClCompile Include="vm\bytecode\BytecodeProgram_Edit.cpp">
       <Filter>vm\bytecode</Filter>
     </ClCompile>
+    <ClCompile Include="vm\bytecode\BytecodeProgram_FunctionRanges.cpp">
+      <Filter>vm\bytecode</Filter>
+    </ClCompile>
     <ClCompile Include="vm\bytecode\BytecodeProgram_SerializeRead.cpp">
       <Filter>vm\bytecode</Filter>
     </ClCompile>
@@ -459,6 +585,9 @@
       <Filter>vm\bytecode</Filter>
     </ClCompile>
     <ClCompile Include="vm\bytecode\BytecodeProgram_SerializeWrite.cpp">
+      <Filter>vm\bytecode</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\bytecode\BytecodeProgram_SerializeWriteMeta.cpp">
       <Filter>vm\bytecode</Filter>
     </ClCompile>
     <ClCompile Include="vm\bytecode\BytecodeProgram_Tables.cpp">
@@ -479,10 +608,22 @@
     <ClCompile Include="vm\compiler\ImportHelper.cpp">
       <Filter>vm\compiler</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\analysis\AstChildren.cpp">
+      <Filter>vm\compiler\analysis</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\analysis\ClosureAssignmentScan.cpp">
+      <Filter>vm\compiler\analysis</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\analysis\DefiniteAssignmentAnalyzer.cpp">
       <Filter>vm\compiler\analysis</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\analysis\LambdaCaptureStability.cpp">
+      <Filter>vm\compiler\analysis</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\analysis\NestedReferenceCollector.cpp">
+      <Filter>vm\compiler\analysis</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\analysis\ValueThisMutation.cpp">
       <Filter>vm\compiler\analysis</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\control\ExceptionContextManager.cpp">
@@ -515,6 +656,9 @@
     <ClCompile Include="vm\compiler\overload\OverloadResolver_Phases.cpp">
       <Filter>vm\compiler\overload</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\overload\StaticMemberOwner.cpp">
+      <Filter>vm\compiler\overload</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\registration\AnnotationRetention.cpp">
       <Filter>vm\compiler\registration</Filter>
     </ClCompile>
@@ -542,19 +686,40 @@
     <ClCompile Include="vm\compiler\registration\InterfaceRegistrar.cpp">
       <Filter>vm\compiler\registration</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\registration\InterfaceRegistrar_Implements.cpp">
+      <Filter>vm\compiler\registration</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\registration\InterfaceRegistrar_TypeParameters.cpp">
+      <Filter>vm\compiler\registration</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\types\BoxOperatorPlan.cpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\types\ExpectedTypeContext.cpp">
       <Filter>vm\compiler\types</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\types\GenericPatternAnalyzer.cpp">
       <Filter>vm\compiler\types</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\types\NullAssignmentScan.cpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\types\NullFactKey.cpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\types\NullNarrowingTracker.cpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\types\SupertypeProjector.cpp">
       <Filter>vm\compiler\types</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\types\TypeInferenceEngine.cpp">
       <Filter>vm\compiler\types</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\types\TypeInferenceEngine_Binary.cpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\types\TypeInferenceEngine_ClassMethodSignature.cpp">
       <Filter>vm\compiler\types</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\types\TypeInferenceEngine_ClassNames.cpp">
@@ -566,6 +731,12 @@
     <ClCompile Include="vm\compiler\types\TypeInferenceEngine_Nullable.cpp">
       <Filter>vm\compiler\types</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\types\TypeInferenceEngine_Overloads.cpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\types\TypeInferenceEngine_Receiver.cpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\types\TypeInferenceEngine_TypeParams.cpp">
       <Filter>vm\compiler\types</Filter>
     </ClCompile>
@@ -575,7 +746,13 @@
     <ClCompile Include="vm\compiler\types\TypeValidator.cpp">
       <Filter>vm\compiler\types</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\types\TypeValidator_Generics.cpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\types\TypeValidator_Operations.cpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\types\UnqualifiedCallTarget.cpp">
       <Filter>vm\compiler\types</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\validation\CompileTimeValidator.cpp">
@@ -602,6 +779,12 @@
     <ClCompile Include="vm\compiler\visitors\ArrayCompiler.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\ArrayLiteralElementType.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\ArrayLiteralRetype.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\visitors\ClassCompiler.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
@@ -611,10 +794,16 @@
     <ClCompile Include="vm\compiler\visitors\ClassCompiler_New.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\ClassCompiler_Super.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\visitors\ClassMethodCallCompiler.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\ClassMethodCallCompiler_Instance.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\ConstructorAutoBind.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\ControlFlowCompiler.cpp">
@@ -626,10 +815,25 @@
     <ClCompile Include="vm\compiler\visitors\ControlFlowCompiler_Loops.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\ControlFlowCompiler_Switch.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\ExpectedTypeScope.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\visitors\ExpressionCompiler.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\ExpressionCompiler_BinaryOp.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\ExpressionCompiler_BinaryOperand.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\FieldStoreCheck.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\ForEachSource.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\FunctionCallHelper.cpp">
@@ -647,10 +851,22 @@
     <ClCompile Include="vm\compiler\visitors\FunctionCompiler_Lambda.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\FunctionCompiler_LambdaCaptures.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\visitors\FunctionCompiler_Return.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\FunctionCompiler_ReturnEmit.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\visitors\GenericScopeHelper.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\IncrementCompiler.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\InferredLocalType.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\LiteralCompiler.cpp">
@@ -662,7 +878,19 @@
     <ClCompile Include="vm\compiler\visitors\MethodCompilerHelper_Body.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\NullableValueCheck.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\NumericWidening.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\visitors\ParameterValidator.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\ParameterValidator_Constructor.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\ParameterValidator_Interface.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\StatementCleanup.cpp">
@@ -680,10 +908,25 @@
     <ClCompile Include="vm\compiler\visitors\StatementCompiler_VarStorage.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\TrivialConstructorMarker.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\visitors\TryStatementHelper.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\TryStatementHelper_Finally.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\TypedArgumentCompiler.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\ValueFieldWriteBack.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\ValueFieldWriteBack_Call.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\VoidValueCheck.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\optimization\BytecodeOptimizationConfig.cpp">
@@ -824,7 +1067,13 @@
     <ClCompile Include="vm\runtime\VirtualMachineLoop.cpp">
       <Filter>vm\runtime</Filter>
     </ClCompile>
+    <ClCompile Include="vm\runtime\VirtualMachineNestedLoop.cpp">
+      <Filter>vm\runtime</Filter>
+    </ClCompile>
     <ClCompile Include="vm\runtime\VirtualMachine_Lifecycle.cpp">
+      <Filter>vm\runtime</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\runtime\VmToStringInvoker.cpp">
       <Filter>vm\runtime</Filter>
     </ClCompile>
     <ClCompile Include="vm\runtime\context\ExecutionContext.cpp">
@@ -923,6 +1172,9 @@
     <ClCompile Include="vm\runtime\executors\TypeExecutor_Cast.cpp">
       <Filter>vm\runtime\executors</Filter>
     </ClCompile>
+    <ClCompile Include="vm\runtime\executors\TypeExecutor_CastPrimitive.cpp">
+      <Filter>vm\runtime\executors</Filter>
+    </ClCompile>
     <ClCompile Include="vm\runtime\executors\TypeExecutor_Instanceof.cpp">
       <Filter>vm\runtime\executors</Filter>
     </ClCompile>
@@ -938,16 +1190,46 @@
     <ClCompile Include="vm\runtime\stack\StackManager.cpp">
       <Filter>vm\runtime\stack</Filter>
     </ClCompile>
+    <ClCompile Include="vm\runtime\utils\CastCompatibility.cpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClCompile>
     <ClCompile Include="vm\runtime\utils\ErrorLocationHelper.cpp">
       <Filter>vm\runtime\utils</Filter>
     </ClCompile>
     <ClCompile Include="vm\runtime\utils\ExceptionHandler.cpp">
       <Filter>vm\runtime\utils</Filter>
     </ClCompile>
+    <ClCompile Include="vm\runtime\utils\GenericArithmetic.cpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClCompile>
     <ClCompile Include="vm\runtime\utils\InteropExceptionDecorator.cpp">
       <Filter>vm\runtime\utils</Filter>
     </ClCompile>
     <ClCompile Include="vm\runtime\utils\MethodResolver.cpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\runtime\utils\NativeArrayAccess.cpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\runtime\utils\NativeObjectMethods.cpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\runtime\utils\NativeStack.cpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\runtime\utils\NativeStoreAttacher.cpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\runtime\utils\PrimitiveUnbox.cpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\runtime\utils\RuntimeSubtypeChecker.cpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\runtime\utils\UserThrow.cpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\runtime\utils\ValueConcat.cpp">
       <Filter>vm\runtime\utils</Filter>
     </ClCompile>
     <ClCompile Include="vm\runtime\validation\AccessValidator.cpp">

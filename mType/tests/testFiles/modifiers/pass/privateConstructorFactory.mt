@@ -8,8 +8,13 @@ class Singleton {
     }
 
     public static function getInstance(): Singleton {
+        // MYT-608: `instance` is declared `Singleton?` and a store does not narrow
+        // it, so the first call returns the new object; later calls pass the
+        // guard, which narrows `instance`.
         if (instance == null) {
-            instance = new Singleton();  // Private constructor accessible in same class
+            Singleton created = new Singleton();  // Private constructor accessible in same class
+            instance = created;
+            return created;
         }
         return instance;
     }

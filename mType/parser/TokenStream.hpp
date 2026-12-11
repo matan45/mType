@@ -63,6 +63,12 @@ namespace parser
         /// @brief Check if current token is GREATER or RIGHT_SHIFT (for generic closing)
         [[nodiscard]] bool checkGreaterForGeneric() const noexcept;
 
+        /// @brief check(type) for a token that continues a generic type: the ','
+        /// between arguments, or a `[]` / `?` suffix after one. False while half
+        /// of a split `>>` is pending, because that '>' comes first and closes
+        /// the current list (`Two<One<One<Num>>, Num>`, `Bx<Bx<Num>>[]`).
+        [[nodiscard]] bool checkInGenericList(TokenType type) const noexcept;
+
         /// @brief Peek at next token without advancing
         [[nodiscard]] Token peek() const;
 

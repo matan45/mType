@@ -6,12 +6,40 @@
 // THIS FORMULA IS DUPLICATED IN NATIVE CODE. If you change it here, you MUST
 // also update every site below — silent divergence breaks containsKey/get
 // for any HashMap instance constructed via reflection or interop:
-//   - mType/json/JsonDeserializer.cpp :: deserializeHashMapCollection
-//   - mType/json/JsonDeserializer.cpp :: computeBucketIndex (helper)
-//   - mType/net/HashMapMarshal.cpp    :: stdMapToHashMap (computeSlotIndex)
+//   - mType/json/JsonDeserializer_Collections.cpp :: deserializeHashMapCollection
+//   - mType/json/JsonDeserializer_Collections.cpp :: deserializeHashSetCollection (HashSet)
+//   - mType/json/JsonDeserializer_Collections.cpp :: computeBucketIndex (helper, currently unused)
+//   - mType/net/HashMapMarshal.cpp :: stdMapToHashMap (computeSlotIndex)
 // HashSet.mt mirrors the same formula; keep them in sync.
+//
+// NAMES THE RUNTIME READS (MYT-569): pinned in mType/constants/StdlibContract.hpp
+// (constants::stdlib::hashMap). Rename here and there together, or the
+// stdlibContractNames / stdlibContractNativeStoreAttached tests in CollectionsTestSuite fail.
+//   class: HashMap   type parameters: K (key binding read by the native-store detection), V
+//   fields: keys, values, hashes, capacity, count (native-store detection, JSON, net)
+//
+// NULL KEYS (MYT-571): put/get/containsKey/remove with a null key throw
+// IllegalArgumentException. The native store declines a null key
+// (SpecializedCollectionStorage::acceptsArguments), so the body below throws on
+// store-backed maps too. Values may be null.
+//
+// STORE-BACKED MAPS (MYT-570). A map whose K is Int, Float, Bool or String, or a plain
+// class with 1-4 int fields and synthesized equals/hashCode, keeps its entries in a C++
+// store, and the fields above stay empty. The store intercepts these methods by name and
+// arity (StdlibContract.hpp hashMap::NATIVE_STORE_METHODS):
+//     put/2, get/1, containsKey/1, remove/1, size/0, clear/0,
+//     getKeys/0, getValues/0, toArray/0  (empty/0 was removed by MYT-583)
+// RULE: a method body may read the fields above only if the method is on that list.
+// Exceptions: the constructors, and the private resize(), which only put() calls.
+// Every other method (iterator, entryIterator, and containsValue, hashCode, equals,
+// toString and putAll inherited from AbstractMap, MYT-573) runs its body on
+// store-backed maps too, so it must go through the accessors (this.getKeys(),
+// this.getValues()), never this.keys. A renamed intercepted method would run its body
+// against the empty fields. The "MYT-570 Store-Backed Bodies Read Through Accessors"
+// test in CollectionsTestSuite enforces the rule.
 
 import * from "../../lib/interfaces/Map.mt";
+import * from "../../lib/collections/AbstractMap.mt";
 import * from "../../lib/interfaces/MapEntry.mt";
 import * from "../../lib/Iterator.mt";
 import * from "../../lib/iterators/HashMapKeyIterator.mt";
@@ -19,11 +47,12 @@ import * from "../../lib/iterators/HashMapEntryIterator.mt";
 import * from "../../lib/iterators/HashMapValueIterator.mt";
 import * from "../../lib/stream/Stream.mt";
 import * from "../../lib/stream/StreamImpl.mt";
+import * from "../../lib/exceptions/IllegalArgumentException.mt";
 
 // Storage layout: 4 parallel flat arrays of length `capacity` (power of 2).
 // `keys[i] == null` marks an empty slot — terminates probe sequences.
 // Null keys are forbidden by the public API, so this sentinel is unambiguous.
-class HashMap<K,V> implements Map<K,V> {
+class HashMap<K,V> extends AbstractMap<K,V> implements Map<K,V> {
     K[] keys;
     V[] values;
     int[] hashes;
@@ -55,8 +84,7 @@ class HashMap<K,V> implements Map<K,V> {
 
     public function put(K key, V value): V {
         if (key == null) {
-            print("Error: HashMap.put() - key cannot be null");
-            return null;
+            throw new IllegalArgumentException("HashMap.put: key cannot be null");
         }
 
         int rawHash = key.hashCode();
@@ -85,8 +113,7 @@ class HashMap<K,V> implements Map<K,V> {
 
     public function get(K key): V {
         if (key == null) {
-            print("Error: HashMap.get() - key cannot be null");
-            return null;
+            throw new IllegalArgumentException("HashMap.get: key cannot be null");
         }
 
         int rawHash = key.hashCode();
@@ -104,8 +131,7 @@ class HashMap<K,V> implements Map<K,V> {
 
     public function containsKey(K key): bool {
         if (key == null) {
-            print("Error: HashMap.containsKey() - key cannot be null");
-            return false;
+            throw new IllegalArgumentException("HashMap.containsKey: key cannot be null");
         }
 
         int rawHash = key.hashCode();
@@ -123,8 +149,7 @@ class HashMap<K,V> implements Map<K,V> {
 
     public function remove(K key): bool {
         if (key == null) {
-            print("Error: HashMap.remove() - key cannot be null");
-            return false;
+            throw new IllegalArgumentException("HashMap.remove: key cannot be null");
         }
 
         int rawHash = key.hashCode();
@@ -164,6 +189,7 @@ class HashMap<K,V> implements Map<K,V> {
                     probe = (probe + 1) & mask;
                 }
                 this.keys[hole] = null;
+                this.values[hole] = null;
                 this.count--;
                 return true;
             }
@@ -176,13 +202,10 @@ class HashMap<K,V> implements Map<K,V> {
         return this.count;
     }
 
-    public function empty(): bool {
-        return this.count == 0;
-    }
-
     public function clear(): void {
         for (int i = 0; i < this.capacity; i++) {
             this.keys[i] = null;
+            this.values[i] = null;
         }
         this.count = 0;
     }
@@ -215,18 +238,6 @@ class HashMap<K,V> implements Map<K,V> {
         return this.getKeys();
     }
 
-    public function hashCode(): int {
-        int hash = 0;
-        for (int i = 0; i < this.capacity; i++) {
-            if (this.keys[i] != null) {
-                int keyHash = hashCode(this.keys[i]);
-                int valueHash = hashCode(this.values[i]);
-                hash = hash + keyHash + valueHash;
-            }
-        }
-        return hash;
-    }
-
     public function iterator(): Iterator<K> {
         return new HashMapKeyIterator<K>(this.getKeys());
     }
@@ -249,28 +260,6 @@ class HashMap<K,V> implements Map<K,V> {
 
     public function streamValues(): Stream<V> {
         return new StreamImpl<V>(this.valueIterator());
-    }
-
-    public function containsValue(V value): bool {
-        for (int i = 0; i < this.capacity; i++) {
-            if (this.keys[i] != null) {
-                V v = this.values[i];
-                if (v != null && v.equals(value)) {
-                    return true;
-                }
-                if (v == null && value == null) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    public function putAll(Map<K,V> other): void {
-        K[] otherKeys = other.getKeys();
-        for (K key : otherKeys) {
-            this.put(key, other.get(key));
-        }
     }
 
     function resize(): void {

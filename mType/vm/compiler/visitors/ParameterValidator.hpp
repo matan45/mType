@@ -5,6 +5,7 @@
 #include "../../bytecode/BytecodeProgram.hpp"
 #include "../../../environment/registry/ConstructorDefinition.hpp"
 #include <string>
+#include <unordered_set>
 #include <vector>
 #include <memory>
 
@@ -28,11 +29,26 @@ namespace vm::compiler::visitors
             const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
             const ast::SourceLocation& location);
 
+        // MYT-611: the arguments of a call through an interface, checked
+        // against the interface's signature like a class method's arguments.
+        // An interface method has no metadata, so these calls were not
+        // checked at all: `sink.take(5)` compiled for `take(Object o)`.
+        // No-op when `receiverType` is not an interface.
+        // MYT-614: the argument count is checked too. `xs.add(1, 2)` on a
+        // List<Int> compiled and failed at run time; it now gets the error a
+        // class receiver gets ("Method 'add' expects 1 parameter(s) but got 2").
+        void validateInterfaceMethodParameters(
+            const std::string& methodName,
+            const std::string& receiverType,
+            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+            const ast::SourceLocation& location);
+
         void validateConstructorParameters(
             const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
             const runtimeTypes::klass::ConstructorDefinition* constructor,
             const ast::SourceLocation& location,
-            const std::unordered_map<std::string, std::string>& genericTypeBindings = {});
+            const std::unordered_map<std::string, std::string>& genericTypeBindings = {},
+            const std::unordered_set<std::string>* classTypeParameters = nullptr);
 
     private:
         CompilerContext& ctx;
@@ -55,7 +71,12 @@ namespace vm::compiler::visitors
             const std::string& expectedType,
             ast::ASTNode* argument,
             const ast::SourceLocation& location,
-            bool isNullable = false);
+            bool isNullable = false,
+            const std::unordered_set<std::string>* calleeTypeParameters = nullptr);
+
+        std::unordered_set<std::string> collectCalleeTypeParameters(
+            const bytecode::BytecodeProgram::FunctionMetadata* methodMetadata,
+            const std::string& qualifiedName) const;
 
         bool validateGenericParameter(
             const std::string& methodName,
@@ -63,6 +84,13 @@ namespace vm::compiler::visitors
             value::ValueType argType,
             const std::string& argTypeStr,
             size_t paramIndex,
-            const ast::SourceLocation& location);
+            const ast::SourceLocation& location,
+            const std::unordered_set<std::string>* calleeTypeParameters);
+
+        // MYT-608: `typeName` is a type parameter: declared by the callee or
+        // its class, or an undeclared single uppercase letter that names no
+        // class. A two-letter class (`Bx`) is a class.
+        bool isTypeParameterName(const std::string& typeName,
+                                 const std::unordered_set<std::string>* calleeTypeParameters) const;
     };
 }

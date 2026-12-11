@@ -5,8 +5,10 @@ import * from "../../lib/exceptions/RuntimeException.mt";
 import * from "../../lib/primitives/Int.mt";
 
 Int[] data = [new Int(1), new Int(2), new Int(3)];
-Int sum = Streams::of<Int>(data).reduce((a, b) -> {
+Int? sum = Streams::of<Int>(data).reduce((a, b) -> {
     throw new RuntimeException("boom from reduce");
     return a;
 });
-print("should not reach: " + sum.getValue());
+if (sum != null) {
+    print("should not reach: " + sum.getValue());
+}

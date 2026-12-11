@@ -1,0 +1,12 @@
+store size: direct 3, reflect 3
+script size: direct 3, reflect 3
+store containsKey 2: reflect true
+script containsKey (2,2): reflect true
+store get 3: reflect 30
+script get (3,3): reflect 30
+store after reflect put: size 4, get 4 40
+script after reflect put: size 4, get (4,4) 40
+set add new: reflect true
+set add existing: reflect false
+set contains gamma: reflect true, direct true
+set size: direct 3, reflect 3

@@ -1,0 +1,25 @@
+empty at start: true
+peekFirst on empty threw: Stack.peekFirst: stack is empty
+peekLast on empty threw: Stack.peekLast: stack is empty
+removeFirst on empty threw: Stack.removeFirst: stack is empty
+removeLast on empty threw: Stack.removeLast: stack is empty
+add 5: true
+size: 6
+toArray: 5,0,1,2,3,4
+peekFirst: 5
+peekLast: 4
+pop: 5
+dequeue: 0
+removeLast: 4
+removeFirst: 1
+size after removals: 2
+contains 3: true
+contains 9: false
+toArray after addAll: 7,6,2,3
+remove 6: true
+remove 9: false
+toArray after remove: 7,2,3
+iterator: 7,2,3
+hashCode stable: true
+size after clear: 0
+empty after clear: true

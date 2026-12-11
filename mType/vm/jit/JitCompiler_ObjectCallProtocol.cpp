@@ -27,15 +27,44 @@ namespace vm::jit
         return false;
     }
 
-    static void emitMirrorBoxedPrimitivePayload(JitEmissionState& s, int stackIdx)
+    // Mirrors the protocol result from the boxed slot to the primitive stack,
+    // where JUMP_IF_FALSE / JUMP_IF_TRUE and arithmetic read it as a whole
+    // word.
+    //
+    // MYT-614: a bool result (PRIMITIVE_EQUALS) defines one payload byte; the
+    // other seven are whatever the slot or the temporary held before. Reading
+    // the whole word made every compiled `equals` on a boxed receiver true
+    // (hot ArrayList<Int>.indexOf returned 200, then 1, then 0). Same rule as
+    // the bool reads in JitCompiler_Locals.cpp and JitCompiler_ObjectFields.cpp.
+    static void emitMirrorBoxedPrimitivePayload(JitEmissionState& s, int stackIdx, bool payloadIsBool)
     {
         auto& cc = s.cc;
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
         Gp slotAddr = cc.new_gp64();
         cc.lea(slotAddr, Mem(s.boxedBase, static_cast<int32_t>(stackIdx * valueSize)));
         Gp payload = cc.new_gp64();
-        cc.mov(payload, qword_ptr(slotAddr, 8));
+        if (payloadIsBool)
+        {
+            // movzx to r32 clears the upper half of the register: a clean 0 or 1.
+            cc.movzx(payload.r32(), byte_ptr(slotAddr, 8));
+        }
+        else
+        {
+            cc.mov(payload, qword_ptr(slotAddr, 8));
+        }
         cc.mov(Mem(s.stackBase, stackIdx * 8), payload);
+    }
+
+    // MYT-614: the protocol leaf reads its argument from the boxed stack. An
+    // argument pushed as a primitive (`x.equals(3)` on a receiver typed by a
+    // type parameter, which the compiler cannot box) lives on the primitive
+    // stack only; its boxed slot holds whatever was there before.
+    static bool protocolArgumentIsBoxed(const JitEmissionState& s, size_t argCount)
+    {
+        if (argCount == 0) return true;
+        const int argIdx = s.stackDepth - 1;
+        return argIdx >= 0 && static_cast<size_t>(argIdx) < s.slotTypes.size() &&
+               isBoxedSlotType(s.slotTypes[static_cast<size_t>(argIdx)]);
     }
 
     static bool emitProtocolFastMethodCallMono(
@@ -94,7 +123,8 @@ namespace vm::jit
         cc.test(retReg.r8(), retReg.r8());
         cc.jz(slowLabel);
 
-        emitMirrorBoxedPrimitivePayload(s, receiverIdx);
+        emitMirrorBoxedPrimitivePayload(s, receiverIdx,
+                                        kind == ic::MethodProtocolFastKind::PRIMITIVE_EQUALS);
         if (kind == ic::MethodProtocolFastKind::PRIMITIVE_EQUALS)
             emitValueDestroy(s, receiverIdx + 1);
         cc.jmp(joinLabel);
@@ -121,6 +151,15 @@ namespace vm::jit
         const auto& entry = cache.entries[0];
         if (entry.protocolFastKind == ic::MethodProtocolFastKind::NONE)
             return false;
+
+        // The generic call boxes a primitive argument; no other fast path
+        // behind this one may see it either (the inliner copies a boxed
+        // parameter from the boxed stack too).
+        if (!protocolArgumentIsBoxed(s, instr.inlineOperands[1]))
+        {
+            emitCallMethodOpGeneric(s, instr);
+            return true;
+        }
 
         return emitProtocolFastMethodCallMono(s, instr, entry);
     }

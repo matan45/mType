@@ -1,0 +1,5 @@
+forEach: boom in forEach, closes 1
+count: boom in filter, closes 2
+toArray: boom in map, closes 3
+anyMatch: true, closes 4
+count: 5, closes 5

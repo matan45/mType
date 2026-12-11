@@ -1,0 +1,8 @@
+the: 3
+and: 2
+cat: 1
+hat: 1
+end: 1
+dog: 0
+distinct words: 5
+merge returns the stored value: 10

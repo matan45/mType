@@ -1,0 +1,20 @@
+returned List size: 3
+chained call on returned List: 3
+List as Collection param: 3
+List as Iterable param: 6
+appendTo(List, 4): true
+widened to Collection then Iterable: 10
+returned Collection size: 4
+headOf(List): 1
+LinkedList via List: count 2 sum 15
+class variable as Collection param: 1
+class variable as Iterable param: 5
+Set via Collection and Iterable: count 2 sum 6
+appendTo(Set, 4) duplicate: false
+Map keys as Iterable: 3
+Map passed as Iterable directly: 3
+returned Map get 2: 200
+Queue via Collection and Iterable: count 2 sum 11
+appendTo(Stack, 9): true
+Stack via Collection and Iterable: count 3 sum 24
+Stack peekFirst after appendTo: 9

@@ -1,0 +1,3 @@
+evens: 3 3 3 3 3
+List stream: 2
+Set stream anyMatch: true

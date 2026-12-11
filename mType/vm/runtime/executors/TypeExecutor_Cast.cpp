@@ -1,9 +1,10 @@
 #include "TypeExecutor.hpp"
 #include <cstdint>
 #include "../utils/NullCheckUtils.hpp"
+#include "../utils/ErrorLocationHelper.hpp"
+#include "../utils/CastCompatibility.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ValueShim.hpp"
-#include "../../../errors/UserException.hpp"
 
 namespace vm::runtime
 {
@@ -127,31 +128,27 @@ namespace vm::runtime
         throwCastError("Cannot cast to bool from this type");
     }
 
+    // MYT-611: one rule for object and value-object receivers
+    // (utils::CastCompatibility): the cast fails when the object provably is
+    // not an instance of the target. `(Child) parent` used to succeed, and a
+    // class target's type arguments were ignored (`(Box<Num>) boxOfTag`).
     value::Value TypeExecutor::castToObject(const value::Value& val, const std::string& targetTypeName) {
         if (utils::isNullValue(val)) {
             return val;
         }
+        const bool rawTarget = targetTypeName.find('<') == std::string::npos;
 
         if (value::isValueObject(val)) {
             auto obj = value::asValueObject(val);
             if (!obj) {
                 throwCastError("Cannot cast null to " + targetTypeName);
             }
-            auto classDef = obj->getClassDefinition();
-            std::string className = classDef->getName();
-
-            TypeComponents classComp = extractTypeComponents(className);
-            TypeComponents targetComp = extractTypeComponents(targetTypeName);
-
-            bool canCast = checkExactMatch(className, targetTypeName, classComp, targetComp) ||
-                           matchInterfaceWalk(classDef, obj->getGenericTypeBindings(),
-                                              targetTypeName, environment.get());
-
-            if (canCast) {
+            const std::string fullType = reconstructValueObjectFullType(obj);
+            if (utils::CastCompatibility::canCast(*obj->getClassDefinition(), fullType,
+                                                  targetTypeName, environment.get())) {
                 return val;
             }
-            throwIncompatibleCastError(className, targetTypeName);
-            return val;
+            throwIncompatibleCastError(fullType, targetTypeName);
         }
 
         // MYT-208: accept STACK_OBJECT — `(Point) p` on a stack-promoted local
@@ -165,25 +162,17 @@ namespace vm::runtime
             throwCastError("Cannot cast null to " + targetTypeName);
         }
 
-        auto classDef = obj->getClassDefinition();
-        std::string className = classDef->getName();
-
-        TypeComponents classComp = extractTypeComponents(className);
-        TypeComponents targetComp = extractTypeComponents(targetTypeName);
-
-        bool canCast = checkExactMatch(className, targetTypeName, classComp, targetComp) ||
-                       checkUpcastMatch(classDef, targetTypeName, targetComp, classComp.baseName, classComp.typeParams) ||
-                       checkDowncastMatch(classComp.baseName, targetComp.baseName, classComp.typeParams, targetComp.typeParams) ||
-                       matchInterfaceWalk(classDef, obj->getGenericTypeBindings(),
-                                          targetTypeName, environment.get());
-
-        if (canCast) {
+        // A raw target is decided by class names alone, so the full type
+        // (a string built from the bindings) is only needed otherwise.
+        const auto* classDef = obj->getClassDefinitionRaw();
+        const std::string receiverType = rawTarget ? classDef->getName() : reconstructObjectFullType(obj);
+        if (utils::CastCompatibility::canCast(*classDef, receiverType, targetTypeName, environment.get())) {
             // Cast is a runtime type check — preserve the original Value's tag
             // (OBJECT or STACK_OBJECT). Returning the raw `obj` pointer here
             // would silently match Value(bool) via pointer→bool decay.
             return val;
         }
-        throwIncompatibleCastError(className, targetTypeName);
+        throwIncompatibleCastError(rawTarget ? reconstructObjectFullType(obj) : receiverType, targetTypeName);
         return val;
     }
 
@@ -193,14 +182,10 @@ namespace vm::runtime
     }
 
     void TypeExecutor::throwCastError(const std::string& message) {
-        auto* loc = context.program->getSourceLocation(context.instructionPointer);
-        errors::SourceLocation errorLoc = loc ?
-            errors::SourceLocation(loc->filename, loc->line, loc->column) :
-            errors::SourceLocation();
-
-        // UserException with type "Exception" so it can be caught by
-        // catch(Exception e). Future work could create a CastError exception
-        // class that extends Exception.
-        throw errors::UserException(message, "Exception", errorLoc);
+        // MYT-608: a real ClassCastException instance (falling back to
+        // RuntimeException, then Exception), so `catch (Exception e)` binds an
+        // object whose getMessage() is the cast message. It used to throw a
+        // bare string payload, which the catch variable then held.
+        utils::ErrorLocationHelper::throwUserException(context, environment, "ClassCastException", message);
     }
 }

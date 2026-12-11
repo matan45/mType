@@ -91,6 +91,9 @@ namespace parser
         // Argument lists (absorbed from ArgumentParser)
         std::vector<std::unique_ptr<ASTNode>> parseArgumentsWithParentheses();
         std::string parseGenericTypeArgument();
+        // MYT-600: a primitive keyword starting an array type argument (`int[]`);
+        // false when the current token is not a primitive keyword.
+        bool tryAppendPrimitiveArrayElement(std::string& typeArg);
 
         // Lambda detection
         bool isLambdaStart() const;

@@ -29,6 +29,33 @@ namespace runtimeTypes::klass
         }
     }
 
+    std::shared_ptr<value::ValueObject> ObjectInstance::toValueObject() const
+    {
+        auto valueObj = std::make_shared<value::ValueObject>(classDefinition);
+        if (!classDefinition)
+        {
+            return valueObj;
+        }
+        if (fieldVector.size() == valueObj->getFieldCount())
+        {
+            valueObj->assignFields(fieldVector);
+        }
+        else
+        {
+            // No full field vector: by name, which falls back to each
+            // field's declared value.
+            for (const auto& [name, index] : classDefinition->getFieldIndexMap())
+            {
+                valueObj->setFieldByIndex(index, getFieldValue(name));
+            }
+        }
+        for (const auto& [param, type] : genericTypeBindings)
+        {
+            valueObj->setGenericTypeBinding(param, type);
+        }
+        return valueObj;
+    }
+
     void ObjectInstance::visitReferences(const std::function<void(void*)>& callback) const
     {
         for (const auto& fieldValue : fieldVector)
@@ -52,6 +79,22 @@ namespace runtimeTypes::klass
         if (specializedCollection_)
         {
             specializedCollection_->visitReferences(callback);
+        }
+    }
+
+    void ObjectInstance::visitReferenceValues(const std::function<void(const value::Value&)>& callback) const
+    {
+        for (const auto& fieldValue : fieldVector)
+        {
+            callback(fieldValue);
+        }
+        for (const auto& pair : fieldValues)
+        {
+            callback(pair.second);
+        }
+        if (specializedCollection_)
+        {
+            specializedCollection_->visitReferenceValues(callback);
         }
     }
 
@@ -107,11 +150,9 @@ namespace runtimeTypes::klass
 
     std::string ObjectInstance::getContentHashImpl(int depth) const
     {
-        static constexpr int MAX_HASH_DEPTH = 10;
-
         std::string hash = classDefinition->getName() + ":";
 
-        if (depth >= MAX_HASH_DEPTH) {
+        if (depth >= MAX_CONTENT_DEPTH) {
             hash += "<circular>";
             return hash;
         }
@@ -127,50 +168,82 @@ namespace runtimeTypes::klass
         std::sort(fieldNames.begin(), fieldNames.end());
 
         for (const std::string& fieldName : fieldNames) {
-            Value fieldValue = getFieldValue(fieldName);
             hash += fieldName + "=";
-
-            // Tag-driven content hashing. Strings hash by content (both STD
-            // and interned), nested objects recurse with the shared depth cap,
-            // and other heap kinds fall back to pointer-based hashing.
-            if (value::isInt(fieldValue)) hash += std::to_string(value::asInt(fieldValue));
-            else if (value::isFloat(fieldValue)) hash += std::to_string(value::asFloat(fieldValue));
-            else if (value::isBool(fieldValue)) hash += value::asBool(fieldValue) ? "true" : "false";
-            else if (value::isVoid(fieldValue)) hash += "void";
-            else if (value::isNullType(fieldValue)) hash += "null";
-            // MYT-317: SSO-aware — append all string forms via string_view.
-            else if (value::isAnyString(fieldValue)) hash.append(value::asStringView(fieldValue));
-            else if (value::isObject(fieldValue))
-            {
-                auto obj = value::asObject(fieldValue);
-                hash += obj ? obj->getContentHashImpl(depth + 1) : "null_obj";
-            }
-            else
-            {
-                hash += "ref_" + std::to_string(reinterpret_cast<uintptr_t>(fieldValue.rawBridge()));
-            }
+            appendFieldContentHash(hash, getFieldValue(fieldName), depth);
             hash += ";";
         }
 
         return hash;
     }
 
-    bool ObjectInstance::compareFieldValues(const Value& thisValue, const Value& otherValue, int depth)
+    // Tag-driven content hashing, the counterpart of compareFieldValues: two
+    // fields that compare equal append the same text. Strings hash by content
+    // in every representation, nested objects recurse with the shared depth
+    // cap. MYT-621 / MYT-620: a box hashes as the primitive it holds and a
+    // value object by its class and fields; both used to hash by address, so
+    // objects with equal `Int` fields had different hash codes. Arrays and
+    // other heap kinds have identity and keep the address.
+    void ObjectInstance::appendFieldContentHash(std::string& hash, const Value& field, int depth)
+    {
+        const Value* payload = value::ValueObject::boxedPayload(field);
+        const Value& fieldValue = payload ? *payload : field;
+
+        if (value::isInt(fieldValue)) hash += std::to_string(value::asInt(fieldValue));
+        else if (value::isFloat(fieldValue)) hash += std::to_string(value::asFloat(fieldValue));
+        else if (value::isBool(fieldValue)) hash += value::asBool(fieldValue) ? "true" : "false";
+        else if (value::isVoid(fieldValue)) hash += "void";
+        else if (value::isNullType(fieldValue)) hash += "null";
+        // MYT-317: SSO-aware — append all string forms via string_view.
+        else if (value::isAnyString(fieldValue)) hash.append(value::asStringView(fieldValue));
+        else if (value::isObject(fieldValue))
+        {
+            auto obj = value::asObject(fieldValue);
+            hash += obj ? obj->getContentHashImpl(depth + 1) : "null_obj";
+        }
+        else if (value::isValueObject(fieldValue))
+        {
+            const auto& obj = value::asValueObject(fieldValue);
+            if (!obj || depth >= MAX_CONTENT_DEPTH)
+            {
+                hash += obj ? "<deep>" : "null_obj";
+                return;
+            }
+            hash += obj->getClassName() + "{";
+            for (const Value& inner : obj->getFields())
+            {
+                appendFieldContentHash(hash, inner, depth + 1);
+                hash += ",";
+            }
+            hash += "}";
+        }
+        else
+        {
+            hash += "ref_" + std::to_string(reinterpret_cast<uintptr_t>(fieldValue.rawBridge()));
+        }
+    }
+
+    bool ObjectInstance::compareFieldValues(const Value& thisField, const Value& otherField, int depth)
     {
         // Tag-driven field comparison. Primitives and strings compare by
-        // value (Value::operator== already handles content-correct equality).
-        // Nested objects recurse via contentEqualsImpl with the shared depth
-        // cap. All other heap kinds return false for distinct Values.
+        // value (Value::operator== already handles content-correct equality,
+        // across string representations too). Nested objects recurse via
+        // contentEqualsImpl with the shared depth cap.
+        // MYT-621: a box compares as the primitive it holds, in whichever
+        // form each side has it (lazy boxing leaves a raw int or an Int in a
+        // field declared `Int`); a value object compares by its fields; an
+        // array, a lambda or a promise is equal to itself only. All of these
+        // used to compare unequal, even a field against itself, so a class
+        // with an `Int`, a `String` or an array field was never equal to
+        // anything and never matched as a map key.
+        const Value* thisPayload = value::ValueObject::boxedPayload(thisField);
+        const Value* otherPayload = value::ValueObject::boxedPayload(otherField);
+        const Value& thisValue = thisPayload ? *thisPayload : thisField;
+        const Value& otherValue = otherPayload ? *otherPayload : otherField;
+
+        if (value::isAnyString(thisValue) || value::isAnyString(otherValue)) return thisValue == otherValue;
         if (thisValue.tag() != otherValue.tag()) return false;
         switch (thisValue.tag())
         {
-        case value::ValueType::INT:
-        case value::ValueType::FLOAT:
-        case value::ValueType::BOOL:
-        case value::ValueType::VOID:
-        case value::ValueType::NULL_TYPE:
-        case value::ValueType::STRING:
-            return thisValue == otherValue;
         case value::ValueType::OBJECT:
         {
             auto lhs = value::asObject(thisValue);
@@ -179,14 +252,47 @@ namespace runtimeTypes::klass
             if (!lhs || !rhs) return false;
             return lhs->contentEqualsImpl(*rhs, depth + 1);
         }
+        case value::ValueType::VALUE_OBJECT:
+        {
+            const auto& lhs = value::asValueObject(thisValue);
+            const auto& rhs = value::asValueObject(otherValue);
+            if (!lhs || !rhs) return !lhs && !rhs;
+            return lhs->equals(*rhs);
+        }
         default:
-            return false;
+            // Primitives by value; arrays and other heap kinds by identity.
+            return thisValue == otherValue;
         }
     }
 
     bool ObjectInstance::contentEquals(const ObjectInstance& other) const
     {
         return contentEqualsImpl(other, 0);
+    }
+
+    bool ObjectInstance::contentEquals(const value::ValueObject& other) const
+    {
+        // The receiver is a value-class `this` materialised by
+        // loadFromValueObject, so its fieldVector is indexed like the
+        // ValueObject's fields. Mirrors ValueObject::equals rather than the
+        // tag-strict compareFieldValues, so `a.equals(b)` agrees with `a == b`.
+        auto otherClass = other.getClassDefinition();
+        if (!classDefinition || !otherClass) {
+            return false;
+        }
+        if (classDefinition->getName() != otherClass->getName()) {
+            return false;
+        }
+        const auto& otherFields = other.getFields();
+        if (fieldVector.size() != otherFields.size()) {
+            return false;
+        }
+        for (size_t i = 0; i < otherFields.size(); ++i) {
+            if (!value::ValueObject::fieldsEqual(fieldVector[i], otherFields[i])) {
+                return false;
+            }
+        }
+        return true;
     }
 
     bool ObjectInstance::contentEqualsImpl(const ObjectInstance& other, int depth) const

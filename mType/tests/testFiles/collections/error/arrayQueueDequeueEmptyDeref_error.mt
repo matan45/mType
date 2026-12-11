@@ -1,4 +1,5 @@
-// Error: ArrayQueue.dequeue() on empty returns null; dereferencing throws NPE
+// Error: ArrayQueue.dequeue() on an empty queue throws NoSuchElementException
+// (MYT-571); before MYT-571 it returned null and the dereference below threw.
 import * from "../../lib/collections/ArrayQueue.mt";
 import * from "../../lib/primitives/Int.mt";
 

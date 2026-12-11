@@ -6,9 +6,45 @@
 #include "guards/DeoptimizationHandler.hpp"
 #include "../runtime/VirtualMachine.hpp"
 #include "../../value/ValueShim.hpp"
+#include "../../errors/ScriptException.hpp"
+#include <exception>
+#include <vector>
 
 namespace vm::jit
 {
+    namespace
+    {
+        // MYT-608: a script error (UserException / RuntimeException) raised
+        // through a JIT helper, as opposed to an internal helper failure or
+        // an AWAIT deopt (OSRDeoptException).
+        bool isScriptException(const std::exception_ptr& ep)
+        {
+            try
+            {
+                std::rethrow_exception(ep);
+            }
+            catch (const errors::ScriptException&)
+            {
+                return true;
+            }
+            catch (...)
+            {
+                return false;
+            }
+        }
+
+        std::vector<value::Value> entryLocals(const OSRState& state)
+        {
+            std::vector<value::Value> locals;
+            locals.reserve(state.locals.size());
+            for (const auto& slot : state.locals)
+            {
+                locals.push_back(slot.value);
+            }
+            return locals;
+        }
+    }
+
     bool OSRManager::executeOSRLoop(OSRLoopFunction func,
                                      const OSRState& state,
                                      const bytecode::BytecodeProgram& program,
@@ -17,8 +53,6 @@ namespace vm::jit
                                      JitCodeCache& codeCache)
     {
         std::vector<value::Value> inputLocals(state.localCount);
-        std::vector<value::Value> outputLocals(state.localCount);
-
         for (const auto& slotInfo : state.locals)
         {
             if (slotInfo.slot < state.localCount)
@@ -26,12 +60,8 @@ namespace vm::jit
                 inputLocals[slotInfo.slot] = slotInfo.value;
             }
         }
-
-        // Initialize output locals to same values (for deopt safety).
-        for (size_t i = 0; i < state.localCount; ++i)
-        {
-            outputLocals[i] = inputLocals[i];
-        }
+        // Output locals start as the inputs (for deopt safety).
+        std::vector<value::Value> outputLocals = inputLocals;
 
         JitContext jitCtx;
         buildOSRContext(jitCtx, state, program, context, vm, codeCache,
@@ -41,19 +71,22 @@ namespace vm::jit
         {
             func(&jitCtx);
 
-            // MYT-254: any std::exception thrown by a JIT helper (e.g. a
-            // missing receiver-kind branch in jit_call_method) is caught at
-            // the helper's site and stored on the JIT context, since
-            // exceptions can't unwind through asmjit-generated frames. The
-            // emitted OSR loop checks ctx->pendingException at every back
-            // edge (see emitOSRCodegenLoop) and falls into the osrExit
-            // handler the moment one is observed, so by the time func()
-            // returns to us pendingException is the authoritative signal.
-            // Rethrow BEFORE inspecting osrExited / writing back updatedLocals
-            // so the catch (std::exception&) below restores the pre-OSR
-            // locals and the interpreter resumes the iteration that threw.
             if (jitCtx.pendingException)
             {
+                // MYT-608: a script error from a fault exit (array bounds,
+                // casts, compares, ...) carries the loop's current locals in
+                // outputLocals. They go back to the interpreter below, so a
+                // catch in this function sees them.
+                if (jitCtx.osrFaultExit && isScriptException(jitCtx.pendingException))
+                {
+                    resumeAtBackEdge(std::move(outputLocals), state, context);
+                }
+                // MYT-254: any other exception thrown by a JIT helper was
+                // caught at the helper's site and stored on the JIT context,
+                // since exceptions can't unwind through asmjit-generated
+                // frames. Rethrow BEFORE inspecting osrExited / writing back
+                // updatedLocals so the catches below restore the pre-OSR
+                // locals.
                 std::rethrow_exception(jitCtx.pendingException);
             }
 
@@ -93,22 +126,19 @@ namespace vm::jit
             // VM loop's UserException-only catch and is silently swallowed
             // when Main.cpp's std::exception catch can't classify it as a
             // script error.
+            //
+            // MYT-608: a script error from a fault exit already handed the
+            // loop's current locals back above; it is the script's error, not
+            // a helper failure, so it is rethrown as is.
+            if (jitCtx.osrFaultExit && dynamic_cast<const errors::ScriptException*>(&e))
+            {
+                throw;
+            }
             std::cerr << "[OSR] caught std::exception during JIT loop execution: "
                       << typeid(e).name() << ": " << e.what()
                       << " (jumpBackOffset=" << state.jumpBackOffset << ")\n";
             std::cerr.flush();
-
-            lastResult.success = false;
-            lastResult.deoptimized = true;
-            lastResult.resumeIP = state.jumpBackOffset;
-
-            lastResult.updatedLocals.clear();
-            for (const auto& slot : state.locals)
-            {
-                lastResult.updatedLocals.push_back(slot.value);
-            }
-            writeBackState(lastResult, state, context);
-
+            resumeAtBackEdge(entryLocals(state), state, context);
             throw;
         }
         catch (...)
@@ -123,19 +153,20 @@ namespace vm::jit
                       << "stale IC entry, or SEH from JIT-emitted code.\n";
             std::cerr.flush();
 
-            lastResult.success = false;
-            lastResult.deoptimized = true;
-            lastResult.resumeIP = state.jumpBackOffset;
-
-            lastResult.updatedLocals.clear();
-            for (const auto& slot : state.locals)
-            {
-                lastResult.updatedLocals.push_back(slot.value);
-            }
-            writeBackState(lastResult, state, context);
-
+            resumeAtBackEdge(entryLocals(state), state, context);
             throw;
         }
+    }
+
+    void OSRManager::resumeAtBackEdge(std::vector<value::Value> locals,
+                                      const OSRState& state,
+                                      vm::runtime::ExecutionContext& context)
+    {
+        lastResult.success = false;
+        lastResult.deoptimized = true;
+        lastResult.resumeIP = state.jumpBackOffset;
+        lastResult.updatedLocals = std::move(locals);
+        writeBackState(lastResult, state, context);
     }
 
     void OSRManager::writeBackState(const OSRResult& result,

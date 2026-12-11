@@ -26,11 +26,11 @@ class StringTestClass {
             this.type = t;
         }
 
-        public function getName() {
+        public function getName(): string {
             return this.name;
         }
 
-        public function getFullName() {
+        public function getFullName(): string {
             return this.type + ":" + this.name;
         }
     }

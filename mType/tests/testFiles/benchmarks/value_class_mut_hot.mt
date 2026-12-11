@@ -1,10 +1,12 @@
 // TARGET: ~1-3s on dev machine. Adjust N if first run lands outside that range.
 // Companion to inline_value_object_hot.mt (read-only value-class receiver).
 // This benchmark drives the field-writing variant — bumpAndGet mutates this.n
-// inside the call. Per mType value-class semantics (see
-// inline_value_object_write_skip.mt) the outer instance is never mutated:
-// each call always returns 1 (bumps a fresh 0 -> 1). This isolates the
-// ValueObject materialise-and-discard cost from the read-only inline path.
+// inside the call. MYT-631: the changed value is written back into `c` (C#'s
+// rule for a struct; see inline_value_object_write_skip.mt), so the counter
+// counts and total = 1 + 2 + ... + N. The call used to run on a copy that
+// was dropped, each call returning 1. What is measured is the cost of a
+// write-back call: build the instance, call, turn it back into a value
+// object and store it.
 //
 // MYT-346: pre-fix this produced total=500 under --jit (the OSR threshold);
 // the inliner inlined the body against a VALUE_OBJECT-tagged local-0 and

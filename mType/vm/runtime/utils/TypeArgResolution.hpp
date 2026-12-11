@@ -14,9 +14,15 @@
 // places. Centralising it here keeps the precedence rule consistent
 // (per-frame typeArgBindings beats receiver class-level bindings).
 
+#include <algorithm>
+#include <cctype>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
+#include <vector>
 #include "../context/ExecutionContext.hpp"
+#include "../../../value/ObjectInstance.hpp"
 
 namespace vm::runtime::utils
 {
@@ -61,5 +67,177 @@ namespace vm::runtime::utils
         }
 
         return nullptr;
+    }
+
+    // MYT-630: the explicit type arguments of an instance-method call are
+    // staged by position ("#0", "#1", ...): which method runs is decided at
+    // run time, and it may name its type parameters differently from the
+    // interface or base method the compiler saw (`<A> isA` implementing
+    // `<T> isA`). When the callee's frame takes them they are renamed to the
+    // callee's own parameter names. A site stages all by position or all by
+    // name; a map staged by name (static calls, functions, constructors,
+    // programs compiled before MYT-630) is left as it is.
+    inline std::string positionalTypeArgKey(size_t index)
+    {
+        return "#" + std::to_string(index);
+    }
+
+    inline bool hasPositionalTypeArgs(const TypeArgMap& staged)
+    {
+        return std::any_of(staged.begin(), staged.end(),
+                           [](const auto& entry) { return !entry.first.empty() && entry.first[0] == '#'; });
+    }
+
+    // Renames "#i" to calleeTypeParameters[i]. Positions the callee does not
+    // declare are dropped, and so is everything when the callee is unknown or
+    // not generic: nothing the call staged may stay visible under a "#" name.
+    inline void bindPositionalTypeArgs(TypeArgMap& staged, const std::vector<std::string>* calleeTypeParameters)
+    {
+        if (!hasPositionalTypeArgs(staged))
+        {
+            return;
+        }
+        std::vector<TypeArgMap::node_type> renamed;
+        if (calleeTypeParameters)
+        {
+            renamed.reserve(calleeTypeParameters->size());
+            for (size_t i = 0; i < calleeTypeParameters->size(); ++i)
+            {
+                auto node = staged.extract(positionalTypeArgKey(i));
+                if (!node.empty())
+                {
+                    node.key() = (*calleeTypeParameters)[i];
+                    renamed.push_back(std::move(node));
+                }
+            }
+        }
+        staged.clear();
+        for (auto& node : renamed)
+        {
+            staged.insert(std::move(node));
+        }
+    }
+
+    // MYT-603: resolve a ForwardFromCaller type argument against the caller's
+    // frame. A bare name ("T") resolves like resolveTypeParamInFrame. In a
+    // composite ("T[]", "Bx<T>", "Pair<T, Tag>") every identifier bound in
+    // the frame is replaced and everything else, spacing included, is kept,
+    // so `inner<T[]>` from a caller with T = Num binds "Num[]".
+    //
+    // Returns nullopt for an unbound bare name: the binding is then left out
+    // rather than staged as the literal "T", which would shadow the callee's
+    // own frame walk and make `(U) x` cast to a class named "T".
+    inline std::optional<std::string> resolveForwardedTypeArg(
+        const CallFrame& frame,
+        const std::string& rawValue)
+    {
+        auto isIdentifierChar = [](char c) {
+            return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+        };
+
+        bool bareName = !rawValue.empty();
+        for (char c : rawValue)
+        {
+            bareName = bareName && isIdentifierChar(c);
+        }
+        if (bareName)
+        {
+            if (const auto* resolved = resolveTypeParamInFrame(frame, rawValue))
+            {
+                return *resolved;
+            }
+            return std::nullopt;
+        }
+
+        std::string out;
+        out.reserve(rawValue.size());
+        std::string token;
+        auto flush = [&]() {
+            if (token.empty()) return;
+            const auto* resolved = resolveTypeParamInFrame(frame, token);
+            out += resolved ? *resolved : token;
+            token.clear();
+        };
+        for (char c : rawValue)
+        {
+            if (isIdentifierChar(c))
+            {
+                token += c;
+                continue;
+            }
+            flush();
+            out += c;
+        }
+        flush();
+        return out;
+    }
+
+    // MYT-612: the type arguments an object created as `new Box<T>()` records.
+    // An argument naming a type parameter of the creating frame (a generic
+    // function's BIND_TYPE_ARGS bindings, or the receiver's class bindings)
+    // takes that frame's binding, so the object is a Box<Int> where T is Int;
+    // it recorded the name T, which isClassOf could not compare (casts and
+    // array stores let it through as unknown). A name the frame does not bind
+    // keeps its spelling: the argument stays unknown. Only the top frame is
+    // consulted, as for BIND_TYPE_ARGS.
+    using CreationTypeArgs = std::unordered_map<std::string, std::string>;
+
+    // The frame that can bind a creation's type parameters, or null when the
+    // top frame binds none (the common case: no work at all).
+    inline const CallFrame* bindingFrame(const std::vector<CallFrame>& callStack)
+    {
+        if (callStack.empty())
+        {
+            return nullptr;
+        }
+        const CallFrame& frame = callStack.back();
+        const auto* thisInstance = frame.getThisInstanceRaw();
+        const bool binds = (frame.typeArgBindings && !frame.typeArgBindings->empty()) ||
+                           (thisInstance && !thisInstance->getGenericTypeBindings().empty());
+        return binds ? &frame : nullptr;
+    }
+
+    inline void resolveCreationTypeArgs(CreationTypeArgs& bindings, const std::vector<CallFrame>& callStack)
+    {
+        const CallFrame* frame = bindings.empty() ? nullptr : bindingFrame(callStack);
+        if (!frame)
+        {
+            return;
+        }
+        for (auto& [param, raw] : bindings)
+        {
+            if (auto resolved = resolveForwardedTypeArg(*frame, raw))
+            {
+                raw = std::move(*resolved);
+            }
+        }
+    }
+
+    // The same for bindings that must stay unchanged (the JIT's per-site
+    // cache): a resolved copy only when an argument takes a frame binding,
+    // so a creation with concrete arguments (`new Box<Int>()`) copies
+    // nothing (a per-creation copy cost box_unbox_hot 23%).
+    inline std::optional<CreationTypeArgs> resolvedCreationTypeArgs(const CreationTypeArgs& bindings,
+                                                                     const std::vector<CallFrame>& callStack)
+    {
+        const CallFrame* frame = bindings.empty() ? nullptr : bindingFrame(callStack);
+        if (!frame)
+        {
+            return std::nullopt;
+        }
+        std::optional<CreationTypeArgs> copy;
+        for (const auto& [param, raw] : bindings)
+        {
+            auto resolved = resolveForwardedTypeArg(*frame, raw);
+            if (resolved && *resolved != raw)
+            {
+                if (!copy)
+                {
+                    copy = bindings;
+                }
+                (*copy)[param] = std::move(*resolved);
+            }
+        }
+        return copy;
     }
 }

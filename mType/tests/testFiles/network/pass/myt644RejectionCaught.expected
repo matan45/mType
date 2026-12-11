@@ -1,0 +1,5 @@
+ConnectionException: socket not connected
+NetworkException: ConnectionException: socket not connected
+Exception: socket not connected
+in async function: ConnectionException: socket not connected
+done

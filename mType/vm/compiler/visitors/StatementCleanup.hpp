@@ -29,4 +29,9 @@ namespace vm::compiler::visitors::statementCleanup
     // bodies). Without this helper at the braceless sites, `if (cond) x = ...`
     // and `if (cond) fn();` leak operand-stack slots.
     void emitStatementCleanup(CompilerContext& ctx, ast::ASTNode* stmt, std::size_t offsetBefore);
+
+    // MYT-612: compiles `stmt` as a statement and then emits its cleanup.
+    // While it compiles, ctx.currentStatement is `stmt`, so a member
+    // assignment knows its value is unused (ValueFieldWriteBack).
+    void compileStatement(CompilerContext& ctx, ast::ASTNode* stmt);
 }

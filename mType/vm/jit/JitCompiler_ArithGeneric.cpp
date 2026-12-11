@@ -31,54 +31,12 @@ namespace vm::jit
             SlotType rType = popType(s), lType = popType(s);
             s.stackDepth--;
 
-            // MYT-254: for ADD with any non-numeric-primitive operand, route
-            // to emitGenericBinop. The original code path called
-            // emitEnsureUnboxed with target=INT, which routes the value
-            // through jit_unbox_int — returning 0 for STRING/OBJECT/etc. For
-            // ADD, route through jit_generic_add which handles string concat
-            // properly. For SUB/MUL with non-numeric operands, route to
-            // generic so the helper's typed throw surfaces (instead of the
-            // silent 0 + 0 result). Numeric-feedback specialization is
-            // preserved: when both operands are BOXED but type feedback
-            // dominates as INT/FLOAT, we keep the fast unbox path.
-            auto isNonNumericBoxed = [](SlotType t) {
-                return t == SlotType::STRING || t == SlotType::OBJECT
-                    || t == SlotType::ARRAY  || t == SlotType::VALUE_OBJECT
-                    || t == SlotType::STACK_OBJECT;
-            };
-            const bool eitherStringy = isNonNumericBoxed(lType) || isNonNumericBoxed(rType);
-            bool feedbackSaysNumeric = false;
-            if (s.typeFeedback && s.typeFeedback->shouldSpecialize(s.currentIP))
-            {
-                auto [lt, rt] = s.typeFeedback->getDominantTypes(s.currentIP);
-                feedbackSaysNumeric =
-                    (lt == ic::ObservedType::INT || lt == ic::ObservedType::FLOAT) &&
-                    (rt == ic::ObservedType::INT || rt == ic::ObservedType::FLOAT);
-            }
-            const bool eitherUnknownBoxed =
-                (lType == SlotType::BOXED || rType == SlotType::BOXED) && !feedbackSaysNumeric;
-            if (eitherStringy || (instr.opcode == OpCode::ADD && eitherUnknownBoxed))
-            {
-                uint64_t fn;
-                if (instr.opcode == OpCode::ADD) fn = (uint64_t)jit_generic_add;
-                else if (instr.opcode == OpCode::SUB) fn = (uint64_t)jit_generic_sub;
-                else fn = (uint64_t)jit_generic_mul;
-                emitGenericBinop(s, fn, lType, rType);
-                return true;
-            }
-
-            SlotType unboxTarget = (lType == SlotType::FLOAT || rType == SlotType::FLOAT)
-                ? SlotType::FLOAT : SlotType::INT;
-            if (unboxTarget == SlotType::INT && isBoxedSlotType(lType) && isBoxedSlotType(rType)
-                && s.typeFeedback && s.typeFeedback->shouldSpecialize(s.currentIP))
-            {
-                auto [lt, rt] = s.typeFeedback->getDominantTypes(s.currentIP);
-                if (lt == ic::ObservedType::FLOAT || rt == ic::ObservedType::FLOAT)
-                    unboxTarget = SlotType::FLOAT;
-            }
-            if (isBoxedSlotType(lType)) { emitEnsureUnboxed(s, s.stackDepth - 1, lType, unboxTarget); lType = unboxTarget; }
-            if (isBoxedSlotType(rType)) { emitEnsureUnboxed(s, s.stackDepth, rType, unboxTarget); rType = unboxTarget; }
-
+            // MYT-609: only two proven ints or two proven floats compute
+            // inline. Anything else (a boxed operand, a string, an int meeting a
+            // float) runs the interpreter's exact generic op (GenericArithmetic
+            // via jit_generic_*): it unboxes boxes, concatenates strings and
+            // rejects an int meeting a float. The feedback-guided unbox this
+            // used to do read a boxed float as an int (0).
             if (lType == SlotType::INT && rType == SlotType::INT)
             {
                 if (instr.opcode == OpCode::MUL)
@@ -133,18 +91,7 @@ namespace vm::jit
             SlotType rType = popType(s), lType = popType(s);
             s.stackDepth--;
 
-            SlotType unboxTarget = (lType == SlotType::FLOAT || rType == SlotType::FLOAT)
-                ? SlotType::FLOAT : SlotType::INT;
-            if (unboxTarget == SlotType::INT && isBoxedSlotType(lType) && isBoxedSlotType(rType)
-                && s.typeFeedback && s.typeFeedback->shouldSpecialize(s.currentIP))
-            {
-                auto [lt, rt] = s.typeFeedback->getDominantTypes(s.currentIP);
-                if (lt == ic::ObservedType::FLOAT || rt == ic::ObservedType::FLOAT)
-                    unboxTarget = SlotType::FLOAT;
-            }
-            if (isBoxedSlotType(lType)) { emitEnsureUnboxed(s, s.stackDepth - 1, lType, unboxTarget); lType = unboxTarget; }
-            if (isBoxedSlotType(rType)) { emitEnsureUnboxed(s, s.stackDepth, rType, unboxTarget); rType = unboxTarget; }
-
+            // MYT-609: see emitGenericAddSubMul: proven same-type pairs only.
             if (lType == SlotType::INT && rType == SlotType::INT)
             {
                 Gp right = cc.new_gp64();
@@ -152,9 +99,8 @@ namespace vm::jit
                 cc.test(right, right);
                 Label nz = cc.new_label();
                 cc.jnz(nz);
-                InvokeNode* dz;
-                cc.invoke(Out(dz), (uint64_t)jit_throw_div_by_zero,
-                          FuncSignature::build<void>());
+                emitRuntimeErrorExit(s, instr.opcode == OpCode::DIV
+                    ? JitRuntimeError::DivisionByZero : JitRuntimeError::ModuloByZero);
                 cc.bind(nz);
                 Gp left = cc.new_gp64();
                 cc.mov(left, Mem(s.stackBase, (s.stackDepth - 1) * 8));
@@ -195,9 +141,7 @@ namespace vm::jit
                 Label nz = cc.new_label();
                 cc.jp(nz);   // unordered (NaN): skip zero trap
                 cc.jne(nz);  // non-zero: skip zero trap
-                InvokeNode* dz;
-                cc.invoke(Out(dz), (uint64_t)jit_throw_div_by_zero,
-                          FuncSignature::build<void>());
+                emitRuntimeErrorExit(s, JitRuntimeError::DivisionByZero);
                 cc.bind(nz);
                 cc.divsd(left, right);
                 cc.movsd(Mem(s.stackBase, (s.stackDepth - 1) * 8), left);

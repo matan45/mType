@@ -1,4 +1,4 @@
-// Test Stream.sortedWith() chained with filter and map operations
+// Test Stream.sorted() chained with filter and map operations
 import * from "../../lib/collections/ArrayList.mt";
 import * from "../../lib/stream/Stream.mt";
 import * from "../../lib/functional/Comparator.mt";
@@ -34,7 +34,7 @@ function main(): void {
     IntComparator comparator = new IntComparator();
     Stream<Int> stream = list.stream()
         .filter(x -> x.getValue() % 2 == 0)
-        .sortedWith(comparator)
+        .sorted(comparator)
         .map(x -> new Int(x.getValue() * 2));
 
     Int[] result = stream.toArray();

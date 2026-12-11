@@ -1,16 +1,32 @@
 #include "ClassCompiler.hpp"
+#include "ExpectedTypeScope.hpp"
+#include "NumericWidening.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../validation/CompileTimeValidator.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../optimization/PrimitiveMethodOptimizer.hpp"
+#include "../types/SupertypeProjector.hpp"
 #include "../../../errors/TypeException.hpp"
 
 namespace vm::compiler::visitors
 {
+    namespace
+    {
+        bool isInterfaceReceiver(const CompilerContext& ctx, const std::string& baseClassName)
+        {
+            return !baseClassName.empty() && !ctx.env->findClass(baseClassName) &&
+                   ctx.env->findInterface(baseClassName) != nullptr;
+        }
+    }
+
     void ClassCompiler::compileInstanceMethodCall(ast::MethodCallNode* node)
     {
+        // MYT-631: see compileInstanceCallWithWriteBack.
+        const bool receiverOnStack = ctx.receiverOnStackCall == node;
+        ctx.receiverOnStackCall = nullptr;
+
         std::string methodName = node->getMethodName();
         const auto& arguments = node->getArguments();
         {
@@ -94,6 +110,41 @@ namespace vm::compiler::visitors
                 }
             }
 
+            // MYT-620: a method the receiver's class inherits is declared by an
+            // ancestor, and its function metadata is registered under that
+            // class ("ArrayList::add/T"), not under the receiver's
+            // ("MyList::add/T", the resolved name). Looking only at the
+            // receiver left the call without a signature: `m.add(3)` on a
+            // `MyList extends ArrayList<Int>` stored a raw int and was not
+            // checked. The declaring class's type parameters are bound through
+            // the receiver's supertype (T -> Int), so the declared `T`
+            // parameter reads as `Int`.
+            std::string declaringMethodName = resolvedMethodName;
+            std::shared_ptr<runtimeTypes::klass::MethodDefinition> inheritedMethod;
+            {
+                const std::string receiverType = ::types::TypeConversionUtils::stripNullable(objectClassName);
+                auto receiverClass = receiverType.empty() ? nullptr
+                    : ctx.env->findClass(::types::TypeConversionUtils::extractBaseTypeName(receiverType));
+                if (receiverClass)
+                {
+                    const auto declared =
+                        receiverClass->findInstanceMethodForCallNameCached(resolvedMethodName, arguments.size());
+                    if (declared.method && declared.definingClassName != receiverClass->getName())
+                    {
+                        inheritedMethod = declared.method;
+                        declaringMethodName = declared.qualifiedName;
+                        if (auto ownerBindings = types::SupertypeProjector(*ctx.env).ownerBindings(
+                                receiverType, declared.definingClassName))
+                        {
+                            for (const auto& [parameter, argument] : *ownerBindings)
+                            {
+                                genericBindings.emplace(parameter, argument);
+                            }
+                        }
+                    }
+                }
+            }
+
             // Push generic type bindings onto the stack for resolution during validation
             if (!genericBindings.empty())
             {
@@ -114,11 +165,28 @@ namespace vm::compiler::visitors
 
             // Build qualified method name for metadata lookup
             std::string qualifiedMethodName = baseClassName.empty() ? methodName : (baseClassName + "::" + methodName);
-            const auto* methodMetadata = ctx.program.getFunction(resolvedMethodName);
+            // MYT-614: an interface receiver resolves to the bare method name,
+            // and the program holds only top-level and native functions
+            // under a bare name (`indexOf`, `hashCode`, a script's own `add`):
+            // never the callee. Taking one for the callee left the argument
+            // of List<Int>.indexOf(3) unboxed and checked `xs.add(3)` against
+            // a top-level `add`.
+            const bool interfaceReceiver = isInterfaceReceiver(ctx, baseClassName);
+            // MYT-620: the same holds for any receiver that is not a class (one
+            // typed by a type parameter, or of unknown type): its call keeps
+            // the bare name too. A top-level `add(int, int, int)` made
+            // `x.add(3)` on a `T x` fail with "expects 2 parameter(s)".
+            const bool classQualified = declaringMethodName.find("::") != std::string::npos;
+            const auto* methodMetadata =
+                (interfaceReceiver || !classQualified) ? nullptr : ctx.program.getFunction(declaringMethodName);
 
             // Fallback to class definition if bytecode metadata not available
             std::shared_ptr<runtimeTypes::klass::MethodDefinition> methodDef;
-            if (!methodMetadata && !baseClassName.empty())
+            if (!methodMetadata && inheritedMethod)
+            {
+                methodDef = inheritedMethod;  // MYT-620: declared by an ancestor
+            }
+            else if (!methodMetadata && !baseClassName.empty())
             {
                 auto classDef = ctx.env->findClass(baseClassName);
                 if (classDef)
@@ -152,6 +220,16 @@ namespace vm::compiler::visitors
             {
                 const auto& methodTypeArgs = node->getGenericTypeArguments();
 
+                // MYT-597: an interface receiver's method is the interface
+                // signature (its own or an inherited one). It had neither
+                // metadata nor a class definition, so explicit type arguments
+                // were not counted and never bound for the callee
+                // ("Type parameter 'R' is not bound in this context").
+                const std::optional<std::vector<std::string>> interfaceTypeParams = interfaceReceiver
+                    ? ctx.typeInference.interfaceMethodTypeParameters(objectClassName, methodName, arguments.size())
+                    : std::nullopt;
+                const bool calleeKnown = methodMetadata || methodDef || interfaceTypeParams;
+
                 // PHASE 4: Validate that method is generic
                 bool isGenericMethod = false;
                 size_t expectedTypeParamCount = 0;
@@ -166,9 +244,14 @@ namespace vm::compiler::visitors
                     isGenericMethod = !methodDef->getGenericTypeParameters().empty();
                     expectedTypeParamCount = methodDef->getGenericTypeParameters().size();
                 }
+                else if (interfaceTypeParams)
+                {
+                    isGenericMethod = !interfaceTypeParams->empty();
+                    expectedTypeParamCount = interfaceTypeParams->size();
+                }
 
                 // Skip validation if we couldn't determine method info (e.g., chained calls in Phase 1)
-                if (!isGenericMethod && (methodMetadata || methodDef))
+                if (!isGenericMethod && calleeKnown)
                 {
                     throw errors::TypeException(
                         "Method '" + qualifiedMethodName + "' is not generic but used with type arguments",
@@ -176,7 +259,7 @@ namespace vm::compiler::visitors
                     );
                 }
 
-                if ((methodMetadata || methodDef) && methodTypeArgs.size() != expectedTypeParamCount)
+                if (calleeKnown && methodTypeArgs.size() != expectedTypeParamCount)
                 {
                     throw errors::TypeException(
                         "Method '" + methodName + "' expects " +
@@ -216,6 +299,10 @@ namespace vm::compiler::visitors
                         methodGenericParams.push_back(param.name);
                     }
                 }
+                else if (interfaceTypeParams)
+                {
+                    methodGenericParams = *interfaceTypeParams;
+                }
 
                 for (size_t i = 0; i < methodGenericParams.size() && i < methodTypeArgs.size(); ++i)
                 {
@@ -224,7 +311,20 @@ namespace vm::compiler::visitors
 
                 if (!methodGenericBindings.empty())
                 {
-                    ctx.pushGenericTypeBindings(methodGenericBindings);
+                    // MYT-603: CompilerContext::resolveGenericType reads only
+                    // the top map, so the method's map also carries the
+                    // receiver's bindings ({U: Tag} + {T: Num}). Otherwise the
+                    // receiver's T stays unsubstituted in expected parameter
+                    // types. A method type parameter cannot shadow a class one
+                    // (MethodCompilerHelper rejects it), so the merge is
+                    // unambiguous. BIND_TYPE_ARGS still stages only the
+                    // method's own bindings.
+                    auto visibleBindings = genericBindings;
+                    for (const auto& [param, arg] : methodGenericBindings)
+                    {
+                        visibleBindings[param] = arg;
+                    }
+                    ctx.pushGenericTypeBindings(visibleBindings);
                     hasMethodGenericBindings = true;
                 }
             }
@@ -257,7 +357,13 @@ namespace vm::compiler::visitors
             // Validate parameter count and types for instance methods
             if (!objectClassName.empty())
             {
-                paramValidator->validateMethodParameters(methodName, resolvedMethodName, arguments, node->getLocation());
+                if (!interfaceReceiver && classQualified)
+                {
+                    paramValidator->validateMethodParameters(methodName, declaringMethodName, arguments, node->getLocation());
+                }
+                // MYT-611: an interface receiver is checked against its signature.
+                paramValidator->validateInterfaceMethodParameters(methodName, objectClassName, arguments,
+                                                                  node->getLocation());
             }
 
             // First, compile the object expression
@@ -276,7 +382,15 @@ namespace vm::compiler::visitors
                 );
             }
 
-            node->getObject()->accept(ctx.visitor);
+            // MYT-602: the expected type of the whole expression is not the
+            // receiver's (`Stream<String> s = Streams::of(ints).map(...)`);
+            // hide it so return-context inference doesn't see it.
+            if (!receiverOnStack)
+            {
+                ctx.pushExpectedTypeContext(types::ExpectedTypeContext::none());
+                node->getObject()->accept(ctx.visitor);
+                ctx.popExpectedTypeContext();
+            }
 
             // MYT-374: desugar obj?.method() to a DUP + JUMP_IF_NULL short-circuit.
             // On a null receiver: pop it and push null; otherwise compile args and
@@ -288,26 +402,17 @@ namespace vm::compiler::visitors
                 safeJumpNull = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_NULL, node);
             }
 
-            // If no methodMetadata, try looking up interface definition
+            // An interface receiver takes its expected parameter types from the
+            // interface that declares the method: the receiver's own, or
+            // (MYT-614) one it extends. `add` of List<Int> is declared on
+            // Collection, so its int argument was passed unboxed.
             std::vector<std::string> interfaceParameterTypes;
-            if (!methodMetadata && !baseClassName.empty())
+            if (interfaceReceiver)
             {
-                auto interfaceDef = ctx.env->findInterface(baseClassName);
-                if (interfaceDef)
+                if (auto expectedTypes = ctx.typeInference.interfaceMethodExpectedParameterTypes(
+                        objectClassName, methodName, arguments.size()))
                 {
-                    const auto& methodSigs = interfaceDef->getMethodSignatures();
-                    for (const auto& methodSig : methodSigs)
-                    {
-                        if (methodSig.name == methodName)
-                        {
-                            for (const auto& param : methodSig.parameters)
-                            {
-                                std::string paramTypeName = param.second->toString();
-                                interfaceParameterTypes.push_back(paramTypeName);
-                            }
-                            break;
-                        }
-                    }
+                    interfaceParameterTypes = std::move(*expectedTypes);
                 }
             }
 
@@ -339,7 +444,7 @@ namespace vm::compiler::visitors
                         hasExpectedType = true;
                     }
                 }
-                else if (!interfaceParameterTypes.empty() && i < interfaceParameterTypes.size())
+                else if (i < interfaceParameterTypes.size() && !interfaceParameterTypes[i].empty())
                 {
                     expectedType = interfaceParameterTypes[i];
                     hasExpectedType = true;
@@ -347,16 +452,8 @@ namespace vm::compiler::visitors
 
                 if (hasExpectedType)
                 {
-                    // Check method-level bindings first, then class-level bindings
-                    if (!methodGenericBindings.empty())
-                    {
-                        auto it = methodGenericBindings.find(expectedType);
-                        if (it != methodGenericBindings.end())
-                        {
-                            expectedType = it->second;
-                        }
-                    }
-                    // Resolve nested generic parameters too, e.g.
+                    // Method- and class-level bindings are both in the top
+                    // map (MYT-603); nested parameters resolve too, e.g.
                     // Predicate<T> on Stream<Int> -> Predicate<Int>.
                     expectedType = ctx.resolveGenericType(expectedType);
 
@@ -408,23 +505,15 @@ namespace vm::compiler::visitors
 
                 if (!autoBoxed)
                 {
-                    bool pushedExpectedType = false;
-                    if (hasExpectedType)
                     {
-                        value::ValueType expectedValueType = ::types::TypeConversionUtils::stringToValueType(expectedType);
-                        if (expectedValueType == value::ValueType::OBJECT && !expectedType.empty() &&
-                            !::types::TypeConversionUtils::containsGenericTypeParameter(expectedType))
-                        {
-                            ctx.pushExpectedTypeContext(types::ExpectedTypeContext(expectedValueType, expectedType));
-                            pushedExpectedType = true;
-                        }
+                        ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArgument(
+                            arguments[i].get(), hasExpectedType ? expectedType : ""));
+                        arguments[i]->accept(ctx.visitor);
                     }
-
-                    arguments[i]->accept(ctx.visitor);
-
-                    if (pushedExpectedType)
+                    // MYT-606: an int argument to a float parameter is a float.
+                    if (hasExpectedType && !baseClassName.empty() && !(methodMetadata && methodMetadata->isNative))
                     {
-                        ctx.popExpectedTypeContext();
+                        NumericWidening::widenTo(ctx, expectedType, arguments[i].get());
                     }
                 }
             }
@@ -448,7 +537,19 @@ namespace vm::compiler::visitors
                 vm::compiler::PrimitiveMethodOptimizer::canOptimizeMethod(baseClassName, methodName, arguments.size());
             if (!isPrimitiveOptimized && !methodGenericBindings.empty())
             {
-                emitBindTypeArgsForMethodCall(node, methodGenericBindings);
+                // MYT-630: staged by position ("#0", "#1", ...), not under the
+                // names of the method the compiler resolved: the method that
+                // runs is chosen at run time and may name its type parameters
+                // differently (an interface's `<T> isA` implemented as
+                // `<A> isA`, a base method overridden with other names). The
+                // callee's frame renames them (utils::bindPositionalTypeArgs).
+                const auto& explicitTypeArgs = node->getGenericTypeArguments();
+                std::unordered_map<std::string, std::string> positional;
+                for (size_t i = 0; i < methodGenericBindings.size() && i < explicitTypeArgs.size(); ++i)
+                {
+                    positional["#" + std::to_string(i)] = explicitTypeArgs[i];
+                }
+                emitBindTypeArgsForMethodCall(node, positional);
             }
 
             // PHASE 3 OPTIMIZATION: optimizable primitive method call?

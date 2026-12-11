@@ -1,0 +1,5 @@
+first 10 last 50
+floor: 25->20 30->30 5->null
+ceiling: 25->30 30->30 55->null
+lower: 30->20 10->null 99->50
+higher: 30->40 50->null 0->10

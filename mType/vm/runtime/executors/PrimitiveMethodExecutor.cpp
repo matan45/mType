@@ -1,93 +1,50 @@
 #include "PrimitiveMethodExecutor.hpp"
+#include "../utils/PrimitiveUnbox.hpp"
+#include "../utils/NullCheckUtils.hpp"
 #include <cstdint>
 #include <cassert>
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
 #include "../../../value/StringPool.hpp"
+#include "../../../constants/StdlibContract.hpp"
 
 namespace vm::runtime {
+    namespace stdlib = ::constants::stdlib;
+
 
 // MYT-319: all 31 INVOKE_* handlers live in the header. The unbox/box
 // helpers and the two remaining out-of-line handlers (handleInvokeBoolGetValue,
 // handleInvokeStringConcat) stay here because they pull in ValueObject,
 // ObjectInstancePool, StringPool, and ClassDefinition full types.
 
-int64_t PrimitiveMethodExecutor::unboxInt(const std::shared_ptr<runtimeTypes::klass::ObjectInstance>& obj) {
-    if (!obj) {
-        throw errors::RuntimeException("Cannot unbox null Int object");
-    }
-    obj->ensureFieldVector();
-    assert(obj->getClassDefinition()->getFieldIndex("value") == 0
-        && "Int class must have 'value' as first field (index 0)");
-    const value::Value& fieldValue = obj->getFieldByIndex(0);
-    if (!value::isInt(fieldValue)) {
-        throw errors::RuntimeException("Int object 'value' field is not an int");
-    }
-    return value::asInt(fieldValue);
+// MYT-609: the strict Int/Float unbox lives in utils::PrimitiveUnbox, shared
+// with the JIT (jit_invoke_unbox_*).
+// MYT-616: a null operand is the script's error, not the VM's: it raises the
+// NullPointerException a method call on null gives, at the call's location
+// ("Cannot unbox Int: unexpected value type" had neither).
+void PrimitiveMethodExecutor::throwNullOperand(Operand role) {
+    const auto intrinsic = context.program->getInstructions()[context.instructionPointer].opcode;
+    utils::ErrorLocationHelper::throwUserException(
+        context, environment, "NullPointerException",
+        utils::PrimitiveUnbox::nullOperandMessage(intrinsic, role == Operand::Receiver));
 }
 
-double PrimitiveMethodExecutor::unboxFloat(const std::shared_ptr<runtimeTypes::klass::ObjectInstance>& obj) {
-    if (!obj) {
-        throw errors::RuntimeException("Cannot unbox null Float object");
-    }
-    obj->ensureFieldVector();
-    assert(obj->getClassDefinition()->getFieldIndex("value") == 0
-        && "Float class must have 'value' as first field (index 0)");
-    const value::Value& fieldValue = obj->getFieldByIndex(0);
-    if (!value::isFloat(fieldValue)) {
-        throw errors::RuntimeException("Float object 'value' field is not a float");
-    }
-    return value::asFloat(fieldValue);
+int64_t PrimitiveMethodExecutor::unboxIntFromValue(const value::Value& val, Operand role) {
+    if (utils::isNullValue(val)) throwNullOperand(role);
+    return utils::PrimitiveUnbox::toInt(val);
 }
 
-int64_t PrimitiveMethodExecutor::unboxIntFromValue(const value::Value& val) {
-    // Fast path: already a raw primitive (from lazy re-boxing)
-    if (value::isInt(val)) {
-        return value::asInt(val);
-    }
-    if (value::isValueObject(val)) {
-        auto obj = value::asValueObject(val);
-        if (!obj) throw errors::RuntimeException("Cannot unbox null Int value object");
-        assert(obj->getClassDefinition()->getFieldIndex("value") == 0
-            && "Int value class must have 'value' as first field (index 0)");
-        const value::Value& fieldValue = obj->getFieldByIndex(0);
-        if (!value::isInt(fieldValue)) {
-            throw errors::RuntimeException("Int value object 'value' field is not an int");
-        }
-        return value::asInt(fieldValue);
-    }
-    if (value::isObject(val)) {
-        return unboxInt(value::asObject(val));
-    }
-    throw errors::RuntimeException("Cannot unbox Int: unexpected value type");
+double PrimitiveMethodExecutor::unboxFloatFromValue(const value::Value& val, Operand role) {
+    if (utils::isNullValue(val)) throwNullOperand(role);
+    return utils::PrimitiveUnbox::toFloat(val);
 }
 
-double PrimitiveMethodExecutor::unboxFloatFromValue(const value::Value& val) {
-    if (value::isFloat(val)) {
-        return value::asFloat(val);
-    }
-    if (value::isValueObject(val)) {
-        auto obj = value::asValueObject(val);
-        if (!obj) throw errors::RuntimeException("Cannot unbox null Float value object");
-        assert(obj->getClassDefinition()->getFieldIndex("value") == 0
-            && "Float value class must have 'value' as first field (index 0)");
-        const value::Value& fieldValue = obj->getFieldByIndex(0);
-        if (!value::isFloat(fieldValue)) {
-            throw errors::RuntimeException("Float value object 'value' field is not a float");
-        }
-        return value::asFloat(fieldValue);
-    }
-    if (value::isObject(val)) {
-        return unboxFloat(value::asObject(val));
-    }
-    throw errors::RuntimeException("Cannot unbox Float: unexpected value type");
-}
-
-bool PrimitiveMethodExecutor::unboxBoolFromValue(const value::Value& val) {
+bool PrimitiveMethodExecutor::unboxBoolFromValue(const value::Value& val, Operand role) {
     if (value::isBool(val)) {
         return value::asBool(val);
     }
+    if (utils::isNullValue(val)) throwNullOperand(role);
     if (value::isValueObject(val)) {
         const auto& obj = value::asValueObject(val);
         if (!obj) throw errors::RuntimeException("Cannot unbox null Bool value object");
@@ -109,7 +66,8 @@ bool PrimitiveMethodExecutor::unboxBoolFromValue(const value::Value& val) {
     throw errors::RuntimeException("Cannot unbox Bool: unexpected value type");
 }
 
-std::string PrimitiveMethodExecutor::unboxStringFromValue(const value::Value& val) {
+std::string PrimitiveMethodExecutor::unboxStringFromValue(const value::Value& val, Operand role) {
+    if (utils::isNullValue(val)) throwNullOperand(role);
     if (value::isString(val)) {
         return value::asString(val);
     }
@@ -142,7 +100,7 @@ value::Value PrimitiveMethodExecutor::boxIntValue(int64_t val) {
     auto intClass = getIntClass();
     if (intClass->isValueClass()) {
         auto valueObj = std::make_shared<value::ValueObject>(intClass);
-        valueObj->setField("value", val);
+        valueObj->setField(stdlib::box::VALUE, val);
         return value::Value(valueObj);
     }
     return value::Value(boxInt(val));
@@ -152,7 +110,7 @@ value::Value PrimitiveMethodExecutor::boxFloatValue(double val) {
     auto floatClass = getFloatClass();
     if (floatClass->isValueClass()) {
         auto valueObj = std::make_shared<value::ValueObject>(floatClass);
-        valueObj->setField("value", val);
+        valueObj->setField(stdlib::box::VALUE, val);
         return value::Value(valueObj);
     }
     return value::Value(boxFloat(val));
@@ -166,7 +124,7 @@ std::shared_ptr<runtimeTypes::klass::ObjectInstance> PrimitiveMethodExecutor::bo
     }
     auto instance = value::ObjectInstancePool::getInstance().acquire(
         intClass, std::unordered_map<std::string, std::string>{});
-    instance->setField("value", value);
+    instance->setField(stdlib::box::VALUE, value);
     return instance;
 }
 
@@ -174,7 +132,7 @@ std::shared_ptr<runtimeTypes::klass::ObjectInstance> PrimitiveMethodExecutor::bo
     auto floatClass = getFloatClass();
     auto instance = value::ObjectInstancePool::getInstance().acquire(
         floatClass, std::unordered_map<std::string, std::string>{});
-    instance->setField("value", value);
+    instance->setField(stdlib::box::VALUE, value);
     return instance;
 }
 
@@ -210,29 +168,7 @@ void PrimitiveMethodExecutor::handleInvokeBoolGetValue() {
     value::Value receiverValue = context.stackManager->pop();
     // Bool's value field holds either a raw bool variant (lazy re-boxing)
     // or a ValueObject/ObjectInstance whose field 0 holds the bool.
-    if (value::isBool(receiverValue)) {
-        context.stackManager->push(value::asBool(receiverValue));
-        return;
-    }
-    if (value::isValueObject(receiverValue)) {
-        const auto& obj = value::asValueObject(receiverValue);
-        if (!obj) throw errors::RuntimeException("Cannot unbox null Bool value object");
-        const value::Value& fieldValue = obj->getFieldByIndex(0);
-        if (!value::isBool(fieldValue))
-            throw errors::RuntimeException("Bool value object 'value' field is not a bool");
-        context.stackManager->push(value::asBool(fieldValue));
-        return;
-    }
-    if (value::isObject(receiverValue)) {
-        const auto& obj = value::asObject(receiverValue);
-        if (!obj) throw errors::RuntimeException("Cannot unbox null Bool object");
-        const value::Value& fieldValue = obj->getFieldByIndex(0);
-        if (!value::isBool(fieldValue))
-            throw errors::RuntimeException("Bool object 'value' field is not a bool");
-        context.stackManager->push(value::asBool(fieldValue));
-        return;
-    }
-    throw errors::RuntimeException("Cannot unbox Bool: unexpected value type");
+    context.stackManager->push(unboxBoolFromValue(receiverValue));
 }
 
 void PrimitiveMethodExecutor::handleInvokeStringConcat() {
@@ -256,7 +192,7 @@ void PrimitiveMethodExecutor::handleInvokeStringConcat() {
             return;
         }
     }
-    std::string arg = unboxStringFromValue(argValue);
+    std::string arg = unboxStringFromValue(argValue, Operand::Argument);
     std::string receiver = unboxStringFromValue(receiverValue);
     std::string result = std::move(receiver) + arg;
     // Try the global StringPool first.

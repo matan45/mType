@@ -7,9 +7,12 @@
 #include "../value/ObjectInstancePool.hpp"
 #include "../value/ValueShim.hpp"
 #include "../errors/RuntimeException.hpp"
+#include "../constants/StdlibContract.hpp"
 
 namespace net
 {
+    namespace stdlib = ::constants::stdlib;
+
     namespace
     {
         // Named `extractString` (not `asString`) to avoid ambiguity with the
@@ -25,7 +28,7 @@ namespace net
                 auto inst = value::asObject(v);
                 if (inst)
                 {
-                    auto inner = inst->getFieldValue("value");
+                    auto inner = inst->getFieldValue(stdlib::box::VALUE);
                     if (value::isAnyString(inner))
                         return std::string(value::asStringView(inner));
                 }
@@ -42,7 +45,7 @@ namespace net
                 return s;  // fall back to raw string if String class not loaded
             }
             auto inst = value::ObjectInstancePool::getInstance().acquire(stringClass);
-            inst->setField("value", s);
+            inst->setField(stdlib::box::VALUE, s);
             return inst;
         }
 
@@ -86,8 +89,8 @@ namespace net
             return result;
         }
 
-        auto keysVal = inst->getFieldValue("keys");
-        auto valsVal = inst->getFieldValue("values");
+        auto keysVal = inst->getFieldValue(stdlib::hashMap::KEYS);
+        auto valsVal = inst->getFieldValue(stdlib::hashMap::VALUES);
 
         if (!value::isNativeArray(keysVal) || !value::isNativeArray(valsVal))
             return result;
@@ -114,7 +117,7 @@ namespace net
         if (!env)
             throw errors::RuntimeException("stdMapToHashMap: null environment");
 
-        auto classDef = env->findClass("HashMap");
+        auto classDef = env->findClass(stdlib::hashMap::NAME);
         if (!classDef)
             throw errors::RuntimeException("HashMap class not loaded; import lib/collections/HashMap.mt");
 
@@ -149,11 +152,11 @@ namespace net
             hashes->set(static_cast<size_t>(idx), rawHash);
         }
 
-        instance->setField("keys", keys);
-        instance->setField("values", values);
-        instance->setField("hashes", hashes);
-        instance->setField("capacity", capacity);
-        instance->setField("count", count);
+        instance->setField(stdlib::hashMap::KEYS, keys);
+        instance->setField(stdlib::hashMap::VALUES, values);
+        instance->setField(stdlib::hashMap::HASHES, hashes);
+        instance->setField(stdlib::hashMap::CAPACITY, capacity);
+        instance->setField(stdlib::hashMap::COUNT, count);
 
         return instance;
     }

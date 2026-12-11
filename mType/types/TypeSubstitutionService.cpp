@@ -320,11 +320,22 @@ namespace types
         if (!typeName.empty() && typeName.back() == '?')
         {
             std::string baseType = typeName.substr(0, typeName.size() - 1);
-            return resolveGenericType(baseType, substitutions) + "?";
+            std::string resolved = resolveGenericType(baseType, substitutions);
+            // MYT-603: "T?" with T bound to "Num?" is "Num?", not "Num??".
+            if (!resolved.empty() && resolved.back() == '?')
+            {
+                return resolved;
+            }
+            return resolved + "?";
         }
 
-        // Check if this is an array type (e.g., "T[]", "T[][]")
-        size_t arrayPos = typeName.find('[');
+        // Check if this is an array type (e.g., "T[]", "T[][]", "List<T>[]").
+        // Only a `[` after the last `>` is this type's array suffix; one inside
+        // the angle brackets belongs to a type argument ("Box<T[]>") and is
+        // resolved by the generic-argument path below (MYT-595).
+        const size_t lastClose = typeName.rfind('>');
+        const size_t arraySearchFrom = (lastClose == std::string::npos) ? 0 : lastClose + 1;
+        size_t arrayPos = typeName.find('[', arraySearchFrom);
         if (arrayPos != std::string::npos)
         {
             // Extract element type and array dimensions

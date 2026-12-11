@@ -1,0 +1,11 @@
+single lambda: 1
+second lambda runs
+later lambda: 1
+three lambdas: 5 10
+stored lambdas: 112
+nested write: 1
+nested read: 5
+nested read, outer: 5
+nested interleaved: 111
+loop accumulate, inside: 6
+loop accumulate: 6

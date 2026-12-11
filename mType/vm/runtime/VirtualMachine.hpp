@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <memory>
 #include <optional>
 #include <algorithm>
@@ -13,9 +14,11 @@
 #include "../../environment/Environment.hpp"
 #include "context/ExecutionContext.hpp"
 #include "stack/StackManager.hpp"
+#include "utils/NativeStack.hpp"
 
 // Forward declarations for JIT
 namespace vm::jit {
+    struct JitContext;
     class JitProfiler;
     class JitCodeCache;
     class JitCompiler;
@@ -139,6 +142,15 @@ namespace vm::runtime
         // uses) so the two can't clobber each other.
         std::optional<PendingAwaitRejection> interopPendingRejection;
 
+        // MYT-644: throws what an `await` of a rejected promise raises, as a
+        // user exception located at the AWAIT (`awaitIP` in `prog`). A
+        // rejection that carries only a message (a native's reject(text), a
+        // task that failed in C++) gets a RuntimeException instance with that
+        // message: without an object no `catch` could match it.
+        [[noreturn]] void throwAwaitRejection(const PendingAwaitRejection& rejection,
+                                              const bytecode::BytecodeProgram* prog,
+                                              size_t awaitIP) const;
+
         // Execution statistics
         ExecutionStats stats;
         std::chrono::steady_clock::time_point executionStart;
@@ -152,6 +164,22 @@ namespace vm::runtime
         size_t currentFinallyOffset;  // Offset of the currently executing finally block (SIZE_MAX if not in finally)
         std::unique_ptr<errors::UserException> pendingException;  // Exception waiting to be re-thrown after finally block
         size_t pendingFinallyOffset;  // Offset of the finally block that has a pending exception (SIZE_MAX if none)
+
+        // The pending exception belongs to the call depth whose finally block
+        // is running (pendingFinallyDepth). Only that frame may rethrow it
+        // (TRY_BEGIN / TRY_END) or suppress it (a RETURN inside the finally).
+        // A method the finally block calls runs one or more frames deeper and
+        // must leave it alone: before this, its ordinary RETURN swallowed the
+        // exception whenever its bytecode sat at a higher offset than the
+        // finally block, and a TRY_BEGIN / TRY_END inside it rethrew the
+        // exception in the wrong frame (found by MYT-572, whose stream
+        // terminals close their source in a finally).
+        void enterFinallyWithPending(const errors::UserException& e, size_t finallyIP);
+        void clearPendingException() noexcept;
+        bool ownsPendingException() const noexcept
+        {
+            return pendingException != nullptr && callStack.size() == pendingFinallyDepth;
+        }
 
         // Execution context (persists across calls so executors don't hold dangling refs)
         std::unique_ptr<ExecutionContext> executionCtx;
@@ -277,6 +305,7 @@ namespace vm::runtime
                 staticInitializedPrograms.erase(program);
             }
             program = prog;
+            if (prog) { prog->markTakenByVm(); }  // MYT-645
             if (executionCtx) { executionCtx->program = prog; }
             // Ensure main program is at index 0 in loadedPrograms
             if (loadedPrograms.empty()) {
@@ -288,6 +317,7 @@ namespace vm::runtime
 
         // Multi-program support (library loading)
         void addLoadedProgram(const bytecode::BytecodeProgram* prog) {
+            if (prog) { prog->markTakenByVm(); }  // MYT-645
             loadedPrograms.push_back(prog);
         }
         [[nodiscard]] bool removeLoadedProgram(const bytecode::BytecodeProgram* prog) {
@@ -323,6 +353,98 @@ namespace vm::runtime
             return programForFrame(frame)->getFrameName(frame.functionName);
         }
 
+        // MYT-636: after a saved call stack is put back, execute the program
+        // its top frame is in (the main program when no frame is active).
+        // The async driver restores and resumes call stacks whose top frame
+        // can be in a library's program.
+        void syncProgramToTopFrame() {
+            if (executionCtx) {
+                executionCtx->program = callStack.empty() ? program : programForFrame(callStack.back());
+            }
+        }
+
+        // MYT-636: an interop loop (invokeMethod, invokeStaticMethod,
+        // invokeLambda, executeFunction, the JIT's mini-interpreter, the async
+        // driver) ends when its frames return. Ending because the instruction
+        // pointer ran off the end of the program while frames above
+        // targetDepth are still active is an engine fault: report it instead
+        // of returning as if the call had completed (an exe ended silently
+        // with exit code 0). No-op while an await suspends the body.
+        void requireFramesUnwound(size_t targetDepth) const {
+            if (!suspendedByAwait && callStack.size() > targetDepth) {
+                reportRanPastEnd(targetDepth);
+            }
+        }
+        [[noreturn]] void reportRanPastEnd(size_t targetDepth) const;
+        std::string ranPastEndMessage(size_t targetDepth) const;
+
+        // MYT-642: an interop entry point runs a nested interpreter loop on
+        // the native stack. Called before each of them starts its loop:
+        // throws the located "Stack overflow" error while there is still
+        // room for it to leave (utils::nativeStack::interopHeadroom),
+        // instead of the process ending with a native stack overflow. The
+        // mini-interpreter (runJitMiniInterpret) makes the same check itself,
+        // because its callers have pushed a frame it must pop first.
+        bool nativeStackLeftForInterop() const noexcept {
+            return utils::nativeStack::roomForInterop();
+        }
+        void requireNativeStackForInterop() const {
+            if (!nativeStackLeftForInterop()) {
+                reportNativeStackExhausted();
+            }
+        }
+        [[noreturn]] void reportNativeStackExhausted() const;
+        std::string nativeStackExhaustedMessage() const;
+
+        // The instruction loop of the interop entry points (invokeMethod,
+        // invokeStaticMethod, invokeLambda, createObject, executeFunction):
+        // runs until the call stack is back at `targetDepth`. A user
+        // exception with a handler above the boundary continues there; the
+        // handler search stops at `targetDepth` (MYT-643: its unwind floor),
+        // so the frames below the boundary are left as they were. True when
+        // the loop ended (its frames returned, the program ended, or an await
+        // suspended it); false when a user exception escaped.
+        //
+        // MYT-642: one that escapes is handed back in `escaped`, not rethrown
+        // from inside the catch block (utils/NativeStack.hpp). The loop is a
+        // function of its own so that its catch blocks leave by returning:
+        // leaving them for code after the loop, in the same function, made
+        // the compiler spill the loop's registers on every instruction.
+        // Other exceptions pass through untouched.
+        bool runNestedLoop(size_t targetDepth, bool stopOnAwait, bool countInstructions,
+                           std::optional<std::exception_ptr>& escaped);
+
+        // MYT-643: what an interop entry point puts back when its call ends.
+        // It keeps the call stack's depth, not a copy of the stack: the
+        // exception handler never unwinds below that depth, and the frames
+        // the call pushed are popped, so the caller's frames are as they
+        // were. (A copy per call made nested calls cost O(depth) each and a
+        // reflective recursion O(depth^2) memory.)
+        struct NestedEntry
+        {
+            size_t ip;
+            size_t depth;
+            size_t stackSize;
+            size_t finallyOffset;
+            const bytecode::BytecodeProgram* executionProgram;
+        };
+        NestedEntry captureNestedEntry() const noexcept;
+        // Pops the frames above entry.depth (releasing their stack objects),
+        // drains the operand stack to entry.stackSize, restores the
+        // instruction pointer, the finally offset and the executing program,
+        // and drops a pending finally-exception a popped frame owned.
+        void restoreNestedEntry(const NestedEntry& entry);
+        void popFramesTo(size_t depth) noexcept;
+        // The frames below `depth`, for the async driver, which swaps whole
+        // call stacks across awaits.
+        std::vector<CallFrame> callStackPrefix(size_t depth) const;
+
+        // The same for the mini-interpreter (runJitMiniInterpret), which
+        // handles a user exception only when the frame it started has a
+        // handler in scope. False when an exception escaped: `escaped`
+        // holds it.
+        bool runMiniInterpretLoop(size_t savedCallStackDepth, std::optional<std::exception_ptr>& escaped);
+
         // Event loop integration (lazy initialization)
         ::runtime::EventLoop* getEventLoop() const { return eventLoop.get(); }
         ::runtime::EventLoop* ensureEventLoop();  // Create EventLoop if it doesn't exist
@@ -342,12 +464,17 @@ namespace vm::runtime
         void setDebuggingEnabled(bool enabled) { debuggingEnabled = enabled; }
         bool isDebuggingEnabled() const { return debuggingEnabled; }
         std::shared_ptr<environment::Environment> getEnvironment() const { return environment; }
+        // Hot-path access without the shared_ptr copy's atomic refcount (MYT-200).
+        environment::Environment* environmentPtr() const { return environment.get(); }
         const std::vector<CallFrame>& getCallStack() const { return callStack; }
         size_t getInstructionPointer() const { return instructionPointer; }
         // MYT-228: mutable access for JIT helpers that need to consult the
         // current top frame's typeArgBindings (jit_cast_typeparam,
         // jit_instanceof_typeparam, jit_bind_type_args).
         std::vector<CallFrame>& getCallStackMutable() { return callStack; }
+        // MYT-601: JIT type-parameter helpers resolve and cast through the
+        // interpreter's TypeExecutor so both tiers share one implementation.
+        TypeExecutor* getTypeExecutor() const { return typeExecutor.get(); }
         // MYT-228: write to ExecutionContext::pendingTypeArgs from JIT
         // helpers. The very next pushCallFrame consumes the slot. Defined
         // out-of-line in VirtualMachine.cpp to avoid pulling
@@ -419,8 +546,9 @@ namespace vm::runtime
         // pops back to savedCallStackDepth, pops the return value, restores
         // IP (and the saved program if switchedProgram), and returns it. On
         // any exception it unwinds intermediate frames, restores stack/IP/
-        // program, decrements jitNativeDepth, and re-throws the original
-        // exception object intact (the throw; preserves type and what()).
+        // program, decrements jitNativeDepth, and rethrows the exception
+        // (same type and what()) after the catch block that caught it has
+        // ended (MYT-642). Before the loop it checks the native stack.
         value::Value runJitMiniInterpret(size_t savedIP,
                                           size_t savedCallStackDepth,
                                           size_t savedStackSize,
@@ -499,9 +627,13 @@ namespace vm::runtime
         // JIT helper (MYT-146): allocate a multi-dimensional array. Mirrors
         // ArrayExecutor::handleNewArrayMulti's post-pop dispatch but takes
         // pre-popped dimensions so it's callable without an ExecutionContext.
+        // `sourceProgram`: the program whose constant pool holds the type
+        // name (the JIT function's; null: the main program).
         value::Value createMultiArrayFromJit(uint32_t typeNameIndex,
                                              const std::vector<int64_t>& dimensions,
-                                             size_t totalDimensions);
+                                             size_t totalDimensions,
+                                             bool plainStorage = false,
+                                             const bytecode::BytecodeProgram* sourceProgram = nullptr);
 
         // Reset VM state
         void reset();
@@ -555,6 +687,18 @@ namespace vm::runtime
         void tryFuseAddIntConst();
         void executeCallWithJit(const bytecode::BytecodeProgram::Instruction& instr);
         void executeCallFastWithJit(const bytecode::BytecodeProgram::Instruction& instr);
+        // MYT-601: shared body of executeCallWithJit / executeCallFastWithJit.
+        // Pops the arguments, runs the compiled callee (inside a call frame
+        // when BIND_TYPE_ARGS staged bindings for it) and pushes the result.
+        // Returns false when the callee deopted: the arguments are back on
+        // the operand stack, the bindings are staged again, and the caller
+        // must re-execute the call in the interpreter.
+        class CalleeFrameScope;
+        bool runCompiledCallee(void (*jitCode)(jit::JitContext*),
+                               size_t argCount,
+                               const bytecode::BytecodeProgram* activeProgram,
+                               const std::string& frameName,
+                               const std::string& qualifiedName);
         void executeAwait();
 
         // Helper methods (will be moved to utility classes)
@@ -563,8 +707,6 @@ namespace vm::runtime
         value::Value performBinaryOp(const value::Value& left, const value::Value& right, bytecode::OpCode op);
         void checkStackUnderflow(size_t required) const;
         value::ValueType stringToValueType(const std::string& typeName);
-        std::shared_ptr<value::NativeArray> createJaggedArray(const std::vector<int>& dimensions, size_t dimIndex, const std::string& elementTypeName, size_t totalDimensions);
-        std::shared_ptr<value::NativeArray> createNestedArray(const std::vector<int>& dimensions, size_t dimIndex, const std::string& elementTypeName);
 
         // Stack operation helpers (temporary until moved to StackManager)
         void push(const value::Value& value);
@@ -578,10 +720,28 @@ namespace vm::runtime
         // owns a pool slot). All call sites use `pushCallFrame(std::move(frame))`.
         void pushCallFrame(CallFrame frame);
         void popCallStack();
+        // MYT-611: the stack-overflow error text for `overflowing`, the frame
+        // that did not fit. Shared by pushCallFrame and the JIT's self
+        // tail-call loop, whose looping function has no frame of its own.
+        std::string stackOverflowMessage(const CallFrame& overflowing) const;
 
         // JIT native depth tracking (public for JIT helpers access)
         static constexpr size_t MAX_JIT_NATIVE_DEPTH = 256;
         size_t getJitNativeDepth() const { return jitNativeDepth; }
+
+        // MYT-637: whether compiled code may run another native frame here:
+        // fewer than MAX_JIT_NATIVE_DEPTH nested JIT frames AND enough native
+        // stack left (utils::nativeStack::kJitHeadroom). The count alone let
+        // a recursion of ~4 KB frames overflow a 1 MB stack at depth 250.
+        // When false the call runs in the interpreter, whose calls live on
+        // the VM's own call stack (no exception is thrown, so nothing has to
+        // unwind through the deep native frames). Also gates the JIT compiler
+        // and OSR, which need the same room.
+        bool canEnterJitNatively() const noexcept
+        {
+            return jitNativeDepth < MAX_JIT_NATIVE_DEPTH &&
+                   utils::nativeStack::remaining() >= utils::nativeStack::kJitHeadroom;
+        }
         void incrementJitNativeDepth() { ++jitNativeDepth; }
         void decrementJitNativeDepth() { --jitNativeDepth; }
 
@@ -593,6 +753,12 @@ namespace vm::runtime
         // tryEmitSelfDirectCall.
         static const size_t kJitNativeDepthOffset;
         static const size_t kMaxCallStackSizeOffset;
+
+    private:
+        // Call depth (callStack.size()) of the frame whose finally block holds
+        // pendingException; SIZE_MAX when none. See ownsPendingException().
+        // Kept last so the offsets of every member above stay unchanged.
+        size_t pendingFinallyDepth = SIZE_MAX;
     };
 
     // MYT-207: out-of-line definition. `inline` lets the same constant live

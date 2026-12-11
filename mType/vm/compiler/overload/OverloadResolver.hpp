@@ -4,6 +4,7 @@
 #include <string>
 #include <memory>
 #include <optional>
+#include <unordered_set>
 #include "../../../value/ParameterType.hpp"
 #include "../../../value/ValueType.hpp"
 #include "../../../environment/registry/MethodDefinition.hpp"
@@ -11,6 +12,7 @@
 #include "../../../errors/SourceLocation.hpp"
 
 namespace environment::registry { class TypeCatalog; }
+namespace runtimeTypes::klass { class ClassDefinition; }
 
 namespace vm::compiler::overload
 {
@@ -92,6 +94,17 @@ namespace vm::compiler::overload
     class OverloadResolver
     {
     public:
+        // MYT-608: names declared as type parameters where the candidates are
+        // visible. A parameter type is a type parameter only when the
+        // candidate or this scope declares it (never by its spelling: a
+        // two-letter class like `Bx` is a class).
+        using TypeParameterNames = std::unordered_set<std::string>;
+
+        // The type parameters of `classDef` and its ancestors (the scope of
+        // its methods' parameter types).
+        static TypeParameterNames classTypeParameters(
+            const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef);
+
         /**
          * Resolve method overload from candidates
          *
@@ -104,7 +117,8 @@ namespace vm::compiler::overload
             const std::vector<std::shared_ptr<runtimeTypes::klass::MethodDefinition>>& candidates,
             const std::vector<value::ParameterType>& argumentTypes,
             const ast::SourceLocation& sourceLocation,
-            const environment::registry::TypeCatalog& catalog);
+            const environment::registry::TypeCatalog& catalog,
+            const TypeParameterNames* typeParameters = nullptr);
 
         /**
          * Resolve method overload using argument type names
@@ -113,7 +127,8 @@ namespace vm::compiler::overload
             const std::vector<std::shared_ptr<runtimeTypes::klass::MethodDefinition>>& candidates,
             const std::vector<std::string>& argumentTypeNames,
             const ast::SourceLocation& sourceLocation,
-            const environment::registry::TypeCatalog& catalog);
+            const environment::registry::TypeCatalog& catalog,
+            const TypeParameterNames* typeParameters = nullptr);
 
         /**
          * Resolve function overload from candidates
@@ -122,7 +137,8 @@ namespace vm::compiler::overload
             const std::vector<std::shared_ptr<runtimeTypes::global::FunctionDefinition>>& candidates,
             const std::vector<value::ParameterType>& argumentTypes,
             const ast::SourceLocation& sourceLocation,
-            const environment::registry::TypeCatalog& catalog);
+            const environment::registry::TypeCatalog& catalog,
+            const TypeParameterNames* typeParameters = nullptr);
 
         /**
          * Resolve function overload using argument type names
@@ -131,7 +147,8 @@ namespace vm::compiler::overload
             const std::vector<std::shared_ptr<runtimeTypes::global::FunctionDefinition>>& candidates,
             const std::vector<std::string>& argumentTypeNames,
             const ast::SourceLocation& sourceLocation,
-            const environment::registry::TypeCatalog& catalog);
+            const environment::registry::TypeCatalog& catalog,
+            const TypeParameterNames* typeParameters = nullptr);
 
         /**
          * Analyze conversion required for a single parameter
@@ -139,7 +156,8 @@ namespace vm::compiler::overload
         static ParameterConversion analyzeParameterConversion(
             const value::ParameterType& argumentType,
             const value::ParameterType& parameterType,
-            const environment::registry::TypeCatalog& catalog);
+            const environment::registry::TypeCatalog& catalog,
+            const TypeParameterNames* typeParameters = nullptr);
 
         /**
          * Analyze conversion using type names
@@ -147,7 +165,8 @@ namespace vm::compiler::overload
         static ParameterConversion analyzeParameterConversion(
             const std::string& argumentTypeName,
             const std::string& parameterTypeName,
-            const environment::registry::TypeCatalog& catalog);
+            const environment::registry::TypeCatalog& catalog,
+            const TypeParameterNames* typeParameters = nullptr);
 
         /**
          * Check if one type can be converted to another
@@ -155,7 +174,8 @@ namespace vm::compiler::overload
         static ConversionType getConversionType(
             const value::ParameterType& from,
             const value::ParameterType& to,
-            const environment::registry::TypeCatalog& catalog);
+            const environment::registry::TypeCatalog& catalog,
+            const TypeParameterNames* typeParameters = nullptr);
 
         /**
          * Calculate inheritance distance between two class types
@@ -173,7 +193,8 @@ namespace vm::compiler::overload
         static CandidateMatch matchCandidate(
             const std::shared_ptr<T>& candidate,
             const std::vector<value::ParameterType>& argumentTypes,
-            const environment::registry::TypeCatalog& catalog);
+            const environment::registry::TypeCatalog& catalog,
+            const TypeParameterNames* typeParameters = nullptr);
 
         /**
          * Filter viable candidates (those that can accept the arguments)
@@ -182,7 +203,8 @@ namespace vm::compiler::overload
         static std::vector<std::pair<std::shared_ptr<T>, CandidateMatch>> filterViableCandidates(
             const std::vector<std::shared_ptr<T>>& candidates,
             const std::vector<value::ParameterType>& argumentTypes,
-            const environment::registry::TypeCatalog& catalog);
+            const environment::registry::TypeCatalog& catalog,
+            const TypeParameterNames* typeParameters = nullptr);
 
         /**
          * Select best candidate from viable matches

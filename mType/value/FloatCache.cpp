@@ -2,9 +2,12 @@
 #include <cstddef>
 #include "../environment/registry/ClassDefinition.hpp"
 #include <cstring>
+#include "../constants/StdlibContract.hpp"
 
 namespace value
 {
+    namespace stdlib = ::constants::stdlib;
+
     const std::array<double, FloatCache::CACHE_SIZE> FloatCache::kCachedValues = {
         0.0, 1.0, -1.0, 0.5, -0.5, 2.0
     };
@@ -63,7 +66,7 @@ namespace value
         auto instance = std::make_shared<runtimeTypes::klass::ObjectInstance>(
             floatClassDef,
             std::unordered_map<std::string, std::string>{});
-        instance->setField("value", value);
+        instance->setField(stdlib::box::VALUE, value);
         return instance;
     }
 
@@ -81,6 +84,12 @@ namespace value
         if (idx < 0) return nullptr;
 
         auto& slot = instance.cache_[idx];
+        // MYT-613: an entry made for another interpreter's (or a reloaded
+        // program's) Float class is replaced; see IntegerCache::getInt.
+        if (slot && floatClassDef && slot->getClassDefinitionRaw() != floatClassDef.get())
+        {
+            slot.reset();
+        }
         if (!slot && floatClassDef)
         {
             slot = createCachedFloat(value, floatClassDef);

@@ -1,0 +1,4 @@
+maps equal: true true, hash alike: true
+after change: false
+sets equal: true true, hash alike: true
+after add: false

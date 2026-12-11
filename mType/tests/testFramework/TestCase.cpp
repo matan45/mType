@@ -1,4 +1,6 @@
 #include "TestCase.hpp"
+#include "LauncherSearchPaths.hpp"
+#include "ProcessStateReset.hpp"
 #include <cstddef>
 #include "../../errors/UndefinedException.hpp"
 #include "../../errors/TypeException.hpp"
@@ -10,9 +12,6 @@
 #include "../../vm/runtime/VirtualMachine.hpp"
 #include "../../vm/bytecode/BytecodeProgram.hpp"
 #include "../../runtime/EventLoop.hpp"
-#include "../../reflection/ReflectionNatives.hpp"
-#include "../../json/JsonNatives.hpp"
-#include "../../gc/GC.hpp"
 #include "../../project/ProjectConfigParser.hpp"
 #include "../../project/ProjectBuilder.hpp"
 #include <fstream>
@@ -78,22 +77,7 @@ namespace tests::testFramework
 
         auto startTime = std::chrono::high_resolution_clock::now();
 
-        // Clear interface validation cache to prevent contamination between tests
-        ScriptInterpreter interpreter;
-        auto env = interpreter.getEnvironment();
-        if (env) {
-            auto interfaceRegistry = env->getInterfaceRegistry();
-            if (interfaceRegistry) {
-                interfaceRegistry->clearValidationCache();
-            }
-        }
-
-        // Clear reflection handle registry to prevent stale handles between tests
-        reflection::ReflectionNatives::cleanup();
-        json::JsonNatives::cleanup();
-
-        // Reset GC state to prevent cross-test contamination
-        gc::GC::reset();
+        resetProcessStateBetweenTests();
 
         if (type == TestType::NATIVE_CALLBACK)
         {
@@ -184,6 +168,10 @@ namespace tests::testFramework
                         }
                     }
                 }
+                else if (type == TestType::MTC_ROUNDTRIP)
+                {
+                    runThroughMtc(testInterpreter);
+                }
                 else if (type == TestType::DIRECT_SCRIPT_WITH_PROJECT)
                 {
                     // MYT-310 — mirror what `mType.exe script.mt` does: walk
@@ -201,6 +189,10 @@ namespace tests::testFramework
                 // Restore stdout
                 std::cout.rdbuf(oldCout);
                 output = outputBuffer.str();
+                if (type == TestType::MTC_ROUNDTRIP)
+                {
+                    output = stripMtcLoaderBanner(output);
+                }
 
                 // Determine test result based on type
                 if (type == TestType::ERROR_EXPECTED)
@@ -210,7 +202,7 @@ namespace tests::testFramework
                     errorMessage = "Expected error but test passed";
                 }
                 else if (type == TestType::OUTPUT_EXPECTED || type == TestType::SCRIPT_INTEROP
-                         || type == TestType::DIRECT_SCRIPT_WITH_PROJECT)
+                         || type == TestType::DIRECT_SCRIPT_WITH_PROJECT || type == TestType::MTC_ROUNDTRIP)
                 {
                     // Verify output against expected file
                     if (verifyOutputAgainstExpected())
@@ -347,6 +339,8 @@ namespace tests::testFramework
             return "EXE_TEST";
         case TestType::EXE_GUI_TEST:
             return "EXE_GUI_TEST";
+        case TestType::MTC_ROUNDTRIP:
+            return "MTC_ROUNDTRIP";
         default:
             return "UNKNOWN";
         }
@@ -447,12 +441,7 @@ namespace tests::testFramework
 #endif
             // Try known build output paths relative to working directory
             std::string launcherPath;
-            std::vector<std::string> searchPaths = {
-                "bin/mType/Debug/x64/" + launcherName,
-                "bin/mType/Release/x64/" + launcherName,
-                "bin/" + launcherStem + "/Debug/x64/" + launcherName,
-                "bin/" + launcherStem + "/Release/x64/" + launcherName
-            };
+            const std::vector<std::string> searchPaths = ::tests::launcherSearchPaths(launcherStem, launcherName);
             for (const auto& candidate : searchPaths)
             {
                 if (std::filesystem::exists(candidate))

@@ -1,0 +1,6 @@
+sum: 15
+product: 120
+empty with identity: 7
+empty without identity: null
+max: 5
+seeded: 25

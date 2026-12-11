@@ -2,13 +2,19 @@
 #include "InternedString.hpp"
 #include "StringPool.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
+#include "../constants/StdlibContract.hpp"
 
 namespace value
 {
+    namespace stdlib = ::constants::stdlib;
+
     StringCache& StringCache::getInstance()
     {
-        static StringCache instance;
-        return instance;
+        // MYT-629: intentionally leaked. Entries hold InternedStrings, which
+        // must not be released into StringPool (a function-local static)
+        // after it is destroyed at process exit.
+        static StringCache* instance = new StringCache();
+        return *instance;
     }
 
     void StringCache::initialize()
@@ -28,7 +34,7 @@ namespace value
         auto instance = std::make_shared<runtimeTypes::klass::ObjectInstance>(
             stringClassDef,
             std::unordered_map<std::string, std::string>{});
-        instance->setField("value", value);
+        instance->setField(stdlib::box::VALUE, value);
         return instance;
     }
 
@@ -42,8 +48,19 @@ namespace value
             initialize();
         }
 
+        // MYT-613: an entry made for another interpreter's (or a reloaded
+        // program's) String class is replaced; see IntegerCache::getInt.
+        const auto foreign = [&stringClassDef](const std::shared_ptr<runtimeTypes::klass::ObjectInstance>& box)
+        {
+            return box && stringClassDef && box->getClassDefinitionRaw() != stringClassDef.get();
+        };
+
         if (value.empty())
         {
+            if (foreign(instance.emptyInstance_))
+            {
+                instance.emptyInstance_.reset();
+            }
             if (!instance.emptyInstance_ && stringClassDef)
             {
                 instance.emptyInstance_ = createCachedString(value, stringClassDef);
@@ -62,7 +79,11 @@ namespace value
         auto it = instance.cache_.find(id);
         if (it != instance.cache_.end())
         {
-            return it->second;
+            if (foreign(it->second.box))
+            {
+                it->second.box = createCachedString(value, stringClassDef);
+            }
+            return it->second.box;
         }
 
         if (!stringClassDef) return nullptr;
@@ -75,7 +96,7 @@ namespace value
             instance.cache_.erase(evictId);
             instance.insertOrder_.pop_front();
         }
-        instance.cache_.emplace(id, created);
+        instance.cache_.emplace(id, Entry{std::move(interned), created});
         instance.insertOrder_.push_back(id);
         return created;
     }

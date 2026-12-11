@@ -68,3 +68,12 @@ namespace runtimeTypes::klass
     }
 
 } // namespace runtimeTypes::klass
+
+// MYT-629: ~ClassDefinition tells the instance pool through this hook; the
+// language server has no pool.
+namespace value::poolhooks
+{
+    void onClassDestroyed(const runtimeTypes::klass::ClassDefinition*) noexcept
+    {
+    }
+}

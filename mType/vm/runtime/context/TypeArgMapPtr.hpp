@@ -19,6 +19,7 @@
 // frame-size growth measurably regressed object_alloc-style benchmarks
 // where every constructor invocation pushes a CallFrame, even though no
 // generics are involved.
+#include <cstddef>
 #include <unordered_map>
 #include <string>
 #include <vector>
@@ -34,11 +35,17 @@ namespace vm::runtime
         // map; release(m) marks it as free for reuse. Pool grows on demand
         // and only shrinks at thread exit. owned_ uses unique_ptr so map
         // addresses are stable across pool growth.
+        // MYT-629: shared by every VM on the thread, by design. Its size is
+        // the most generic frames ever alive at once on the thread, which a
+        // process that runs many interpreters does not multiply.
         class TypeArgMapPool
         {
         public:
             TypeArgMap* acquire();
             void release(TypeArgMap* m) noexcept;
+            // MYT-643: how many maps the pool owns: the most generic frames
+            // (and frame copies) that were alive at once on this thread.
+            size_t ownedCount() const noexcept { return owned_.size(); }
 
         private:
             std::vector<std::unique_ptr<TypeArgMap>> owned_;

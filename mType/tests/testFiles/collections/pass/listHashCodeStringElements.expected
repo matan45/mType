@@ -1,0 +1,5 @@
+ArrayList, equal contents: true
+ArrayList, different contents: true
+ArrayList, different order: true
+LinkedList, equal contents: true
+LinkedList, different contents: true

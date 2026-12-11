@@ -13,6 +13,7 @@
 #include "../../../types/TypeSubstitutionService.hpp"
 #include "../types/ExpectedTypeContext.hpp"
 #include "../types/NullNarrowingTracker.hpp"
+#include "../analysis/ClosureAssignmentScan.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/ASTVisitor.hpp"
 #include "../../../value/ValueType.hpp"
@@ -86,6 +87,19 @@ namespace vm::compiler::visitors
         // at runtime.
         ast::MethodNode* currentMethodNode = nullptr;
         ast::FunctionNode* currentFunctionNode = nullptr;
+        // MYT-611: the body being compiled (a function, method or constructor
+        // body, or the program for top-level code): what a lambda written in
+        // it is analysed against (analysis::LambdaCaptureStability). Set with
+        // EnclosingBodyScope.
+        ast::ASTNode* enclosingBodyRoot = nullptr;
+        // MYT-612: the statement being compiled as a statement (its value is
+        // unused), set by statementCleanup::compileStatement.
+        ast::ASTNode* currentStatement = nullptr;
+        // MYT-631: the method call whose receiver is already on the operand
+        // stack (ValueFieldWriteBack::emitCall put an instance of the value
+        // object there), so compileInstanceMethodCall must not evaluate the
+        // receiver expression again. Cleared as soon as it is consumed.
+        ast::ASTNode* receiverOnStackCall = nullptr;
         bool inInstanceMethod = false;
         bool inStaticMethod = false;
         bool inStaticFieldInitializer = false;  // Track if we're compiling a static field initializer
@@ -246,5 +260,46 @@ namespace vm::compiler::visitors
     private:
         CompilerContext& ctx_;
         bool saved_;
+    };
+
+    // MYT-611: RAII guard for CompilerContext::enclosingBodyRoot, held while
+    // a function, method or constructor body, or a file's top-level code,
+    // compiles. MYT-612: it also tells null narrowing which variables the
+    // body's nested callables assign (they never narrow in it); for a file's
+    // top-level code (`programLevel`), those are also every global any
+    // callable of the program assigns.
+    class EnclosingBodyScope
+    {
+    public:
+        EnclosingBodyScope(CompilerContext& ctx, ast::ASTNode* body, bool programLevel = false)
+            : ctx_(ctx), saved_(ctx.enclosingBodyRoot), savedAssigned_(assignedIn(ctx, body, programLevel))
+        {
+            ctx_.enclosingBodyRoot = body;
+        }
+        ~EnclosingBodyScope()
+        {
+            ctx_.enclosingBodyRoot = saved_;
+            ctx_.nullNarrowing.setClosureAssigned(std::move(savedAssigned_));
+        }
+        EnclosingBodyScope(const EnclosingBodyScope&) = delete;
+        EnclosingBodyScope& operator=(const EnclosingBodyScope&) = delete;
+
+    private:
+        // Installs the body's set and returns the one it replaces.
+        static types::NullNarrowingTracker::ClosureAssigned assignedIn(CompilerContext& ctx, ast::ASTNode* body,
+                                                                       bool programLevel)
+        {
+            auto scan = analysis::ClosureAssignmentScan::storedByNestedCallables(body);
+            types::NullNarrowingTracker::ClosureAssigned assigned{std::move(scan.names), scan.unknown};
+            if (programLevel)
+            {
+                ctx.nullNarrowing.addProgramClosureAssigned(assigned);
+            }
+            return ctx.nullNarrowing.setClosureAssigned(std::move(assigned));
+        }
+
+        CompilerContext& ctx_;
+        ast::ASTNode* saved_;
+        types::NullNarrowingTracker::ClosureAssigned savedAssigned_;
     };
 }

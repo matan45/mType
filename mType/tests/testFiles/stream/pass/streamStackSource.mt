@@ -17,7 +17,7 @@ function main(): void {
     print("Count: " + total);
 
     // sum via reduceWithIdentity is order-insensitive
-    Int sum = stack.stream().reduceWithIdentity(new Int(0), (a, b) -> a.add(b));
+    Int sum = stack.stream().reduce(new Int(0), (a, b) -> a.add(b));
     print("Sum: " + sum.getValue());
 
     // anyMatch / allMatch don't depend on order

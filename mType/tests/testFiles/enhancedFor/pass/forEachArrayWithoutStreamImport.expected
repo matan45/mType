@@ -1,0 +1,13 @@
+local=6
+parameter=6
+field=15
+functionReturn=30
+methodReturn=15
+toArray=15
+indexAccess=7
+rows=2
+literal=300
+classArray=6
+genericArray=3
+empty=0
+hot=81000

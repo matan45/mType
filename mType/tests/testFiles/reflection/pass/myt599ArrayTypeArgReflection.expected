@@ -1,0 +1,9 @@
+getName: Box<Num[]>
+getRawName: Box
+isClosed: true
+isOpen: false
+Handle matches forName: true
+Primitive grid getName: Box<int[][]>
+Nested arg getName: Box<Num[]>
+Nested arg isClosed: true
+Test passed

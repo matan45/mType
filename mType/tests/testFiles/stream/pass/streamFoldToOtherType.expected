@@ -1,0 +1,3 @@
+ints to string: >123
+string lengths: 5
+empty gives identity: 42

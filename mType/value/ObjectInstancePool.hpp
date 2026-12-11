@@ -35,11 +35,16 @@ namespace value
     /**
      * Per-class freelist allocator for ObjectInstance (MYT-171).
      *
-     * Threading: mType is single-threaded today (interpreter loop and JIT-emitted
-     * code share one thread). The internal mutex is uncontended in this regime
-     * and is retained for forward compatibility with future worker-thread support.
-     * When multi-threading lands, consider sharding buckets by thread-local cache
-     * with a global overflow tier.
+     * Threading: there is no mutex. The interpreter loop and JIT-emitted code
+     * share one thread; a caller on another thread must not use the pool
+     * (MYT-629). When multi-threading lands, consider sharding buckets by
+     * thread-local cache with a global overflow tier.
+     *
+     * Buckets are keyed by class definition and live as long as it does
+     * (MYT-629): ~ClassDefinition calls onClassDestroyed, which destroys the
+     * bucket's pooled slots. A host that reloads scripts or runs interpreter
+     * after interpreter used to keep a bucket of up to DEFAULT_BUCKET_CAP
+     * instances per dead class.
      *
      * Lifecycle: the pool stores live ObjectInstance objects (not raw memory)
      * in per-class freelists. acquire() pops one and calls reinitForRecycle to
@@ -104,6 +109,13 @@ namespace value
 
         ObjectPoolStats getGlobalStats() const;
         void clear();
+
+        // MYT-629: called by ~ClassDefinition. Destroys the class's pooled
+        // slots (reset objects that no longer reference it) and its bucket;
+        // an instance released afterwards is destroyed, not pooled.
+        static void onClassDestroyed(const runtimeTypes::klass::ClassDefinition* classDef) noexcept;
+        void purgeClass(const runtimeTypes::klass::ClassDefinition* classDef) noexcept;
+        size_t bucketCount() const noexcept { return pools.size(); }
 
         static constexpr size_t DEFAULT_BUCKET_CAP = 32;
 

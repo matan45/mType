@@ -5,6 +5,7 @@
  * @param V the type of values
  */
 import * from "../Iterator.mt";
+import * from "../exceptions/NoSuchElementException.mt";
 
 class HashMapValueIterator<V> implements Iterator<V> {
     private V[] values;
@@ -23,7 +24,7 @@ class HashMapValueIterator<V> implements Iterator<V> {
 
     public function next(): V {
         if (!this.hasNext()) {
-            throw "No more elements in HashMapValueIterator";
+            throw new NoSuchElementException("Iterator has no more elements");
         }
         V value = this.values[this.currentIndex];
         this.currentIndex = this.currentIndex + 1;

@@ -60,8 +60,14 @@ function main(): void {
     print("Tree root value: " + root.getValue().toString());
     print("Tree has left child: " + root.hasLeft());
     print("Tree has right child: " + root.hasRight());
-    print("Left child value: " + root.getLeft().getValue().toString());
-    print("Right child value: " + root.getRight().getValue().toString());
+    // MYT-608: getLeft()/getRight() return `TreeNode<T>?`, so a child is
+    // read through a null check.
+    TreeNode<Int>? left = root.getLeft();
+    TreeNode<Int>? right = root.getRight();
+    if (left != null && right != null) {
+        print("Left child value: " + left.getValue().toString());
+        print("Right child value: " + right.getValue().toString());
+    }
 
     // Add grandchildren
     TreeNode<Int> leftLeft = new TreeNode<Int>(new Int(12));
@@ -69,8 +75,15 @@ function main(): void {
     leftChild.setLeft(leftLeft);
     leftChild.setRight(leftRight);
 
-    print("Left-left grandchild value: " + root.getLeft().getLeft().getValue().toString());
-    print("Left-right grandchild value: " + root.getLeft().getRight().getValue().toString());
+    TreeNode<Int>? parent = root.getLeft();
+    if (parent != null) {
+        TreeNode<Int>? leftOfLeft = parent.getLeft();
+        TreeNode<Int>? rightOfLeft = parent.getRight();
+        if (leftOfLeft != null && rightOfLeft != null) {
+            print("Left-left grandchild value: " + leftOfLeft.getValue().toString());
+            print("Left-right grandchild value: " + rightOfLeft.getValue().toString());
+        }
+    }
 
     // Create a tree of strings
     TreeNode<String> stringRoot = new TreeNode<String>(new String("root"));
@@ -81,8 +94,12 @@ function main(): void {
     stringRoot.setRight(stringRight);
 
     print("String tree root: " + stringRoot.getValue().toString());
-    print("String tree left: " + stringRoot.getLeft().getValue().toString());
-    print("String tree right: " + stringRoot.getRight().getValue().toString());
+    TreeNode<String>? stringLeftChild = stringRoot.getLeft();
+    TreeNode<String>? stringRightChild = stringRoot.getRight();
+    if (stringLeftChild != null && stringRightChild != null) {
+        print("String tree left: " + stringLeftChild.getValue().toString());
+        print("String tree right: " + stringRightChild.getValue().toString());
+    }
 
     print("Generic tree structure test completed");
 }

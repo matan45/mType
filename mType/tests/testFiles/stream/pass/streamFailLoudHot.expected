@@ -1,0 +1,2 @@
+limited 4000, predicate calls 4000
+distinct 12000, sorted first 2000, thrown 2000

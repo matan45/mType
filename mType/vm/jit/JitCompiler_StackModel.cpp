@@ -90,7 +90,9 @@ namespace vm::jit
     // identity is lost there.
     void publishConstHint(JitEmissionState& s, int stackIdx, int64_t value)
     {
-        if (s.usesBoxedTypes) return;
+        // MYT-611: the push still wrote the slot, so whatever hint the slot
+        // carried describes the value that was there before.
+        if (s.usesBoxedTypes) { clearSlotHint(s, stackIdx); return; }
         SlotHint& h = slotAt(s, stackIdx);
         h.constValue = value;
         h.valid = true;
@@ -195,5 +197,25 @@ namespace vm::jit
     void invalidateAllHints(JitEmissionState& s)
     {
         s.slotHints.clear();
+    }
+
+    // MYT-611: a pop that reads its operand from memory (JUMP_IF_FALSE, the
+    // bitwise ops) leaves that slot's hint valid. The next value pushed into
+    // the slot then inherited it: `if (c) { d = 1.0; }` stored the branch
+    // condition's register into the float local, because PUSH_FLOAT writes
+    // memory only. No hint above the stack top describes a live value, and
+    // memory is always coherent (hints are never dirty), so dropping them
+    // costs at most a reload.
+    void dropDeadHints(JitEmissionState& s)
+    {
+        const size_t live = s.stackDepth > 0 ? static_cast<size_t>(s.stackDepth) : 0;
+        if (s.slotHints.size() > live)
+            s.slotHints.resize(live);
+    }
+
+    void clearSlotHint(JitEmissionState& s, int stackIdx)
+    {
+        if (stackIdx >= 0 && static_cast<size_t>(stackIdx) < s.slotHints.size())
+            s.slotHints[static_cast<size_t>(stackIdx)] = SlotHint{};
     }
 }

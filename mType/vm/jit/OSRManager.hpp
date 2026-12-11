@@ -67,16 +67,26 @@ namespace vm::jit
                            const OSRState& state,
                            vm::runtime::ExecutionContext& context);
 
+        // Resume the interpreter at the loop's back edge with `locals` (the
+        // locals at OSR entry, or the loop's current ones after a fault exit).
+        void resumeAtBackEdge(std::vector<value::Value> locals,
+                              const OSRState& state,
+                              vm::runtime::ExecutionContext& context);
+
         // Find LOOP_START and LOOP_END boundaries around a jump-back offset
         bool findLoopBoundaries(size_t jumpBackOffset,
                                const bytecode::BytecodeProgram& program,
                                size_t& loopStartOffset,
                                size_t& loopEndOffset);
 
-        // Capture local variables from the interpreter stack into OSRState
+        // Capture local variables from the interpreter stack into OSRState.
+        // `scriptFrame`: the frame is the script's top level, whose slots
+        // are reserved before their declarations run (a void slot there is
+        // a variable not declared yet, captured as an int 0).
         void captureLocals(OSRState& state,
                           size_t localBase,
                           size_t localCount,
+                          bool scriptFrame,
                           vm::runtime::ExecutionContext& context);
 
         // Build JitContext for OSR loop execution

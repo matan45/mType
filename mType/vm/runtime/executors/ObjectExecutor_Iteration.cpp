@@ -1,9 +1,12 @@
 #include "ObjectExecutor.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
+#include "../../../constants/StdlibContract.hpp"
 
 namespace vm::runtime
 {
+    namespace stdlib = ::constants::stdlib;
+
     void ObjectExecutor::handleGetIterator(const bytecode::BytecodeProgram::Instruction& instr)
     {
         value::Value collectionValue = context.stackManager->pop();
@@ -13,7 +16,7 @@ namespace vm::runtime
         // Arrays get a built-in ArrayIteratorHelper instance.
         if (value::isNativeArray(collectionValue)) {
             auto classRegistry = environment->getClassRegistry();
-            auto iteratorHelperClass = classRegistry->findClass("ArrayIteratorHelper");
+            auto iteratorHelperClass = classRegistry->findClass(stdlib::arrayIteratorHelper::NAME);
 
             if (!iteratorHelperClass) {
                 utils::ErrorLocationHelper::throwRuntimeError(context,
@@ -33,10 +36,19 @@ namespace vm::runtime
 
             // Set the array field directly (constructor would do this, but bypass
             // it to skip the bytecode call). ArrayIteratorHelper fields: array, index.
-            iteratorInstance->setField("array", collectionValue);
-            iteratorInstance->setField("index", static_cast<int64_t>(0));
+            iteratorInstance->setField(stdlib::arrayIteratorHelper::ARRAY, collectionValue);
+            iteratorInstance->setField(stdlib::arrayIteratorHelper::INDEX, static_cast<int64_t>(0));
 
             context.stackManager->push(iteratorInstance);
+            return;
+        }
+
+        // MYT-620: a value class may implement Iterable. Its iterator() runs
+        // on a temporary instance, as any call on a value object does. It was
+        // "GET_ITERATOR requires an object instance".
+        if (value::isValueObject(collectionValue)) {
+            invokeValueObjectMethod(value::asValueObject(collectionValue), stdlib::iterable::ITERATOR,
+                                    std::span<const value::Value>{}, 0);
             return;
         }
 
@@ -47,7 +59,7 @@ namespace vm::runtime
 
         // MYT-208: pass the receiver Value directly so OBJECT and STACK_OBJECT
         // collections both dispatch correctly.
-        std::string methodName = "iterator";
+        std::string methodName = stdlib::iterable::ITERATOR;
         invokeInstanceMethod(collectionValue, methodName, std::span<const value::Value>{}, 0);
     }
 
@@ -67,7 +79,7 @@ namespace vm::runtime
         }
 
         // MYT-208: pass receiver Value directly (covers OBJECT + STACK_OBJECT).
-        std::string methodName = "hasNext";
+        std::string methodName = stdlib::iterator::HAS_NEXT;
         invokeInstanceMethod(iteratorValue, methodName, std::span<const value::Value>{}, 0);
     }
 
@@ -84,7 +96,7 @@ namespace vm::runtime
         }
 
         // MYT-208: pass receiver Value directly (covers OBJECT + STACK_OBJECT).
-        std::string methodName = "next";
+        std::string methodName = stdlib::iterator::NEXT;
         invokeInstanceMethod(iteratorValue, methodName, std::span<const value::Value>{}, 0);
     }
 
@@ -101,7 +113,7 @@ namespace vm::runtime
         }
 
         // MYT-208: pass receiver Value directly (covers OBJECT + STACK_OBJECT).
-        std::string methodName = "close";
+        std::string methodName = stdlib::iterator::CLOSE;
         try {
             invokeInstanceMethod(iteratorValue, methodName, std::span<const value::Value>{}, 0);
             // close() returns void; pop the return value (matches try-with-resources).

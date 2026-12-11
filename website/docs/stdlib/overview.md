@@ -19,11 +19,11 @@ import * from "lib/exceptions/Exception.mt";
 
 | Group | Modules |
 |---|---|
-| **Core** | `Object`, `Iterable`, `Iterator`, `Function`, `BiFunction`, `Consumer`, `Predicate`, `Comparator`, `BinaryOperator` |
+| **Core** | `Object`, `Iterable`, `Iterator`, `Collection`, `Comparable`, `Function`, `BiFunction`, `Consumer`, `BiConsumer`, `Predicate`, `Supplier`, `Comparator`, `Comparators`, `BinaryOperator`, `ToIntFunction`, `ToFloatFunction` |
 | **Primitives** | `Int`, `Float`, `Bool`, `String`, `Box<T>` |
-| **Collections** | `ArrayList<T>`, `HashMap<K,V>`, `HashSet<T>`, `LinkedList<T>`, `Queue<T>`, `Stack<T>` |
-| **Stream API** | `Stream<T>` with `filter`, `map`, `flatMap`, `distinct`, `sorted`, `limit`, `skip`, `reduce`, `forEach` |
-| **Exceptions** | `Exception`, `RuntimeException`, `IllegalArgumentException`, `IndexOutOfBoundsException`, `NullPointerException`, `ClassNotFoundException` |
+| **Collections** | `ArrayList<T>`, `LinkedList<T>`, `HashSet<T>`, `HashMap<K,V>`, `ArrayQueue<T>`, `Stack<T>`; interfaces `List`, `Set`, `Map`, `Queue`, `Deque`; bases `AbstractCollection`, `AbstractList`, `AbstractSet`, `AbstractMap` |
+| **Stream API** | `Stream<T>` (lazy, single-use), `Streams` (sources), `Collector<T, R>` and `Collectors` |
+| **Exceptions** | `Exception`, `RuntimeException`, `IllegalArgumentException`, `IllegalStateException`, `IndexOutOfBoundsException`, `NoSuchElementException`, `UnsupportedOperationException`, `NullPointerException`, `ClassCastException`, `ClassNotFoundException` |
 | **Math** | `Vec2f`, `Vec3f`, `Vec4f`, `Matrix3f`, `Matrix4f`, `Quaternion`, `Random` |
 | **Network** | `Http`, `HttpRequest`, `HttpResponse`, `TcpSocket`, `TcpServer`, `JsonApi` |
 | **Reflection** | `Class`, `Method`, `Field`, `Constructor`, `Annotation` |
@@ -33,7 +33,7 @@ import * from "lib/exceptions/Exception.mt";
 Detailed pages:
 
 - [Primitives](primitives.md) — `Int`, `Float`, `Bool`, `String`, `Box<T>`
-- [Collections](collections.md) — `ArrayList`, `HashMap`, `HashSet`, `LinkedList`, `Queue`, `Stack`
+- [Collections](collections.md) — `ArrayList`, `LinkedList`, `HashSet`, `HashMap`, `ArrayQueue`, `Stack`
 - [Stream API](stream.md)
 - [Exceptions](exceptions.md)
 - [Math](math.md)

@@ -1,8 +1,11 @@
 #include "ClassCompiler.hpp"
+#include "ExpectedTypeScope.hpp"
+#include "NumericWidening.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <set>
 #include "GenericScopeHelper.hpp"
+#include "ValueFieldWriteBack.hpp"
 #include "../validation/CompileTimeValidator.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -19,32 +22,45 @@ namespace vm::compiler::visitors
         // MYT-228: stage method-level type-parameter bindings into
         // ExecutionContext::pendingTypeArgs. The next pushCallFrame
         // (triggered by the terminal CALL_*) consumes them into the new
-        // frame's typeArgBindings. Forward-from-caller detection lives in
-        // isTypeParamInScope (GenericScopeHelper.hpp) — shared with
-        // FunctionCallHelper and ExpressionCompiler.
-        if (bindings.empty())
+        // frame's typeArgBindings. Shared with FunctionCallHelper
+        // (GenericScopeHelper.hpp).
+        emitBindTypeArgs(ctx, node, bindings);
+    }
+
+    std::unordered_map<std::string, std::string> ClassCompiler::staticCallTypeArgBindings(
+        ast::MethodCallNode* node,
+        const bytecode::BytecodeProgram::FunctionMetadata* methodMetadata,
+        const std::string& className,
+        const std::string& methodName) const
+    {
+        std::unordered_map<std::string, std::string> bindings;
+        if (!node->hasGenericTypeArguments())
         {
-            return;
+            return bindings;
         }
 
-        std::vector<uint64_t> operands;
-        operands.reserve(1 + 3 * bindings.size());
-        operands.push_back(static_cast<uint64_t>(bindings.size()));
-
-        for (const auto& [paramName, value] : bindings)
+        std::vector<std::string> genericParamNames;
+        if (methodMetadata && !methodMetadata->genericTypeParameters.empty())
         {
-            const auto kind = isTypeParamInScope(ctx, value)
-                ? bytecode::TypeArgValueKind::ForwardFromCaller
-                : bytecode::TypeArgValueKind::Concrete;
-            size_t paramNameIdx = ctx.program.getConstantPool().addString(paramName);
-            size_t valueIdx = ctx.program.getConstantPool().addString(value);
-
-            operands.push_back(static_cast<uint64_t>(paramNameIdx));
-            operands.push_back(static_cast<uint64_t>(kind));
-            operands.push_back(static_cast<uint64_t>(valueIdx));
+            genericParamNames = methodMetadata->genericTypeParameters;
+        }
+        else if (auto classDef = ctx.env->findClass(className))
+        {
+            if (auto methodDef = classDef->getMethod(methodName))
+            {
+                for (const auto& p : methodDef->getGenericTypeParameters())
+                {
+                    genericParamNames.push_back(p.name);
+                }
+            }
         }
 
-        ctx.emitter.emitWithLocation(bytecode::OpCode::BIND_TYPE_ARGS, operands, node);
+        const auto& typeArgs = node->getGenericTypeArguments();
+        for (size_t i = 0; i < genericParamNames.size() && i < typeArgs.size(); ++i)
+        {
+            bindings[genericParamNames[i]] = typeArgs[i];
+        }
+        return bindings;
     }
 
     void ClassCompiler::validateReceiverMethodExists(const std::string& objectClassName,
@@ -180,11 +196,21 @@ namespace vm::compiler::visitors
                 ctx.compileTimeValidator->validateStaticMethodExists(className, methodName, arguments.size(), node->getLocation());
             }
 
-            // Validate parameter count and types
-            paramValidator->validateMethodParameters(qualifiedName, qualifiedName, arguments, node->getLocation());
+            // MYT-602: the resolved overload's metadata (the bare "Cls::m"
+            // alias is the last overload registered), and the method's
+            // bindings visible while its arguments are checked and boxed: an
+            // unbound T would reject `S::m<Int>(5)`.
+            const std::string metadataName =
+                ctx.program.getFunction(resolvedMethodName) ? resolvedMethodName : qualifiedName;
+            const auto* methodMetadata = ctx.program.getFunction(metadataName);
+            const auto bindings = staticCallTypeArgBindings(node, methodMetadata, className, methodName);
+            if (!bindings.empty())
+            {
+                ctx.pushGenericTypeBindings(bindings);
+            }
 
-            // Get method metadata for auto-boxing
-            const auto* methodMetadata = ctx.program.getFunction(qualifiedName);
+            // Validate parameter count and types
+            paramValidator->validateMethodParameters(qualifiedName, metadataName, arguments, node->getLocation());
 
             // Push all arguments onto stack (with auto-boxing if needed)
             for (size_t i = 0; i < arguments.size(); ++i)
@@ -206,66 +232,32 @@ namespace vm::compiler::visitors
 
                 if (!autoBoxed)
                 {
-                    bool pushedExpectedType = false;
+                    std::string expectedType;
                     if (methodMetadata && !methodMetadata->isNative)
                     {
                         size_t paramOffset = (!methodMetadata->isStatic && !methodMetadata->parameterTypes.empty()) ? 1 : 0;
                         if (i + paramOffset < methodMetadata->parameterTypes.size())
                         {
-                            std::string expectedType = ctx.resolveGenericType(methodMetadata->parameterTypes[i + paramOffset]);
-                            value::ValueType expectedValueType = ::types::TypeConversionUtils::stringToValueType(expectedType);
-                            if (expectedValueType == value::ValueType::OBJECT && !expectedType.empty() &&
-                                !::types::TypeConversionUtils::containsGenericTypeParameter(expectedType))
-                            {
-                                ctx.pushExpectedTypeContext(types::ExpectedTypeContext(expectedValueType, expectedType));
-                                pushedExpectedType = true;
-                            }
+                            expectedType = ctx.resolveGenericType(methodMetadata->parameterTypes[i + paramOffset]);
                         }
                     }
-
-                    arguments[i]->accept(ctx.visitor);
-
-                    if (pushedExpectedType)
                     {
-                        ctx.popExpectedTypeContext();
+                        ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArgument(arguments[i].get(), expectedType));
+                        arguments[i]->accept(ctx.visitor);
                     }
+                    // MYT-606: an int argument to a float parameter is a float.
+                    NumericWidening::widenTo(ctx, expectedType, arguments[i].get());
                 }
+            }
+
+            if (!bindings.empty())
+            {
+                ctx.popGenericTypeBindings();
             }
 
             // MYT-228: stage method-level type-arg bindings into the next frame
             // so `obj isClassOf T` and `(T)cast` in the callee resolve correctly.
-            if (node->hasGenericTypeArguments())
-            {
-                std::unordered_map<std::string, std::string> bindings;
-                const auto& typeArgs = node->getGenericTypeArguments();
-
-                std::vector<std::string> genericParamNames;
-                if (methodMetadata && !methodMetadata->genericTypeParameters.empty())
-                {
-                    genericParamNames = methodMetadata->genericTypeParameters;
-                }
-                else
-                {
-                    auto classDef = ctx.env->findClass(className);
-                    if (classDef)
-                    {
-                        auto methodDef = classDef->getMethod(methodName);
-                        if (methodDef)
-                        {
-                            for (const auto& p : methodDef->getGenericTypeParameters())
-                            {
-                                genericParamNames.push_back(p.name);
-                            }
-                        }
-                    }
-                }
-
-                for (size_t i = 0; i < genericParamNames.size() && i < typeArgs.size(); ++i)
-                {
-                    bindings[genericParamNames[i]] = typeArgs[i];
-                }
-                emitBindTypeArgsForMethodCall(node, bindings);
-            }
+            emitBindTypeArgsForMethodCall(node, bindings);
 
             // MYT-197: $static suffix must live in the constant pool — the
             // runtime CALL_STATIC handler no longer appends it.
@@ -275,5 +267,25 @@ namespace vm::compiler::visitors
                              static_cast<uint64_t>(methodNameIndex),
                              static_cast<uint64_t>(arguments.size()), node);
         }
+    }
+
+    // MYT-631: `p.bump()` where bump assigns a field of `this` and p is a
+    // value object. The call runs on an instance of p's value; afterwards the
+    // instance is turned back into a value object and stored where p came
+    // from, as `p.x = v` is (MYT-612). It used to be dropped, so the call
+    // changed nothing the caller could see.
+    void ClassCompiler::compileInstanceCallWithWriteBack(ast::MethodCallNode* node)
+    {
+        ValueFieldWriteBack writeBack(ctx);
+        if (!writeBack.appliesToCall(node))
+        {
+            compileInstanceMethodCall(node);
+            return;
+        }
+        writeBack.emitCall(node, [this, node] {
+            // The receiver is on the stack: compile the arguments and the call.
+            ctx.receiverOnStackCall = node;
+            compileInstanceMethodCall(node);
+        });
     }
 }

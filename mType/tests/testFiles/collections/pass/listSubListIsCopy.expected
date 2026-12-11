@@ -1,0 +1,7 @@
+ArrayList subList(1, 4): [10, 20, 30]
+ArrayList after changes: original [0, 10, -2, 30, 40, 50], copy [-1, 20, 30]
+ArrayList empty range: [], whole: 6
+LinkedList subList(1, 4): [10, 20, 30]
+LinkedList after changes: original [0, 10, -2, 30, 40, 50], copy [-1, 20, 30]
+LinkedList empty range: [], whole: 6
+class receiver, same kind: true

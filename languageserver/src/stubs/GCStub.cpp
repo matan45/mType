@@ -9,7 +9,9 @@ namespace gc
     GCCoordinator::GCCoordinator() {}
     GCCoordinator::~GCCoordinator() {}
 
-    void GCCoordinator::setRootCollector(RootCollector collector) {}
+    void GCCoordinator::addRootCollector(const void* owner, RootCollector collector) {}
+    void GCCoordinator::removeRootCollector(const void* owner) {}
+    std::vector<void*> GCCoordinator::collectRoots() const { return {}; }
     void GCCoordinator::setReferenceVisitor(ReferenceVisitor visitor) {}
     void GCCoordinator::onDeallocation(void* object) {}
     void GCCoordinator::onRefCountDecrement(void* object) {}

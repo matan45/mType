@@ -199,7 +199,7 @@ class UserService {
     }
 
     public function getUserById(int id): User? {
-        User user = this.repository.findById(id);
+        User? user = this.repository.findById(id);
 
         if (user != null) {
             print("UserService: Found " + user.getUsername());
@@ -233,20 +233,20 @@ print("--- Test 1: User Repository ---");
 InMemoryRepository<User> userRepo = new InMemoryRepository<User>();
 UserService userService = new UserService(userRepo);
 
-User u1 = userService.createUser("alice", "alice@example.com");
-User u2 = userService.createUser("bob", "bob@example.com");
-User u3 = userService.createUser("charlie", "charlie@example.com");
+User? u1 = userService.createUser("alice", "alice@example.com");
+User? u2 = userService.createUser("bob", "bob@example.com");
+User? u3 = userService.createUser("charlie", "charlie@example.com");
 
 print("Repository count: " + userRepo.count());
 
 // Test 2: Find by ID
 print("--- Test 2: Find by ID ---");
-User found = userService.getUserById(2);
+User? found = userService.getUserById(2);
 if (found != null) {
     print("Found: " + found.toString());
 }
 
-User notFound = userService.getUserById(99);
+User? notFound = userService.getUserById(99);
 
 // Test 3: ArrayList all
 print("--- Test 3: ArrayList all users ---");
@@ -283,7 +283,7 @@ for (int i = 0; i < allProducts.size(); i = i + 1) {
 
 // Test 6: Update entity
 print("--- Test 6: Update entity ---");
-Product toUpdate = productRepo.findById(1);
+Product? toUpdate = productRepo.findById(1);
 if (toUpdate != null) {
     print("Before update: " + toUpdate.toString());
     // In a real scenario, you'd modify the entity

@@ -1,7 +1,10 @@
 #include "BoolCache.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
+#include "../constants/StdlibContract.hpp"
 
 namespace value {
+    namespace stdlib = ::constants::stdlib;
+
 
 BoolCache& BoolCache::getInstance() {
     static BoolCache instance;
@@ -26,7 +29,7 @@ std::shared_ptr<runtimeTypes::klass::ObjectInstance> BoolCache::createCachedBool
         std::unordered_map<std::string, std::string>{}
     );
 
-    instance->setField("value", value);
+    instance->setField(stdlib::box::VALUE, value);
     return instance;
 }
 
@@ -40,6 +43,11 @@ std::shared_ptr<runtimeTypes::klass::ObjectInstance> BoolCache::getBool(
     }
 
     auto& slot = value ? instance.trueInstance_ : instance.falseInstance_;
+    // MYT-613: an entry made for another interpreter's (or a reloaded
+    // program's) Bool class is replaced; see IntegerCache::getInt.
+    if (slot && boolClassDef && slot->getClassDefinitionRaw() != boolClassDef.get()) {
+        slot.reset();
+    }
     if (!slot && boolClassDef) {
         slot = createCachedBool(value, boolClassDef);
     }

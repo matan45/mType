@@ -4,6 +4,38 @@
 
 namespace errors
 {
+    std::string UserException::messageOf(const value::Value& excValue)
+    {
+        if (value::isAnyString(excValue))
+        {
+            return std::string(value::asStringView(excValue));
+        }
+        if (value::isObject(excValue))
+        {
+            auto objInstance = value::asObject(excValue);
+            if (objInstance)
+            {
+                value::Value message = objInstance->getFieldValue("message");
+                if (value::isAnyString(message))
+                {
+                    return std::string(value::asStringView(message));
+                }
+            }
+        }
+        return {};
+    }
+
+    std::string UserException::describe(const value::Value& excValue, const std::string& typeName)
+    {
+        std::string text = "User exception thrown: " + typeName;
+        const std::string message = messageOf(excValue);
+        if (!message.empty())
+        {
+            text += ": " + message;
+        }
+        return text;
+    }
+
     bool UserException::matchesCatchType(const std::string& catchType) const
     {
         // Exact match

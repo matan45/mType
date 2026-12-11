@@ -366,9 +366,7 @@ namespace parser
         std::vector<ast::GenericTypeParameter> genericParameters;
         if (tokenStream.check(TokenType::LESS))
         {
-            tokenStream.advance();
-            genericParameters = genericParameterParser->parseGenericTypeParameters();
-            tokenStream.expectGreaterForGeneric();
+            genericParameters = genericParameterParser->parseDelimitedTypeParameters();
 
             if (genericParameters.size() > constants::MAX_GENERIC_PARAMETERS)
             {
@@ -740,9 +738,7 @@ namespace parser
         std::vector<GenericTypeParameter> methodGenericParameters;
         if (tokenStream.check(TokenType::LESS))
         {
-            tokenStream.advance();
-            methodGenericParameters = genericParameterParser->parseGenericTypeParameters();
-            tokenStream.expectGreaterForGeneric();
+            methodGenericParameters = genericParameterParser->parseDelimitedTypeParameters();
         }
         return methodGenericParameters;
     }

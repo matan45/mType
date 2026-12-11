@@ -1,0 +1,5 @@
+sorted unique: [1, 3, 5, 7, 9] add 3 again: false
+after remove 5: 1 3 7 9 contains 9 true
+union [1, 2, 3, 7, 9] intersection [1, 9] difference [3, 7]
+reversed: [zoo, pear, apple] first zoo last apple
+equals HashSet: true true

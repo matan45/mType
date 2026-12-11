@@ -9,6 +9,7 @@
 #include "../../bytecode/BytecodeProgram.hpp"
 #include "../../../environment/Environment.hpp"
 #include "ErrorLocationHelper.hpp"
+#include "../../../constants/StdlibContract.hpp"
 
 namespace vm::runtime::utils
 {
@@ -19,6 +20,22 @@ namespace vm::runtime::utils
     {
         return value::isNullType(val) ||
                value::isVoid(val);
+    }
+
+    /**
+     * MYT-615: the message of the NullPointerException a method call on a null
+     * receiver raises, in both tiers. `callName` is the call's operand, which
+     * may carry the class and signature ("Shape::area/"): the user wrote the
+     * simple name.
+     */
+    inline std::string nullReceiverCallMessage(const std::string& callName)
+    {
+        const size_t scope = callName.rfind("::");
+        const size_t start = scope == std::string::npos ? 0 : scope + 2;
+        const size_t signature = callName.find('/', start);
+        return "Cannot call method '" +
+               callName.substr(start, signature == std::string::npos ? std::string::npos : signature - start) +
+               "' on null object";
     }
 
     /**
@@ -39,7 +56,8 @@ namespace vm::runtime::utils
             {
                 ErrorLocationHelper::throwUserException(context, env,
                     "NullPointerException",
-                    "Cannot " + operation + " '" + name + "' on null object");
+                    operation == "call method" ? nullReceiverCallMessage(name)
+                                               : "Cannot " + operation + " '" + name + "' on null object");
             }
         }
     }
@@ -68,7 +86,7 @@ namespace vm::runtime::utils
             auto obj = value::asObject(val);
             if (obj && obj->getClassDefinition()->getName() == "Bool")
             {
-                value::Value valueField = obj->getFieldValue("value");
+                value::Value valueField = obj->getFieldValue(::constants::stdlib::box::VALUE);
                 if (value::isBool(valueField))
                 {
                     return value::asBool(valueField);
@@ -81,7 +99,7 @@ namespace vm::runtime::utils
             auto obj = value::asValueObject(val);
             if (obj && obj->getClassName() == "Bool")
             {
-                value::Value valueField = obj->getFieldValue("value");
+                value::Value valueField = obj->getFieldValue(::constants::stdlib::box::VALUE);
                 if (value::isBool(valueField))
                 {
                     return value::asBool(valueField);

@@ -23,6 +23,14 @@ namespace vm
 namespace runtimeTypes::klass
 {
     class InterfaceRegistry; // Forward declaration
+    class ClassDefinition;
+}
+
+namespace value::poolhooks
+{
+    // MYT-629: ObjectInstancePool's purge of a dead class's bucket
+    // (ObjectInstancePool.cpp; a no-op in the language server's stubs).
+    void onClassDestroyed(const runtimeTypes::klass::ClassDefinition* classDef) noexcept;
 }
 
 namespace runtimeTypes::klass
@@ -109,6 +117,13 @@ namespace runtimeTypes::klass
               abstractClass(false), valueClass(false)
         {
         }
+
+        // MYT-629: takes the class's bucket of pooled instances with it
+        // (value::ObjectInstancePool::onClassDestroyed). Inline, as the
+        // implicit destructor was: an out-of-line one measured ~6% slower on
+        // collection_foreach_lambda_hot (JIT) although it never ran in the
+        // loop, from the code generated around it.
+        ~ClassDefinition() { value::poolhooks::onClassDestroyed(this); }
 
         // Query methods
         bool hasField(const std::string& fieldName) const;

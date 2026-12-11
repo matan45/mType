@@ -1,0 +1,9 @@
+iterator: 3 2 1
+toArray:  3 2 1
+same order: true
+after addLast(0): peekFirst 3, peekLast 0
+after enqueue(-1): peekLast -1, size 5
+removeLast: -1
+dequeue (front): 3
+removeFirst: 2
+rest: 1 0

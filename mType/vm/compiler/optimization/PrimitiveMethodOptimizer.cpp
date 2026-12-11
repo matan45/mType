@@ -34,7 +34,10 @@ const std::unordered_map<std::string, bytecode::OpCode> PrimitiveMethodOptimizer
     {"Float::negate", bytecode::OpCode::INVOKE_FLOAT_NEG},
     {"Float::abs", bytecode::OpCode::INVOKE_FLOAT_ABS},
     {"Float::equals", bytecode::OpCode::INVOKE_FLOAT_EQUALS},
-    {"Float::compareTo", bytecode::OpCode::INVOKE_FLOAT_COMPARE},
+    // Float::compareTo is NOT lowered (MYT-576): Float.mt defines a total order
+    // (NaN after every number, equal to NaN) that sorting relies on, while
+    // INVOKE_FLOAT_COMPARE answers 0 for NaN. Generic code (Comparators, sorts)
+    // always runs the Float.mt body, so a lowered direct call would disagree.
     {"Float::getValue", bytecode::OpCode::INVOKE_FLOAT_GET_VALUE},
     {"Float::lessThan", bytecode::OpCode::INVOKE_FLOAT_LESS_THAN},
     {"Float::lessThanOrEqual", bytecode::OpCode::INVOKE_FLOAT_LESS_EQUAL},
@@ -105,6 +108,15 @@ bytecode::OpCode PrimitiveMethodOptimizer::getOptimizedOpCode(const std::string&
 
     // Not optimizable - return generic CALL_METHOD
     return bytecode::OpCode::CALL_METHOD;
+}
+
+std::string PrimitiveMethodOptimizer::methodNameFor(bytecode::OpCode intrinsic) {
+    for (const auto& [qualifiedName, opcode] : methodOptimizations_) {
+        if (opcode == intrinsic) {
+            return qualifiedName.substr(qualifiedName.find("::") + 2);
+        }
+    }
+    return "";
 }
 
 std::string PrimitiveMethodOptimizer::getOptimizationDescription(const std::string& className,

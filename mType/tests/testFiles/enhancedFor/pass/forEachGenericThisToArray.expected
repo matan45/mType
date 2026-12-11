@@ -1,0 +1,3 @@
+this.toArray(): 2
+other.toArray(): 1
+from outside: 3

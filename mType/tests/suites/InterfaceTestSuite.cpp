@@ -362,5 +362,234 @@ namespace tests::testSuite
                 require(!interp.classImplementsInterface("GreeterBase", "IFarewell"),
                         "unrelated interface must stay false on the base class too");
             });
+
+        // === MYT-565: capability probes for the collections/Stream design (spike) ===
+        // Each probe pins what the compiler accepts today for a shape the
+        // MYT-573/576/578/581 designs rely on. Verdicts are recorded on MYT-565.
+        // - "Target" fixtures hold the DESIRED behaviour and are registered
+        //   skipped; un-skip them when the blocking ticket lands.
+        // - "tripwire" fixtures pin TODAY's behaviour (error message or output)
+        //   and flip red when it changes; then un-skip the target / re-pin.
+
+        // Probe 1/1b/2b: generic abstract bases implementing generic interfaces (MYT-573)
+        addOutputVerificationTest("MYT-565 Probe 1 Generic Abstract Base Implements Interface",
+                        passPath + "probeGenericAbstractBaseInterface.mt");
+        // tripwire flipped in MYT-610: inherited interface args are substituted
+        addOutputVerificationTest("MYT-565 Probe 1b Abstract Base Renamed Type Param",
+                        passPath + "probeAbstractBaseRenamedTypeParam.mt");
+        addOutputVerificationTest("MYT-565 Probe 2b Abstract Base Chain With Child Interface",
+                        passPath + "probeAbstractBaseChainChildInterface.mt");
+
+        // Probe 2: subclass repeats `implements` while inheriting a method (fixed by MYT-594)
+        addOutputVerificationTest("MYT-565 Probe 2 Target Subclass Repeats Implements",
+                        passPath + "probeSubclassRepeatsImplementsTarget.mt");
+
+        // Probe 2c: parent-interface methods are checked (fixed by MYT-595)
+        addTestFromFile("MYT-565 Probe 2c Child Interface Parent Method Missing Rejected",
+                        errorPath + "probeChildInterfaceParentMethodMissing.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class 'HalfLst' must implement method 'size' from interface 'Coll<T>' (via 'Lst<T>')");
+
+        // Probe 4/4b: same-name interface methods of different arity. The
+        // tripwires flipped with MYT-581 (AC7); both are pass fixtures now.
+        addOutputVerificationTest("MYT-565 Probe 4 Target Interface Arity Overload",
+                        passPath + "probeInterfaceArityOverloadTarget.mt");
+        addOutputVerificationTest("MYT-565 Probe 4b Extra Overload Declared First Accepted",
+                        passPath + "probeExtraOverloadDeclaredFirst.mt");
+
+        // === MYT-581: ARITY-AWARE INTERFACE METHOD OVERLOADS ===
+        addOutputVerificationTest("MYT-581 Interface Arity Overload",
+                        passPath + "interfaceArityOverload.mt");
+        addOutputVerificationTest("MYT-581 Interface Arity Overload Via Parent Interface",
+                        passPath + "interfaceArityOverloadViaParentInterface.mt");
+        addOutputVerificationTest("MYT-581 Interface Arity Overload Inherited From Base Class",
+                        passPath + "interfaceArityOverloadInheritedFromBase.mt");
+        addOutputVerificationTest("MYT-581 Interface Arity Overload Lambda Argument",
+                        passPath + "interfaceArityOverloadLambdaArgument.mt");
+        addOutputVerificationTest("MYT-581 Interface Arity Overload Generic",
+                        passPath + "interfaceArityOverloadGeneric.mt");
+        addOutputVerificationTest("MYT-581 Interface Arity Overload Hot",
+                        passPath + "interfaceArityOverloadHot.mt");
+        addTestFromFile("MYT-581 Interface Overload Missing Arity Rejected",
+                        errorPath + "interfaceOverloadMissingArity.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class 'Partial' has no overload of method 'put' with 2 parameters, "
+                        "which interface 'Acc' requires");
+        addTestFromFile("MYT-581 Interface Same Arity Overload Rejected",
+                        errorPath + "interfaceSameArityOverload.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Interface 'Sink' declares method 'put' twice with 1 parameters");
+        addTestFromFile("MYT-581 Lambda Typed From The Chosen Overload",
+                        errorPath + "interfaceArityOverloadLambdaTyped.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'noSuchMethod' not found in class 'Int'");
+        addTestFromFile("MYT-581 Overloaded Interface Is Not Functional",
+                        errorPath + "interfaceArityOverloadNotFunctional.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign lambda to non-functional interface 'Op'");
+
+        // Probe 6: bounded method type parameter on an interface method (fixed by MYT-593)
+        addOutputVerificationTest("MYT-565 Probe 6 Target Bounded Interface Method Type Param",
+                        passPath + "probeBoundedInterfaceMethodTypeParamTarget.mt");
+        addOutputVerificationTest("MYT-565 Probe 6b Spaced Bounded Interface Method Type Param",
+                        passPath + "probeBoundedInterfaceMethodTypeParamSpaced.mt");
+        addOutputVerificationTest("MYT-565 Probe 6c Unbounded Interface Method Workaround",
+                        passPath + "probeBoundedInterfaceMethodTypeParamUnbounded.mt");
+
+        // Probe 7: nullable `T?` results through interface receivers (MYT-596)
+        addOutputVerificationTest("MYT-565 Probe 7 Nullable Return Via Interface Narrowed",
+                        passPath + "probeNullableReturnViaInterface.mt");
+        // MYT-608 flipped tripwires 7c and 7e: the `T?` result is checked
+        // through interface and generic class receivers.
+        addTestFromFile("MYT-565 Probe 7c Nullable Return Via Interface Checked",
+                        errorPath + "probeNullableReturnInterfaceUnchecked.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot call method 'getValue' on nullable receiver");
+        addTestFromFile("MYT-565 Probe 7e Nullable Return Via Generic Class Checked",
+                        errorPath + "probeNullableReturnGenericClassUnchecked.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot call method 'getValue' on nullable receiver");
+        // tripwire flipped by MYT-596: the implements-check compares nullability
+        addTestFromFile("MYT-565 Probe 7d Nullable Return Impl Widened Rejected",
+                        errorPath + "probeNullableReturnImplWidened.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has return type 'T?' but interface 'Holder<T>' requires the non-nullable 'T'");
+        // MYT-596: the parameter half of the same rule, and the sound directions
+        addTestFromFile("MYT-596 Implementation Narrows A Nullable Interface Parameter",
+                        errorPath + "myt596ImplNarrowsNullableParameter.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has type 'T' but interface 'Sink<T>' requires the nullable 'T?'");
+        addOutputVerificationTest("MYT-596 Sound Nullability Variance Is Accepted",
+                        passPath + "myt596NullabilityVarianceAllowed.mt");
+        // control: non-generic class receivers ARE checked
+        addTestFromFile("MYT-565 Probe 7 Control Nullable Return Class Receiver Checked",
+                        errorPath + "probeNullableReturnClassReceiverChecked.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot call method 'getValue' on nullable receiver");
+
+        // Probe 9: lambda on a parent-interface method via a child-interface receiver (MYT-581 AC2)
+        addOutputVerificationTest("MYT-565 Probe 9 Lambda On Parent Interface Method",
+                        passPath + "probeLambdaOnParentInterfaceMethod.mt");
+        // tripwire flipped by MYT-614 (item 2): a child-interface receiver now
+        // takes a parent method's signature, so the lambda is typed and its
+        // body is checked (it was a pass fixture printing "compiled")
+        addTestFromFile("MYT-565 Probe 9u Lambda Via Child Interface Typed",
+                        errorPath + "probeLambdaOnParentInterfaceUntyped.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'noSuchMethod' not found in class 'Int'");
+        // control: via the parent-interface receiver the lambda IS typed
+        addTestFromFile("MYT-565 Probe 9 Control Lambda Via Parent Interface Typed",
+                        errorPath + "probeLambdaOnParentInterfaceTypedViaParent.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'noSuchMethod' not found in class 'Int'");
+
+        // Probe 10: script redefines an interface the import closure defines.
+        // Tripwires flipped by MYT-598: a duplicate declaration, like a class.
+        addTestFromFile("MYT-565 Probe 10 Duplicate Non-Generic Comparable Rejected",
+                        errorPath + "probeDuplicateTypeName.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Duplicate interface declaration: 'Comparable' has already been declared as an interface");
+        addTestFromFile("MYT-565 Probe 10b Duplicate Generic Comparable Rejected",
+                        errorPath + "probeDuplicateTypeNameGeneric.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Duplicate interface declaration: 'Comparable' has already been declared as an interface");
+        // MYT-620 (housekeeping): was unregistered and no longer compiled
+        addOutputVerificationTest("Interface Array And List Element Type",
+                        passPath + "interfaceArrayType.mt");
+        // MYT-598: a declaration that repeats the imported one exactly is accepted
+        addOutputVerificationTest("MYT-598 Identical Interface Redeclared",
+                        passPath + "myt598IdenticalInterfaceRedeclared.mt");
+
+        // === MYT-593: generic bound on an interface method's type parameters ===
+        addOutputVerificationTest("MYT-593 Bounded Last Of Two Interface Method Type Params",
+                        passPath + "interfaceMethodBoundedLastOfTwoTypeParams.mt");
+        addOutputVerificationTest("MYT-593 Nested Generics Parse After Bounded Interface Method",
+                        passPath + "interfaceMethodBoundedThenNestedGeneric.mt");
+        addTestFromFile("MYT-593 Extra Closing Angle After Bounded Type Param Rejected",
+                        errorPath + "interfaceMethodBoundedTypeParamExtraGreater.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Expected method name");
+
+        // === MYT-594: inherited methods satisfy the implements-check ===
+        addOutputVerificationTest("MYT-594 Inherited Method With Renamed Type Param",
+                        passPath + "implementsInheritedRenamedTypeParam.mt");
+        addOutputVerificationTest("MYT-594 Inherited Method From Grandparent",
+                        passPath + "implementsInheritedFromGrandparent.mt");
+        addOutputVerificationTest("MYT-594 Inherited Method With Concrete Type Arg",
+                        passPath + "implementsInheritedConcreteTypeArg.mt");
+        addOutputVerificationTest("MYT-594 Implementing Class Declared Before Its Parents",
+                        passPath + "implementsChildDeclaredBeforeParent.mt");
+        addOutputVerificationTest("MYT-594 Interface Satisfied By Object Method",
+                        passPath + "implementsSatisfiedByObjectMethod.mt");
+        addTestFromFile("MYT-594 Inherited Method Wrong Return Type Rejected",
+                        errorPath + "implementsInheritedMethodWrongReturnType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'size' in class 'Sub' has return type 'string' but interface 'Sized' requires 'int' (inherited from 'Base')");
+        addTestFromFile("MYT-594 Inherited Private Method Rejected",
+                        errorPath + "implementsInheritedMethodNotPublic.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'size' in class 'Sub' must be public when implementing interface 'Sized'");
+        addTestFromFile("MYT-594 Concrete Class With Only Abstract Provider Rejected",
+                        errorPath + "implementsConcreteInheritsOnlyAbstract.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class 'Leaf' must implement method 'size' from interface 'Sized'");
+
+        // === MYT-595: the implements-check covers the parent-interface closure ===
+        addOutputVerificationTest("MYT-595 Parent Interface With Concrete Type Args",
+                        passPath + "implementsParentInterfaceConcreteArgs.mt");
+        addOutputVerificationTest("MYT-595 Generic Diamond Parent Interface Checked Once",
+                        passPath + "implementsParentInterfaceDiamondGeneric.mt");
+        addOutputVerificationTest("MYT-595 Array Type Arg Substituted Through Parent Interface",
+                        passPath + "implementsArrayTypeArgSubstitution.mt");
+        addTestFromFile("MYT-595 Grandparent Interface Method Missing Rejected",
+                        errorPath + "implementsGrandparentInterfaceMethodMissing.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class 'X' must implement method 'a' from interface 'A' (via 'C')");
+        addTestFromFile("MYT-595 Parent Interface Param Type Mismatch Rejected",
+                        errorPath + "implementsParentInterfaceParamTypeMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "but interface 'Sink<Apple>' requires 'Apple' (via 'FruitSink')");
+        addTestFromFile("MYT-595 Abstract Class Missing Parent Interface Method Rejected",
+                        errorPath + "implementsAbstractClassMissingParentInterfaceMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class 'AbstractLst' must implement method 'size' from interface 'Coll<T>' (via 'Lst<T>')");
+
+        // === MYT-607: the implements-check substitutes through SupertypeProjector ===
+        addOutputVerificationTest("MYT-607 Inherited Method Through Swapped Type Parameters",
+                        passPath + "myt607InheritedSwappedTypeParams.mt");
+
+        // === MYT-611: arguments of a call through an interface are checked against its signature ===
+        // An interface method has no metadata, so these calls were not checked at all.
+        addTestFromFile("MYT-611 Interface Object Parameter Gets An Int",
+                        errorPath + "myt611InterfaceObjectParamGetsInt.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'take' parameter 1 expects Object but got int");
+        addTestFromFile("MYT-611 Interface Type-Parameter Argument Gets An Int",
+                        errorPath + "myt611InterfaceGenericParamGetsInt.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'accept' parameter 1 expects Num but got int");
+        addTestFromFile("MYT-611 Inherited Interface Method Gets Another Class",
+                        errorPath + "myt611InterfaceInheritedParamWrongClass.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'put' parameter 1 expects Num but got Tag");
+        addTestFromFile("MYT-611 Interface Int Parameter Gets A Float",
+                        errorPath + "myt611InterfaceIntParamGetsFloat.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'apply' parameter 1 expects int but got float");
+        addOutputVerificationTest("MYT-611 Interface Arguments That Fit Still Compile",
+                        passPath + "myt611InterfaceArgumentsThatFit.mt");
+
+        // === MYT-614 (item 3): the argument count of a call through an interface is checked ===
+        // The count used to be checked only at run time ("Instance method not
+        // found: ... with N arguments in class ..."). The collection cases
+        // are in CollectionsTestSuite.
+        addTestFromFile("MYT-614 Functional Interface Called With Two Arguments",
+                        errorPath + "functionalInterfaceWrongArgCount.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'apply' expects 1 parameter(s) but got 2");
+        addTestFromFile("MYT-614 Interface Method Declared With Two Counts Gets A Third",
+                        errorPath + "interfaceArityTwoDeclaredCounts.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'put' expects 1 or 2 parameter(s) but got 3");
     }
 }

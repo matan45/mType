@@ -17,6 +17,16 @@
 
 namespace vm::optimization
 {
+    namespace
+    {
+        // A shrinking rewrite (a constant fold) can complete a pattern window
+        // that starts before it: in `1 - (2 - 3)` the inner fold leaves
+        // `1, -1, SUB` one instruction back. Re-checking that far back finds it
+        // in the same pass instead of costing a whole extra pass (re-analysis
+        // plus a full scan) per nesting level. 2 = widest fold window (3) - 1.
+        constexpr size_t kRewindAfterShrink = 2;
+    }
+
     // === Statistics Implementation ===
 
     void PeepholeOptimizer::Statistics::reset()
@@ -99,6 +109,9 @@ namespace vm::optimization
 
         size_t initialInstructionCount = program.getInstructionCount();
         bool anyOptimizationsApplied = false;
+
+        // The patterns ask the program which function an offset is in.
+        program.invalidateFunctionRanges();
 
         // Analyze the program once before optimization
         cfgAnalyzer.analyze(program);
@@ -213,21 +226,16 @@ namespace vm::optimization
     {
         size_t optimizationsApplied = 0;
         size_t offset = 0;
+        const std::vector<const OptimizationPattern*> active = enabledPatternList();
 
         while (offset < program.getInstructionCount())
         {
             bool appliedAtOffset = false;
+            const size_t countBefore = program.getInstructionCount();
 
-            // Try each pattern at this offset
-            for (const auto& pattern : patterns)
+            // Try each enabled pattern at this offset
+            for (const OptimizationPattern* pattern : active)
             {
-                // Check if pattern is enabled
-                auto it = enabledPatterns.find(pattern->getName());
-                if (it != enabledPatterns.end() && !it->second)
-                {
-                    continue; // Pattern disabled
-                }
-
                 if (tryApplyPattern(*pattern, program, offset))
                 {
                     appliedAtOffset = true;
@@ -244,9 +252,32 @@ namespace vm::optimization
                 // No pattern matched, move to next instruction
                 offset++;
             }
+            else if (program.getInstructionCount() < countBefore)
+            {
+                // Only shrinking rewrites rewind, so the pass still ends.
+                offset = offset > kRewindAfterShrink ? offset - kRewindAfterShrink : 0;
+            }
         }
 
         return optimizationsApplied;
+    }
+
+    std::vector<const OptimizationPattern*> PeepholeOptimizer::enabledPatternList() const
+    {
+        // Looked up once per pass, not at every offset: getName() builds a
+        // std::string, so the per-offset lookup cost as much as the matching
+        // itself on large programs.
+        std::vector<const OptimizationPattern*> active;
+        active.reserve(patterns.size());
+        for (const auto& pattern : patterns)
+        {
+            auto it = enabledPatterns.find(pattern->getName());
+            if (it == enabledPatterns.end() || it->second)
+            {
+                active.push_back(pattern.get());
+            }
+        }
+        return active;
     }
 
     bool PeepholeOptimizer::tryApplyPattern(const OptimizationPattern& pattern,

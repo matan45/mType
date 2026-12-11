@@ -1,47 +1,125 @@
 #include "FunctionCompiler.hpp"
+#include "../types/NullConditionFacts.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
+#include "../analysis/LambdaCaptureStability.hpp"
 #include "../analysis/NestedReferenceCollector.hpp"
+#include "../../../constants/SecurityConstants.hpp"
+#include <algorithm>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace vm::compiler::visitors
 {
-    std::vector<variables::VariableTracker::LocalVariable> FunctionCompiler::captureScopeVariables()
+    namespace
     {
-        std::vector<variables::VariableTracker::LocalVariable> capturedVars;
+        // MYT-612: `break` and `continue` in a lambda body bind to the loops
+        // and switches of that body only. The enclosing function's loops
+        // stayed open while the body compiled, so a `break` in a lambda
+        // written inside a loop jumped out of that loop.
+        class BreakTargetIsolation
+        {
+        public:
+            explicit BreakTargetIsolation(CompilerContext& context)
+                : ctx(context), loops(std::move(context.loopManager)), switches(std::move(context.switchManager))
+            {
+                ctx.loopManager = control::LoopContextManager{};
+                ctx.switchManager = control::SwitchContextManager{};
+            }
+            ~BreakTargetIsolation()
+            {
+                ctx.loopManager = std::move(loops);
+                ctx.switchManager = std::move(switches);
+            }
+            BreakTargetIsolation(const BreakTargetIsolation&) = delete;
+            BreakTargetIsolation& operator=(const BreakTargetIsolation&) = delete;
+
+        private:
+            CompilerContext& ctx;
+            control::LoopContextManager loops;
+            control::SwitchContextManager switches;
+        };
+    }
+
+    std::vector<variables::VariableTracker::LocalVariable> FunctionCompiler::visibleScopeVariables() const
+    {
+        std::vector<variables::VariableTracker::LocalVariable> visibleVars;
         const auto& currentLocals = ctx.variableTracker.getLocals();
 
-        // Capture all variables from the current function frame.
+        // All variables of the current function frame.
         size_t currentFrameStart = ctx.functionFrameManager.isInFunction()
                                        ? ctx.functionFrameManager.currentFrame().localStartSlot
                                        : 0;
 
-        for (const auto& local : currentLocals)
+        // MYT-612: one variable per name, the one the name resolves to
+        // (the last declared, as VariableTracker::findVisibleLocal finds it).
+        // A lambda's frame numbers its slots from 0, so the locals of the
+        // frames around it were captured again at every nesting level: a
+        // lambda nested ten deep captured 511 variables.
+        std::unordered_map<std::string, size_t> lastDeclared;
+        for (size_t i = 0; i < currentLocals.size(); ++i)
         {
-            if (local.slot >= currentFrameStart)
+            if (currentLocals[i].slot >= currentFrameStart)
             {
-                capturedVars.push_back(local);
-                // Mark captured to prevent slot reuse.
-                ctx.variableTracker.markVariableAsCaptured(local.slot);
+                lastDeclared[currentLocals[i].name] = i;
+            }
+        }
+        for (size_t i = 0; i < currentLocals.size(); ++i)
+        {
+            const auto& local = currentLocals[i];
+            if (local.slot >= currentFrameStart && lastDeclared[local.name] == i)
+            {
+                visibleVars.push_back(local);
             }
         }
 
+        return visibleVars;
+    }
+
+    // MYT-613: a lambda captures the variables its body names, not every
+    // variable in scope. A lambda in a large function carried every local:
+    // one LAMBDA operand, one shared-frame registration at creation and one
+    // stack slot per call for each. The names come from the whole body, the
+    // bodies of lambdas nested in it included (they capture through this
+    // lambda's frame); the collector does not track scope, so a name the body
+    // declares itself still counts, which the shadowing checks rely on. When
+    // the collector gives up on an unknown node, everything is captured.
+    // `this` is always captured: a bare field name or method call in the body
+    // goes through it without naming it.
+    std::vector<variables::VariableTracker::LocalVariable> FunctionCompiler::captureScopeVariables(
+        ast::LambdaNode* node, const std::vector<variables::VariableTracker::LocalVariable>& visibleVars)
+    {
+        const auto refs = analysis::NestedReferenceCollector::collect(node);
+        std::vector<variables::VariableTracker::LocalVariable> capturedVars;
+        for (const auto& local : visibleVars)
+        {
+            if (refs.pessimistic || local.name == "this" || refs.names.count(local.name) > 0)
+            {
+                // Mark captured to prevent slot reuse.
+                ctx.variableTracker.markVariableAsCaptured(local.slot);
+                capturedVars.push_back(local);
+            }
+        }
         return capturedVars;
     }
 
     std::vector<std::string> FunctionCompiler::setupLambdaFrame(ast::LambdaNode* node,
+                                            const std::vector<variables::VariableTracker::LocalVariable>& visibleVars,
                                             const std::vector<variables::VariableTracker::LocalVariable>& capturedVars,
                                             const std::string& lambdaFuncName)
     {
         const auto& params = node->getParameters();
         std::vector<std::string> parameterTypeNames;
 
-        // C# semantics: lambda parameters cannot shadow outer-scope variables.
+        // C# semantics: lambda parameters cannot shadow outer-scope variables
+        // (any in scope, captured or not).
         for (const auto& param : params)
         {
-            for (const auto& captured : capturedVars)
+            for (const auto& captured : visibleVars)
             {
                 if (param.name == captured.name)
                 {
@@ -179,97 +257,107 @@ namespace vm::compiler::visitors
                                                  const std::vector<variables::VariableTracker::LocalVariable>&
                                                  capturedVars,
                                                  size_t currentFrameStart,
-                                                 const std::vector<variables::VariableTracker::LocalVariable>&
-                                                 currentLocals,
+                                                 const std::vector<bool>& byValue,
                                                  const std::string& lambdaFuncName)
     {
         const auto& params = node->getParameters();
 
-        // Operands layout: [lambdaStart, paramCount, captureCount, parentLocalCount,
-        //                   functionNameIdx, captureSlot1..N, paramNameIdx1..N,
-        //                   capturedNameIdx1..N, parentNameIdx1, parentSlot1, ...]
+        // Operands layout: [lambdaStart, paramCount, captureCount, parentLocalCount, functionNameIdx,
+        //                   captureSlot1..N, paramNameIdx1..N, capturedNameIdx1..N,
+        //                   captureModeWord1..M]
+        // MYT-612: the parent name/slot pairs that followed the names were
+        // never read; they are no longer emitted (parentLocalCount is 0).
+        // After the names comes one capture-mode bit per capture (set: by
+        // value), 64 per word. A program compiled before has no words, so
+        // every capture is by reference there.
         std::vector<uint64_t> operands;
         operands.push_back(static_cast<uint64_t>(lambdaStart));
         operands.push_back(static_cast<uint64_t>(params.size()));
         operands.push_back(static_cast<uint64_t>(capturedVars.size()));
-        operands.push_back(static_cast<uint64_t>(currentLocals.size()));
+        operands.push_back(0u);
 
         size_t funcNameIdx = ctx.program.getConstantPool().addString(lambdaFuncName);
         operands.push_back(static_cast<uint64_t>(funcNameIdx));
 
         for (const auto& capture : capturedVars)
         {
-            size_t relativeSlot = capture.slot - currentFrameStart;
-            operands.push_back(static_cast<uint64_t>(relativeSlot));
+            operands.push_back(static_cast<uint64_t>(capture.slot - currentFrameStart));
         }
-
         for (const auto& param : params)
         {
-            size_t nameIndex = ctx.program.getConstantPool().addString(param.name);
-            operands.push_back(static_cast<uint64_t>(nameIndex));
+            operands.push_back(static_cast<uint64_t>(ctx.program.getConstantPool().addString(param.name)));
         }
-
         for (const auto& capture : capturedVars)
         {
-            size_t nameIndex = ctx.program.getConstantPool().addString(capture.name);
-            operands.push_back(static_cast<uint64_t>(nameIndex));
+            operands.push_back(static_cast<uint64_t>(ctx.program.getConstantPool().addString(capture.name)));
         }
-
-        // Parent local name->slot mapping for late-bound access.
-        for (const auto& local : currentLocals)
+        for (size_t word = 0; word * 64 < byValue.size(); ++word)
         {
-            size_t nameIndex = ctx.program.getConstantPool().addString(local.name);
-            operands.push_back(static_cast<uint64_t>(nameIndex));
-            operands.push_back(static_cast<uint64_t>(local.slot));
+            uint64_t bits = 0;
+            for (size_t bit = 0; bit < 64 && word * 64 + bit < byValue.size(); ++bit)
+            {
+                bits |= byValue[word * 64 + bit] ? (uint64_t{1} << bit) : 0;
+            }
+            operands.push_back(bits);
         }
 
+        if (operands.size() > constants::security::MAX_OPERANDS_PER_INSTR)
+        {
+            throw errors::TypeException(
+                "A lambda here captures too many variables (" + std::to_string(capturedVars.size()) +
+                "): move it into a smaller function", node->getLocation());
+        }
         ctx.emitter.emitWithLocation(bytecode::OpCode::LAMBDA, operands, node);
     }
 
     value::Value FunctionCompiler::compileLambda(ast::LambdaNode* node)
     {
-        static size_t lambdaCounter = 0;
-        std::string lambdaFuncName = "__lambda_" + std::to_string(lambdaCounter++);
+        // MYT-629: numbered per program, not per process.
+        std::string lambdaFuncName = ctx.program.nextLambdaName();
 
         ctx.emitter.emitWithLocation(bytecode::OpCode::JUMP, 0u, node);
         size_t skipJump = ctx.program.getCurrentOffset() - 1;
-
         size_t lambdaStart = ctx.program.getCurrentOffset();
-
         size_t savedNextLocalSlot = ctx.variableTracker.getNextLocalSlot();
 
-        const auto& currentLocals = ctx.variableTracker.getLocals();
-        auto capturedVars = captureScopeVariables();
+        const auto visibleVars = visibleScopeVariables();
+        auto capturedVars = captureScopeVariables(node, visibleVars);
         size_t currentFrameStart = ctx.functionFrameManager.isInFunction()
                                        ? ctx.functionFrameManager.currentFrame().localStartSlot
                                        : 0;
-
-        // MYT-215: a lambda created inside a loop cannot capture a variable whose
-        // slot has been reassigned (the for-loop counter is the canonical case).
-        // Reference capture would let every lambda in the loop see the post-loop
-        // value (the closure-over-loop-var footgun). Force the user to snapshot
-        // into a fresh local in the loop body. captureScopeVariables() over-
-        // captures, so filter to names the lambda body actually references —
-        // otherwise we'd also reject lambdas that never read the loop counter.
-        if (ctx.loopManager.isInLoop())
-        {
-            auto refs = analysis::NestedReferenceCollector::collect(node);
-            for (const auto& captured : capturedVars)
-            {
-                if (!captured.isMutated) continue;
-                if (!refs.pessimistic && refs.names.find(captured.name) == refs.names.end()) continue;
-                throw errors::TypeException(
-                    "Variable '" + captured.name + "' is mutated within the enclosing "
-                    "loop and cannot be captured by a lambda. Copy it to a new local "
-                    "first (e.g., `int snap = " + captured.name + ";` and capture `snap`).",
-                    node->getLocation());
-            }
-        }
+        auto stability = analyzeLambdaCaptures(node, capturedVars);
+        checkLambdaCaptures(node, capturedVars, stability);
+        const std::vector<bool> byValue = lambdaCaptureModes(capturedVars, stability);
 
         ctx.variableTracker.resetLocalSlot();
+        preRegisterLambda(node, lambdaFuncName, lambdaStart);
+        std::vector<std::string> parameterTypes = setupLambdaFrame(node, visibleVars, capturedVars, lambdaFuncName);
 
-        // Pre-register lambda metadata so exception tables can be added during
-        // body compilation.
+        size_t localCount = 0;
+        std::vector<std::string> localVarNames;
+        {
+            BreakTargetIsolation isolation(ctx);
+            compileLambdaBody(node, std::move(stability));
+            localVarNames = lambdaLocalNames(localCount);
+        }
+        ctx.variableTracker.endScope();
+        ctx.functionFrameManager.exitFunctionFrame();
+
+        size_t lambdaEnd = ctx.program.getCurrentOffset();
+        ctx.program.patchJump(skipJump, static_cast<uint64_t>(lambdaEnd));
+        registerLambdaMetadata(node, lambdaFuncName, lambdaStart, lambdaEnd, std::move(parameterTypes),
+                               std::move(localVarNames), localCount);
+
+        emitLambdaInstruction(lambdaStart, node, capturedVars, currentFrameStart, byValue, lambdaFuncName);
+        ctx.variableTracker.setLocalSlot(savedNextLocalSlot);
+        return std::monostate{};
+    }
+
+    // Registered before the body compiles, so exception tables can be added
+    // during body compilation.
+    void FunctionCompiler::preRegisterLambda(ast::LambdaNode* node, const std::string& lambdaFuncName,
+                                             size_t lambdaStart)
+    {
         bytecode::BytecodeProgram::FunctionMetadata tempMetadata;
         tempMetadata.name = lambdaFuncName;
         tempMetadata.startOffset = lambdaStart;
@@ -281,48 +369,47 @@ namespace vm::compiler::visitors
         tempMetadata.isStatic = false;
         tempMetadata.isNative = false;
         ctx.program.registerFunction(lambdaFuncName, tempMetadata);
+    }
 
-        std::vector<std::string> parameterTypes = setupLambdaFrame(node, capturedVars, lambdaFuncName);
-
-        // Lambda body compiles in the enclosing class context — ctx.currentClassNode
-        // is already set from the enclosing class/method compilation.
-
+    // Lambda body compiles in the enclosing class context — ctx.currentClassNode
+    // is already set from the enclosing class/method compilation.
+    void FunctionCompiler::compileLambdaBody(ast::LambdaNode* node, analysis::CaptureStability stability)
+    {
         auto* body = node->getBody();
+        // MYT-608: a lambda may run after a field changed, so only variable
+        // facts from outside hold in its body.
+        types::NullNarrowingBarrier outerFieldFacts(ctx.nullNarrowing, types::NullNarrowingTracker::Barrier::Paths);
+        // MYT-611: nor does a fact about a variable that can be assigned
+        // before the lambda runs (`if (b != null) { r = () -> b.value; }
+        // b = null;` used to compile and fail at run time).
+        ctx.nullNarrowing.hideOuterFacts(std::move(stability.unstableNames), stability.allUnstable);
+
         if (node->isExpressionLambda())
         {
             body->accept(ctx.visitor);
-
-            if (node->getIsAsync())
-            {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::CREATE_PROMISE, node);
-            }
-
-            ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, node);
         }
         else
         {
             // New scope for the body so it can shadow captured variables.
             ctx.variableTracker.beginScope();
-
             body->accept(ctx.visitor);
-
             ctx.variableTracker.endScope();
-
             // Implicit return null if no explicit return.
             ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
-
-            if (node->getIsAsync())
-            {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::CREATE_PROMISE, node);
-            }
-
-            ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, node);
         }
+        if (node->getIsAsync())
+        {
+            ctx.emitter.emitWithLocation(bytecode::OpCode::CREATE_PROMISE, node);
+        }
+        ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, node);
+    }
 
-        // Capture local variable names for debugging before exiting the frame.
+    // Local variable names for debugging, collected before the frame exits.
+    std::vector<std::string> FunctionCompiler::lambdaLocalNames(size_t& localCount) const
+    {
         const auto& locals = ctx.variableTracker.getLocals();
         const auto& currentFrame = ctx.functionFrameManager.currentFrame();
-        size_t localCount = ctx.functionFrameManager.getLocalCount();
+        localCount = ctx.functionFrameManager.getLocalCount();
         std::vector<std::string> localVarNames(localCount);
         for (const auto& local : locals)
         {
@@ -335,18 +422,16 @@ namespace vm::compiler::visitors
                 }
             }
         }
+        return localVarNames;
+    }
 
-        ctx.variableTracker.endScope();
-        ctx.functionFrameManager.exitFunctionFrame();
-
-        size_t lambdaEnd = ctx.program.getCurrentOffset();
-
-        ctx.program.patchJump(skipJump, static_cast<uint64_t>(lambdaEnd));
-
+    void FunctionCompiler::registerLambdaMetadata(ast::LambdaNode* node, const std::string& lambdaFuncName,
+                                                  size_t lambdaStart, size_t lambdaEnd,
+                                                  std::vector<std::string> parameterTypes,
+                                                  std::vector<std::string> localVarNames, size_t localCount)
+    {
         // Preserve exception table built during body compilation.
-        auto* existingMetadata = const_cast<bytecode::BytecodeProgram::FunctionMetadata*>(
-            ctx.program.getFunction(lambdaFuncName)
-        );
+        const auto* existingMetadata = ctx.program.getFunction(lambdaFuncName);
 
         bytecode::BytecodeProgram::FunctionMetadata metadata;
         metadata.name = lambdaFuncName;
@@ -354,22 +439,17 @@ namespace vm::compiler::visitors
         metadata.instructionCount = lambdaEnd - lambdaStart;
         metadata.localCount = localCount;
         metadata.parameterCount = node->getParameters().size();
-        metadata.parameterTypes = parameterTypes;
+        metadata.parameterTypes = std::move(parameterTypes);
         metadata.returnType = "auto";
         metadata.isNative = false;
         metadata.isAsync = node->getIsAsync();
-        metadata.localVariableNames = localVarNames;
+        metadata.localVariableNames = std::move(localVarNames);
 
-        if (existingMetadata) {
+        if (existingMetadata)
+        {
             metadata.exceptionTable = existingMetadata->exceptionTable;
         }
 
         ctx.program.registerFunction(lambdaFuncName, metadata);
-
-        emitLambdaInstruction(lambdaStart, node, capturedVars, currentFrameStart, currentLocals, lambdaFuncName);
-
-        ctx.variableTracker.setLocalSlot(savedNextLocalSlot);
-
-        return std::monostate{};
     }
 }

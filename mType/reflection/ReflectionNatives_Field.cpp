@@ -1,6 +1,7 @@
 #include "ReflectionNatives.hpp"
 #include <cstddef>
 #include <cstdint>
+#include "ReflectionArrayMirror.hpp"
 #include "ReflectionHandle.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../value/ObjectInstance.hpp"
@@ -24,6 +25,7 @@ namespace reflection
         auto classDef = handleRegistry.getClass(classHandle);
         if (!classDef)
         {
+            if (array_mirror::typeOf(classHandle)) throw errors::RuntimeException("Field not found: " + fieldName);
             throw errors::RuntimeException("Invalid class handle");
         }
 
@@ -87,6 +89,7 @@ namespace reflection
         auto classDef = handleRegistry.getClass(classHandle);
         if (!classDef)
         {
+            if (array_mirror::typeOf(classHandle)) return array_mirror::emptyHandleArray();
             throw errors::RuntimeException("Invalid class handle");
         }
 

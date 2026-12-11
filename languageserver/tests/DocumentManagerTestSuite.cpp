@@ -283,6 +283,73 @@ void DocumentManagerTestSuite::registerTests(LspTestHarness& harness) {
                 "test(Animal)");
         });
 
+    // MYT-581 — an interface may overload a name by arity. Each overload is
+    // required on its own; a class providing both raises nothing, a class
+    // providing one raises exactly one diagnostic, whatever the class's
+    // declaration order.
+    harness.addTest("MYT-581: interface arity overloads are each required", []() {
+        const std::string src =
+            "class Apple {}\n"
+            "interface Acc<T> {\n"
+            "    function put(T a): void;\n"
+            "    function put(T a, T b): void;\n"
+            "}\n"
+            "class Both implements Acc<Apple> {\n"
+            "    public function put(Apple a, Apple b): void {}\n"
+            "    public function put(Apple a): void {}\n"
+            "}\n"
+            "class OnlyOne implements Acc<Apple> {\n"
+            "    public function put(Apple a): void {}\n"
+            "}\n";
+        auto docMgr = makeDocManager("file:///myt581_overloads.mt", src);
+        auto* doc = docMgr->getDocument("file:///myt581_overloads.mt");
+        require(doc != nullptr && doc->isParsed, "document should parse");
+        int missing = 0;
+        for (const auto& d : doc->diagnostics) {
+            if (d.sourceExceptionType != "MissingInterfaceMethod") continue;
+            ++missing;
+            require(d.message.find("OnlyOne") != std::string::npos,
+                "only OnlyOne lacks an overload, got: " + d.message);
+        }
+        require(missing == 1, "expected one MissingInterfaceMethod (OnlyOne lacks put(T, T)), got "
+            + std::to_string(missing));
+    });
+
+    // MYT-630 — a method's own type parameters match by position, as in the
+    // engine's implements-check: renamed ones implement the interface method
+    // (in parameter, array, generic-argument and return types, with the
+    // class's own type argument substituted around them); another number of
+    // type parameters does not.
+    harness.addTest("MYT-630: renamed method type parameters implement the interface method", []() {
+        const std::string src =
+            "class Apple {}\n"
+            "class Box<T> {}\n"
+            "interface Ops<K> {\n"
+            "    function <T> id(T x): T;\n"
+            "    function <T> firstOf(T[] items, K key): Box<T>;\n"
+            "}\n"
+            "class Renamed implements Ops<Apple> {\n"
+            "    public function <A> id(A x): A { return x; }\n"
+            "    public function <E> firstOf(E[] items, Apple key): Box<E> { return new Box<E>(); }\n"
+            "}\n"
+            "class TwoParams implements Ops<Apple> {\n"
+            "    public function <A, B> id(A x): A { return x; }\n"
+            "    public function <E> firstOf(E[] items, Apple key): Box<E> { return new Box<E>(); }\n"
+            "}\n";
+        auto docMgr = makeDocManager("file:///myt630_renamed.mt", src);
+        auto* doc = docMgr->getDocument("file:///myt630_renamed.mt");
+        require(doc != nullptr && doc->isParsed, "document should parse");
+        int missing = 0;
+        for (const auto& d : doc->diagnostics) {
+            if (d.sourceExceptionType != "MissingInterfaceMethod") continue;
+            ++missing;
+            require(d.message.find("TwoParams") != std::string::npos,
+                "only TwoParams declares another number of type parameters, got: " + d.message);
+        }
+        require(missing == 1, "expected one MissingInterfaceMethod (TwoParams.id), got "
+            + std::to_string(missing));
+    });
+
     // MYT-496 — registered types now keep their full spelling on BOTH sides
     // of the implements-check, so generic and array parameters must still
     // match after substitution, and array element types are now compared.
@@ -349,6 +416,9 @@ void DocumentManagerTestSuite::registerTests(LspTestHarness& harness) {
 
     // MYT-535 — lexer errors.
     registerMyt535DocumentManagerTests(harness);
+
+    // MYT-594 — inherited methods satisfy the implements-check.
+    registerMyt594DocumentManagerTests(harness);
 }
 
 } // namespace mtype::lsp::test

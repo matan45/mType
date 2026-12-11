@@ -1,6 +1,7 @@
 #pragma once
 #include <string>
 #include <cstddef>
+#include <cstdint>
 #include "../context/ExecutionContext.hpp"
 #include "../../../environment/Environment.hpp"
 #include "ErrorLocationHelper.hpp"
@@ -24,10 +25,13 @@ namespace vm::runtime::utils
          */
         static void checkBounds(const ExecutionContext& context,
                               const std::shared_ptr<environment::Environment>& env,
-                              int index, size_t arraySize,
+                              int64_t index, size_t arraySize,
                               const std::string& arrayType = "Array")
         {
-            if (index < 0 || static_cast<size_t>(index) >= arraySize) {
+            // MYT-608: int64_t, not int. The callers index with the full
+            // int64 value, so truncating here let 2^32 + k pass the check and
+            // then read past the end of the array.
+            if (index < 0 || static_cast<uint64_t>(index) >= arraySize) {
                 ErrorLocationHelper::throwUserException(context, env,
                     "IndexOutOfBoundsException",
                     arrayType + " index out of bounds: " + std::to_string(index) +
@@ -48,7 +52,7 @@ namespace vm::runtime::utils
         template<typename ArrayType>
         static void checkBounds(const ExecutionContext& context,
                               const std::shared_ptr<environment::Environment>& env,
-                              int index, const ArrayType& array,
+                              int64_t index, const ArrayType& array,
                               const std::string& arrayTypeName = "Array")
         {
             checkBounds(context, env, index, array->size(), arrayTypeName);

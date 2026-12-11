@@ -276,5 +276,63 @@ namespace tests::testSuite
         addTestFromFile("Lambda Capture Mutable Loop Var Error (MYT-215)",
                         errorPath + "lambdaCaptureMutableLoopVar.mt",
                         TestType::ERROR_EXPECTED);
+
+        // === MYT-609: a captured type-inferred local keeps its type ===
+        addOutputVerificationTest("MYT-609 Captured Inferred Local Widens In A Lambda",
+                        passPath + "myt609LambdaCapturedInferredLocal.mt");
+
+        // === MYT-612: a variable declared in a loop is captured per iteration (Java's rule) ===
+        addOutputVerificationTest("MYT-612 Per-Iteration Capture Of Loop Variables",
+                        passPath + "myt612PerIterationCapture.mt");
+        addOutputVerificationTest("MYT-612 Lambda Reads Back Its Reassigned Parameter",
+                        passPath + "myt612LambdaParameterReassigned.mt");
+        addTestFromFile("MYT-612 Loop Variable Assigned After The Lambda Captures It",
+                        errorPath + "myt612CaptureReassignedAfterLambda.mt",
+                        TestType::ERROR_EXPECTED,
+                        "assigned after the lambda captures it");
+        addTestFromFile("MYT-612 Loop Variable Assigned Inside The Capturing Lambda",
+                        errorPath + "myt612CaptureAssignedInsideLambda.mt",
+                        TestType::ERROR_EXPECTED,
+                        "assigned after the lambda captures it");
+        addTestFromFile("MYT-612 Loop Variable Assigned Again By An Inner Loop",
+                        errorPath + "myt612CaptureInnerLoopReassign.mt",
+                        TestType::ERROR_EXPECTED,
+                        "assigned after the lambda captures it");
+        addTestFromFile("MYT-612 Break In A Lambda Written Inside A Loop",
+                        errorPath + "myt612BreakInsideLambdaInLoop.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Break outside of loop or switch");
+        addTestFromFile("MYT-612 Continue In A Lambda Written Inside A Loop",
+                        errorPath + "myt612ContinueInsideLambdaInLoop.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Continue outside of loop");
+        addTestFromFile("MYT-612 Field Store On A Captured Loop Value Object",
+                        errorPath + "myt612PerIterationValueFieldWrite.mt",
+                        TestType::ERROR_EXPECTED,
+                        "assigned after the lambda captures it");
+        // MYT-631: a call of a method that changes `this` stores to the variable too.
+        addOutputVerificationTest("MYT-631 Changing Method Before The Capture, Reading Method After",
+                        passPath + "myt631CaptureAfterMutatingCall.mt");
+        addTestFromFile("MYT-631 Changing Method On A Captured Loop Value Object",
+                        errorPath + "myt631CaptureChangedByCallAfterLambda.mt",
+                        TestType::ERROR_EXPECTED,
+                        "assigned after the lambda captures it");
+
+        // === MYT-622: a lambda's store to a captured local is not lost ===
+        // Creating a later lambda in the same function, and nested lambdas.
+        addOutputVerificationTest("MYT-622 Captured Write Survives A Later Lambda",
+                        passPath + "myt622CapturedWriteSurvivesLaterLambda.mt");
+        // Readers that take locals from the operand stack (quickened loads,
+        // OSR, array length, fused call sites) see the lambda's store.
+        addOutputVerificationTest("MYT-622 Captured Write Seen By Direct Stack Readers",
+                        passPath + "myt622CapturedWriteDirectReaders.mt");
+
+        // === MYT-613: a lambda captures only the variables its body names ===
+        addOutputVerificationTest("MYT-613 Lambda In A Function With 140 Locals",
+                        passPath + "myt613LambdaCapturesOnlyReferenced.mt");
+        addTestFromFile("MYT-613 Lambda Naming More Variables Than It Can Capture",
+                        errorPath + "myt613LambdaTooManyCaptures.mt",
+                        TestType::ERROR_EXPECTED,
+                        "A lambda here captures too many variables (130)");
     }
 }

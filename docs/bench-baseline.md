@@ -6,130 +6,517 @@ See `docs/benchmarks.md` for how to update.
 Only the most recent run is kept here; prior runs live in git history
 (`git log -p docs/bench-baseline.md`).
 
-## 2026-06-02 — baseline refresh on branch MYT-373
+## 2026-12-04 — baseline refresh on branch MYT-568
 
-- Machine: dev machine (Windows 11 Home)
-- Commit: branch `MYT-373` (null-narrowing facts — `&&` / `||` short-circuit
-  and guard-clause/loop-condition narrowing). The change is **compile-time
-  only** (bytecode compiler + type inference); no runtime/JIT path is
-  touched, so steady-state hot numbers should not move. Movements below
-  reflect run-to-run variance vs the 2026-05-23 MYT-361 baseline.
-- Build: Release x64, MSVC v145
-- Invocation: `mType.exe --benchmark` (jit=on, warmup=1, measured=3)
-- New this run: three MYT-373 null-narrowing-matrix benchmarks
-  (`null_narrowing_hot`, `null_guard_clause_hot`, `null_narrowing_while_hot`)
-  — no prior baseline, so excluded from the movement tables.
+- Machine: dev machine (Windows 11 Home), Intel Core i9-14900HX
+  (8 P-cores + 16 E-cores, 32 logical processors), on AC power, Windows
+  "Balanced" power plan.
+- Commit: `c32b5cad` on branch `MYT-568` (off MYT-567 @ `15ee8843`). MYT-568
+  adds six collection/stream benchmarks ahead of the MYT-573 base-class
+  refactor. It changes no runtime, JIT or library code.
+- Build: Release x64, MSVC v145 (`mType.exe` SHA-256 `cff15cd2…fbb8ee`).
+- Invocations, back to back, 21:20–21:30 local time:
+  - `mType.exe --benchmark --jit-stats` (jit=on, warmup=1, measured=3): 115 s wall.
+  - `mType.exe --benchmark --no-jit` (jit=off, warmup=1, measured=3): 443 s wall.
+- **Provisional: the machine was not idle.** Another session was editing and
+  building this checkout during these runs.
+  - **Build overlap.** Its C++ build wrote object files from 21:20 to 21:23,
+    overlapping the JIT-on run.
+  - **Library edits.** It edited `lib/*.mt` at 21:24, during the `--no-jit`
+    run. `git diff` shows those edits are comments only, so the scripts
+    compiled to the same bytecode and every checksum matched.
+  - **Effect on JIT-on times.** The build load may have inflated some of
+    them. The evidence says the effect was small:
+    - Three new benchmarks had a comparable single-file run earlier that
+      evening, before the other session's build. Their JIT-on medians match
+      it within 8%.
+    - All six `--no-jit` medians match that evening's integration-suite
+      timings within 4%.
+  - **Solo and recheck runs.** These (below) ran after 21:30 while the other
+    session was running test suites; treat them the same way.
 
-### Notable movements vs prior 2026-05-23 (MYT-361) baseline
+  Rerun on an idle machine before relying on any movement under about 10%.
+- **Pinned to the P-cores.** Both runs used affinity mask `0xFFFF` (logical
+  processors 0–15, EfficiencyClass 1 on this CPU), inherited from the
+  launching shell:
+
+  ```powershell
+  [Diagnostics.Process]::GetCurrentProcess().ProcessorAffinity = [IntPtr]0xFFFF
+  ```
+
+  An unpinned run of the same binary earlier the same evening ran about 2×
+  slower from the fourth script onward (211 s and 892 s wall). That fits
+  Windows moving the benchmark thread onto an E-core, and pinning removed it,
+  so that run was discarded. Earlier sections did not record affinity.
+- Correctness: no `[FAILED]` rows in either tier. Each of the six new
+  benchmarks printed its `.expected` checksum on all four runs (warmup + 3) in
+  both tiers.
+- No prior number, so excluded from the movement tables:
+  - `field_compare_hot` (MYT-611)
+  - `value_class_array_field_write` (MYT-612)
+  - the six MYT-568 scripts
+- This is the first `--no-jit` summary in this file. See the Notes on how it
+  relates to MYT-451's interpreter-tier record.
+
+### New in MYT-568: collections and streams before MYT-573
+
+The JIT-on and `--no-jit` columns are medians from the summaries below,
+measured inside the full suite. The "Solo" columns run the same file on its
+own (`--benchmark=<file>`, same binary and pinning) for a like-for-like check
+when MYT-573 re-measures one file. All times are in ms.
+
+| Benchmark | Path under test | Sizes | JIT on | `--no-jit` | Solo JIT on | Solo `--no-jit` |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| `collection_foreach_lambda_hot` | `xs.stream().forEach(Consumer<Int>)`; no collection has `forEach` until MYT-574 | M = 1000, N = 500 | 1023.09 | 2544.22 | 1028.33 | 2678.03 |
+| `list_sort_hot` | `ArrayList<Int>.sort(lambda)` (was `sortWith`) → `SortUtils::quicksort` | random 2000 × 10 rounds; sorted and reversed 300 × 4 rounds | 1909.45 | 792.13 | 1910.51 | 825.45 |
+| `stream_distinct_hot` | `stream().distinct().count()` | **M = 8** (4 values × 2), N = 5000; MYT-254 limit, see below | 332.79 | 523.75 | 335.57 | 545.00 |
+| `map_iteration_hot` | keys and `entryIterator()` over `HashMap<Int,Int>` (native store) and `HashMap<GridKey,Int>` (script path) | 32 × 32 = 1024 entries per map, N = 40 | 1228.49 | 1656.96 | 1318.45 | 1659.28 |
+| `stream_collect_hot` | `stream().toArray()`, the only collecting terminal today | **M = 8**, N = 25000; MYT-254 limit, see below | 328.26 | 1078.74 | 344.17 | 1085.10 |
+| `list_iface_iteration_hot` | explicit `Iterator<Int>` through a `List<Int>`-typed variable | M = 1000, N = 2000 | 1431.59 | 6130.85 | 1477.03 | 6293.80 |
+
+**Stream inner-sequence size (MYT-254).** Both stream benchmarks use M = 8,
+the size `stream_pipeline_hot` has always run at.
+`docs/limitations.md:26` still says depth-2 OSR stream pipelines can hang at
+"~6 or more elements". Jira marks MYT-254 Done. On this code, M = 16
+completes with output identical to `--no-jit` for `stream_distinct_hot`,
+`stream_collect_hot` and `stream_pipeline_hot`. M stays at 8 so the numbers
+compare with `stream_pipeline_hot`. Sequences this small under-represent real
+pipelines, so compare these two rows only with runs at the same M.
+
+### Re-measured after MYT-571..579 (2026-12-05, branch MYT-571-580)
+
+The library was A/B tested with one exe, so there is no code-placement noise. Each run used the same benchmark scripts, the pre-epic library (`git archive HEAD`) against the new one, pinned to the P-cores. The figures are the min of 3, in ms.
+
+| Benchmark | JIT before | JIT after | `--no-jit` before | `--no-jit` after | Story |
+|---|---|---|---|---|---|
+| `list_sort_hot` | 1788 | 447 (−75 %) | 745 | 480 (−36 %) | MYT-576 stable iterative merge sort |
+| `stream_collect_hot` | 311 | 591 (+90 %) | 924 | 1010 (+9 %) | MYT-578 |
+| `stream_distinct_hot` | 287 | 341 (+19 %) | 449 | 577 (+29 %) | MYT-579 |
+| `list_iface_iteration_hot` | 1376 | 2766 (+101 %) | 5278 | 5392 (+2 %) | MYT-625 |
+| `collection_foreach_lambda_hot` | 896 | 1364 (+52 %) | 2175 | 2263 (+4 %) | MYT-625 |
+| `map_iteration_hot` | 1039 | 1294 (+25 %) | 1404 | 1624 (+16 %) | MYT-625 |
+
+Two separate costs are folded into these numbers:
+
+- **Compile time.** A script that only imports `ArrayList` and streams takes 49 ms before and 180 ms after in benchmark mode; the import closure grew from 1731 to 2921 lines. The peephole pass was quadratic and is fixed, and the remaining gap is under investigation.
+- **JIT bailouts.** The JIT rejects any function containing `THROW` or `TRY_BEGIN`. Since the fail-loud contracts landed, 135 of 314 collection, iterator and stream methods contain one, including `ArrayList.get`/`add`/`set` and every iterator's `next()`. In `stream_collect_hot` the number of calls the interpreter handles rose from 52,682 to 376,745. The last three rows come from a 2-round run and are tracked in MYT-625.
+
+**After MYT-625** (the JIT compiles `THROW`), the same A/B with the fixed exe, JIT tier:
+
+| Benchmark | Pre-epic library | New library |
+|---|---|---|
+| `list_iface_iteration_hot` | 1376 | 1479 (+7.5 %) |
+| `collection_foreach_lambda_hot` | 899 | 1003 (+11.5 %) |
+| `map_iteration_hot` | 1034 | 1247 (+21 %) |
+| `stream_collect_hot` | 307 | 496 (+61 %) |
+| `stream_distinct_hot` | 288 | 320 (+11 %) |
+| `list_sort_hot` | 1793 | 443 (−75 %) |
+
+Compile time accounts for about 130 ms of each "new library" figure. Two later fixes cut it: jump threading had been walking a jump cycle across the whole program, and native function metadata had uninitialized counts. A cold `import ArrayList` script now takes about 98 ms (it was a bimodal 90–160 ms; the pre-epic library takes 49 ms). Moving the stream terminals' loops out of their `try` (an experiment) gained nothing, so that change was not made.
+
+### Re-measured after MYT-596..626 (2026-12-05, branch MYT-596-626)
+
+Exe A/B on one library: the build at the start of the branch (`0689b44e`) against the final tree, both linked from the same Release objects plus the changed translation units (a scratch build, not the release binary). Whole suite with `--benchmark`, two JIT rounds and one `--no-jit` round, alternating, pinned to the P-cores, idle machine. Figures are the min of the per-run `min` column, in ms. Provisional until the suite is rerun on a release build.
+
+**New row** (MYT-620 housekeeping). `list_iface_foreach_hot` is the for-each companion of `list_iface_iteration_hot`: the same data through a `List<Int>`-typed variable, lowered to `GET_ITERATOR` / `ITERATOR_HAS_NEXT` / `ITERATOR_NEXT` instead of interface calls.
+
+| Benchmark | Path under test | Sizes | JIT on | `--no-jit` | Solo JIT on | Solo `--no-jit` |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| `list_iface_foreach_hot` | `for (Int x : xs)` over a `List<Int>`-typed variable | M = 1000, N = 2000 | 319.68 | 4898.62 | 321.12 | 4895.14 |
+| `list_iface_iteration_hot` (same run, for comparison) | explicit `Iterator<Int>` | M = 1000, N = 2000 | 1450.52 | 5050.84 | | |
+
+**Whole suite** (rerun on the final tree, which also holds MYT-631 and MYT-628): geomean final / start is 0.933 with the JIT (73 scripts) and 0.988 with `--no-jit` (one round).
+
+| Benchmark | JIT before | JIT after | Cause |
+|---|---|---|---|
+| `arithmetic_tight_loop` | 83.7 | 31.2 (−63 %) | MYT-613: the pending-exception test at each loop head is inline, not a helper call |
+| `int_only_arith_hot` | 39.0 | 17.5 (−55 %) | same |
+| `bitwise_tight_loop` | 76.0 | 51.7 (−32 %) | same |
+| `short_circuit_chain` | 68.6 | 53.5 (−22 %) | same |
+| `for_each_loop` | 175.2 | 135.5 (−23 %) | MYT-626 and MYT-628: about 40 ms less compile time |
+| `collections_hash_hot` | 359.7 | 285.5 (−21 %) | compile time; the same test after each call |
+| `list_iface_foreach_hot` | 356.2 | 314.3 (−12 %) | compile time |
+| `value_class_mut_hot` | 465.3 | 652.7 (+40 %) | MYT-631: the benchmark does other work now (below) |
+
+- **`value_class_mut_hot` (MYT-631).** `c.bumpAndGet()` used to run on a copy that was dropped, so the counter stayed at 0 and the total was N. The changed value is written back into `c` now, and the total is 1 + 2 + ... + N. Each call builds an instance from the value object, calls, allocates a value object from the instance and stores it: 652.7 ms against 465.3 with the JIT, 2678 against 2334 with `--no-jit`. A method that only reads `this` is compiled as before (`inline_value_object_hot`: 170 ms before, 171 ms after).
+- **Compile time (MYT-626, MYT-628).** A script that imports `ArrayList` and calls one stream runs in about 50 ms cold (96 ms at the start of the branch, 57 ms after MYT-626, 49 ms before MYT-563). MYT-628 took the peephole pass from six rounds to two. Every benchmark that imports a collection carries that difference in its figure.
+- **Link layout moves the call-dispatch benchmarks by 10 %.** `method_dispatch` and `deep_inheritance_hot` measured 86 and 72 ms on one build of this branch and 96 and 81 ms on the final one, with identical bytecode and no change on their path. Linking the final build's objects in reverse order gives 90 and 75 ms. An earlier version of this section listed `method_dispatch` as 14 % faster; that was the layout of that build. Other differences in the suite run behave the same way. `recursive` and `object_alloc_nested` (+6 % with the JIT there) are within 1.5 % of their starting figures in the reverse-order link. Ten `--no-jit` scripts were 5 % to 9 % slower in the one `--no-jit` round; the six that were rerun (`pattern_match_hot`, `async_await_chain`, `string_interpolation_hot`, `static_call_hot`, `boxed_bool_dispatch_hot`, `arithmetic_tight_loop`) are at or below their starting figures in the reverse-order link of the same objects. The other four (`function_call_medium_hot`, `switch_dispatch_hot`, `lambda_call_hot`, `try_catch_finally_hot`) were not rerun.
+- **Rule of thumb.** Treat a single-digit difference between two builds as noise until a second link order, or several builds, agree. Environment size (which shifts stack and heap addresses) does not move these figures: 18 paddings gave 95 to 99 ms on one exe and 86 to 88 ms on the other.
+- **Run-to-run.** One exe measured 1436 and 1564 ms on `list_iface_iteration_hot` in two rounds of the same session.
+
+### New in MYT-564: queues and ordered maps (2026-12-06, branch MYT-596-626)
+
+Scratch build of the branch (not the release binary), `--benchmark=<script> --benchmark-iterations=7`, pinned to the P-cores, idle machine. Median of the 7 measured iterations, in ms. The pairs share one workload, so each row compares implementations, not builds.
+
+| Benchmark | Path under test | Sizes | JIT on | `--no-jit` |
+| --- | --- | --- | ---: | ---: |
+| `queue_arraydeque_hot` | FIFO through `Queue<Int>`: `ArrayDeque` ring buffer | 200000 rounds, steady size 32 | 650.76 | 1729.31 |
+| `queue_arrayqueue_hot` | same workload, `ArrayQueue` | same | 649.83 | 1762.71 |
+| `queue_linkedlist_hot` | same workload, `LinkedList` | same | 1863.96 | 4282.80 |
+| `map_hashmap_int_hot` | put / get / remove / getKeys through `Map<Int, Int>`, `HashMap` (native store) | 2000 keys, 200 rounds | 376.00 | 627.31 |
+| `map_linkedhashmap_int_hot` | same workload, `LinkedHashMap` (pure `.mt`, insertion order) | same | 1297.48 | 3119.58 |
+
+- `ArrayDeque` first measured about 990 ms with the JIT: its end operations called a shared private helper. With the bodies inlined it matches `ArrayQueue` (MYT-584).
+- `LinkedHashMap` is 3.4x slower than `HashMap` with the JIT and 5.0x without: an index `HashMap<K, Int>` plus ordered arrays, all in mType code, against a native store (MYT-585). The factor is in the collections docs.
+
+### `list_sort_hot`: sorted and reversed input
+
+`SortUtils::quicksort` (`mType/tests/testFiles/lib/utils/SortUtils.mt:24-49`)
+is a recursive last-pivot Lomuto sort. On already-sorted or reversed input it
+recurses n + ~5 frames deep. The VM call-depth limit is 10000
+(`mType/constants/ExecutionMode.hpp:36`).
+
+- **Canonical size:** DEEP_N = 300 × 4 rounds for each of the sorted and
+  reversed phases. Both tiers print `list_sort_hot random=13307640805645
+  sorted=251997200 reversed=252539000`, which matches `.expected`. Neither
+  tier overflows the stack.
+- **Why 300 and not 1000:** with the JIT on, per-call cost grows with
+  recursion depth (MYT-618). The ladder below holds the work fixed
+  (n² × rounds ≈ 1M) and varies the depth. It runs only the already-sorted
+  phase, with the random and reversed phases removed, and shows process wall
+  time in ms for one run of the 15ee8843 build.
+
+  | Sorted-input depth (n × rounds) | JIT on | `--no-jit` |
+  | --- | ---: | ---: |
+  | 200 × 25 | 1689 | 707 |
+  | 240 × 17 | 1864 | 675 |
+  | 300 × 11 | 2132 | 687 |
+  | 500 × 4 | 3007 | 697 |
+  | 1000 × 1 | 5509 | 676 |
+
+  Each phase on its own, at DEEP_N = 1000 × 1 round:
+
+  | Phase | JIT on | `--no-jit` |
+  | --- | ---: | ---: |
+  | random (depth about 25) | 442 | 386 |
+  | sorted | 5509 | 676 |
+  | reversed | 4835 | 535 |
+
+  At that size the whole benchmark took 10.1 s with the JIT on and 1.45 s
+  with `--no-jit`. Output was identical and neither tier overflowed.
+- **Over the depth limit:** `list_sort_sorted_probe.mt` sorts an already-sorted
+  list of n = 11000 once. It is not in the suite; see `docs/benchmarks.md`.
+  It ran on the 15ee8843 build, and c32b5cad changes no VM or library code.
+  Results:
+
+  ```text
+  --no-jit: exit 1 after 77.6 s, stderr:
+  error[MT-E5005]: Stack overflow: Maximum call stack depth of 10000 exceeded.
+  This may indicate infinite recursion.
+  Call stack trace (most recent call first):
+    [9990] SortUtils::quicksortRange/T[],int,int,Comparator<T>$static
+    [9991] SortUtils::quicksortRange/T[],int,int,Comparator<T>$static
+    [9992] SortUtils::quicksortRange/T[],int,int,Comparator<T>$static
+    [9993] SortUtils::quicksortRange/T[],int,int,Comparator<T>$static
+    [9994] SortUtils::quicksortRange/T[],int,int,Comparator<T>$static
+    [9995] SortUtils::quicksortRange/T[],int,int,Comparator<T>$static
+    [9996] SortUtils::quicksortRange/T[],int,int,Comparator<T>$static
+    [9997] SortUtils::quicksortRange/T[],int,int,Comparator<T>$static
+    [9998] SortUtils::quicksortRange/T[],int,int,Comparator<T>$static
+    [9999] SortUtils::partition/T[],int,int,Comparator<T>$static
+    [10000] __lambda_0 <- stack overflow here
+
+  JIT on: did not finish. The process was still running when a 3600 s
+  timeout killed it. Stdout held only the "Execution Mode: Bytecode VM + JIT"
+  banner; stderr was empty.
+  ```
+
+  The overflow is a runtime error, and mType `catch` cannot catch it.
+
+  Why the JIT run did not finish:
+  - **The fit.** From the ladder above, each comparison in the sorted phase
+    costs about 1.3 µs plus about 29 ns per frame of recursion depth with the
+    JIT on. With `--no-jit` it stays flat at about 1.3 µs.
+  - **What it predicts.** Reaching depth 10000 at n = 11000 takes about
+    6 × 10⁷ comparisons. That is about 78 s with `--no-jit`, against 77.6 s
+    observed. With the JIT on it is about 1 h 45 min, so the 3600 s timeout
+    is expected even without a hang.
+  - **What was not observed.** Whether the JIT run would then overflow like
+    `--no-jit`, crash or hang.
+
+  The probe result is also recorded on MYT-618.
+
+### Notable movements vs prior 2026-06-02 (MYT-373) baseline
+
+These are JIT-on medians. 108 commits separate the two runs, and MYT-568 changes
+no runtime code, so none of these movements comes from this branch.
 
 Regressions (median delta ≥ +10%):
 
 | Benchmark | Prior | New | Δ |
 | --- | ---: | ---: | ---: |
-| `gc_churn_intense_hot.mt` | 426.44 | 472.05 | **+10.7%** |
+| `array_multi_get.mt` | 279.03 | 1119.47 | **+301.2%** |
+| `cast_hot.mt` | 276.05 | 448.18 | **+62.4%** |
+| `string_interpolation_hot.mt` | 216.45 | 342.51 | **+58.2%** |
+| `reflection_lookup_hot.mt` | 1491.39 | 2206.56 | **+48.0%** |
+| `overload_dispatch_hot.mt` | 509.72 | 660.50 | **+29.6%** |
+| `cast_miss_hot.mt` | 201.50 | 245.39 | **+21.8%** |
+| `for_each_loop.mt` | 121.05 | 144.15 | **+19.1%** |
+| `substring_hot.mt` | 84.16 | 97.05 | **+15.3%** |
+| `abstract_dispatch_hot.mt` | 108.44 | 123.55 | **+13.9%** |
+| `stream_pipeline_hot.mt` | 396.94 | 445.77 | **+12.3%** |
+| `collections_hashset_hot.mt` | 161.82 | 180.48 | **+11.5%** |
 
 Improvements (median delta ≤ −5%):
 
 | Benchmark | Prior | New | Δ |
 | --- | ---: | ---: | ---: |
-| `inline_value_object_hot.mt` | 215.39 | 169.04 | **−21.5%** |
-| `field_read_hot.mt` | 100.17 | 83.41 | **−16.7%** |
-| `value_class_mut_hot.mt` | 595.02 | 502.21 | **−15.6%** |
-| `static_call_hot.mt` | 207.82 | 177.69 | **−14.5%** |
-| `inline_monomorphic.mt` | 89.41 | 79.81 | **−10.7%** |
-| `inline_branching.mt` | 88.84 | 83.23 | **−6.3%** |
-| `int_only_arith_hot.mt` | 38.42 | 36.51 | **−5.0%** |
+| `polymorphic_field_hot.mt` | 533.95 | 116.25 | **−78.2%** |
+| `switch_on_string_hot.mt` | 702.94 | 320.00 | **−54.5%** |
+| `collections_hash_hot.mt` | 639.08 | 426.91 | **−33.2%** |
+| `switch_dispatch_hot.mt` | 485.91 | 329.94 | **−32.1%** |
+| `primitive_method_dispatch.mt` | 202.98 | 151.61 | **−25.3%** |
+| `boxed_bool_dispatch_hot.mt` | 463.08 | 350.33 | **−24.3%** |
+| `arithmetic_tight_loop.mt` | 105.39 | 83.03 | **−21.2%** |
+| `box_unbox_hot.mt` | 904.15 | 719.62 | **−20.4%** |
+| `collections_hash_user_class_hot.mt` | 644.93 | 520.53 | **−19.3%** |
+| `field_read_hot.mt` | 83.41 | 70.26 | **−15.8%** |
+| `async_await_tight_loop.mt` | 640.45 | 557.48 | **−13.0%** |
+| `static_call_hot.mt` | 177.69 | 155.35 | **−12.6%** |
+| `async_await_chain.mt` | 1271.87 | 1118.84 | **−12.0%** |
+| `value_class_mut_hot.mt` | 502.21 | 445.67 | **−11.3%** |
+| `generic_dispatch_hot.mt` | 686.69 | 628.53 | **−8.5%** |
+| `field_write_hot.mt` | 83.29 | 77.27 | **−7.2%** |
+| `megamorphic_dispatch.mt` | 107.90 | 101.44 | **−6.0%** |
+| `lambda_call_hot.mt` | 703.72 | 662.63 | **−5.8%** |
+| `try_catch_finally_hot.mt` | 379.49 | 357.40 | **−5.8%** |
+| `inline_polymorphic.mt` | 105.91 | 100.56 | **−5.1%** |
+| `method_chain_hot.mt` | 22.55 | 21.42 | **−5.0%** |
 
 ### Summary (jit=on)
 
 ```
   Script                             min(ms)    median(ms)    instructions     calls
-  arithmetic_tight_loop.mt            104.41        105.39           20017         0
-  method_dispatch.mt                  105.33        106.25           14042       506
-  object_alloc.mt                     363.19        363.24           13511         0
-  object_alloc_nested.mt              788.86        789.75           17011       500
-  gc_cycle_churn.mt                   257.54        262.41           26511    160900
-  field_write_hot.mt                   83.24         83.29            8018         1
-  field_read_hot.mt                    82.34         83.41            9020         1
-  polymorphic_field_hot.mt            525.42        533.95        42000094         8
-  string_ops.mt                       111.31        111.75           19019         0
-  recursive.mt                        700.65        706.54           17260   2545487
-  bitwise_tight_loop.mt                78.13         78.65           23019         0
-  short_circuit_chain.mt               64.60         65.54           24909         0
-  primitive_method_dispatch.mt        200.45        202.98           32040         0
-  array_multi_alloc.mt                 36.24         36.49            9911       500
-  array_multi_get.mt                  277.61        279.03           60117       500
-  for_each_loop.mt                    118.76        121.05           54787      1007
-  inline_monomorphic.mt                79.44         79.81           13016       501
-  inline_branching.mt                  82.93         83.23           15016       501
-  inline_polymorphic.mt               105.91        105.91           14051       508
-  inline_polymorphic_mixed.mt         366.40        367.35           32926       508
-  megamorphic_dispatch.mt             106.24        107.90           14069       512
-  inline_value_object_hot.mt          166.91        169.04           12517       500
-  function_call_hot.mt                 93.02         93.74           15011       500
-  function_entry_tier_hot.mt           93.81         94.65           11811      1500
-  function_call_medium_hot.mt         177.27        180.32           13911       500
-  async_await_tight_loop.mt           640.04        640.45           12423       501
-  async_await_chain.mt               1266.50       1271.87           23325      2001
-  lambda_call_hot.mt                  701.80        703.72           12521   1999501
-  lambda_closure_hot.mt               705.21        708.90           12526   1999502
-  generic_dispatch_hot.mt             686.01        686.69           20074      1012
-  try_catch_finally_hot.mt            378.95        379.49           50019      2000
-  switch_dispatch_hot.mt              485.23        485.91           14634       500
-  overload_dispatch_hot.mt            505.47        509.72           34026      2001
-  abstract_dispatch_hot.mt            107.84        108.44           14042       506
-  cast_hot.mt                         274.80        276.05           19560       505
-  collections_hash_hot.mt             637.94        639.08           32763       502
-  collections_hash_user_class_hot.mt        644.73        644.93           35775       502
-  collections_hashset_hot.mt          160.44        161.82           18655         1
-  stream_pipeline_hot.mt              387.59        396.94         2090493    292256
-  reflection_lookup_hot.mt           1491.04       1491.39           81551   1203003
-  pattern_match_hot.mt                460.47        461.10           12861       500
-  string_interpolation_hot.mt         215.06        216.45         7400025         0
-  boxed_primitive_dispatch_hot.mt        576.74        578.36           32804         0
-  boxed_bool_dispatch_hot.mt          462.56        463.08           29276         0
-  boxed_string_dispatch_hot.mt        379.60        381.77           24263         0
-  box_unbox_hot.mt                    882.68        904.15           16512      1000
-  static_call_hot.mt                  176.78        177.69           32516      2000
-  linked_list_nested_hot.mt           159.47        161.77          124921      1969
-  method_chain_hot.mt                  21.78         22.55           36526      2389
-  string_build_call_hot.mt            100.60        100.77           21015       500
-  deep_inheritance_hot.mt              86.53         88.09           34531      3006
-  interface_dispatch_collections_hot.mt        296.36        296.64           25981      1029
-  cast_miss_hot.mt                    201.07        201.50           16459       506
-  exception_throw_hot.mt              621.07        624.40         6450035    250001
-  ic_transition_hot.mt                336.65        338.90           14243       533
-  switch_on_string_hot.mt             696.80        702.94        33000062   1000000
-  substring_hot.mt                     83.65         84.16           13013         0
-  gc_churn_intense_hot.mt             470.51        472.05           11811       500
-  array_literal_alloc_hot.mt          110.86        111.50           29510         0
-  value_class_mut_hot.mt              501.83        502.21           14516       500
-  int_only_arith_hot.mt                36.23         36.51           14010         0
-  null_narrowing_hot.mt               282.99        284.04           13474       600
-  null_guard_clause_hot.mt            270.37        271.99           14224       600
-  null_narrowing_while_hot.mt         392.99        396.07           32581      2030
+  arithmetic_tight_loop.mt             82.57         83.03           20517         0
+  method_dispatch.mt                  102.34        102.40           14027       500
+  object_alloc.mt                     346.37        348.35           13512         0
+  object_alloc_nested.mt              751.67        758.36           17012       500
+  gc_cycle_churn.mt                   251.99        256.19           28013    160900
+  field_write_hot.mt                   75.97         77.27            8019         1
+  field_read_hot.mt                    67.63         70.26            9021         1
+  polymorphic_field_hot.mt            115.39        116.25           10588         8
+  string_ops.mt                       112.56        113.90           19019         0
+  recursive.mt                        680.13        690.23           17261   2545487
+  bitwise_tight_loop.mt                78.37         80.43           23019         0
+  short_circuit_chain.mt               69.97         70.09           24909         0
+  primitive_method_dispatch.mt        151.51        151.61           32040         0
+  array_multi_alloc.mt                 36.23         36.70            9911       500
+  array_multi_get.mt                 1115.08       1119.47           60117       500
+  for_each_loop.mt                    139.65        144.15           54788      1007
+  inline_monomorphic.mt                76.69         78.87           13014       500
+  inline_branching.mt                  80.92         81.63           15015       500
+  inline_polymorphic.mt               100.16        100.56           14033       500
+  inline_polymorphic_mixed.mt         354.12        354.45           32908       500
+  megamorphic_dispatch.mt             100.92        101.44           14041       500
+  inline_value_object_hot.mt          173.83        174.94           12518       500
+  function_call_hot.mt                 93.53         94.01           15011       500
+  function_entry_tier_hot.mt           93.95         94.32           11812      1500
+  function_call_medium_hot.mt         190.52        191.85           13911       500
+  async_await_tight_loop.mt           556.14        557.48           12424       501
+  async_await_chain.mt               1105.64       1118.84           23324      2001
+  lambda_call_hot.mt                  662.39        662.63           12522   1999501
+  lambda_closure_hot.mt               686.65        687.87           12527   1999502
+  generic_dispatch_hot.mt             627.79        628.53           20076      1012
+  try_catch_finally_hot.mt            356.98        357.40           50021      2000
+  switch_dispatch_hot.mt              321.89        329.94           14736       500
+  overload_dispatch_hot.mt            595.94        660.50           34026      2000
+  abstract_dispatch_hot.mt            122.75        123.55           14029       500
+  cast_hot.mt                         444.41        448.18           19550       500
+  collections_hash_hot.mt             399.71        426.91           30265         2
+  collections_hash_user_class_hot.mt        444.89        520.53           33276         2
+  collections_hashset_hot.mt          179.07        180.48           18656         1
+  stream_pipeline_hot.mt              407.45        445.77         2047494    252256
+  reflection_lookup_hot.mt           1960.16       2206.56           81550   1203003
+  pattern_match_hot.mt                404.84        439.97           12863       500
+  string_interpolation_hot.mt         337.71        342.51         7400025         0
+  boxed_primitive_dispatch_hot.mt        566.17        607.23           32804         0
+  boxed_bool_dispatch_hot.mt          345.57        350.33           29278         0
+  boxed_string_dispatch_hot.mt        372.34        374.64           24263         0
+  box_unbox_hot.mt                    717.89        719.62           14513       500
+  static_call_hot.mt                  155.03        155.35           32518      2000
+  linked_list_nested_hot.mt           165.08        170.90          125010      1969
+  method_chain_hot.mt                  21.40         21.42           36528      2389
+  string_build_call_hot.mt             99.38        101.39           21015       500
+  deep_inheritance_hot.mt              86.54         86.62           34516      3000
+  interface_dispatch_collections_hot.mt        299.32        300.95           25970      1023
+  cast_miss_hot.mt                    244.36        245.39           16447       500
+  exception_throw_hot.mt              630.56        633.33         6450037    250001
+  ic_transition_hot.mt                328.58        329.74           14175       505
+  switch_on_string_hot.mt             317.08        320.00           17055       500
+  substring_hot.mt                     97.02         97.05           13013         0
+  gc_churn_intense_hot.mt             468.15        474.72           11812       500
+  array_literal_alloc_hot.mt          109.14        109.72           29510         0
+  value_class_mut_hot.mt              439.53        445.67           14517       500
+  int_only_arith_hot.mt                39.83         40.09           14010         0
+  field_compare_hot.mt                243.28        243.42           30982         0
+  value_class_array_field_write.mt        178.41        180.40           19090       500
+  null_narrowing_hot.mt               275.45        275.87           13475       600
+  null_guard_clause_hot.mt            261.59        262.06           14225       600
+  null_narrowing_while_hot.mt         380.71        380.88           32582      2030
+  collection_foreach_lambda_hot.mt       1005.72       1023.09           88571   1003708
+  list_sort_hot.mt                   1893.68       1909.45         2009968    668166
+  stream_distinct_hot.mt              328.27        332.79          124366    202872
+  map_iteration_hot.mt               1219.05       1228.49         9520615    579062
+  stream_collect_hot.mt               328.00        328.26           71504     52682
+  list_iface_iteration_hot.mt        1427.02       1431.59           73360      5004
+```
+
+### Summary (jit=off)
+
+```
+  Script                             min(ms)    median(ms)    instructions     calls
+  arithmetic_tight_loop.mt           2125.59       2143.19       250000037         0
+  method_dispatch.mt                 1486.34       1491.49        56000039   2000000
+  object_alloc.mt                    1410.87       1416.25        54000022         0
+  object_alloc_nested.mt             3719.10       3771.22       124000022   2000000
+  gc_cycle_churn.mt                   583.05        605.37         8320023    360000
+  field_write_hot.mt                  470.35        475.27        32000029         1
+  field_read_hot.mt                   511.41        513.49        36000031         1
+  polymorphic_field_hot.mt            506.99        509.10        42000098         8
+  string_ops.mt                       293.89        295.20        21340039         0
+  recursive.mt                       2246.46       2257.00       124024877  10410438
+  bitwise_tight_loop.mt              4388.39       4401.42       460000029         0
+  short_circuit_chain.mt             2763.05       2771.44       248932753         0
+  primitive_method_dispatch.mt        487.71        491.23        32000060         0
+  array_multi_alloc.mt                 76.62         76.94         2700021    100000
+  array_multi_get.mt                 2171.16       2194.81       110911159      5000
+  for_each_loop.mt                    572.93        574.51        42151400      3008
+  inline_monomorphic.mt              1411.26       1427.76        52000024   2000000
+  inline_branching.mt                1506.70       1512.41        60000025   2000000
+  inline_polymorphic.mt              1461.68       1469.62        56000043   2000000
+  inline_polymorphic_mixed.mt        2251.84       2254.46       131500043   2000000
+  megamorphic_dispatch.mt            1481.89       1490.61        56000051   2000000
+  inline_value_object_hot.mt         2155.49       2177.33        50000028   2000000
+  function_call_hot.mt               1126.04       1126.29        84000021   2000000
+  function_entry_tier_hot.mt         1373.47       1401.73        68000022   6000000
+  function_call_medium_hot.mt        1784.02       1791.25       134000021   2000000
+  async_await_tight_loop.mt           738.50        739.13        32000034   1000001
+  async_await_chain.mt               1136.95       1144.13        34500034   2000001
+  lambda_call_hot.mt                 1008.94       1028.03        50000032         1
+  lambda_closure_hot.mt              1115.82       1120.09        50000037         2
+  generic_dispatch_hot.mt             949.98        952.30        40000086   2000012
+  try_catch_finally_hot.mt            526.90        527.37        42058041   1002000
+  switch_dispatch_hot.mt             2341.01       2346.23       203470471   3000000
+  overload_dispatch_hot.mt           3454.77       3510.72        68000036   4000000
+  abstract_dispatch_hot.mt           1576.12       1578.63        56000039   2000000
+  cast_hot.mt                        1875.20       1906.84        78000054   2000000
+  collections_hash_hot.mt             561.77        562.06        22507775         2
+  collections_hash_user_class_hot.mt        755.49        764.72        25008286         2
+  collections_hashset_hot.mt          325.01        328.04        14004666         1
+  stream_pipeline_hot.mt              504.81        505.18         5055397    340009
+  reflection_lookup_hot.mt           3088.35       3113.81        32600060   2400003
+  pattern_match_hot.mt               1847.68       1862.16       145999989   3000000
+  string_interpolation_hot.mt         209.89        210.46         7400025         0
+  boxed_primitive_dispatch_hot.mt        941.87        949.93        32750064         0
+  boxed_bool_dispatch_hot.mt         1058.40       1075.31        58500033         0
+  boxed_string_dispatch_hot.mt        617.08        619.60        24227318         0
+  box_unbox_hot.mt                   3168.24       3168.82        58000023   2000000
+  static_call_hot.mt                 2081.49       2118.03       130000028   8000000
+  linked_list_nested_hot.mt           373.88        374.18        12571276    160033
+  method_chain_hot.mt                 254.72        255.68         4340239    340015
+  string_build_call_hot.mt            123.70        124.92         4200025    100000
+  deep_inheritance_hot.mt            1451.35       1461.89        34500026   3000000
+  interface_dispatch_collections_hot.mt       1504.77       1515.77        61500216   2100007
+  cast_miss_hot.mt                   1661.29       1666.19        65600051   2000000
+  exception_throw_hot.mt              630.10        639.11         6450037    250001
+  ic_transition_hot.mt                904.66        912.02        35280149   1260003
+  switch_on_string_hot.mt             525.19        528.09        34000065   1000000
+  substring_hot.mt                    222.63        224.17        13000023         0
+  gc_churn_intense_hot.mt            1916.54       1916.56        46000022   1000000
+  array_literal_alloc_hot.mt          392.86        394.24        29500020         0
+  value_class_mut_hot.mt             2570.17       2592.30        58000027   2000000
+  int_only_arith_hot.mt              1304.18       1315.69       140000020         0
+  field_compare_hot.mt               2344.70       2361.68       123999992         0
+  value_class_array_field_write.mt        536.56        536.95        42500189    250000
+  null_narrowing_hot.mt              4089.15       4135.00       154000029   8000000
+  null_guard_clause_hot.mt           3247.68       3272.65       126000029   6000000
+  null_narrowing_while_hot.mt        4674.53       5066.38        93601786   8000050
+  collection_foreach_lambda_hot.mt       2539.59       2544.22        35614923   2005511
+  list_sort_hot.mt                    787.98        792.13        31006524    471528
+  stream_distinct_hot.mt              518.99        523.75         6251806    320072
+  map_iteration_hot.mt               1620.45       1656.96        22558187    822176
+  stream_collect_hot.mt              1067.79       1078.74        22600413    825009
+  list_iface_iteration_hot.mt        6098.58       6130.85        98199400   6011008
 ```
 
 ### Notes
 
-- MYT-373 is compile-time only — the narrowing facts run in the bytecode
-  compiler and never reach a JIT/runtime path. Every movement below is
-  therefore attributed to run-to-run variance, not the branch.
-- The four 2026-05-23 "suspected-noise" regressions all reverted this
-  run: `inline_value_object_hot` (−21.5%), `field_read_hot` (−16.7%),
-  `static_call_hot` (−14.5%), `inline_monomorphic` (−10.7%). This
-  confirms the prior baseline's note — they were thermal/scheduling
-  noise, not real drift.
-- `value_class_mut_hot.mt` (−15.6%) — the MYT-346 canary — landed back
-  near its MYT-352 level (481.76). Still tracks as a JIT/OSR-divergence
-  canary; the wall-time bounce is variance, not a fix.
-- Only genuine regression ≥10% is `gc_churn_intense_hot.mt` (+10.7%);
-  a cluster of allocation/dispatch benchmarks sits in the +8–10% band
-  (`try_catch_finally_hot`, `linked_list_nested_hot`, `megamorphic_dispatch`,
-  `deep_inheritance_hot`, `array_literal_alloc_hot`) — all small-absolute
-  moves consistent with noise. Rerun before treating any as real.
-- New null-narrowing-matrix benchmarks land mid-pack: `null_narrowing_hot`
-  284, `null_guard_clause_hot` 272, `null_narrowing_while_hot` 396 (ms
-  median) — alongside `cast_hot`/`ic_transition_hot`/`interface_dispatch`.
-- Top wall-time sinks (>1s median): `reflection_lookup_hot.mt 1491`,
-  `async_await_chain.mt 1272`.
+- **Regressions, rechecked on their own** (`--benchmark=<file>`, same binary
+  and pinning):
+  - `array_multi_get` reproduces at 1133.68 ms. MYT-468 tracks it; the
+    leading suspect is `b21623d4`, the weak sub-array view cache.
+  - `cast_hot` takes 354.28 ms on its own, still +28% on June.
+  - Three do not reproduce on their own, so their excess shows up only inside
+    the full-suite process (not investigated further):
+    - `string_interpolation_hot` 223.76 ms (+3%)
+    - `reflection_lookup_hot` 1566.43 ms (+5%)
+    - `overload_dispatch_hot` 535.63 ms (+5%)
+
+    The in-suite excess also accounts for most of the gap between
+    `string_interpolation_hot` with the JIT on (342.51) and with `--no-jit`
+    (210.46) in the summaries. On its own, the JIT-on time is 223.76.
+  - The June run recorded no affinity. Moves of 10–20% are within the
+    cross-session drift that MYT-451 reports (up to 21.5% with the JIT on).
+- **The largest improvements are path changes**, visible in the JIT-on
+  instruction counts:
+  - `polymorphic_field_hot` (42,000,094 → 10,588) and `switch_on_string_hot`
+    (33,000,062 → 17,055) now run compiled where June interpreted them.
+  - `collections_hash_hot` and `collections_hash_user_class_hot` dropped from
+    502 to 2 calls.
+  - `box_unbox_hot` dropped from 1000 to 500 calls.
+
+  Movements with unchanged counts are not attributed to any cause.
+- **MYT-617, fixed by MYT-570.** When this baseline was recorded,
+  `map_iteration_hot` ran the `Int`-keyed (native-store) passes and the
+  `GridKey` (script-path) passes in separate loops, because sharing one loop
+  made `sumIntEntries` return 0 after JIT tier-up. MYT-570 fixed that
+  (`vm/jit/NativeStoreCallGate`), so the script now runs one interleaved loop
+  (same checksums); the numbers above are for the two-loop version and should
+  be re-recorded with the next baseline. MYT-570 A/B, pinned to the P-cores,
+  min of 2 runs, candidate vs a control built from `718d71af` with the same
+  link procedure (so code placement is equal): `map_iteration_hot`
+  1225.8 -> 1223.1 ms JIT, 1663.7 -> 1661.1 ms `--no-jit`;
+  `collections_hash_hot` 304.4 -> 312.6 / 562.7 -> 585.0;
+  `collections_hashset_hot` 140.2 -> 145.4 / 314.1 -> 321.1;
+  `collections_hash_user_class_hot` 357.0 -> 367.2 / 766.5 -> 777.1;
+  `method_dispatch` 103.2 -> 104.0 / 1480.1 -> 1506.3. Instruction and call
+  counts are unchanged.
+- **MYT-618.** With the JIT on, the sorted and reversed phases of
+  `list_sort_hot` run slower than with `--no-jit`, and the gap grows with
+  depth. The whole benchmark takes 1909 ms with the JIT on vs 792 ms with
+  `--no-jit` here. Re-record when MYT-618 is fixed.
+- **Temporary shapes.**
+  - `list_iface_iteration_hot` uses an explicit iterator; it was written
+    while for-each over a `List<T>` variable did not compile. That loop
+    compiles since MYT-614 (item 1) and has its own benchmark,
+    `list_iface_foreach_hot`, which is **not in the tables above yet**
+    (added after this baseline was recorded).
+  - `collection_foreach_lambda_hot` goes through `stream().forEach` until
+    MYT-574 adds collection `forEach`.
+
+  Record `list_iface_foreach_hot` with the next baseline; switch
+  `collection_foreach_lambda_hot` and re-record when MYT-574 lands.
+- **`docs/limitations.md:26`** still describes the MYT-254 stream hang. Given
+  the M = 16 result above and MYT-254's Done status, that text looks stale.
+  It is not changed on this branch.
+- **Format, coordinated with MYT-449 and MYT-451.**
+  - This section keeps the established text summary (warmup 1, measured 3,
+    in-suite median) so it diffs against earlier sections. It adds the
+    `--no-jit` summary and the affinity.
+  - MYT-451's interpreter-tier record is still To Do and blocked by MYT-449.
+    That record covers 7 iterations, `--benchmark-output=json` with
+    per-iteration samples, an IC-only column and an archived binary.
+  - The runner has no `--ic-only` flag yet.
+  - MYT-451 should cover the six MYT-568 scripts too; the suite is now 72
+    scripts, not 64.
+  - Per MYT-449, `instructions` and `calls` come from the first measured
+    iteration only, and lambda invocations are not counted in `calls`. For
+    example, `lambda_call_hot` reports `calls = 1` under `--no-jit`.
+- **Largest wall-time costs** (JIT-on median over 1 s):
+  - `reflection_lookup_hot` 2207
+  - `list_sort_hot` 1909
+  - `list_iface_iteration_hot` 1432
+  - `map_iteration_hot` 1228
+  - `array_multi_get` 1119
+  - `async_await_chain` 1119
+  - `collection_foreach_lambda_hot` 1023

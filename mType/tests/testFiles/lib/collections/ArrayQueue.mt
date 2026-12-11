@@ -1,11 +1,26 @@
 // ArrayQueue<T> - FIFO operations
+//
+// NAMES THE RUNTIME READS (MYT-569): pinned in mType/constants/StdlibContract.hpp
+// (constants::stdlib::arrayQueue). Rename here and there together, or the
+// stdlibContractNames test in CollectionsTestSuite fails.
+//   class: ArrayQueue   type parameters: T
+//   fields: data, capacity, front, rear, count (JSON)
+//
+// FAIL-LOUD CONTRACT (MYT-571): a null element throws IllegalArgumentException,
+// and dequeue()/peek() on an empty queue throw NoSuchElementException.
+//
+// BASE (MYT-573): AbstractCollection provides addAll (through add, which
+// enqueues), hashCode and toString, both in FIFO order.
 import * from "../../lib/interfaces/Queue.mt";
+import * from "../../lib/collections/AbstractCollection.mt";
 import * from "../../lib/Iterator.mt";
 import * from "../../lib/iterators/QueueIterator.mt";
 import * from "../../lib/stream/Stream.mt";
 import * from "../../lib/stream/StreamImpl.mt";
+import * from "../../lib/exceptions/IllegalArgumentException.mt";
+import * from "../../lib/exceptions/NoSuchElementException.mt";
 
-class ArrayQueue<T> implements Queue<T> {
+class ArrayQueue<T> extends AbstractCollection<T> implements Queue<T> {
     T[] data;
     int capacity;
     int front;
@@ -21,6 +36,9 @@ class ArrayQueue<T> implements Queue<T> {
     }
 
     public function enqueue(T item): void {
+        if (item == null) {
+            throw new IllegalArgumentException("ArrayQueue.enqueue: element cannot be null");
+        }
         if (this.count >= this.capacity) {
             this.resize();
         }
@@ -30,37 +48,48 @@ class ArrayQueue<T> implements Queue<T> {
     }
 
     public function dequeue(): T {
-        if (this.empty()) {
-            return null;
+        if (this.count == 0) {
+            throw new NoSuchElementException("ArrayQueue.dequeue: queue is empty");
         }
         T item = this.data[this.front];
+        this.data[this.front] = null;
         this.front = (this.front + 1) % this.capacity;
         this.count--;
         return item;
     }
 
     public function peek(): T {
-        if (this.empty()) {
-            return null;
+        if (this.count == 0) {
+            throw new NoSuchElementException("ArrayQueue.peek: queue is empty");
         }
         return this.data[this.front];
     }
 
-    public function empty(): bool {
-        return this.count == 0;
+    public function peekOrNull(): T? {
+        if (this.count == 0) {
+            return null;
+        }
+        return this.data[this.front];
     }
 
     public function size(): int {
         return this.count;
     }
 
+    // Vacated slots are cleared so the queue does not keep removed elements alive.
     public function clear(): void {
+        for (int i = 0; i < this.count; i++) {
+            this.data[(this.front + i) % this.capacity] = null;
+        }
         this.front = 0;
         this.rear = 0;
         this.count = 0;
     }
 
     public function contains(T item): bool {
+        if (item == null) {
+            throw new IllegalArgumentException("ArrayQueue.contains: element cannot be null");
+        }
         for (int i = 0; i < this.count; i++) {
             int index = (this.front + i) % this.capacity;
             if (this.data[index].equals(item)) {
@@ -79,21 +108,8 @@ class ArrayQueue<T> implements Queue<T> {
         return result;
     }
 
-    public function hashCode(): int {
-        int hash = 1;
-        for (int i = 0; i < this.count; i++) {
-            int index = (this.front + i) % this.capacity;
-            hash = 31 * hash + hashCode(this.data[index]);
-        }
-        return hash;
-    }
-
     public function iterator(): Iterator<T> {
         return new QueueIterator<T>(this.data, this.front, this.rear, this.capacity, this.count);
-    }
-
-    public function stream(): Stream<T> {
-        return new StreamImpl<T>(this.iterator());
     }
 
     public function add(T item): bool {
@@ -101,19 +117,35 @@ class ArrayQueue<T> implements Queue<T> {
         return true;
     }
 
+    // Removes the first occurrence from the front and closes the gap, keeping
+    // FIFO order (MYT-571; it used to return false always).
     public function remove(T item): bool {
+        if (item == null) {
+            throw new IllegalArgumentException("ArrayQueue.remove: element cannot be null");
+        }
+        for (int i = 0; i < this.count; i++) {
+            if (this.data[(this.front + i) % this.capacity].equals(item)) {
+                for (int j = i; j < this.count - 1; j++) {
+                    this.data[(this.front + j) % this.capacity] = this.data[(this.front + j + 1) % this.capacity];
+                }
+                this.data[(this.front + this.count - 1) % this.capacity] = null;
+                this.rear = (this.rear - 1 + this.capacity) % this.capacity;
+                this.count--;
+                return true;
+            }
+        }
         return false;
     }
 
-    public function addAll(T[] items): void {
-        for (T item : items) {
-            this.enqueue(item);
-        }
-    }
-
+    // Grows from any capacity, including 0: a queue deserialised from an
+    // empty JSON array has capacity 0 (MYT-571).
     function resize(): void {
         int oldCapacity = this.capacity;
-        this.capacity = this.capacity * 2;
+        int newCapacity = this.capacity * 2;
+        if (newCapacity < 4) {
+            newCapacity = 4;
+        }
+        this.capacity = newCapacity;
         T[] newData = new T[this.capacity];
 
         for (int i = 0; i < this.count; i++) {

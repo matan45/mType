@@ -1,4 +1,6 @@
 #include "BytecodeService.hpp"
+#include "LoadedDefinitionFacts.hpp"
+#include "../types/RecordedType.hpp"
 #include <cstddef>
 #include "../validation/AnnotationValidator.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
@@ -55,6 +57,9 @@ namespace services
 
             classRegistry->registerClass(classMeta.name, classDef);
         }
+
+        // MYT-611: with every class populated and linked.
+        LoadedDefinitionFacts::restoreTrivialConstructors(classes, classMap);
     }
 
     std::shared_ptr<ast::nodes::annotations::AnnotationNode>
@@ -160,22 +165,7 @@ namespace services
             interfaceDef->setFinal(ifaceMeta.isFinal);
 
             for (const auto& methodMeta : ifaceMeta.methods) {
-                runtimeTypes::klass::MethodSignature sig;
-                sig.name = methodMeta.name;
-                sig.returnType = ::types::UnifiedType::classType(methodMeta.returnType);
-
-                for (size_t i = 0; i < methodMeta.parameterTypes.size(); ++i) {
-                    std::string paramName = (i < methodMeta.parameterNames.size())
-                        ? methodMeta.parameterNames[i] : "p" + std::to_string(i);
-                    auto paramType = ::types::UnifiedType::classType(methodMeta.parameterTypes[i]);
-                    sig.parameters.emplace_back(paramName, paramType);
-                }
-
-                for (const auto& gp : methodMeta.genericTypeParameters) {
-                    sig.genericParameters.push_back(ast::GenericTypeParameter(gp));
-                }
-
-                interfaceDef->addMethodSignature(sig);
+                interfaceDef->addMethodSignature(LoadedDefinitionFacts::interfaceMethod(methodMeta));  // MYT-612
             }
 
             interfaceRegistry->registerInterface(ifaceMeta.name, interfaceDef);
@@ -228,22 +218,13 @@ namespace services
         // that may have been registered separately.
         if (!classMeta.parentClassName.empty())
         {
-            if (classMap.count(classMeta.parentClassName))
-            {
-                classDef->setParentClass(classMap.at(classMeta.parentClassName));
-            }
-            else
-            {
-                auto classRegistry = environment->getClassRegistry();
-                if (classRegistry)
-                {
-                    auto parentDef = classRegistry->findClass(classMeta.parentClassName);
-                    if (parentDef)
-                    {
-                        classDef->setParentClass(parentDef);
-                    }
-                }
-            }
+            auto classRegistry = environment->getClassRegistry();
+            LoadedDefinitionFacts::linkParent(*classDef, classMeta.parentClassName,
+                [&](const std::string& name) -> std::shared_ptr<runtimeTypes::klass::ClassDefinition> {
+                    auto it = classMap.find(name);
+                    if (it != classMap.end()) return it->second;
+                    return classRegistry ? classRegistry->findClass(name) : nullptr;
+                });
         }
 
         addFieldsToClass(classMeta.instanceFields, classDef, false);
@@ -262,7 +243,7 @@ namespace services
 
         for (const auto& fieldMeta : fields)
         {
-            auto fieldType = stringToValueType(fieldMeta.type);
+            auto fieldType = ::types::RecordedType::valueType(fieldMeta.type);  // MYT-612
             auto accessMod = fieldMeta.isPrivate
                                  ? ast::AccessModifier::PRIVATE
                                  : (fieldMeta.isProtected
@@ -307,6 +288,8 @@ namespace services
                 accessMod
             );
 
+            LoadedDefinitionFacts::applyField(*fieldDef, fieldMeta);  // MYT-611
+
             // MYT-108: restore field annotations from bytecode metadata.
             for (const auto& annotData : fieldMeta.annotations) {
                 fieldDef->addAnnotation(buildAnnotationNodeFromMetadata(annotData));
@@ -332,31 +315,9 @@ namespace services
 
         for (const auto& methodMeta : methods)
         {
-            auto returnType = stringToValueType(methodMeta.returnType);
-            std::vector<std::pair<std::string, value::ParameterType>> params;
-
-            // Instance methods need a 'this' parameter prepended so that
-            // findInstanceMethod's argCount subtraction is consistent with
-            // methods compiled from AST (which always include 'this').
-            if (!isStatic)
-            {
-                params.push_back({"this", value::ParameterType(value::ValueType::OBJECT)});
-            }
-
-            for (size_t i = 0; i < methodMeta.parameterNames.size(); ++i)
-            {
-                auto paramType = stringToValueType(methodMeta.parameterTypes[i]);
-                const std::string& typeStr = methodMeta.parameterTypes[i];
-
-                // Preserve generic type parameters and class names for proper type signature matching.
-                if (paramType == value::ValueType::OBJECT) {
-                    value::ParameterType paramTypeWithClass(paramType);
-                    paramTypeWithClass.className = typeStr;
-                    params.push_back({methodMeta.parameterNames[i], paramTypeWithClass});
-                } else {
-                    params.push_back({methodMeta.parameterNames[i], value::ParameterType(paramType)});
-                }
-            }
+            // MYT-612: the recorded types, read as for a library's stubs.
+            auto returnType = ::types::RecordedType::valueType(methodMeta.returnType);
+            auto params = LoadedDefinitionFacts::methodParameters(methodMeta, isStatic);
 
             auto accessMod = methodMeta.isPrivate
                                  ? ast::AccessModifier::PRIVATE
@@ -375,6 +336,7 @@ namespace services
 
             methodDef->setAbstract(methodMeta.isAbstract);
             methodDef->setFinal(methodMeta.isFinal);
+            LoadedDefinitionFacts::applyMethod(*methodDef, methodMeta);  // MYT-611
 
             if (methodMeta.isAbstract) {
                 classDef->addAbstractMethod(methodMeta.name);
@@ -439,10 +401,11 @@ namespace services
                 }
             }
 
+            // MYT-611: the declared access (every loaded constructor was public).
             auto ctorDef = std::make_shared<ConstructorDefinition>(
                 params,
                 nullptr,
-                ast::AccessModifier::PUBLIC
+                LoadedDefinitionFacts::constructorAccess(ctorMeta)
             );
 
             // MYT-108: restore constructor annotations from bytecode metadata.

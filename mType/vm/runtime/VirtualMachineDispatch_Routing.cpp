@@ -74,6 +74,8 @@ namespace vm::runtime
             break;
         case OpCode::OBJECT_TO_VALUE: objectExecutor->handleObjectToValue(instr);
             break;
+        case OpCode::VALUE_TO_OBJECT: objectExecutor->handleValueToObject(instr);
+            break;
         case OpCode::GET_FIELD:
             if (icEnabled && inlineCacheExecutor)
                 inlineCacheExecutor->handleGetFieldIC(instr);
@@ -370,10 +372,6 @@ namespace vm::runtime
         case OpCode::ARRAY_GET_FIELD: arrayExecutor->handleArrayGetField(instr);
             break;
         case OpCode::ARRAY_SET_FIELD: arrayExecutor->handleArraySetField(instr);
-            break;
-        case OpCode::ARRAY_GET_INT_LOCAL: arrayExecutor->handleArrayGetIntLocal(instr);
-            break;
-        case OpCode::ARRAY_SET_INT_LOCAL: arrayExecutor->handleArraySetIntLocal(instr);
             break;
         case OpCode::ARRAY_LENGTH_LOCAL: arrayExecutor->handleArrayLengthLocal(instr);
             break;

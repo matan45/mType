@@ -42,6 +42,41 @@ namespace vm::runtime
         }
     }
 
+    // MYT-601: pops the call frame that runCompiledCallee pushes for a
+    // compiled generic callee, on every exit path including a rethrown error.
+    class VirtualMachine::CalleeFrameScope
+    {
+    public:
+        explicit CalleeFrameScope(VirtualMachine& vm) : vm_(vm) {}
+        CalleeFrameScope(const CalleeFrameScope&) = delete;
+        CalleeFrameScope& operator=(const CalleeFrameScope&) = delete;
+        ~CalleeFrameScope()
+        {
+            if (pushed)
+                vm_.popCallStack();
+        }
+
+        // Deopt re-execution: hand the bindings back to pendingTypeArgs so
+        // the interpreter's own frame push for the retried call adopts them.
+        void restageBindingsAndPop()
+        {
+            if (!pushed)
+                return;
+            if (vm_.executionCtx && !vm_.callStack.empty())
+            {
+                vm_.executionCtx->pendingTypeArgs.adopt(
+                    vm_.callStack.back().typeArgBindings.releasePtr());
+            }
+            vm_.popCallStack();
+            pushed = false;
+        }
+
+        bool pushed = false;
+
+    private:
+        VirtualMachine& vm_;
+    };
+
     void VirtualMachine::trySpecializeArithmetic(
         const bytecode::BytecodeProgram::Instruction& instr,
         bytecode::OpCode intOpcode, bytecode::OpCode floatOpcode)
@@ -185,65 +220,92 @@ namespace vm::runtime
         mut.opcode = bytecode::OpCode::ADD_INT_CONST;
     }
 
+    bool VirtualMachine::runCompiledCallee(void (*jitCode)(jit::JitContext*),
+                                           size_t argCount,
+                                           const bytecode::BytecodeProgram* activeProgram,
+                                           const std::string& frameName,
+                                           const std::string& qualifiedName)
+    {
+        // MYT-196: small-buffer-optimized args for JIT entry.
+        value::SmallArgsBuffer args(argCount);
+        for (size_t i = argCount; i > 0; --i)
+            args[i - 1] = stackManager->pop();
+
+        jit::JitContext jitCtx{};
+        jitCtx.args = args.data();
+        jitCtx.argCount = args.size();
+        jitCtx.hasReturnValue = false;
+        jitCtx.program = activeProgram;
+        jitCtx.stackManager = stackManager.get();
+        jitCtx.environment = environment.get();
+        jitCtx.vm = this;
+        jitCtx.jitCodeCache = jitCodeCache.get();
+        jitCtx.icTable = inlineCacheTable.get();
+
+        size_t sepPos = qualifiedName.find("::");
+        if (sepPos != std::string::npos)
+            jitCtx.callingClassName = qualifiedName.substr(0, sepPos);
+
+        // MYT-601: a generic call site staged its type arguments with
+        // BIND_TYPE_ARGS for the frame this call pushes. The interpreted path
+        // and JIT->JIT dispatch push one; without it the compiled callee's
+        // `isClassOf T` / `(T) o` resolved against the caller's frame. Only
+        // generic calls pay for the push.
+        CalleeFrameScope frameScope(*this);
+        if (executionCtx && executionCtx->pendingTypeArgs)
+        {
+            // Same shape as tryJitDispatchResolved's frame (JIT->JIT).
+            CallFrame frame;
+            frame.returnAddress = 0;
+            frame.frameBase = 0;
+            frame.localBase = 0;
+            frame.functionName = activeProgram->internFrameName(frameName);
+            frame.thisInstance = nullptr;
+            frame.programIndex = callStack.empty() ? 0 : callStack.back().programIndex;
+            pushCallFrame(std::move(frame));  // adopts pendingTypeArgs
+            frameScope.pushed = true;
+        }
+
+        ++jitNativeDepth;
+        jitCode(&jitCtx);
+        --jitNativeDepth;
+
+        // MYT-268: JIT-AWAIT deopt landed at the function-level boundary. The
+        // JIT body uses asmjit-private locals / operand-stack, so we can't
+        // materialize its mid-body state into the interpreter cleanly.
+        // Re-execute the call from scratch in the interpreter. Side-effect-
+        // free bodies re-execute cleanly; bodies with externally visible side
+        // effects before deopt may double-execute them — known v1 limitation.
+        // isStashedOSRDeopt rethrows non-deopt exceptions to the VM loop
+        // unchanged (frameScope pops the MYT-601 frame on the way out).
+        if (jitCtx.pendingException && isStashedOSRDeopt(jitCtx.pendingException))
+        {
+            frameScope.restageBindingsAndPop();
+            for (size_t i = 0; i < args.size(); ++i)
+                stackManager->push(args[i]);
+            return false;
+        }
+
+        if (jitCtx.hasReturnValue)
+            stackManager->push(jitCtx.returnValue);
+        return true;
+    }
+
     void VirtualMachine::executeCallWithJit(
         const bytecode::BytecodeProgram::Instruction& instr)
     {
-        if (jitEnabled && jitCodeCache && jitNativeDepth < MAX_JIT_NATIVE_DEPTH
+        if (jitEnabled && jitCodeCache && canEnterJitNatively()  // MYT-637: depth and native stack bytes
             && !inJitFallbackInterpreter)
         {
             const auto* activeProgram = executionCtx ? executionCtx->program : program;
             std::string funcName = activeProgram->getConstantPool().getString(instr.inlineOperands[0]);
-            auto jitCode = jitCodeCache->lookup(funcName);
-            if (jitCode)
+            if (auto jitCode = jitCodeCache->lookup(funcName))
             {
-                size_t argCount = instr.inlineOperands[1];
-
-                // MYT-196: small-buffer-optimized args for JIT entry.
-                value::SmallArgsBuffer args(argCount);
-                for (size_t i = argCount; i > 0; --i)
-                    args[i - 1] = stackManager->pop();
-
-                jit::JitContext jitCtx{};
-                jitCtx.args = args.data();
-                jitCtx.argCount = args.size();
-                jitCtx.hasReturnValue = false;
-                jitCtx.program = activeProgram;
-                jitCtx.stackManager = stackManager.get();
-                jitCtx.environment = environment.get();
-                jitCtx.vm = this;
-                jitCtx.jitCodeCache = jitCodeCache.get();
-                jitCtx.icTable = inlineCacheTable.get();
-
-                size_t sepPos = funcName.find("::");
-                if (sepPos != std::string::npos)
-                    jitCtx.callingClassName = funcName.substr(0, sepPos);
-
-                ++jitNativeDepth;
-                jitCode(&jitCtx);
-                --jitNativeDepth;
-
-                // MYT-268: JIT-AWAIT deopt landed at the function-level
-                // boundary. The JIT body uses asmjit-private locals /
-                // operand-stack, so we can't materialize its mid-body state
-                // into the interpreter cleanly. Re-execute the call from
-                // scratch in the interpreter. Side-effect-free bodies re-
-                // execute cleanly; bodies with externally visible side
-                // effects before deopt may double-execute them — known v1
-                // limitation. isStashedOSRDeopt rethrows non-deopt
-                // exceptions to the VM loop unchanged.
-                if (jitCtx.pendingException
-                    && isStashedOSRDeopt(jitCtx.pendingException))
+                if (!runCompiledCallee(jitCode, instr.inlineOperands[1], activeProgram,
+                                       funcName, funcName))
                 {
-                    for (size_t i = 0; i < args.size(); ++i)
-                        stackManager->push(args[i]);
                     functionExecutor->handleCall(instr);
-                    stats.functionCalls++;
-                    return;
                 }
-
-                if (jitCtx.hasReturnValue)
-                    stackManager->push(jitCtx.returnValue);
-
                 stats.functionCalls++;
                 return;
             }
@@ -254,54 +316,19 @@ namespace vm::runtime
     void VirtualMachine::executeCallFastWithJit(
         const bytecode::BytecodeProgram::Instruction& instr)
     {
-        if (jitEnabled && jitCodeCache && jitNativeDepth < MAX_JIT_NATIVE_DEPTH
+        if (jitEnabled && jitCodeCache && canEnterJitNatively()  // MYT-637: depth and native stack bytes
             && !inJitFallbackInterpreter)
         {
             const auto* activeProgram = executionCtx ? executionCtx->program : program;
             const auto* funcMeta = activeProgram->getFunctionByIndex(instr.inlineOperands[0]);
             if (funcMeta) {
-                auto jitCode = jitCodeCache->lookup(funcMeta->mangledName);
-                if (jitCode)
+                if (auto jitCode = jitCodeCache->lookup(funcMeta->mangledName))
                 {
-                    size_t argCount = instr.inlineOperands[1];
-
-                    value::SmallArgsBuffer args(argCount);
-                    for (size_t i = argCount; i > 0; --i)
-                        args[i - 1] = stackManager->pop();
-
-                    jit::JitContext jitCtx{};
-                    jitCtx.args = args.data();
-                    jitCtx.argCount = args.size();
-                    jitCtx.hasReturnValue = false;
-                    jitCtx.program = activeProgram;
-                    jitCtx.stackManager = stackManager.get();
-                    jitCtx.environment = environment.get();
-                    jitCtx.vm = this;
-                    jitCtx.jitCodeCache = jitCodeCache.get();
-                    jitCtx.icTable = inlineCacheTable.get();
-
-                    size_t sepPos = funcMeta->name.find("::");
-                    if (sepPos != std::string::npos)
-                        jitCtx.callingClassName = funcMeta->name.substr(0, sepPos);
-
-                    ++jitNativeDepth;
-                    jitCode(&jitCtx);
-                    --jitNativeDepth;
-
-                    // MYT-268: see executeCallWithJit for rationale.
-                    if (jitCtx.pendingException
-                        && isStashedOSRDeopt(jitCtx.pendingException))
+                    if (!runCompiledCallee(jitCode, instr.inlineOperands[1], activeProgram,
+                                           funcMeta->mangledName, funcMeta->name))
                     {
-                        for (size_t i = 0; i < args.size(); ++i)
-                            stackManager->push(args[i]);
                         functionExecutor->handleCallFast(instr);
-                        stats.functionCalls++;
-                        return;
                     }
-
-                    if (jitCtx.hasReturnValue)
-                        stackManager->push(jitCtx.returnValue);
-
                     stats.functionCalls++;
                     return;
                 }

@@ -1,4 +1,6 @@
 #include "ObjectInstanceHelper.hpp"
+#include "../utils/TypeArgResolution.hpp"
+#include "../utils/NativeStoreAttacher.hpp"
 #include "../VirtualMachine.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
@@ -14,129 +16,6 @@
 
 namespace vm::runtime
 {
-    namespace
-    {
-        value::PrimitiveTypeTag specializableTypeNameToTag(const std::string& typeName)
-        {
-            if (typeName == "Int" || typeName == "int") return value::PrimitiveTypeTag::INT;
-            if (typeName == "Float" || typeName == "float") return value::PrimitiveTypeTag::FLOAT;
-            if (typeName == "Bool" || typeName == "bool") return value::PrimitiveTypeTag::BOOL;
-            if (typeName == "String" || typeName == "string") return value::PrimitiveTypeTag::STRING;
-            return value::PrimitiveTypeTag::NONE;
-        }
-
-        bool isStdHashMapClass(const runtimeTypes::klass::ClassDefinition* classDef)
-        {
-            if (!classDef) return false;
-            return classDef->hasField("keys") &&
-                   classDef->hasField("values") &&
-                   classDef->hasField("hashes") &&
-                   classDef->hasField("capacity") &&
-                   classDef->hasField("count") &&
-                   classDef->hasMethod("containsKey") &&
-                   classDef->hasMethod("getKeys") &&
-                   classDef->hasMethod("getValues");
-        }
-
-        bool isStdHashSetClass(const runtimeTypes::klass::ClassDefinition* classDef)
-        {
-            if (!classDef) return false;
-            return classDef->hasField("elements") &&
-                   classDef->hasField("hashes") &&
-                   classDef->hasField("capacity") &&
-                   classDef->hasField("count") &&
-                   classDef->hasMethod("contains") &&
-                   classDef->hasMethod("toArray");
-        }
-
-        std::shared_ptr<runtimeTypes::klass::ClassDefinition> resolveKeyClass(
-            const std::shared_ptr<environment::registry::ClassRegistry>& classRegistry,
-            const std::string& keyTypeName)
-        {
-            if (!classRegistry) return nullptr;
-            // Strip generic suffix if present (e.g. "Foo<Int>" → "Foo"). Phase 1
-            // requires the K class itself to be non-generic per
-            // SpecializedCollectionStorage::isSpecializableShape; a parameterized
-            // K is rejected by that gate anyway, so a base-name lookup is fine.
-            std::string base = keyTypeName;
-            size_t lt = base.find('<');
-            if (lt != std::string::npos) base = base.substr(0, lt);
-            return classRegistry->findClass(base);
-        }
-
-        bool tryAttachShapeCollection(
-            runtimeTypes::klass::ObjectInstance* instance,
-            value::SpecializedCollectionStorage::Kind kind,
-            const std::shared_ptr<environment::registry::ClassRegistry>& classRegistry,
-            const std::string& keyTypeName,
-            size_t initialCapacity)
-        {
-            auto keyClassDef = resolveKeyClass(classRegistry, keyTypeName);
-            if (!value::SpecializedCollectionStorage::isSpecializableShape(keyClassDef.get())) return false;
-            auto shape = value::SpecializedCollectionStorage::buildShapeDescriptor(keyClassDef);
-            if (shape.empty()) return false;
-            instance->attachSpecializedShapeCollection(kind, std::move(shape), initialCapacity);
-            return true;
-        }
-
-        void attachSpecializedCollectionIfNeeded(
-            runtimeTypes::klass::ObjectInstance* instance,
-            const std::string& baseClassName,
-            const std::unordered_map<std::string, std::string>& genericTypeBindings,
-            size_t initialCapacity,
-            const std::shared_ptr<environment::registry::ClassRegistry>& classRegistry)
-        {
-            if (!instance) return;
-
-            if (baseClassName == "HashMap")
-            {
-                if (!isStdHashMapClass(instance->getClassDefinitionRaw())) return;
-                auto it = genericTypeBindings.find("K");
-                if (it == genericTypeBindings.end()) return;
-                const std::string& keyTypeName = it->second;
-                auto tag = specializableTypeNameToTag(keyTypeName);
-                if (value::SpecializedCollectionStorage::isSpecializableKeyTag(tag))
-                {
-                    instance->attachSpecializedCollection(
-                        value::SpecializedCollectionStorage::Kind::MAP,
-                        tag,
-                        initialCapacity);
-                    return;
-                }
-                tryAttachShapeCollection(
-                    instance,
-                    value::SpecializedCollectionStorage::Kind::MAP,
-                    classRegistry,
-                    keyTypeName,
-                    initialCapacity);
-                return;
-            }
-
-            if (baseClassName == "HashSet")
-            {
-                if (!isStdHashSetClass(instance->getClassDefinitionRaw())) return;
-                auto it = genericTypeBindings.find("T");
-                if (it == genericTypeBindings.end()) return;
-                const std::string& keyTypeName = it->second;
-                auto tag = specializableTypeNameToTag(keyTypeName);
-                if (value::SpecializedCollectionStorage::isSpecializableKeyTag(tag))
-                {
-                    instance->attachSpecializedCollection(
-                        value::SpecializedCollectionStorage::Kind::SET,
-                        tag,
-                        initialCapacity);
-                    return;
-                }
-                tryAttachShapeCollection(
-                    instance,
-                    value::SpecializedCollectionStorage::Kind::SET,
-                    classRegistry,
-                    keyTypeName,
-                    initialCapacity);
-            }
-        }
-    }
-
     void ObjectInstanceHelper::invokeConstructor(const value::Value& receiverValue,
                                                 const std::string& baseClassName,
                                                 std::span<const value::Value> args)
@@ -286,6 +165,7 @@ namespace vm::runtime
 
         std::unordered_map<std::string, std::string> genericTypeBindings;
         std::string baseClassName = parseGenericTypeArguments(fullClassName, genericTypeBindings);
+        utils::resolveCreationTypeArgs(genericTypeBindings, context.callStack);  // MYT-612
 
         // MYT-196: pop constructor arguments into a small-buffer-optimized scratch.
         value::SmallArgsBuffer args(argCount);
@@ -372,20 +252,9 @@ namespace vm::runtime
             }
         }
 
-        size_t collectionInitialCapacity = 32;
-        if ((baseClassName == "HashMap" || baseClassName == "HashSet") &&
-            argCount == 1 && value::isInt(args[0]) && value::asInt(args[0]) > 0)
-        {
-            collectionInitialCapacity = static_cast<size_t>(value::asInt(args[0]));
-        }
-
         auto instance = createObjectInstance(baseClassName, genericTypeBindings);
-        attachSpecializedCollectionIfNeeded(
-            instance.get(),
-            baseClassName,
-            genericTypeBindings,
-            collectionInitialCapacity,
-            environment->getClassRegistry());
+        utils::NativeStoreAttacher::attachIfEligible(
+            instance.get(), baseClassName, genericTypeBindings, args.span(), environment->getClassRegistry());
 
         // Invoke constructor using the class definition's actual name
         // (handles aliases: "MyInt" resolves to the same ClassDef as "Int",
@@ -405,6 +274,7 @@ namespace vm::runtime
 
         std::unordered_map<std::string, std::string> genericTypeBindings;
         std::string baseClassName = parseGenericTypeArguments(fullClassName, genericTypeBindings);
+        utils::resolveCreationTypeArgs(genericTypeBindings, context.callStack);  // MYT-612
 
         value::SmallArgsBuffer args(argCount);
         for (size_t i = argCount; i > 0; --i) {
@@ -433,18 +303,8 @@ namespace vm::runtime
             context.callStack.back().stackObjectsCount >= CallFrame::kStackObjectsCap)
         {
             auto instance = createObjectInstance(baseClassName, genericTypeBindings);
-            size_t collectionInitialCapacity = 32;
-            if ((baseClassName == "HashMap" || baseClassName == "HashSet") &&
-                argCount == 1 && value::isInt(args[0]) && value::asInt(args[0]) > 0)
-            {
-                collectionInitialCapacity = static_cast<size_t>(value::asInt(args[0]));
-            }
-            attachSpecializedCollectionIfNeeded(
-                instance.get(),
-                baseClassName,
-                genericTypeBindings,
-                collectionInitialCapacity,
-                classRegistry);
+            utils::NativeStoreAttacher::attachIfEligible(
+                instance.get(), baseClassName, genericTypeBindings, args.span(), classRegistry);
             std::string actualClassName = instance->getClassDefinition()->getName();
             invokeConstructor(value::Value(instance), actualClassName, args.span());
             return;
@@ -456,21 +316,10 @@ namespace vm::runtime
         // frame's stackObjects array — pushed there BEFORE invokeConstructor
         // so that an exception thrown inside the ctor body still releases
         // the slot via ExceptionHandler's frame-teardown path.
-        size_t collectionInitialCapacity = 32;
-        if ((baseClassName == "HashMap" || baseClassName == "HashSet") &&
-            argCount == 1 && value::isInt(args[0]) && value::asInt(args[0]) > 0)
-        {
-            collectionInitialCapacity = static_cast<size_t>(value::asInt(args[0]));
-        }
-
         auto* raw = value::ObjectInstancePool::getInstance().acquireRaw(classDef, genericTypeBindings);
         initializeObjectFields(raw, classDef);
-        attachSpecializedCollectionIfNeeded(
-            raw,
-            baseClassName,
-            genericTypeBindings,
-            collectionInitialCapacity,
-            classRegistry);
+        utils::NativeStoreAttacher::attachIfEligible(
+            raw, baseClassName, genericTypeBindings, args.span(), classRegistry);
 
         // The cap-check above guarantees the inline array has room.
         context.callStack.back().tryPushStackObject(raw);

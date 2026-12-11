@@ -50,6 +50,13 @@ public:
                                                const std::string& methodName);
 
     /**
+     * The method an intrinsic opcode stands for, as written in the source
+     * ("getValue" for INVOKE_INT_GET_VALUE); empty for any other opcode.
+     * Run-time errors name the call the user wrote (MYT-616).
+     */
+    static std::string methodNameFor(bytecode::OpCode intrinsic);
+
+    /**
      * Get a description of the optimization for logging/debugging
      */
     static std::string getOptimizationDescription(const std::string& className,

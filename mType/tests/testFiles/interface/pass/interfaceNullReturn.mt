@@ -33,12 +33,12 @@ class ShapeFactory {
 
 ShapeFactory factory = new ShapeFactory();
 
-Shape shape1 = factory.createShape(true);
+Shape? shape1 = factory.createShape(true);
 if (shape1 != null) {
     print(shape1.getArea());  // Should print 200
 }
 
-Shape shape2 = factory.createShape(false);
+Shape? shape2 = factory.createShape(false);
 if (shape2 == null) {
     print("Shape is null");
 }

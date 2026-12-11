@@ -8,7 +8,9 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace environment
@@ -81,7 +83,6 @@ namespace value
         bool get(const Value& keyValue, Value& out) const;
         bool containsKey(const Value& keyValue) const;
         bool remove(const Value& keyValue);
-        bool containsStoredValue(const Value& value) const;
 
         bool add(const Value& item);
         bool contains(const Value& item) const;
@@ -90,7 +91,36 @@ namespace value
         std::shared_ptr<NativeArray> materializeValues() const;
 
         void visitReferences(const std::function<void(void*)>& callback) const;
+        void visitReferenceValues(const std::function<void(const Value&)>& callback) const;
+
+        // MYT-570: the one intercept list, read from
+        // constants::stdlib::{hashMap,hashSet}::NATIVE_STORE_METHODS. Used by
+        // the interpreter, the JIT helpers and the JIT call-site gate alike.
+        static bool isInterceptedMethod(Kind kind, std::string_view methodName, size_t argCount) noexcept;
         bool isSpecializedMethod(const std::string& methodName, size_t argCount) const;
+
+        // MYT-571: the store answers a call only when its key argument is not
+        // null. Every intercepted method with an argument takes the key or
+        // element first (put/get/containsKey/remove, add/contains/remove), so a
+        // null first argument is declined and the HashMap.mt / HashSet.mt body
+        // runs instead and throws IllegalArgumentException, as it does for a
+        // map or set without a store.
+        static bool acceptsArguments(const Value* firstArg) noexcept
+        {
+            return firstArg == nullptr || firstArg->tag() != ValueType::NULL_TYPE;
+        }
+
+        // MYT-570: run an intercepted call (`args` excludes the receiver).
+        // Shared by every dispatch path, so they cannot drift apart. Returns
+        // false, leaving `out` untouched, when the method is not intercepted
+        // or its key argument is null (MYT-571).
+        bool invoke(std::string_view methodName, std::span<const Value> args,
+                    environment::Environment* env, Value& out);
+
+        // invoke() without the intercept-list check, for a caller that has
+        // already made it (the interpreter checks before popping the args).
+        bool invokeIntercepted(std::string_view methodName, std::span<const Value> args,
+                               environment::Environment* env, Value& out);
 
         static bool isSpecializableKeyTag(PrimitiveTypeTag tag) noexcept;
 
@@ -121,6 +151,7 @@ namespace value
         bool extractPrimitiveKey(const Value& value, Key& out) const;
         bool extractShapeKey(const Value& value, Key& out) const;
         bool findSlot(const Key& key, size_t& slot, bool& found) const;
+        void growAfterInsert();
         void insertKnownNew(Key key, Value value);
         void resize(size_t newCapacity);
         void eraseSlot(size_t slot);
@@ -129,5 +160,11 @@ namespace value
         Value boxKey(const Key& key, environment::Environment* env) const;
         Value boxPrimitiveKey(const Key& key, environment::Environment* env) const;
         Value boxShapeKey(const Key& key) const;
+
+        bool invokeShared(std::string_view methodName, Value& out);
+        bool invokeMap(std::string_view methodName, std::span<const Value> args,
+                       environment::Environment* env, Value& out);
+        bool invokeSet(std::string_view methodName, std::span<const Value> args,
+                       environment::Environment* env, Value& out);
     };
 }

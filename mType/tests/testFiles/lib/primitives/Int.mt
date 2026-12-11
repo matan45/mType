@@ -1,8 +1,16 @@
 // Int - Object wrapper for integer values
 // Provides a pure OOP interface for integer operations
+//
+// NAMES THE RUNTIME READS (MYT-569): pinned in mType/constants/StdlibContract.hpp
+// (constants::stdlib::box). Rename here and there together, or the
+// stdlibContractNames test in CollectionsTestSuite fails.
+//   class: Int   fields: value, which must stay field 0 (the VM unboxes by
+//   name and by index 0)
 import * from "./Bool.mt";
+import * from "../interfaces/Comparable.mt";
 
-public value class Int {
+// Natural ordering (MYT-576): numeric.
+public value class Int implements Comparable<Int> {
     private int value;
 
     // Constructors

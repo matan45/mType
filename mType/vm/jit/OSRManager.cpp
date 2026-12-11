@@ -110,6 +110,14 @@ namespace vm::jit
         // and fix the underlying overrun rather than reintroducing the kill
         // switch.
 
+        // MYT-637: compiling the loop and running it natively need native
+        // stack the interpreter does not: deep in a recursion the loop keeps
+        // running here, and is not counted toward its OSR threshold.
+        if (!vm.canEnterJitNatively())
+        {
+            return false;
+        }
+
         LoopId loopId{jumpBackOffset};
 
         auto cacheIt = osrCache.find(jumpBackOffset);
@@ -221,6 +229,7 @@ namespace vm::jit
     void OSRManager::captureLocals(OSRState& state,
                                     size_t localBase,
                                     size_t localCount,
+                                    bool scriptFrame,
                                     vm::runtime::ExecutionContext& context)
     {
         state.locals.clear();
@@ -229,10 +238,17 @@ namespace vm::jit
         for (size_t i = 0; i < localCount; ++i)
         {
             size_t stackIdx = localBase + i;
-            if (stackIdx < context.stackManager->size())
+            const value::Value* val =
+                stackIdx < context.stackManager->size() ? &context.stackManager->getStack()[stackIdx] : nullptr;
+            // MYT-631: the script frame reserves its slots when the program
+            // starts, so a variable declared after the loop is a void slot
+            // here. Such a slot used not to exist and was captured as the
+            // int 0 below. Captured as what it holds it is BOXED, and one
+            // boxed local puts the whole loop in boxed mode
+            // (arithmetic_tight_loop: 30 -> 130 ms).
+            if (val && !(scriptFrame && value::isVoid(*val)))
             {
-                const value::Value& val = context.stackManager->getStack()[stackIdx];
-                state.locals.push_back(LocalSlotInfo{i, inferSlotType(val), val});
+                state.locals.push_back(LocalSlotInfo{i, inferSlotType(*val), *val});
             }
             else
             {
@@ -250,36 +266,25 @@ namespace vm::jit
         if (!findLoopBoundaries(jumpBackOffset, program, loopStartOffset, loopEndOffset))
             return OSRBailoutReason::LOOP_MARKERS_MISSING;
 
-        // Reject if in a function with real lambda captures.
-        //
-        // We can't just test `sharedFrame != nullptr`: VariableExecutor
-        // pre-allocates a SharedStackFrame on every STORE_LOCAL that carries
-        // a variable name (which is essentially every local store the
-        // compiler emits) as speculative bookkeeping in case a lambda later
-        // captures that local. Using `!= nullptr` would bail out on every
-        // ordinary function/script and block OSR across the whole benchmark
-        // suite.
-        //
-        // A frame is only *truly* shared when either:
-        //   (a) it is itself a lambda invocation frame — locals may resolve
-        //       through `sharedFrame->parentFrame` instead of the operand
-        //       stack the OSR captured-state assumes; or
-        //   (b) an outside owner (captured lambda, VM interop path) holds a
-        //       reference to the SharedStackFrame, so mutations can happen
-        //       outside native code's view.
-        if (!context.callStack.empty())
-        {
-            const auto& frame = context.callStack.back();
-            if (frame.originatingLambda)
-                return OSRBailoutReason::SHARED_FRAME_REJECTION;
-            if (frame.sharedFrame && frame.sharedFrame.use_count() > 1)
-                return OSRBailoutReason::SHARED_FRAME_REJECTION;
-        }
+        // Reject if in a function with real lambda captures. A frame is
+        // *truly* shared when either:
+        //   (a) it is itself a lambda invocation frame — its captured locals
+        //       live in other frames, not on the operand stack the OSR
+        //       captured-state assumes; or
+        //   (b) a live lambda (or a VM interop path) holds the frame's
+        //       SharedStackFrame, so locals can change outside native code's
+        //       view.
+        // MYT-622: a shared frame no lambda holds any more is folded back into
+        // the operand stack first: a lambda that has since died may have
+        // stored to a local there, and OSR reads locals from the stack.
+        if (!context.foldUnreachableSharedFrame())
+            return OSRBailoutReason::SHARED_FRAME_REJECTION;
 
         // MYT-197: resolve the interned handle via the callee's program; OSR
         // only runs on the frame's own program (no cross-program tier-up).
         std::string functionName;
         size_t localCount = 0;
+        bool scriptFrame = false;
         if (!context.callStack.empty())
         {
             const auto& frame = context.callStack.back();
@@ -295,6 +300,7 @@ namespace vm::jit
                 // compiler publishes the local count out-of-band so OSR can
                 // still tier up script-scope loops.
                 localCount = program.getTopLevelLocalCount();
+                scriptFrame = true;
             }
         }
 
@@ -302,7 +308,7 @@ namespace vm::jit
             return OSRBailoutReason::NO_FUNCTION_FRAME;
 
         size_t localBase = context.callStack.empty() ? 0 : context.callStack.back().localBase;
-        captureLocals(state, localBase, localCount, context);
+        captureLocals(state, localBase, localCount, scriptFrame, context);
 
         // Operand stack above locals must be empty at JUMP_BACK for V1.
         size_t operandStackBase = localBase + localCount;

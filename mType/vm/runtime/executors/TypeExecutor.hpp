@@ -8,6 +8,7 @@
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../value/ValueObject.hpp"
 #include <functional>
+#include <optional>
 #include <unordered_set>
 #include <vector>
 
@@ -57,6 +58,26 @@ namespace vm::runtime
         void handleCast(const bytecode::BytecodeProgram::Instruction& instr);
         void handleCastTypeParam(const bytecode::BytecodeProgram::Instruction& instr);
 
+        // MYT-601: the cast behind CAST and CAST_TYPEPARAM, shared with the
+        // JIT's jit_cast_typeparam. Returns the cast value or throws the same
+        // ClassCastException / cast error as the interpreter.
+        value::Value castValueToTypeName(const value::Value& val, const std::string& targetTypeName);
+
+        // MYT-601: castValueToTypeName with the error location taken from
+        // (program, instructionPointer) instead of the interpreter's current
+        // instruction. Used by compiled code, which does not advance it.
+        value::Value castValueAt(const value::Value& val,
+                                 const std::string& targetTypeName,
+                                 const bytecode::BytecodeProgram* program,
+                                 size_t instructionPointer);
+
+        // Resolve a type-parameter name (e.g. "T") to its bound concrete type
+        // name by walking the call stack innermost-first. Throws a clean
+        // RuntimeException if the parameter cannot be resolved (empty stack,
+        // unbound parameter). MYT-601: public so the JIT helpers use the same
+        // walk as INSTANCEOF_TYPEPARAM / CAST_TYPEPARAM.
+        std::string resolveTypeParameter(const std::string& paramName);
+
         // MYT-228: stage method/free-function generic type-parameter
         // bindings into ExecutionContext::pendingTypeArgs. The very next
         // pushCallFrame consumes-and-clears that slot into the new
@@ -81,9 +102,9 @@ namespace vm::runtime
         // For a new Box<Int>(...) instance returns "Box<Int>"; falls back to
         // the raw class name if the instance has no declared generic
         // parameters OR if its bindings are incomplete (partial / erased).
-        // Matches the exact spacing produced by ast::GenericType::toString()
-        // (", " after commas) so string equality against the compiler-emitted
-        // target name is valid. Public for reuse by the FFI (MYT-42).
+        // Spelled like ast::GenericType::toString() (", " after commas);
+        // subtype checks compare names without whitespace (MYT-610,
+        // RuntimeSubtypeChecker). Public for reuse by the FFI (MYT-42).
         // MYT-208: takes a raw ObjectInstance* so callers can pass either a
         // shared_ptr's .get() (OBJECT) or a borrowed STACK_OBJECT pointer
         // without re-wrapping. The function does not extend lifetime.
@@ -124,47 +145,9 @@ namespace vm::runtime
             const value::Value& val,
             const std::string& targetTypeName,
             environment::Environment* env);
-        // Shared matching logic for both ObjectInstance and ValueObject
-        // receivers (90% identical paths reduced to one implementation).
-        static bool matchClassAgainstTarget(
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDef,
-            const std::string& className,
-            const std::unordered_map<std::string, std::string>& objBindings,
-            const std::string& targetTypeName,
-            environment::Environment* env);
-
-        // MYT-367: shared interface-hierarchy walk for cast + instanceof.
-        // Walks classDef and its parent-class chain, iterating each
-        // implementedInterfaces entry. For parameterized targets it routes
-        // through substituteTypeExpression + checkInterfaceHierarchyParam
-        // (MYT-44 substitution); for raw targets it uses checkInterfaceHierarchy.
-        // Requires the receiver's generic bindings — empty bindings combined
-        // with a parameterized target fall through to the verbatim
-        // substituteTypeExpression fallback and reject correctly.
-        static bool matchInterfaceWalk(
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDef,
-            const std::unordered_map<std::string, std::string>& objBindings,
-            const std::string& targetTypeName,
-            environment::Environment* env);
-
-        // MYT-44 helpers for parameterized-interface matching. Promoted from
-        // anonymous-namespace to private statics so both _Instanceof.cpp and
-        // _Interface.cpp (which both walk the interface hierarchy) can share
-        // a single implementation without a private subheader.
-        static std::string trimString(const std::string& s);
-        static std::vector<std::string> splitTopLevelTypeArgs(const std::string& params);
-        static std::string substituteTypeExpression(
-            const std::string& expr,
-            const std::unordered_map<std::string, std::string>& bindings);
-        static std::unordered_map<std::string, std::string> rebindForInterface(
-            const runtimeTypes::klass::InterfaceDefinition* ifaceDef,
-            const std::string& substitutedParams);
-
-        // Resolve a type-parameter name (e.g. "T") to its bound concrete type
-        // name via the current receiver's generic bindings. Throws a clean
-        // RuntimeException if the parameter cannot be resolved (no this,
-        // unbound parameter, etc.).
-        std::string resolveTypeParameter(const std::string& paramName);
+        // Returns `val` (an ARRAY) cast to targetTypeName, or throws
+        // ClassCastException. Shared by CAST and CAST_TYPEPARAM (MYT-600).
+        value::Value castArrayValue(const value::Value& val, const std::string& targetTypeName);
 
         static std::string reconstructValueObjectFullType(
             const std::shared_ptr<value::ValueObject>& obj);
@@ -181,43 +164,16 @@ namespace vm::runtime
         value::Value castToBool(const value::Value& val);
         value::Value castToObject(const value::Value& val, const std::string& targetTypeName);
 
-        // Interface hierarchy checking (raw mode — existing behavior)
-        static bool checkInterfaceHierarchy(
-            const std::string& interfaceName,
-            const std::string& targetInterface,
-            std::unordered_set<std::string>& visited,
-            environment::Environment* env
-        );
-
-        // Interface hierarchy checking (MYT-44 parameterized mode).
-        // Takes a pre-substituted `interfaceName` string (e.g. "SortedList<Int>")
-        // along with the bindings that produced it. At each recursion step the
-        // bindings are rebuilt against the NEW interface's declared parameters
-        // via rebindForInterface, so parameter names can differ across the chain.
-        static bool checkInterfaceHierarchyParam(
-            const std::string& interfaceName,
-            const std::string& targetInterface,
-            std::unordered_set<std::string>& visited,
-            const std::unordered_map<std::string, std::string>& bindings,
-            environment::Environment* env
-        );
-
         // Convert value to string representation
         std::string valueToString(const value::Value& val);
 
-        // Helper methods for castToObject
-        struct TypeComponents {
-            std::string baseName;
-            std::string typeParams;
-        };
-        static TypeComponents extractTypeComponents(const std::string& typeName);
-        bool checkExactMatch(const std::string& className, const std::string& targetTypeName,
-                            const TypeComponents& classComp, const TypeComponents& targetComp);
-        bool checkUpcastMatch(std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDef,
-                             const std::string& targetTypeName, const TypeComponents& targetComp,
-                             const std::string& baseClassName, const std::string& classTypeParams);
-        bool checkDowncastMatch(const std::string& baseClassName, const std::string& baseTargetName,
-                               const std::string& classTypeParams, const std::string& targetTypeParams);
+        // MYT-611: `(int) v`, `(float) v`, `(bool) v`, `(string) v` on an
+        // object: the primitive a matching box holds. Empty when the cast is
+        // left to the conversions above (a primitive source; any object or
+        // null to string).
+        std::optional<value::Value> unboxForPrimitiveCast(const value::Value& val,
+                                                          const std::string& targetTypeName);
+
         void throwIncompatibleCastError(const std::string& className, const std::string& targetTypeName);
         [[noreturn]] void throwCastError(const std::string& message);
     };

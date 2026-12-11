@@ -1,8 +1,13 @@
 #include "MethodCompilerHelper.hpp"
+#include "ConstructorAutoBind.hpp"
+#include "../types/NullConditionFacts.hpp"
+#include "ExpectedTypeScope.hpp"
+#include "FieldStoreCheck.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
+#include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../MethodSignature.hpp"
 
@@ -148,7 +153,15 @@ namespace vm::compiler::visitors
                 {
                     ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, 0u, fieldNode);
 
-                    fieldNode->getInitialValue()->accept(ctx.visitor);
+                    FieldStoreCheck storeCheck(ctx);
+                    {
+                        // MYT-606: a literal initializer takes the field's type.
+                        ExpectedTypeScope scope(ctx, storeCheck.literalContext(
+                            enclosingClassName, fieldNode->getName(), fieldNode->getInitialValue()));
+                        fieldNode->getInitialValue()->accept(ctx.visitor);
+                    }
+                    storeCheck.checkStore(enclosingClassName, fieldNode->getName(),
+                                          fieldNode->getInitialValue(), fieldNode->getLocation());
 
                     std::string fieldName = fieldNode->getName();
                     size_t fieldNameIndex = ctx.program.getConstantPool().addString(fieldName);
@@ -178,7 +191,7 @@ namespace vm::compiler::visitors
         ctx.inStaticMethod = isStatic;
         ctx.currentMethodNode = node;
 
-        ctx.typeInference.setCurrentClassContext(ctx.currentClassNode, ctx.inInstanceMethod);
+        ctx.typeInference.setCurrentClassContext(ctx.currentClassNode, ctx.inInstanceMethod, ctx.inStaticMethod);
 
         if (node->isGeneric())
         {
@@ -259,7 +272,7 @@ namespace vm::compiler::visitors
         ctx.inStaticMethod = wasInStaticMethod;
         ctx.currentMethodNode = wasMethodNode;
 
-        ctx.typeInference.setCurrentClassContext(ctx.currentClassNode, ctx.inInstanceMethod);
+        ctx.typeInference.setCurrentClassContext(ctx.currentClassNode, ctx.inInstanceMethod, ctx.inStaticMethod);
 
         finalizeMethodCompilation(node, params, methodStart, skipJump, bodyInfo, isStatic);
 
@@ -273,7 +286,7 @@ namespace vm::compiler::visitors
         bool wasInInstanceMethod = ctx.inInstanceMethod;
         ctx.inInstanceMethod = true;
 
-        ctx.typeInference.setCurrentClassContext(ctx.currentClassNode, ctx.inInstanceMethod);
+        ctx.typeInference.setCurrentClassContext(ctx.currentClassNode, ctx.inInstanceMethod, ctx.inStaticMethod);
 
         size_t skipJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP, node);
 
@@ -327,9 +340,16 @@ namespace vm::compiler::visitors
                                                     true);
         ctx.variableTracker.beginScope();
 
-        for (const auto& paramName : paramNames)
+        // MYT-604: `this` and the parameters are typed, as in methods and free
+        // functions (same declaration as FunctionCompiler), so constructor
+        // bodies get the same assignment, null-safety and operator checks.
+        // They used to be declared VOID with no class, which skipped them.
+        ctx.variableTracker.declareLocal("this", value::ValueType::OBJECT, className);
+        for (const auto& param : params)
         {
-            ctx.variableTracker.declareLocal(paramName, value::ValueType::VOID, "");
+            ctx.variableTracker.declareLocal(param.first, param.second.basicType,
+                                             param.second.className.value_or(""),
+                                             param.second.nullable);
         }
 
         ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
@@ -342,28 +362,24 @@ namespace vm::compiler::visitors
         // tripping the instance-final check on the user's explicit assignment.
         if (ctx.currentClassNode)
         {
-            const auto& fields = ctx.currentClassNode->getFields();
-            for (size_t i = 0; i < params.size(); ++i)
+            // MYT-610: the same list the trivial-constructor fast path copies.
+            for (const auto& bound : ConstructorAutoBind::boundFields(*ctx.currentClassNode, params))
             {
-                const std::string& paramName = params[i].first;
+                // MYT-604: the auto-bound value must fit the field. It is
+                // stored before super() runs, so a parent constructor can
+                // observe it even when the body later overwrites the field.
+                ast::nodes::expressions::VariableNode paramRef(bound.fieldName, node->getLocation());
+                FieldStoreCheck storeCheck(ctx);
+                storeCheck.validateStore(className, bound.fieldName, &paramRef, node->getLocation());
 
-                for (const auto& field : fields)
-                {
-                    auto* fieldNode = dynamic_cast<ast::FieldNode*>(field.get());
-                    if (fieldNode && !fieldNode->getIsStatic() && !fieldNode->getIsFinal()
-                        && fieldNode->getName() == paramName)
-                    {
-                        ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, 0u, node);
+                ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, 0u, node);
+                ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL,
+                                             static_cast<uint64_t>(bound.parameterIndex + 1), node);
+                storeCheck.emitWidening(className, bound.fieldName, &paramRef);
 
-                        ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL,
-                                                   static_cast<uint64_t>(i + 1), node);
-
-                        size_t fieldNameIndex = ctx.program.getConstantPool().addString(paramName);
-                        ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD,
-                                                   static_cast<uint64_t>(fieldNameIndex), node);
-                        break;
-                    }
-                }
+                size_t fieldNameIndex = ctx.program.getConstantPool().addString(bound.fieldName);
+                ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD,
+                                             static_cast<uint64_t>(fieldNameIndex), node);
             }
         }
 
@@ -402,12 +418,15 @@ namespace vm::compiler::visitors
         auto* body = node->getBodyPtr();
         if (body)
         {
+            // MYT-608: no null fact from outside holds in the body.
+            types::NullNarrowingBarrier outerFacts(ctx.nullNarrowing, types::NullNarrowingTracker::Barrier::All);
+            EnclosingBodyScope bodyScope(ctx, body);
             body->accept(ctx.visitor);
         }
 
         ctx.inInstanceMethod = wasInInstanceMethod;
 
-        ctx.typeInference.setCurrentClassContext(ctx.currentClassNode, ctx.inInstanceMethod);
+        ctx.typeInference.setCurrentClassContext(ctx.currentClassNode, ctx.inInstanceMethod, ctx.inStaticMethod);
 
         // Constructors implicitly return 'this'.
         ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, 0u, node);

@@ -13,11 +13,13 @@
 #include "../../../value/ValueShim.hpp"
 #include "../../../ast/AccessModifier.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
+#include "../utils/FinalFieldStore.hpp"
 #include "../utils/NullCheckUtils.hpp"
 #include "../utils/BoxingUtils.hpp"
 #include <span>
 #include <unordered_map>
 #include <memory>
+#include "../../../constants/StdlibContract.hpp"
 
 namespace vm::runtime
 {
@@ -49,6 +51,7 @@ namespace vm::runtime
         void handleNewStack(const bytecode::BytecodeProgram::Instruction& instr);
         void handleNewValueObject(const bytecode::BytecodeProgram::Instruction& instr);
         void handleObjectToValue(const bytecode::BytecodeProgram::Instruction& instr);
+        void handleValueToObject(const bytecode::BytecodeProgram::Instruction& instr);  // MYT-631
 
         // Field access — MYT-319: hot paths inlined for dispatch-switch inlining.
         inline void handleGetField(const bytecode::BytecodeProgram::Instruction& instr) {
@@ -85,7 +88,7 @@ namespace vm::runtime
                                               valueObj->getClassName() == "Float" ||
                                               valueObj->getClassName() == "Bool" ||
                                               valueObj->getClassName() == "String");
-                if (!isAutoBoxedPrimitive || fieldName != "value") {
+                if (!isAutoBoxedPrimitive || fieldName != ::constants::stdlib::box::VALUE) {
                     auto fieldOwnerClass = classDef->getFieldOwnerInHierarchy(fieldName, classDef);
                     std::string targetClassName = fieldOwnerClass ? fieldOwnerClass->getName() : classDef->getName();
                     auto accessContext = createAccessContext(targetClassName, false);
@@ -168,23 +171,9 @@ namespace vm::runtime
                 throw errors::FieldNotFoundException(fieldName, instance->getClassDefinition()->getName());
             }
 
-            if (fieldDef->isFinal()) {
-                if (fieldDef->isStatic()) {
-                    if (fieldDef->isInitialized()) {
-                        utils::ErrorLocationHelper::throwRuntimeError(context,
-                            "Cannot assign to final field '" + fieldName + "'");
-                    }
-                } else {
-                    size_t idx = instance->getClassDefinition()->getFieldIndex(fieldName);
-                    if (idx != SIZE_MAX)
-                    {
-                        if (!value::isVoid(instance->getFieldByIndex(idx)))
-                        {
-                            utils::ErrorLocationHelper::throwRuntimeError(context,
-                                "Cannot assign to final field '" + fieldName + "'");
-                        }
-                    }
-                }
+            // MYT-632: the same rule as every inline-cache route.
+            if (utils::finalField::storeWouldReassign(*instance, *fieldDef, fieldName)) {
+                utils::ErrorLocationHelper::throwRuntimeError(context, utils::finalField::message(fieldName));
             }
 
             // Validate access control — use the class that OWNS the field.

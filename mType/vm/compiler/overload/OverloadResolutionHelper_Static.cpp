@@ -1,6 +1,7 @@
 #include "OverloadResolutionHelper.hpp"
 #include <cstddef>
 #include "OverloadResolver.hpp"
+#include "StaticMemberOwner.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../errors/NoMatchingOverloadException.hpp"
 #include "../../../errors/AmbiguousCallException.hpp"
@@ -40,20 +41,9 @@ namespace vm::compiler::overload
 
         if (overloads.size() == 1)
         {
-            // Single overload: emit mangled name with $static suffix.
-            // UnifiedType preserves generic signatures (e.g., UnaryFunction<T>).
-            const auto& method = overloads[0];
-            const auto& uParams = method->getUnifiedParameters();
-
-            std::vector<std::string> typeNames;
-            typeNames.reserve(uParams.size());
-            for (const auto& [paramName, uType] : uParams) {
-                typeNames.push_back(uType ? uType->toString() : "void");
-            }
-
-            std::string typeSignature = runtimeTypes::klass::SignatureUtils::generateTypeSignatureFromNames(typeNames);
-            std::string mangledName = runtimeTypes::klass::SignatureUtils::buildQualifiedName(baseClassName, methodName, typeSignature);
-            return mangledName + "$static";
+            // Single overload: its mangled name, after the declaring class
+            // (MYT-608: an inherited static is called on its owner).
+            return StaticMemberOwner::mangledName(classDef, baseClassName, methodName, overloads[0]);
         }
 
         std::vector<std::shared_ptr<runtimeTypes::klass::MethodDefinition>> filteredOverloads;
@@ -136,18 +126,7 @@ namespace vm::compiler::overload
             // equal the concrete argument types.
             if (substitutionMatches.size() == 1)
             {
-                const auto& method = substitutionMatches[0];
-                const auto& uParams = method->getUnifiedParameters();
-
-                std::vector<std::string> typeNames;
-                typeNames.reserve(uParams.size());
-                for (const auto& [paramName, uType] : uParams) {
-                    typeNames.push_back(uType ? uType->toString() : "void");
-                }
-
-                std::string typeSignature = runtimeTypes::klass::SignatureUtils::generateTypeSignatureFromNames(typeNames);
-                std::string mangledName = runtimeTypes::klass::SignatureUtils::buildQualifiedName(baseClassName, methodName, typeSignature);
-                return mangledName + "$static";
+                return StaticMemberOwner::mangledName(classDef, baseClassName, methodName, substitutionMatches[0]);
             }
 
             // 0 or 2+ — keep the full set so the existing error path still
@@ -161,7 +140,11 @@ namespace vm::compiler::overload
 
         std::vector<value::ParameterType> argTypes = inferArgumentTypes(arguments);
 
-        auto result = OverloadResolver::resolveMethodOverload(filteredOverloads, argTypes, location, *ctx.env->getTypeCatalog());
+        // MYT-608: the class chain's type parameters are generic in the
+        // candidates' parameter types; any class (`Bx`) is compared as a class.
+        const auto typeParameters = OverloadResolver::classTypeParameters(classDef);
+        auto result = OverloadResolver::resolveMethodOverload(filteredOverloads, argTypes, location,
+                                                              *ctx.env->getTypeCatalog(), &typeParameters);
 
         if (result.isAmbiguous)
         {
@@ -194,6 +177,12 @@ namespace vm::compiler::overload
 
         if (!result.hasViableCandidates || !result.selectedOverload)
         {
+            result.selectedOverload = soleOverloadWithArity(filteredOverloads, argTypes.size(),
+                [](const runtimeTypes::klass::MethodDefinition& m) { return m.getUnifiedParameters().size(); });
+        }
+
+        if (!result.selectedOverload)
+        {
             std::vector<std::string> argTypeStrings;
             for (const auto& argType : argTypes)
             {
@@ -221,16 +210,6 @@ namespace vm::compiler::overload
             );
         }
 
-        const auto& uParams = result.selectedOverload->getUnifiedParameters();
-
-        std::vector<std::string> typeNames;
-        typeNames.reserve(uParams.size());
-        for (const auto& [paramName, uType] : uParams) {
-            typeNames.push_back(uType ? uType->toString() : "void");
-        }
-
-        std::string typeSignature = runtimeTypes::klass::SignatureUtils::generateTypeSignatureFromNames(typeNames);
-        std::string resolvedName = runtimeTypes::klass::SignatureUtils::buildQualifiedName(baseClassName, methodName, typeSignature);
-        return resolvedName + "$static";
+        return StaticMemberOwner::mangledName(classDef, baseClassName, methodName, result.selectedOverload);
     }
 }

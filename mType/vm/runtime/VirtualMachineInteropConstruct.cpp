@@ -1,6 +1,10 @@
 #include "VirtualMachine.hpp"
+#include "utils/TypeArgResolution.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <exception>
+#include <optional>
+#include <utility>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -8,6 +12,7 @@
 #include "executors/ControlFlowExecutor.hpp"
 #include "utils/ExceptionHandler.hpp"
 #include "utils/InteropExceptionDecorator.hpp"
+#include "utils/NativeStoreAttacher.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../errors/ClassNotFoundException.hpp"
 #include "../../errors/ConstructorNotFoundException.hpp"
@@ -105,12 +110,16 @@ namespace vm::runtime
 
     value::Value VirtualMachine::createObject(const std::string& className, std::span<const value::Value> args)
     {
-        // Save current state up front so the typed catch can decorate the
-        // exception against the LIVE callStack before we restore.
-        size_t savedIP = instructionPointer;
-        std::vector<CallFrame> savedCallStack = callStack;
-        size_t savedCurrentFinallyOffset = currentFinallyOffset;
+        // MYT-643: what to put back when the constructor ends (see
+        // NestedEntry). This used to copy the whole call stack, also for
+        // the trivial constructors below that push no frame: the JIT's
+        // NEW_OBJECT reaches here for every allocation it does not inline.
+        const NestedEntry entry = captureNestedEntry();
 
+        // MYT-642: an exception leaves through `escaped`, rethrown after the
+        // catch blocks (never inside one: see utils/NativeStack.hpp). An
+        // optional, so a call that throws nothing constructs nothing.
+        std::optional<std::exception_ptr> escaped;
         try
         {
             if (!program)
@@ -122,6 +131,7 @@ namespace vm::runtime
             std::unordered_map<std::string, std::string> genericTypeBindings;
             std::string baseClassName = parseGenericTypeName(
                 className, environment, genericTypeBindings);
+            utils::resolveCreationTypeArgs(genericTypeBindings, callStack);  // MYT-612
 
             auto classDef = environment->findClass(baseClassName);
             if (!classDef)
@@ -132,6 +142,13 @@ namespace vm::runtime
             auto instance = genericTypeBindings.empty()
                 ? value::ObjectInstancePool::getInstance().acquire(classDef)
                 : value::ObjectInstancePool::getInstance().acquire(classDef, genericTypeBindings);
+
+            // MYT-570: every JIT NEW_OBJECT / NEW_STACK of a HashMap or HashSet
+            // (non-trivial constructors, so never the JIT construction cache)
+            // and ScriptAPI::createObject land here. Attach the native store the
+            // interpreter's NEW_OBJECT attaches, before the constructor runs.
+            utils::NativeStoreAttacher::attachIfEligible(
+                instance.get(), baseClassName, genericTypeBindings, args, environment->getClassRegistry());
 
             auto constructor = classDef->findConstructorByTypes(args);
             if (!constructor)
@@ -167,6 +184,10 @@ namespace vm::runtime
                 }
                 return value::Value(instance);
             }
+
+            // MYT-642: from here the constructor body runs in a nested loop
+            // (the paths above return without one and stay check-free).
+            requireNativeStackForInterop();
 
             // Phase 2b (allocation perf): resolve constructor bytecode + frame
             // name once per (ctor, program) pair and cache on ConstructorDefinition.
@@ -225,55 +246,9 @@ namespace vm::runtime
             instructionPointer = ctorMetadata->startOffset;
             if (controlFlowExecutor)
             {
-                // executionCtx->program so cross-library calls fetch the correct bytecode.
-                auto& ctorCurrentProgram = executionCtx->program;
-                size_t targetDepth = savedCallStack.size();
-                // VK-1378: debug hook so breakpoints inside constructors invoked
-                // through interop (createObject) pause too.
-                bool debugActive = isDebugActive();
-                while (callStack.size() > targetDepth)
+                if (!runNestedLoop(entry.depth, /*stopOnAwait=*/false, /*countInstructions=*/false, escaped))
                 {
-                    if (instructionPointer >= ctorCurrentProgram->getInstructionCount())
-                        break;
-                    const auto& instr = ctorCurrentProgram->getInstruction(instructionPointer);
-                    if (debugActive)
-                    {
-                        debugPauseIfNeeded();
-                    }
-                    try
-                    {
-                        executeInstruction(instr);
-                    }
-                    catch (errors::UserException& e)
-                    {
-                        auto handlerResult = exceptionHandler->handleUserException(
-                            e, instructionPointer, currentFinallyOffset);
-                        if (!handlerResult.handled)
-                        {
-                            throw;
-                        }
-                        // MYT-111: handler found the catch in a caller frame
-                        // above our reflective boundary. Roll back its mutations
-                        // so the outer VM loop's own handler runs fresh.
-                        if (callStack.size() < targetDepth)
-                        {
-                            callStack = savedCallStack;
-                            while (stackManager->size() > frameBase)
-                            {
-                                stackManager->pop();
-                            }
-                            instructionPointer = savedIP;
-                            currentFinallyOffset = savedCurrentFinallyOffset;
-                            throw;
-                        }
-                        instructionPointer = handlerResult.newInstructionPointer;
-                        if (handlerResult.jumpedToFinally)
-                        {
-                            pendingException = std::make_unique<errors::UserException>(e);
-                        }
-                        continue;
-                    }
-                    instructionPointer++;
+                    std::rethrow_exception(std::move(*escaped));  // to the handlers below
                 }
                 while (stackManager->size() > frameBase)
                     stackManager->pop();
@@ -283,28 +258,28 @@ namespace vm::runtime
                 interpretLoop();
             }
 
-            instructionPointer = savedIP;
-            callStack = savedCallStack;
-            currentFinallyOffset = savedCurrentFinallyOffset;
-
+            restoreNestedEntry(entry);
             return instance;
+        }
+        catch (errors::UserException&)
+        {
+            // MYT-643: the handler stopped at the boundary, so the frames
+            // below it (the caller's) are still on the stack: decorating
+            // would replace the trace the throw recorded with theirs.
+            escaped.emplace(std::current_exception());
         }
         catch (errors::ScriptException& e)
         {
             // MYT-46: decorate using LIVE callStack BEFORE state restore.
             utils::decorateFromCallStack(e, callStack, program);
-            instructionPointer = savedIP;
-            callStack = savedCallStack;
-            currentFinallyOffset = savedCurrentFinallyOffset;
-            throw;
+            escaped.emplace(std::current_exception());
         }
         catch (...)
         {
-            instructionPointer = savedIP;
-            callStack = savedCallStack;
-            currentFinallyOffset = savedCurrentFinallyOffset;
-            throw;
+            escaped.emplace(std::current_exception());
         }
+        restoreNestedEntry(entry);
+        std::rethrow_exception(std::move(*escaped));
     }
 
     value::Value VirtualMachine::createStackObject(const std::string& className,
@@ -341,6 +316,7 @@ namespace vm::runtime
         std::unordered_map<std::string, std::string> genericTypeBindings;
         std::string baseClassName = parseGenericTypeName(
             className, environment, genericTypeBindings);
+        utils::resolveCreationTypeArgs(genericTypeBindings, callStack);  // MYT-612
 
         auto classDef = environment->findClass(baseClassName);
         if (!classDef)

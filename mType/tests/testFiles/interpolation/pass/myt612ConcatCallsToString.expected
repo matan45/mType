@@ -1,0 +1,10 @@
+concat Dog(rex)
+parent Dog(pip)
+through Object Dog(bit)
+value class (1,2)
+array [Dog(a), Dog(b)]
+a Dog(rex) b (3,4) c
+Dog(rex)
+(5,6)
+plain <object>
+hot Dog(j299)

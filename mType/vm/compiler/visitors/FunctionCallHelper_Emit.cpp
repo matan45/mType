@@ -1,4 +1,7 @@
 #include "FunctionCallHelper.hpp"
+#include "ExpectedTypeScope.hpp"
+#include "NumericWidening.hpp"
+#include "TypedArgumentCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../validation/CompileTimeValidator.hpp"
@@ -27,7 +30,9 @@ namespace vm::compiler::visitors
 
         std::string className;
         std::string methodName;
-        size_t colonPos = actualFunctionName.find("::");
+        // MYT-610: split at the LAST `::`, like the generic form and static
+        // fields (`A::B::m` is `m` on `A::B`).
+        size_t colonPos = actualFunctionName.rfind("::");
         if (colonPos != std::string::npos)
         {
             className = actualFunctionName.substr(0, colonPos);
@@ -47,10 +52,12 @@ namespace vm::compiler::visitors
                 className, methodName, arguments, node->getLocation());
         }
 
-        for (const auto& arg : arguments)
-        {
-            arg->accept(ctx.visitor);
-        }
+        // MYT-610: compiled against the resolved overload's parameters, so an
+        // int argument to a float parameter is widened (INT_TO_FLOAT) as on
+        // every other call path; it used to be compiled untyped.
+        TypedArgumentCompiler::compile(ctx, arguments,
+                                       staticCallParameterTypes(className, methodName, resolvedMethodName,
+                                                                arguments.size()));
 
         emitBindTypeArgsIfNeeded(node);
 
@@ -63,6 +70,29 @@ namespace vm::compiler::visitors
         ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_STATIC,
                                      static_cast<uint64_t>(nameIndex),
                                      static_cast<uint64_t>(arguments.size()), node);
+    }
+
+    std::vector<std::string> FunctionCallHelper::staticCallParameterTypes(const std::string& className,
+                                                                          const std::string& methodName,
+                                                                          const std::string& resolvedMethodName,
+                                                                          size_t argCount) const
+    {
+        if (const auto* metadata = ctx.program.getFunction(resolvedMethodName))
+        {
+            return metadata->parameterTypes;
+        }
+        // The class being compiled has no metadata for a method whose body
+        // comes later; its AST has the parameters (MYT-606).
+        if (ctx.currentClassNode && ctx.currentClassNode->getClassName() == className)
+        {
+            auto own = TypedArgumentCompiler::classNodeMethodParameters(ctx.currentClassNode, methodName,
+                                                                         argCount, true);
+            if (!own.empty())
+            {
+                return own;
+            }
+        }
+        return TypedArgumentCompiler::methodParameters(ctx.env->findClass(className), methodName, argCount);
     }
 
     void FunctionCallHelper::emitMethodCallInClassContext(ast::FunctionCallNode* node, const std::string& functionName,
@@ -139,10 +169,9 @@ namespace vm::compiler::visitors
                         arguments.size(), node->getLocation());
                 }
 
-                for (const auto& arg : arguments)
-                {
-                    arg->accept(ctx.visitor);
-                }
+                // MYT-606: arguments typed by the method's parameters.
+                TypedArgumentCompiler::compile(ctx, arguments, TypedArgumentCompiler::classNodeMethodParameters(
+                    ctx.currentClassNode, functionName, arguments.size(), true));
 
                 emitBindTypeArgsIfNeeded(node);
 
@@ -164,10 +193,8 @@ namespace vm::compiler::visitors
                 // Instance method: push 'this' before arguments.
                 ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(0), node);
 
-                for (const auto& arg : arguments)
-                {
-                    arg->accept(ctx.visitor);
-                }
+                TypedArgumentCompiler::compile(ctx, arguments, TypedArgumentCompiler::classNodeMethodParameters(
+                    ctx.currentClassNode, functionName, arguments.size(), false));
 
                 emitBindTypeArgsIfNeeded(node);
 
@@ -212,6 +239,13 @@ namespace vm::compiler::visitors
                 value::ValueType expectedValueType = ::types::TypeConversionUtils::stringToValueType(expectedType);
 
                 compileArgumentWithAutoBoxing(arguments[i].get(), expectedType, expectedValueType);
+                // MYT-606: an int argument to a float parameter arrives as a
+                // float (compiled callees already widened on JIT entry; the
+                // interpreter did not). Natives convert their own arguments.
+                if (!funcMetadata->isNative)
+                {
+                    NumericWidening::widenTo(ctx, expectedValueType, arguments[i].get());
+                }
             }
             else
             {
@@ -349,18 +383,8 @@ namespace vm::compiler::visitors
         {
             // Lambdas need the target type to infer SAM parameter types when
             // passed directly as function arguments.
-            bool pushedExpectedType = false;
-            if (!::types::TypeConversionUtils::containsGenericTypeParameter(expectedTypeName))
-            {
-                types::ExpectedTypeContext expectedCtx(expectedType, expectedTypeName);
-                ctx.pushExpectedTypeContext(expectedCtx);
-                pushedExpectedType = true;
-            }
+            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArgument(argument, expectedTypeName));
             argument->accept(ctx.visitor);
-            if (pushedExpectedType)
-            {
-                ctx.popExpectedTypeContext();
-            }
             return;
         }
 
@@ -375,18 +399,8 @@ namespace vm::compiler::visitors
         {
             // Not a primitive literal; compile with the expected object type so
             // lambda arguments still receive target typing.
-            bool pushedExpectedType = false;
-            if (!::types::TypeConversionUtils::containsGenericTypeParameter(expectedTypeName))
-            {
-                types::ExpectedTypeContext expectedCtx(expectedType, expectedTypeName);
-                ctx.pushExpectedTypeContext(expectedCtx);
-                pushedExpectedType = true;
-            }
+            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArgument(argument, expectedTypeName));
             argument->accept(ctx.visitor);
-            if (pushedExpectedType)
-            {
-                ctx.popExpectedTypeContext();
-            }
             return;
         }
 

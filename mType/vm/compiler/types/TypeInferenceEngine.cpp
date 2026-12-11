@@ -91,7 +91,7 @@ namespace vm::compiler::types
         }
 
         if (!typeName.empty() &&
-            (typeName.find("[]") != std::string::npos || typeName.find("Array<") == 0)) {
+            (::types::TypeConversionUtils::hasArraySuffix(typeName) || typeName.find("Array<") == 0)) {
             return value::ValueType::ARRAY;
         }
 
@@ -206,8 +206,27 @@ namespace vm::compiler::types
 
     value::ValueType TypeInferenceEngine::inferMemberAccessType(ast::MemberAccessNode* memberAccess) const
     {
+        // MYT-609: `.length` compiles to ARRAY_LENGTH, an int, unless the
+        // receiver is a class or interface (MYT-627: then it reads a field
+        // named `length`, typed below). Same test as
+        // ClassCompiler::compileMemberAccess.
+        if (!memberAccess->getIsStaticAccess() && memberAccess->getMemberName() == "length" &&
+            staticArrayShape(memberAccess->getObject()) != ArrayShape::NotArray) {
+            return value::ValueType::INT;
+        }
         std::string className = inferExpressionClassName(memberAccess->getObject());
         if (!className.empty()) {
+            // MYT-603: own or inherited field, seen through the receiver
+            // (`b.value` on a Bx<Num[]> is an array; it was unknown).
+            value::ValueType fieldType = value::ValueType::VOID;
+            if (auto fieldTypeName = receiverFieldTypeName(className, memberAccess->getMemberName(), &fieldType)) {
+                if (fieldType == value::ValueType::ARRAY ||
+                    ::types::TypeConversionUtils::hasArraySuffix(*fieldTypeName) ||
+                    fieldTypeName->find("Array<") == 0) {
+                    return value::ValueType::ARRAY;
+                }
+                return fieldType;
+            }
             auto classDef = environment->findClass(className);
             if (classDef) {
                 std::string memberName = memberAccess->getMemberName();
@@ -216,14 +235,6 @@ namespace vm::compiler::types
                 if (field) {
                     if (field->getType() == value::ValueType::ARRAY) {
                         return value::ValueType::ARRAY;
-                    }
-
-                    if (field->hasUnifiedType()) {
-                        std::string fieldTypeName = field->getUnifiedType()->toString();
-                        if (!fieldTypeName.empty() &&
-                            (fieldTypeName.find("[]") != std::string::npos || fieldTypeName.find("Array<") == 0)) {
-                            return value::ValueType::ARRAY;
-                        }
                     }
                     return field->getType();
                 }
@@ -237,7 +248,8 @@ namespace vm::compiler::types
                     if (method->getUnifiedReturnType()) {
                         std::string returnTypeName = method->getUnifiedReturnType()->toString();
                         if (!returnTypeName.empty() &&
-                            (returnTypeName.find("[]") != std::string::npos || returnTypeName.find("Array<") == 0)) {
+                            (::types::TypeConversionUtils::hasArraySuffix(returnTypeName) ||
+                             returnTypeName.find("Array<") == 0)) {
                             return value::ValueType::ARRAY;
                         }
                     }
@@ -271,6 +283,8 @@ namespace vm::compiler::types
 
         if (!elementType.empty())
         {
+            // MYT-600: indexing `Num[][]` gives a `Num[]` row, an array.
+            if (::types::TypeConversionUtils::hasArraySuffix(elementType)) return value::ValueType::ARRAY;
             if (elementType == "int") return value::ValueType::INT;
             if (elementType == "float") return value::ValueType::FLOAT;
             if (elementType == "string") return value::ValueType::STRING;
@@ -289,6 +303,12 @@ namespace vm::compiler::types
 
         if (trueType == falseType) {
             return trueType;
+        }
+        // MYT-609: numeric promotion, as in Java and C#: `c ? 1 : 2.5` is a
+        // float, its int branch widened (ExpressionCompiler::compileTernaryOp).
+        if ((trueType == value::ValueType::INT && falseType == value::ValueType::FLOAT) ||
+            (trueType == value::ValueType::FLOAT && falseType == value::ValueType::INT)) {
+            return value::ValueType::FLOAT;
         }
 
         return value::ValueType::VOID;
@@ -328,7 +348,14 @@ namespace vm::compiler::types
         }
 
         if (auto* binOp = dynamic_cast<ast::BinaryOpNode*>(node)) {
-            return inferBinaryOperationType(binOp);
+            // Each operation of a chain once per outermost inference.
+            BinaryInferenceScope scope(*this);
+            if (auto known = binaryTypeMemo.find(binOp); known != binaryTypeMemo.end()) {
+                return known->second;
+            }
+            const value::ValueType inferred = inferBinaryOperationType(binOp);
+            binaryTypeMemo.emplace(binOp, inferred);
+            return inferred;
         }
 
         if (auto* indexAccess = dynamic_cast<ast::nodes::expressions::IndexAccessNode*>(node)) {
@@ -367,10 +394,12 @@ namespace vm::compiler::types
         resolvedFunctionCallTypes = cache;
     }
 
-    void TypeInferenceEngine::setCurrentClassContext(ast::ClassNode* classNode, bool instanceMethod)
+    void TypeInferenceEngine::setCurrentClassContext(ast::ClassNode* classNode, bool instanceMethod,
+                                                     bool staticMethod)
     {
         currentClassNode = classNode;
         inInstanceMethod = instanceMethod;
+        inStaticMethod = staticMethod;
     }
 
     void TypeInferenceEngine::setNullNarrowingTracker(const NullNarrowingTracker* tracker)

@@ -1,18 +1,23 @@
 #include "ControlFlowCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
+#include "IncrementCompiler.hpp"
 #include "StatementCleanup.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
+#include "../../../ast/nodes/expressions/UnaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../token/TokenType.hpp"
+#include "../types/NullAssignmentScan.hpp"
 #include "../types/NullConditionFacts.hpp"
 
 namespace vm::compiler::visitors
 {
     value::Value ControlFlowCompiler::compileWhile(ast::WhileNode* node)
     {
+        // MYT-608: what the loop assigns is unknown at its condition.
+        types::NullAssignmentScan::invalidateLoop(ctx.nullNarrowing, {node->getBody()});
         // Emit LOOP_START marker for optimization passes
         ctx.emitter.emitWithLocation(bytecode::OpCode::LOOP_START, node);
 
@@ -51,9 +56,7 @@ namespace vm::compiler::visitors
                                                  conditionFacts.whenTrueNonNull,
                                                  /*forceScope=*/true);
             // MYT-271: braceless while-bodies need the same cleanup as braced.
-            size_t whileBodyOffsetBefore = ctx.program.getCurrentOffset();
-            node->getBody()->accept(ctx.visitor);
-            statementCleanup::emitStatementCleanup(ctx, node->getBody(), whileBodyOffsetBefore);
+            statementCleanup::compileStatement(ctx, node->getBody());
         }
         ctx.variableTracker.endScope();
         ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
@@ -78,6 +81,8 @@ namespace vm::compiler::visitors
 
     value::Value ControlFlowCompiler::compileDoWhile(ast::DoWhileNode* node)
     {
+        // MYT-608: what the loop assigns is unknown at its next iteration.
+        types::NullAssignmentScan::invalidateLoop(ctx.nullNarrowing, {node->getBody()});
         ctx.emitter.emitWithLocation(bytecode::OpCode::LOOP_START, node);
 
         size_t loopStart = ctx.program.getCurrentOffset();
@@ -93,9 +98,7 @@ namespace vm::compiler::visitors
                                                  std::vector<std::string>{},
                                                  /*forceScope=*/true);
             // MYT-271: braceless do-while bodies need the same cleanup as braced.
-            size_t doBodyOffsetBefore = ctx.program.getCurrentOffset();
-            node->getBody()->accept(ctx.visitor);
-            statementCleanup::emitStatementCleanup(ctx, node->getBody(), doBodyOffsetBefore);
+            statementCleanup::compileStatement(ctx, node->getBody());
         }
         ctx.variableTracker.endScope();
         ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
@@ -151,10 +154,11 @@ namespace vm::compiler::visitors
         // context. MYT-271: also covers Path A (function-call initializer)
         // via the shared helper — mirrors the update-path POP below.
         if (node->getInitialization()) {
-            size_t offsetBefore = ctx.program.getCurrentOffset();
-            node->getInitialization()->accept(ctx.visitor);
-            statementCleanup::emitStatementCleanup(ctx, node->getInitialization(), offsetBefore);
+            statementCleanup::compileStatement(ctx, node->getInitialization());
         }
+
+        // MYT-608: what the loop assigns is unknown at its condition.
+        types::NullAssignmentScan::invalidateLoop(ctx.nullNarrowing, {node->getUpdate(), node->getBody()});
 
         ctx.emitter.emitWithLocation(bytecode::OpCode::LOOP_START, node);
 
@@ -177,7 +181,14 @@ namespace vm::compiler::visitors
 
         // Increment location (continue jumps here)
         size_t incrementStart = ctx.program.getCurrentOffset();
-        if (node->getUpdate()) {
+        if (auto* increment = dynamic_cast<ast::UnaryOpNode*>(node->getUpdate());
+            IncrementCompiler::isIncrementOrDecrement(increment)) {
+            // MYT-633: nothing reads the update's value: `i++` is compiled as a
+            // statement (its short form, which the loop-header fusions match),
+            // and StatementCleanup discards what the store leaves (a static or
+            // array store leaves nothing).
+            statementCleanup::compileStatement(ctx, increment);
+        } else if (node->getUpdate()) {
             node->getUpdate()->accept(ctx.visitor);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);  // Discard increment result
         }
@@ -196,9 +207,7 @@ namespace vm::compiler::visitors
             types::ScopedNullNarrowing narrowing(ctx.nullNarrowing,
                                                  forConditionFacts.whenTrueNonNull,
                                                  /*forceScope=*/true);
-            size_t forBodyOffsetBefore = ctx.program.getCurrentOffset();
-            node->getBody()->accept(ctx.visitor);
-            statementCleanup::emitStatementCleanup(ctx, node->getBody(), forBodyOffsetBefore);
+            statementCleanup::compileStatement(ctx, node->getBody());
         }
 
         // Jump to increment

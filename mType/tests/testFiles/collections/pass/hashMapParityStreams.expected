@@ -1,0 +1,55 @@
+== Grid ==
+stream count: 6
+stream even ids: 3
+stream anyMatch id 5: true
+stream allMatch known id: true
+stream noneMatch absent key: true
+streamValues count: 6
+streamValues over 20: 4
+streamValues doubled sum: 312
+streamEntries count: 6
+streamEntries pairing: 565
+== Int ==
+stream count: 6
+stream even ids: 3
+stream anyMatch id 5: true
+stream allMatch known id: true
+stream noneMatch absent key: true
+streamValues count: 6
+streamValues over 20: 4
+streamValues doubled sum: 312
+streamEntries count: 6
+streamEntries pairing: 565
+== String ==
+stream count: 6
+stream even ids: 3
+stream anyMatch id 5: true
+stream allMatch known id: true
+stream noneMatch absent key: true
+streamValues count: 6
+streamValues over 20: 4
+streamValues doubled sum: 312
+streamEntries count: 6
+streamEntries pairing: 565
+== Cell ==
+stream count: 6
+stream even ids: 3
+stream anyMatch id 5: true
+stream allMatch known id: true
+stream noneMatch absent key: true
+streamValues count: 6
+streamValues over 20: 4
+streamValues doubled sum: 312
+streamEntries count: 6
+streamEntries pairing: 565
+== Pin ==
+stream count: 6
+stream even ids: 3
+stream anyMatch id 5: true
+stream allMatch known id: true
+stream noneMatch absent key: true
+streamValues count: 6
+streamValues over 20: 4
+streamValues doubled sum: 312
+streamEntries count: 6
+streamEntries pairing: 565

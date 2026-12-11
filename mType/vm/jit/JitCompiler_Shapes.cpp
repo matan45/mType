@@ -10,7 +10,8 @@ namespace vm::jit
     namespace
     {
         // MYT-302 follow-up telemetry: see JitCompiler::getLoopConditionGuardHits.
-        // Plain uint64_t — JIT is single-threaded.
+        // Plain uint64_t — JIT is single-threaded. MYT-629: process-wide by
+        // design (telemetry), summed over every VM's compiles.
         uint64_t g_loopConditionGuardHits = 0;
 
         bool isArrayAccessOpcode(OpCode opcode)
@@ -21,13 +22,9 @@ namespace vm::jit
                 case OpCode::ARRAY_GET_ALIAS:
                 case OpCode::ARRAY_SET:
                 case OpCode::ARRAY_LENGTH:
-                case OpCode::ARRAY_GET_INT:
-                case OpCode::ARRAY_SET_INT:
                 case OpCode::ARRAY_GET_FIELD:
                 case OpCode::ARRAY_SET_FIELD:
                 case OpCode::ARRAY_LENGTH_LOCAL:
-                case OpCode::ARRAY_GET_INT_LOCAL:
-                case OpCode::ARRAY_SET_INT_LOCAL:
                     return true;
                 default:
                     return false;

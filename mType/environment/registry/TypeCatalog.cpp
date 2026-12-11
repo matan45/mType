@@ -2,6 +2,7 @@
 
 #include "../../errors/TypeResolutionException.hpp"
 #include "../../types/ReifiedTypeRegistry.hpp"
+#include "../../types/TypeConversionUtils.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -315,7 +316,8 @@ namespace environment::registry
 
     bool TypeCatalog::isArrayType(const std::string& name) const
     {
-        return name.find("[]") != std::string::npos;
+        // MYT-599: `Box<Int[]>` is not an array; only a trailing `[]` is.
+        return ::types::TypeConversionUtils::hasArraySuffix(name);
     }
 
     std::string TypeCatalog::createArrayTypeName(const std::string& element, int dimensions)

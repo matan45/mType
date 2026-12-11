@@ -6,6 +6,8 @@
 #include <list>
 #include <memory>
 #include <vector>
+#include <optional>
+#include <utility>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -238,7 +240,7 @@ namespace vm::bytecode
         {
             std::string name;
             std::string mangledName;
-            size_t startOffset;
+            size_t startOffset = 0;
             // INVARIANT (MYT-368): instructionCount always equals the number of
             // instructions actually belonging to this function in the program's
             // instruction stream — i.e. [startOffset, startOffset + instructionCount)
@@ -246,9 +248,9 @@ namespace vm::bytecode
             // Maintained by BytecodeProgram::replaceInstructions /
             // removeInstructions, which call shrinkContainingFunction before
             // mutating the instruction vector.
-            size_t instructionCount;
-            size_t localCount;
-            size_t parameterCount;
+            size_t instructionCount = 0;
+            size_t localCount = 0;
+            size_t parameterCount = 0;
             std::vector<std::string> parameterNames;
             std::vector<std::string> parameterTypes;
             std::vector<bool> parameterNullable;
@@ -323,6 +325,9 @@ namespace vm::bytecode
             bool isPrivate;
             bool isProtected;
             std::vector<AnnotationData> annotations;
+            // MYT-611 (.mtc v16): the declared `?`, as
+            // runtimeTypes::klass::FieldNullability's value (0 = unknown).
+            uint8_t nullability = 0;
         };
 
         struct MethodMetadata
@@ -339,6 +344,13 @@ namespace vm::bytecode
             size_t startOffset;
             std::vector<AnnotationData> annotations;
             std::vector<std::vector<AnnotationData>> parameterAnnotations;
+            bool returnNullable = false;  // MYT-611 (.mtc v16): declared `?`
+            // MYT-596 / MYT-615 (.mtc v17): each parameter's declared `?`,
+            // parallel to parameterTypes (which record the type without it).
+            std::vector<bool> parameterNullable;
+            // MYT-631 (.mtc v18): an instance method of a value class that
+            // assigns a field of `this`.
+            bool mutatesThis = false;
         };
 
         struct ConstructorMetadata
@@ -348,6 +360,14 @@ namespace vm::bytecode
             size_t startOffset;
             std::vector<AnnotationData> annotations;
             std::vector<std::vector<AnnotationData>> parameterAnnotations;
+            // MYT-611 (.mtc v16). `access` is ast::AccessModifier's value.
+            // A trivial constructor only copies parameters into fields
+            // (TrivialConstructorMarker); the copies are stored by field
+            // name, because field indices are rebuilt when the class is
+            // loaded.
+            uint8_t access = 1;
+            bool trivial = false;
+            std::vector<std::pair<std::string, size_t>> trivialAssignments;
         };
 
         struct ClassMetadata
@@ -374,6 +394,10 @@ namespace vm::bytecode
             std::vector<std::string> parameterTypes;
             std::vector<std::string> parameterNames;
             std::vector<std::string> genericTypeParameters;
+            bool returnNullable = false;  // MYT-611 (.mtc v16): declared `?`
+            // MYT-615 (.mtc v17): each parameter's declared `?`, parallel to
+            // parameterTypes.
+            std::vector<bool> parameterNullable;
         };
 
         struct InterfaceMetadata
@@ -389,13 +413,64 @@ namespace vm::bytecode
         std::vector<Instruction> instructions;
         ConstantPool constantPool;
         std::unordered_map<std::string, FunctionMetadata> functions;
+        // MYT-629: next N of nextLambdaName(); not serialized.
+        size_t nextLambdaIndex = 0;
         std::vector<std::string> functionIndexToName;
         std::unordered_map<std::string, size_t> functionNameToIndex;
 
+        // A lookup table derived from this program's own containers: it holds
+        // pointers or views into them. A copy of the program (clone()) must
+        // not carry it over, or the copy points into the original and reads
+        // freed memory once the original is gone (MYT-641). A copy starts
+        // with the table empty and fills it on first use; a move keeps it,
+        // because the containers' elements keep their addresses.
+        //
+        // The inline caches (cachedStates) cannot be handled that way: once a
+        // VM runs the program, its instructions are rewritten in place to
+        // cached and specialized forms, and their state points at this
+        // program's functions and at that VM's classes and JIT code. Some
+        // rewrites (ADD to ADD_INT) are recorded only in the VM, so a copy
+        // cannot be turned back into the generic program either. Hence
+        // MYT-645: a program is not copyable, and clone() refuses a program
+        // a VM has taken (vmClaim). For a second run, compile the source
+        // again.
+        template <typename Table>
+        struct OwnTable : Table
+        {
+            OwnTable() = default;
+            OwnTable(const OwnTable&) : Table() {}
+            OwnTable& operator=(const OwnTable& other)
+            {
+                if (this != &other)
+                {
+                    static_cast<Table&>(*this) = Table();
+                }
+                return *this;
+            }
+            OwnTable(OwnTable&&) noexcept = default;
+            OwnTable& operator=(OwnTable&&) noexcept = default;
+        };
+
         mutable std::deque<std::string> frameNameById;
-        mutable std::unordered_map<std::string_view, uint32_t> frameNameToId;
-        mutable std::vector<const FunctionMetadata*> frameNameToMeta;
-        std::unordered_map<size_t, SourceLocation> sourceLocations;
+        // Keyed by views into frameNameById; values index it.
+        mutable OwnTable<std::unordered_map<std::string_view, uint32_t>> frameNameToId;
+        // Pointers into `functions`, indexed like frameNameById.
+        mutable OwnTable<std::vector<const FunctionMetadata*>> frameNameToMeta;
+        // Fills the two tables above from frameNameById and `functions`
+        // (after a copy left them empty).
+        void rebuildFrameTables() const;
+        bool frameTablesStale() const { return frameNameToMeta.size() != frameNameById.size(); }
+        // Indexed by instruction offset; empty where an instruction has no
+        // recorded location.
+        //
+        // MYT-626: this was an unordered_map keyed by offset. Every peephole
+        // rewrite that changes the program's length shifts the locations of
+        // all later instructions, which re-keyed half the map (collect, sort,
+        // extract and re-insert each node): about half of the bytecode
+        // optimizer's time on a standard-library import. Here a shift is one
+        // vector erase or insert. Serialized entries are written in offset
+        // order (they used to follow the map's hash order).
+        std::vector<std::optional<SourceLocation>> sourceLocations;
         std::vector<ClassMetadata> classes;
         std::vector<InterfaceMetadata> interfaces;
         std::vector<AnnotationDeclData> annotationDeclarations;
@@ -407,12 +482,37 @@ namespace vm::bytecode
         std::vector<std::string> topLevelLocalNames;
         std::string sourceFilePath;
 
-        mutable std::unordered_set<size_t> fusionUnsafeTargets;
+        // One byte per instruction offset (plus one past the end), nonzero
+        // where a fused superinstruction must not start or continue.
+        //
+        // MYT-626: this was an unordered_set cleared on every emit() and
+        // rebuilt, node by node, after every peephole rewrite: a third of
+        // the bytecode optimizer's time on a standard-library import.
+        mutable std::vector<uint8_t> fusionUnsafeTargets;
         mutable bool fusionUnsafeTargetsBuilt = false;
         void buildFusionUnsafeTargets() const;
-        void invalidateFusionUnsafeTargets() const { fusionUnsafeTargetsBuilt = false; fusionUnsafeTargets.clear(); }
+        void markFusionUnsafe(size_t offset) const
+        {
+            if (offset < fusionUnsafeTargets.size()) fusionUnsafeTargets[offset] = 1;
+        }
+        void invalidateFusionUnsafeTargets() const { fusionUnsafeTargetsBuilt = false; }
 
         mutable std::unordered_map<size_t, CachedInstructionState> cachedStates;
+
+        // MYT-645: set once a VM takes the program (setProgram,
+        // addLoadedProgram, execute, runStaticInitializers). From then on the
+        // VM rewrites its instructions and fills its side tables, so clone()
+        // refuses it. A copy starts untaken; a move carries the claim along.
+        struct VmClaim
+        {
+            bool taken = false;
+            VmClaim() = default;
+            VmClaim(const VmClaim&) noexcept {}
+            VmClaim& operator=(const VmClaim&) noexcept { taken = false; return *this; }
+            VmClaim(VmClaim&&) noexcept = default;
+            VmClaim& operator=(VmClaim&&) noexcept = default;
+        };
+        mutable VmClaim vmClaim;
 
     public:
         // MYT-TBD (box/unbox perf): per-classIndex cache for the primitive-
@@ -474,7 +574,27 @@ namespace vm::bytecode
 
     public:
         BytecodeProgram();
+        BytecodeProgram(BytecodeProgram&&) = default;
+        BytecodeProgram& operator=(BytecodeProgram&&) = default;
+        // MYT-645: no implicit copy (see OwnTable above): a copy of a program
+        // a VM has run would carry inline caches that point into the
+        // original. Move it, or clone() one that has not run.
+        BytecodeProgram& operator=(const BytecodeProgram&) = delete;
+        ~BytecodeProgram() = default;
 
+        // A copy of a program no VM has taken (as the compiler or the .mtc
+        // reader produced it). Throws std::logic_error for a program a VM has
+        // taken: compile the source again instead.
+        BytecodeProgram clone() const;
+        // Called by the VM when it takes the program (see vmClaim).
+        void markTakenByVm() const noexcept { vmClaim.taken = true; }
+        bool isTakenByVm() const noexcept { return vmClaim.taken; }
+
+    private:
+        // Only clone() copies.
+        BytecodeProgram(const BytecodeProgram&) = default;
+
+    public:
         // Materialize a stable, heap-owned copy of operand slice
         // [start, start+count) drawn from `instr` and return a pointer that
         // remains valid for the program's lifetime. JIT-compile call sites
@@ -580,6 +700,21 @@ namespace vm::bytecode
         const std::vector<std::string>& getTopLevelLocalNames() const { return topLevelLocalNames; }
 
         void registerFunction(const std::string& name, const FunctionMetadata& metadata);
+
+        // MYT-629: the name of the next lambda compiled into this program,
+        // `__lambda_<N>` with N counted per program (skipping names already
+        // registered). The count was process-wide: the same source compiled
+        // to other names, and another .mtc, after other compiles.
+        std::string nextLambdaName();
+
+        // MYT-626 (BytecodeProgram_FunctionRanges.cpp): whether two offsets
+        // lie in the same innermost function, or both in global code.
+        bool inSameFunction(size_t offset1, size_t offset2) const;
+        // Forgets which functions exist and in what order; the next
+        // inSameFunction() collects them again. For a pass to call before it
+        // starts, in case function metadata was changed from outside this
+        // class's own edit operations.
+        void invalidateFunctionRanges() const;
         const FunctionMetadata* getFunction(const std::string& name) const;
         const std::unordered_map<std::string, FunctionMetadata>& getFunctions() const;
         size_t getFunctionIndex(const std::string& name) const;
@@ -607,6 +742,11 @@ namespace vm::bytecode
 
         void registerClass(const ClassMetadata& classMeta);
         const std::vector<ClassMetadata>& getClasses() const;
+        // MYT-611: records that constructor `constructorIndex` of `className`
+        // only copies parameters into fields (set once the class's bodies are
+        // compiled, so a loaded program keeps the constructor fast path).
+        void markTrivialConstructor(const std::string& className, size_t constructorIndex,
+                                    std::vector<std::pair<std::string, size_t>> copies);
 
         void addInterface(const InterfaceMetadata& interfaceMeta);
         const std::vector<InterfaceMetadata>& getInterfaces() const;
@@ -645,6 +785,17 @@ namespace vm::bytecode
         static void readAnnotationList(std::istream& in, std::vector<AnnotationData>& list);
 
         void updateSourceLocationsAfterOffset(size_t afterOffset, int delta);
+        // Drops the recorded locations of [offset, offset + count).
+        void clearSourceLocations(size_t offset, size_t count);
+
+        // MYT-626: see BytecodeProgram_FunctionRanges.cpp.
+        mutable std::vector<const FunctionMetadata*> functionsByStart;
+        mutable std::vector<std::pair<size_t, size_t>> functionRanges;
+        mutable std::vector<size_t> functionRangeReach;
+        mutable const BytecodeProgram* functionRangeOwner = nullptr;
+        mutable bool functionRangesStale = true;
+        void refreshFunctionRanges() const;
+        long long containingFunctionRange(size_t offset) const;
 
         // MYT-368: maintain the FunctionMetadata.instructionCount invariant
         // when peephole / future passes mutate a function body in place.

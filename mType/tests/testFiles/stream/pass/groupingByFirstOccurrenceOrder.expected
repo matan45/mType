@@ -1,0 +1,4 @@
+mod groups in first-occurrence order: 0 1 2 -> {0=[9, 3], 1=[4, 7], 2=[2, 8, 5]}
+by first letter: {k=[kiwi, kale], a=[apple, avocado], f=[fig]}
+toMap in encounter order: {kiwi=4, apple=5, kale=4, fig=3, avocado=7}
+user keys: [ops, eng, hr] sizes 221

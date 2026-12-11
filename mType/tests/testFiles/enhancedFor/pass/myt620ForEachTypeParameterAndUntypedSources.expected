@@ -1,0 +1,6 @@
+bounded type parameter: 1800
+this.all() returning ArrayList<T>: 900
+value class: 1800
+value class through Iterable<Int>: 1800
+untyped toArray() returning a list: 4500
+untyped toArray() returning an array: 1800

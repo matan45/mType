@@ -96,16 +96,17 @@ switch ((base * 2) + (base - 1)) {
         break;
 }
 
-// Test 6: Switch on boolean expressions converted to int
+// Test 6: Switch on a boolean. MYT-612: case labels have the switch's type;
+// `case 0:` / `case 1:` on a bool compiled and matched only through the
+// run-time rule `true == 1`, which is gone (it is now a compile error).
 bool condition1 = true;
 bool condition2 = false;
 
-// Assuming true = 1, false = 0 in integer context
 switch (condition1) {
-    case 0:
+    case false:
         print("condition1 is false");
         break;
-    case 1:
+    case true:
         print("condition1 is true");  // Should match
         break;
     default:

@@ -67,11 +67,12 @@ function main(): void {
     print("Person size: " + personContainer.size());
     print("Employee size: " + employeeContainer.size());
 
-    Person retrievedPerson = personContainer.getFirst();
-    Employee retrievedEmployee = employeeContainer.getFirst();
+    // MYT-624: getFirst() returns T?, so the results are checked before use.
+    Person? retrievedPerson = personContainer.getFirst();
+    Employee? retrievedEmployee = employeeContainer.getFirst();
 
-    print("Retrieved person: " + retrievedPerson.toString());
-    print("Retrieved employee: " + retrievedEmployee.toString());
+    if (retrievedPerson != null) { print("Retrieved person: " + retrievedPerson.toString()); }
+    if (retrievedEmployee != null) { print("Retrieved employee: " + retrievedEmployee.toString()); }
 
     // Test contains functionality
     print("Contains alice: " + personContainer.contains(alice));

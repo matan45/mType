@@ -129,6 +129,8 @@ namespace vm::jit
             case OpCode::STACK_SCOPE_LEAVE: return emitStackScopeLeaveOp(s);
             case OpCode::CREATE_PROMISE:
                 return emitCreatePromiseOp(s);
+            case OpCode::THROW:
+                return emitThrowOp(s);
             case OpCode::OBJECT_TO_VALUE_CREATE_PROMISE:
                 return emitObjectToValueCreatePromiseOp(s);
             case OpCode::CREATE_PROMISE_RETURN_VALUE:
@@ -147,6 +149,7 @@ namespace vm::jit
             case OpCode::ITERATOR_CLOSE:     return emitIteratorCloseOp(s);
 
             case OpCode::OBJECT_TO_VALUE:    return emitObjectToValueOp(s);
+            case OpCode::VALUE_TO_OBJECT:    return emitValueToObjectOp(s);
 
             case OpCode::STRUCT_HASH_INT:    return emitStructHashIntOp(s, instr);
             case OpCode::STRUCT_EQ_INT:      return emitStructEqIntOp(s, instr);

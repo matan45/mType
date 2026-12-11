@@ -55,6 +55,11 @@ namespace vm::compiler::registration
         void linkParentClasses(ast::ASTNode* node);
         void validateAllClassesHaveBytecode(ast::ASTNode* node);
 
+        // MYT-594/595: checks every class's `implements` clause. Must run after
+        // linkParentClasses, because inherited methods (and the type
+        // substitutions stored on each `extends` link) satisfy interfaces.
+        void validateImplementedInterfaces(ast::ASTNode* node);
+
         // Convenience aliases for cleaner API
         void registerClasses(ast::ASTNode* node) { registerClassesForBytecode(node); }
         void linkParents(ast::ASTNode* node) { linkParentClasses(node); }
@@ -62,8 +67,15 @@ namespace vm::compiler::registration
         // Metadata extraction
         bytecode::BytecodeProgram::ClassMetadata extractClassMetadata(ast::ClassNode* classNode) const;
 
+        // A static method's callable-function entries (mangled and bare).
+        void registerStaticMethodFunction(const ast::MethodNode& method, const std::string& ownerClassName) const;
+
     private:
         std::shared_ptr<environment::Environment> environment;
+        // MYT-631: instance methods of value classes found to change `this`
+        // when their class was registered (ValueThisMutation); read again
+        // when the class metadata is written.
+        std::unordered_set<const ast::MethodNode*> methodsChangingThis;
         bytecode::BytecodeProgram& program;
         InterfaceRegistrar* interfaceRegistrar;
         std::unique_ptr<ClassInheritanceValidator> inheritanceValidator;
@@ -94,6 +106,7 @@ namespace vm::compiler::registration
         ) const;
 
         void linkSingleClass(ast::ClassNode* classNode);
+        void validateSingleClassImplements(ast::ClassNode* classNode);
         void checkCircularInheritance(
             const std::string& className,
             const std::string& parentClassName,
@@ -193,5 +206,10 @@ namespace vm::compiler::registration
         // registrar's lifetime, switch to a stable identity (e.g. ast node
         // ID) to avoid a UAF on lookup.
         std::unordered_map<std::string, ast::ClassNode*> firstClassNodeByName;
+
+        // Classes whose `implements` clause was already checked. Imported files
+        // are linked a second time when their ImportNode is visited, so the
+        // post-link check must not run twice for the same class.
+        std::unordered_set<const ast::ClassNode*> implementsValidated;
     };
 }

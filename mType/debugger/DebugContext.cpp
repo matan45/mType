@@ -6,7 +6,10 @@
 
 namespace debugger {
 
-    // Cache for current working directory (initialized once)
+    // Cache for current working directory (initialized once). MYT-629:
+    // read once per process, by design (DebugContext is a process
+    // singleton); relative breakpoint paths resolve against the directory
+    // the process had when the first one was normalized.
     static std::string cachedCwd;
     static std::once_flag cwdInitFlag;
 

@@ -160,14 +160,20 @@ namespace vm::jit
 
             cc.jmp(s.functionEntryLabel);
 
-            // MYT-226: throw path — dead fall-through from the jmp above.
+            // MYT-226: overflow path — dead fall-through from the jmp above.
+            // MYT-611: the error is stored and the function left through the
+            // pending-exception exit; throwing here ended the process (JIT
+            // frames have no unwind data).
             cc.bind(tailOverflowLabel);
-            InvokeNode* throwInv;
-            cc.invoke(Out(throwInv),
-                      reinterpret_cast<uint64_t>(jit_throw_stack_overflow),
-                      FuncSignature::build<void, size_t>());
-            throwInv->set_arg(0, maxReg);
-            // helper does not return; asmjit handles the unwind.
+            Gp metaReg = cc.new_gp64();
+            cc.mov(metaReg, reinterpret_cast<uint64_t>(calleeMeta));
+            InvokeNode* raiseInv;
+            cc.invoke(Out(raiseInv),
+                      reinterpret_cast<uint64_t>(jit_raise_stack_overflow),
+                      FuncSignature::build<int64_t, JitContext*, const void*>());
+            raiseInv->set_arg(0, s.ctxPtr);
+            raiseInv->set_arg(1, metaReg);
+            cc.jmp(pendingExceptionExitLabel(s));
 
             // MYT-207 telemetry: compile-time bump (not runtime). Counts the
             // number of CALL sites lowered to a tail-loop, NOT the number of
@@ -252,6 +258,12 @@ namespace vm::jit
             cc.cmp(depth, static_cast<int32_t>(
                 vm::runtime::VirtualMachine::MAX_JIT_NATIVE_DEPTH));
             cc.jae(fallbackLabel);
+            // MYT-637: and the native stack bytes. Frames differ in size (a
+            // ~4 KB frame overflowed a 1 MB stack at depth 250, below the
+            // count's limit), so this frame's own address (its operand area)
+            // is compared with the thread's floor; below it, the fallback.
+            cc.cmp(s.stackBase, Mem(s.ctxPtr, static_cast<int32_t>(offsetof(JitContext, nativeStackFloor))));
+            cc.jb(fallbackLabel);
 
             // ---- Direct path ----
 
@@ -397,6 +409,8 @@ namespace vm::jit
         callInv->set_arg(0, s.ctxPtr);
         callInv->set_arg(1, niReg);
         callInv->set_arg(2, acReg);
+        // MYT-601: a failed callee leaves no result; stop here.
+        emitPendingExceptionExit(s);
 
         if (returnType != "void")
             emitCallReturnValue(s, returnType, isPrimReturn);
@@ -474,6 +488,8 @@ namespace vm::jit
         callInv->set_arg(0, s.ctxPtr);
         callInv->set_arg(1, fiReg);
         callInv->set_arg(2, acReg);
+        // MYT-601: a failed callee leaves no result; stop here.
+        emitPendingExceptionExit(s);
 
         if (returnType != "void")
             emitCallReturnValue(s, returnType, isPrimReturn);

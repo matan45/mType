@@ -1,0 +1,4 @@
+entries counted: 2400
+store-backed map hash is not zero: true
+bad store-backed calls: 0
+bad script-path calls: 0

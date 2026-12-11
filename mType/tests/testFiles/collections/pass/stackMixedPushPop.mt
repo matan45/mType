@@ -20,7 +20,7 @@ function main(): void {
     s.push(new Int(6));
     s.push(new Int(7));
 
-    while (!s.empty()) {
+    while (!s.isEmpty()) {
         Int v = s.pop();
         print("pop: " + v.getValue());
     }

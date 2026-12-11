@@ -442,19 +442,17 @@ namespace tests::testSuite
         // --- MYT-378 soundness: wrong-sibling cast after widening must throw ---
         // Widening a Dog into Object[]/Animal[] is allowed, but the fallback
         // must preserve the element's runtime class so narrowing to a sibling
-        // (Cat) still fails. The cast raises a UserException of type "Exception"
-        // (TypeExecutor_Cast.cpp:throwCastError); an uncaught one surfaces only
-        // as "User exception thrown: Exception" (UserException.hpp:33), so the
-        // specific message can't be pinned here — like castErrorMessage_error,
-        // ERROR_EXPECTED asserts the throw itself. The element's identity is
-        // positively verified by objectSlotArray_size16 (correct downcast +
-        // polymorphic dispatch).
+        // (Cat) still fails. MYT-608: the cast error carries its message, so
+        // it is pinned. The element's identity is positively verified by
+        // objectSlotArray_size16 (correct downcast + polymorphic dispatch).
         addTestFromFile("Object Element Cast Wrong Sibling",
                         errorPath + "objectSubtype/objectElementCastWrongSibling_error.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast Dog to Cat");
         addTestFromFile("Subtype Element Cast Wrong Sibling Size16",
                         errorPath + "objectSubtype/subtypeElementCastWrongSibling_size16_error.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast Dog to Cat");
 
         // Edge-case error tests — wrong-target casts after Object widening.
         addTestFromFile("Array Cast To Concrete Class",
@@ -519,5 +517,197 @@ namespace tests::testSuite
         // arrayDeclCovarianceStrict_error.mt is intentionally left
         // unregistered: it pins MYT-137 strict-invariance, which is blocked
         // on array-literal target-type inference. Flip on with MYT-137.
+
+        // === MYT-600: array dimension counts ===
+        addOutputVerificationTest("MYT-600 Nested Array Literals Gain Dimensions",
+                                  passPath + "myt600NestedArrayLiterals.mt");
+        addOutputVerificationTest("MYT-600 Row Of 2D Array Is An Array",
+                                  passPath + "myt600RowReadAndReturn.mt");
+        addTestFromFile("MYT-600 Assign Num[][] To Num[]",
+                        errorPath + "myt600DimTwoToOne.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array dimension mismatch: cannot assign Num[][] to Num[]");
+        addTestFromFile("MYT-600 Assign int[][] To int[]",
+                        errorPath + "myt600DimPrimitiveTwoToOne.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array dimension mismatch: cannot assign int[][] to int[]");
+        addTestFromFile("MYT-600 Assign Num[] To Num[][]",
+                        errorPath + "myt600DimOneToTwo.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array dimension mismatch: cannot assign Num[] to Num[][]");
+        addTestFromFile("MYT-600 Num Literal Into Num[][]",
+                        errorPath + "myt600DimLiteralElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array literal type mismatch: expected 'Num[]' but got 'Num'");
+        addTestFromFile("MYT-600 Num Stored Into Row Of Num[][]",
+                        errorPath + "myt600DimElementStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign object to array");
+        addTestFromFile("MYT-600 Num[][] Stored Into Row Of Num[][]",
+                        errorPath + "myt600DimRowStore.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array dimension mismatch: cannot assign Num[][] to Num[]");
+        addTestFromFile("MYT-600 Return Num[][] From Num[] Function",
+                        errorPath + "myt600DimReturn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array dimension mismatch: cannot assign Num[][] to Num[]");
+
+        // === MYT-602: array arguments follow the assignment rule ===
+        addTestFromFile("MYT-602 Array Argument To Function",
+                        errorPath + "myt602ArrayArgFunction.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Function 'takeNums' parameter 1 expects Num[] but got Tag[]");
+        addTestFromFile("MYT-602 Array Argument To Object[] Parameter",
+                        errorPath + "myt602ArrayArgObjectArray.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Function 'size' parameter 1 expects Object[] but got Animal[]");
+        addTestFromFile("MYT-602 Array Argument To Method",
+                        errorPath + "myt602ArrayArgMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'take' parameter 1 expects Num[] but got Tag[]");
+        addTestFromFile("MYT-602 Array Argument To Constructor",
+                        errorPath + "myt602ArrayArgCtor.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Constructor parameter 1 expects Num[] but got Tag[]");
+        addTestFromFile("MYT-602 Array Argument Dimension Count",
+                        errorPath + "myt602ArrayArgDim.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Function 'takeNums' parameter 1 expects Num[] but got Num[][]");
+        addOutputVerificationTest("MYT-602 Fitting Array Arguments Still Accepted",
+                        passPath + "myt602ArrayArgsStillAccepted.mt");
+
+        // === MYT-606: array literals carry their element type ===
+        addOutputVerificationTest("MYT-606 Primitive Literals Carry Their Element Type",
+                        passPath + "myt606LiteralTagPrimitive.mt");
+        addOutputVerificationTest("MYT-606 Object Literals Take The Target Element Type",
+                        passPath + "myt606LiteralTagObjects.mt");
+        addOutputVerificationTest("MYT-606 Object Literal Keeps Element Identity At 16+",
+                        passPath + "myt606LiteralKeepsElementIdentity.mt");
+        addOutputVerificationTest("MYT-606 Array isClassOf In Compiled Code",
+                        passPath + "myt606LiteralIsClassOfHotLoop.mt");
+        // MYT-611: this fixture also declared `int[][] g = [[1, 2], [x]]`
+        // with an Object `x`; that is now a compile error (see the MYT-611
+        // array-literal section below), so only the constructor part remains.
+        addOutputVerificationTest("MYT-606 Constructor Literal Argument",
+                        passPath + "myt606LiteralCtorArg.mt");
+
+        // === MYT-608: JIT array accesses are bounds-checked ===
+        // Errors are the interpreter's (class, message, location) in both
+        // modes; a fault in an OSR loop hands its current locals back.
+        addTestFromFile("MYT-608 JIT Array Read Out Of Bounds In Compiled Function",
+                        errorPath + "myt608JitArrayGetOobHotFn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array index out of bounds: 5 for array of size 2");
+        addTestFromFile("MYT-608 JIT Array Store With Negative Index",
+                        errorPath + "myt608JitArraySetOobHotFn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array index out of bounds: -1 for array of size 3");
+        addTestFromFile("MYT-608 JIT Multi-Dim Array Read Out Of Bounds In OSR Loop",
+                        errorPath + "myt608JitMultiDimOobHotLoop.mt",
+                        TestType::ERROR_EXPECTED,
+                        "FlatMultiArray index out of bounds: 3 for array of size 3");
+        addTestFromFile("MYT-608 Index Beyond Int32 Is Out Of Bounds",
+                        errorPath + "myt608IndexBeyondInt32.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array index out of bounds: 4294967297 for array of size 2");
+        addTestFromFile("MYT-608 JIT Negative Array Size",
+                        errorPath + "myt608JitNewArrayNegativeSizeHotFn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array size cannot be negative: -1");
+        addOutputVerificationTest("MYT-608 OSR Array Fault Caught With Current Locals",
+                        passPath + "myt608OsrArrayOobCaughtLocals.mt");
+        addOutputVerificationTest("MYT-608 JIT Array Fault Caught By Caller",
+                        passPath + "myt608JitArrayOobCaughtFunction.mt");
+        addOutputVerificationTest("MYT-608 JIT Multi-Dim Array Length",
+                        passPath + "myt608JitMultiDimLengthHotLoop.mt");
+        addOutputVerificationTest("MYT-608 JIT SoA Element Field Read Is Bounds-Checked",
+                        passPath + "myt608JitArrayFieldOobCaught.mt");
+
+        // === MYT-610: `new` multi-dim arrays are typed at every level ===
+        addOutputVerificationTest("MYT-610 New Multi-Dim Object Array Is Num[][]",
+                        passPath + "myt610JaggedArrayTypeNames.mt");
+        addOutputVerificationTest("MYT-610 Jagged, Primitive, 3-D And Generic Levels Typed",
+                        passPath + "myt610PartialJaggedAndGenericElement.mt");
+        addOutputVerificationTest("MYT-610 New Multi-Dim isClassOf In Compiled Code",
+                        passPath + "myt610NewMultiDimIsClassOfHot.mt");
+
+        // === MYT-611: an array element access follows one rule in both tiers ===
+        addOutputVerificationTest("MYT-611 JIT Element Field On Value Object Elements",
+                        passPath + "myt611JitArrayFieldOnValueObjectElement.mt");
+        addOutputVerificationTest("MYT-611 JIT Value Object Read From Array Is A Copy",
+                        passPath + "myt611JitArrayGetValueObjectCopy.mt");
+        addTestFromFile("MYT-611 JIT Element Field Read On Unset Element",
+                        errorPath + "myt611JitArrayFieldOnUnsetElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'value' on non-object array element");
+        addTestFromFile("MYT-611 JIT Element Field Write On Unset Element",
+                        errorPath + "myt611JitArrayFieldSetOnUnsetElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot set field 'value' on non-object array element");
+        addOutputVerificationTest("MYT-611 Array Store Of Instance With Unknown Type Arguments",
+                        passPath + "myt611ArrayStoreUnknownTypeArguments.mt");
+
+        // === MYT-611: every element of an array literal is checked against its target type ===
+        // A literal used to be typed from its first element only.
+        addTestFromFile("MYT-611 Nested Literal Row Of Another Type",
+                        errorPath + "myt611ArrayLiteralNestedRowMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array literal type mismatch: expected 'int' but got 'Thing' at index [1][0]");
+        addTestFromFile("MYT-611 Literal Element Of Another Type",
+                        errorPath + "myt611ArrayLiteralElementMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array literal type mismatch: expected 'int' but got 'Thing' at index 1");
+        addTestFromFile("MYT-611 Literal Variable Element Of A Sibling Class",
+                        errorPath + "myt611ArrayLiteralSiblingElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array literal type mismatch: expected 'Cat' but got 'Dog' at index 1");
+        addTestFromFile("MYT-611 Float In A Row Of An int[][] Literal",
+                        errorPath + "myt611ArrayLiteralFloatInIntRow.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array literal type mismatch: expected 'int' but got 'float' at index [1][0]");
+        addTestFromFile("MYT-611 Literal Argument Row Of Another Type",
+                        errorPath + "myt611ArrayLiteralArgumentRowMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array literal type mismatch: expected 'int' but got 'Thing' at index [1][0]");
+        addTestFromFile("MYT-611 Returned Literal Row Of Another Type",
+                        errorPath + "myt611ArrayLiteralReturnRowMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Array literal type mismatch: expected 'int' but got 'Thing' at index [1][0]");
+        addOutputVerificationTest("MYT-611 Literals That Fit Still Compile",
+                        passPath + "myt611ArrayLiteralTypedRowsStillCompile.mt");
+
+        // === MYT-612: value-class elements are shared on load, copied on write ===
+        addOutputVerificationTest("MYT-612 Value Element Aliasing After Copy On Write",
+                        passPath + "myt612ValueElementAliasing.mt");
+
+        // === MYT-612: a literal takes its target array type when every element fits ===
+        addOutputVerificationTest("MYT-612 Literal Of Mixed Subclasses Takes The Target Type",
+                        passPath + "myt612LiteralMixedSubclasses.mt");
+        addTestFromFile("MYT-612 Context-Free Literal Of Mixed Classes Is An Object Array",
+                        errorPath + "myt612ContextFreeMixedLiteral.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'bark' not found in class 'Object'");
+
+        // === MYT-627: `.length` follows the receiver's static type ===
+        // A class may declare a field named `length`: it compiled as an array
+        // length by its name and failed with "ARRAY_LENGTH: Invalid array type".
+        addOutputVerificationTest("MYT-627 Field length Through this",
+                        passPath + "myt627FieldLengthThroughThis.mt");
+        addOutputVerificationTest("MYT-627 Field length Through Local, Parameter, Global, Call, Chain",
+                        passPath + "myt627FieldLengthLocalParamGlobal.mt");
+        addOutputVerificationTest("MYT-627 Inherited And Non-int Field length",
+                        passPath + "myt627FieldLengthInheritedAndTyped.mt");
+        addOutputVerificationTest("MYT-627 Field length On Value Class, Safe Nav, Class Array Element",
+                        passPath + "myt627FieldLengthValueClassAndSafeNav.mt");
+        addOutputVerificationTest("MYT-627 Field length In Hot Code",
+                        passPath + "myt627FieldLengthHotLoop.mt");
+        addOutputVerificationTest("MYT-627 Array length Unchanged",
+                        passPath + "myt627ArrayLengthUnchanged.mt");
+        addOutputVerificationTest("MYT-627 Length Opcodes Fixture Runs",
+                        passPath + "myt627LengthOpcodes.mt");
+        addTestFromFile("MYT-627 Field length On Nullable Receiver Needs ?.",
+                        errorPath + "myt627NullableReceiverLength.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'length' on nullable receiver");
     }
 }

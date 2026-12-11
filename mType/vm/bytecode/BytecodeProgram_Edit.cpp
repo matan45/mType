@@ -1,5 +1,9 @@
 #include "BytecodeProgram.hpp"
+#include <algorithm>
+#include <cstddef>
+#include <functional>
 #include <stdexcept>
+#include <vector>
 
 namespace vm::bytecode
 {
@@ -8,7 +12,9 @@ namespace vm::bytecode
     // bytecode/ into optimization/analysis/ (the tracker already depends on
     // BytecodeProgram). Keep the two in sync if new control-flow opcodes land.
     void BytecodeProgram::buildFusionUnsafeTargets() const {
-        fusionUnsafeTargets.clear();
+        // An out-of-range target (a malformed jump) is no instruction
+        // offset, so no fusion can start there: markFusionUnsafe drops it.
+        fusionUnsafeTargets.assign(instructions.size() + 1, 0);
 
         for (size_t i = 0; i < instructions.size(); ++i) {
             const auto& instr = instructions[i];
@@ -22,18 +28,18 @@ namespace vm::bytecode
                 case OpCode::JUMP_IF_FALSE_OR_POP:
                 case OpCode::JUMP_IF_TRUE_OR_POP:
                     if (instr.hasOperands()) {
-                        fusionUnsafeTargets.insert(instr.inlineOperands[0]);
+                        markFusionUnsafe(instr.inlineOperands[0]);
                     }
                     break;
 
                 case OpCode::SWITCH_STRING:
                     if (instr.numOperands() >= 2) {
-                        fusionUnsafeTargets.insert(instr.inlineOperands[0]);
+                        markFusionUnsafe(instr.inlineOperands[0]);
                         const size_t caseCount = static_cast<size_t>(instr.inlineOperands[1]);
                         for (size_t c = 0; c < caseCount; ++c) {
                             const size_t targetOperand = 3 + c * 2;
                             if (targetOperand < instr.numOperands()) {
-                                fusionUnsafeTargets.insert(
+                                markFusionUnsafe(
                                     static_cast<size_t>(instr.operandAt(targetOperand)));
                             }
                         }
@@ -45,14 +51,14 @@ namespace vm::bytecode
                 case OpCode::FINALLY:
                     // The handler offset itself is a control-flow target, as
                     // is the jump operand (handler address) if present.
-                    fusionUnsafeTargets.insert(i);
+                    markFusionUnsafe(i);
                     if (instr.hasOperands()) {
-                        fusionUnsafeTargets.insert(instr.inlineOperands[0]);
+                        markFusionUnsafe(instr.inlineOperands[0]);
                     }
                     break;
 
                 case OpCode::LOOP_START:
-                    fusionUnsafeTargets.insert(i);
+                    markFusionUnsafe(i);
                     break;
 
                 default:
@@ -64,9 +70,9 @@ namespace vm::bytecode
         // dispatch — the VM sets instructionPointer to (startOffset - 1) and the
         // loop advance lands on startOffset. Treat them as unsafe.
         for (const auto& [name, metadata] : functions) {
-            fusionUnsafeTargets.insert(metadata.startOffset);
+            markFusionUnsafe(metadata.startOffset);
         }
-        fusionUnsafeTargets.insert(entryPoint);
+        markFusionUnsafe(entryPoint);
 
         fusionUnsafeTargetsBuilt = true;
     }
@@ -75,7 +81,7 @@ namespace vm::bytecode
         if (!fusionUnsafeTargetsBuilt) {
             buildFusionUnsafeTargets();
         }
-        return fusionUnsafeTargets.count(offset) > 0;
+        return offset < fusionUnsafeTargets.size() && fusionUnsafeTargets[offset] != 0;
     }
 
     void BytecodeProgram::replaceInstructions(size_t offset, size_t count, const std::vector<Instruction>& newInstructions) {
@@ -99,9 +105,7 @@ namespace vm::bytecode
             }
         }
 
-        for (size_t i = offset; i < offset + count; ++i) {
-            sourceLocations.erase(i);
-        }
+        clearSourceLocations(offset, count);
 
         int delta = static_cast<int>(newInstructions.size()) - static_cast<int>(count);
 
@@ -111,8 +115,14 @@ namespace vm::bytecode
             updateSourceLocationsAfterOffset(offset + count, delta);
         }
 
-        instructions.erase(instructions.begin() + offset, instructions.begin() + offset + count);
-        instructions.insert(instructions.begin() + offset, newInstructions.begin(), newInstructions.end());
+        if (newInstructions.size() == count) {
+            // Same length (most peephole rewrites): overwrite in place rather
+            // than shifting the whole tail out and back.
+            std::copy(newInstructions.begin(), newInstructions.end(), instructions.begin() + offset);
+        } else {
+            instructions.erase(instructions.begin() + offset, instructions.begin() + offset + count);
+            instructions.insert(instructions.begin() + offset, newInstructions.begin(), newInstructions.end());
+        }
 
         if (hasSourceLocation) {
             addSourceLocation(offset, firstInstrLocation.line, firstInstrLocation.column, firstInstrLocation.filename);
@@ -129,9 +139,7 @@ namespace vm::bytecode
         // MYT-368: see comment in replaceInstructions.
         shrinkContainingFunction(offset, count, 0);
 
-        for (size_t i = offset; i < offset + count; ++i) {
-            sourceLocations.erase(i);
-        }
+        clearSourceLocations(offset, count);
 
         int delta = -static_cast<int>(count);
         updateSourceLocationsAfterOffset(offset + count, delta);
@@ -146,11 +154,24 @@ namespace vm::bytecode
         if (oldCount == 0 && newCount == 0) {
             return;
         }
+        // MYT-626: a same-length rewrite (most peephole rewrites: a threaded
+        // jump, a fused pair kept at its length) changes no function's
+        // instruction count. It used to scan every function all the same.
+        if (oldCount == newCount) {
+            return;
+        }
 
-        // Find the function whose body strictly contains the mutation range
+        // Find the functions whose body strictly contains the mutation range
         // [offset, offset + oldCount). The half-open upper bound matters:
         // a mutation at offset == startOffset + instructionCount belongs to
         // whatever lives there (typically the next function), not this one.
+        //
+        // Every such function shrinks, not the first one the table yields:
+        // a lambda's body lies inside its enclosing function, and a class
+        // imported under an alias registers each method under both names
+        // (`Int::compareTo`, `MyInt::compareTo`). The one left out kept its
+        // old count, so its extent ran past its last instruction, and jump
+        // threading took the code behind it for part of the function.
         for (auto& [name, metadata] : functions) {
             if (metadata.isNative) {
                 continue;
@@ -185,12 +206,12 @@ namespace vm::bytecode
             // the boundary check above guarantees oldCount <= fnEnd - offset
             // <= instructionCount.
             metadata.instructionCount = metadata.instructionCount - oldCount + newCount;
-            return;
+            functionRangesStale = true;
         }
 
-        // Mutation lands outside every registered function body. That can
-        // legitimately happen for instructions in __script_main__ or padding
-        // between functions — nothing to update.
+        // A mutation that lands outside every registered function body
+        // (instructions in __script_main__, padding between functions)
+        // updates nothing.
     }
 
     std::vector<BytecodeProgram::Instruction> BytecodeProgram::getInstructionRange(size_t start, size_t end) const {
@@ -278,6 +299,7 @@ namespace vm::bytecode
     // removeInstructions before the underlying erase). Keep the two
     // responsibilities split so each function has one job.
     void BytecodeProgram::updateFunctionOffsets(size_t removalOffset, int delta) {
+        functionRangesStale = true;
         for (auto& [name, metadata] : functions) {
             if (metadata.startOffset >= removalOffset) {
                 int newOffset = static_cast<int>(metadata.startOffset) + delta;
@@ -380,27 +402,41 @@ namespace vm::bytecode
         }
     }
 
+    void BytecodeProgram::clearSourceLocations(size_t offset, size_t count) {
+        const size_t end = std::min(offset + count, sourceLocations.size());
+        for (size_t i = offset; i < end; ++i) {
+            sourceLocations[i].reset();
+        }
+    }
+
+    // Moves the location of every instruction at or after `afterOffset` by
+    // `delta`. Where a moved location lands on one that stayed, the moved one
+    // wins; a location that stayed and has nothing landing on it is kept.
     void BytecodeProgram::updateSourceLocationsAfterOffset(size_t afterOffset, int delta) {
-        if (delta == 0) {
+        if (delta == 0 || afterOffset >= sourceLocations.size()) {
             return;
         }
 
-        // Two-pass to avoid iterator invalidation while rewriting keys.
-        std::vector<std::pair<size_t, SourceLocation>> locationsToUpdate;
+        if (delta > 0) {
+            sourceLocations.insert(sourceLocations.begin() + afterOffset, static_cast<size_t>(delta), std::nullopt);
+            return;
+        }
 
-        for (const auto& [offset, location] : sourceLocations) {
-            if (offset >= afterOffset) {
-                locationsToUpdate.emplace_back(offset, location);
+        const size_t gap = std::min(static_cast<size_t>(-delta), afterOffset);
+        const size_t first = afterOffset - gap;
+        // A slot of [first, afterOffset) that keeps its own location: nothing
+        // lands on it. Park that location where the erase below will bring it
+        // back. (The callers clear this range first, so this is a formality.)
+        for (size_t slot = first; slot < afterOffset; ++slot) {
+            const size_t source = slot + gap;
+            const bool landing = source < sourceLocations.size() && sourceLocations[source].has_value();
+            if (!landing && sourceLocations[slot].has_value()) {
+                if (source >= sourceLocations.size()) {
+                    sourceLocations.resize(source + 1);
+                }
+                sourceLocations[source] = std::move(sourceLocations[slot]);
             }
         }
-
-        for (const auto& [oldOffset, _] : locationsToUpdate) {
-            sourceLocations.erase(oldOffset);
-        }
-
-        for (const auto& [oldOffset, location] : locationsToUpdate) {
-            size_t newOffset = static_cast<size_t>(static_cast<int>(oldOffset) + delta);
-            sourceLocations[newOffset] = location;
-        }
+        sourceLocations.erase(sourceLocations.begin() + first, sourceLocations.begin() + afterOffset);
     }
 }

@@ -15,8 +15,13 @@ class Logger {
 
     // Public static method to get the singleton instance
     public static function getInstance(): Logger {
+        // MYT-608: `instance` is declared `Logger?` and a store does not narrow
+        // it, so the first call returns the new object; later calls pass the
+        // guard, which narrows `instance`.
         if (instance == null) {
-            instance = new Logger();
+            Logger created = new Logger();
+            instance = created;
+            return created;
         }
         return instance;
     }

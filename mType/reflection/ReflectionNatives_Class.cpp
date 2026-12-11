@@ -3,10 +3,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <utility>
+#include "ReflectionArrayMirror.hpp"
 #include "ReflectionHandle.hpp"
 #include "../environment/registry/ClassRegistry.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../types/ReifiedTypeRegistry.hpp"
+#include "../types/TypeConversionUtils.hpp"
+#include "../types/TypeDescriptors.hpp"
 #include "../types/UnifiedType.hpp"
 #include "../value/InternedString.hpp"
 #include "../value/NativeArray.hpp"
@@ -14,6 +17,7 @@
 #include "../value/ObjectInstancePool.hpp"
 #include "../value/ValueShim.hpp"
 #include "../vm/runtime/utils/ErrorLocationHelper.hpp"
+#include "../vm/runtime/executors/TypeExecutor.hpp"
 
 namespace reflection
 {
@@ -118,6 +122,33 @@ namespace reflection
             return {std::move(base), std::move(args)};
         }
 
+        ::types::UnifiedTypePtr resolveToReifiedType(
+            const std::string& typeExpr,
+            const std::shared_ptr<environment::Environment>& env);
+
+        // MYT-599: an array type expression ("Num[]", "int[][]", "Box<Int>[]")
+        // as it appears inside type arguments (`Box<Num[]>`). Reflection has
+        // no Class for an array, but the closed generic around it still needs
+        // its argument as a reified type: the element resolves like any other
+        // type (or as a primitive) and is wrapped once per dimension.
+        ::types::UnifiedTypePtr resolveArrayType(
+            const std::string& elementExpr,
+            int dimensions,
+            const std::shared_ptr<environment::Environment>& env)
+        {
+            const value::ValueType elementValueType = ::types::TypeConversionUtils::stringToValueType(elementExpr);
+            ::types::UnifiedTypePtr type =
+                (elementValueType == value::ValueType::OBJECT || elementValueType == value::ValueType::VOID)
+                    ? resolveToReifiedType(elementExpr, env)
+                    : ::types::UnifiedType::primitive(elementValueType);
+
+            for (int i = 0; i < dimensions; ++i)
+            {
+                type = ::types::UnifiedType::arrayOf(type);
+            }
+            return env->getClassRegistry()->getReifiedTypeRegistry()->intern(type);
+        }
+
         // Recursively resolve a type expression string to a canonically-
         // interned UnifiedTypePtr. Verifies each subterm's base resolves so
         // errors surface at the precise missing-type level (e.g. "Class not
@@ -126,6 +157,12 @@ namespace reflection
             const std::string& typeExpr,
             const std::shared_ptr<environment::Environment>& env)
         {
+            auto [elementExpr, dimensions] = ::types::ArrayTypeParser::parseArrayTypeName(trim(typeExpr));
+            if (dimensions > 0)
+            {
+                return resolveArrayType(trim(elementExpr), dimensions, env);
+            }
+
             auto [baseName, argStrings] = parseTypeNameArgs(typeExpr);
 
             auto baseDef = env->findClass(baseName);
@@ -159,6 +196,13 @@ namespace reflection
         }
 
         auto& registry = ReflectionHandleRegistry::instance();
+
+        // MYT-600: an array type ("Num[]", "int[][]", "Box<Int>[]") gets an array
+        // mirror. Its element must resolve like any other type name.
+        if (::types::TypeConversionUtils::hasArraySuffix(trim(className)))
+        {
+            return static_cast<int>(registry.getOrCreateArrayClassHandle(resolveToReifiedType(className, ctx.env)));
+        }
 
         // Closed (parameterized) form: e.g. "Box<Int>" or "Map<String, List<Int>>".
         // Parse, recursively resolve each type argument, intern through the
@@ -201,6 +245,7 @@ namespace reflection
         auto classDef = registry.getClass(classHandle);
         if (!classDef)
         {
+            if (auto arrayType = array_mirror::typeOf(classHandle)) return array_mirror::rawName(arrayType);
             throw errors::RuntimeException("Invalid class handle");
         }
 
@@ -216,6 +261,7 @@ namespace reflection
         auto classDef = registry.getClass(classHandle);
         if (!classDef)
         {
+            if (array_mirror::typeOf(classHandle)) return static_cast<int>(array_mirror::objectHandle(ctx.env));
             throw errors::RuntimeException("Invalid class handle");
         }
 
@@ -244,6 +290,7 @@ namespace reflection
         auto classDef = registry.getClass(classHandle);
         if (!classDef)
         {
+            if (array_mirror::typeOf(classHandle)) return true;
             throw errors::RuntimeException("Invalid class handle");
         }
 
@@ -259,6 +306,7 @@ namespace reflection
         auto classDef = registry.getClass(classHandle);
         if (!classDef)
         {
+            if (array_mirror::typeOf(classHandle)) return true;
             throw errors::RuntimeException("Invalid class handle");
         }
 
@@ -273,6 +321,13 @@ namespace reflection
         if (isVoid(args[1]) || isNullType(args[1]))
         {
             return false;
+        }
+
+        // MYT-600: an array mirror answers with the runtime's array isClassOf
+        // (rank and element type), before the object-only early return.
+        if (auto arrayType = array_mirror::typeOf(classHandle))
+        {
+            return vm::runtime::TypeExecutor::checkInstanceOfByName(args[1], array_mirror::name(arrayType), ctx.env);
         }
 
         if (!isObject(args[1]))
@@ -296,6 +351,11 @@ namespace reflection
         validateArgCount(args, 2, "__reflect_isAssignableFrom");
         int64_t thisHandle = extractInt(args[0], "__reflect_isAssignableFrom", "thisClassHandle");
         int64_t otherHandle = extractInt(args[1], "__reflect_isAssignableFrom", "otherClassHandle");
+
+        if (array_mirror::typeOf(thisHandle) || array_mirror::typeOf(otherHandle))
+        {
+            return array_mirror::isAssignableFrom(thisHandle, otherHandle);
+        }
 
         auto& registry = ReflectionHandleRegistry::instance();
         auto thisClass = registry.getClass(thisHandle);
@@ -323,6 +383,7 @@ namespace reflection
         auto classDef = registry.getClass(classHandle);
         if (!classDef)
         {
+            if (auto arrayType = array_mirror::typeOf(classHandle)) throw errors::RuntimeException("Cannot instantiate array class: " + array_mirror::name(arrayType));
             throw errors::RuntimeException("Invalid class handle");
         }
 

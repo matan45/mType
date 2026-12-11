@@ -38,8 +38,13 @@ namespace reflection
          */
         static void registerAll(std::shared_ptr<environment::Environment> env);
 
-        // Cleanup static resources
+        // Cleanup static resources: every interpreter's handles (process
+        // exit, the test harness between tests).
         static void cleanup();
+
+        // MYT-629: the handles of the classes `owner` registered (an
+        // interpreter's teardown and rebuild), leaving other interpreters'.
+        static void cleanup(const environment::Environment& owner);
 
     private:
         using NativeContext = environment::NativeContext;
@@ -142,6 +147,32 @@ namespace reflection
          * class handle — open or closed as appropriate.
          */
         static value::Value __reflect_getTypeArguments(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+
+        /**
+         * @brief Whether a class handle is closed (bound to type arguments)
+         * args[0]: classHandle (int)
+         * Returns: bool
+         *
+         * True for closed handles such as Box<Int> or Box<Num[]>, false for open
+         * templates and non-generic classes. Unlike getTypeArguments it does not
+         * need a Class for each argument, so array arguments are fine (MYT-599).
+         */
+        static value::Value __reflect_isClosed(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+
+        /**
+         * @brief MYT-600: true if the handle is an array Class ("Num[]")
+         * args[0]: classHandle (int)
+         * Returns: bool
+         */
+        static value::Value __reflect_isArray(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+
+        /**
+         * @brief MYT-600: component type of an array Class ("Num[][]" -> "Num[]")
+         * args[0]: classHandle (int)
+         * Returns: int (component class handle; 0 when not an array). A
+         * primitive component (`int[]`) throws: primitives have no mirror yet.
+         */
+        static value::Value __reflect_getComponentType(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
         /**
          * @brief Get class modifier flags

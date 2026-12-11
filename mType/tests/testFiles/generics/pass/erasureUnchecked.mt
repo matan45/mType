@@ -14,14 +14,16 @@ class Box<T> {
     }
 }
 
+// MYT-600: generic type arguments are invariant (Box<String> is not a
+// Box<Object>); a raw `Box` is the unchecked form.
 class Container {
-    Box<Object> box;
+    Box box;
 
-    public function setBox(Box<Object> b): void {
+    public function setBox(Box b): void {
         box = b;
     }
 
-    public function getBox(): Box<Object> {
+    public function getBox(): Box {
         return box;
     }
 }

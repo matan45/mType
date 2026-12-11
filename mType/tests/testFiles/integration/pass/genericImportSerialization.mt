@@ -18,8 +18,13 @@ function main(): void {
     // Test the containers
     print("Int container size: " + intContainer.size());
     print("String container size: " + stringContainer.size());
-    print("First int: " + intContainer.getFirst().getValue());
-    print("First string: " + stringContainer.getFirst().getValue());
+    // MYT-608: getFirst() returns `T?`, so its result is checked first.
+    Int? firstInt = intContainer.getFirst();
+    String? firstString = stringContainer.getFirst();
+    if (firstInt != null && firstString != null) {
+        print("First int: " + firstInt.getValue());
+        print("First string: " + firstString.getValue());
+    }
 
     // Test utility functions (type-specific since no generic functions)
     Bool containsAnswer = containsIntItem(intContainer, new Int(42));

@@ -2,6 +2,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
+#include <unordered_set>
+#include <vector>
 #include "../types/ReifiedTypeRegistry.hpp"
 
 namespace reflection
@@ -19,7 +21,7 @@ namespace reflection
             throw std::invalid_argument("getOrCreateClosedClassHandle: reified cannot be null");
         }
 
-        const std::string canonical = reified->toCanonicalString();
+        const std::string canonical = closedHandleKey(baseDef.get(), reified->toCanonicalString());
 
         auto it = canonicalStringToHandle.find(canonical);
         if (it != canonicalStringToHandle.end())
@@ -30,8 +32,8 @@ namespace reflection
         // Closed handles still point at the base ClassDefinition in classHandles
         // so every existing native that does `registry.getClass(handle)` keeps
         // working on a closed handle.
-        // Deliberately do NOT touch classNameToHandle here — that map stays
-        // keyed on raw names, which keeps open and closed handles distinct
+        // Deliberately do NOT touch classToHandle here: it holds open-form
+        // handles only, which keeps open and closed handles distinct
         // (forName("Box") vs forName("Box<Int>")).
         int64_t handle = nextHandle++;
         classHandles[handle] = baseDef;
@@ -55,6 +57,33 @@ namespace reflection
     bool ReflectionHandleRegistry::isClosedHandle(int64_t handle) const
     {
         return closedHandleReified.find(handle) != closedHandleReified.end();
+    }
+
+    int64_t ReflectionHandleRegistry::getOrCreateArrayClassHandle(const ::types::UnifiedTypePtr& arrayType)
+    {
+        if (!arrayType || !arrayType->isArray())
+        {
+            throw std::invalid_argument("getOrCreateArrayClassHandle: an array type is required");
+        }
+
+        const std::string canonical = arrayType->toCanonicalString();
+        auto it = canonicalStringToHandle.find(canonical);
+        if (it != canonicalStringToHandle.end())
+        {
+            return it->second;
+        }
+
+        int64_t handle = nextHandle++;
+        arrayHandleTypes[handle] = arrayType;
+        canonicalStringToHandle[canonical] = handle;
+        handleTypeMap[handle] = HandleType::CLASS;
+        return handle;
+    }
+
+    ::types::UnifiedTypePtr ReflectionHandleRegistry::getArrayType(int64_t handle) const
+    {
+        auto it = arrayHandleTypes.find(handle);
+        return it != arrayHandleTypes.end() ? it->second : nullptr;
     }
 
     const FieldHandleInfo* ReflectionHandleRegistry::getFieldInfo(int64_t handle) const
@@ -184,33 +213,41 @@ namespace reflection
         {
         case HandleType::CLASS:
             {
+                // MYT-600: array handles live only in arrayHandleTypes.
+                auto arrayIt = arrayHandleTypes.find(handle);
+                if (arrayIt != arrayHandleTypes.end())
+                {
+                    if (arrayIt->second)
+                    {
+                        canonicalStringToHandle.erase(arrayIt->second->toCanonicalString());
+                    }
+                    arrayHandleTypes.erase(arrayIt);
+                    break;
+                }
+
                 // Erase closed-form entries first so we don't leave orphan
                 // side-map state if this handle was a parameterized closed form.
+                auto classIt = classHandles.find(handle);
                 auto closedIt = closedHandleReified.find(handle);
                 if (closedIt != closedHandleReified.end())
                 {
-                    if (closedIt->second)
+                    if (closedIt->second && classIt != classHandles.end())
                     {
-                        canonicalStringToHandle.erase(closedIt->second->toCanonicalString());
+                        canonicalStringToHandle.erase(
+                            closedHandleKey(classIt->second.get(), closedIt->second->toCanonicalString()));
                     }
                     closedHandleReified.erase(closedIt);
                 }
 
-                auto classIt = classHandles.find(handle);
                 if (classIt != classHandles.end())
                 {
-                    // Only erase from classNameToHandle if THIS handle is the
-                    // one indexed by the class's raw name. For closed handles
-                    // classNameToHandle either has no entry or points at the
-                    // open-form handle — don't clobber that.
-                    if (classIt->second)
+                    // Only erase from classToHandle if THIS handle is the
+                    // class's open-form one. For a closed handle classToHandle
+                    // has no entry or points at the open-form handle.
+                    auto ownIt = classToHandle.find(classIt->second.get());
+                    if (ownIt != classToHandle.end() && ownIt->second == handle)
                     {
-                        const std::string& rawName = classIt->second->getName();
-                        auto nameIt = classNameToHandle.find(rawName);
-                        if (nameIt != classNameToHandle.end() && nameIt->second == handle)
-                        {
-                            classNameToHandle.erase(nameIt);
-                        }
+                        classToHandle.erase(ownIt);
                     }
                     classHandles.erase(classIt);
                 }
@@ -312,7 +349,7 @@ namespace reflection
         constructorHandles.clear();
         annotationHandles.clear();
 
-        classNameToHandle.clear();
+        classToHandle.clear();
         fieldKeyToHandle.clear();
         methodKeyToHandle.clear();
         fieldLookupKeyToHandle.clear();
@@ -325,6 +362,7 @@ namespace reflection
 
         closedHandleReified.clear();
         canonicalStringToHandle.clear();
+        arrayHandleTypes.clear();
 
         nextHandle = 1;
     }
@@ -333,5 +371,50 @@ namespace reflection
     {
         return classHandles.size() + fieldHandles.size() + methodHandles.size() +
             constructorHandles.size() + annotationHandles.size();
+    }
+
+    std::string ReflectionHandleRegistry::closedHandleKey(const runtimeTypes::klass::ClassDefinition* baseDef,
+                                                          const std::string& canonical)
+    {
+        // '@' cannot occur in a type's canonical string (nor in an array
+        // handle's, which shares the map).
+        return canonical + "@" + std::to_string(reinterpret_cast<std::uintptr_t>(baseDef));
+    }
+
+    void ReflectionHandleRegistry::releaseClassesOf(const environment::registry::ClassRegistry& registry)
+    {
+        std::unordered_set<int64_t> classes;
+        for (const auto& [handle, classDef] : classHandles)
+        {
+            if (classDef && registry.findClass(classDef->getName()).get() == classDef.get())
+            {
+                classes.insert(handle);
+            }
+        }
+        if (classes.empty())
+        {
+            return;
+        }
+        std::vector<int64_t> members;
+        for (const auto& [handle, info] : fieldHandles)
+        {
+            if (classes.count(info.classHandle)) members.push_back(handle);
+        }
+        for (const auto& [handle, info] : methodHandles)
+        {
+            if (classes.count(info.classHandle)) members.push_back(handle);
+        }
+        for (const auto& [handle, info] : constructorHandles)
+        {
+            if (classes.count(info.classHandle)) members.push_back(handle);
+        }
+        for (int64_t handle : members)
+        {
+            releaseHandle(handle);
+        }
+        for (int64_t handle : classes)
+        {
+            releaseHandle(handle);
+        }
     }
 }

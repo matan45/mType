@@ -1,0 +1,105 @@
+== Grid ==
+a union b: size 6, idSum 15, unknown 0
+a intersection b: size 2, idSum 5, unknown 0
+a difference b: size 2, idSum 1, unknown 0
+b difference a: size 2, idSum 9, unknown 0
+a union empty: size 4, idSum 6, unknown 0
+a intersection empty: size 0, idSum 0, unknown 0
+a isSubsetOf b: false
+(a intersection b) isSubsetOf a: true
+a isSupersetOf (a intersection b): true
+a isSupersetOf b: false
+empty isSubsetOf a: true
+a isSubsetOf empty: false
+a isSubsetOf a: true
+through Set<K>: a union b: size 6, idSum 15, unknown 0
+result add new: true
+result add existing: false
+result contains new: true
+result after add: size 7, idSum 21, unknown 0
+a afterwards: size 4, idSum 6, unknown 0
+b afterwards: size 4, idSum 14, unknown 0
+== Int ==
+a union b: size 6, idSum 15, unknown 0
+a intersection b: size 2, idSum 5, unknown 0
+a difference b: size 2, idSum 1, unknown 0
+b difference a: size 2, idSum 9, unknown 0
+a union empty: size 4, idSum 6, unknown 0
+a intersection empty: size 0, idSum 0, unknown 0
+a isSubsetOf b: false
+(a intersection b) isSubsetOf a: true
+a isSupersetOf (a intersection b): true
+a isSupersetOf b: false
+empty isSubsetOf a: true
+a isSubsetOf empty: false
+a isSubsetOf a: true
+through Set<K>: a union b: size 6, idSum 15, unknown 0
+result add new: true
+result add existing: false
+result contains new: true
+result after add: size 7, idSum 21, unknown 0
+a afterwards: size 4, idSum 6, unknown 0
+b afterwards: size 4, idSum 14, unknown 0
+== String ==
+a union b: size 6, idSum 15, unknown 0
+a intersection b: size 2, idSum 5, unknown 0
+a difference b: size 2, idSum 1, unknown 0
+b difference a: size 2, idSum 9, unknown 0
+a union empty: size 4, idSum 6, unknown 0
+a intersection empty: size 0, idSum 0, unknown 0
+a isSubsetOf b: false
+(a intersection b) isSubsetOf a: true
+a isSupersetOf (a intersection b): true
+a isSupersetOf b: false
+empty isSubsetOf a: true
+a isSubsetOf empty: false
+a isSubsetOf a: true
+through Set<K>: a union b: size 6, idSum 15, unknown 0
+result add new: true
+result add existing: false
+result contains new: true
+result after add: size 7, idSum 21, unknown 0
+a afterwards: size 4, idSum 6, unknown 0
+b afterwards: size 4, idSum 14, unknown 0
+== Cell ==
+a union b: size 6, idSum 15, unknown 0
+a intersection b: size 2, idSum 5, unknown 0
+a difference b: size 2, idSum 1, unknown 0
+b difference a: size 2, idSum 9, unknown 0
+a union empty: size 4, idSum 6, unknown 0
+a intersection empty: size 0, idSum 0, unknown 0
+a isSubsetOf b: false
+(a intersection b) isSubsetOf a: true
+a isSupersetOf (a intersection b): true
+a isSupersetOf b: false
+empty isSubsetOf a: true
+a isSubsetOf empty: false
+a isSubsetOf a: true
+through Set<K>: a union b: size 6, idSum 15, unknown 0
+result add new: true
+result add existing: false
+result contains new: true
+result after add: size 7, idSum 21, unknown 0
+a afterwards: size 4, idSum 6, unknown 0
+b afterwards: size 4, idSum 14, unknown 0
+== Pin ==
+a union b: size 6, idSum 15, unknown 0
+a intersection b: size 2, idSum 5, unknown 0
+a difference b: size 2, idSum 1, unknown 0
+b difference a: size 2, idSum 9, unknown 0
+a union empty: size 4, idSum 6, unknown 0
+a intersection empty: size 0, idSum 0, unknown 0
+a isSubsetOf b: false
+(a intersection b) isSubsetOf a: true
+a isSupersetOf (a intersection b): true
+a isSupersetOf b: false
+empty isSubsetOf a: true
+a isSubsetOf empty: false
+a isSubsetOf a: true
+through Set<K>: a union b: size 6, idSum 15, unknown 0
+result add new: true
+result add existing: false
+result contains new: true
+result after add: size 7, idSum 21, unknown 0
+a afterwards: size 4, idSum 6, unknown 0
+b afterwards: size 4, idSum 14, unknown 0

@@ -4,6 +4,7 @@
 #include <exception>
 #include <string>
 #include "../../value/ValueType.hpp"
+#include "../runtime/utils/NativeStack.hpp"
 
 // Forward declarations
 namespace vm::runtime {
@@ -66,9 +67,9 @@ namespace vm::jit
         // measurably. The depth bound is INLINE_DEPTH_LIMIT (currently
         // 2) plus headroom; overflow at runtime is undefined but not
         // reachable while INLINE_DEPTH_LIMIT stays << capacity.
-        // C-string pointers are stable for the lifetime of the JIT
-        // process (interned in a static deque<string>; see
-        // JitCompiler_Objects.cpp::internInlinedClassName).
+        // C-string pointers are stable for the lifetime of the process
+        // (interned once per class name in a static set shared by every VM;
+        // see JitCompiler_ObjectCallInline.cpp::internInlinedClassName).
         static constexpr size_t MAX_INLINED_CLASS_DEPTH = 8;
         const char* inlinedCallingClassNames[MAX_INLINED_CLASS_DEPTH] = {};
         uint64_t inlinedCallingClassDepth = 0;
@@ -78,10 +79,22 @@ namespace vm::jit
         value::Value* osrOutputLocals = nullptr;
         size_t osrExitOffset = 0;
         bool osrExited = false;
+        // MYT-608: set by an OSR loop that left through its pending-exception
+        // exit after writing its current locals to osrOutputLocals, so a
+        // catch in the same function sees them (OSRManager_Unwind.cpp).
+        // Sits in osrExited's padding: JitContext's layout is unchanged.
+        bool osrFaultExit = false;
 
         // Exception propagation: JIT helpers catch exceptions and store them here
         // so they don't need to unwind through asmjit-generated frames (no SEH).
         // Callers must check and rethrow after JIT code returns.
         std::exception_ptr pendingException = nullptr;
+
+        // MYT-637: the lowest native stack address at which compiled code may
+        // start another frame on this thread (nativeStack::jitFloor; 0 never
+        // trips). The self-recursive call guard compares the stack against
+        // it, so a recursion of large frames falls back to the interpreter
+        // before the native stack runs out. Set for the constructing thread.
+        std::uintptr_t nativeStackFloor = vm::runtime::utils::nativeStack::jitFloor();
     };
 }

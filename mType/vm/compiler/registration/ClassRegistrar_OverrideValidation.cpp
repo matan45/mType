@@ -275,6 +275,26 @@ namespace vm::compiler::registration
         const ast::SourceLocation& methodLocation
     ) const
     {
+        // MYT-630: explicit type arguments of a call bind by position to the
+        // method that runs, so an override declares as many type parameters
+        // as the method it overrides (methods loaded from metadata record
+        // none and are not checked).
+        const size_t childTypeParams = childMethod->getGenericTypeParameters().size();
+        const size_t parentTypeParams = parentMethod->getGenericTypeParameters().size();
+        if (childMethod->hasKnownTypeParameterNames() && parentMethod->hasKnownTypeParameterNames() &&
+            childTypeParams != parentTypeParams) {
+            throw errors::InheritanceException(
+                "Method override type parameter mismatch in class '" + childClass->getName() +
+                "': method '" + methodName + "' declares " + std::to_string(childTypeParams) +
+                " type parameter(s) but the method it overrides in '" + parentClass->getName() +
+                "' declares " + std::to_string(parentTypeParams),
+                childClass->getName(),
+                parentClass->getName(),
+                methodName,
+                methodLocation
+            );
+        }
+
         const auto& childParams = childMethod->getParameters();
         const auto& parentParams = parentMethod->getParameters();
 

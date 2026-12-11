@@ -1,4 +1,5 @@
-// Error: Stack.pop() on empty returns null; dereferencing throws NPE
+// Error: Stack.pop() on an empty stack throws NoSuchElementException (MYT-571);
+// before MYT-571 it returned null and the dereference below threw.
 import * from "../../lib/collections/Stack.mt";
 import * from "../../lib/primitives/Int.mt";
 

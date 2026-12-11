@@ -1,0 +1,11 @@
+findFirst null
+min null
+max null
+reduce null
+minBy null
+maxBy null
+fold 5
+sumInt 0
+sumFloat 0
+joinToString []
+filtered to empty null

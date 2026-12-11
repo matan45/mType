@@ -20,8 +20,6 @@ namespace parser
         std::unique_ptr<nodes::classes::InterfaceNode> parseInterface();
 
     private:
-        std::vector<GenericTypeParameter> parseGenericTypeParameters();
-
         void validateInterfaceDeclarationContext();
         void parseInterfaceHeader(
             std::string& interfaceName,

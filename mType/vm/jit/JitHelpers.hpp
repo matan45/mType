@@ -1,4 +1,5 @@
 #pragma once
+#include <string>
 #include "JitContext.hpp"
 #include <cstddef>
 #include "../../value/ValueType.hpp"
@@ -27,7 +28,13 @@ namespace vm::jit
     // own atomic flags, so a benign race on the counter only shifts polling
     // cadence — but a race on the store-back could lose an increment and
     // never trigger the threshold on a pathological schedule.
+    // MYT-629: one counter for the process, by design: it only paces how
+    // often compiled code asks the (process-wide) GC whether to collect.
     extern size_t g_jit_gc_poll_counter;
+
+    // MYT-613 (JitHelpers_OSR.cpp): true when compiled code may test
+    // ctx->pendingException by reading its first word.
+    bool pendingExceptionReadsAsFirstWord();
 
     /**
      * C-linkage helper functions callable from JIT-compiled code.
@@ -52,6 +59,9 @@ namespace vm::jit
         void jit_gc_safepoint();
 
         double jit_unbox_float(const value::Value* val);
+        // MYT-606: INT_TO_FLOAT on a boxed slot. Only an INT changes;
+        // anything else is left as is (mirrors ArithmeticExecutor).
+        void jit_int_to_float_in_place(value::Value* val);
         void jit_set_return_float(JitContext* ctx, double val);
 
         void jit_box_int(value::Value* dest, int64_t val);
@@ -63,7 +73,16 @@ namespace vm::jit
         void jit_locals_cleanup(value::Value* base, size_t count);
         void jit_value_destroy(value::Value* dest);
         int64_t jit_values_equal(const value::Value* left, const value::Value* right);
+        int64_t jit_values_not_equal(const value::Value* left, const value::Value* right);
     }
+
+    // MYT-606: an ordering comparison of two boxed values (`order` is a
+    // runtime::utils::NumericOrder) with the interpreter's rules
+    // (utils::orderNumeric). Returns 0 or 1; returns kJitCompareError after
+    // stashing the interpreter's error on ctx->pendingException otherwise.
+    constexpr int64_t kJitCompareError = 2;
+    int64_t jit_compare_values(const value::Value* left, const value::Value* right,
+                               int64_t order, JitContext* ctx);
 
     void jit_call_function(JitContext* ctx, uint32_t nameIndex, size_t argCount);
     // IC-aware variant for CALL_STATIC: caches resolved FunctionMetadata at
@@ -75,16 +94,78 @@ namespace vm::jit
                               uint32_t nameIndex, size_t argCount);
     void jit_call_function_fast(JitContext* ctx, uint32_t funcIndex, size_t argCount);
 
-    void jit_generic_add(value::Value* result, const value::Value* left, const value::Value* right);
-    void jit_generic_sub(value::Value* result, const value::Value* left, const value::Value* right);
-    void jit_generic_mul(value::Value* result, const value::Value* left, const value::Value* right);
-    void jit_generic_div(value::Value* result, const value::Value* left, const value::Value* right);
-    void jit_generic_mod(value::Value* result, const value::Value* left, const value::Value* right);
+    int64_t jit_generic_add(value::Value* result, const value::Value* left, const value::Value* right,
+                              JitContext* ctx, uint64_t ip);
+    int64_t jit_generic_sub(value::Value* result, const value::Value* left, const value::Value* right,
+                              JitContext* ctx, uint64_t ip);
+    int64_t jit_generic_mul(value::Value* result, const value::Value* left, const value::Value* right,
+                              JitContext* ctx, uint64_t ip);
+    int64_t jit_generic_div(value::Value* result, const value::Value* left, const value::Value* right,
+                              JitContext* ctx, uint64_t ip);
+    int64_t jit_generic_mod(value::Value* result, const value::Value* left, const value::Value* right,
+                              JitContext* ctx, uint64_t ip);
+    // MYT-611: NEG / INC / DEC (a GenericArithmetic::UnaryOp) of a boxed
+    // operand, in place. Status; a non-numeric operand is the interpreter's
+    // "... requires numeric value" as the pending exception.
+    int64_t jit_generic_unary(value::Value* slot, int64_t op, JitContext* ctx, uint64_t ip);
 
-    void jit_throw_div_by_zero();
-    void jit_throw_shift_out_of_range(int64_t count);
-    void jit_throw_array_oob(int64_t index, int64_t size);
-    void jit_throw_stack_overflow(size_t maxDepth);
+    // MYT-611: a self tail-call loop that ran past the call-stack limit.
+    // Stores the interpreter's stack-overflow error as the pending exception
+    // (it used to be thrown through JIT frames, which ended the process).
+    // funcMetadata is the looping function's FunctionMetadata (named in the trace).
+    int64_t jit_raise_stack_overflow(JitContext* ctx, const void* funcMetadata);
+    // The loaded-program index of `program`; the calling frame's when it is
+    // not among the loaded programs.
+    size_t jitProgramIndexOf(const JitContext* ctx, const bytecode::BytecodeProgram* program);
+
+    // MYT-608: runtime errors raised from compiled code. Nothing is thrown
+    // through generated frames (no unwind data): a helper stores the
+    // interpreter's exact exception on ctx->pendingException and returns
+    // kJitFault, and the emitter jumps to the compile's pending-exception
+    // exit (emitStatusExit / emitRuntimeErrorExit).
+    constexpr int64_t kJitOk = 0;
+    constexpr int64_t kJitFault = 1;
+
+    // Arithmetic faults, worded as the interpreter words them.
+    enum class JitRuntimeError : uint32_t
+    {
+        DivisionByZero,      // DIV, DIV_INT, DIV_FLOAT
+        ModuloByZero,        // generic MOD
+        IntDivideByZero,     // INVOKE_INT_DIV
+        IntModuloByZero,     // INVOKE_INT_MOD
+        FloatDivideByZero,   // INVOKE_FLOAT_DIV
+        ShiftOutOfRange,     // LEFT_SHIFT_OP / RIGHT_SHIFT_OP
+    };
+    int64_t jit_raise_runtime_error(JitContext* ctx, uint64_t ip, uint32_t kind);
+    // MYT-625: THROW of the boxed Value at `exception`; always returns kJitFault.
+    int64_t jit_throw_value(JitContext* ctx, const value::Value* exception, uint64_t ip);
+    // MYT-609: stores the interpreter's RuntimeException(message) at ip as the
+    // pending exception; returns kJitFault.
+    int64_t jit_raise_runtime_message(JitContext* ctx, uint64_t ip, const std::string& message);
+    // MYT-611: the same for the interpreter's TypeException(message).
+    int64_t jit_raise_type_message(JitContext* ctx, uint64_t ip, const std::string& message);
+    // MYT-609: the unbox of a typed arithmetic op's (ADD_INT, MUL_FLOAT, ...)
+    // boxed operand, as the interpreter's typed handler does it: the op's type
+    // or its box, else the generic op's error. Status; payload into *out.
+    int64_t jit_arith_unbox_int(const value::Value* val, int64_t* out, JitContext* ctx,
+                                uint64_t ip, uint64_t isLeft);
+    int64_t jit_arith_unbox_float(const value::Value* val, double* out, JitContext* ctx,
+                                  uint64_t ip, uint64_t isLeft);
+    // MYT-609: the strict unbox of an INVOKE_INT_* / INVOKE_FLOAT_* operand
+    // (utils::PrimitiveUnbox): no int is promoted to a float.
+    int64_t jit_invoke_unbox_int(const value::Value* val, int64_t* out, JitContext* ctx,
+                                 uint64_t ip, uint64_t isReceiver);
+    int64_t jit_invoke_unbox_float(const value::Value* val, double* out, JitContext* ctx,
+                                   uint64_t ip, uint64_t isReceiver);
+    // MYT-616: a null receiver or argument of the intrinsic at `ip` (INVOKE_INT_*
+    // / FLOAT / BOOL / STRING): stores the interpreter's NullPointerException
+    // (PrimitiveUnbox::nullOperandMessage) as pending and returns kJitFault.
+    int64_t jit_raise_null_intrinsic_operand(JitContext* ctx, uint64_t ip, uint64_t isReceiver);
+
+    // The interpreter's error for a failed array access at `ip` (bad receiver,
+    // index out of bounds, single-index store into a multi-dim array).
+    int64_t jit_raise_array_error(JitContext* ctx, const value::Value* array,
+                                  int64_t index, uint64_t ip);
 
     void jit_value_copy(value::Value* dest, const value::Value* src);
     void jit_set_return_boxed(JitContext* ctx, const value::Value* val);
@@ -107,20 +188,26 @@ namespace vm::jit
                           const vm::bytecode::BytecodeProgram* prog,
                           uint32_t constIndex);
 
-    void jit_new_array(value::Value* dest, JitContext* ctx,
-                        uint32_t typeIndex, int64_t size);
-    void jit_new_array_multi(value::Value* dest, JitContext* ctx,
-                              uint32_t typeIndex,
-                              uint32_t totalDims,
-                              uint32_t specifiedDims);
-    void jit_array_get(value::Value* dest, const value::Value* array,
-                        int64_t index);
+    // MYT-608: kJitOk, or kJitFault for a negative size (the interpreter's
+    // "Array [dimension ]size cannot be negative" is then pending).
+    int64_t jit_new_array(value::Value* dest, JitContext* ctx,
+                          uint32_t typeIndex, int64_t size, uint64_t ip);
+    int64_t jit_new_array_multi(value::Value* dest, JitContext* ctx,
+                                uint32_t typeIndex,
+                                uint32_t totalDims,
+                                uint32_t specifiedDims,
+                                uint64_t ip);
+    int64_t jit_raise_negative_array_size(JitContext* ctx, int64_t size, uint64_t ip,
+                                          int64_t isDimension);
+    // MYT-608: element access is bounds-checked and returns kJitOk or
+    // kJitFault (error already on ctx->pendingException, `dest` untouched).
+    int64_t jit_array_get(value::Value* dest, const value::Value* array,
+                          int64_t index, JitContext* ctx, uint64_t ip);
     // MYT-303: alias-creating variant; demotes SoA→heterogeneous before read.
-    void jit_array_get_alias(value::Value* dest, const value::Value* array,
-                              int64_t index);
-    void jit_array_set(const value::Value* array, int64_t index,
-                        const value::Value* newValue);
-    int64_t jit_array_length(const value::Value* array);
+    int64_t jit_array_get_alias(value::Value* dest, const value::Value* array,
+                                int64_t index, JitContext* ctx, uint64_t ip);
+    int64_t jit_array_set(const value::Value* array, int64_t index,
+                          const value::Value* newValue, JitContext* ctx, uint64_t ip);
 
     void jit_call_method(JitContext* ctx, uint32_t methodNameIndex, size_t argCount);
 
@@ -262,25 +349,28 @@ namespace vm::jit
     void jit_iterator_next    (value::Value* dest, JitContext* ctx);
     void jit_iterator_close   (JitContext* ctx);
 
-    int64_t jit_instanceof(const value::Value* val,
-                            const vm::bytecode::BytecodeProgram* prog,
-                            uint32_t typeIndex);
-    // MYT-228: INSTANCEOF_TYPEPARAM JIT helper. Resolves the type-param
-    // name through CallFrame::typeArgBindings and the receiver's class-level
-    // bindings, then delegates to the same name-based instanceof check
-    // jit_instanceof uses. Replaces the previous broken path where
-    // INSTANCEOF_TYPEPARAM was routed to jit_instanceof directly (which
-    // would walk the class hierarchy looking for a class literally named
-    // "T" and always return 0).
+    int64_t jit_instanceof(const value::Value* val, JitContext* ctx,
+                           const vm::bytecode::BytecodeProgram* prog,
+                           uint32_t typeIndex);
+    // MYT-228 / MYT-601: INSTANCEOF_TYPEPARAM JIT helper. Resolves the
+    // type-param name with the interpreter's call-stack walk
+    // (TypeExecutor::resolveTypeParameter), then runs the interpreter's
+    // name-based instanceof. An unbound parameter stashes the interpreter's
+    // error on ctx->pendingException.
     int64_t jit_instanceof_typeparam(const value::Value* val,
                                       JitContext* ctx,
                                       uint32_t paramNameIndex);
-    void jit_cast(value::Value* dest, const value::Value* src,
-                   const vm::bytecode::BytecodeProgram* prog,
-                   uint32_t typeIndex);
+    // MYT-608: kJitOk, or kJitFault with the interpreter's cast error pending.
+    int64_t jit_cast(value::Value* dest, const value::Value* src, JitContext* ctx,
+                     const vm::bytecode::BytecodeProgram* prog, uint32_t typeIndex,
+                     uint64_t ip);
+    // MYT-601: CAST_TYPEPARAM JIT helper. Runs the interpreter's cast
+    // (TypeExecutor::castValueAt) with the error location at `ip`; a failed
+    // cast is stashed on ctx->pendingException.
     void jit_cast_typeparam(value::Value* dest, const value::Value* src,
                              JitContext* ctx,
-                             uint32_t paramNameIndex);
+                             uint32_t paramNameIndex,
+                             uint64_t ip);
     // MYT-228: BIND_TYPE_ARGS JIT helper. Mirrors
     // TypeExecutor::handleBindTypeArgs — reads the operand vector inline
     // from the instruction (passed via the BytecodeProgram + IP) and
@@ -304,6 +394,9 @@ namespace vm::jit
     void jit_stack_scope_enter(JitContext* ctx);
     void jit_stack_scope_leave(JitContext* ctx);
     void jit_object_to_value(value::Value* val);
+    // MYT-631: VALUE_TO_OBJECT, in place. Same result as the interpreter's
+    // ObjectExecutor::handleValueToObject.
+    void jit_value_to_object(value::Value* val);
     void jit_create_promise(JitContext* ctx, value::Value* val);
     void jit_object_to_value_create_promise(JitContext* ctx, value::Value* val);
 
@@ -342,14 +435,18 @@ namespace vm::jit
         void jit_pop_inlined_class(JitContext* ctx);
     }
 
-    void jit_get_field_ic(value::Value* dest, const value::Value* object,
-                          JitContext* ctx, size_t bytecodeOffset,
-                          uint32_t fieldNameIndex, uint8_t flags = 0);
+    // MYT-611: both return kJitOk / kJitFault. A null or non-object receiver
+    // and an access violation are the interpreter's exceptions, stored on
+    // ctx->pendingException (they used to be thrown through JIT frames, or
+    // the receiver was dereferenced unchecked).
+    int64_t jit_get_field_ic(value::Value* dest, const value::Value* object,
+                             JitContext* ctx, size_t bytecodeOffset,
+                             uint32_t fieldNameIndex, uint8_t flags = 0);
 
-    void jit_set_field_ic(value::Value* destValue, const value::Value* object,
-                          const value::Value* newValue,
-                          JitContext* ctx, size_t bytecodeOffset,
-                          uint32_t fieldNameIndex, uint8_t flags = 0);
+    int64_t jit_set_field_ic(value::Value* destValue, const value::Value* object,
+                             const value::Value* newValue,
+                             JitContext* ctx, size_t bytecodeOffset,
+                             uint32_t fieldNameIndex, uint8_t flags = 0);
 
     // MYT-346: speculative-inline value-class temp materialisation. Used by
     // emitInlineLocalCopy when the inlined callee body writes its own field(s)
@@ -369,9 +466,6 @@ namespace vm::jit
     void jit_materialise_value_receiver_into_local(value::Value* destLocal,
                                                     const value::Value* sourceReceiver);
 
-    int64_t jit_array_get_int(const value::Value* array, int64_t index);
-    void jit_array_set_int(const value::Value* array, int64_t index,
-                           int64_t val);
     int64_t* jit_array_get_raw_int_ptr(const value::Value* array);
 
     // String primitive-method helpers (paired with INVOKE_STRING_* opcodes).
@@ -387,18 +481,23 @@ namespace vm::jit
                                   const value::Value* arg);
 
     struct JitArrayInfo {
-        int64_t* data;     // raw int pointer (nullptr if heterogeneous)
+        int64_t* data;     // raw int pointer (nullptr if heterogeneous or multi-dim)
         int64_t  length;   // element count
     };
-    void jit_array_extract_info(const value::Value* array, JitArrayInfo* out);
+    // kJitOk or kJitFault (not an array). Multi-dim arrays report their
+    // length with a null data pointer, as the interpreter's ARRAY_LENGTH does.
+    int64_t jit_array_extract_info(const value::Value* array, JitArrayInfo* out,
+                                   JitContext* ctx, uint64_t ip);
 
-    void jit_array_get_field(value::Value* dest, const value::Value* array,
-                             int64_t index,
-                             const vm::bytecode::BytecodeProgram* prog,
-                             uint32_t fieldNameIndex);
+    int64_t jit_array_get_field(value::Value* dest, const value::Value* array,
+                                int64_t index,
+                                const vm::bytecode::BytecodeProgram* prog,
+                                uint32_t fieldNameIndex,
+                                JitContext* ctx, uint64_t ip);
 
-    void jit_array_set_field(const value::Value* array, int64_t index,
-                             const value::Value* newValue,
-                             const vm::bytecode::BytecodeProgram* prog,
-                             uint32_t fieldNameIndex);
+    int64_t jit_array_set_field(const value::Value* array, int64_t index,
+                                const value::Value* newValue,
+                                const vm::bytecode::BytecodeProgram* prog,
+                                uint32_t fieldNameIndex,
+                                JitContext* ctx, uint64_t ip);
 }

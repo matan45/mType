@@ -60,45 +60,66 @@ namespace tests::testSuite
                                   passPath + "iteratorAfterClear.mt");
 
         // === ERROR TESTS ===
+        // MYT-571: every library iterator throws NoSuchElementException past
+        // the end, from next() itself. Before MYT-571 six of them printed an
+        // error and returned null (the fixtures passed only by dereferencing
+        // it) and two threw a raw string. One fixture per iterator class.
+        const std::string kPastEnd = "NoSuchElementException: Iterator has no more elements";
+
+        addTestFromFile("HashMap Key Iterator Past End",
+                        errorPath + "hashMapKeyIteratorPastEnd.mt",
+                        TestType::ERROR_EXPECTED,
+                        kPastEnd);
+
         addTestFromFile("HashMap Entry Iterator Past End",
                         errorPath + "hashMapEntryIteratorPastEnd.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        kPastEnd);
 
         addTestFromFile("HashMap Value Iterator Past End",
                         errorPath + "hashMapValueIteratorPastEnd.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        kPastEnd);
 
         addTestFromFile("HashMap Entry Iterator Empty Past End",
                         errorPath + "hashMapEntryIteratorEmptyPastEnd.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        kPastEnd);
 
         addTestFromFile("HashMap Value Iterator Empty Past End",
                         errorPath + "hashMapValueIteratorEmptyPastEnd.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        kPastEnd);
 
         addTestFromFile("ArrayList Iterator Past End",
                         errorPath + "arrayListIteratorPastEnd.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        kPastEnd);
 
         addTestFromFile("LinkedList Iterator Past End",
                         errorPath + "linkedListIteratorPastEnd.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        kPastEnd);
 
         addTestFromFile("Iterator Empty Next Throws",
                         errorPath + "iteratorEmptyNextThrows.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        kPastEnd);
 
         addTestFromFile("Stack Iterator Past End",
                         errorPath + "stackIteratorPastEnd.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        kPastEnd);
 
         addTestFromFile("ArrayQueue Iterator Past End",
                         errorPath + "arrayQueueIteratorPastEnd.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        kPastEnd);
 
         addTestFromFile("HashSet Iterator Past End",
                         errorPath + "hashSetIteratorPastEnd.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        kPastEnd);
 
         // BY DESIGN pin: structural modification mid-iteration does NOT throw
         // (matches the documented for-each behavior in

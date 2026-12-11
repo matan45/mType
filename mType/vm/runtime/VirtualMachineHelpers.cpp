@@ -13,9 +13,12 @@
 #include "utils/CheckedArithmetic.hpp"
 #include <sstream>
 #include <string>
+#include "../../constants/StdlibContract.hpp"
 
 namespace vm::runtime
 {
+    namespace stdlib = ::constants::stdlib;
+
     bool VirtualMachine::isTruthy(const value::Value& val) const
     {
         if (value::isBool(val))
@@ -99,9 +102,9 @@ namespace vm::runtime
                                 constructed = true;
                             }
                             // Pattern 2: just a "value" field (for primitive wrappers)
-                            else if (obj->getField("value") && classDef->getInstanceFields().size() == 1)
+                            else if (obj->getField(stdlib::box::VALUE) && classDef->getInstanceFields().size() == 1)
                             {
-                                value::Value valueVal = obj->getFieldValue("value");
+                                value::Value valueVal = obj->getFieldValue(stdlib::box::VALUE);
                                 result = valueToString(valueVal);
                                 constructed = true;
                             }
@@ -120,9 +123,9 @@ namespace vm::runtime
 
                 // Fallback: For primitive wrapper objects (String, Int, etc.), extract the "value" field
                 // Only if toString() doesn't exist or failed
-                if (obj->getField("value"))
+                if (obj->getField(stdlib::box::VALUE))
                 {
-                    value::Value fieldValue = obj->getFieldValue("value");
+                    value::Value fieldValue = obj->getFieldValue(stdlib::box::VALUE);
                     // Recursively convert the field value to string
                     return valueToString(fieldValue);
                 }
@@ -135,8 +138,8 @@ namespace vm::runtime
             if (obj)
             {
                 // For primitive wrapper value objects, extract "value" field
-                if (obj->hasField("value") && obj->getFieldCount() == 1) {
-                    return valueToString(obj->getFieldValue("value"));
+                if (obj->hasField(stdlib::box::VALUE) && obj->getFieldCount() == 1) {
+                    return valueToString(obj->getFieldValue(stdlib::box::VALUE));
                 }
                 return "<" + obj->getClassName() + ">";
             }
@@ -232,82 +235,5 @@ namespace vm::runtime
         if (typeName == "void") return value::ValueType::VOID;
         // For any object/class type
         return value::ValueType::OBJECT;
-    }
-
-    std::shared_ptr<value::NativeArray> VirtualMachine::createJaggedArray(
-        const std::vector<int>& dimensions, size_t dimIndex, const std::string& elementTypeName, size_t totalDimensions)
-    {
-        if (dimIndex >= dimensions.size())
-        {
-            throw errors::RuntimeException("Invalid dimension index in jagged array creation");
-        }
-
-        int currentDimSize = dimensions[dimIndex];
-
-        if (dimIndex == dimensions.size() - 1)
-        {
-            // Last specified dimension
-            // If this is also the last total dimension, create array of actual elements
-            // Otherwise, create array of null references (for jagged arrays)
-            if (dimensions.size() == totalDimensions)
-            {
-                // Fully specified - create array of elements
-                // Convert element type name to ValueType
-                value::ValueType elemType = stringToValueType(elementTypeName);
-                return std::make_shared<value::NativeArray>(currentDimSize, elemType, elementTypeName);
-            }
-            else
-            {
-                // Jagged - create array of null array references
-                auto array = std::make_shared<value::NativeArray>(currentDimSize, value::ValueType::OBJECT, "Array");
-                // Elements are initialized to std::monostate{} (null) by default
-                return array;
-            }
-        }
-        else
-        {
-            // Not last dimension - create array of arrays
-            auto outerArray = std::make_shared<value::NativeArray>(currentDimSize, value::ValueType::OBJECT, "Array");
-
-            // Fill with nested arrays
-            for (int i = 0; i < currentDimSize; ++i)
-            {
-                auto innerArray = createJaggedArray(dimensions, dimIndex + 1, elementTypeName, totalDimensions);
-                outerArray->set(i, innerArray);
-            }
-
-            return outerArray;
-        }
-    }
-
-    std::shared_ptr<value::NativeArray> VirtualMachine::createNestedArray(
-        const std::vector<int>& dimensions, size_t dimIndex, const std::string& elementTypeName)
-    {
-        if (dimIndex >= dimensions.size())
-        {
-            throw errors::RuntimeException("Invalid dimension index in multi-dimensional array creation");
-        }
-
-        int currentDimSize = dimensions[dimIndex];
-
-        if (dimIndex == dimensions.size() - 1)
-        {
-            // Last dimension - create array of actual elements
-            return std::make_shared<value::NativeArray>(currentDimSize, value::ValueType::OBJECT, elementTypeName);
-        }
-        else
-        {
-            // Not last dimension - create array of arrays
-            auto outerArray = std::make_shared<value::NativeArray>(currentDimSize, value::ValueType::OBJECT, "Array");
-
-            // Fill with nested arrays
-            for (int i = 0; i < currentDimSize; ++i)
-            {
-                auto innerArray = createNestedArray(dimensions, dimIndex + 1, elementTypeName);
-                outerArray->set(i, innerArray);
-            }
-
-            return outerArray;
-        }
     }
 }

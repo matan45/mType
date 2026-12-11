@@ -203,7 +203,8 @@ namespace vm::bytecode
         CAST,               // Cast object to type
         CAST_TYPEPARAM,     // Cast object to a type parameter (operand: parameter name string index)
         CHECK_TYPE,         // Runtime type check
-        TYPE_CONVERT,       // Type conversion
+        INT_TO_FLOAT,       // MYT-606: widen an INT top-of-stack to FLOAT; any other
+                            // value is left unchanged (was the unused TYPE_CONVERT slot)
         GET_TYPE,           // Get type of value
 
         // === Array Operations (85-94) ===
@@ -215,8 +216,13 @@ namespace vm::bytecode
                             // `Box a = arr[i]; arr[i].x = N` correctly). Peephole-
                             // rewritten from ARRAY_GET when followed by STORE_LOCAL.
         ARRAY_SET,          // Set array element at index
-        ARRAY_GET_INT,      // Type-specialized array get (int elements)
-        ARRAY_SET_INT,      // Type-specialized array set (int elements)
+        // MYT-612: the typed int-array opcodes were never emitted by the
+        // compiler or any pass and are gone. The enum slots stay (as
+        // RESERVED_*) because opcodes are serialized as their uint8_t value:
+        // removing them would renumber every later opcode. The .mtc reader
+        // rejects them.
+        RESERVED_ARRAY_GET_INT,
+        RESERVED_ARRAY_SET_INT,
         ARRAY_LENGTH,       // Get array length
         ARRAY_LITERAL,      // Create array from literal values (operand: count)
 
@@ -225,8 +231,8 @@ namespace vm::bytecode
         ARRAY_SET_FIELD,    // Set array[index].field = value (generic, SoA-optimized)
 
         // Fused local-array operations (eliminates array copy/destroy overhead)
-        ARRAY_GET_INT_LOCAL,  // arr from local, pop index, push value (operand: local index)
-        ARRAY_SET_INT_LOCAL,  // arr from local, pop index+value (operand: local index)
+        RESERVED_ARRAY_GET_INT_LOCAL,  // MYT-612: removed (see RESERVED_ARRAY_GET_INT)
+        RESERVED_ARRAY_SET_INT_LOCAL,  // MYT-612: removed (see RESERVED_ARRAY_GET_INT)
         ARRAY_LENGTH_LOCAL,   // arr from local, push length (operand: local index)
 
         // === Lambda Operations (95-99) ===
@@ -437,6 +443,14 @@ namespace vm::bytecode
         STRUCT_HASH_INT,
         STRUCT_EQ_INT,
 
+        // MYT-631: the value object on top of the stack becomes an object
+        // instance holding its fields (anything else is left as it is). The
+        // reverse of OBJECT_TO_VALUE. The compiler brackets a call to a
+        // value-class method that changes `this` with the two, so the call
+        // runs on an instance whose changed fields can be stored back into
+        // the variable the receiver came from.
+        VALUE_TO_OBJECT,
+
         // Sentinel — must remain the last entry. Used by isValidOpCode and
         // bytecode deserialization to range-check incoming opcode bytes
         // without requiring manual updates each time a new opcode is added.
@@ -568,7 +582,7 @@ namespace vm::bytecode
             case OpCode::CAST: return "CAST";
             case OpCode::CAST_TYPEPARAM: return "CAST_TYPEPARAM";
             case OpCode::CHECK_TYPE: return "CHECK_TYPE";
-            case OpCode::TYPE_CONVERT: return "TYPE_CONVERT";
+            case OpCode::INT_TO_FLOAT: return "INT_TO_FLOAT";
             case OpCode::GET_TYPE: return "GET_TYPE";
 
             case OpCode::NEW_ARRAY: return "NEW_ARRAY";
@@ -576,14 +590,14 @@ namespace vm::bytecode
             case OpCode::ARRAY_GET: return "ARRAY_GET";
             case OpCode::ARRAY_GET_ALIAS: return "ARRAY_GET_ALIAS";
             case OpCode::ARRAY_SET: return "ARRAY_SET";
-            case OpCode::ARRAY_GET_INT: return "ARRAY_GET_INT";
-            case OpCode::ARRAY_SET_INT: return "ARRAY_SET_INT";
+            case OpCode::RESERVED_ARRAY_GET_INT: return "RESERVED_ARRAY_GET_INT";
+            case OpCode::RESERVED_ARRAY_SET_INT: return "RESERVED_ARRAY_SET_INT";
             case OpCode::ARRAY_LENGTH: return "ARRAY_LENGTH";
             case OpCode::ARRAY_LITERAL: return "ARRAY_LITERAL";
             case OpCode::ARRAY_GET_FIELD: return "ARRAY_GET_FIELD";
             case OpCode::ARRAY_SET_FIELD: return "ARRAY_SET_FIELD";
-            case OpCode::ARRAY_GET_INT_LOCAL: return "ARRAY_GET_INT_LOCAL";
-            case OpCode::ARRAY_SET_INT_LOCAL: return "ARRAY_SET_INT_LOCAL";
+            case OpCode::RESERVED_ARRAY_GET_INT_LOCAL: return "RESERVED_ARRAY_GET_INT_LOCAL";
+            case OpCode::RESERVED_ARRAY_SET_INT_LOCAL: return "RESERVED_ARRAY_SET_INT_LOCAL";
             case OpCode::ARRAY_LENGTH_LOCAL: return "ARRAY_LENGTH_LOCAL";
 
             case OpCode::LAMBDA: return "LAMBDA";
@@ -693,6 +707,7 @@ namespace vm::bytecode
 
             case OpCode::STRUCT_HASH_INT: return "STRUCT_HASH_INT";
             case OpCode::STRUCT_EQ_INT: return "STRUCT_EQ_INT";
+            case OpCode::VALUE_TO_OBJECT: return "VALUE_TO_OBJECT";
 
             default: return "UNKNOWN";
         }

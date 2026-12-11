@@ -26,105 +26,10 @@ namespace vm::runtime::utils
         }
     }
 
-    size_t ExceptionHandler::determineSearchLimit(size_t currentIP) const
+    void ExceptionHandler::unwindCallFrames(size_t targetIP, std::optional<size_t> unwindFloor)
     {
-        size_t searchLimit = program->getInstructionCount();
-
-        if (!callStack.empty())
-        {
-            // We're in a function - find its end boundary.
-            // MYT-197: O(1) handle lookup replaces the std::string hashmap probe.
-            bytecode::FunctionNameHandle functionNameHandle = callStack.back().functionName;
-            auto* funcMetadata = program->getFunctionMeta(functionNameHandle);
-
-            // If function metadata not found and this is a lambda, try using the lambda's actual function name.
-            if (!funcMetadata && callStack.back().originatingLambda)
-            {
-                bytecode::FunctionNameHandle lambdaFuncHandle = callStack.back().originatingLambda->functionName;
-                funcMetadata = program->getFunctionMeta(lambdaFuncHandle);
-            }
-
-            if (funcMetadata)
-            {
-                searchLimit = funcMetadata->startOffset + funcMetadata->instructionCount;
-            }
-            else if (callStack.back().originatingLambda)
-            {
-                // MYT-197: lambda frames carry originatingLambda — use that as
-                // the lambda-detection signal instead of a <lambda> substring
-                // search on the resolved frame name. The old substring path
-                // fired for the "<lambda>" / "Class::<lambda>" display
-                // fallbacks set at lambda push sites.
-                // Lambda function without metadata - search forward to find the actual end
-                // Need to handle multiple RETURNs (e.g., one in try, one in catch, one in finally)
-                // Strategy: Find all RETURNs until we hit another LAMBDA (lambdas don't nest inline)
-                // Note: CALL / CALL_METHOD don't introduce nested RETURNs in the same bytecode stream
-                size_t lastReturn = SIZE_MAX;
-
-                for (size_t searchIP = currentIP + 1; searchIP < program->getInstructionCount(); ++searchIP)
-                {
-                    const auto& instr = program->getInstruction(searchIP);
-
-                    // Stop if we hit another lambda definition
-                    if (instr.opcode == bytecode::OpCode::LAMBDA && searchIP != currentIP)
-                    {
-                        break;
-                    }
-
-                    // Record all RETURNs - they all belong to this lambda
-                    if (instr.opcode == bytecode::OpCode::RETURN ||
-                        instr.opcode == bytecode::OpCode::RETURN_VALUE)
-                    {
-                        lastReturn = searchIP;
-                        // Don't break - keep searching for more RETURNs (e.g., in catch/finally blocks)
-                    }
-                }
-
-                if (lastReturn != SIZE_MAX)
-                {
-                    searchLimit = lastReturn + 1; // Include the RETURN instruction
-                }
-            }
-        }
-
-        return searchLimit;
-    }
-
-    bool ExceptionHandler::searchForCatchBlock(const errors::UserException& e,
-                                               size_t startIP,
-                                               size_t searchLimit,
-                                               size_t& catchIP) const
-    {
-        size_t searchIP = startIP;
-
-        while (searchIP < searchLimit)
-        {
-            const auto& searchInstr = program->getInstruction(searchIP);
-
-            if (searchInstr.opcode == bytecode::OpCode::CATCH)
-            {
-                // Found a catch block - check if it matches the exception type
-                if (searchInstr.hasOperands())
-                {
-                    std::string catchType = program->getConstantPool().getString(searchInstr.inlineOperands[0]);
-
-                    if (e.matchesCatchType(catchType))
-                    {
-                        catchIP = searchIP;
-                        return true;
-                    }
-                }
-            }
-
-            searchIP++;
-        }
-
-        return false;
-    }
-
-    void ExceptionHandler::unwindCallFrames(size_t targetIP)
-    {
-        while (!callStack.empty())
+        // MYT-643: never below the floor (the frames there are the caller's).
+        while (!callStack.empty() && (!unwindFloor || callStack.size() > *unwindFloor))
         {
             const CallFrame& frame = callStack.back();
 
@@ -182,11 +87,13 @@ namespace vm::runtime::utils
             // Target is outside this function - unwind the call frame.
             // MYT-208: release stack-promoted allocations BEFORE pop so the
             // pool gets the slot back on every unwind path.
+            // MYT-643: read before the pop: `frame` refers to the popped element.
+            const size_t poppedFrameBase = frame.frameBase;
             callStack.back().releaseStackObjects();
             callStack.pop_back();
 
             // Clean up the stack
-            cleanupStack(frame.frameBase);
+            cleanupStack(poppedFrameBase);
 
             // Restore program pointer when unwinding across library boundaries
             restoreProgramForCurrentFrame();
@@ -271,202 +178,132 @@ namespace vm::runtime::utils
         return &program->getGlobalExceptionTable();
     }
 
+    bool ExceptionHandler::isAsyncFrame(const CallFrame& frame) const
+    {
+        // MYT-197: O(1) handle-keyed metadata lookup.
+        const auto* fm = program->getFunctionMeta(frame.functionName);
+        return fm && fm->isAsync;
+    }
+
+    size_t ExceptionHandler::popFrameForSearch()
+    {
+        CallFrame& frame = callStack.back();
+        // Read before the pop: `frame` refers to the popped element.
+        const size_t callSiteIP = frame.returnAddress;  // where this function was called from
+        const size_t frameBase = frame.frameBase;
+
+        if (vm::profiler::ProfilerHookHelper::isProfilingEnabled())
+        {
+            vm::profiler::ProfilerHookHelper::onFunctionExit(program->getFrameName(frame.functionName));
+        }
+
+        // MYT-208: release stack-promoted allocations BEFORE pop.
+        frame.releaseStackObjects();
+        callStack.pop_back();
+        cleanupStack(frameBase);
+        // MYT-636: the caller's exception table is in the caller's program
+        // (a library frame, or a lambda's frame, can sit between them).
+        restoreProgramForCurrentFrame();
+        return callSiteIP;
+    }
+
+    bool ExceptionHandler::tryHandlerAt(const bytecode::ExceptionTable& table,
+                                        size_t ip,
+                                        const errors::UserException& e,
+                                        size_t currentFinallyOffset,
+                                        std::optional<size_t> unwindFloor,
+                                        HandlingResult& result)
+    {
+        const bytecode::ExceptionTableEntry* handler =
+            table.findHandler(ip, e.getExceptionTypeName(), e.getExceptionValue());
+        if (!handler)
+        {
+            return false;
+        }
+        if (handler->hasFinallyHandler() && isInFinallyBlock(handler->finallyIP, currentFinallyOffset))
+        {
+            // Already running this finally block: don't jump to it again,
+            // keep unwinding.
+            return false;
+        }
+        if (handler->hasCatchHandler() &&
+            table.isTypeCompatible(e.getExceptionTypeName(), handler->exceptionType, e.getExceptionValue()))
+        {
+            // Jump to the CATCH handler (its type matches the exception),
+            // unwinding to its frame, and push the exception for STORE_LOCAL.
+            unwindCallFrames(handler->catchIP, unwindFloor);
+            stackManager->push(e.getExceptionValue());
+            result.handled = true;
+            result.newInstructionPointer = handler->catchIP;
+            result.jumpedToFinally = false;
+            return true;
+        }
+        if (handler->hasFinallyHandler())
+        {
+            // Jump to the FINALLY handler (no catch, or it did not match):
+            // the exception is rethrown when the finally block ends.
+            result.handled = true;
+            result.newInstructionPointer = handler->finallyIP;
+            result.jumpedToFinally = true;
+            return true;
+        }
+        return false;
+    }
+
     ExceptionHandler::HandlingResult ExceptionHandler::handleUserException(
         const errors::UserException& e,
         size_t currentIP,
-        size_t currentFinallyOffset)
+        size_t currentFinallyOffset,
+        std::optional<size_t> unwindFloor)
     {
         HandlingResult result;
         result.handled = false;
         result.newInstructionPointer = currentIP;
         result.jumpedToFinally = false;
 
-        // Try to find handler in current scope using exception table
-        const bytecode::ExceptionTable* exceptionTable = getExceptionTable();
-        const bytecode::ExceptionTableEntry* handler = exceptionTable->findHandler(currentIP, e.getExceptionTypeName(), e.getExceptionValue());
-
-        if (handler)
-        {
-            // Found a handler in current scope
-            // Check if this is the currently executing finally block (avoid infinite loop)
-            if (handler->hasFinallyHandler() && isInFinallyBlock(handler->finallyIP, currentFinallyOffset))
-            {
-                // We're already in this finally block - don't jump to it again
-                // Instead, fall through to unwind to caller
-            }
-            else if (handler->hasCatchHandler() && exceptionTable->isTypeCompatible(e.getExceptionTypeName(), handler->exceptionType, e.getExceptionValue()))
-            {
-                // Jump to CATCH handler (catch type matches the exception)
-                // Unwind call frames if necessary (in case handler is in outer function)
-                unwindCallFrames(handler->catchIP);
-
-                // Push exception object onto stack for STORE_LOCAL
-                stackManager->push(e.getExceptionValue());
-
-                result.handled = true;
-                result.newInstructionPointer = handler->catchIP;
-                result.jumpedToFinally = false;  // Jumped to CATCH, exception is caught
-                return result;
-            }
-            else if (handler->hasFinallyHandler())
-            {
-                // Jump to FINALLY handler (no catch, or catch didn't match)
-                result.handled = true;
-                result.newInstructionPointer = handler->finallyIP;
-                result.jumpedToFinally = true;  // Jumped to FINALLY, need to re-throw after
-                return result;
-            }
-        }
-
-        // MYT-115: an async function's body is a catch-search boundary. If no
-        // handler was found inside the async frame, leave it on the call stack
-        // so VirtualMachineLoop's async-rejection path can convert the
-        // uncaught exception into a rejection of the function's returned
-        // Promise, rather than unwinding past it.
-        auto isAsyncFrame = [&](const CallFrame& frame) -> bool {
-            // MYT-197: O(1) handle-keyed metadata lookup.
-            const auto* fm = program->getFunctionMeta(frame.functionName);
-            return fm && fm->isAsync;
+        // MYT-643: the frames at and below the floor belong to the code that
+        // called into the VM from native code. That code's own loop searches
+        // them, once the exception has crossed the native call.
+        const auto aboveFloor = [&]() {
+            return !unwindFloor || callStack.size() > *unwindFloor;
         };
-
-        if (!callStack.empty() && isAsyncFrame(callStack.back()))
+        if (!aboveFloor())
         {
-            return result;  // handled=false, frame intact
+            return result;
         }
 
-        // No handler found in current scope - unwind call stack to search callers
-        // IMPORTANT: Save the returnAddress BEFORE popping the frame, as it tells us where
-        // the current function was called from (the call site we need to check)
-        size_t callSiteIP = SIZE_MAX;
-        if (!callStack.empty())
+        // A handler in the current scope.
+        if (tryHandlerAt(*getExceptionTable(), currentIP, e, currentFinallyOffset, unwindFloor, result))
         {
-            // CallFrame is move-only (TypeArgMapPtr); move-out from the
-            // back, then pop_back below destroys the moved-from slot.
-            CallFrame currentFrame = std::move(callStack.back());
-            callSiteIP = currentFrame.returnAddress;  // Where this function was called from
+            return result;
+        }
 
-            if (vm::profiler::ProfilerHookHelper::isProfilingEnabled())
+        // Otherwise unwind the callers one frame at a time: pop a frame, then
+        // look for a handler at its call site in the caller's table (the
+        // global table once the stack is empty).
+        while (!callStack.empty() && aboveFloor())
+        {
+            // MYT-115: an async function's body is a catch-search boundary.
+            // Leave the frame on the call stack so VirtualMachineLoop's
+            // async-rejection path can turn the uncaught exception into a
+            // rejection of the function's Promise.
+            if (isAsyncFrame(callStack.back()))
             {
-                vm::profiler::ProfilerHookHelper::onFunctionExit(
-                    program->getFrameName(currentFrame.functionName));
+                return result;  // handled=false, frame intact
             }
 
-            // MYT-208: release stack-promoted allocations BEFORE pop.
-            callStack.back().releaseStackObjects();
-            callStack.pop_back();
-            cleanupStack(currentFrame.frameBase);
-
-            // Restore program pointer when unwinding across library boundaries
-            restoreProgramForCurrentFrame();
-        }
-
-        // Check if the call site where the exception occurred is covered by the caller's exception table
-        // IMPORTANT: Even if call stack is empty (unwound to global scope), we still need to check
-        // the global exception table if we have a valid call site IP
-        if (callSiteIP != SIZE_MAX)
-        {
-            // Get caller's exception table (will be global table if call stack is empty)
-            const bytecode::ExceptionTable* callerTable = getExceptionTable();
-
-            // Look for handler at call site in caller's exception table
-            const bytecode::ExceptionTableEntry* callerHandler = callerTable->findHandler(callSiteIP, e.getExceptionTypeName(), e.getExceptionValue());
-
-            if (callerHandler)
+            const size_t callSiteIP = popFrameForSearch();
+            if (!aboveFloor())
             {
-                // Found handler in caller - check if it's the current finally
-                if (callerHandler->hasFinallyHandler() && isInFinallyBlock(callerHandler->finallyIP, currentFinallyOffset))
-                {
-                    // Already in this finally - continue unwinding
-                }
-                else if (callerHandler->hasCatchHandler() && callerTable->isTypeCompatible(e.getExceptionTypeName(), callerHandler->exceptionType, e.getExceptionValue()))
-                {
-                    // Jump to caller's CATCH handler (catch type matches the exception)
-                    unwindCallFrames(callerHandler->catchIP);
-
-                    stackManager->push(e.getExceptionValue());
-                    result.handled = true;
-                    result.newInstructionPointer = callerHandler->catchIP;
-                    result.jumpedToFinally = false;
-                    return result;
-                }
-                else if (callerHandler->hasFinallyHandler())
-                {
-                    // Jump to caller's FINALLY handler (no catch, or catch didn't match)
-                    result.handled = true;
-                    result.newInstructionPointer = callerHandler->finallyIP;
-                    result.jumpedToFinally = true;
-                    return result;
-                }
+                return result;  // MYT-643: the caller is below the floor
+            }
+            if (tryHandlerAt(*getExceptionTable(), callSiteIP, e, currentFinallyOffset, unwindFloor, result))
+            {
+                return result;
             }
         }
 
-        // Continue searching in remaining caller frames
-        while (!callStack.empty())
-        {
-            const CallFrame& frame = callStack.back();
-
-            // MYT-115: stop at async frame boundary; see comment above.
-            if (isAsyncFrame(frame))
-            {
-                return result;  // handled=false, async frame intact
-            }
-
-            size_t frameCallSite = frame.returnAddress;
-
-            if (vm::profiler::ProfilerHookHelper::isProfilingEnabled())
-            {
-                vm::profiler::ProfilerHookHelper::onFunctionExit(
-                    program->getFrameName(frame.functionName));
-            }
-
-            // Pop this frame FIRST, then check if the call site is covered by the caller's exception table
-            // MYT-208: release stack-promoted allocations BEFORE pop. This is the
-            // path taken when a throw originates inside a stack-promoted ctor's body.
-            callStack.back().releaseStackObjects();
-            callStack.pop_back();
-            cleanupStack(frame.frameBase);
-
-            // Get caller's exception table (returns global table when callStack is empty)
-            const bytecode::ExceptionTable* frameTable = getExceptionTable();
-
-            // Look for handler at the call site in the caller's exception table
-            const bytecode::ExceptionTableEntry* frameHandler = frameTable->findHandler(frameCallSite, e.getExceptionTypeName(), e.getExceptionValue());
-
-            if (frameHandler)
-            {
-                // Found handler - check if it's the current finally
-                if (frameHandler->hasFinallyHandler() && isInFinallyBlock(frameHandler->finallyIP, currentFinallyOffset))
-                {
-                    // Already in this finally - continue to next frame
-                    continue;
-                }
-
-                if (frameHandler->hasCatchHandler() && frameTable->isTypeCompatible(e.getExceptionTypeName(), frameHandler->exceptionType, e.getExceptionValue()))
-                {
-                    // Jump to CATCH handler (catch type matches the exception)
-                    unwindCallFrames(frameHandler->catchIP);
-
-                    stackManager->push(e.getExceptionValue());
-                    result.handled = true;
-                    result.newInstructionPointer = frameHandler->catchIP;
-                    result.jumpedToFinally = false;
-                    return result;
-                }
-                else if (frameHandler->hasFinallyHandler())
-                {
-                    // Jump to FINALLY handler (no catch, or catch didn't match)
-                    result.handled = true;
-                    result.newInstructionPointer = frameHandler->finallyIP;
-                    result.jumpedToFinally = true;
-                    return result;
-                }
-            }
-
-            // No handler in this caller - already popped, continue to next frame
-        }
-
-        // Call stack is now empty - no handler found anywhere
-        result.handled = false;
+        // No handler found anywhere
         return result;
     }
 }

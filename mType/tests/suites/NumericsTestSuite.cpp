@@ -118,5 +118,143 @@ namespace tests::testSuite
                         passPath + "int64MinDivMinusOne.mt");
         addOutputVerificationTest("Int64 Min Div/Mod Minus One Hot",
                         passPath + "int64MinDivModMinusOneHot.mt");
+
+        // === MYT-606: int into float slots, mixed int/float comparisons ===
+        addOutputVerificationTest("MYT-606 Int Stored Into Float Local Is A Float",
+                        passPath + "myt606FloatLocalFromInt.mt");
+        addOutputVerificationTest("MYT-606 Int Stored Into Float Field Is A Float",
+                        passPath + "myt606FloatFieldFromInt.mt");
+        addOutputVerificationTest("MYT-606 Int Returned, Passed Or Indexed As Float",
+                        passPath + "myt606FloatReturnArgsIndex.mt");
+        addOutputVerificationTest("MYT-606 Int Into Float Slots Hot",
+                        passPath + "myt606FloatFromIntHotLoop.mt");
+        addOutputVerificationTest("MYT-606 Float Slot Set From Int Prints As Float",
+                        passPath + "myt606FloatSlotPrintsAsFloat.mt");
+        addOutputVerificationTest("MYT-606 Int Args To super/this/In-Class Calls Are Floats",
+                        passPath + "myt606FloatArgsSuperThisInClass.mt");
+        addOutputVerificationTest("MYT-606 Mixed Int/Float Comparisons",
+                        passPath + "myt606MixedComparisons.mt");
+        addOutputVerificationTest("MYT-606 Mixed Int/Float Comparisons Hot",
+                        passPath + "myt606MixedComparisonsHotLoop.mt");
+
+        // === MYT-610: JIT float comparisons with NaN follow IEEE 754 ===
+        addOutputVerificationTest("MYT-610 NaN Comparisons In Compiled Code",
+                        passPath + "myt610NanComparisonsHotFn.mt");
+
+        // === MYT-608: JIT arithmetic faults are the interpreter's errors ===
+        addTestFromFile("MYT-608 JIT Integer Division By Zero",
+                        errorPath + "myt608JitDivByZeroHotFn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Division by zero");
+
+        // === MYT-610: int arguments to float method parameters widen ===
+        addOutputVerificationTest("MYT-610 Method Int Argument To Float Parameter",
+                        passPath + "myt610MethodIntArgToFloatParam.mt");
+
+        // === MYT-609: inferred locals widen at compile time; no implicit narrowing ===
+        addOutputVerificationTest("MYT-609 Inferred Local Widening In JIT Code",
+                        passPath + "myt609InferredLocalWideningHotLoop.mt");
+        addTestFromFile("MYT-609 Compound Int Plus Float Rejected",
+                        errorPath + "myt609CompoundIntPlusFloat.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign float to int");
+
+        // === MYT-609: typed arithmetic on boxed operands in JIT code; MYT-608 float div by zero ===
+        addOutputVerificationTest("MYT-609 JIT Float Field Times Int Hot Loop",
+                        passPath + "myt609JitFloatFieldPlusIntHotLoop.mt");
+        addOutputVerificationTest("MYT-609 JIT Int Field Arithmetic Hot Loop",
+                        passPath + "myt609JitIntFieldArithHotLoop.mt");
+        addTestFromFile("MYT-608 JIT Float Division By Zero",
+                        errorPath + "myt608JitFloatDivByZeroHotLoop.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Division by zero");
+
+        // === MYT-609: generic arithmetic is one core in both tiers; no int/float mixing at run time ===
+        addOutputVerificationTest("MYT-609 JIT Quickened Generic Add On Boxes",
+                        passPath + "myt609JitQuickenedGenericAddBoxes.mt");
+        addTestFromFile("MYT-609 Untyped Int Plus Float Rejected",
+                        errorPath + "myt609StrictMixedArithmetic.mt",
+                        TestType::ERROR_EXPECTED,
+                        "ADD requires operands of the same numeric type");
+        addTestFromFile("MYT-609 JIT Untyped Int Plus Float Rejected",
+                        errorPath + "myt609JitStrictMixedBoxes.mt",
+                        TestType::ERROR_EXPECTED,
+                        "ADD requires operands of the same numeric type");
+        addOutputVerificationTest("MYT-609 JIT Generic Op Result As Array Index",
+                        passPath + "myt609JitGenericOpBoxedIndex.mt");
+        addOutputVerificationTest("MYT-609 JIT String Box Concatenation",
+                        passPath + "myt609JitStringBoxConcat.mt");
+        addOutputVerificationTest("MYT-609 JIT Float Box Field Receiver",
+                        passPath + "myt609JitFloatBoxFieldReceiver.mt");
+
+        // === MYT-611: a popped slot's cached register never reaches the next value pushed there ===
+        addOutputVerificationTest("MYT-611 JIT Float Assigned In If",
+                        passPath + "myt611JitFloatAssignInIf.mt");
+        addOutputVerificationTest("MYT-611 JIT Float Assigned First In Loop Body",
+                        passPath + "myt611JitFloatAssignFirstInLoopBody.mt");
+        addOutputVerificationTest("MYT-611 JIT Float Assigned After Branch In Compiled Function",
+                        passPath + "myt611JitFloatAssignInWhileFn.mt");
+        addOutputVerificationTest("MYT-611 JIT Float Assigned In If, Boxed Frame",
+                        passPath + "myt611JitFloatAssignBoxedFrame.mt");
+        addOutputVerificationTest("MYT-611 JIT Branch On Inlined Predicate With Two Returns",
+                        passPath + "myt611JitInlinedPredicateTwoReturns.mt");
+        addTestFromFile("MYT-611 JIT Float Set To Zero In If Then Divided",
+                        errorPath + "myt611JitFloatAssignThenDivide.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Division by zero");
+
+        // === MYT-611: NEG, INC and DEC on a float stay float in JIT code ===
+        addOutputVerificationTest("MYT-611 JIT Float Negate",
+                        passPath + "myt611JitFloatNegate.mt");
+        addOutputVerificationTest("MYT-611 JIT Float Increment And Decrement",
+                        passPath + "myt611JitFloatIncDec.mt");
+        addOutputVerificationTest("MYT-611 JIT Negate Float And Int Fields",
+                        passPath + "myt611JitFloatFieldNegate.mt");
+
+        // === MYT-611: a generic `+` concatenates and formats alike in both tiers ===
+        addOutputVerificationTest("MYT-611 JIT String Plus Object",
+                        passPath + "myt611JitConcatObject.mt");
+        addOutputVerificationTest("MYT-611 JIT Object Plus Object",
+                        passPath + "myt611JitConcatObjectObject.mt");
+        addOutputVerificationTest("MYT-611 JIT String Plus Array",
+                        passPath + "myt611JitConcatArray.mt");
+        addOutputVerificationTest("MYT-611 JIT String Plus Value Object",
+                        passPath + "myt611JitConcatValueObject.mt");
+
+        // === MYT-611: `==`, `!=` and ordering are one rule in both tiers ===
+        addOutputVerificationTest("MYT-611 JIT Object Identity Equality",
+                        passPath + "myt611JitObjectIdentityEquals.mt");
+        addOutputVerificationTest("MYT-611 JIT Value Object And Box Equality",
+                        passPath + "myt611JitValueObjectEquals.mt");
+        addOutputVerificationTest("MYT-611 JIT Field Compared With Literal Or Local",
+                        passPath + "myt611JitFieldCompareLiteral.mt");
+        addTestFromFile("MYT-611 JIT Ordering Of Non-Numeric Objects",
+                        errorPath + "myt611JitOrderNonNumericObjects.mt",
+                        TestType::ERROR_EXPECTED,
+                        "LT requires numeric operands");
+
+        // === MYT-611: what the interpreter quickened is an observation, not a type, in JIT code ===
+        addOutputVerificationTest("MYT-611 JIT Quickened Object Local Keeps A String",
+                        passPath + "myt611JitQuickenedLocalKeepsString.mt");
+        addTestFromFile("MYT-611 JIT Quickened Object Local Rejects Float Plus Int",
+                        errorPath + "myt611JitQuickenedLocalFloatRejected.mt",
+                        TestType::ERROR_EXPECTED,
+                        "ADD requires operands of the same numeric type");
+
+        // === MYT-611: a method call on a primitive receiver boxes it in JIT code ===
+        addOutputVerificationTest("MYT-611 JIT Method Call On A Primitive Receiver",
+                        passPath + "myt611JitMethodOnPrimitiveReceiver.mt");
+
+        // === MYT-633: postfix yields the old value, prefix the new one ===
+        // Postfix yielded the new value; `a[i]++` stored nothing; `C::s++`
+        // read as a value left none (IncrementCompiler).
+        addOutputVerificationTest("MYT-633 Postfix Yields The Old Value On Every Operand",
+                        passPath + "myt633PostfixYieldsOldValue.mt");
+        addOutputVerificationTest("MYT-633 Postfix And Prefix Values In Hot Loops",
+                        passPath + "myt633PostfixInHotLoops.mt");
+        addTestFromFile("MYT-633 Increment Of A Call Result",
+                        errorPath + "myt633IncrementOfCallResult.mt",
+                        TestType::ERROR_EXPECTED,
+                        "The operand of '++' must be a variable, a field or an array element");
     }
 }

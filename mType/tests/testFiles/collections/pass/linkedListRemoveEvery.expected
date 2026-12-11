@@ -1,0 +1,3 @@
+removeEvery dup: 2 -> [a, b]
+removeEvery absent: 0
+removeAll(Iterable): true -> [b]

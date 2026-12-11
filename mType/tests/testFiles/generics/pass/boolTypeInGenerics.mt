@@ -1,5 +1,7 @@
 // Test that Bool type is now allowed in generics (Pure OOP)
 // This should PASS - Bool is now a proper object type
+// MYT-630: registered; the box classes live in lib/primitives and are imported.
+import * from "../../lib/primitives/Bool.mt";
 
 class Wrapper<T> {
     T wrapped;
@@ -8,7 +10,7 @@ class Wrapper<T> {
         wrapped = val;
     }
 
-    function unwrap(): T {
+    public function unwrap(): T {
         return wrapped;
     }
 }

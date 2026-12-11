@@ -41,6 +41,12 @@ namespace vm::compiler::visitors
         // Helper methods
         bool setupGenericTypeBindings(ast::FunctionCallNode* node, const std::string& functionName);
 
+        // MYT-630 (item 2): `hashCode(this)` written in the instance method
+        // hashCode() (no parameters) of the class being compiled, when the
+        // call means the native (no script function named hashCode).
+        bool isHashCodeOfThisInOwnHashCode(const std::string& functionName,
+                                           const std::vector<std::unique_ptr<ast::ASTNode>>& arguments) const;
+
         std::string inferTypeFromArgument(ast::ASTNode* argument);
 
         // PHASE 3: Advanced type inference helpers
@@ -56,9 +62,25 @@ namespace vm::compiler::visitors
             const ast::SourceLocation& location
         );
 
-        void validateFunctionParameters(ast::FunctionCallNode* node, const std::string& functionName,
-                                       const std::vector<std::unique_ptr<ast::ASTNode>>& arguments);
+        // MYT-602: the metadata name of the static method a `Cls::m(args)`
+        // call resolves to (mangled, `$static`). Returns `functionName` when
+        // the class is unknown.
+        std::string resolveStaticCallMetadataName(ast::FunctionCallNode* node,
+                                                  const std::string& functionName);
 
+        // MYT-602: `resolvedFunctionName` is the overload picked by
+        // compileFunctionCall (a mangled name when the function is
+        // overloaded); its metadata is checked. Messages use `functionName`.
+        void validateFunctionParameters(ast::FunctionCallNode* node, const std::string& functionName,
+                                        const std::string& resolvedFunctionName,
+                                        const std::vector<std::unique_ptr<ast::ASTNode>>& arguments);
+
+        // MYT-610: the parameter types a static call's arguments are compiled
+        // against: the resolved overload's metadata, else the declaration.
+        std::vector<std::string> staticCallParameterTypes(const std::string& className,
+                                                          const std::string& methodName,
+                                                          const std::string& resolvedMethodName,
+                                                          size_t argCount) const;
         void emitStaticMethodCall(ast::FunctionCallNode* node, const std::string& functionName,
                                  const std::vector<std::unique_ptr<ast::ASTNode>>& arguments);
 

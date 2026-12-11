@@ -189,8 +189,11 @@ namespace diagnostics::detail
     Diagnostic convertUserException(const errors::UserException& e)
     {
         DiagnosticBuilder b(codes::RuntimeUserException);
+        // MYT-608: name the reason too, not just the exception type.
+        const std::string detail = e.getDetail();
         b.withMessage("uncaught exception of type '"
-                     + e.getExceptionTypeName() + "'")
+                     + e.getExceptionTypeName() + "'"
+                     + (detail.empty() ? std::string() : ": " + detail))
          .withPrimary(e.getLocation(), "thrown here")
          .withStackTrace(e.getStackTrace())
          .withSourceException("UserException");

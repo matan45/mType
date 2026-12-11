@@ -1,4 +1,12 @@
 #include "BytecodeCompiler.hpp"
+#include "visitors/VoidValueCheck.hpp"
+#include "../../ast/nodes/classes/MethodCallNode.hpp"
+#include "../../ast/nodes/classes/NewNode.hpp"
+#include "../../ast/nodes/classes/SuperConstructorCallNode.hpp"
+#include "../../ast/nodes/classes/SuperMethodCallNode.hpp"
+#include "../../ast/nodes/classes/ThisConstructorCallNode.hpp"
+#include "../../ast/nodes/expressions/ArrayLiteralNode.hpp"
+#include "../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../ast/nodes/expressions/AwaitExpression.hpp"
 #include "../bytecode/OpCode.hpp"
 #include <stdexcept>
@@ -139,6 +147,8 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitFunctionCallNode(ast::FunctionCallNode* node)
     {
+        // MYT-612: an argument that is a void call has no value.
+        visitors::VoidValueCheck::requireArguments(context, node->getArguments());
         return functionCompiler.compileFunctionCall(node);
     }
 
@@ -174,6 +184,7 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitNewNode(ast::NewNode* node)
     {
+        visitors::VoidValueCheck::requireArguments(context, node->getArguments());
         return classCompiler.compileNew(node);
     }
 
@@ -189,21 +200,25 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitMethodCallNode(ast::MethodCallNode* node)
     {
+        visitors::VoidValueCheck::requireArguments(context, node->getArguments());
         return classCompiler.compileMethodCall(node);
     }
 
     value::Value BytecodeCompiler::visitSuperConstructorCallNode(ast::SuperConstructorCallNode* node)
     {
+        visitors::VoidValueCheck::requireArguments(context, node->getArguments());
         return classCompiler.compileSuperConstructorCall(node);
     }
 
     value::Value BytecodeCompiler::visitThisConstructorCallNode(ast::ThisConstructorCallNode* node)
     {
+        visitors::VoidValueCheck::requireArguments(context, node->getArguments());
         return classCompiler.compileThisConstructorCall(node);
     }
 
     value::Value BytecodeCompiler::visitSuperMethodCallNode(ast::SuperMethodCallNode* node)
     {
+        visitors::VoidValueCheck::requireArguments(context, node->getArguments());
         return classCompiler.compileSuperMethodCall(node);
     }
 
@@ -231,6 +246,7 @@ namespace vm::compiler
 
     value::Value BytecodeCompiler::visitArrayLiteralNode(ast::ArrayLiteralNode* node)
     {
+        visitors::VoidValueCheck::requireArguments(context, node->getElements());
         return arrayCompiler.compileArrayLiteral(node);
     }
 

@@ -1,7 +1,9 @@
 #include "FunctionCompiler.hpp"
+#include "../types/NullConditionFacts.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "FunctionCallHelper.hpp"
+#include "GenericScopeHelper.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
@@ -132,6 +134,9 @@ namespace vm::compiler::visitors
         auto* body = node->getBodyPtr();
         if (body)
         {
+            // MYT-608: no null fact from outside holds in the body.
+            types::NullNarrowingBarrier outerFacts(ctx.nullNarrowing, types::NullNarrowingTracker::Barrier::All);
+            EnclosingBodyScope bodyScope(ctx, body);
             body->accept(ctx.visitor);
         }
 
@@ -241,40 +246,7 @@ namespace vm::compiler::visitors
     bool FunctionCompiler::isGenericParamWithPossiblyNullableInstantiation(
         const std::string& name) const
     {
-        // Returns 1 (may be nullable) if name is a generic param in scope with
-        // ANY nullable constraint or no constraints; 0 if all constraints are
-        // non-nullable; -1 if not found in this scope.
-        auto check = [&](const std::vector<ast::GenericTypeParameter>& params) -> int {
-            for (const auto& p : params)
-            {
-                if (p.name != name) continue;
-                if (p.constraints.empty()) return 1;
-                for (const auto& c : p.constraints)
-                {
-                    if (::types::TypeConversionUtils::isNullableType(c)) return 1;
-                }
-                return 0;
-            }
-            return -1;
-        };
-
-        if (ctx.currentFunctionNode && ctx.currentFunctionNode->isGeneric())
-        {
-            int r = check(ctx.currentFunctionNode->getGenericTypeParameters());
-            if (r != -1) return r == 1;
-        }
-        // project_method_compiler_no_self_mapping.md: MethodCompiler doesn't push
-        // T->T, so walk method/class explicitly.
-        if (ctx.currentMethodNode && ctx.currentMethodNode->isGeneric())
-        {
-            int r = check(ctx.currentMethodNode->getGenericTypeParameters());
-            if (r != -1) return r == 1;
-        }
-        if (ctx.currentClassNode && ctx.currentClassNode->isGeneric())
-        {
-            int r = check(ctx.currentClassNode->getGenericParameters());
-            if (r != -1) return r == 1;
-        }
-        return false;
+        // Shared with NullableValueCheck (MYT-624) and FieldStoreCheck (MYT-604).
+        return typeParamInScopeMayBeNullable(ctx, name);
     }
 }

@@ -12,6 +12,8 @@ namespace vm::optimization::analysis
     {
         clear();
 
+        analyzedProgram = &program;
+
         // Step 1: Analyze jump targets
         jumpTracker.analyze(program);
 
@@ -62,25 +64,24 @@ namespace vm::optimization::analysis
 
     bool ControlFlowAnalyzer::canOptimizeRange(size_t start, size_t end) const
     {
-        // Use jump tracker's check
-        if (!jumpTracker.canOptimizeRange(start, end))
+        if (!analyzedProgram || start >= end || end > analyzedProgram->getInstructionCount())
         {
             return false;
         }
-
-        // Also check basic block boundaries
-        const BasicBlock* startBlock = getBasicBlock(start);
-        if (!startBlock)
+        // One basic block: nothing enters after the first instruction (a
+        // jump, switch or handler target, a loop header, a function entry),
+        // and nothing leaves before the last.
+        for (size_t i = start; i < end; ++i)
         {
-            return false;
+            if (i > start && analyzedProgram->isFusionUnsafeTarget(i))
+            {
+                return false;
+            }
+            if (i + 1 < end && isBlockTerminator(analyzedProgram->getInstruction(i).opcode))
+            {
+                return false;
+            }
         }
-
-        // Ensure the entire range is within the same basic block
-        if (end > startBlock->endOffset + 1)
-        {
-            return false;
-        }
-
         return true;
     }
 
@@ -97,6 +98,7 @@ namespace vm::optimization::analysis
         blockEnds.clear();
         unreachableOffsets.clear();
         jumpTracker.clear();
+        analyzedProgram = nullptr;
     }
 
     void ControlFlowAnalyzer::identifyBasicBlocks(const BytecodeProgram& program)

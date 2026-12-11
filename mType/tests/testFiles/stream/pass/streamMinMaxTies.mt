@@ -16,12 +16,16 @@ function main(): void {
     IntAscendingComparator cmp = new IntAscendingComparator();
 
     Int[] data1 = [new Int(5), new Int(5), new Int(5)];
-    Int minVal = Streams::of<Int>(data1).min(cmp);
-    print("min: " + minVal.getValue());
+    Int? minVal = Streams::of<Int>(data1).min(cmp);
+    if (minVal != null) {
+        print("min: " + minVal.getValue());
+    }
 
     Int[] data2 = [new Int(5), new Int(5), new Int(5)];
-    Int maxVal = Streams::of<Int>(data2).max(cmp);
-    print("max: " + maxVal.getValue());
+    Int? maxVal = Streams::of<Int>(data2).max(cmp);
+    if (maxVal != null) {
+        print("max: " + maxVal.getValue());
+    }
 
     print("Stream min/max ties test passed!");
 }

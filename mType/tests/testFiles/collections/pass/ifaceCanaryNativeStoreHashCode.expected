@@ -1,0 +1,5 @@
+HashSet<Int> different contents hash differently: true
+HashSet<Int> non-empty hashes unlike empty: true
+HashMap<Int, Int> different contents hash differently: true
+HashSet<CellKey> different contents hash differently: true
+HashMap<CellKey, Int> different contents hash differently: true

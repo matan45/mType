@@ -23,11 +23,12 @@ namespace vm::jit
         cc.mov(idx, static_cast<int64_t>(typeIndex));
         InvokeNode* inv;
         cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_instanceof),
-                  FuncSignature::build<int64_t, const value::Value*,
+                  FuncSignature::build<int64_t, const value::Value*, JitContext*,
                       const vm::bytecode::BytecodeProgram*, uint32_t>());
         inv->set_arg(0, valAddr);
-        inv->set_arg(1, pPtr);
-        inv->set_arg(2, idx);
+        inv->set_arg(1, s.ctxPtr);
+        inv->set_arg(2, pPtr);
+        inv->set_arg(3, idx);
         Gp result = cc.new_gp64();
         inv->set_ret(0, result);
         if (isBoxedSlotType(vType))
@@ -61,6 +62,8 @@ namespace vm::jit
         if (isBoxedSlotType(vType))
             emitValueDestroy(s, s.stackDepth - 1);
         cc.mov(Mem(s.stackBase, (s.stackDepth - 1) * 8), result);
+        // MYT-601: an unbound type parameter stashes the interpreter's error.
+        emitPendingExceptionExit(s);
         s.slotTypes.push_back(SlotType::BOOL);
         return true;
     }
@@ -94,16 +97,33 @@ namespace vm::jit
         cc.lea(dest, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 1) * valueSize)));
         Gp idx = cc.new_gp64();
         cc.mov(idx, static_cast<int64_t>(paramNameIndex));
+        // MYT-601: the cast-site IP gives a failed cast the interpreter's
+        // source location.
+        Gp ipReg = cc.new_gp64();
+        cc.mov(ipReg, static_cast<int64_t>(s.currentIP));
         InvokeNode* inv;
         cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_cast_typeparam),
                   FuncSignature::build<void, value::Value*, const value::Value*,
-                      JitContext*, uint32_t>());
+                      JitContext*, uint32_t, uint64_t>());
         inv->set_arg(0, dest);
         inv->set_arg(1, srcAddr);
         inv->set_arg(2, s.ctxPtr);
         inv->set_arg(3, idx);
+        inv->set_arg(4, ipReg);
+        // MYT-601: a failed cast is stashed on pendingException; leave the
+        // compiled code instead of running on with the uncast value.
+        emitPendingExceptionExit(s);
         s.slotTypes.push_back(SlotType::BOXED);
         return true;
+    }
+
+    namespace
+    {
+        bool castCanYieldPrimitive(const std::string& targetType)
+        {
+            return targetType == "int" || targetType == "Int" || targetType == "float" || targetType == "Float" ||
+                   targetType == "bool" || targetType == "Bool" || targetType == "string" || targetType == "String";
+        }
     }
 
     bool emitCastOp(JitEmissionState& s,
@@ -120,14 +140,37 @@ namespace vm::jit
         cc.mov(pPtr, s.progPtr);
         Gp idx = cc.new_gp64();
         cc.mov(idx, static_cast<int64_t>(typeIndex));
+        // MYT-608: the cast-site IP gives a failed cast the interpreter's
+        // source location.
+        Gp ipReg = cc.new_gp64();
+        cc.mov(ipReg, static_cast<int64_t>(s.currentIP));
         InvokeNode* inv;
         cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_cast),
-                  FuncSignature::build<void, value::Value*, const value::Value*,
-                      const vm::bytecode::BytecodeProgram*, uint32_t>());
+                  FuncSignature::build<int64_t, value::Value*, const value::Value*, JitContext*,
+                      const vm::bytecode::BytecodeProgram*, uint32_t, uint64_t>());
         inv->set_arg(0, dest);
         inv->set_arg(1, srcAddr);
-        inv->set_arg(2, pPtr);
-        inv->set_arg(3, idx);
+        inv->set_arg(2, s.ctxPtr);
+        inv->set_arg(3, pPtr);
+        inv->set_arg(4, idx);
+        inv->set_arg(5, ipReg);
+        Gp status = cc.new_gp64();
+        inv->set_ret(0, status);
+        // MYT-608: a failed cast leaves the compiled code with the
+        // interpreter's ClassCastException pending.
+        emitStatusExit(s, status);
+        // MYT-611: only a cast to a primitive or its box can leave a
+        // primitive, so only those refresh the primitive stack's copy of the
+        // slot; a class or interface target leaves an object (one helper call
+        // less per cast).
+        if (castCanYieldPrimitive(s.program.getConstantPool().getString(typeIndex)))
+        {
+            emitMirrorBoxedPayload(s, s.stackDepth - 1);
+        }
+        else
+        {
+            clearSlotHint(s, s.stackDepth - 1);
+        }
         s.slotTypes.push_back(SlotType::BOXED);
         return true;
     }

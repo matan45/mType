@@ -6,6 +6,7 @@
 #include <memory>
 #include "../../../value/ValueType.hpp"
 #include "../../../value/ObjectInstance.hpp"
+#include "../../../vm/runtime/utils/ValueConcat.hpp"
 
 namespace environment::registry::builtin
 {
@@ -30,8 +31,12 @@ namespace environment::registry::builtin
          * @brief Print a value to the given output stream
          * @param value The value to print
          * @param out The output stream (default: std::cout)
+         * @param invoker MYT-612: calls a declared toString() (the VM); an
+         *        object whose class declares one prints its result, as
+         *        string concatenation does (ValueConcat).
          */
-        void print(const Value& value, std::ostream& out = std::cout) const;
+        void print(const Value& value, std::ostream& out = std::cout,
+                   const vm::runtime::utils::ValueConcat::ToStringInvoker* invoker = nullptr) const;
 
         /**
          * @brief Get string representation from an object's toString() method

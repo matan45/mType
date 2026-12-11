@@ -2,6 +2,223 @@
 
 This file summarizes user-visible changes for mType releases.
 
+## Unreleased — follow-ups (MYT-643 to MYT-645)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| A rejected network promise (`TcpSocket`, `Http`, DNS) | rejected with its text only (`connection:...`), so `await` threw a `RuntimeException` with no object that no `catch` matched: the script ended with "Error at <unknown>:1:1: User exception thrown: RuntimeException" | rejects with a `ConnectionException`, `TimeoutException`, `DnsException` or `HttpException` (a `NetworkException` without a known prefix), whose `getMessage()` is the text after the prefix; `catch (ConnectionException e)`, `catch (NetworkException e)` and `catch (Exception e)` all match. `TcpSocket` and `Http` import those classes | MYT-644 |
+| Any other awaited promise rejected with text only (a native's `reject(text)`, a task that failed in C++) | the same uncatchable `RuntimeException`, located at `<unknown>:1:1` | a `RuntimeException` (or `Exception`, whichever the script loaded) carrying the text, located at the `await` | MYT-644 |
+| `TcpServer.listen` that cannot bind | ended the script with a native error | throws a `ConnectionException` ("bind failed on port ..."); listening twice is a `NetworkException` | MYT-644 |
+| `TcpServer` on a free port | no way to learn the port | `listen(0)` lets the system pick one and `getPort()` returns it; `listen(port, host)` listens on one IPv4 address (`"127.0.0.1"`: only this machine, no firewall prompt) | MYT-644 |
+| An exception inside a call from native code into the VM (`Method.invoke`, `Constructor.newInstance`, a lambda or method a host or plugin calls, `ScriptAPI::callFunction`) | the handler search also unwound the frames below the call, and the call then put a copy of them back. Objects those frames allocated on the stack were released twice (a later allocation could share storage: an access violation with the JIT), a `catch` in the frame that made the native call ran with that frame's locals gone, as did the script after a native that swallowed the exception, and an exception thrown by a function re-entered by name was returned as that call's result when the caller had a `try` around it | the search stops at the call; the frames below it are searched once, by their own loop, after the exception has crossed the native call | MYT-643 |
+| The cost of a call from native code into the VM | each call copied the whole call stack (about 430 bytes a frame) on entry and assigned it back on exit, also for a constructor with nothing to run: memory grew with the square of a reflective recursion's depth (1500 levels on an 8 MB stack: 933 MB, 0.3 s) | each call keeps the call stack's depth and pops back to it (the same recursion: 18 MB, 0.1 s). JIT-compiled code that calls a lambda or a constructor through the VM is faster: `lambda_call_hot` -24%, `lambda_closure_hot` -21%, `collection_foreach_lambda_hot` -11%, `reflection_lookup_hot` -7% | MYT-643 |
+| Copying a `BytecodeProgram` | an implicit copy of a program that had run carried inline caches pointing into the original and at that run's classes | not copyable; `clone()` copies a program no VM has taken and throws `std::logic_error` for one that a VM has. The `.mtcLib` builder takes its program by move, and loading a library no longer copies the library's whole program | MYT-645 |
+
+For hosts (MYT-643): `VirtualMachine::executeFunction` (`ScriptAPI::callFunction`) called from a native that a script calls inside `try` now throws the exception to that `try`, instead of returning the exception object as the result.
+
+For hosts (MYT-644): `net::runAsync` / `runAsyncVoid` take the environment (`ctx.env`) as an optional last argument; with it a failure rejects with a `Network*Exception` instance. `getError()` keeps the raw `"connection:..."` text either way.
+
+For hosts (MYT-645): `BytecodeProgram` is move-only. To run the same source twice, compile it again, or `clone()` the program before any VM takes it.
+
+## Unreleased — fixes (MYT-640 to MYT-642)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| A recursion through native callbacks: reflection's `Method.invoke` and `Constructor.newInstance`, a `toString()` run by a string concatenation | each level runs a nested interpreter loop on the native stack; past ~210 levels (1 MB stack) the process ended with 0xC00000FD and no message, in both tiers | ends with a located error, "Stack overflow: the native stack is exhausted by nested calls from native code into the script", with the last frames of the call stack. About 180 levels fit in 1 MB | MYT-642 |
+| A script exception thrown inside nested native callbacks | ended the process with 0xC00000FD when it had ~45 levels to cross: each level rethrew inside its catch block, and those stack up on the native stack | reaches its `catch` from any depth the recursion itself can reach | MYT-642 |
+| Network natives (`Http`, `TcpSocket`, DNS): where the result is built | a worker thread built the script values (the `HttpResponse` and its header map, the address array), using the instance pool and the class registry while the VM thread ran; with no event loop it also settled the promise, and ran whatever awaited it, on the worker thread | the worker returns plain data; the VM thread builds the values and settles the promise when the event loop runs | MYT-640 |
+| `EventLoop::post`, called by network threads | pushed onto a queue the VM thread swaps out, with no lock. A script that echoes 20 messages over a loopback `TcpServer` ended with an access violation in 7 runs of 10 (both tiers) | locked: the same script completes in every run (20 of 20). A worker that outlives its interpreter finds the loop's inbox closed and touches nothing | MYT-640 |
+| The event loop while a network operation is in flight | stopped when no task was suspended, so a body that awaits a network promise from a native callback (an async `TcpServer` handler, an async method a host calls) could be left unfinished | has work until the operation completes: `EventLoop::run` (within its 10-second limit) and a host's `while (loop->tick())` keep going, so a script that ends with a receive nobody answers now waits for it | MYT-640 |
+| A callback posted to the event loop that throws | took every callback and completion queued behind it in the same tick with it | what is behind it stays queued for the next tick | MYT-640 |
+
+For hosts (MYT-640): an async network native now creates the VM's event loop if there is none, and its promise settles only when the host ticks that loop (`vm->getEventLoop()->tick()`), as a task scheduled by `ScriptAPI::callMethod` already does.
+
+For hosts (MYT-642): a call into the VM (`invokeMethod`, `invokeLambda`, `createObject`, `callFunction`) now needs free native stack: 128 KB, or a quarter of the calling thread's stack when that is less, so a thread with a small stack can still call. With less, the call fails with the stack-overflow error above.
+
+Test harness (MYT-641): `TestCase` built a second interpreter for every test and kept it alive until the test ended; it is gone (the validation cache it cleared was its own). `GC::reset` now keeps the tracked objects of an interpreter that is alive, so the reset between tests no longer leaves a live interpreter's reference cycles uncollectable, and the harness clears reflection handles process-wide only when no interpreter is alive.
+
+That second interpreter had been hiding a use-after-free (MYT-641): a copy of a `BytecodeProgram` kept frame-name tables that pointed into the program it was copied from, and read freed memory once that one was gone (the rebuild test copied a program, then freed the original; without the extra interpreter that suite crashed in 2 runs of 25 with `--no-jit`). A copy now builds its own tables. (Since MYT-645 a program is not copyable at all: see above.) The rebuild test now loads a freshly compiled program, as a host does.
+
+## Unreleased — fixes (MYT-632 to MYT-637)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| A store to a `final` field: `obj.f = v`, `obj.f++`, `arr[i].f = v`, `super.f = v` | compiled; went through with the JIT and inline caches on (the default), refused at run time only with `--no-jit` | a compile error unless it is `this.f = v` in a constructor of the class that declares the field ("Cannot assign to final field 'f' of class 'C' outside a constructor of 'C'"); a lambda written in a constructor, a subclass constructor and another object of the class count as outside. A second store by the constructor itself is refused at run time in both tiers | MYT-632 |
+| Postfix `x++` / `x--` read as a value | yielded the new value (`int b = a++` gave `b == a`; `xs[i++]` read the element at the new index) | yields the value before the change, on locals, globals, fields, static fields, value-object fields and array elements; prefix yields the new value | MYT-633 |
+| Code that relied on the old postfix value | `i = i++` incremented `i` | `i = i++` leaves `i` unchanged, as in Java and C# (a loop with it as its update no longer ends). One fixture in the repository did this (`castInForLoop_pass.mt`, now `i++`); the library and the examples have none | MYT-633 |
+| `a[i]++` / `a[i]--` | stored nothing (computed `a[i] + 1` and left it on the stack) | stores the element; the array and the index are evaluated once | MYT-633 |
+| `C::s++` read as a value, or as a `for` loop's update | left no value (`int x = C::s++` read a stray stack value) | yields the old value; as a loop update it is a statement | MYT-633 |
+| `++` / `--` on anything else (`f()++`) | compiled to `f() + 1` | compile error | MYT-633 |
+| `lib/math` `Matrix3f`, `Matrix4f`, `Quaternion` | did not compile (static calls written `Class.method()`) | compile; `Class::method()` | MYT-634 |
+| `new T[n]` for a type parameter `T` (HashMap's `new K[capacity]`) when a class with the same name exists | built an array of that class: from 16 elements its fresh slots were not `null` (HashMap.put with a key class named `K` never returned) | plain storage, null-filled, whatever classes exist; also `new T[r][c]` | MYT-635 |
+| Deep recursion with the JIT | JIT frames were bounded by a count (256), not bytes: ~4 KB frames overflowed the 1 MB stack from ~250 deep, and the process died with 0xC00000FD and no message (a stream pipeline at the bottom: from depth 200) | the JIT also measures the native stack left; deeper calls, compiles and OSR entries run in the interpreter, whose calls live on the VM's call stack (limit 10000 frames, with its "Stack overflow" error) | MYT-637 |
+
+## Unreleased — follow-ups (MYT-627, MYT-629, MYT-630, MYT-636)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| `x.length` where `x` is a class or interface with a field named `length` | compiled as an array length; failed at run time ("ARRAY_LENGTH: Invalid array type") | reads the field (`this.length`, locals, parameters, globals, inherited fields, value classes, `x?.length`, `rs[i].length`). `Object`- and type-parameter-typed receivers are still array lengths | MYT-627 |
+| A lambda of a `.mtcLib` that calls a method, or a consumer's lambda run by library code | after the first call returned, the rest of the lambda ran the other program's instructions; an exe ended silently with exit code 0 | runs in the program that defined it, in both tiers; an interop call that runs off the end of a program is an error ("ran past the end of program") instead of a normal return | MYT-636 |
+| Explicit method type arguments of a call through an interface or base-class receiver | bound under the interface's (or base method's) parameter names: an implementation with other names failed ("Type parameter 'A' is not bound"); `<V, K>` for `<K, V>` swapped them | bound by position to the method that runs | MYT-630 |
+| Implements-check of a generic interface method | compared type texts by name: `<A> A id(A x)` was rejected for `<T> T id(T x)`, while `<A> m(T x)` with the class's own `T` was accepted | method type parameters matched by position; another number of type parameters is an error, for interface implementations and overrides | MYT-630 |
+| `hashCode(this)` inside a class's own `hashCode()` | the inner call was the field hash only when reached through the native, so `x.hashCode()` and `hashCode(x)` differed | always the fields' hash (the hash without that method): `x.hashCode() == hashCode(x)` | MYT-630 |
+| `AbstractSet.newEmptySet`, `AbstractList.newEmptyList` and their overrides | public | protected (the bases call them; nothing else may) | MYT-630 |
+
+Process-wide state shared by interpreters (MYT-629), for hosts that run several `ScriptInterpreter`s:
+
+- The instance pool's bucket of a class goes with the class definition; it kept up to 32 pooled instances per class of every interpreter that had ended.
+- Lambda functions are named `__lambda_<N>` counted per program: the same source compiles to the same names (and the same `.mtc`) whatever the process compiled before.
+- Reflection handles a class by its definition, not its name: `Class::forName("Foo")` in a second interpreter reflected on the first interpreter's `Foo`. An interpreter's teardown and rebuild release its handles.
+- An interpreter's teardown unloads the plugins it loaded (another interpreter's load of the same file failed with "already loaded"), and only those.
+- The `String` box cache keeps its interned keys, so it hits for text nothing else holds; the JIT keeps one copy of each inlined class name instead of one per inlined call site and compile.
+- Documented as process-wide by design: the type-argument map pool (per thread), the random generator of the unseeded `__random_nextInt` / `__random_nextFloat` natives, the debugger's working directory, `GC::shutdown` (process exit only), the bridge-arena reset on plugin unload, `RuntimeFlags::disableStackScopeRelease`, `g_jit_gc_poll_counter`, `g_loopConditionGuardHits`; `StringPool` and `ObjectInstancePool` have no mutex (their comments said they had).
+
+Fixtures (MYT-630): eight cast fixtures that used syntax mType does not have were deleted and one repaired; four generics fixtures were repaired and registered; `nestedLoopBreakContinueLimits` is output-checked with a corrected `.expected`.
+
+## Unreleased — collections and streams (MYT-563, MYT-564)
+
+### Removed names: the breaking release (MYT-583)
+
+Each collection and stream operation now has one name. Scripts that call a removed name stop compiling ("Instance method 'empty' not found in class 'ArrayList'", "Method 'sortedWith' not found in interface 'Stream'"); rename the call as below. The counts are the call sites migrated in this repository (fixtures, examples, docs).
+
+| Removed | Use | Call sites migrated |
+|---|---|---|
+| `empty()` (every collection and map) | `isEmpty()` | 69 in 30 files |
+| `sortWith(Comparator)` (lists) | `sort(Comparator)` | 17 in 9 files |
+| `Stream.sortedWith(Comparator)` | `sorted(Comparator)` | 14 in 11 files |
+| `Stream.reduceWithIdentity(identity, op)` | `reduce(identity, op)` | 7 in 7 files |
+| `List.insert(index, item)` | `add(index, item)` | 9 in 2 files |
+| `LinkedList.addAt(index, item)` | `add(index, item)` | 5 in 3 files |
+| `List.removeAt(index): bool` | `removeAt(index): T`, the removed element | 25 calls in 11 files reviewed; 4 printed the result and now print the element |
+
+`Map.get` and `Map.put` keep returning `V` (`null` when the key is absent / had no value), as in Java: changing them to `V?` was declined (about 120 `get` and 14 used `put` results would have needed a null check). `getOrDefault` and `containsKey` are the null-free paths.
+
+### Collections and streams, advanced (MYT-564)
+
+- Interfaces may overload a method name by parameter count (MYT-581). A class must implement each overload; the implements-check matches name plus arity, so extra overloads may be declared in any order. Two same-name methods with the same parameter count in one interface are a compile error. An interface with two signatures is still not lambda-assignable.
+- Java-shaped overloads (MYT-582): `Stream.sorted(Comparator)`, `Stream.reduce(identity, op)`, `List.add(int index, T item)` beside `add(T item)`.
+- `ArrayDeque<T>`; `Deque<T> extends Queue<T>`, so `LinkedList` and `Stack` gained `peek()` / `peekOrNull()` and every deque is a `Queue<T>` (MYT-584).
+- `LinkedHashMap<K, V>` and `LinkedHashSet<T>`, insertion-ordered (MYT-585). `Collectors::groupingBy` and `toMap` return a `LinkedHashMap`: groups come in order of first occurrence.
+- `PriorityQueue<T>`, a binary heap with `PriorityQueue::natural<U>()` (MYT-586).
+- `TreeMap<K, V>` / `TreeSet<T>` (AVL trees) with the `SortedMap` / `SortedSet` interfaces: `firstKey`, `lastKey`, `floorKey`, `ceilingKey`, `lowerKey`, `higherKey` (MYT-587).
+- `lib/utils/`: `Lists`, `Sets`, `Maps` (factories `of` / `ofEntries` / `copyOf` / `empty` returning unmodifiable collections, and `unmodifiable` views), `Collections` (`sort`, `binarySearch`, `shuffle`, `min`, `max`, `reverse`, `fill`, `frequency`) and `Arrays` (`asList`, `copyOf`, `copyOfRange`, `fill`, `indexOf`) (MYT-588). `new Random(seed)` is a seeded generator (`nextBelow(bound)`).
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| `Json.serialize` of an object whose field (or an array element) holds a function value (lambda) | wrote `null`; the restored object failed on first use | `UnsupportedOperationException` naming the field (`PriorityQueue`, `TreeMap` and `TreeSet` are not serialisable) | MYT-586 |
+| Group order of `Collectors::groupingBy` / `toMap` | unspecified (`HashMap`) | order of first occurrence (`LinkedHashMap`) | MYT-585 |
+| `xs.add(i, x)` on a `List` | compile error (no 2-argument `add`) | inserts at `i` | MYT-582 |
+
+### Migration table
+
+Behaviour changes of the collections and streams release. The "alias kept" rows were removed by MYT-583 (table above).
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| `null` element or key (all six collections) | printed `Error: ...`, returned `null`/`false` (native-store maps and sets: silent) | `IllegalArgumentException` | MYT-571 |
+| `first`/`last`/`pop`/`peek`/`dequeue`/`removeFirst`/`removeLast`/`peekFirst`/`peekLast` on empty | returned `null` (`LinkedList` also printed) | `NoSuchElementException`; use the `...OrNull` variants for `null` | MYT-571, MYT-574 |
+| `LinkedList.get`/`set`/`removeAt`/`addAt` out of range, `ArrayList.removeAt` out of range | printed and returned `null`/`false` | `IndexOutOfBoundsException` | MYT-571 |
+| Iterator `next()` past the end | printed and returned `null`, or threw a raw string | `NoSuchElementException` | MYT-571 |
+| `Stack.remove`, `addLast`, `removeLast`; `ArrayQueue.remove` | stubs | implemented | MYT-571 |
+| `Stack.enqueue` | pushed on top | adds to the rear (bottom), as `Deque` documents | MYT-571 |
+| `Stack.toArray()` | bottom to top | top to bottom (iterator order) | MYT-571 |
+| Stream reuse after an intermediate operation | silently read a drained source | `IllegalStateException` | MYT-572 |
+| Stream errors (raw strings, `RuntimeException`) | untyped | `IllegalStateException` / `IllegalArgumentException` / `NoSuchElementException` | MYT-572 |
+| `limit(-n)`, `skip(-n)`, `null` function arguments | empty stream / no-op / failed at the terminal | `IllegalArgumentException` when called | MYT-572 |
+| `sortedWith` | sorted when called (a `peek` before it fired) | sorts on the first pull | MYT-572 |
+| Printing a collection | `ClassName@hash` | `[a, b, c]` / `{k=v}`; `equals`/`hashCode` by content | MYT-573 |
+| `empty()` | | `isEmpty()` (alias kept) | MYT-574, MYT-575 |
+| `sortWith(Comparator)` | | `sort(Comparator)` (alias kept) | MYT-574 |
+| `LinkedList.removeAll(T): int` | | `removeEvery(T)`; `removeAll` now takes an `Iterable<T>` | MYT-574 |
+| `LinkedList.addAt(int, T)` | | `insert(int, T)` on every `List` (alias kept) | MYT-574 |
+| `LinkedList.subList` | returned `LinkedList<T>` | returns `List<T>` (a copy) | MYT-574 |
+| A user class implementing `Collection`, `List`, `Queue`, `Deque` or `Map` | | must also implement the new methods; extending `AbstractCollection`/`AbstractList`/`AbstractMap` provides them | MYT-574, MYT-575 |
+| `Stream.sorted()` | always threw | natural order; non-`Comparable` elements throw `ClassCastException` | MYT-576 |
+| `String.compareTo` | failed (`LT requires numeric operands`) | lexicographic by byte | MYT-576 |
+| A script that declares its own `interface Comparable` and imports `lib/primitives` | compiled | collides with the library's `Comparable<T>` ("Interface 'Comparable' expects 1 type arguments"): rename the local interface | MYT-576 |
+| `Float.compareTo` with NaN | 0 against anything | NaN after every number, equal to NaN | MYT-576 |
+| Sorting | recursive quicksort, unstable, overflowed on ~10000 sorted elements | stable iterative merge sort | MYT-576 |
+| `Stream.min` / `max` / `reduce` | returned `T` (`null` when empty) | return `T?`: a method call on the result, or assigning it to a plain `T` variable, needs a `null` check first | MYT-577, MYT-624 |
+
+### Stricter compile-time checks
+
+Code that relied on the old behaviour now fails to compile; the fix is in the last column.
+
+| Area | Before | Now | Fix | Story |
+|---|---|---|---|---|
+| A nullable value (`T?` variable, field, call result) stored in a non-nullable variable, field or by reassignment | compiled; the `null` surfaced later | compile error "Cannot assign nullable value to non-nullable type" | check for `null` first, or declare the target `T?` | MYT-624 |
+| A nullable argument to a non-nullable interface-method parameter (`Predicate<T>.test(x)`, `map(null)` on a `Stream`) | compiled | compile error "Cannot pass nullable value to non-nullable parameter" | check for `null` first | MYT-615 |
+| An implementation that returns `T?` where its interface declares `T`, or takes `T` where the interface declares `T?` | compiled | compile error naming the method and the interface | match the interface's nullability (returning `T` for a declared `T?`, and taking `T?` for a declared `T`, stay allowed) | MYT-596 |
+| Explicit type arguments on an interface-typed receiver (`shape.convert<Int, Int>(x)`) | not counted and not bound | counted ("expects N type argument(s)", "is not generic") and bound for the call | pass the declared number | MYT-597 |
+| Two different interfaces with one name (same file or through imports) | the first one won silently | "Duplicate interface declaration"; an identical redeclaration and a diamond import of one file are accepted | rename one | MYT-598 |
+| A call to a pre-compiled library class's method (`.mtcLib`): wrong argument class or count, a nullable argument, a static method's result assigned to the wrong class | compiled | checked like a call to a source class | fix the call | MYT-613 |
+| `return value;` in a `void` function or method, or in a constructor | compiled | compile error | declare the return type, or use a bare `return;` | MYT-613 |
+| For-each over a source typed by a type parameter | "class definition not found" | iterates when the parameter is bound to an Iterable (`T extends Iterable<Int>`); a clear error otherwise | add the bound | MYT-620 |
+| A value-class method that assigns a field of `this`, called on a `final` variable or on a value object in a `final` field (`c.bump()`, `w.inner.bump()`) | compiled; the call ran on a copy and the change was dropped | compile error "Cannot call 'bump' on final variable 'c'" / "on final field 'kept'" | call it on a variable that is not final | MYT-631 |
+| A field store through a value object held in a `final` field (`box.fixed.n = 5`) | compiled; the store went through with the inline cache on, and raised "Cannot assign to final field" at run time with `--no-jit` | compile error "Cannot modify a field of final field 'fixed'" | build the value in a local and assign the field once | MYT-631 |
+
+### Value classes: a method that changes `this` changes the variable
+
+A method of a value class that assigns a field of `this` used to run on a copy that was dropped, so `c.bump()` changed nothing the caller could see. The changed value is now stored back where the receiver came from, as `p.x = v` is and as C# does for a struct (MYT-631, MYT-613).
+
+| Receiver | Before | Now |
+|---|---|---|
+| A local, a top-level variable, a static field (`total.bump()`, `Registry::total.bump()`) | unchanged after the call | holds the changed value |
+| A field, through any chain of value-class fields (`h.c.bump()`, `p.a.bump()`, `this.c.bump()`) | unchanged | the field holds the changed value |
+| An array element (`xs[i].bump()`, `ws[i].inner.bump()`); array and index are evaluated once | unchanged | the element holds the changed value |
+| A variable captured by a lambda | unchanged | changed; the call counts as an assignment for the capture rules of MYT-612 |
+| A parameter or a for-each variable | unchanged | holds the changed value; it is a copy of what was passed or iterated, which keeps its value |
+| A call result or `new` (`make().bump()`, `list.get(0).bump()`), a field read through `?.` | a copy | still a copy: the change is dropped |
+| A variable of an interface type, `Object` or a type parameter that holds a value object | a copy | still a copy (see `docs/limitations.md`) |
+
+The compiler decides per method: one that only reads `this` is called as before and costs nothing extra. A method counts as changing `this` when it assigns a field (also through a lambda it creates), calls such a method on `this`, or calls one on a field that holds a value object. Code that relied on the dropped change (a counter that always returned 1) now sees the counter count.
+
+### Additions
+
+- Collections: `forEach`, `removeIf`, `addRange`, `containsAll`, `removeAll`, `retainAll`, `stream()` on `Collection`; `insert`, `subList`, `sort`, `firstOrNull`, `lastOrNull` on `List`; `peekOrNull`, `peekFirstOrNull`, `peekLastOrNull`; `ArrayList(int initialCapacity)`; abstract bases `AbstractCollection`, `AbstractList`, `AbstractSet`, `AbstractMap`.
+- Maps: `getOrDefault`, `putIfAbsent`, `computeIfAbsent`, `computeIfPresent`, `merge`, `forEachEntry`, `keys()`, `values()`, `entries()`; `BiConsumer`.
+- Ordering: `Int`/`Float`/`String`/`Bool` implement `Comparable`; `Comparators`.
+- Streams: `findFirst`, `fold`, `minBy`, `maxBy`, `sumInt`, `sumFloat`, `average`, `joinToString`, `collect` with `Collector`/`Collectors`, `takeWhile`, `dropWhile`, `distinctBy`, `sortedBy`, `zip`, `chunk`, `iterator()`, `Streams::concat`/`iterate`/`generate`; `distinct` compares with `equals`/`hashCode`.
+- Exceptions: `NoSuchElementException`, `IllegalStateException`, `UnsupportedOperationException`.
+
+### Engine fixes found by this work
+
+- A class with a generic parent (`ArrayList extends AbstractList<T>`, `GChild<T> extends GBase<T>`) lost its parent when loaded from `.mtc` or a `.mtcLib`: every inherited method was "not found" / "has no bytecode". Both loaders now link by the parent's base name and restore its type arguments (MYT-592).
+- `mType --run-cached file.mtc --no-jit` (either order) lexed the bytecode file as a script; `--run-cached` now takes `--no-jit` (MYT-592).
+- A `finally` block that calls a method kept or lost its pending exception depending on code layout; it now always rethrows it in its own frame (MYT-572).
+- JIT: `a < b && x` with a boxed right operand returned a stale value after tier-up (MYT-572).
+- The cycle collector freed live objects referenced from two fields through one Value bridge, such as doubly linked nodes (MYT-573).
+- A value of an interface type now widens to `Object` (MYT-573).
+- Field access no longer slows with each superclass (MYT-573).
+- The JIT now compiles functions that contain `throw` (MYT-625). Before, any such function stayed in the interpreter, and the fail-loud collections put a `throw` into most hot library methods (`list_iface_iteration_hot` ran 2× slower under the JIT). Loop OSR still leaves loops that contain `throw` to the interpreter.
+- The bytecode peephole pass is no longer quadratic in program size, which cuts the compile time of large import closures.
+- Peephole jump threading no longer walks a jump cycle for the whole program length when the cycle doesn't pass through its start. Native functions' metadata had uninitialized instruction counts, which made that walk happen on some runs and not others. A script importing `ArrayList` now compiles in ~98 ms cold instead of 90–160 ms.
+- Startup: a script importing `ArrayList` now runs in ~57 ms cold, down from ~96 ms (MYT-626). Import paths are resolved once per compile instead of once per mention, and the bytecode optimizer no longer re-keys every source location, rebuilds its jump-target set or re-sorts the function table after each rewrite. The compiled bytecode is unchanged.
+- JIT: a compiled loop no longer calls a helper at the head of every iteration to ask whether an exception is pending; it reads the flag inline. Loops of plain arithmetic run two to three times faster (`int_only_arith_hot` 40 → 18 ms, `arithmetic_tight_loop` 85 → 31 ms), and their timing no longer shifts between builds with where the linker put that helper (MYT-613).
+- A lambda's write to a captured local is no longer lost when another lambda is created later in the same function, and a lambda nested in a lambda writes the variable its parent captured (MYT-622).
+- A `protected` method overridden in a subclass can be called from the base class that declares it (MYT-623).
+- A `null` operand of a box intrinsic (`Int.getValue()`, `a.add(null)`, ...) and a method call on a `null` interface-typed receiver raise a located `NullPointerException` in both tiers. JIT-compiled `Bool` and `String` intrinsics used to read `null` as `false` / `""` (MYT-615, MYT-616).
+- The default `equals` / `hashCode` of a class compare a field holding a box by its value and a value object by its fields; an array field compares by identity. Such a class now works as a `HashMap` / `HashSet` key (MYT-621).
+- The native `hashCode(x)` calls a `hashCode()` the object's class declares, so the `hashCode()` of a collection depends on its elements' own `hashCode()` (MYT-620, MYT-621).
+- A method inherited from a generic base class and called on a subclass receiver gets its arguments boxed and checked like a call on the base (MYT-620).
+- JIT: a method that creates `new Box<T>()` with its own type parameter is no longer inlined; the inlined copy recorded the caller's `T`, so `isClassOf Box<Int>` on the result was wrong after tier-up (MYT-621).
+- A `HashMap` / `HashSet` on the native store iterates in the order of the script implementation for the same keys: it grows after an insert, not before a lookup, and a capacity argument of 0 or less gives 4 slots. `-0.0` and `0.0` are two `Float` keys in both (MYT-621).
+- A value class can be a for-each source (`GET_ITERATOR` took object instances only), and for-each over `this.method()` returning `X<T>` inside a generic class compiles (MYT-620).
+- A lambda captures only the variables it names. It used to capture every local in scope, which cost operands (the cap is 255) and copies in large functions (MYT-613).
+- Type inference of a long operator chain (`a + b + c + ...`) was exponential in its length: 24 terms took 30 s to compile.
+- Several interpreters in one process (MYT-613): each live interpreter contributes its own roots to a collection (the newest one used to replace the others, and stayed registered after its destruction); the `Int` / `Bool` / `Float` / `String` box caches no longer hand an interpreter boxes of another interpreter's classes; destroying an interpreter closes its own sockets and servers, not every one in the process.
+- A host that registers classes without running the script (`ScriptInterpreter::parseAndRegisterClasses`) now gets the members the optimizer synthesizes (structural `equals` / `hashCode`, Lombok-style members), as a run of the same script does (MYT-621).
+- The bytecode peephole pass asked a jump-target analysis made once per pass. After a rewrite that shortened the program, the offsets it had gathered were off by that amount, so a `PUSH_NULL; POP` pair could be removed although a jump landed on the `POP` (the join of a safe call `x?.m()` used as a statement): the call's result stayed on the stack. The pass now asks the program as it is, and reaches its fixed point in two rounds where it took six: the `ArrayList` script above runs in ~50 ms cold (MYT-628).
+- A peephole rewrite inside a lambda body, or inside a method of a class imported under an alias, shortened the recorded extent of only one of the functions that contain it. The other's extent ran past its last instruction, and jump threading took the code behind it for part of that function and left a chain of jumps unthreaded. Every containing function is shortened now (MYT-628).
+- A field store on a value object in a static field named without its class (`total.n = 7` inside the class) is written back, like `Registry::total.n = 7` (MYT-631).
+- The script's top-level frame reserves its local slots when the program starts, as a function frame does. They used to appear as each declaration ran (MYT-631).
+
+### Bytecode format
+
+- `.mtc` / `.mtcLib` format version 18 (was 16). Version 17: method and interface-method signatures record which parameters are nullable. Version 18: a method records whether it changes `this` (MYT-631), so code compiled against a library's stubs writes a value-class receiver back as code compiled from source does. Files of another version are rejected; recompile them. The launcher stubs must come from the same build.
+- New opcode `VALUE_TO_OBJECT` (the reverse of `OBJECT_TO_VALUE`), emitted around a value-class method call that changes `this`.
+- Source locations are written in instruction order (they used to follow a hash table's order). The reader accepts either.
+
 ## v1.1.0
 
 ### Language and Runtime

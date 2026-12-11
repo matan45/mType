@@ -1,0 +1,5 @@
+class sorted(cmp): 4 1
+class reduce(id, op): 110
+interface sorted(cmp): 1 4
+interface reduce(id, op): 10
+lists: [1, 2, 3, 4, 5]

@@ -2,6 +2,7 @@
 #include "CompilerContext.hpp"
 #include <cstddef>
 #include "FunctionCallHelper.hpp"
+#include "../analysis/LambdaCaptureStability.hpp"
 #include "../../../ast/nodes/functions/FunctionNode.hpp"
 
 #include "../../../value/ValueType.hpp"
@@ -55,15 +56,43 @@ namespace vm::compiler::visitors
         // receive an OBJECT in a primitive-tagged slot.
         bool tryEmitReturnAutoUnboxing(ast::ASTNode* returnValue);
 
+        // The declared return type without `?`, unwrapped from Promise<...>
+        // in an async function; "" outside a function or for `auto`.
+        std::string effectiveReturnType() const;
+
+        // The returned value: auto-boxed or auto-unboxed when that applies,
+        // otherwise compiled for the return type (MYT-606).
+        void compileReturnValue(ast::ASTNode* returnValue);
+
         // Helper methods for compileLambda
-        std::vector<variables::VariableTracker::LocalVariable> captureScopeVariables();
+        // The variables in scope where a lambda is written (one per name), and
+        // the ones among them its body names, which it captures (MYT-613).
+        std::vector<variables::VariableTracker::LocalVariable> visibleScopeVariables() const;
+        std::vector<variables::VariableTracker::LocalVariable> captureScopeVariables(
+            ast::LambdaNode* node, const std::vector<variables::VariableTracker::LocalVariable>& visibleVars);
         std::vector<std::string> setupLambdaFrame(ast::LambdaNode* node,
+                             const std::vector<variables::VariableTracker::LocalVariable>& visibleVars,
                              const std::vector<variables::VariableTracker::LocalVariable>& capturedVars,
                              const std::string& lambdaFuncName);
         void emitLambdaInstruction(size_t lambdaStart, ast::LambdaNode* node,
                                    const std::vector<variables::VariableTracker::LocalVariable>& capturedVars,
-                                   size_t currentFrameStart, const std::vector<variables::VariableTracker::LocalVariable>& currentLocals,
+                                   size_t currentFrameStart, const std::vector<bool>& byValue,
                                    const std::string& lambdaFuncName);
+        // MYT-612: capture analysis, checks and modes; body and metadata.
+        analysis::CaptureStability analyzeLambdaCaptures(
+            ast::LambdaNode* node, const std::vector<variables::VariableTracker::LocalVariable>& capturedVars) const;
+        void checkLambdaCaptures(ast::LambdaNode* node,
+                                 const std::vector<variables::VariableTracker::LocalVariable>& capturedVars,
+                                 const analysis::CaptureStability& stability) const;
+        std::vector<bool> lambdaCaptureModes(
+            const std::vector<variables::VariableTracker::LocalVariable>& capturedVars,
+            const analysis::CaptureStability& stability) const;
+        void preRegisterLambda(ast::LambdaNode* node, const std::string& lambdaFuncName, size_t lambdaStart);
+        void compileLambdaBody(ast::LambdaNode* node, analysis::CaptureStability stability);
+        std::vector<std::string> lambdaLocalNames(size_t& localCount) const;
+        void registerLambdaMetadata(ast::LambdaNode* node, const std::string& lambdaFuncName,
+                                    size_t lambdaStart, size_t lambdaEnd, std::vector<std::string> parameterTypes,
+                                    std::vector<std::string> localVarNames, size_t localCount);
 
         // MYT-280: returns true iff `name` is a generic type parameter currently
         // in scope (free function, method, or enclosing class) AND that parameter

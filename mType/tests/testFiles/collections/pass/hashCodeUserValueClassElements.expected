@@ -1,0 +1,5 @@
+equal contents: true
+different contents: true
+field order matters: true
+same value, same hash: true
+same fields, other class: true

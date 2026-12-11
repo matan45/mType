@@ -1,0 +1,6 @@
+empty: true true true
+[1, 2, 3] first 1 last 3 size 3
+contains 2: true, contains 9: false
+removeFirst 1, removeLast 3 -> [2]
+remove 4: true, remove 9: false -> [2, 5]
+after clear: [] true

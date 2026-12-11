@@ -1,0 +1,5 @@
+empty: {}
+int key: {7=seven}
+via Map: {x=1}
+user key: {K3=30}
+null value: {K1=null}

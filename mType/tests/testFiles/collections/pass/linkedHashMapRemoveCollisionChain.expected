@@ -1,0 +1,3 @@
+removed middle: true
+third still found: 300 containsKey: true
+middle gone: false, order: {k1=100, k3=300}

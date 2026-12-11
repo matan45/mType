@@ -1,4 +1,8 @@
 #include "ExpressionCompiler.hpp"
+#include "IncrementCompiler.hpp"
+#include "NumericWidening.hpp"
+#include "../types/NullConditionFacts.hpp"
+#include "../overload/StaticMemberOwner.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "LiteralCompiler.hpp"
@@ -26,105 +30,10 @@ namespace vm::compiler::visitors
     {
         auto op = node->getOperator();
 
-        // Handle increment/decrement (they modify variables)
-        if (op == token::TokenType::INCREMENT || op == token::TokenType::DECREMENT) {
-            if (auto* varNode = dynamic_cast<ast::VariableNode*>(node->getOperand())) {
-                std::string varName = varNode->getName();
-
-                // Check if it's a qualified static field (ClassName::fieldName)
-                bool isQualifiedStatic = (varName.find("::") != std::string::npos);
-
-                // Check if it's a static field of current class
-                bool isStaticField = false;
-                if (!isQualifiedStatic && ctx.currentClassNode) {
-                    for (const auto& field : ctx.currentClassNode->getFields()) {
-                        if (auto* fieldNode = dynamic_cast<ast::FieldNode*>(field.get())) {
-                            if (fieldNode->getName() == varName && fieldNode->getIsStatic()) {
-                                isStaticField = true;
-                                varName = ctx.currentClassNode->getClassName() + "::" + varName;
-                                isQualifiedStatic = true;
-                                break;
-                            }
-                        }
-                    }
-                }
-
-                size_t localSlot = ctx.variableTracker.resolveLocal(varNode->getName(),
-                    ctx.functionFrameManager.isInFunction() ?
-                    ctx.functionFrameManager.currentFrame().localStartSlot : 0);
-                bool isLocal = (localSlot != SIZE_MAX);
-
-                // Load current value
-                if (isQualifiedStatic) {
-                    size_t nameIndex = ctx.program.getConstantPool().addString(varName);
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::GET_STATIC, static_cast<uint64_t>(nameIndex), node);
-                } else if (isLocal) {
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(localSlot), node);
-                } else {
-                    size_t nameIndex = ctx.program.getConstantPool().addString(varName);
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_VAR, static_cast<uint64_t>(nameIndex), node);
-                }
-
-                // Apply increment/decrement
-                bytecode::OpCode opcode = ctx.emitter.getUnaryOpCode(op);
-                ctx.emitter.emitWithLocation(opcode, node);
-
-                // Store back
-                if (isQualifiedStatic) {
-                    size_t nameIndex = ctx.program.getConstantPool().addString(varName);
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::SET_STATIC, static_cast<uint64_t>(nameIndex), node);
-                } else if (isLocal) {
-                    // MYT-247: reject ++/-- on a final local at compile time.
-                    size_t startSlot = ctx.functionFrameManager.isInFunction()
-                                       ? ctx.functionFrameManager.currentFrame().localStartSlot : 0;
-                    if (ctx.variableTracker.isLocalFinal(varNode->getName(), startSlot))
-                    {
-                        throw errors::TypeException(
-                            "Cannot increment/decrement final local variable '" + varNode->getName() + "'",
-                            node->getLocation()
-                        );
-                    }
-
-                    // MYT-215: ++/-- mutates the slot.
-                    size_t absoluteSlot = localSlot + (ctx.functionFrameManager.isInFunction()
-                                          ? ctx.functionFrameManager.currentFrame().localStartSlot : 0);
-                    ctx.variableTracker.markVariableAsMutated(absoluteSlot);
-
-                    size_t nameIndex = ctx.program.getConstantPool().addString(varNode->getName());
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(localSlot), static_cast<uint64_t>(nameIndex), node);
-                } else {
-                    size_t nameIndex = ctx.program.getConstantPool().addString(varNode->getName());
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_VAR, static_cast<uint64_t>(nameIndex), node);
-                }
-
-                return std::monostate{};
-            }
-            // Handle increment/decrement on member access (e.g., this.field++, obj.field--)
-            else if (auto* memberNode = dynamic_cast<ast::MemberAccessNode*>(node->getOperand())) {
-                std::string fieldName = memberNode->getMemberName();
-
-                // Compile the object expression (e.g., 'this' or 'obj')
-                memberNode->getObject()->accept(ctx.visitor);
-
-                // Duplicate object reference for later SET_FIELD
-                // Stack: [object, object]
-                ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, node);
-
-                // Get current field value
-                // Stack: [object, fieldValue]
-                size_t fieldNameIndex = ctx.program.getConstantPool().addString(fieldName);
-                ctx.emitter.emitWithLocation(bytecode::OpCode::GET_FIELD, static_cast<uint64_t>(fieldNameIndex), node);
-
-                // Apply increment/decrement
-                // Stack: [object, incrementedValue]
-                bytecode::OpCode opcode = ctx.emitter.getUnaryOpCode(op);
-                ctx.emitter.emitWithLocation(opcode, node);
-
-                // SET_FIELD pops value first (top), then object (below) — already in correct order.
-                ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD, static_cast<uint64_t>(fieldNameIndex), node);
-
-                return std::monostate{};
-            }
+        // MYT-633: ++ and -- store to their operand (IncrementCompiler).
+        if (IncrementCompiler::isIncrementOrDecrement(node)) {
+            IncrementCompiler(ctx).compile(node);
+            return std::monostate{};
         }
 
         // For other unary operators
@@ -156,15 +65,30 @@ namespace vm::compiler::visitors
 
     value::Value ExpressionCompiler::compileTernaryOp(ast::TernaryOpNode* node)
     {
+        // MYT-609: an int branch facing a float one is widened, so both leave
+        // a float (TypeInferenceEngine::inferTernaryType).
+        const value::ValueType resultType = ctx.typeInference.inferExpressionType(node);
+
+        // MYT-608: a null check in the condition narrows each branch, as `if` does.
+        const types::NullConditionFacts facts = types::analyzeNullCondition(node->getCondition());
+
         node->getCondition()->accept(ctx.visitor);
 
         size_t falseJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
 
-        node->getTrueExpression()->accept(ctx.visitor);
+        {
+            types::ScopedNullNarrowing narrowing(ctx.nullNarrowing, facts.whenTrueNonNull);
+            node->getTrueExpression()->accept(ctx.visitor);
+            NumericWidening::widenTo(ctx, resultType, node->getTrueExpression());
+        }
         size_t endJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
 
         ctx.emitter.patchJump(falseJump);
-        node->getFalseExpression()->accept(ctx.visitor);
+        {
+            types::ScopedNullNarrowing narrowing(ctx.nullNarrowing, facts.whenFalseNonNull);
+            node->getFalseExpression()->accept(ctx.visitor);
+            NumericWidening::widenTo(ctx, resultType, node->getFalseExpression());
+        }
 
         ctx.emitter.patchJump(endJump);
         return std::monostate{};
@@ -174,9 +98,11 @@ namespace vm::compiler::visitors
     {
         std::string name = node->getName();
 
-        // Check if this is a qualified static access
+        // Check if this is a qualified static access. MYT-608: `Sub::COUNT`
+        // reads the field where it is declared (`Base::COUNT`).
         if (name.find("::") != std::string::npos) {
-            size_t nameIndex = ctx.program.getConstantPool().addString(name);
+            size_t nameIndex = ctx.program.getConstantPool().addString(
+                overload::StaticMemberOwner::qualifiedStaticField(*ctx.env, name));
             ctx.emitter.emitWithLocation(bytecode::OpCode::GET_STATIC, static_cast<uint64_t>(nameIndex), node);
             return std::monostate{};
         }

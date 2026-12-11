@@ -8,11 +8,18 @@
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/ValueObject.hpp"
 #include "../../value/StringPool.hpp"
+#include "../runtime/utils/NumericCompare.hpp"
+#include "../runtime/utils/ValueEquality.hpp"
+#include "../../errors/RuntimeException.hpp"
+#include <exception>
 #include <new>
 #include <string>
+#include "../../constants/StdlibContract.hpp"
 
 namespace vm::jit
 {
+    namespace stdlib = ::constants::stdlib;
+
     // Defined in header (extern). JIT JUMP_BACK / tail-call emit inlines the
     // increment and threshold check; this function only runs once per
     // GC_CHECK_INTERVAL crossings.
@@ -130,6 +137,14 @@ namespace vm::jit
             return 0.0;
         }
 
+        void jit_int_to_float_in_place(value::Value* val)
+        {
+            if (value::isInt(*val))
+            {
+                *val = static_cast<double>(value::asInt(*val));
+            }
+        }
+
         void jit_set_return_float(JitContext* ctx, double val)
         {
             ctx->returnValue = val;
@@ -178,39 +193,35 @@ namespace vm::jit
             new (dest) value::Value(std::monostate{});
         }
 
+        // MYT-611: the interpreter's `==` and `!=` (utils::valuesEqual /
+        // valuesNotEqual), one entry each.
         int64_t jit_values_equal(const value::Value* left, const value::Value* right)
         {
-            auto isNull = [](const value::Value& v) {
-                return value::isVoid(v) ||
-                       value::isNullType(v);
-            };
+            return vm::runtime::utils::valuesEqual(*left, *right) ? 1 : 0;
+        }
 
-            if (isNull(*left) && isNull(*right)) return 1;
-            if (isNull(*left) || isNull(*right)) return 0;
-
-            // MYT-317: SSO-aware. Cross-kind equality between STRING and
-            // STRING_INLINE folds into a single string_view compare.
-            const bool leftString = value::isAnyString(*left);
-            const bool rightString = value::isAnyString(*right);
-            if (leftString || rightString)
-            {
-                if (!leftString || !rightString) return 0;
-                return value::asStringView(*left) == value::asStringView(*right) ? 1 : 0;
-            }
-
-            if (left->tag() != right->tag()) return 0;
-
-            if (value::isInt(*left))
-                return value::asInt(*left) == value::asInt(*right) ? 1 : 0;
-            if (value::isFloat(*left))
-                return value::asFloat(*left) == value::asFloat(*right) ? 1 : 0;
-            if (value::isBool(*left))
-                return value::asBool(*left) == value::asBool(*right) ? 1 : 0;
-
-            return 0;
+        int64_t jit_values_not_equal(const value::Value* left, const value::Value* right)
+        {
+            return vm::runtime::utils::valuesNotEqual(*left, *right) ? 1 : 0;
         }
 
     } // extern "C"
+
+    int64_t jit_compare_values(const value::Value* left, const value::Value* right,
+                               int64_t order, JitContext* ctx)
+    {
+        const auto numericOrder = static_cast<runtime::utils::NumericOrder>(order);
+        if (const auto result = runtime::utils::orderNumeric(*left, *right, numericOrder))
+        {
+            return *result ? 1 : 0;
+        }
+        static constexpr const char* kMessages[] = {
+            "LT requires numeric operands", "GT requires numeric operands",
+            "LE requires numeric operands", "GE requires numeric operands"};
+        ctx->pendingException = std::make_exception_ptr(
+            errors::RuntimeException(kMessages[static_cast<size_t>(numericOrder)]));
+        return kJitCompareError;
+    }
 
     namespace
     {
@@ -339,7 +350,7 @@ namespace vm::jit
             const auto& instance = value::asObject(*val);
             if (instance && instance->getPrimitiveTag() == value::PrimitiveTypeTag::INT)
             {
-                value::Value field = instance->getFieldValue("value");
+                value::Value field = instance->getFieldValue(stdlib::box::VALUE);
                 if (value::isInt(field))
                 {
                     *val = value::Value(value::asInt(field), value::Value::PromiseIntTag{});

@@ -32,8 +32,8 @@ namespace vm::jit
             return false;
 
         // Native recursion guard — fall back to interpreter (managed call stack)
-        // to avoid overflowing the native C++ stack.
-        if (ctx->vm->getJitNativeDepth() >= vm::runtime::VirtualMachine::MAX_JIT_NATIVE_DEPTH)
+        // to avoid overflowing the native C++ stack (MYT-637: depth and bytes).
+        if (!ctx->vm->canEnterJitNatively())
             return false;
 
         // Self-recursive async dispatch refusal. Async / boxed-mode bodies
@@ -237,7 +237,9 @@ namespace vm::jit
                                     .cachedJitFnPtr = directTarget;
                             }
                         }
-                        if (directTarget)
+                        // MYT-637: no room for another native frame: the
+                        // interpreter path below (callFunctionFromJitDirect).
+                        if (directTarget && ctx->vm->canEnterJitNatively())
                         {
                             JitDirectCallArgs directArgs{
                                 directTarget,
@@ -402,25 +404,6 @@ namespace vm::jit
         {
             ctx->pendingException = std::current_exception();
         }
-    }
-
-    void jit_throw_div_by_zero()
-    {
-        throw errors::RuntimeException("Division by zero");
-    }
-
-    void jit_throw_shift_out_of_range(int64_t /*count*/)
-    {
-        throw errors::RuntimeException("Shift amount must be between 0 and 63");
-    }
-
-    void jit_throw_stack_overflow(size_t maxDepth)
-    {
-        std::ostringstream oss;
-        oss << "Stack overflow: Maximum call stack depth of "
-            << maxDepth << " exceeded.\n"
-            << "This may indicate infinite recursion (JIT tail-call loop).";
-        throw errors::RuntimeException(oss.str());
     }
 
     void jit_value_copy(value::Value* dest, const value::Value* src)

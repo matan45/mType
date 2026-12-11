@@ -1,7 +1,6 @@
-// CANARY (MYT-350): nested for-each over int[][] loses inner element type.
-// Outer for-each binds `row` as int[] (its declared loop-variable type), but
-// the inner for-each then types `v` as Object and rejects with MT-E2007. See
-// memory:project_foreach_loses_nested_generic_type. Keep failing until fixed.
+// MYT-350 (fixed; was a keep-failing canary): nested for-each over int[][]
+// keeps the inner element type. The outer for-each binds `row` as int[]; the
+// inner for-each used to type `v` as Object and reject the loop with MT-E2007.
 
 function main(): void {
     int[][] matrix = [[1, 2, 3], [4, 5, 6]];

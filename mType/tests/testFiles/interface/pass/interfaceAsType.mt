@@ -39,7 +39,11 @@ class ShapeProcessor {
     }
 
     // Interface as return type
+    // MYT-608: `currentShape` is declared `Drawable?`; the guard narrows it.
     public function getCurrentShape(): Drawable {
+        if (this.currentShape == null) {
+            throw "No current shape";
+        }
         return this.currentShape;
     }
 

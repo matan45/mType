@@ -1,0 +1,30 @@
+#pragma once
+#include <string>
+#include "../../../ast/ASTNode.hpp"
+
+namespace vm::compiler::visitors
+{
+    struct CompilerContext;
+
+    /**
+     * MYT-624: a value that may be null cannot be stored where null is not
+     * allowed: a variable or a field declared without `?`. Only a literal
+     * `null` was rejected there, so `Int b = a;` (with `Int? a`) and
+     * `Int x = maybe();` (declared to return `Int?`) compiled and failed at
+     * the first use. A value narrowed by a null check is not nullable
+     * (TypeInferenceEngine::inferExpressionNullable), so
+     * `if (a != null) { Int b = a; }` compiles.
+     *
+     * Arguments and return values have their own checks with the same rule
+     * (ParameterValidator, FunctionCompiler::validateReturnType).
+     */
+    class NullableValueCheck
+    {
+    public:
+        // Throws a TypeException when `value` may be null. `targetTypeName`
+        // is the declared type of the slot, which was declared without `?`.
+        static void requireNonNull(CompilerContext& ctx, ast::ASTNode* value,
+                                   const std::string& targetTypeName,
+                                   const ast::SourceLocation& location);
+    };
+}

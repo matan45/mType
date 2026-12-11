@@ -10,7 +10,7 @@ list.add(new Int(1));
 list.add(new Int(2));
 list.add(new Int(3));
 
-Stream<Int> stream = Streams::fromCollection<Int>(list);
+Stream<Int> stream = Streams::fromIterable<Int>(list);
 
 // First terminal operation - this should work
 int count = stream.count();

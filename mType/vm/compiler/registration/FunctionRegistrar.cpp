@@ -33,12 +33,14 @@ namespace vm::compiler::registration
             {
                 // Check if this arg is a declared type parameter (T, K, V, etc.)
                 // Don't use isGenericParameter() as it returns true for all string baseTypes (including class names)
-                // Instead, check if the base name is in declaredTypeParams
-                std::string argName = arg->getGenericName();
-                if (declaredTypeParams.find(argName) != declaredTypeParams.end() && !arg->isParameterized())
+                // Instead, check if the base name is in declaredTypeParams.
+                // MYT-600: a primitive element (`int[]` is Array<int>) has no
+                // name; getGenericName() throws on it.
+                if (arg->isGenericParameter() && !arg->isParameterized() &&
+                    declaredTypeParams.find(arg->getGenericName()) != declaredTypeParams.end())
                 {
                     // This is a simple type parameter like "T"
-                    usedParams.insert(argName);
+                    usedParams.insert(arg->getGenericName());
                 }
                 else
                 {
@@ -50,6 +52,31 @@ namespace vm::compiler::registration
         }
         // If it's a simple type parameter like "T" (not parameterized), don't count it
         // Only nested parameters (inside type arguments) count
+    }
+
+    std::vector<std::unordered_set<std::string>> computeParameterTypeParameterUsage(
+        const std::vector<std::pair<std::string, std::shared_ptr<ast::GenericType>>>& parameters,
+        const std::vector<ast::GenericTypeParameter>& typeParameters)
+    {
+        std::unordered_set<std::string> declaredTypeParams;
+        for (const auto& param : typeParameters)
+        {
+            declaredTypeParams.insert(param.name);
+        }
+
+        // PHASE 2 FIX: analyze GenericType objects directly instead of strings.
+        std::vector<std::unordered_set<std::string>> usage;
+        usage.reserve(parameters.size());
+        for (const auto& [name, type] : parameters)
+        {
+            std::unordered_set<std::string> usedParams;
+            if (type)
+            {
+                extractTypeParametersFromGenericType(type, declaredTypeParams, usedParams);
+            }
+            usage.push_back(std::move(usedParams));
+        }
+        return usage;
     }
 
     FunctionRegistrar::FunctionRegistrar(
@@ -233,26 +260,8 @@ namespace vm::compiler::registration
             }
 
             // PHASE 2: Analyze parameter types for nested generic inference
-            // Build set of declared type parameters for quick lookup
-            std::unordered_set<std::string> declaredTypeParams;
-            for (const auto& param : genericParams)
-            {
-                declaredTypeParams.insert(param.name);
-            }
-
-            // PHASE 2 FIX: Directly analyze GenericType objects instead of strings
-            // This is more robust than parsing string representations
-            const auto& genericParamTypes = functionNode->getGenericParameters();
-            for (size_t i = 0; i < genericParamTypes.size(); ++i)
-            {
-                const auto& paramPair = genericParamTypes[i];
-                std::unordered_set<std::string> usedParams;
-                if (paramPair.second)
-                {
-                    extractTypeParametersFromGenericType(paramPair.second, declaredTypeParams, usedParams);
-                }
-                metadata.parameterTypeParameterUsage.push_back(usedParams);
-            }
+            metadata.parameterTypeParameterUsage =
+                computeParameterTypeParameterUsage(functionNode->getGenericParameters(), genericParams);
         }
 
         // NOTE: @Throw annotation validation is deferred until after classes are registered

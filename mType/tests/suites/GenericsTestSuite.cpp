@@ -1,4 +1,9 @@
 #include "GenericsTestSuite.hpp"
+#include <stdexcept>
+#include <string>
+#include <vector>
+#include "../../services/ScriptAPI.hpp"
+#include "../../vm/runtime/utils/TypeArgResolution.hpp"
 
 namespace tests::testSuite
 {
@@ -17,6 +22,15 @@ namespace tests::testSuite
                         passPath + "multipleTypeParameters.mt");
         addOutputVerificationTest("Generic with Primitive Types",
                         passPath + "genericWithPrimitiveTypes.mt");
+        // MYT-630 (item 3): one box class per fixture; they were never registered.
+        addOutputVerificationTest("Int Type Argument",
+                        passPath + "intTypeInGenerics.mt");
+        addOutputVerificationTest("Bool Type Argument",
+                        passPath + "boolTypeInGenerics.mt");
+        addOutputVerificationTest("Float Type Argument",
+                        passPath + "floatTypeInGenerics.mt");
+        addOutputVerificationTest("String Type Argument",
+                        passPath + "stringTypeInGenerics.mt");
         // MYT-360 regression guard — boxed-class form of `implements
         // Predicate<Int>` must keep working after primitive rejection landed.
         addOutputVerificationTest("Boxed Class In Implements Clause",
@@ -629,5 +643,404 @@ namespace tests::testSuite
                     errorPath + "typeParamMethodScopeDoesNotLeak.mt",
                     TestType::ERROR_EXPECTED,
                     "Class or interface 'Elem' not found");
+
+        // === MYT-565: capability probes for the collections/Stream design (spike) ===
+        // Verdicts are recorded on MYT-565. "tripwire" fixtures pin TODAY's
+        // behaviour and flip red when it changes.
+
+        // Probe 5: value class implementing Comparable<Self>, natural ordering (MYT-576)
+        addOutputVerificationTest("MYT-565 Probe 5 Value Class Implements Generic Interface",
+                    passPath + "probeValueClassGenericInterface.mt");
+        // tripwire: flips to a compile error when MYT-43 enforces bounds
+        addOutputVerificationTest("MYT-565 Probe 5b Bound Not Enforced",
+                    passPath + "probeBoundNotEnforced.mt");
+        // tripwire flipped by MYT-576: line 2 is true now that Int implements Comparable<Int>
+        addOutputVerificationTest("MYT-565 Probe 5c Natural Order In Generic Class",
+                    passPath + "probeNaturalOrderInGenericClass.mt");
+
+        // Probe 8: method type param appearing only in an argument type (collect, MYT-578)
+        addOutputVerificationTest("MYT-565 Probe 8a Explicit Type Arg Via Interface",
+                    passPath + "probeTypeParamExplicitArgument.mt");
+        addOutputVerificationTest("MYT-565 Probe 8 Type Arg Omitted Via Interface",
+                    passPath + "probeTypeParamInferredFromArgument.mt");
+        // tripwire: flips when method type-argument inference lands
+        addTestFromFile("MYT-565 Probe 8c Type Arg Omitted Via Class Rejected",
+                    errorPath + "probeTypeParamInferredClassReceiver.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Generic method 'drainTo' requires explicit type arguments");
+        // tripwires flipped by MYT-597: interface-receiver type args are validated and bound
+        addTestFromFile("MYT-565 Probe 8e Wrong Type Arg Count Via Interface Rejected",
+                    errorPath + "probeInterfaceGenericMethodWrongTypeArgCount.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Method 'drainTo' expects 1 type argument(s), but got 2");
+        addOutputVerificationTest("MYT-565 Probe 8f Type Arg Bound Via Interface",
+                    passPath + "probeInterfaceGenericMethodTypeArgBound.mt");
+
+        // === MYT-620 (item 5): a type-parameter receiver's call is not a top-level function's ===
+        addOutputVerificationTest("MYT-620 Type Parameter Receiver Method Named Like A Top-Level Function",
+                    passPath + "myt620TypeParamReceiverNamedLikeFunction.mt");
+
+        // === MYT-621 (item 4): an inlined `new Box<T>()` keeps the callee's T ===
+        addOutputVerificationTest("MYT-621 Inlined Generic Creation Keeps The Callee's Type Arguments",
+                    passPath + "myt621InlinedGenericCreationKeepsCalleeTypeArgs.mt");
+
+        // === MYT-599: array type arguments in `new` (`new Bx<Num[]>(...)`) ===
+        // The generic-argument parser used to drop `[` and `]`, and the compiler
+        // treated any type name containing `[]` (e.g. `Bx<Num[]>`) as an array.
+        addOutputVerificationTest("MYT-599 Repro Assignment And Return",
+                    passPath + "myt599ReproBx.mt");
+        addOutputVerificationTest("MYT-599 Return From Call, Method And Field",
+                    passPath + "myt599ReturnInferredSources.mt");
+        addOutputVerificationTest("MYT-599 Argument Position",
+                    passPath + "myt599ArgumentPosition.mt");
+        addOutputVerificationTest("MYT-599 Element Access Through Getter",
+                    passPath + "myt599ElementAccess.mt");
+        addOutputVerificationTest("MYT-599 Two-Dimensional Array Type Arg",
+                    passPath + "myt599MultiDim.mt");
+        addOutputVerificationTest("MYT-599 Primitive Array Type Arg",
+                    passPath + "myt599PrimitiveArrayArg.mt");
+        addOutputVerificationTest("MYT-599 Array Type Arg Next To Plain Arg",
+                    passPath + "myt599MultiParamPair.mt");
+        addOutputVerificationTest("MYT-599 Type Param Array Inside Generic Function",
+                    passPath + "myt599GenericFunction.mt");
+        addOutputVerificationTest("MYT-599 Non-Escaping Local In Hot Loop",
+                    passPath + "myt599NonEscapingLocal.mt");
+        addOutputVerificationTest("MYT-599 IsClassOf Keeps Array Type Arg",
+                    passPath + "myt599IsClassOf.mt");
+        addOutputVerificationTest("MYT-599 For-Each Over ArrayList Of Arrays",
+                    passPath + "myt599ForEachArrayListOfArrays.mt");
+        addOutputVerificationTest("MYT-599 Implements With Array Type Arg",
+                    passPath + "myt599ImplementsArrayTypeArg.mt");
+        addOutputVerificationTest("MYT-599 Declared Type With >> Before Comma",
+                    passPath + "myt599DeclaredShiftBeforeComma.mt");
+        addTestFromFile("MYT-599 Declared And New Array Type Args Differ",
+                    errorPath + "myt599NewArrayArgMismatch.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Type mismatch: cannot assign Bx<Apple[]> to Bx<Pear[]>");
+        addTestFromFile("MYT-599 Second Type Arg Differs After Array Arg",
+                    errorPath + "myt599NewPairArrayArgMismatch.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Type mismatch: cannot assign Pair<Num[],Tag> to Pair<Num[], Num>");
+        addTestFromFile("MYT-599 Unclosed Bracket In Type Args",
+                    errorPath + "myt599MalformedArrayBracket.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Expected ']' after '['");
+        addTestFromFile("MYT-599 Unexpected Token In Type Args",
+                    errorPath + "myt599NumericTypeArg.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Unexpected token in generic type arguments");
+        addTestFromFile("MYT-599 Bare Primitive Type Arg Still Rejected",
+                    errorPath + "myt599NewBarePrimitive.mt",
+                    TestType::ERROR_EXPECTED,
+                    "cannot be used as generic type argument");
+
+        // === MYT-600: call-site type arguments (`>>` before ',', array types) ===
+        addOutputVerificationTest("MYT-600 Function Call >> Before Comma",
+                    passPath + "myt600ShiftCommaFunction.mt");
+        addOutputVerificationTest("MYT-600 Instance Method Call >> Before Comma",
+                    passPath + "myt600ShiftCommaMethod.mt");
+        addOutputVerificationTest("MYT-600 Static Method Call >> Before Comma",
+                    passPath + "myt600ShiftCommaStatic.mt");
+        addOutputVerificationTest("MYT-600 Call >>>> And Spaced > > Before Comma",
+                    passPath + "myt600ShiftCommaDeep.mt");
+        addOutputVerificationTest("MYT-600 Array Type Args At Function Call",
+                    passPath + "myt600CallSiteArrayTypeArgs.mt");
+        addOutputVerificationTest("MYT-600 Array Type Args At Method, Safe And Static Calls",
+                    passPath + "myt600CallSiteArrayTypeArgsMethod.mt");
+        addOutputVerificationTest("MYT-600 Declared Bx<Bx<Num>>[] Keeps Outer Array",
+                    passPath + "myt600DeclShiftArraySuffix.mt");
+        addOutputVerificationTest("MYT-600 Declared Bx<Bx<Num>>? Is Nullable",
+                    passPath + "myt600DeclShiftNullable.mt");
+        addOutputVerificationTest("MYT-600 Indexed Comparisons Still Parse",
+                    passPath + "myt600ComparisonsStillParse.mt");
+        // MYT-605: `Cls::X < y` is a comparison; `Cls::m<Num>(x)` is a call.
+        addOutputVerificationTest("MYT-605 Scope-Resolved Name Compared With <",
+                    passPath + "myt605ScopeComparison.mt");
+        addTestFromFile("MYT-600 Primitive Type Arg At Function Call",
+                    errorPath + "myt600PrimitiveTypeArgFunction.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Primitive type 'int' cannot be used as generic type argument");
+        addTestFromFile("MYT-600 Primitive Type Arg At Method Call",
+                    errorPath + "myt600PrimitiveTypeArgMethod.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Primitive type 'int' cannot be used as generic type argument");
+        addTestFromFile("MYT-600 Primitive Type Arg At Static Call",
+                    errorPath + "myt600PrimitiveTypeArgStatic.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Primitive type 'int' cannot be used as generic type argument");
+        addTestFromFile("MYT-600 Array Type Arg Counts As One Argument",
+                    errorPath + "myt600CallSiteArrayArity.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Function 'pairOf' expects 2 type argument(s) but got 1");
+        addTestFromFile("MYT-600 Unclosed Bracket In Call Type Args",
+                    errorPath + "myt600CallSiteUnclosedBracket.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Expected ']' after '['");
+
+        // === MYT-600: inferring T from T[] parameters ===
+        addOutputVerificationTest("MYT-600 Infer T From T[] Parameter",
+                    passPath + "myt600InferFromArrayParam.mt");
+        addOutputVerificationTest("MYT-600 Infer From Array Of Arrays",
+                    passPath + "myt600InferFromArrayOfArrays.mt");
+        addOutputVerificationTest("MYT-600 Infer Array Shapes Inside Generic Args",
+                    passPath + "myt600InferArrayInsideGeneric.mt");
+        addOutputVerificationTest("MYT-600 Infer T From T And T[] Agreeing",
+                    passPath + "myt600InferScalarAndArrayAgree.mt");
+        addOutputVerificationTest("MYT-600 Generic Function With int[] Parameter",
+                    passPath + "myt600GenericFnWithPrimitiveArrayParam.mt");
+        addTestFromFile("MYT-600 Infer Conflict Between T And T[]",
+                    errorPath + "myt600InferConflictScalarArray.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Type inference conflict for parameter 'T'");
+        addTestFromFile("MYT-600 Bx<T>[] Does Not Match A Single Bx<Num>",
+                    errorPath + "myt600InferBoxArrayFromBox.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Cannot infer type parameter(s) 'T' for function 'firstBoxed'");
+        addTestFromFile("MYT-600 T[] Does Not Bind To A Primitive Element",
+                    errorPath + "myt600InferFromPrimitiveArray.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Cannot infer type parameter(s) 'T' for function 'countAll'");
+
+        // === MYT-600: method type parameters inside generic return types ===
+        addOutputVerificationTest("MYT-600 Method Type Param Substituted Inside Return Type",
+                    passPath + "myt600MethodTypeParamInGenericReturn.mt");
+
+        // === MYT-600: generic type arguments are invariant in every position ===
+        // The variance*/erasure* fixtures above now express read-only use with
+        // bounded type parameters (or a raw type) instead of covariance.
+        addOutputVerificationTest("MYT-600 Invariance Keeps Legal Assignments",
+                    passPath + "myt600InvarianceAccepted.mt");
+        addOutputVerificationTest("MYT-600 Type Param Named Like A Class",
+                    passPath + "myt600TypeParamNamedLikeClass.mt");
+        addTestFromFile("MYT-600 Invariant Reassignment",
+                    errorPath + "myt600InvariantReassignment.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Type mismatch: cannot assign Bx<Apple[]> to Bx<Pear[]>");
+        addTestFromFile("MYT-600 Invariant Declaration From Variable",
+                    errorPath + "myt600InvariantDeclFromVariable.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Type mismatch: cannot assign Bx<Dog> to Bx<Animal>");
+        addTestFromFile("MYT-600 Invariant Return",
+                    errorPath + "myt600InvariantReturn.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Type mismatch: cannot assign Bx<Dog> to Bx<Animal>");
+        addTestFromFile("MYT-600 Invariant Function Argument",
+                    errorPath + "myt600InvariantFunctionArg.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Function 'countAnimals' parameter 1 expects Bx<Animal> but got Bx<Dog>");
+        addTestFromFile("MYT-600 Invariant Method Argument",
+                    errorPath + "myt600InvariantMethodArg.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Method 'keep' parameter 1 expects Bx<Animal> but got Bx<Dog>");
+        addTestFromFile("MYT-600 Invariant Constructor Argument",
+                    errorPath + "myt600InvariantConstructorArg.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Constructor parameter 1 expects Bx<Animal> but got Bx<Dog>");
+        addTestFromFile("MYT-600 Object Type Arg Is Not A Wildcard",
+                    errorPath + "myt600InvariantObjectTypeArg.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Function 'describe' parameter 1 expects Bx<Object> but got Bx<Num>");
+        addTestFromFile("MYT-600 Invariant Through Extends",
+                    errorPath + "myt600InvariantThroughExtends.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Type mismatch: cannot assign Child to Base<Tag>");
+        addTestFromFile("MYT-600 Invariant Through Interface Chain",
+                    errorPath + "myt600InvariantThroughInterfaces.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Type mismatch: cannot assign Cache to Repo<Num, Dog>");
+        addTestFromFile("MYT-600 Invariant Generic Method Result",
+                    errorPath + "myt600InvariantGenericMethodReturn.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Type mismatch: cannot assign Bx<Num[]> to Bx<Tag>");
+        addTestFromFile("MYT-600 Invariant Array Literal Element",
+                    errorPath + "myt600InvariantArrayLiteralElement.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Array literal type mismatch: expected 'Bx<Num>' but got 'Bx<Tag>'");
+        addTestFromFile("MYT-600 Invariant Promise Inner Type",
+                    errorPath + "myt600InvariantPromiseInner.mt",
+                    TestType::ERROR_EXPECTED,
+                    "Type mismatch: cannot assign Bx<Tag> to Promise<Bx<Num>>");
+
+        registerMyt603Tests();
+        registerMyt630Tests();
+    }
+
+    // === MYT-603: generic type resolution gaps ===
+    void GenericsTestSuite::registerMyt603Tests()
+    {
+        // (4) a type argument that mentions the caller's T is substituted at
+        // run time, not bound as the literal "T[]" / "Bx<T>".
+        addOutputVerificationTest("MYT-603 Forward Array Type Argument",
+                                  passPath + "myt603ForwardArrayTypeArg.mt");
+        addOutputVerificationTest("MYT-603 Forward Generic Type Argument",
+                                  passPath + "myt603ForwardGenericTypeArg.mt");
+
+        // (3) a bare `T?` method return is substituted (still nullable).
+        addOutputVerificationTest("MYT-603 Nullable T Method Return",
+                                  passPath + "myt603NullableTReturn.mt");
+        addTestFromFile("MYT-603 Nullable T Method Return Mismatch",
+                        errorPath + "myt603NullableTReturnMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Num to Tag");
+
+        // (2) with explicit method type arguments, the receiver's class
+        // bindings stay visible to parameter checks and auto-boxing.
+        addOutputVerificationTest("MYT-603 Receiver And Method Bindings Merged",
+                                  passPath + "myt603MergedBindingsArg.mt");
+        addTestFromFile("MYT-603 Receiver Binding Checked With Method Type Args",
+                        errorPath + "myt603MergedBindingsMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'put2' parameter 1 expects Num but got Tag");
+
+        // (1) the receiver's type arguments are substituted into method
+        // returns and field reads, including inherited members.
+        addOutputVerificationTest("MYT-603 Receiver Type Arguments In Returns And Fields",
+                                  passPath + "myt603ReceiverSubstitution.mt");
+        addTestFromFile("MYT-603 Receiver Method Return Mismatch",
+                        errorPath + "myt603ReceiverReturnMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Num to Tag");
+        addTestFromFile("MYT-603 Receiver Field Read Mismatch",
+                        errorPath + "myt603FieldReadMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Num to Tag");
+        addTestFromFile("MYT-603 Inherited Method Return Mismatch",
+                        errorPath + "myt603InheritedReturnMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Num to Tag");
+        addTestFromFile("MYT-603 Inherited Generic Method Return Mismatch",
+                        errorPath + "myt603InheritedGenericReturnMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Wrap<Num> to Wrap<Tag>");
+        addOutputVerificationTest("MYT-603 Interface Receiver Type Arguments",
+                                  passPath + "myt603InterfaceReceiver.mt");
+        addTestFromFile("MYT-603 Interface Receiver Method Return Mismatch",
+                        errorPath + "myt603InterfaceReceiverMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Num to Tag");
+        registerMyt602StaticTests();
+    }
+
+    // === MYT-602 (3): generic static calls infer and check like functions ===
+    void GenericsTestSuite::registerMyt602StaticTests()
+    {
+        addOutputVerificationTest("MYT-602 Static Generic Call Infers T",
+                                  passPath + "myt602StaticInfer.mt");
+        addOutputVerificationTest("MYT-602 Static Generic Call Before Class Declaration",
+                                  passPath + "myt602StaticForwardRef.mt");
+        addTestFromFile("MYT-602 Static Generic Inference Conflicts With Declared Type",
+                        errorPath + "myt602StaticInferConflict.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type parameter 'T' inferred as 'Num' from arguments but expected type suggests 'Tag'");
+        addTestFromFile("MYT-602 Static Method Argument Mismatch",
+                        errorPath + "myt602StaticArgMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'S::f' parameter 1 expects Num but got Tag");
+        addTestFromFile("MYT-602 Static Method Explicit Type Argument Mismatch",
+                        errorPath + "myt602StaticExplicitArgMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'S::keep' parameter 1 expects Num but got Tag");
+
+        // === MYT-610: one run-time subtype rule (RuntimeSubtypeChecker) ===
+        // isClassOf and interface casts project the receiver through
+        // extends / implements like the compiler (SupertypeProjector).
+        addOutputVerificationTest("MYT-610 isClassOf Ignores Type-Argument Spacing",
+                        passPath + "myt610IsClassOfSpacingCanonical.mt");
+        addOutputVerificationTest("MYT-610 isClassOf Parent Interface Uses Parent Bindings",
+                        passPath + "myt610IsClassOfParentInterfaceBindings.mt");
+        addOutputVerificationTest("MYT-610 isClassOf Parameterized Superclass Through Extends",
+                        passPath + "myt610IsClassOfSuperclassBindings.mt");
+        addOutputVerificationTest("MYT-610 isClassOf Raw Target Keeps Erasure",
+                        passPath + "myt610RawTargetErasure.mt");
+
+        // === MYT-610: `A::B::m<X>(...)` keeps the method name ===
+        addTestFromFile("MYT-610 Three-Part Generic Static Call Names The Qualifier",
+                        errorPath + "myt610ThreePartGenericStaticCall.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class or interface 'A::b' not found");
+        addTestFromFile("MYT-610 Three-Part Static Call Names The Qualifier",
+                        errorPath + "myt610ThreePartStaticCall.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class or interface 'A::b' not found");
+
+        // === MYT-608: declared two-letter type parameters stay generic ===
+        addOutputVerificationTest("MYT-608 Two-Letter Type Parameters Stay Generic",
+                        passPath + "myt608TwoLetterTypeParamsStayGeneric.mt");
+
+        // === MYT-608: inherited and unqualified generic statics are inferred ===
+        addTestFromFile("MYT-608 Inherited Generic Static Infers From Declaring Class",
+                        errorPath + "myt608GenericStaticViaSubclassInferConflict.mt",
+                        TestType::ERROR_EXPECTED,
+                        "inferred as 'Num' from arguments but expected type suggests 'Tag'");
+        addOutputVerificationTest("MYT-608 Unqualified Static Calls Compile As Qualified Ones",
+                        passPath + "myt608UnqualifiedStaticInfer.mt");
+        addTestFromFile("MYT-608 Unqualified Generic Static Call Infers Its Type Argument",
+                        errorPath + "myt608UnqualifiedStaticInferConflict.mt",
+                        TestType::ERROR_EXPECTED,
+                        "inferred as 'Num' from arguments but expected type suggests 'Tag'");
+
+        // === MYT-612: `new Box<T>()` records the type argument T stands for ===
+        addOutputVerificationTest("MYT-612 New Box Of T Records The Bound Argument",
+                        passPath + "myt612NewBoxOfT.mt");
+        addTestFromFile("MYT-612 Box Of T Created With Num Is Not A Box Of Tag",
+                        errorPath + "myt612NewBoxOfTWrongCast.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast Box<Num> to Box<Tag>");
+    }
+
+    // === MYT-630 (item 1): method type arguments bind by position ===
+    // An implementation or override may name its method type parameters
+    // differently from the interface or base method the compiler saw.
+    void GenericsTestSuite::registerMyt630Tests()
+    {
+        addOutputVerificationTest("MYT-630 Interface Implementation Renames Its Type Parameter",
+                        passPath + "myt630InterfaceRenamedTypeParam.mt");
+        addMtcRoundTripTest("MYT-630 Interface Implementation Renames Its Type Parameter (.mtc)",
+                        passPath + "myt630InterfaceRenamedTypeParam.mt");
+        addOutputVerificationTest("MYT-630 Type Parameters Bind By Position, Not Name",
+                        passPath + "myt630SwappedTypeParams.mt");
+        addOutputVerificationTest("MYT-630 Override Renames Its Type Parameter",
+                        passPath + "myt630OverrideRenamedTypeParam.mt");
+        addOutputVerificationTest("MYT-630 Implementation Uses Other Names In Its Signature",
+                        passPath + "myt630RenamedParamTyped.mt");
+        addOutputVerificationTest("MYT-630 Method Type Argument Does Not Shadow The Class Binding",
+                        passPath + "myt630NoShadowClassBinding.mt");
+        addTestFromFile("MYT-630 Implementation Declares Another Number Of Type Parameters",
+                        errorPath + "myt630TypeParamCountMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'isA' in class 'TwoParams' declares 2 type parameter(s) but interface 'Checker' requires 1");
+        addTestFromFile("MYT-630 Class Type Parameter Is Not The Method's",
+                        errorPath + "myt630ClassLevelNotMethodLevel.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has return type 'T' but interface 'Mapper' requires 'A'");
+        addTestFromFile("MYT-630 Override Declares Another Number Of Type Parameters",
+                        errorPath + "myt630OverrideTypeParamCountMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "method 'accepts' declares 2 type parameter(s) but the method it overrides in 'Base' declares 1");
+        addCallbackTest("MYT-630 Positional Type Arguments Take The Callee's Names", "",
+            [](services::ScriptAPI&) {
+                namespace utils = vm::runtime::utils;
+                auto require = [](bool condition, const std::string& message) {
+                    if (!condition) throw std::runtime_error(message);
+                };
+                const std::vector<std::string> callee = {"V", "K"};
+                vm::runtime::TypeArgMap staged{{"#0", "Dog"}, {"#1", "Cat"}, {"#2", "Extra"}};
+                utils::bindPositionalTypeArgs(staged, &callee);
+                require(staged.size() == 2 && staged["V"] == "Dog" && staged["K"] == "Cat",
+                        "positions take the callee's names; a position it does not declare is dropped");
+                vm::runtime::TypeArgMap byName{{"T", "Dog"}};
+                utils::bindPositionalTypeArgs(byName, &callee);
+                require(byName.size() == 1 && byName["T"] == "Dog",
+                        "a map staged by name (an older .mtc, a static call) is left as it is");
+                vm::runtime::TypeArgMap unknownCallee{{"#0", "Dog"}};
+                utils::bindPositionalTypeArgs(unknownCallee, nullptr);
+                require(unknownCallee.empty(), "an unknown callee keeps nothing staged by position");
+            });
+
+        // === MYT-635: `new T[n]` for a type parameter is plain storage ===
+        // A class sharing the parameter's name made it a SoA array of that
+        // class (non-null fresh slots), in one and two dimensions.
+        addOutputVerificationTest("MYT-635 Type Parameter Array Ignores A Class Of The Same Name",
+                        passPath + "myt635TypeParameterArrayIgnoresClassName.mt");
     }
 }

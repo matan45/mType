@@ -1,5 +1,13 @@
 // Test: Casting objects with circular references (memory safety test)
 // Tests that casting handles circular references without memory issues
+import * from "../../lib/exceptions/Exception.mt";
+
+// MYT-624: a nullable result that is known to be set where it is read. Turns
+// a `T?` into a `T`, and fails loudly if it is null after all.
+function <T> linked(T? value): T {
+    if (value == null) { throw new Exception("linked: unexpected null"); }
+    return value;
+}
 
 interface INode {
     public function getId(): int;
@@ -87,7 +95,7 @@ while (iterations < maxIterations) {
         }
     }
 
-    current = current.next;
+    current = linked<GraphNode>(current.next);
     iterations = iterations + 1;
 }
 

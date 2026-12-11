@@ -49,7 +49,21 @@ namespace runtimeTypes::klass
 
         // Unified type information for runtime type resolution
         ::types::UnifiedTypePtr unifiedReturnType;
+        bool returnNullable = false;
+        // MYT-631: an instance method of a value class that assigns a field
+        // of `this` (see vm/compiler/analysis/ValueThisMutation). A call to it
+        // on a variable stores the changed value back into the variable.
+        // Kept beside the other flag: in the padding there it leaves the
+        // layout of the members behind it as it was.
+        bool changesThis = false;
+        // MYT-630: whether genericTypeParameters lists the method's own type
+        // parameters. A method loaded from .mtc / .mtcLib metadata records
+        // none, so checks that compare type parameters by position skip it.
+        bool typeParameterNamesKnown = true;
         std::vector<std::pair<std::string, ::types::UnifiedTypePtr>> unifiedParameters;
+        // MYT-596: each declared parameter's `?`, parallel to unifiedParameters
+        // (no `this`); their unified types drop it.
+        std::vector<bool> parameterNullable;
         std::vector<ast::GenericTypeParameter> genericTypeParameters;
         // Store generic type parameter declarations (<T>, <K,V>)
         std::unordered_map<std::string, std::string> typeSubstitutionMap; // For instantiated generic methods
@@ -175,6 +189,28 @@ namespace runtimeTypes::klass
         // Unified type information getters and setters
         ::types::UnifiedTypePtr getUnifiedReturnType() const { return unifiedReturnType; }
         void setUnifiedReturnType(::types::UnifiedTypePtr type) { unifiedReturnType = std::move(type); }
+
+        // MYT-608: the return type was declared `?` (the unified type drops it).
+        // Set for methods registered from source; false (unknown) otherwise.
+        bool isReturnNullable() const { return returnNullable; }
+        void setReturnNullable(bool nullable) { returnNullable = nullable; }
+
+        // MYT-596: declared parameter `index` (not counting `this`) was
+        // declared `?`. Set for methods registered from source or loaded from
+        // class metadata; false otherwise.
+        bool isParameterNullable(size_t index) const
+        {
+            return index < parameterNullable.size() && parameterNullable[index];
+        }
+        void setParameterNullable(std::vector<bool> nullable) { parameterNullable = std::move(nullable); }
+
+        // MYT-631: see changesThis.
+        bool mutatesThis() const { return changesThis; }
+        void setMutatesThis(bool mutates) { changesThis = mutates; }
+
+        // MYT-630: see typeParameterNamesKnown.
+        bool hasKnownTypeParameterNames() const { return typeParameterNamesKnown; }
+        void setTypeParameterNamesKnown(bool known) { typeParameterNamesKnown = known; }
 
         const std::vector<std::pair<std::string, ::types::UnifiedTypePtr>>& getUnifiedParameters() const
         {

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <utility>
 #include "mtclib/MtcLibBuilder.hpp"
 #include "mtclib/MtcLibSerializer.hpp"
 #include "mtclib/ContentHash.hpp"
@@ -75,7 +76,7 @@ namespace project
 
             auto exportRegistry = environment->getExportRegistry();
             auto mtcLib = mtclib::MtcLibBuilder::build(
-                program, config, exportRegistry ? *exportRegistry : environment::registry::ExportRegistry{});
+                std::move(program), config, exportRegistry ? *exportRegistry : environment::registry::ExportRegistry{});
 
             std::ofstream outFile(outputPath, std::ios::binary);
             if (!outFile)

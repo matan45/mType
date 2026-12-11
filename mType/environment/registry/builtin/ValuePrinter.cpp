@@ -2,16 +2,21 @@
 #include "../../../value/AsyncPromiseValue.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ValueShim.hpp"
+#include "../../../constants/StdlibContract.hpp"
 
 namespace environment::registry::builtin
 {
+    namespace stdlib = ::constants::stdlib;
+
     ValuePrinter::ValuePrinter(MethodCallHandler handler)
         : methodCallHandler(handler)
     {
     }
 
-    void ValuePrinter::print(const Value& value, std::ostream& out) const
+    void ValuePrinter::print(const Value& value, std::ostream& out,
+                             const vm::runtime::utils::ValueConcat::ToStringInvoker* invoker) const
     {
+        using ValueConcat = vm::runtime::utils::ValueConcat;
         // MYT-317: SSO-aware. asStringView handles STRING_INLINE plus the
         // two STRING bridge kinds in one branch.
         if (value::isAnyString(value))
@@ -64,7 +69,13 @@ namespace environment::registry::builtin
             if (primitiveValue.has_value())
             {
                 // Recursively print the unwrapped primitive value
-                print(primitiveValue.value(), out);
+                print(primitiveValue.value(), out, invoker);
+                return;
+            }
+            // MYT-612: a declared toString(), called through the VM.
+            if (invoker && ValueConcat::declaresToString(v->getClassDefinition().get()))
+            {
+                out << ValueConcat::toString(invoker->callToString(value), invoker);
                 return;
             }
             // Try calling toString() for non-primitive objects
@@ -85,9 +96,13 @@ namespace environment::registry::builtin
             if (!v) { out << "null"; return; }
             const std::string& typeName = v->getClassName();
             if ((typeName == "String" || typeName == "Int" || typeName == "Bool" || typeName == "Float")
-                && v->hasField("value"))
+                && v->hasField(stdlib::box::VALUE))
             {
-                print(v->getFieldValue("value"), out);
+                print(v->getFieldValue(stdlib::box::VALUE), out, invoker);
+            }
+            else if (invoker && ValueConcat::declaresToString(v->getClassDefinition().get()))
+            {
+                out << ValueConcat::toString(invoker->callToString(value), invoker);  // MYT-612
             }
             else
             {
@@ -130,7 +145,7 @@ namespace environment::registry::builtin
                 auto resultObj = value::asObject(result);
                 if (resultObj)
                 {
-                    Value fieldValue = resultObj->getFieldValue("value");
+                    Value fieldValue = resultObj->getFieldValue(stdlib::box::VALUE);
 
                     if (value::isAnyString(fieldValue))
                     {
@@ -166,7 +181,7 @@ namespace environment::registry::builtin
             try
             {
                 // Try to get the 'value' field
-                Value fieldValue = value->getFieldValue("value");
+                Value fieldValue = value->getFieldValue(stdlib::box::VALUE);
                 return fieldValue;
             }
             catch (...)

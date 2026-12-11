@@ -1,0 +1,18 @@
+lists [1, 3, 2] [1, 3, 2] equal true
+set size 2 contains a true
+map x 6 size 2 getOrDefault 9
+native size 24 get 24 24 containsKey 3 false
+user size 4 get (4,4) 39 containsKey (3,3) false
+native store: Int key true, user key false
+pipeline [80, 20]
+grouped {2=[5, 8, 2], 0=[3, 9], 1=[1]}
+reduce 28
+first 7 min 4
+empty findFirst null true, empty min null true
+captured total 10 calls 4
+library lambda 7 sum 20000
+caller lambda 14 sum 25000
+stream of library lambda [3, 5, 7]
+returned lambda 18 sum 38000
+caught negative -2
+after catch 8

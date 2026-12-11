@@ -89,7 +89,7 @@ public value class Quaternion {
                 this.w * invLen
             );
         }
-        return Quaternion.identity();
+        return Quaternion::identity();
     }
 
     public function inverse(): Quaternion {
@@ -103,7 +103,7 @@ public value class Quaternion {
                 this.w * invLenSq
             );
         }
-        return Quaternion.identity();
+        return Quaternion::identity();
     }
 
     public function dot(Quaternion other): float {
@@ -334,7 +334,7 @@ public value class Quaternion {
     }
 
     public static function fromEulerAnglesVec(Vec3f angles): Quaternion {
-        return Quaternion.fromEulerAngles(angles.x, angles.y, angles.z);
+        return Quaternion::fromEulerAngles(angles.x, angles.y, angles.z);
     }
 
     // Create rotation from one vector to another
@@ -346,7 +346,7 @@ public value class Quaternion {
 
         // Vectors are parallel (same direction)
         if (d > 0.9999) {
-            return Quaternion.identity();
+            return Quaternion::identity();
         }
 
         // Vectors are parallel (opposite direction)
@@ -357,7 +357,7 @@ public value class Quaternion {
                 axis = new Vec3f(0.0, 1.0, 0.0).cross(fromNorm);
             }
             axis = axis.normalize();
-            return Quaternion.fromAxisAngle(axis, 3.14159265);
+            return Quaternion::fromAxisAngle(axis, 3.14159265);
         }
 
         Vec3f axis = fromNorm.cross(toNorm);

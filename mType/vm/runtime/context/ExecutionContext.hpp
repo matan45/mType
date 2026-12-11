@@ -99,6 +99,90 @@ namespace vm::runtime
         // copied as 4 bytes per invocation instead of per-invocation
         // std::string copy.
         vm::bytecode::FunctionNameHandle functionName{ vm::bytecode::INVALID_FN_HANDLE };
+        // MYT-636: the program the lambda's code is in (a lambda written in a
+        // .mtcLib runs in the library's program, wherever it is called from).
+        // definingProgramIndex is its index in the VM's loaded programs when
+        // the lambda was created: a hint, because unloading a library shifts
+        // the indices after it (utils::resolveLambdaProgram checks it).
+        const vm::bytecode::BytecodeProgram* definingProgram = nullptr;
+        size_t definingProgramIndex = 0;
+        // MYT-612: captures taken by value when the lambda was created: a
+        // variable declared in a loop around it, which is a new variable on
+        // every iteration and is not assigned once the lambda exists.
+        // byValue[i] marks capture i and snapshot[i] holds its value; both are
+        // empty when every capture is by reference.
+        std::vector<uint8_t> byValue;
+        std::vector<value::Value> snapshot;
+        // MYT-622: the frame that holds capture i when it is not capturedFrame.
+        // A variable the creating lambda had itself captured by reference
+        // still lives in the frame of the function that declared it, and
+        // capturedSlots[i] is its slot there. Empty when every capture lives
+        // in capturedFrame; a null entry means capturedFrame.
+        std::vector<std::shared_ptr<SharedStackFrame>> captureOwners;
+
+        bool isCapturedByValue(size_t i) const { return i < byValue.size() && byValue[i] != 0; }
+
+        // The shared frame that holds capture i (null when there is none).
+        SharedStackFrame* ownerOf(size_t i) const
+        {
+            if (i < captureOwners.size() && captureOwners[i])
+            {
+                return captureOwners[i].get();
+            }
+            return capturedFrame.get();
+        }
+
+        // The current value of capture i: its snapshot, or its slot in the
+        // frame that holds it (monostate when there is none).
+        value::Value capturedValue(size_t i) const
+        {
+            if (isCapturedByValue(i))
+            {
+                return snapshot[i];
+            }
+            const SharedStackFrame* owner = ownerOf(i);
+            if (owner && i < capturedSlots.size())
+            {
+                return owner->getLocal(capturedSlots[i]);
+            }
+            return std::monostate{};
+        }
+
+        // Capture i in place, for a reader that must not copy it: null when
+        // the capture has no value yet.
+        const value::Value* capturedSlot(size_t i) const
+        {
+            if (isCapturedByValue(i))
+            {
+                return &snapshot[i];
+            }
+            const SharedStackFrame* owner = ownerOf(i);
+            if (!owner || i >= capturedSlots.size() || capturedSlots[i] >= owner->locals.size())
+            {
+                return nullptr;
+            }
+            const value::Value& held = owner->locals[capturedSlots[i]];
+            return value::isVoid(held) ? nullptr : &held;
+        }
+
+        // Stores to capture i: its snapshot, or its slot in the frame that
+        // holds it, where the declaring function and every other lambda that
+        // captured the variable read it. False when the capture has no frame.
+        bool storeCaptured(size_t i, const value::Value& newValue)
+        {
+            if (isCapturedByValue(i))
+            {
+                snapshot[i] = newValue;
+                return true;
+            }
+            SharedStackFrame* owner = ownerOf(i);
+            if (!owner || i >= capturedSlots.size())
+            {
+                return false;
+            }
+            owner->setLocal(capturedSlots[i], newValue);
+            return true;
+        }
     };
 
     /**
@@ -220,6 +304,11 @@ namespace vm::runtime
         // same thread-local pool so the map storage is recycled.
         TypeArgMapPtr pendingTypeArgs;
 
+        // MYT-630: the VM's loaded programs (set by VirtualMachine::
+        // ensureExecutors), so a frame's FunctionMetadata can be found in the
+        // program its programIndex names when the frame is pushed.
+        const std::vector<const bytecode::BytecodeProgram*>* loadedPrograms = nullptr;
+
         ExecutionContext(
             const bytecode::BytecodeProgram* prog,
             size_t& ip,
@@ -249,6 +338,12 @@ namespace vm::runtime
         // call sites use `pushCallFrame(std::move(frame))`.
         void pushCallFrame(CallFrame frame);
 
+        // MYT-228 / MYT-630: hand the staged type arguments to the frame
+        // about to be pushed, renaming arguments staged by position to the
+        // called function's own type parameter names. Call only when
+        // pendingTypeArgs is set (the hot path never gets here).
+        void adoptPendingTypeArgs(CallFrame& frame);
+
         // MYT-173: obtain a mutable reference to the instruction at `offset` in
         // the current program. Runtime opcode rewriting (CALL_METHOD <->
         // CALL_METHOD_CACHED and analogous future specializations) legitimately
@@ -273,6 +368,75 @@ namespace vm::runtime
         }
         const bytecode::BytecodeProgram::CachedInstructionState* findCachedState(size_t ip) const {
             return program->findCachedState(ip);
+        }
+
+        // MYT-622: while a lambda can reach a function's shared frame, that
+        // frame holds the current value of every local it registered: a
+        // lambda's store goes there only, so the operand-stack copy can be
+        // stale. Once no lambda holds the shared frame (the call frame is its
+        // only owner), its values are copied back to the stack and it is
+        // dropped, so readers that take locals straight from the stack
+        // (type-quickened loads, fused opcodes, OSR) see the current values.
+        // Returns true when the top frame has no shared frame afterwards.
+        // A lambda's own frame keeps its shared frame (it holds parameters).
+        bool foldUnreachableSharedFrame()
+        {
+            if (callStack.empty())
+            {
+                return true;
+            }
+            CallFrame& frame = callStack.back();
+            if (!frame.sharedFrame)
+            {
+                return !frame.originatingLambda;
+            }
+            if (frame.originatingLambda || frame.sharedFrame.use_count() > 1)
+            {
+                return false;
+            }
+            const auto& locals = frame.sharedFrame->locals;
+            for (size_t slot = 0; slot < locals.size(); ++slot)
+            {
+                const size_t stackPos = frame.localBase + slot;
+                if (!value::isVoid(locals[slot]) && stackPos < stackManager->size())
+                {
+                    (*stackManager)[stackPos] = locals[slot];
+                }
+            }
+            frame.sharedFrame.reset();
+            return true;
+        }
+
+        // The current value of the top frame's local `slot`, in place: for an
+        // opcode that reads a local without the copy LOAD_LOCAL makes
+        // (ARRAY_LENGTH_LOCAL, the fused LOAD_LOCAL + call/field opcodes).
+        // Same order as LOAD_LOCAL: a lambda's capture, then the shared frame
+        // while lambdas hold it, then the operand stack.
+        const value::Value& peekLocal(size_t slot)
+        {
+            if (callStack.empty())
+            {
+                return (*stackManager)[slot];
+            }
+            CallFrame& frame = callStack.back();
+            if (frame.sharedFrame && !foldUnreachableSharedFrame())
+            {
+                const BytecodeLambda* lambda = frame.originatingLambda.get();
+                if (lambda && slot >= lambda->parameterCount &&
+                    slot - lambda->parameterCount < lambda->capturedSlots.size())
+                {
+                    if (const value::Value* captured = lambda->capturedSlot(slot - lambda->parameterCount))
+                    {
+                        return *captured;
+                    }
+                }
+                const auto& locals = frame.sharedFrame->locals;
+                if (slot < locals.size() && !value::isVoid(locals[slot]))
+                {
+                    return locals[slot];
+                }
+            }
+            return (*stackManager)[frame.localBase + slot];
         }
 
     };

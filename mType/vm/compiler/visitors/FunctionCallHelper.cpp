@@ -1,4 +1,8 @@
 #include "FunctionCallHelper.hpp"
+#include "../types/UnqualifiedCallTarget.hpp"
+#include "../../../ast/nodes/classes/MethodNode.hpp"
+#include "../../../ast/nodes/expressions/VariableNode.hpp"
+#include "../../../constants/CallConstants.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "GenericScopeHelper.hpp"
@@ -13,6 +17,27 @@ namespace vm::compiler::visitors
         : ctx(context)
         , overloadResolver(std::make_unique<overload::OverloadResolutionHelper>(context))
     {
+    }
+
+    bool FunctionCallHelper::isHashCodeOfThisInOwnHashCode(
+        const std::string& functionName,
+        const std::vector<std::unique_ptr<ast::ASTNode>>& arguments) const
+    {
+        if (functionName != "hashCode" || arguments.size() != 1 || !ctx.inInstanceMethod ||
+            !ctx.currentMethodNode || ctx.currentMethodNode->getName() != "hashCode" ||
+            ctx.currentMethodNode->getParameterCount() != 0)
+        {
+            return false;
+        }
+        auto* argument = dynamic_cast<ast::VariableNode*>(arguments[0].get());
+        if (!argument || argument->getName() != "this")
+        {
+            return false;
+        }
+        // The program lists the natives too (BytecodeCompiler registers their
+        // metadata); only a script function of that name means another call.
+        const auto* function = ctx.program.getFunction("hashCode");
+        return !function || function->isNative;
     }
 
     std::string FunctionCallHelper::inferTypeFromArgument(ast::ASTNode* argument)
@@ -49,6 +74,9 @@ namespace vm::compiler::visitors
     bool FunctionCallHelper::setupGenericTypeBindings(ast::FunctionCallNode* node, const std::string& functionName)
     {
         const auto* funcMetadata = ctx.program.getFunction(functionName);
+        // `functionName` can be a resolved overload ("f/Bx<Num>",
+        // "Cls::m/T$static"); messages name the function as written.
+        const std::string& displayName = node->getFunctionName();
         if (!funcMetadata)
         {
             return false;
@@ -59,7 +87,7 @@ namespace vm::compiler::visitors
             if (node->hasGenericTypeArguments())
             {
                 throw errors::TypeException(
-                    "Function '" + functionName + "' is not generic but generic type arguments were provided",
+                    "Function '" + displayName + "' is not generic but generic type arguments were provided",
                     node->getLocation());
             }
             return false;
@@ -76,7 +104,7 @@ namespace vm::compiler::visitors
             if (genericTypeArgs.size() != genericTypeParams.size())
             {
                 throw errors::TypeException(
-                    "Function '" + functionName + "' expects " +
+                    "Function '" + displayName + "' expects " +
                     std::to_string(genericTypeParams.size()) + " type argument(s) but got " +
                     std::to_string(genericTypeArgs.size()),
                     node->getLocation());
@@ -120,8 +148,8 @@ namespace vm::compiler::visitors
 
                 throw errors::TypeException(
                     "Cannot infer type parameter(s) " + paramList + " for function '" +
-                    functionName + "'. " +
-                    "Provide explicit type arguments like '" + functionName + "<Type>(...)'",
+                    displayName + "'. " +
+                    "Provide explicit type arguments like '" + displayName + "<Type>(...)'",
                     node->getLocation());
             }
         }
@@ -135,11 +163,34 @@ namespace vm::compiler::visitors
         std::string functionName = node->getFunctionName();
         const auto& arguments = node->getArguments();
 
+        // MYT-630 (item 2): inside a class's own zero-argument hashCode(),
+        // `hashCode(this)` is the object's hash without that method (its
+        // fields' hash). The native would run the method again.
+        if (isHashCodeOfThisInOwnHashCode(functionName, arguments))
+        {
+            functionName = ::constants::call::DEFAULT_HASH_CODE_NATIVE;
+        }
+
+        // MYT-608: an unqualified static call inside a class compiles as its
+        // qualified form `S::m(...)`, so it gets that path's overload
+        // resolution, type-argument inference and argument checks.
+        if (auto qualified = types::UnqualifiedCallTarget::staticCall(
+                ctx.currentClassNode, ctx.inInstanceMethod, ctx.inStaticMethod, *ctx.env,
+                functionName, arguments.size()))
+        {
+            functionName = *qualified;
+        }
+
         // Resolve overload FIRST for regular function calls — generic type binding
         // setup needs the mangled name to find the correct metadata.
         std::string resolvedFunctionName = functionName;
-        if (functionName.find("::") == std::string::npos &&
-            !(ctx.inInstanceMethod || ctx.inStaticMethod))
+        if (functionName.find("::") != std::string::npos)
+        {
+            // MYT-602: `Cls::m(x)` binds and checks against the static
+            // overload's metadata, like a free generic function call.
+            resolvedFunctionName = resolveStaticCallMetadataName(node, functionName);
+        }
+        else if (!(ctx.inInstanceMethod || ctx.inStaticMethod))
         {
             bool hasGenericTypeArgs = node->hasGenericTypeArguments();
             std::vector<std::string> genericTypeArgs = hasGenericTypeArgs ? node->getGenericTypeArguments() : std::vector<std::string>{};
@@ -167,7 +218,7 @@ namespace vm::compiler::visitors
             }
         }
 
-        validateFunctionParameters(node, functionName, arguments);
+        validateFunctionParameters(node, functionName, resolvedFunctionName, arguments);
 
         // MYT-228: stash bindings for THIS call so the terminal CALL emit can
         // prepend BIND_TYPE_ARGS. Save/restore the previous slot so a nested
@@ -212,29 +263,9 @@ namespace vm::compiler::visitors
         // MYT-228: if the current call has generic bindings, emit BIND_TYPE_ARGS
         // that stages them onto ExecutionContext::pendingTypeArgs. The next
         // pushCallFrame (triggered by the terminal CALL_*) consumes them.
-        if (!pendingBindings_ || pendingBindings_->empty())
+        if (pendingBindings_)
         {
-            return;
+            emitBindTypeArgs(ctx, node, *pendingBindings_);
         }
-
-        const auto& bindings = *pendingBindings_;
-        std::vector<uint64_t> operands;
-        operands.reserve(1 + 3 * bindings.size());
-        operands.push_back(static_cast<uint64_t>(bindings.size()));
-
-        for (const auto& [paramName, value] : bindings)
-        {
-            const auto kind = isTypeParamInScope(ctx, value)
-                ? bytecode::TypeArgValueKind::ForwardFromCaller
-                : bytecode::TypeArgValueKind::Concrete;
-            size_t paramNameIdx = ctx.program.getConstantPool().addString(paramName);
-            size_t valueIdx = ctx.program.getConstantPool().addString(value);
-
-            operands.push_back(static_cast<uint64_t>(paramNameIdx));
-            operands.push_back(static_cast<uint64_t>(kind));
-            operands.push_back(static_cast<uint64_t>(valueIdx));
-        }
-
-        ctx.emitter.emitWithLocation(bytecode::OpCode::BIND_TYPE_ARGS, operands, node);
     }
 }

@@ -1,0 +1,10 @@
+hot loop: 1400000 7
+quickened: 1006 1006 126250
+array length: 9
+array length, inside: 4
+array length: 4
+object: 6 1 6 1
+escaped: 1 2 1 3
+shared: 12
+method: 3030
+top-level block: 8

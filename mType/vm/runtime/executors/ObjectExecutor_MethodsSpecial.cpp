@@ -1,5 +1,7 @@
 #include "ObjectExecutor.hpp"
+#include "../VirtualMachine.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
+#include "../utils/LambdaProgram.hpp"
 #include "../context/SharedStackFramePool.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
@@ -8,9 +10,12 @@
 #include "../../profiler/ProfilerHookHelper.hpp"
 #include "../../../errors/SourceLocation.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
+#include "../../../constants/StdlibContract.hpp"
 
 namespace vm::runtime
 {
+    namespace stdlib = ::constants::stdlib;
+
     void ObjectExecutor::invokeLambdaMethod(std::shared_ptr<BytecodeLambda> lambda,
                                            std::span<const value::Value> args,
                                            const std::string& methodName) {
@@ -22,6 +27,15 @@ namespace vm::runtime
                 "Lambda expects " + std::to_string(paramCount) +
                 " arguments but got " + std::to_string(args.size()));
         }
+
+        // MYT-636: the lambda runs in the program that created it (a library's
+        // lambda in the library's program), and its frame says so: the frames
+        // of its callees take their program index from it.
+        const bytecode::BytecodeProgram* callerProgram = context.program;
+        static const std::vector<const bytecode::BytecodeProgram*> noLoadedPrograms;
+        const auto target = utils::resolveLambdaProgram(
+            *lambda, vm ? vm->getLoadedPrograms() : noLoadedPrograms, callerProgram,
+            context.callStack.empty() ? 0 : context.callStack.back().programIndex);
 
         CallFrame frame;
         frame.returnAddress = context.instructionPointer;
@@ -36,19 +50,23 @@ namespace vm::runtime
             std::string fallback = lambda->creatingClassName.empty()
                 ? "<lambda>"
                 : lambda->creatingClassName + "::<lambda>";
-            frame.functionName = context.program->internFrameName(fallback);
+            frame.functionName = target.program->internFrameName(fallback);
         }
         frame.thisInstance = lambda->capturedThis;
         frame.originatingLambda = lambda;
         frame.definingClassName = lambda->creatingClassName;
+        frame.programIndex = target.index;
+        const bytecode::FunctionNameHandle frameName = frame.functionName;
 
         context.pushCallFrame(std::move(frame));
+        context.program = target.program;
 
-        const std::string& frameNameStr = context.program->getFrameName(frame.functionName);
+        const std::string& frameNameStr = context.program->getFrameName(frameName);
         vm::profiler::ProfilerHookHelper::onFunctionEntry(frameNameStr);
 
         if (debugger::DebugHookHelper::isDebuggingEnabled()) {
-            auto sourceLoc = context.program->getSourceLocation(context.instructionPointer);
+            // The call site is in the caller's program.
+            auto sourceLoc = callerProgram->getSourceLocation(context.instructionPointer);
             if (sourceLoc) {
                 errors::SourceLocation errorsLoc(sourceLoc->filename, sourceLoc->line, sourceLoc->column);
                 debugger::DebugHookHelper::enterFunctionHook(frameNameStr, errorsLoc);
@@ -109,12 +127,12 @@ namespace vm::runtime
                     if (classDef) {
                         if (classDef->isValueClass()) {
                             auto valueObj = std::make_shared<value::ValueObject>(classDef);
-                            valueObj->setField("value", argValue);
+                            valueObj->setField(stdlib::box::VALUE, argValue);
                             argValue = value::Value(valueObj);
                         } else {
                             std::unordered_map<std::string, std::string> emptyBindings;
                             auto boxedInstance = value::ObjectInstancePool::getInstance().acquire(classDef, emptyBindings);
-                            boxedInstance->setField("value", argValue);
+                            boxedInstance->setField(stdlib::box::VALUE, argValue);
                             argValue = boxedInstance;
                         }
                     }
@@ -138,13 +156,10 @@ namespace vm::runtime
         size_t capturedCount = 0;
         if (lambda->capturedFrame) {
             for (size_t i = 0; i < lambda->capturedSlots.size(); ++i) {
-                size_t slot = lambda->capturedSlots[i];
-
                 // Slot-based lookup avoids name collisions, allowing multiple
-                // variables with the same name to coexist.
-                value::Value capturedValue = lambda->capturedFrame->getLocal(slot);
-
-                context.stackManager->push(capturedValue);
+                // variables with the same name to coexist. MYT-612: a by-value
+                // capture reads its snapshot.
+                context.stackManager->push(lambda->capturedValue(i));
                 capturedCount++;
             }
         }
@@ -281,6 +296,13 @@ namespace vm::runtime
 
         auto* storage = instance->getSpecializedCollection();
         if (!storage || !storage->isSpecializedMethod(methodName, argCount)) return false;
+        // MYT-571: a null key is declined, so the .mt body runs and throws.
+        // The first argument sits argCount - 1 slots below the top.
+        if (argCount > 0 &&
+            !value::SpecializedCollectionStorage::acceptsArguments(&context.stackManager->peekRef(argCount - 1)))
+        {
+            return false;
+        }
 
         value::SmallArgsBuffer args(argCount);
         for (size_t i = argCount; i > 0; --i)
@@ -289,94 +311,14 @@ namespace vm::runtime
         }
         context.stackManager->pop();
 
-        using Kind = value::SpecializedCollectionStorage::Kind;
-        if (storage->getKind() == Kind::MAP)
+        // MYT-570: one dispatch for every path (SpecializedCollectionsDispatch.cpp);
+        // isSpecializedMethod above already checked the intercept list.
+        value::Value result;
+        if (!storage->invokeIntercepted(methodName, args.span(), environment.get(), result))
         {
-            if (methodName == "put")
-            {
-                value::Value oldValue;
-                if (!storage->put(args[0], args[1], oldValue))
-                {
-                    oldValue = nullptr;
-                }
-                context.stackManager->push(oldValue);
-                return true;
-            }
-            if (methodName == "get")
-            {
-                value::Value result;
-                if (!storage->get(args[0], result)) result = nullptr;
-                context.stackManager->push(result);
-                return true;
-            }
-            if (methodName == "containsKey")
-            {
-                context.stackManager->push(storage->containsKey(args[0]));
-                return true;
-            }
-            if (methodName == "remove")
-            {
-                context.stackManager->push(storage->remove(args[0]));
-                return true;
-            }
-            if (methodName == "getKeys" || methodName == "toArray")
-            {
-                context.stackManager->push(storage->materializeKeys(environment.get()));
-                return true;
-            }
-            if (methodName == "getValues")
-            {
-                context.stackManager->push(storage->materializeValues());
-                return true;
-            }
-            if (methodName == "containsValue")
-            {
-                context.stackManager->push(storage->containsStoredValue(args[0]));
-                return true;
-            }
+            result = nullptr;  // unreachable: every intercepted method has a branch
         }
-        else
-        {
-            if (methodName == "add")
-            {
-                context.stackManager->push(storage->add(args[0]));
-                return true;
-            }
-            if (methodName == "contains")
-            {
-                context.stackManager->push(storage->contains(args[0]));
-                return true;
-            }
-            if (methodName == "remove")
-            {
-                context.stackManager->push(storage->remove(args[0]));
-                return true;
-            }
-            if (methodName == "toArray")
-            {
-                context.stackManager->push(storage->materializeKeys(environment.get()));
-                return true;
-            }
-        }
-
-        if (methodName == "size")
-        {
-            context.stackManager->push(static_cast<int64_t>(storage->size()));
-            return true;
-        }
-        if (methodName == "empty")
-        {
-            context.stackManager->push(storage->empty());
-            return true;
-        }
-        if (methodName == "clear")
-        {
-            storage->clear();
-            context.stackManager->push(std::monostate{});
-            return true;
-        }
-
-        context.stackManager->push(nullptr);
+        context.stackManager->push(std::move(result));
         return true;
     }
 }

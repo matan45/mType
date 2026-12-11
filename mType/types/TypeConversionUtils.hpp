@@ -118,6 +118,14 @@ namespace types {
         static std::string extractBaseTypeName(const std::string& typeName);
 
         /**
+         * MYT-610: a type name without whitespace ("Pair<Num, Tag>" ->
+         * "Pair<Num,Tag>"). Parser strings join type arguments with ",",
+         * GenericType::toString() and the runtime with ", "; type names are
+         * compared in this form.
+         */
+        static std::string canonicalTypeName(const std::string& typeName);
+
+        /**
          * Strip the trailing '?' nullable suffix from a type name.
          * Returns the input unchanged if it does not end with '?'.
          * @param typeName Type name potentially ending with '?' (e.g., "Box?")
@@ -131,6 +139,37 @@ namespace types {
         static bool isNullableType(const std::string& typeName);
 
         /**
+         * MYT-599: whether a type name is an array type spelled with a `[]`
+         * suffix ("Num[]", "int[][]", "Box<Int>[]", "Num[]?"). A `[]` that only
+         * appears inside generic arguments ("Box<Num[]>") does not count; testing
+         * `find("[]")` anywhere in the name misclassified those as arrays.
+         * Callers that also accept the "Array<T>" spelling check it separately.
+         */
+        static bool hasArraySuffix(const std::string& typeName);
+
+        /**
+         * MYT-599: the element type of an array type name, with the trailing
+         * nullable '?' and every trailing `[]` removed ("Num[][]" -> "Num",
+         * "Box<Num[]>[]" -> "Box<Num[]>"). Returns the name without its '?' when
+         * it has no array suffix.
+         */
+        static std::string arrayElementTypeName(const std::string& typeName);
+
+        /**
+         * MYT-600: the number of trailing `[]` after stripping a trailing '?'
+         * ("Num[][]" -> 2, "Box<Num[]>" -> 0).
+         */
+        static int arrayDimensionCount(const std::string& typeName);
+
+        /**
+         * MYT-600: removes exactly one trailing `[]` after stripping a trailing
+         * '?' ("Num[][]" -> "Num[]", "Num[]?" -> "Num"). Unlike
+         * arrayElementTypeName, the inner dimensions are kept. A name with no
+         * array suffix is returned without its '?'.
+         */
+        static std::string peelArrayDimension(const std::string& typeName);
+
+        /**
          * Check whether a type name represents a generic type parameter
          * (single uppercase letter like T, K, V, E, R).
          */
@@ -142,6 +181,13 @@ namespace types {
          * "Map<K, List<V>>".
          */
         static bool containsGenericTypeParameter(const std::string& typeName);
+
+        /**
+         * MYT-603: the identifiers of a type expression, in order
+         * ("Pair<T, Box<Num>>[]" -> Pair, T, Box, Num). Punctuation, spaces,
+         * `[]` and `?` are skipped.
+         */
+        static std::vector<std::string> typeIdentifiers(const std::string& typeName);
 
     private:
         /**

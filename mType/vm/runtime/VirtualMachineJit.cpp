@@ -1,5 +1,9 @@
 #include "VirtualMachine.hpp"
 #include <cstddef>
+#include <exception>
+#include <optional>
+#include <string>
+#include <utility>
 #include "../../errors/RuntimeException.hpp"
 #include "../../errors/UserException.hpp"
 #include "utils/ExceptionHandler.hpp"
@@ -18,12 +22,7 @@ namespace vm::runtime
         const bytecode::BytecodeProgram* savedProgram,
         bool switchedProgram)
     {
-        while (callStack.size() > savedCallStackDepth)
-        {
-            // MYT-208: release stack-promoted allocations before pop.
-            callStack.back().releaseStackObjects();
-            callStack.pop_back();
-        }
+        popFramesTo(savedCallStackDepth);
         instructionPointer = savedIP;
         while (stackManager->size() > savedStackSize)
         {
@@ -62,15 +61,16 @@ namespace vm::runtime
         }
         if (!dispatchInScope || !exceptionHandler) return false;
 
+        // MYT-643: never below the mini-interpreter's entry frame.
         auto result = exceptionHandler->handleUserException(
-            e, instructionPointer, currentFinallyOffset);
+            e, instructionPointer, currentFinallyOffset, savedCallStackDepth);
         if (!result.handled || callStack.size() <= savedCallStackDepth)
             return false;
 
         instructionPointer = result.newInstructionPointer;
         if (result.jumpedToFinally)
         {
-            pendingException = std::make_unique<errors::UserException>(e);
+            enterFinallyWithPending(e, result.newInstructionPointer);
         }
         return true;
     }
@@ -85,49 +85,47 @@ namespace vm::runtime
         // This function runs its own interpreter loop on the native C++
         // stack so it contributes to native recursion depth. Caller has
         // already pushed the frame and set instructionPointer.
+
+        // MYT-642: compiled code stops nesting before this point
+        // (canEnterJitNatively), but native code that calls back into the VM
+        // (a toString() run by a string concatenation) gets here in both
+        // tiers at any depth. Report the overflow while it can still leave.
+        if (!nativeStackLeftForInterop())
+        {
+            const std::string message = nativeStackExhaustedMessage();  // names the pushed frame
+            restoreJitMiniInterpretState(savedIP, savedCallStackDepth,
+                                          savedStackSize, savedProgram,
+                                          switchedProgram);
+            throw errors::RuntimeException(message);
+        }
+
         ++jitNativeDepth;
 
-        // Use executionCtx->program so cross-library calls fetch from the
-        // correct bytecode. Re-read each iteration via the reference so an
-        // executor that switches program (e.g. cross-library CALL) is
-        // honoured by the next instruction fetch.
-        auto& jitCurrentProgram = executionCtx->program;
-        while (callStack.size() > savedCallStackDepth)
+        // MYT-642: an exception leaves through `escaped`, rethrown here, after
+        // the loop's catch blocks (never inside one: see
+        // utils/NativeStack.hpp). An optional, so the common path constructs
+        // and destroys nothing: this runs for every call compiled code makes
+        // into the interpreter.
+        std::optional<std::exception_ptr> escaped;
+        if (!runMiniInterpretLoop(savedCallStackDepth, escaped))
         {
-            if (instructionPointer >= jitCurrentProgram->getInstructionCount())
-            {
-                break;
-            }
+            --jitNativeDepth;
+            restoreJitMiniInterpretState(savedIP, savedCallStackDepth,
+                                          savedStackSize, savedProgram,
+                                          switchedProgram);
+            std::rethrow_exception(std::move(*escaped));
+        }
 
-            const auto& instr = jitCurrentProgram->getInstruction(instructionPointer);
-
-            try
-            {
-                executeInstruction(instr);
-            }
-            catch (errors::UserException& e)
-            {
-                if (tryDispatchInScopeJitUserException(
-                        e, savedCallStackDepth, jitCurrentProgram))
-                {
-                    continue;
-                }
-                --jitNativeDepth;
-                restoreJitMiniInterpretState(savedIP, savedCallStackDepth,
-                                              savedStackSize, savedProgram,
-                                              switchedProgram);
-                throw;
-            }
-            catch (...)
-            {
-                --jitNativeDepth;
-                restoreJitMiniInterpretState(savedIP, savedCallStackDepth,
-                                              savedStackSize, savedProgram,
-                                              switchedProgram);
-                throw;
-            }
-
-            instructionPointer++;
+        // MYT-636: frames left above the entry depth mean the loop ran off
+        // the end of the program instead of returning.
+        if (!suspendedByAwait && callStack.size() > savedCallStackDepth)
+        {
+            const std::string message = ranPastEndMessage(savedCallStackDepth);
+            --jitNativeDepth;
+            restoreJitMiniInterpretState(savedIP, savedCallStackDepth,
+                                          savedStackSize, savedProgram,
+                                          switchedProgram);
+            throw errors::RuntimeException(message);
         }
 
         --jitNativeDepth;
@@ -158,15 +156,21 @@ namespace vm::runtime
 
     value::Value VirtualMachine::createMultiArrayFromJit(uint32_t typeNameIndex,
                                                           const std::vector<int64_t>& dimensions,
-                                                          size_t totalDimensions)
+                                                          size_t totalDimensions,
+                                                          bool plainStorage,
+                                                          const bytecode::BytecodeProgram* sourceProgram)
     {
-        if (!program)
+        // MYT-635: the name is read from the JIT function's own program, as
+        // jit_new_array does (a library function's index is into its pool).
+        const bytecode::BytecodeProgram* namesProgram = sourceProgram ? sourceProgram : program;
+        if (!namesProgram)
         {
             throw errors::RuntimeException("JIT multi-array fallback: no program loaded");
         }
         const std::string& elementTypeName =
-            program->getConstantPool().getString(typeNameIndex);
+            namesProgram->getConstantPool().getString(typeNameIndex);
         auto classRegistry = environment ? environment->getClassRegistry().get() : nullptr;
-        return ArrayExecutor::buildMultiArray(classRegistry, elementTypeName, dimensions, totalDimensions);
+        return ArrayExecutor::buildMultiArray(classRegistry, elementTypeName, dimensions, totalDimensions,
+                                              plainStorage);
     }
 }

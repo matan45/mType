@@ -17,6 +17,10 @@ namespace ast::nodes::statements
         bool isFinal;
         bool isStatic;
         bool nullableType = false; // Whether the declared type is nullable (T?)
+        // MYT-612: set by the compiler when this untyped `x = value;` declared
+        // the local x (MYT-609 inferred local), so analyses that run later
+        // (lambda capture modes) know it is a declaration, not a store.
+        bool declaresInferredLocal = false;
         VisibilityModifier visibility;
 
     public:
@@ -42,6 +46,8 @@ namespace ast::nodes::statements
         void setIsStatic(bool isStaticVar);
         void setNullableType(bool isNullable);
         bool isNullableType() const;
+        void markDeclaresInferredLocal() { declaresInferredLocal = true; }
+        bool getDeclaresInferredLocal() const { return declaresInferredLocal; }
         void setVisibility(VisibilityModifier vis);
 
         value::Value accept(ASTVisitor<value::Value>& visitor) override;

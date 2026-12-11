@@ -12,6 +12,22 @@ namespace vm::jit
     using namespace asmjit::x86;
     using OpCode = bytecode::OpCode;
 
+    void reconcileShortCircuitMerge(JitEmissionState& s, size_t ip)
+    {
+        auto it = s.shortCircuitMergeTypes.find(ip);
+        if (it == s.shortCircuitMergeTypes.end()) return;
+        const SlotType jumpType = it->second;
+        s.shortCircuitMergeTypes.erase(it);
+        if (s.stackDepth <= 0 || s.slotTypes.empty() || isBoxedSlotType(jumpType)) return;
+
+        const SlotType fallType = s.slotTypes.back();
+        if (!isBoxedSlotType(fallType)) return;
+        // Fall-through left a boxed operand: write its payload to stackBase,
+        // where the jump path left the condition, and type the slot as raw.
+        emitEnsureUnboxed(s, s.stackDepth - 1, fallType, jumpType);
+        s.slotTypes.back() = jumpType;
+    }
+
     void emitInlineGcSafepoint(JitEmissionState& s)
     {
         // Inline GC poll: bump g_jit_gc_poll_counter and only invoke
@@ -167,6 +183,10 @@ namespace vm::jit
                 size_t target = instr.inlineOperands[0];
                 s.stackDepth--;
                 popType(s);
+                // MYT-611: the condition is read from memory (after an inlined
+                // call its register is set on one path only), so its hint is
+                // dropped here, as POP drops its slot's.
+                dropDeadHints(s);
                 Gp cond = cc.new_gp64();
                 cc.mov(cond, Mem(s.stackBase, s.stackDepth * 8));
                 cc.test(cond, cond);
@@ -194,6 +214,7 @@ namespace vm::jit
                 size_t target = instr.inlineOperands[0];
                 s.stackDepth--;
                 popType(s);
+                dropDeadHints(s);  // MYT-611: as JUMP_IF_FALSE
                 Gp cond = cc.new_gp64();
                 cc.mov(cond, Mem(s.stackBase, s.stackDepth * 8));
                 cc.test(cond, cond);
@@ -226,6 +247,10 @@ namespace vm::jit
                 // conditional jump.
                 size_t target = instr.inlineOperands[0];
                 bool jumpOnZero = (instr.opcode == OpCode::JUMP_IF_FALSE_OR_POP);
+
+                // The jump path leaves the raw condition as the expression's
+                // value; the label's bind reconciles the other path with it.
+                s.shortCircuitMergeTypes[target] = topType(s);
 
                 // MYT-211: short-circuit needs the value preserved past the
                 // jump on the taken path, so we flush the cache (memory must

@@ -11,6 +11,6 @@ numbers.add(new Int(5));
 Int sum = numbers.stream()
     .filter(x -> x > 2)
     .map(x -> x * 10)
-    .reduceWithIdentity(0, (a, b) -> a + b);
+    .reduce(0, (a, b) -> a + b);
 
 print(sum);

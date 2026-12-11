@@ -1,0 +1,25 @@
+local post 0 1
+local pre 2 2
+local post dec 2 1
+local pre dec 0 0
+float post 1.5 2.5
+index 10 20 2
+element stmt 11
+element post 20 21
+element pre 31 31
+element index once 12 1
+grid 4 2 1
+field post 0 1
+field pre 2 2
+float field post 0.5 -0.5
+bare field 10 12 12 11
+static post 0 1
+static pre 2 2
+bare static 2 3
+static stmt 4
+value post 5 6
+value pre 7 7
+return post 7
+global 0 1 2
+loop 10
+static update 3

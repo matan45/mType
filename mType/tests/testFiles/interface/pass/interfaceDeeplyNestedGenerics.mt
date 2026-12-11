@@ -83,8 +83,11 @@ array.add(cp3);
 
 for (int i = 0; i < array.size(); i++) {
     Container<Pair<String, Int>> containerPair = array.get(i);
-    Pair<String, Int> pair = containerPair.get();
-    print(pair.getKey().toString() + ": " + pair.getValue().toString());
+    // MYT-603: `containerPair.get()` is typed now. A typed declaration that
+    // reuses the top-level name `pair` is validated against that global's
+    // type (pre-existing shadowing bug), so the loop variable has its own name.
+    Pair<String, Int> entry = containerPair.get();
+    print(entry.getKey().toString() + ": " + entry.getValue().toString());
 }
 
 print("Deeply nested generics test passed");

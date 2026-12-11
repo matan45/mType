@@ -414,6 +414,11 @@ namespace tests::testSuite
                         errorPath + "errorUncaughtMain_error.mt",
                         TestType::ERROR_EXPECTED,
                         "MytUncaughtSentinel38");
+        // MYT-608: the uncaught error text names the exception's message too.
+        addTestFromFile("MYT-608 Uncaught Throw Shows Its Message",
+                        errorPath + "myt608UncaughtThrowShowsMessage.mt",
+                        TestType::ERROR_EXPECTED,
+                        "MytSentinel608: boom");
 
         // === THROW TESTS (5 tests) ===
         addOutputVerificationTest("Error Throw In Catch Different",
@@ -594,5 +599,54 @@ namespace tests::testSuite
                                   passPath + "throwAnnotatedMultipleTypes_pass.mt");
         addOutputVerificationTest("Throw Annotated Nested Finally Ordering",
                                   passPath + "throwAnnotatedNestedFinally_pass.mt");
+
+        // === MYT-611: errors raised in JIT-compiled code are reported, never thrown through its frames ===
+        addTestFromFile("MYT-611 JIT Tail-Call Loop Stack Overflow",
+                        errorPath + "myt611JitTailCallStackOverflow.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Stack overflow: Maximum call stack depth of 10000 exceeded");
+        addTestFromFile("MYT-611 JIT Method Deep Recursion Stack Overflow",
+                        errorPath + "myt611JitMethodDeepRecursion.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Stack overflow: Maximum call stack depth of 10000 exceeded");
+        addTestFromFile("MYT-611 JIT Field Read Through Unset Field",
+                        errorPath + "myt611JitFieldReadOnUnsetField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "GET_FIELD requires an object instance");
+        addTestFromFile("MYT-611 JIT Field Write Through Unset Field",
+                        errorPath + "myt611JitFieldWriteOnUnsetField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "SET_FIELD requires an object instance");
+
+        // === MYT-612: a null receiver on an inline-cache path is a script exception ===
+        addOutputVerificationTest("MYT-612 Null Receiver On Inline-Cache Path Is Catchable",
+                        passPath + "myt612IcNullReceiverCatchable.mt");
+
+        // === MYT-572: a finally block's pending exception belongs to its frame ===
+        // Found by MYT-572 (stream terminals close their source in a finally).
+        // The VM keeps one pending exception while a finally block runs and
+        // consumed it frame-blind: a method called from the finally block
+        // swallowed it with its RETURN (when its code sat above the finally),
+        // cleared it with its own catch, or rethrew it at its own TRY_BEGIN.
+        // VirtualMachine::ownsPendingException() now ties it to the call depth
+        // of the finally block.
+        addOutputVerificationTest("MYT-572 Finally Calling A Method Keeps The Exception",
+                        passPath + "finallyCalleeReturnKeepsException.mt");
+        addOutputVerificationTest("MYT-572 Finally Calling A Method With Its Own Catch Keeps The Exception",
+                        passPath + "finallyCalleeTryCatchKeepsException.mt");
+        addOutputVerificationTest("MYT-572 Finally Calling A Method With Its Own Try/Finally Keeps The Exception",
+                        passPath + "finallyCalleeTryFinallyKeepsException.mt");
+        addOutputVerificationTest("MYT-572 Return Inside Finally Still Suppresses",
+                        passPath + "finallyReturnStillSuppresses.mt");
+        addOutputVerificationTest("MYT-572 Finally Calling A Method Keeps The Exception HotLoop",
+                        passPath + "finallyCalleeReturnKeepsExceptionHot.mt");
+
+        // === MYT-625: function JIT compiles THROW ===
+        // A function containing THROW used to bail out of the JIT; the
+        // fail-loud collections (MYT-571) put one into most hot library
+        // methods. Now jit_throw_value raises the interpreter's UserException
+        // through the pending-exception exit (loop OSR still refuses THROW).
+        addOutputVerificationTest("MYT-625 Throw From A JIT-Compiled Method Is Caught Like The Interpreter",
+                        passPath + "jitThrowFromCompiledMethod.mt");
     }
 }

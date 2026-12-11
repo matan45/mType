@@ -132,6 +132,17 @@ namespace tests::testSuite
                         passPath + "reflectInvokeMethodThrowsCaughtByCaller.mt");
         addOutputVerificationTest("Reflect New Instance Throws Caught By Caller",
                         passPath + "reflectNewInstanceThrowsCaughtByCaller.mt");
+        // MYT-643: the reflective call's handler search stops at the call,
+        // so the frames below it are unwound once, by the caller's loop
+        // (stack objects released once, a finally run once), and an
+        // uncaught exception keeps the location it was thrown at.
+        addOutputVerificationTest("MYT-643 Reflect Invoke Catch Below Boundary Keeps Frames",
+                        passPath + "reflectInvokeCatchBelowBoundaryKeepsFrames.mt");
+        addOutputVerificationTest("MYT-643 Reflect Invoke Finally Below Boundary Runs Once",
+                        passPath + "reflectInvokeFinallyBelowBoundaryRunsOnce.mt");
+        addTestFromFile("MYT-643 Reflect Invoke Uncaught Keeps Throw Site",
+                        errorPath + "reflectInvokeUncaughtKeepsThrowSite.mt", TestType::ERROR_EXPECTED,
+                        "reflectInvokeUncaughtKeepsThrowSite.mt:12:9");
 
         // === FIELD GET/SET TESTS ===
         // Round-trip and static-write paths (Field.get/set, setStaticFieldValue)
@@ -206,5 +217,38 @@ namespace tests::testSuite
         addTestFromFile("Reflect ForName Null Error",
                         errorPath + "reflectForNameNull.mt",
                         TestType::ERROR_EXPECTED);
+
+        // === MYT-599: array type arguments (`Box<Num[]>`) ===
+        addOutputVerificationTest("MYT-599 Array Type Arg Reflection",
+                        passPath + "myt599ArrayTypeArgReflection.mt");
+        // MYT-600 flipped this from an error pin to a pass test (array mirrors).
+        addOutputVerificationTest("MYT-599 GetTypeArguments On Array Arg",
+                        passPath + "myt599GetTypeArgumentsArrayArg.mt");
+
+        // === MYT-600: Class mirrors for array types ===
+        addOutputVerificationTest("MYT-600 Array Class ForName And Component Type",
+                        passPath + "myt600ArrayClassForName.mt");
+        addOutputVerificationTest("MYT-600 Array Class Identity And Names",
+                        passPath + "myt600ArrayClassIdentity.mt");
+        addOutputVerificationTest("MYT-600 Array Class Members",
+                        passPath + "myt600ArrayClassMembers.mt");
+        addOutputVerificationTest("MYT-600 Array Class Assignability",
+                        passPath + "myt600ArrayClassAssignability.mt");
+        addTestFromFile("MYT-600 Array Component Primitive Has No Mirror",
+                        errorPath + "myt600ArrayComponentPrimitive.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Primitive types have no Class mirror yet: 'int'");
+        addTestFromFile("MYT-600 Array Class Has No Fields",
+                        errorPath + "myt600ArrayGetField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Field not found: length");
+        addTestFromFile("MYT-600 Array Class Has No Constructors",
+                        errorPath + "myt600ArrayGetConstructor.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Constructor not found with 0 parameters");
+        addTestFromFile("MYT-600 Array Class Unknown Element",
+                        errorPath + "myt600ArrayForNameUnknownElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class not found: Nope");
     }
 }

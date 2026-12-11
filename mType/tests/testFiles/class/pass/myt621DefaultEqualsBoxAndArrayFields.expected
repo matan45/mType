@@ -1,0 +1,9 @@
+box field equals: true false true
+box field hashCode: true false
+string box field: true false
+array field: true false
+array field hashCode: true
+mixed fields: true false
+value class with a box field: true true false false
+value-object field: true false true
+as a map key: 2 2

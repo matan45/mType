@@ -37,6 +37,15 @@ namespace project::mtclib
             const std::vector<std::string>& selectedSymbols,
             const std::unordered_map<std::string, std::string>& aliases);
 
+        // MYT-645: the same for a bare program (a loaded library's), so the
+        // caller does not copy it into an MtcLibProgram first. The overloads
+        // above forward here.
+        static void registerLibrarySymbols(
+            const vm::bytecode::BytecodeProgram& program,
+            std::shared_ptr<environment::Environment> environment,
+            const std::vector<std::string>& selectedSymbols = {},
+            const std::unordered_map<std::string, std::string>& aliases = {});
+
     private:
         static void registerClassStubs(
             const vm::bytecode::BytecodeProgram& program,

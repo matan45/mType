@@ -1,9 +1,13 @@
 #include "VirtualMachine.hpp"
 #include <cstddef>
+#include <exception>
+#include <optional>
+#include <utility>
 #include "context/SharedStackFramePool.hpp"
 #include "executors/ControlFlowExecutor.hpp"
 #include "utils/ExceptionHandler.hpp"
 #include "utils/InteropExceptionDecorator.hpp"
+#include "utils/LambdaProgram.hpp"
 #include "../../errors/NullPointerException.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../errors/ScriptException.hpp"
@@ -23,12 +27,15 @@ namespace vm::runtime
                                                const value::Value* args,
                                                size_t argCount)
     {
-        // Save current state up front so the typed catch can decorate the
-        // exception against the LIVE callStack before we restore.
-        size_t savedIP = instructionPointer;
-        std::vector<CallFrame> savedCallStack = callStack;
-        size_t savedCurrentFinallyOffset = currentFinallyOffset;
+        // MYT-643: what to put back when the call ends (see NestedEntry).
+        // MYT-636: that includes the caller's program; the lambda runs in
+        // the program that created it.
+        const NestedEntry entry = captureNestedEntry();
 
+        // MYT-642: an exception leaves through `escaped`, rethrown after the
+        // catch blocks (never inside one: see utils/NativeStack.hpp). An
+        // optional, so a call that throws nothing constructs nothing.
+        std::optional<std::exception_ptr> escaped;
         try
         {
             if (!program)
@@ -36,6 +43,7 @@ namespace vm::runtime
                 throw errors::RuntimeException(
                     "No program loaded - cannot invoke lambda in bytecode mode without compiled bytecode");
             }
+            requireNativeStackForInterop();  // MYT-642
 
             if (!lambda)
             {
@@ -57,6 +65,10 @@ namespace vm::runtime
                 push(args[i]);
             }
 
+            const auto target = utils::resolveLambdaProgram(
+                *lambda, loadedPrograms, entry.executionProgram,
+                callStack.empty() ? 0 : callStack.back().programIndex);
+
             CallFrame frame;
             frame.returnAddress = program->getInstructionCount();
             frame.frameBase = frameBase;
@@ -69,14 +81,19 @@ namespace vm::runtime
                 std::string fallback = lambda->creatingClassName.empty()
                     ? "<lambda>"
                     : lambda->creatingClassName + "::<lambda>";
-                frame.functionName = program->internFrameName(fallback);
+                frame.functionName = target.program->internFrameName(fallback);
             }
             frame.thisInstance = lambda->capturedThis;
             frame.definingClassName = lambda->creatingClassName;
             frame.originatingLambda = lambda;
+            frame.programIndex = target.index;
 
             pushCallFrame(std::move(frame));
             stats.functionCalls++;
+            if (executionCtx)
+            {
+                executionCtx->program = target.program;
+            }
 
             auto newSharedFrame = makePooledFrame();
             newSharedFrame->parentFrame = lambda->capturedFrame;
@@ -97,13 +114,11 @@ namespace vm::runtime
             {
                 for (size_t i = 0; i < lambda->capturedSlots.size(); ++i)
                 {
-                    size_t slot = lambda->capturedSlots[i];
-                    value::Value capturedValue = lambda->capturedFrame->getLocal(slot);
-                    push(capturedValue);
+                    push(lambda->capturedValue(i));  // MYT-612: a by-value capture's snapshot
                 }
             }
 
-            auto* lambdaMetadata = program->getFunctionMeta(lambda->functionName);
+            auto* lambdaMetadata = target.program->getFunctionMeta(lambda->functionName);
             if (lambdaMetadata)
             {
                 size_t pushedSlots = argCount + lambda->capturedSlots.size();
@@ -125,8 +140,8 @@ namespace vm::runtime
             if (lambdaMetadata && lambdaMetadata->isAsync)
             {
                 auto outerPromise = std::make_shared<value::AsyncPromiseValue>();
-                driveAsyncInvocation(outerPromise, savedIP, savedCallStack,
-                                     savedCurrentFinallyOffset, frameBase);
+                driveAsyncInvocation(outerPromise, entry.ip, callStackPrefix(entry.depth),
+                                     entry.finallyOffset, frameBase);
                 return value::Value(
                     std::static_pointer_cast<value::PromiseValue>(outerPromise));
             }
@@ -134,56 +149,11 @@ namespace vm::runtime
             value::Value result = std::monostate{};
             if (controlFlowExecutor)
             {
-                // executionCtx->program so cross-library calls fetch the correct bytecode.
-                auto& lambdaCurrentProgram = executionCtx->program;
-                size_t targetDepth = savedCallStack.size();
-                // VK-1378: debug hook in the interop loop so breakpoints inside
-                // engine-invoked lambda callbacks pause too.
-                bool debugActive = isDebugActive();
-                while (callStack.size() > targetDepth)
+                if (!runNestedLoop(entry.depth, /*stopOnAwait=*/false, /*countInstructions=*/false, escaped))
                 {
-                    if (instructionPointer >= lambdaCurrentProgram->getInstructionCount())
-                        break;
-                    const auto& instr = lambdaCurrentProgram->getInstruction(instructionPointer);
-                    if (debugActive)
-                    {
-                        debugPauseIfNeeded();
-                    }
-                    try
-                    {
-                        executeInstruction(instr);
-                    }
-                    catch (errors::UserException& e)
-                    {
-                        auto handlerResult = exceptionHandler->handleUserException(
-                            e, instructionPointer, currentFinallyOffset);
-                        if (!handlerResult.handled)
-                        {
-                            throw;
-                        }
-                        // MYT-111: handler found the catch in a caller frame
-                        // above our reflective boundary. Roll back its mutations
-                        // so the outer VM loop's own handler runs fresh.
-                        if (callStack.size() < targetDepth)
-                        {
-                            callStack = savedCallStack;
-                            while (stackManager->size() > frameBase)
-                            {
-                                stackManager->pop();
-                            }
-                            instructionPointer = savedIP;
-                            currentFinallyOffset = savedCurrentFinallyOffset;
-                            throw;
-                        }
-                        instructionPointer = handlerResult.newInstructionPointer;
-                        if (handlerResult.jumpedToFinally)
-                        {
-                            pendingException = std::make_unique<errors::UserException>(e);
-                        }
-                        continue;
-                    }
-                    instructionPointer++;
+                    std::rethrow_exception(std::move(*escaped));  // to the handlers below
                 }
+                requireFramesUnwound(entry.depth);  // MYT-636
                 if (stackManager->size() > frameBase)
                     result = stackManager->pop();
                 while (stackManager->size() > frameBase)
@@ -194,27 +164,27 @@ namespace vm::runtime
                 result = interpretLoop();
             }
 
-            instructionPointer = savedIP;
-            callStack = savedCallStack;
-            currentFinallyOffset = savedCurrentFinallyOffset;
-
+            restoreNestedEntry(entry);
             return result;
+        }
+        catch (errors::UserException&)
+        {
+            // MYT-643: the handler stopped at the boundary, so the frames
+            // below it (the caller's) are still on the stack: decorating
+            // would replace the trace the throw recorded with theirs.
+            escaped.emplace(std::current_exception());
         }
         catch (errors::ScriptException& e)
         {
             // MYT-46: decorate using LIVE callStack BEFORE state restore.
             utils::decorateFromCallStack(e, callStack, program);
-            instructionPointer = savedIP;
-            callStack = savedCallStack;
-            currentFinallyOffset = savedCurrentFinallyOffset;
-            throw;
+            escaped.emplace(std::current_exception());
         }
         catch (...)
         {
-            instructionPointer = savedIP;
-            callStack = savedCallStack;
-            currentFinallyOffset = savedCurrentFinallyOffset;
-            throw;
+            escaped.emplace(std::current_exception());
         }
+        restoreNestedEntry(entry);
+        std::rethrow_exception(std::move(*escaped));
     }
 }

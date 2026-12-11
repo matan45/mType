@@ -147,6 +147,9 @@
     <ClInclude Include="errors\UserException.hpp">
       <Filter>errors</Filter>
     </ClInclude>
+    <ClInclude Include="types\RecordedType.hpp">
+      <Filter>types</Filter>
+    </ClInclude>
     <ClInclude Include="types\ReifiedTypeRegistry.hpp">
       <Filter>types</Filter>
     </ClInclude>
@@ -392,6 +395,9 @@
     <ClCompile Include="errors\UserException.cpp">
       <Filter>errors</Filter>
     </ClCompile>
+    <ClCompile Include="types\RecordedType.cpp">
+      <Filter>types</Filter>
+    </ClCompile>
     <ClCompile Include="types\ReifiedTypeRegistry.cpp">
       <Filter>types</Filter>
     </ClCompile>
@@ -444,6 +450,9 @@
       <Filter>value</Filter>
     </ClCompile>
     <ClCompile Include="value\SpecializedCollectionsBoxing.cpp">
+      <Filter>value</Filter>
+    </ClCompile>
+    <ClCompile Include="value\SpecializedCollectionsDispatch.cpp">
       <Filter>value</Filter>
     </ClCompile>
     <ClCompile Include="value\StringCache.cpp">

@@ -72,7 +72,7 @@ function main(): void {
     print("Total price: " + totalPrice);
 
     // Conditional type narrowing
-    Product p = order1.getProduct();
+    Product? p = order1.getProduct();
     if (p != null) {
         string name = p.getName();
         int price = p.getPrice();

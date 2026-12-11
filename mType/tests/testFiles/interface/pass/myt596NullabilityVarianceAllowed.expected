@@ -1,0 +1,6 @@
+class receiver: 4
+nullable parameter: 1
+interface receiver: 4
+empty: true
+stored: 5
+inherited: 9

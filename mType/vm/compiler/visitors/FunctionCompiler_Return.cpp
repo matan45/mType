@@ -1,4 +1,5 @@
 #include "FunctionCompiler.hpp"
+#include "VoidValueCheck.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
@@ -10,6 +11,9 @@
 #include "../../../ast/nodes/expressions/StringNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../ast/nodes/functions/ReturnNode.hpp"
+#include "ArrayLiteralRetype.hpp"
+#include "ExpectedTypeScope.hpp"
+#include "NumericWidening.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -42,7 +46,7 @@ namespace vm::compiler::visitors
             if (typeName == "string") return value::ValueType::STRING;
             if (typeName == "bool") return value::ValueType::BOOL;
             if (typeName == "void") return value::ValueType::VOID;
-            if (typeName.find("Array<") == 0 || typeName.find("[]") != std::string::npos) {
+            if (typeName.find("Array<") == 0 || ::types::TypeConversionUtils::hasArraySuffix(typeName)) {
                 return value::ValueType::ARRAY;
             }
             return value::ValueType::OBJECT;
@@ -54,23 +58,6 @@ namespace vm::compiler::visitors
                    (className == "Float" && type == value::ValueType::FLOAT) ||
                    (className == "Bool" && type == value::ValueType::BOOL) ||
                    (className == "String" && type == value::ValueType::STRING);
-        }
-    }
-
-    // MYT-352: drain open stack-object scopes before a return transfers control.
-    // Mirrors the break/continue precedent (ControlFlowCompiler::compileBreak /
-    // compileContinue) so the LEAVE-before-jump invariant holds for *all* control-
-    // flow exits, not just loop-exits. Without this, a callee inlined into a hot
-    // loop would leak pool slots into the caller's frame on every iteration:
-    // inlining elides the callee frame teardown that was the implicit backstop.
-    // Safe by the escape-analysis invariant: anything in stackObjects[] at return
-    // time has no live references past the innermost open scope.
-    void FunctionCompiler::emitStackScopeLeavesBeforeReturn(ast::ASTNode* node)
-    {
-        const uint32_t depth = ctx.loopManager.getCurrentStackScopeDepth();
-        for (uint32_t i = 0; i < depth; ++i)
-        {
-            ctx.emitter.emitWithLocation(bytecode::OpCode::STACK_SCOPE_LEAVE, node);
         }
     }
 
@@ -90,6 +77,11 @@ namespace vm::compiler::visitors
 
         bool returnTypeNullable = ::types::TypeConversionUtils::isNullableType(expectedReturnType);
         expectedReturnType = ::types::TypeConversionUtils::stripNullable(expectedReturnType);
+        // MYT-612: `return quiet();` (quiet returns void) has no value to return.
+        if (expectedReturnType != "void")
+        {
+            VoidValueCheck::requireValue(ctx, returnValue);
+        }
         std::string validationReturnType = expectedReturnType;
         if (ctx.functionFrameManager.currentFrame().isAsync)
         {
@@ -102,6 +94,21 @@ namespace vm::compiler::visitors
 
         if (returnValue)
         {
+            // MYT-613: `return <value>;` where there is nothing to return to.
+            // It compiled; only using such a call's value was an error
+            // (MYT-612). The top-level script frame (no name) is left alone.
+            if (ctx.functionFrameManager.currentFrame().isConstructor)
+            {
+                throw errors::TypeException("Cannot return a value from a constructor", node->getLocation());
+            }
+            if (expectedReturnType == "void" && !ctx.functionFrameManager.getCurrentFunctionName().empty())
+            {
+                throw errors::TypeException(
+                    "Cannot return a value from a function with return type 'void'. "
+                    "Declare the return type, or use a bare 'return;'.",
+                    node->getLocation());
+            }
+
             // MYT-280: only skip the null-safety check when the return type is a
             // generic parameter that COULD be instantiated nullable (unbound, or
             // any constraint nullable). A T bound by a non-nullable type cannot
@@ -176,7 +183,7 @@ namespace vm::compiler::visitors
                     std::string actualClassName = ctx.typeInference.inferExpressionClassName(returnValue);
 
                     bool isGenericArrayReturn = (expectedReturnType == "Array" || expectedReturnType.find("Array<") == 0);
-                    bool isConcreteArrayReturn = actualClassName.find("[]") != std::string::npos;
+                    bool isConcreteArrayReturn = ::types::TypeConversionUtils::hasArraySuffix(actualClassName);
 
                     if (!(isGenericArrayReturn && isConcreteArrayReturn))
                     {
@@ -198,10 +205,16 @@ namespace vm::compiler::visitors
                     std::string actualClassName = ctx.typeInference.inferExpressionClassName(returnValue);
 
                     bool isGenericArrayReturn = (expectedReturnType == "Array" || expectedReturnType.find("Array<") == 0);
-                    bool isConcreteArrayReturn = actualClassName.find("[]") != std::string::npos;
+                    bool isConcreteArrayReturn = ::types::TypeConversionUtils::hasArraySuffix(actualClassName);
 
                     if (!(isGenericArrayReturn && isConcreteArrayReturn) && !actualClassName.empty())
                     {
+                        // MYT-606: `return [new Dog()]` from an `Animal[]`
+                        // function is checked like the declaration
+                        // `Animal[] a = [new Dog()]` (MYT-137).
+                        actualClassName = retypeArrayLiteralForTarget(ctx, returnValue,
+                                                                      expectedReturnType, actualClassName,
+                                                                      node->getLocation());
                         bool isNullValue = ctx.typeInference.isEffectivelyNullLiteral(returnValue);
                         ctx.typeValidator.validateAssignment(
                             expectedType, expectedReturnType,
@@ -229,155 +242,6 @@ namespace vm::compiler::visitors
         }
     }
 
-    void FunctionCompiler::emitReturnWithFinally(ast::ReturnNode* node, ast::ASTNode* returnValue)
-    {
-        // Reuse the same return-value slot across all returns in the same try-finally
-        // so the finally block always loads the correct value.
-        size_t returnValueSlot = ctx.exceptionManager.getReturnValueSlot();
-        if (returnValueSlot == SIZE_MAX)
-        {
-            returnValueSlot = ctx.variableTracker.getNextLocalSlot();
-            ctx.functionFrameManager.updateMaxLocalSlot(returnValueSlot + 1);
-            ctx.exceptionManager.setReturnValueSlot(returnValueSlot);
-        }
-
-        size_t relativeReturnSlot = returnValueSlot;
-        if (ctx.functionFrameManager.isInFunction()) {
-            size_t startSlot = ctx.functionFrameManager.currentFrame().localStartSlot;
-            relativeReturnSlot = returnValueSlot - startSlot;
-        }
-
-        if (returnValue)
-        {
-            // Async: wrap in Promise before storing so we always store a Promise.
-            if (ctx.functionFrameManager.currentFrame().isAsync)
-            {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::CREATE_PROMISE, node);
-            }
-
-            ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(relativeReturnSlot), node);
-        }
-        else
-        {
-            // MYT-112: bare `return;` inside a constructor returns `this`, not null.
-            if (ctx.functionFrameManager.currentFrame().isConstructor)
-            {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, 0u, node);
-            }
-            else
-            {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
-            }
-
-            if (ctx.functionFrameManager.currentFrame().isAsync)
-            {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::CREATE_PROMISE, node);
-            }
-
-            ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(relativeReturnSlot), node);
-        }
-
-        emitStackScopeLeavesBeforeReturn(node);
-
-        size_t returnJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
-        ctx.exceptionManager.registerReturnJump(returnJump);
-    }
-
-    void FunctionCompiler::emitReturnWithOuterFinally(ast::ReturnNode* node, ast::ASTNode* returnValue)
-    {
-        size_t outerReturnValueSlot = ctx.exceptionManager.getReturnValueSlotForOuter();
-        if (outerReturnValueSlot == SIZE_MAX)
-        {
-            outerReturnValueSlot = ctx.variableTracker.getNextLocalSlot();
-            ctx.functionFrameManager.updateMaxLocalSlot(outerReturnValueSlot + 1);
-            ctx.exceptionManager.setReturnValueSlotForOuter(outerReturnValueSlot);
-        }
-
-        size_t relativeOuterReturnSlot = outerReturnValueSlot;
-        if (ctx.functionFrameManager.isInFunction()) {
-            size_t startSlot = ctx.functionFrameManager.currentFrame().localStartSlot;
-            relativeOuterReturnSlot = outerReturnValueSlot - startSlot;
-        }
-
-        if (returnValue)
-        {
-            if (ctx.functionFrameManager.currentFrame().isAsync)
-            {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::CREATE_PROMISE, node);
-            }
-            ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(relativeOuterReturnSlot),
-                                         node);
-        }
-        else
-        {
-            // MYT-112: bare `return;` inside a constructor returns `this`.
-            if (ctx.functionFrameManager.currentFrame().isConstructor)
-            {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, 0u, node);
-            }
-            else
-            {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
-            }
-
-            if (ctx.functionFrameManager.currentFrame().isAsync)
-            {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::CREATE_PROMISE, node);
-            }
-
-            ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(relativeOuterReturnSlot),
-                                         node);
-        }
-
-        emitStackScopeLeavesBeforeReturn(node);
-
-        size_t returnJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
-        ctx.exceptionManager.registerReturnJumpWithOuter(returnJump);
-    }
-
-    void FunctionCompiler::emitReturnValueBytecode(ast::ReturnNode* node, ast::ASTNode* returnValue)
-    {
-        // Fallback to ReturnNode when the value's location is missing/invalid.
-        ast::ASTNode* locationNode = (returnValue && returnValue->getLocation().getLine() > 0) ? returnValue : node;
-
-        if (returnValue)
-        {
-            if (ctx.functionFrameManager.currentFrame().isAsync)
-            {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::CREATE_PROMISE, locationNode);
-            }
-            emitStackScopeLeavesBeforeReturn(locationNode);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, locationNode);
-        }
-        else
-        {
-            // MYT-112: bare `return;` in a constructor returns `this` (slot 0),
-            // mirroring the implicit end-of-body return emitted by MethodCompilerHelper.
-            if (ctx.functionFrameManager.currentFrame().isConstructor)
-            {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, 0u, node);
-                emitStackScopeLeavesBeforeReturn(node);
-                ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, node);
-            }
-            // Async: treat return; as return null wrapped in a Promise so Promise<void>
-            // functions can use return; like regular void functions.
-            else if (ctx.functionFrameManager.currentFrame().isAsync)
-            {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
-                ctx.emitter.emitWithLocation(bytecode::OpCode::CREATE_PROMISE, node);
-                emitStackScopeLeavesBeforeReturn(node);
-                ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, node);
-            }
-            else
-            {
-                // Keep stack consistent — every call must leave exactly one value.
-                ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
-                emitStackScopeLeavesBeforeReturn(node);
-                ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, node);
-            }
-        }
-    }
-
     value::Value FunctionCompiler::compileReturn(ast::ReturnNode* node)
     {
         auto* returnValue = node->getReturnValue();
@@ -386,12 +250,7 @@ namespace vm::compiler::visitors
 
         if (returnValue)
         {
-            bool autoBoxed = tryEmitReturnAutoBoxing(returnValue);
-
-            if (!autoBoxed && !tryEmitReturnAutoUnboxing(returnValue))
-            {
-                returnValue->accept(ctx.visitor);
-            }
+            compileReturnValue(returnValue);
         }
 
         if (ctx.functionFrameManager.isInFunction())
@@ -503,24 +362,13 @@ namespace vm::compiler::visitors
             return false;
         }
 
-        std::string expectedReturnType = ctx.functionFrameManager.currentFrame().returnType;
-        if (expectedReturnType == "auto")
+        const std::string effectiveType = effectiveReturnType();
+        if (effectiveType.empty())
         {
             return false;
         }
 
-        expectedReturnType = ::types::TypeConversionUtils::stripNullable(expectedReturnType);
-        std::string effectiveReturnType = expectedReturnType;
-        if (ctx.functionFrameManager.currentFrame().isAsync)
-        {
-            std::string promiseInnerType;
-            if (unwrapAsyncPromiseReturn(expectedReturnType, promiseInnerType))
-            {
-                effectiveReturnType = promiseInnerType;
-            }
-        }
-
-        value::ValueType expectedType = declaredTypeToValueType(effectiveReturnType);
+        value::ValueType expectedType = declaredTypeToValueType(effectiveType);
         if (expectedType != value::ValueType::INT &&
             expectedType != value::ValueType::FLOAT &&
             expectedType != value::ValueType::BOOL &&
@@ -550,5 +398,41 @@ namespace vm::compiler::visitors
                                      0u,
                                      returnValue);
         return true;
+    }
+
+    void FunctionCompiler::compileReturnValue(ast::ASTNode* returnValue)
+    {
+        if (tryEmitReturnAutoBoxing(returnValue) || tryEmitReturnAutoUnboxing(returnValue))
+        {
+            return;
+        }
+        const std::string returnType = effectiveReturnType();
+        {
+            // MYT-606: a returned literal is built as the return type.
+            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArrayLiteral(returnValue, returnType));
+            returnValue->accept(ctx.visitor);
+        }
+        // MYT-606: `return 2;` from a float function returns a float.
+        NumericWidening::widenTo(ctx, returnType, returnValue);
+    }
+
+    std::string FunctionCompiler::effectiveReturnType() const
+    {
+        if (!ctx.functionFrameManager.isInFunction())
+        {
+            return "";
+        }
+        const auto& frame = ctx.functionFrameManager.currentFrame();
+        if (frame.returnType == "auto")
+        {
+            return "";
+        }
+        const std::string declared = ::types::TypeConversionUtils::stripNullable(frame.returnType);
+        std::string promiseInnerType;
+        if (frame.isAsync && unwrapAsyncPromiseReturn(declared, promiseInnerType))
+        {
+            return promiseInnerType;
+        }
+        return declared;
     }
 }

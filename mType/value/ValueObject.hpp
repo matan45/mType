@@ -35,7 +35,10 @@ namespace value
     private:
         std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDefinition;
         std::vector<Value> fields; // Indexed by field position (no hash map)
-        std::unordered_map<std::string, std::string> genericTypeBindings; // Only for generic value classes
+        // Only generic value classes bind type arguments. MYT-612: allocated
+        // on the first binding; an empty std::unordered_map still allocates
+        // (MSVC: a sentinel node and the bucket array), which every box paid.
+        std::unique_ptr<std::unordered_map<std::string, std::string>> genericTypeBindings;
         PrimitiveTypeTag primitiveTag_ = PrimitiveTypeTag::NONE;
 
     public:
@@ -48,6 +51,8 @@ namespace value
         // Field access by index (O(1))
         const Value& getFieldByIndex(size_t index) const;
         void setFieldByIndex(size_t index, const Value& value);
+        // All fields at once, in field-index order (ObjectInstance::toValueObject).
+        void assignFields(const std::vector<Value>& source) { fields = source; }
 
         // Field access by name (uses ClassDefinition field index lookup)
         Value getFieldValue(const std::string& fieldName) const;
@@ -69,6 +74,21 @@ namespace value
 
         // Structural equality
         bool equals(const ValueObject& other) const;
+
+        // MYT-621: the primitive a box holds: field 0 of a value object or an
+        // object whose class is a primitive box (Int, Float, Bool, String).
+        // Null for any other value. A field declared `Int` holds the box or,
+        // with lazy boxing, the raw primitive: equality and hashing treat the
+        // two alike.
+        static const Value* boxedPayload(const Value& v) noexcept;
+
+        // MYT-621: whether two field values are equal for structural
+        // equality. Value::operator== compares heap values by pointer, which
+        // is right for objects and arrays (they have identity) but not for a
+        // value object, which has none: `Int` fields holding equal numbers
+        // compared unequal. Here a nested value object compares by its fields
+        // and a box as the primitive it holds.
+        static bool fieldsEqual(const Value& a, const Value& b);
 
         // Primitive type tag for fast type checking (avoids string comparisons)
         PrimitiveTypeTag getPrimitiveTag() const { return primitiveTag_; }

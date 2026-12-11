@@ -1,0 +1,4 @@
+snapshot sizes: 1 1 1
+snapshot content: a=1, entry a=1
+map unchanged by list change: 1 {b=2}
+fresh keys: [b]

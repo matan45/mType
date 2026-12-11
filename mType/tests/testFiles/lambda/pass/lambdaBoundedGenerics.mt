@@ -2,22 +2,22 @@
 import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/primitives/String.mt";
 
-interface Comparable {
-    function compareTo(Comparable other) : int;
+interface Ordered {
+    function compareTo(Ordered other) : int;
 }
 
 interface Function<T, R> {
     function apply(T input) : R;
 }
 
-class Number implements Comparable {
+class Number implements Ordered {
     int value;
 
     public constructor(int v) {
         this.value = v;
     }
 
-    public function compareTo(Comparable other) : int {
+    public function compareTo(Ordered other) : int {
         Number n = (Number)other;
         return this.value - n.value;
     }

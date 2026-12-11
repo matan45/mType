@@ -24,6 +24,25 @@ namespace vm::compiler::visitors::statementCleanup
         return false;
     }
 
+    void compileStatement(CompilerContext& ctx, ast::ASTNode* stmt)
+    {
+        if (!stmt)
+        {
+            return;
+        }
+        struct Restore
+        {
+            CompilerContext& ctx;
+            ast::ASTNode* saved;
+            ~Restore() { ctx.currentStatement = saved; }
+        } restore{ctx, ctx.currentStatement};
+        ctx.currentStatement = stmt;
+        const std::size_t offsetBefore = ctx.program.getCurrentOffset();
+        stmt->accept(ctx.visitor);
+        ctx.currentStatement = restore.saved;
+        emitStatementCleanup(ctx, stmt, offsetBefore);
+    }
+
     void emitStatementCleanup(CompilerContext& ctx, ast::ASTNode* stmt, std::size_t offsetBefore)
     {
         // Path A: flagged expression statements (top-level function calls).

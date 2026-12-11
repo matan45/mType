@@ -2,6 +2,8 @@
 #include <cstddef>
 #include <cstdint>
 #include "ReflectionHandle.hpp"
+#include "../environment/Environment.hpp"
+#include "../environment/registry/ClassRegistry.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../value/ObjectInstance.hpp"
 #include "../value/NativeArray.hpp"
@@ -32,6 +34,9 @@ namespace reflection
         nativeRegistry->registerNativeFunction("__reflect_isGenericClass", { nullptr, __reflect_isGenericClass });
         nativeRegistry->registerNativeFunction("__reflect_getTypeParameters", { nullptr, __reflect_getTypeParameters });
         nativeRegistry->registerNativeFunction("__reflect_getTypeArguments", { nullptr, __reflect_getTypeArguments });
+        nativeRegistry->registerNativeFunction("__reflect_isClosed", { nullptr, __reflect_isClosed });
+        nativeRegistry->registerNativeFunction("__reflect_isArray", { nullptr, __reflect_isArray });
+        nativeRegistry->registerNativeFunction("__reflect_getComponentType", { nullptr, __reflect_getComponentType });
         nativeRegistry->registerNativeFunction("__reflect_getClassModifiers", { nullptr, __reflect_getClassModifiers });
         nativeRegistry->registerNativeFunction("__reflect_getName", { nullptr, __reflect_getName });
         nativeRegistry->registerNativeFunction("__reflect_getRawName", { nullptr, __reflect_getRawName });
@@ -194,6 +199,14 @@ namespace reflection
     {
         // Clear the reflection handle registry to avoid stale handles between tests
         ReflectionHandleRegistry::instance().clear();
+    }
+
+    void ReflectionNatives::cleanup(const environment::Environment& owner)
+    {
+        if (auto classes = owner.getClassRegistry())
+        {
+            ReflectionHandleRegistry::instance().releaseClassesOf(*classes);
+        }
     }
 
 } // namespace reflection

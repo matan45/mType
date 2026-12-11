@@ -1,0 +1,84 @@
+#include "RuntimeSubtypeChecker.hpp"
+#include <deque>
+#include <optional>
+#include <unordered_set>
+#include "../../compiler/types/SupertypeProjector.hpp"
+#include "../../../environment/Environment.hpp"
+#include "../../../environment/registry/ClassDefinition.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
+
+namespace vm::runtime::utils
+{
+    namespace
+    {
+        using ::types::TypeConversionUtils;
+        using vm::compiler::types::SupertypeProjector;
+
+        // Raw target: the receiver's class, a superclass or an interface it
+        // implements or extends, at any depth, has the target's name.
+        bool reachesByName(const runtimeTypes::klass::ClassDefinition& classDef,
+                           const std::string& receiverBase,
+                           const std::string& targetBase,
+                           const environment::Environment* env)
+        {
+            if (receiverBase == targetBase || classDef.isSubclassOf(targetBase))
+            {
+                return true;
+            }
+            // A class is reached only along the superclass chain checked
+            // above; the interface walk below cannot produce a class name.
+            if (!env || env->findClass(targetBase))
+            {
+                return false;
+            }
+
+            const SupertypeProjector projector(*env);
+            std::unordered_set<std::string> visited{receiverBase};
+            std::deque<std::string> pending{receiverBase};
+            while (!pending.empty())
+            {
+                const std::string base = std::move(pending.front());
+                pending.pop_front();
+                for (const auto& supertype : projector.substitutedSupertypes(base, {}))
+                {
+                    std::string superBase = TypeConversionUtils::extractBaseTypeName(supertype);
+                    if (superBase == targetBase)
+                    {
+                        return true;
+                    }
+                    if (visited.insert(superBase).second)
+                    {
+                        pending.push_back(std::move(superBase));
+                    }
+                }
+            }
+            return false;
+        }
+    }
+
+    bool RuntimeSubtypeChecker::isInstance(const runtimeTypes::klass::ClassDefinition& classDef,
+                                           const std::string& receiverType,
+                                           const std::string& targetType,
+                                           const environment::Environment* env)
+    {
+        const std::string receiver = TypeConversionUtils::canonicalTypeName(receiverType);
+        const std::string target = TypeConversionUtils::canonicalTypeName(targetType);
+        if (receiver == target)
+        {
+            return true;
+        }
+
+        const std::string targetBase = TypeConversionUtils::extractBaseTypeName(target);
+        if (target.find('<') == std::string::npos)
+        {
+            return reachesByName(classDef, TypeConversionUtils::extractBaseTypeName(receiver),
+                                 targetBase, env);
+        }
+        if (!env)
+        {
+            return false;
+        }
+        const std::optional<std::string> projected = SupertypeProjector(*env).project(receiver, targetBase);
+        return projected && TypeConversionUtils::canonicalTypeName(*projected) == target;
+    }
+}

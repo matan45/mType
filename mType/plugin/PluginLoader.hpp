@@ -27,6 +27,8 @@ namespace plugin
         void* osHandle = nullptr;
         std::vector<std::string> registeredNames;
         std::vector<std::unique_ptr<PluginNativeBinding>> bindings;
+        // MYT-629: the environment of the interpreter that loaded it.
+        const ::environment::Environment* owner = nullptr;
     };
 
     class PluginLoader
@@ -46,6 +48,14 @@ namespace plugin
 
         /* Process-shutdown helper. Closes every loaded handle, swallows errors. */
         void unloadAll();
+
+        /* MYT-629: unloads the plugins the interpreter owning `env` loaded,
+         * in unload()'s order; other interpreters' plugins stay. Called by
+         * ~ScriptInterpreter, while its environment and VM are alive. A
+         * plugin left loaded by a dead interpreter made the next one's load
+         * of the same file fail ("already loaded"). */
+        void unloadOwner(std::shared_ptr<::environment::Environment> env,
+                         std::shared_ptr<::vm::runtime::VirtualMachine> vm);
 
         bool isLoaded(const std::string& path) const;
 
@@ -77,6 +87,12 @@ namespace plugin
         /* Invalidates cached NativeDelegate slots in every loaded BytecodeProgram
          * so a still-warm IC doesn't jump into the freed plugin image. */
         static void invalidateNativeCaches(const std::shared_ptr<::vm::runtime::VirtualMachine>& vm);
+
+        /* unload() after the handle left loaded_: unregister, invalidate,
+         * close (the order documented there). */
+        static void finishUnload(std::unique_ptr<PluginHandle> handle,
+                                 const std::shared_ptr<::environment::Environment>& env,
+                                 const std::shared_ptr<::vm::runtime::VirtualMachine>& vm);
 
         /* MYT-316: defensive sweep for inlined-function-caller invalidation
          * on plugin unload. Plugin functions are native and not currently

@@ -1,8 +1,11 @@
 #include "JitHelpers.hpp"
+#include "../runtime/utils/NullCheckUtils.hpp"
+#include "../runtime/utils/ErrorLocationHelper.hpp"
 #include "JitHelpers_Objects.hpp"
 #include "guards/DeoptimizationHandler.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../errors/RuntimeException.hpp"
+#include "../runtime/utils/BoxingUtils.hpp"
 #include "../runtime/utils/MethodResolver.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../runtime/VirtualMachine.hpp"
@@ -13,9 +16,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+#include "../../constants/StdlibContract.hpp"
 
 namespace vm::jit
 {
+    namespace stdlib = ::constants::stdlib;
+
     bool trySpecializedCollectionCall(JitContext* ctx,
                                        const std::string& rawMethodName,
                                        size_t argCount)
@@ -30,110 +36,18 @@ namespace vm::jit
         auto* storage = receiver->getSpecializedCollection();
         if (!storage) return false;
 
+        // MYT-570: one dispatch for every path (SpecializedCollectionsDispatch.cpp).
         const std::string methodName =
             runtimeTypes::klass::SignatureUtils::extractSimpleName(rawMethodName);
-        if (!storage->isSpecializedMethod(methodName, argCount)) return false;
-
-        using Kind = value::SpecializedCollectionStorage::Kind;
-        if (storage->getKind() == Kind::MAP)
+        value::Value result;
+        if (!storage->invoke(methodName, std::span<const value::Value>(ctx->callArgs + 1, argCount),
+                             ctx->environment, result))
         {
-            if (methodName == "put")
-            {
-                value::Value oldValue;
-                if (!storage->put(ctx->callArgs[1], ctx->callArgs[2], oldValue))
-                    oldValue = nullptr;
-                ctx->returnValue = oldValue;
-                ctx->hasReturnValue = true;
-                return true;
-            }
-            if (methodName == "get")
-            {
-                value::Value result;
-                if (!storage->get(ctx->callArgs[1], result)) result = nullptr;
-                ctx->returnValue = result;
-                ctx->hasReturnValue = true;
-                return true;
-            }
-            if (methodName == "containsKey")
-            {
-                ctx->returnValue = storage->containsKey(ctx->callArgs[1]);
-                ctx->hasReturnValue = true;
-                return true;
-            }
-            if (methodName == "remove")
-            {
-                ctx->returnValue = storage->remove(ctx->callArgs[1]);
-                ctx->hasReturnValue = true;
-                return true;
-            }
-            if (methodName == "getKeys" || methodName == "toArray")
-            {
-                ctx->returnValue = storage->materializeKeys(ctx->environment);
-                ctx->hasReturnValue = true;
-                return true;
-            }
-            if (methodName == "getValues")
-            {
-                ctx->returnValue = storage->materializeValues();
-                ctx->hasReturnValue = true;
-                return true;
-            }
-            if (methodName == "containsValue")
-            {
-                ctx->returnValue = storage->containsStoredValue(ctx->callArgs[1]);
-                ctx->hasReturnValue = true;
-                return true;
-            }
+            return false;
         }
-        else
-        {
-            if (methodName == "add")
-            {
-                ctx->returnValue = storage->add(ctx->callArgs[1]);
-                ctx->hasReturnValue = true;
-                return true;
-            }
-            if (methodName == "contains")
-            {
-                ctx->returnValue = storage->contains(ctx->callArgs[1]);
-                ctx->hasReturnValue = true;
-                return true;
-            }
-            if (methodName == "remove")
-            {
-                ctx->returnValue = storage->remove(ctx->callArgs[1]);
-                ctx->hasReturnValue = true;
-                return true;
-            }
-            if (methodName == "toArray")
-            {
-                ctx->returnValue = storage->materializeKeys(ctx->environment);
-                ctx->hasReturnValue = true;
-                return true;
-            }
-        }
-
-        if (methodName == "size")
-        {
-            ctx->returnValue = static_cast<int64_t>(storage->size());
-            ctx->hasReturnValue = true;
-            return true;
-        }
-        if (methodName == "empty")
-        {
-            ctx->returnValue = storage->empty();
-            ctx->hasReturnValue = true;
-            return true;
-        }
-        if (methodName == "clear")
-        {
-            storage->clear();
-            ctx->returnValue = std::monostate{};
-            ctx->hasReturnValue = true;
-            return true;
-        }
-
-        return false;
+        ctx->returnValue = std::move(result);
+        ctx->hasReturnValue = true;
+        return true;
     }
 
     void jit_call_method(JitContext* ctx, uint32_t methodNameIndex, size_t argCount)
@@ -144,6 +58,17 @@ namespace vm::jit
         try
         {
             value::Value& objectValue = ctx->callArgs[0];
+
+            // MYT-609: a raw primitive receiver (lazy re-boxing: an Int/Float
+            // field or result held as the bare value) is boxed first, as the
+            // interpreter's CALL_METHOD does (ObjectExecutor::handleCallMethod).
+            // `acc + h.f` on a Float field calls getValue() on it; this failed
+            // ("cannot call method 'getValue'") and used to crash.
+            if (ctx->vm && (value::isInt(objectValue) || value::isFloat(objectValue) ||
+                            value::isBool(objectValue) || value::isAnyString(objectValue)))
+            {
+                objectValue = vm::runtime::utils::autoBoxPrimitive(objectValue, ctx->vm->getEnvironment());
+            }
 
             if (value::isLambda(objectValue))
             {
@@ -229,11 +154,16 @@ namespace vm::jit
                 }
             }
 
+            // MYT-615: a null receiver is the script's NullPointerException,
+            // as in the interpreter (jit_call_method_ic raises it with the
+            // call's location; this path has no instruction offset).
+            if (vm::runtime::utils::isNullValue(objectValue))
+            {
+                vm::runtime::utils::ErrorLocationHelper::throwUserException(
+                    ctx->vm ? ctx->vm->getEnvironment() : nullptr, "NullPointerException",
+                    vm::runtime::utils::nullReceiverCallMessage(methodName));
+            }
             throw errors::RuntimeException("JIT: cannot call method '" + methodName + "'");
-        }
-        catch (const OSRDeoptException&)
-        {
-            throw;
         }
         catch (...)
         {

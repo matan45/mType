@@ -1,0 +1,14 @@
+ArrayList 1
+ArrayList 2
+ArrayList 3
+LinkedList via List 10
+LinkedList via List 20
+LinkedList via List 30
+ArrayQueue via Collection 100
+ArrayQueue via Collection 200
+ArrayQueue via Collection 300
+Stack 3
+Stack 2
+Stack 1
+HashSet 7
+null action: Collection.forEach: action cannot be null

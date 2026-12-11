@@ -1,6 +1,7 @@
 #include "GenericPatternAnalyzer.hpp"
 #include <cstddef>
 #include "../../../errors/TypeException.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 #include <algorithm>
 
 namespace vm::compiler::types
@@ -112,11 +113,33 @@ namespace vm::compiler::types
         // Base case 1: Pattern is a type parameter (e.g., "T")
         if (isTypeParameter(patternTrimmed, declaredTypeParams))
         {
-            // Bind this type parameter to the concrete type
-            bindings.push_back(TypeBinding(patternTrimmed, concreteTrimmed));
+            // Bind this type parameter to the concrete type. An unknown
+            // argument type ("") says nothing about T (MYT-600).
+            if (!concreteTrimmed.empty())
+            {
+                bindings.push_back(TypeBinding(patternTrimmed, concreteTrimmed));
+            }
             return true;
         }
 
+        // MYT-600: a trailing `[]` is an array dimension, not part of a name
+        // (`"T[]"` used to be compared with `"Num[]"` as a plain name).
+        if (::types::TypeConversionUtils::hasArraySuffix(patternTrimmed) ||
+            ::types::TypeConversionUtils::hasArraySuffix(concreteTrimmed))
+        {
+            return matchArrayPattern(patternTrimmed, concreteTrimmed, declaredTypeParams, bindings);
+        }
+
+        return matchGenericArguments(patternTrimmed, concreteTrimmed, declaredTypeParams, bindings);
+    }
+
+    bool GenericPatternAnalyzer::matchGenericArguments(
+        const std::string& patternTrimmed,
+        const std::string& concreteTrimmed,
+        const std::unordered_set<std::string>& declaredTypeParams,
+        std::vector<TypeBinding>& bindings
+    ) const
+    {
         // Base case 2: Both are non-generic types (exact match required)
         std::string patternBase = substitutionService.extractBaseTypeName(patternTrimmed);
         std::string concreteBase = substitutionService.extractBaseTypeName(concreteTrimmed);
@@ -152,6 +175,34 @@ namespace vm::compiler::types
         }
 
         return true;
+    }
+
+    bool GenericPatternAnalyzer::matchArrayPattern(
+        const std::string& pattern,
+        const std::string& concrete,
+        const std::unordered_set<std::string>& declaredTypeParams,
+        std::vector<TypeBinding>& bindings
+    ) const
+    {
+        using ::types::TypeConversionUtils;
+
+        // Both sides must be arrays: `Bx<T>[]` does not match a `Bx<Num>`, and
+        // a `Bx<T>` pattern does not match a `Bx<Num>[]`.
+        if (!TypeConversionUtils::hasArraySuffix(pattern) || !TypeConversionUtils::hasArraySuffix(concrete))
+        {
+            return false;
+        }
+
+        std::string patternElement = TypeConversionUtils::peelArrayDimension(pattern);
+        std::string concreteElement = TypeConversionUtils::peelArrayDimension(concrete);
+
+        if (isTypeParameter(patternElement, declaredTypeParams) &&
+            TypeConversionUtils::stringToValueType(concreteElement) != value::ValueType::OBJECT)
+        {
+            return true; // `T[]` against `int[]`: a primitive cannot bind T
+        }
+
+        return matchPatternRecursive(patternElement, concreteElement, declaredTypeParams, bindings);
     }
 
     void GenericPatternAnalyzer::mergeBindings(

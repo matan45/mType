@@ -1,5 +1,9 @@
 import * from "../primitives/String.mt";
 import * from "../primitives/Int.mt";
+// MYT-644: what a failed operation rejects with, so a script can catch it.
+import * from "exceptions/ConnectionException.mt";
+import * from "exceptions/TimeoutException.mt";
+import * from "exceptions/DnsException.mt";
 
 // TCP client socket. Holds an integer handle into the C++ SocketRegistry; all
 // methods delegate to __net_socket_* natives.

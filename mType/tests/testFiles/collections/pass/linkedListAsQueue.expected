@@ -1,0 +1,4 @@
+peek 10, dequeue 10, size 3
+empty peekOrNull is null: true
+peek on empty: LinkedList.peek: list is empty
+class receiver peek 7

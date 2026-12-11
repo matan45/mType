@@ -1,0 +1,6 @@
+ArrayList: true/true -> false/false
+LinkedList: true/true -> false/false
+HashSet: true/true -> false/false
+ArrayQueue: true/true -> false/false
+Stack: true/true -> false/false
+class receiver: true

@@ -10,20 +10,6 @@ mtype/
 ├── premake5.lua                  # Premake build configuration
 ├── rebuild-extension.bat         # Extension rebuild script
 ├── runPremake.bat               # Premake execution script
-├── lib/                         # Standard library files
-│   ├── Object.mt
-│   ├── collections/             # Collection implementations
-│   │   ├── HashMap.mt
-│   │   ├── HashSet.mt
-│   │   ├── LinkedList.mt
-│   │   ├── List.mt
-│   │   ├── Queue.mt
-│   │   └── Stack.mt
-│   └── primitives/              # Primitive type definitions
-│       ├── Bool.mt
-│       ├── Float.mt
-│       ├── Int.mt
-│       └── String.mt
 ├── mType/                       # Core interpreter source
 │   ├── mType.vcxproj.filters
 │   ├── ast/                     # Abstract Syntax Tree
@@ -105,6 +91,13 @@ mtype/
 │   ├── tests/                   # Test framework and suites
 │   │   ├── suites/              # Test suite implementations
 │   │   ├── testFiles/           # Test case files
+│   │   │   ├── lib/             # THE STANDARD LIBRARY (there is no repo-root lib/):
+│   │   │   │                    #   Object.mt, Collection.mt, Iterable.mt, Iterator.mt,
+│   │   │   │                    #   collections/ (ArrayList, LinkedList, HashSet, HashMap,
+│   │   │   │                    #   ArrayQueue, Stack, Abstract* bases), interfaces/,
+│   │   │   │                    #   stream/ (Stream, StreamImpl, Streams, Collector(s)),
+│   │   │   │                    #   functional/, primitives/, exceptions/, utils/, ...
+│   │   │   │                    #   The mTypeLib repo (C:\matan\lib) mirrors it (MYT-489).
 │   │   │   ├── arrays/          # Array tests (pass/error)
 │   │   │   ├── class/           # Class tests (pass/error)
 │   │   │   ├── controlFlow/     # Control flow tests (pass/error)

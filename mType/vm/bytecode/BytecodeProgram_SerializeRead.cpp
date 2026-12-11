@@ -12,7 +12,7 @@ namespace vm::bytecode
         // BytecodeProgram_SerializeWrite.cpp. Reader rejects any other value
         // with a "recompile" diagnostic so a stale .mtc cannot silently
         // misexecute against a newer interpreter.
-        constexpr uint32_t BYTECODE_FORMAT_VERSION = 14;
+        constexpr uint32_t BYTECODE_FORMAT_VERSION = 18;
     }
 
     BytecodeProgram BytecodeProgram::deserialize(std::istream& in) {
@@ -142,7 +142,12 @@ namespace vm::bytecode
                 instructions[i].opcode == OpCode::BITWISE_XOR_INT ||
                 instructions[i].opcode == OpCode::LEFT_SHIFT_INT ||
                 instructions[i].opcode == OpCode::RIGHT_SHIFT_INT ||
-                instructions[i].opcode == OpCode::BITWISE_NOT_INT) {
+                instructions[i].opcode == OpCode::BITWISE_NOT_INT ||
+                // MYT-612: removed opcodes whose slots are kept.
+                instructions[i].opcode == OpCode::RESERVED_ARRAY_GET_INT ||
+                instructions[i].opcode == OpCode::RESERVED_ARRAY_SET_INT ||
+                instructions[i].opcode == OpCode::RESERVED_ARRAY_GET_INT_LOCAL ||
+                instructions[i].opcode == OpCode::RESERVED_ARRAY_SET_INT_LOCAL) {
                 throw std::runtime_error(
                     std::string("Bytecode deserialization rejected: runtime-only opcode ") +
                     getOpCodeName(instructions[i].opcode) +
@@ -190,7 +195,11 @@ namespace vm::bytecode
             in.read(reinterpret_cast<char*>(&filenameIndex), sizeof(filenameIndex));
             loc.filename = filenamePool[filenameIndex];
 
-            sourceLocations[offset] = loc;
+            // A location past the last instruction can never be asked for;
+            // a corrupt offset must not size the table.
+            if (offset <= instructions.size()) {
+                addSourceLocation(offset, loc.line, loc.column, loc.filename);
+            }
         }
     }
 

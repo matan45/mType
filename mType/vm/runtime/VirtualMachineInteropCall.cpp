@@ -1,6 +1,9 @@
 #include "VirtualMachine.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <exception>
+#include <optional>
+#include <utility>
 #include "executors/ControlFlowExecutor.hpp"
 #include "utils/InteropExceptionDecorator.hpp"
 #include "../../errors/RuntimeException.hpp"
@@ -13,21 +16,47 @@
 #include "../../value/ObjectInstance.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../environment/registry/MethodDefinition.hpp"
+#include "../../environment/registry/SignatureUtils.hpp"
 #include "../../value/AsyncPromiseValue.hpp"
 #include "../../value/PromiseValue.hpp"
 
 namespace vm::runtime
 {
+    namespace
+    {
+        // MYT-570: a store-backed HashMap / HashSet answers its intercepted
+        // methods from the native store, as every CALL_METHOD path does.
+        // Reflection Method.invoke, ScriptAPI::callMethod and plugins reach
+        // invokeMethod instead, and used to run the .mt body against the
+        // store's empty fields (size() returned 0).
+        bool tryNativeStoreCall(runtimeTypes::klass::ObjectInstance& instance,
+                                const std::string& methodName,
+                                std::span<const value::Value> args,
+                                environment::Environment* env,
+                                value::Value& out)
+        {
+            auto* storage = instance.getSpecializedCollection();
+            if (!storage)
+            {
+                return false;
+            }
+            return storage->invoke(runtimeTypes::klass::SignatureUtils::extractSimpleName(methodName),
+                                   args, env, out);
+        }
+    }
+
     value::Value VirtualMachine::invokeMethod(std::shared_ptr<runtimeTypes::klass::ObjectInstance> instance,
                                               const std::string& methodName,
                                               std::span<const value::Value> args)
     {
-        // Save current state up front so the typed catch can decorate the
-        // exception against the LIVE callStack before we restore.
-        size_t savedIP = instructionPointer;
-        std::vector<CallFrame> savedCallStack = callStack;
-        size_t savedCurrentFinallyOffset = currentFinallyOffset;
+        // MYT-643: what to put back when the call ends (its depth, not a
+        // copy of the call stack: see NestedEntry).
+        const NestedEntry entry = captureNestedEntry();
 
+        // MYT-642: an exception leaves through `escaped`, rethrown after the
+        // catch blocks (never inside one: see utils/NativeStack.hpp). An
+        // optional, so a call that throws nothing constructs nothing.
+        std::optional<std::exception_ptr> escaped;
         try
         {
             if (!program)
@@ -35,10 +64,17 @@ namespace vm::runtime
                 throw errors::RuntimeException(
                     "No program loaded - cannot invoke method in bytecode mode without compiled bytecode");
             }
+            requireNativeStackForInterop();  // MYT-642
 
             if (!instance)
             {
                 throw errors::NullPointerException("Cannot call method '" + methodName + "' on null object");
+            }
+
+            value::Value storeResult;
+            if (tryNativeStoreCall(*instance, methodName, args, environment.get(), storeResult))
+            {
+                return storeResult;
             }
 
             auto classDef = instance->getClassDefinition();
@@ -113,8 +149,8 @@ namespace vm::runtime
             if (method->getIsAsync())
             {
                 auto outerPromise = std::make_shared<value::AsyncPromiseValue>();
-                driveAsyncInvocation(outerPromise, savedIP, savedCallStack,
-                                     savedCurrentFinallyOffset, frameBase);
+                driveAsyncInvocation(outerPromise, entry.ip, callStackPrefix(entry.depth),
+                                     entry.finallyOffset, frameBase);
                 return value::Value(
                     std::static_pointer_cast<value::PromiseValue>(outerPromise));
             }
@@ -122,63 +158,11 @@ namespace vm::runtime
             value::Value result = std::monostate{};
             if (controlFlowExecutor)
             {
-                // Use executionCtx->program so cross-library calls fetch from the correct bytecode
-                auto& currentProgram = executionCtx->program;
-                size_t targetDepth = savedCallStack.size();
-                // VK-1378: this mini-loop bypasses interpretLoop, so honour the
-                // debug hook here too — otherwise breakpoints in engine-invoked
-                // methods (onUpdate etc.) never pause.
-                bool debugActive = isDebugActive();
-                while (callStack.size() > targetDepth)
+                if (!runNestedLoop(entry.depth, /*stopOnAwait=*/true, /*countInstructions=*/false, escaped))
                 {
-                    if (instructionPointer >= currentProgram->getInstructionCount())
-                        break;
-                    if (suspendedByAwait)
-                        break;
-                    const auto& instr = currentProgram->getInstruction(instructionPointer);
-                    if (debugActive)
-                    {
-                        debugPauseIfNeeded();
-                    }
-                    try
-                    {
-                        executeInstruction(instr);
-                    }
-                    catch (errors::UserException& e)
-                    {
-                        auto handlerResult = exceptionHandler->handleUserException(
-                            e, instructionPointer, currentFinallyOffset);
-                        if (!handlerResult.handled)
-                        {
-                            throw;
-                        }
-                        // MYT-111: handler found the catch in a caller frame
-                        // above our reflective boundary and has already unwound
-                        // callStack + pushed the exception value. That state
-                        // only makes sense to the *outer* VM loop; we can't
-                        // resume from it here (IP is in a popped frame). Roll
-                        // back the handler's mutations so the outer loop sees
-                        // a pristine state and invokes its own handler fresh.
-                        if (callStack.size() < targetDepth)
-                        {
-                            callStack = savedCallStack;
-                            while (stackManager->size() > frameBase)
-                            {
-                                stackManager->pop();
-                            }
-                            instructionPointer = savedIP;
-                            currentFinallyOffset = savedCurrentFinallyOffset;
-                            throw;
-                        }
-                        instructionPointer = handlerResult.newInstructionPointer;
-                        if (handlerResult.jumpedToFinally)
-                        {
-                            pendingException = std::make_unique<errors::UserException>(e);
-                        }
-                        continue;
-                    }
-                    instructionPointer++;
+                    std::rethrow_exception(std::move(*escaped));  // to the handlers below
                 }
+                requireFramesUnwound(entry.depth);  // MYT-636
                 if (!suspendedByAwait && stackManager->size() > frameBase)
                     result = stackManager->pop();
                 if (!suspendedByAwait)
@@ -201,42 +185,41 @@ namespace vm::runtime
                 return result;
             }
 
-            // Restore state
-            instructionPointer = savedIP;
-            callStack = savedCallStack;
-            currentFinallyOffset = savedCurrentFinallyOffset;
-
+            restoreNestedEntry(entry);
             return result;
+        }
+        catch (errors::UserException&)
+        {
+            // MYT-643: the handler stopped at the boundary, so the frames
+            // below it (the caller's) are still on the stack: decorating
+            // would replace the trace the throw recorded with theirs.
+            escaped.emplace(std::current_exception());
         }
         catch (errors::ScriptException& e)
         {
             // MYT-46: decorate using LIVE callStack BEFORE state restore.
             utils::decorateFromCallStack(e, callStack, program);
-            instructionPointer = savedIP;
-            callStack = savedCallStack;
-            currentFinallyOffset = savedCurrentFinallyOffset;
-            throw;
+            escaped.emplace(std::current_exception());
         }
         catch (...)
         {
-            // Restore state on error
-            instructionPointer = savedIP;
-            callStack = savedCallStack;
-            currentFinallyOffset = savedCurrentFinallyOffset;
-            throw;
+            escaped.emplace(std::current_exception());
         }
+        restoreNestedEntry(entry);
+        std::rethrow_exception(std::move(*escaped));
     }
 
     value::Value VirtualMachine::invokeStaticMethod(const std::string& className,
                                                     const std::string& methodName,
                                                     std::span<const value::Value> args)
     {
-        // Save current state up front so the typed catch can decorate the
-        // exception against the LIVE callStack before we restore.
-        size_t savedIP = instructionPointer;
-        std::vector<CallFrame> savedCallStack = callStack;
-        size_t savedCurrentFinallyOffset = currentFinallyOffset;
+        // MYT-643: what to put back when the call ends (see NestedEntry).
+        const NestedEntry entry = captureNestedEntry();
 
+        // MYT-642: an exception leaves through `escaped`, rethrown after the
+        // catch blocks (never inside one: see utils/NativeStack.hpp). An
+        // optional, so a call that throws nothing constructs nothing.
+        std::optional<std::exception_ptr> escaped;
         try
         {
             if (!program)
@@ -244,6 +227,7 @@ namespace vm::runtime
                 throw errors::RuntimeException(
                     "No program loaded - cannot invoke static method in bytecode mode without compiled bytecode");
             }
+            requireNativeStackForInterop();  // MYT-642
 
             auto classDef = environment->findClass(className);
             if (!classDef)
@@ -326,8 +310,8 @@ namespace vm::runtime
             if (method->getIsAsync())
             {
                 auto outerPromise = std::make_shared<value::AsyncPromiseValue>();
-                driveAsyncInvocation(outerPromise, savedIP, savedCallStack,
-                                     savedCurrentFinallyOffset, frameBase);
+                driveAsyncInvocation(outerPromise, entry.ip, callStackPrefix(entry.depth),
+                                     entry.finallyOffset, frameBase);
                 return value::Value(
                     std::static_pointer_cast<value::PromiseValue>(outerPromise));
             }
@@ -335,57 +319,11 @@ namespace vm::runtime
             value::Value result = std::monostate{};
             if (controlFlowExecutor)
             {
-                // Use executionCtx->program so cross-library calls fetch from the correct bytecode
-                auto& currentProgram = executionCtx->program;
-                size_t targetDepth = savedCallStack.size();
-                // VK-1378: mirror invokeMethod — debug hook in the interop loop.
-                bool debugActive = isDebugActive();
-                while (callStack.size() > targetDepth)
+                if (!runNestedLoop(entry.depth, /*stopOnAwait=*/true, /*countInstructions=*/false, escaped))
                 {
-                    if (instructionPointer >= currentProgram->getInstructionCount())
-                        break;
-                    if (suspendedByAwait)
-                        break;
-                    const auto& instr = currentProgram->getInstruction(instructionPointer);
-                    if (debugActive)
-                    {
-                        debugPauseIfNeeded();
-                    }
-                    try
-                    {
-                        executeInstruction(instr);
-                    }
-                    catch (errors::UserException& e)
-                    {
-                        auto handlerResult = exceptionHandler->handleUserException(
-                            e, instructionPointer, currentFinallyOffset);
-                        if (!handlerResult.handled)
-                        {
-                            throw;  // Re-throw if no handler found
-                        }
-                        // MYT-111: see invokeMethod for the detailed comment.
-                        // Roll back handler mutations so the outer VM loop's
-                        // own handler runs fresh against our entry state.
-                        if (callStack.size() < targetDepth)
-                        {
-                            callStack = savedCallStack;
-                            while (stackManager->size() > frameBase)
-                            {
-                                stackManager->pop();
-                            }
-                            instructionPointer = savedIP;
-                            currentFinallyOffset = savedCurrentFinallyOffset;
-                            throw;
-                        }
-                        instructionPointer = handlerResult.newInstructionPointer;
-                        if (handlerResult.jumpedToFinally)
-                        {
-                            pendingException = std::make_unique<errors::UserException>(e);
-                        }
-                        continue;
-                    }
-                    instructionPointer++;
+                    std::rethrow_exception(std::move(*escaped));  // to the handlers below
                 }
+                requireFramesUnwound(entry.depth);  // MYT-636
                 if (!suspendedByAwait && stackManager->size() > frameBase)
                     result = stackManager->pop();
                 if (!suspendedByAwait)
@@ -406,29 +344,27 @@ namespace vm::runtime
                 return result;
             }
 
-            // Restore state
-            instructionPointer = savedIP;
-            callStack = savedCallStack;
-            currentFinallyOffset = savedCurrentFinallyOffset;
-
+            restoreNestedEntry(entry);
             return result;
+        }
+        catch (errors::UserException&)
+        {
+            // MYT-643: the handler stopped at the boundary, so the frames
+            // below it (the caller's) are still on the stack: decorating
+            // would replace the trace the throw recorded with theirs.
+            escaped.emplace(std::current_exception());
         }
         catch (errors::ScriptException& e)
         {
             // MYT-46: decorate using LIVE callStack BEFORE state restore.
             utils::decorateFromCallStack(e, callStack, program);
-            instructionPointer = savedIP;
-            callStack = savedCallStack;
-            currentFinallyOffset = savedCurrentFinallyOffset;
-            throw;
+            escaped.emplace(std::current_exception());
         }
         catch (...)
         {
-            // Restore state on error
-            instructionPointer = savedIP;
-            callStack = savedCallStack;
-            currentFinallyOffset = savedCurrentFinallyOffset;
-            throw;
+            escaped.emplace(std::current_exception());
         }
+        restoreNestedEntry(entry);
+        std::rethrow_exception(std::move(*escaped));
     }
 }

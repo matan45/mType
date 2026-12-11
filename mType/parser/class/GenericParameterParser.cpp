@@ -24,70 +24,6 @@ namespace parser
         return stream.check(TokenType::LESS);
     }
 
-    std::string GenericParameterParser::parseGenericParameters()
-    {
-        std::string result;
-
-        // Parse first parameter
-        result += parseGenericParameter();
-
-        // Parse additional parameters separated by commas
-        while (tokenStream.check(TokenType::COMMA))
-        {
-            result += ", ";
-            tokenStream.advance(); // consume ','
-            result += parseGenericParameter();
-        }
-
-        return result;
-    }
-
-    std::string GenericParameterParser::parseGenericParameter()
-    {
-        // Handle type name (could be identifier or built-in type)
-        if (tokenStream.current().type == TokenType::IDENTIFIER ||
-            tokenStream.current().type == TokenType::INT ||
-            tokenStream.current().type == TokenType::FLOAT ||
-            tokenStream.current().type == TokenType::BOOL ||
-            tokenStream.current().type == TokenType::STRING_TYPE)
-        {
-            std::string paramType = std::string(tokenStream.current().stringValue);
-            auto typeLocation = tokenStream.current().location;
-            tokenStream.advance();
-
-            // Check for nested generics
-            if (tokenStream.check(TokenType::LESS))
-            {
-                paramType += "<";
-                tokenStream.advance(); // consume '<'
-
-                // Validate we have content after '<'
-                if (tokenStream.check(TokenType::GREATER))
-                {
-                    throw ParseException(
-                        "Malformed generic type '" + paramType + "<>': generic type arguments cannot be empty",
-                        typeLocation);
-                }
-
-                paramType += parseGenericParameters(); // Recursive call
-
-                // Validate matching '>' (handles >> for nested generics)
-                if (!tokenStream.checkGreaterForGeneric())
-                {
-                    throw ParseException(
-                        "Malformed generic type '" + paramType + "': expected '>' to close generic type arguments",
-                        typeLocation);
-                }
-                tokenStream.expectGreaterForGeneric(); // consume '>' (handles >> for nested generics)
-                paramType += ">";
-            }
-
-            return paramType;
-        }
-
-        throw ParseException("Expected type parameter", tokenStream.current().location);
-    }
-
     std::vector<GenericTypeParameter> GenericParameterParser::parseGenericTypeParameters()
     {
         std::vector<GenericTypeParameter> parameters;
@@ -95,8 +31,9 @@ namespace parser
         // Parse first parameter
         parameters.push_back(parseGenericTypeParameter());
 
-        // Parse additional parameters separated by commas
-        while (tokenStream.check(TokenType::COMMA))
+        // Parse additional parameters separated by commas. A pending '>' from a
+        // split `>>` (malformed `<A extends C<A>>, B>`) ends the list (MYT-600).
+        while (tokenStream.checkInGenericList(TokenType::COMMA))
         {
             tokenStream.advance(); // consume ','
             parameters.push_back(parseGenericTypeParameter());
@@ -105,6 +42,14 @@ namespace parser
         // Validate no circular dependencies in type bounds
         validateNoCircularDependencies(parameters);
 
+        return parameters;
+    }
+
+    std::vector<GenericTypeParameter> GenericParameterParser::parseDelimitedTypeParameters()
+    {
+        tokenStream.advance(); // consume '<'
+        std::vector<GenericTypeParameter> parameters = parseGenericTypeParameters();
+        tokenStream.expectGreaterForGeneric(); // consume '>' (or the pending half of '>>')
         return parameters;
     }
 

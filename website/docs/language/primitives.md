@@ -63,4 +63,21 @@ Useful when you need to pass a primitive by reference into a closure or generic 
 | `Int` → `int` | `boxed.getValue()`. |
 | anything → `string` | string interpolation `$"{value}"` or `+` concatenation. |
 
+## Increment and decrement
+
+`++` and `--` change an `int` or `float` variable, field or array element by one. The postfix form yields the value before the change, the prefix form the value after it:
+
+```mtype
+int a = 0;
+int b = a++;    // b == 0, a == 1
+int c = ++a;    // c == 2, a == 2
+
+int[] xs = [10, 20, 30];
+int i = 0;
+int first = xs[i++];   // first == 10, i == 1
+xs[i]++;               // xs[1] == 21
+```
+
+The operand is evaluated once (`xs[j++]++` increments one element and `j` once). Anything else, such as a call result (`f()++`), is a compile error.
+
 See [Standard Library / Primitives](../stdlib/primitives.md) for full method lists.

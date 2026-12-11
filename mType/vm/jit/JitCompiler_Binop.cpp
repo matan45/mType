@@ -10,102 +10,6 @@ namespace vm::jit
     using namespace asmjit;
     using namespace asmjit::x86;
 
-    namespace
-    {
-        // Returns true if comparison was fully handled (both-boxed EQ/NE).
-        // Returns false if types were unboxed and caller should fall through
-        // to primitive path.
-        bool emitCmpBoxed(JitEmissionState& s, CmpOp kind, Gp result,
-                          SlotType& lType, SlotType& rType)
-        {
-            // MYT-211: boxed-cmp path uses cc.invoke and reads boxed memory;
-            // flush before the box reads. No-op when cache is empty.
-            flushAllHints(s);
-            auto& cc = s.cc;
-            bool bothBoxed = isBoxedSlotType(lType) && isBoxedSlotType(rType);
-
-            if (!bothBoxed)
-            {
-                SlotType target = !isBoxedSlotType(lType) ? lType : rType;
-                if (target == SlotType::BOOL) target = SlotType::INT;
-                emitEnsureUnboxed(s, s.stackDepth - 1, lType,
-                    target == SlotType::FLOAT ? SlotType::FLOAT : SlotType::INT);
-                emitEnsureUnboxed(s, s.stackDepth, rType,
-                    target == SlotType::FLOAT ? SlotType::FLOAT : SlotType::INT);
-                lType = target;
-                rType = target;
-                return false;
-            }
-
-            if (kind == CmpOp::EQ || kind == CmpOp::NE)
-            {
-                constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
-
-                Gp leftAddr = cc.new_gp64();
-                cc.lea(leftAddr, Mem(s.boxedBase,
-                    static_cast<int32_t>((s.stackDepth - 1) * valueSize)));
-
-                Gp rightAddr = cc.new_gp64();
-                cc.lea(rightAddr, Mem(s.boxedBase,
-                    static_cast<int32_t>(s.stackDepth * valueSize)));
-
-                InvokeNode* inv;
-                cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_values_equal),
-                          FuncSignature::build<int64_t, const value::Value*,
-                                               const value::Value*>());
-                inv->set_arg(0, leftAddr);
-                inv->set_arg(1, rightAddr);
-                inv->set_ret(0, result);
-
-                if (kind == CmpOp::NE)
-                    cc.xor_(result, 1);
-
-                return true;
-            }
-
-            emitEnsureUnboxed(s, s.stackDepth - 1, lType, SlotType::INT);
-            emitEnsureUnboxed(s, s.stackDepth, rType, SlotType::INT);
-            lType = SlotType::INT;
-            rType = SlotType::INT;
-            return false;
-        }
-
-        void emitCmpPrimitive(JitEmissionState& s, CmpOp kind, Gp result,
-                              SlotType lType, SlotType rType)
-        {
-            auto& cc = s.cc;
-
-            if (lType == SlotType::FLOAT || rType == SlotType::FLOAT)
-            {
-                Vec right = consumeXmmHint(s, s.stackDepth);
-                Vec left = consumeXmmHint(s, s.stackDepth - 1);
-                cc.ucomisd(left, right);
-                switch (kind) {
-                    case CmpOp::EQ: cc.sete(result.r8()); break;
-                    case CmpOp::NE: cc.setne(result.r8()); break;
-                    case CmpOp::LT: cc.setb(result.r8()); break;
-                    case CmpOp::GT: cc.seta(result.r8()); break;
-                    case CmpOp::LE: cc.setbe(result.r8()); break;
-                    case CmpOp::GE: cc.setae(result.r8()); break;
-                }
-            }
-            else
-            {
-                Gp right = consumeGpHint(s, s.stackDepth);
-                Gp left = consumeGpHint(s, s.stackDepth - 1);
-                cc.cmp(left, right);
-                switch (kind) {
-                    case CmpOp::EQ: cc.sete(result.r8()); break;
-                    case CmpOp::NE: cc.setne(result.r8()); break;
-                    case CmpOp::LT: cc.setl(result.r8()); break;
-                    case CmpOp::GT: cc.setg(result.r8()); break;
-                    case CmpOp::LE: cc.setle(result.r8()); break;
-                    case CmpOp::GE: cc.setge(result.r8()); break;
-                }
-            }
-        }
-    }
-
     void emitGenericBinop(JitEmissionState& s, uint64_t helperFn,
                           SlotType lType, SlotType rType)
     {
@@ -129,12 +33,22 @@ namespace vm::jit
         cc.lea(resultAddr, Mem(s.ctxPtr, offsetof(JitContext, callArgs)
                                 + static_cast<int32_t>(2 * valueSize)));
 
+        // MYT-609: the helper (jit_generic_*) returns a status; an error is
+        // the interpreter's, left through the pending-exception exit.
+        Gp ipReg = cc.new_gp64();
+        cc.mov(ipReg, static_cast<int64_t>(s.currentIP));
         InvokeNode* inv;
         cc.invoke(Out(inv), helperFn,
-                  FuncSignature::build<void, value::Value*, const value::Value*, const value::Value*>());
+                  FuncSignature::build<int64_t, value::Value*, const value::Value*, const value::Value*,
+                                       JitContext*, uint64_t>());
         inv->set_arg(0, resultAddr);
         inv->set_arg(1, leftAddr);
         inv->set_arg(2, rightAddr);
+        inv->set_arg(3, s.ctxPtr);
+        inv->set_arg(4, ipReg);
+        Gp status = cc.new_gp64();
+        inv->set_ret(0, status);
+        emitStatusExit(s, status);
 
         // MYT-254: when either operand is string-like or BOXED, the helper
         // (jit_generic_add) may return a STRING value via the string-concat
@@ -158,6 +72,7 @@ namespace vm::jit
                       FuncSignature::build<void, value::Value*, const value::Value*>());
             cpInv->set_arg(0, destAddr);
             cpInv->set_arg(1, resultAddr);
+            emitMirrorBoxedPayload(s, s.stackDepth - 1);
             s.slotTypes.push_back(SlotType::BOXED);
         }
         else
@@ -167,32 +82,5 @@ namespace vm::jit
             emitUnbox(s, resultAddr, s.stackDepth - 1, resType);
             s.slotTypes.push_back(resType);
         }
-    }
-
-    void emitCmp(JitEmissionState& s, CmpOp kind)
-    {
-        auto& cc = s.cc;
-        s.stackDepth--;
-        SlotType rType = popType(s);
-        SlotType lType = popType(s);
-
-        Gp result = cc.new_gp64();
-        cc.xor_(result, result);
-
-        if (isBoxedSlotType(lType) || isBoxedSlotType(rType))
-        {
-            if (emitCmpBoxed(s, kind, result, lType, rType))
-            {
-                cc.mov(Mem(s.stackBase, (s.stackDepth - 1) * 8), result);
-                s.slotTypes.push_back(SlotType::BOOL);
-                return;
-            }
-        }
-
-        emitCmpPrimitive(s, kind, result, lType, rType);
-        // MYT-211: write the boolean result via publishGpHint (always writes
-        // stackBase). Same final memory state as the original cc.mov.
-        s.slotTypes.push_back(SlotType::BOOL);
-        publishGpHint(s, s.stackDepth - 1, result);
     }
 }

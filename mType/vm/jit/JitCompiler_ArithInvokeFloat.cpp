@@ -22,8 +22,14 @@ namespace vm::jit
         s.stackDepth--;
         SlotType rType = popType(s);
         SlotType lType = popType(s);
-        emitEnsureUnboxed(s, s.stackDepth, rType, SlotType::FLOAT);
-        emitEnsureUnboxed(s, s.stackDepth - 1, lType, SlotType::FLOAT);
+        // MYT-609: see emitFloatArithOps — a raw INT/BOOL slot is not a double.
+        if (isRawIntOrBool(lType) || isRawIntOrBool(rType))
+        {
+            s.compileFailed = true;
+            return true;
+        }
+        emitInvokeUnboxed(s, s.stackDepth, rType, SlotType::FLOAT, /*isReceiver=*/false);
+        emitInvokeUnboxed(s, s.stackDepth - 1, lType, SlotType::FLOAT, /*isReceiver=*/true);
 
         if (op == OpCode::INVOKE_FLOAT_DIV)
         {
@@ -37,9 +43,7 @@ namespace vm::jit
             Label nz = cc.new_label();
             cc.jp(nz);   // unordered (NaN): skip zero trap
             cc.jne(nz);  // non-zero: skip zero trap
-            InvokeNode* dz;
-            cc.invoke(Out(dz), reinterpret_cast<uint64_t>(jit_throw_div_by_zero),
-                      FuncSignature::build<void>());
+            emitRuntimeErrorExit(s, JitRuntimeError::FloatDivideByZero);
             cc.bind(nz);
             cc.divsd(left, right);
             cc.movsd(Mem(s.stackBase, (s.stackDepth - 1) * 8), left);
@@ -138,7 +142,7 @@ namespace vm::jit
     {
         auto& cc = s.cc;
         SlotType rType = popType(s);
-        emitEnsureUnboxed(s, s.stackDepth - 1, rType, SlotType::FLOAT);
+        emitInvokeUnboxed(s, s.stackDepth - 1, rType, SlotType::FLOAT, /*isReceiver=*/true);
 
         Vec val = cc.new_xmm();
         cc.movsd(val, Mem(s.stackBase, (s.stackDepth - 1) * 8));
@@ -171,7 +175,7 @@ namespace vm::jit
     bool emitInvokeFloatGetValue(JitEmissionState& s)
     {
         SlotType rType = popType(s);
-        emitEnsureUnboxed(s, s.stackDepth - 1, rType, SlotType::FLOAT);
+        emitInvokeUnboxed(s, s.stackDepth - 1, rType, SlotType::FLOAT, /*isReceiver=*/true);
         s.slotTypes.push_back(SlotType::FLOAT);
         return true;
     }

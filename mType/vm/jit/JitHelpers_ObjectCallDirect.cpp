@@ -1,0 +1,134 @@
+#include "JitHelpers.hpp"
+#include "../../errors/RuntimeException.hpp"
+#include "../../value/ObjectInstance.hpp"
+#include "../../value/ValueShim.hpp"
+#include "../bytecode/BytecodeProgram.hpp"
+#include "../runtime/VirtualMachine.hpp"
+#include <cstddef>
+#include <exception>
+#include <string>
+#include <utility>
+
+// Direct JIT->JIT method dispatch (split out of JitHelpers_ObjectCallIC.cpp).
+namespace vm::jit
+{
+    size_t jitProgramIndexOf(const JitContext* ctx, const bytecode::BytecodeProgram* program)
+    {
+        const auto& loadedPrograms = ctx->vm->getLoadedPrograms();
+        for (size_t i = 0; i < loadedPrograms.size(); ++i)
+        {
+            if (loadedPrograms[i] == program)
+                return i;
+        }
+        return ctx->vm->getCallStack().empty() ? 0 : ctx->vm->getCallStack().back().programIndex;
+    }
+
+    namespace
+    {
+        using FunctionMetadata = bytecode::BytecodeProgram::FunctionMetadata;
+
+        vm::runtime::CallFrame methodFrame(const JitContext* ctx,
+                                           const bytecode::BytecodeProgram* calleeProgram,
+                                           const std::string& qualifiedName,
+                                           const std::string& definingClassName,
+                                           size_t argCountPlusReceiver)
+        {
+            const size_t savedStackSize = ctx->stackManager ? ctx->stackManager->size() : 0;
+            vm::runtime::CallFrame frame;
+            frame.returnAddress = ctx->vm->getInstructionPointer();
+            frame.frameBase = savedStackSize;
+            frame.localBase = savedStackSize;
+            frame.functionName = calleeProgram->internFrameName(qualifiedName);
+            frame.definingClassName = definingClassName;
+            frame.programIndex = jitProgramIndexOf(ctx, calleeProgram);
+            if (argCountPlusReceiver > 0)
+            {
+                const value::Value& receiver = ctx->callArgs[0];
+                if (value::isObject(receiver))
+                    frame.thisInstance = value::asObject(receiver);
+                else if (value::isStackObject(receiver))
+                    frame.thisInstanceRaw = value::asObjectInstanceRaw(receiver);
+            }
+            return frame;
+        }
+
+        void initNestedContext(JitContext& nestedCtx, JitContext* ctx,
+                               const bytecode::BytecodeProgram* calleeProgram,
+                               const std::string& definingClassName, size_t argCountPlusReceiver)
+        {
+            nestedCtx.args = ctx->callArgs;
+            nestedCtx.argCount = argCountPlusReceiver;
+            nestedCtx.hasReturnValue = false;
+            nestedCtx.program = calleeProgram;
+            nestedCtx.stackManager = ctx->stackManager;
+            nestedCtx.environment = ctx->environment;
+            nestedCtx.vm = ctx->vm;
+            nestedCtx.jitCodeCache = ctx->jitCodeCache;
+            nestedCtx.icTable = ctx->icTable;
+            nestedCtx.callingClassName = definingClassName.empty() ? ctx->callingClassName : definingClassName;
+        }
+    }
+
+    // Direct JIT->JIT method dispatch recreates the runtime boundary that
+    // callMethodFromJitDirect used to provide. A raw function pointer isn't
+    // enough: library callees must run with their owning BytecodeProgram
+    // (constant pool, metadata, nested IC lookups) and the VM call stack
+    // needs a method frame while the nested JIT body is active so exception
+    // handling, access checks, and stack traces see the callee.
+    void jit_call_method_direct(JitContext* ctx,
+                                 const void* cachedJit,
+                                 const bytecode::BytecodeProgram* calleeProgram,
+                                 const void* funcMetadata,
+                                 size_t argCountPlusReceiver)
+    {
+        if (ctx->pendingException) return;
+        if (!cachedJit || !ctx->vm) return;
+        const auto* funcMeta = static_cast<const FunctionMetadata*>(funcMetadata);
+        if (!calleeProgram || !funcMeta) return;
+
+        // Mirror tryJitDispatchResolved's native-recursion guard.
+        if (ctx->vm->getJitNativeDepth() >= vm::runtime::VirtualMachine::MAX_JIT_NATIVE_DEPTH)
+        {
+            ctx->pendingException = std::make_exception_ptr(errors::RuntimeException(
+                "JIT: native recursion depth exceeded in direct dispatch"));
+            return;
+        }
+
+        auto fn = reinterpret_cast<void(*)(JitContext*)>(const_cast<void*>(cachedJit));
+        const std::string& qualifiedName = funcMeta->mangledName.empty()
+            ? funcMeta->name : funcMeta->mangledName;
+        std::string definingClassName;
+        const size_t colonPos = qualifiedName.find("::");
+        if (colonPos != std::string::npos)
+            definingClassName = qualifiedName.substr(0, colonPos);
+
+        JitContext nestedCtx{};
+        initNestedContext(nestedCtx, ctx, calleeProgram, definingClassName, argCountPlusReceiver);
+
+        // MYT-611: the frame push is inside the try. At the call-stack limit
+        // it throws the stack-overflow error, which used to leave this helper
+        // through the calling JIT frame (no unwind data).
+        bool framePushed = false;
+        ctx->vm->incrementJitNativeDepth();
+        try {
+            ctx->vm->pushCallFrame(methodFrame(ctx, calleeProgram, qualifiedName, definingClassName,
+                                               argCountPlusReceiver));
+            framePushed = true;
+            fn(&nestedCtx);
+        } catch (...) {
+            ctx->pendingException = std::current_exception();
+        }
+        ctx->vm->decrementJitNativeDepth();
+        if (framePushed)
+            ctx->vm->popCallStack();
+
+        if (nestedCtx.pendingException && !ctx->pendingException) {
+            ctx->pendingException = nestedCtx.pendingException;
+            return;
+        }
+        if (ctx->pendingException) return;
+
+        ctx->returnValue = std::move(nestedCtx.returnValue);
+        ctx->hasReturnValue = nestedCtx.hasReturnValue;
+    }
+}

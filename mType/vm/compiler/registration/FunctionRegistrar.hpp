@@ -5,9 +5,22 @@
 #include "../../bytecode/BytecodeProgram.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include <memory>
+#include <string>
+#include <unordered_set>
+#include <utility>
+#include <vector>
 
 namespace vm::compiler::registration
 {
+    // PHASE 2 / MYT-602: for each parameter, the declared type parameters its
+    // type mentions inside type arguments (`T[]`, `Box<T>`; a bare `T` counts
+    // nothing). Filled into FunctionMetadata::parameterTypeParameterUsage, it
+    // turns on nested inference (T from a T[] argument). Shared by free
+    // functions and generic static methods.
+    std::vector<std::unordered_set<std::string>> computeParameterTypeParameterUsage(
+        const std::vector<std::pair<std::string, std::shared_ptr<ast::GenericType>>>& parameters,
+        const std::vector<ast::GenericTypeParameter>& typeParameters);
+
     /**
      * Pre-registers function signatures before compilation
      * This allows forward references and mutual recursion

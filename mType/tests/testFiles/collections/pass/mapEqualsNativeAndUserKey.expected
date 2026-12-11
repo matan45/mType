@@ -1,0 +1,7 @@
+native equal: true, hashes equal: true
+native value differs: false
+string keys via Map: true
+string keys, extra key: false
+user keys (colliding hashes): true, hashes equal: true
+same size, other key: false
+map equals list: false

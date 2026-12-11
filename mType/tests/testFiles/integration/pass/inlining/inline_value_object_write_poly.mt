@@ -1,11 +1,17 @@
 // MYT-346: polymorphic IC variant. Two value classes (CounterA, CounterB)
 // share a `bumpAndGet` method shape; alternating receivers in a hot loop
-// forces the method-IC to POLYMORPHIC state, exercising the per-arm
-// materialisation path in emitInlinedMethodCallPoly. Each call still
-// returns 1 (value-class temp materialise-and-discard semantics) so the
-// total is exactly the iteration count.
+// exercise the per-arm materialisation path in emitInlinedMethodCallPoly.
+//
+// MYT-631: called on a variable, the changed value is written back into the
+// variable, so each counter counts: 2 * (1 + 2 + ... + 500). One call site
+// that sees both classes through an interface-typed element runs on a copy
+// (the materialised receiver of MYT-346), and every call returns 1.
 
-value class CounterA {
+interface Bumper {
+    function bumpAndGet(): int;
+}
+
+value class CounterA implements Bumper {
     public int n;
 
     public constructor(int n) {
@@ -18,7 +24,7 @@ value class CounterA {
     }
 }
 
-value class CounterB {
+value class CounterB implements Bumper {
     public int n;
 
     public constructor(int n) {
@@ -42,3 +48,16 @@ for (int i = 0; i < 1000; i = i + 1) {
     }
 }
 print(total);
+
+Bumper[] both = new Bumper[2];
+both[0] = new CounterA(0);
+both[1] = new CounterB(0);
+int copies = 0;
+for (int i = 0; i < 1000; i = i + 1) {
+    copies = copies + both[i % 2].bumpAndGet();
+}
+print(copies);
+
+// Expected output:
+// 250500
+// 1000

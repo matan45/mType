@@ -3,6 +3,8 @@
 #include "../../../value/ValueType.hpp"
 #include "../../../errors/SourceLocation.hpp"
 #include "../../../token/TokenType.hpp"
+#include <functional>
+#include <optional>
 #include <string>
 #include <memory>
 #include <unordered_set>
@@ -33,6 +35,34 @@ namespace vm::compiler::types
             bool isNullableTarget = true
         ) const;
 
+        // MYT-600: one assignability rule for object and array class names,
+        // shared by declarations, reassignment, returns, element stores, field
+        // stores and argument passing.
+        enum class ObjectAssignability
+        {
+            Ok,
+            BaseMismatch,            // unrelated classes / interfaces
+            TypeArgumentMismatch,    // Bx<Apple> vs Bx<Pear>: generic arguments are invariant
+            ArrayDimensionMismatch,  // Num[] vs Num[][]
+            ArrayElementMismatch     // Animal[] vs Dog[]: arrays are invariant (MYT-137)
+        };
+
+        // Can a value of class `source` be stored where `target` is declared?
+        // Generic arguments are compared after viewing `source` as `target`'s
+        // class (SupertypeProjector). An argument that is not concrete (an
+        // unbound type parameter, an unknown name) never causes a mismatch;
+        // `calleeTypeParameters` adds the callee's own parameter names, which
+        // can survive substitution at a call site.
+        ObjectAssignability classifyObjectAssignment(
+            const std::string& target,
+            const std::string& source,
+            const std::unordered_set<std::string>* calleeTypeParameters = nullptr
+        ) const;
+
+        // Names the type parameters in scope at the current compile point
+        // (class, method, function). Set by BytecodeCompiler.
+        void setTypeParameterOracle(std::function<bool(const std::string&)> oracle);
+
         // Binary operation validation
         void validateBinaryOperation(
             value::ValueType leftType,
@@ -62,8 +92,38 @@ namespace vm::compiler::types
             const ast::SourceLocation& location
         ) const;
 
+        // MYT-614 (for-each source validation, TypeValidator_Operations.cpp).
+        // The X of the Iterable<X> that `sourceType` is, through `extends` and
+        // `implements` with type arguments substituted: Int for List<Int>,
+        // K for Map<K,V>, Player for a `Roster implements Iterable<Player>`.
+        // nullopt when the source is not an Iterable or is used raw.
+        // Public since MYT-620: the for-each compiler asks it of a type
+        // parameter's bounds.
+        std::optional<std::string> projectedIterableElement(const std::string& sourceType) const;
+
     private:
         std::shared_ptr<environment::Environment> environment;
+        std::function<bool(const std::string&)> typeParameterOracle;
+
+        // MYT-600 (TypeValidator_Generics.cpp)
+        bool typeArgumentsConflict(
+            const std::string& target,
+            const std::string& source,
+            const std::unordered_set<std::string>* calleeTypeParameters) const;
+        bool isConcreteTypeArgument(
+            const std::string& typeArgument,
+            const std::unordered_set<std::string>* calleeTypeParameters) const;
+        ObjectAssignability classifyArrayAssignment(
+            const std::string& target,
+            const std::string& source,
+            const std::unordered_set<std::string>* calleeTypeParameters) const;
+
+        // MYT-612 (TypeValidator_Generics.cpp): may a reference of type
+        // `left` and one of type `right` point at the same object (Java's
+        // rule for `==` between references)?
+        bool referencesComparable(const std::string& left, const std::string& right) const;
+        bool isTypeParameterName(const std::string& name) const;
+        bool interfaceMeetsOpenType(const std::string& interfaceName, const std::string& other) const;
 
         // Helper methods
         bool checkInterfaceHierarchy(
@@ -79,6 +139,13 @@ namespace vm::compiler::types
             const std::string& interfaceName,
             std::unordered_set<std::string>& visited
         ) const;
+
+        // The by-name check used when no projection exists; throws unless the
+        // class or interface `sourceType` names reaches Iterable.
+        void requireIterableByName(const std::string& sourceType, const std::string& className,
+                                   const ast::SourceLocation& location) const;
+        void requireLoopVariableAccepts(const std::string& loopVarType, const std::string& elementType,
+                                        const std::string& className, const ast::SourceLocation& location) const;
 
         // Helper methods for validateAssignment
         std::string normalizeArrayType(const std::string& type) const;
@@ -99,6 +166,8 @@ namespace vm::compiler::types
                                        token::TokenType op, bool leftIsNull, bool rightIsNull) const;
         bool isLogicalOperationValid(value::ValueType leftType, value::ValueType rightType) const;
         bool isBitwiseOperationValid(value::ValueType leftType, value::ValueType rightType) const;
+        void throwBinaryOperationError(const std::string& leftText, const std::string& rightText, token::TokenType op,
+                                       const ast::SourceLocation& location) const;
         void throwBinaryOperationError(value::ValueType leftType, value::ValueType rightType, token::TokenType op,
                                        const ast::SourceLocation& location) const;
     };

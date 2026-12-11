@@ -29,6 +29,7 @@ namespace vm::jit
             static_cast<uint8_t>(OpCode::MUL_INT),
             static_cast<uint8_t>(OpCode::DIV_INT),
             static_cast<uint8_t>(OpCode::NEG),
+            static_cast<uint8_t>(OpCode::INT_TO_FLOAT),
             static_cast<uint8_t>(OpCode::INC),
             static_cast<uint8_t>(OpCode::DEC),
 
@@ -151,12 +152,8 @@ namespace vm::jit
             static_cast<uint8_t>(OpCode::ARRAY_GET_ALIAS),  // MYT-303
             static_cast<uint8_t>(OpCode::ARRAY_SET),
             static_cast<uint8_t>(OpCode::ARRAY_LENGTH),
-            static_cast<uint8_t>(OpCode::ARRAY_GET_INT),
-            static_cast<uint8_t>(OpCode::ARRAY_SET_INT),
             static_cast<uint8_t>(OpCode::ARRAY_GET_FIELD),
             static_cast<uint8_t>(OpCode::ARRAY_SET_FIELD),
-            static_cast<uint8_t>(OpCode::ARRAY_GET_INT_LOCAL),
-            static_cast<uint8_t>(OpCode::ARRAY_SET_INT_LOCAL),
             static_cast<uint8_t>(OpCode::ARRAY_LENGTH_LOCAL),
 
             static_cast<uint8_t>(OpCode::INSTANCEOF),
@@ -167,7 +164,10 @@ namespace vm::jit
 
             static_cast<uint8_t>(OpCode::NEW_VALUE_OBJECT),
             static_cast<uint8_t>(OpCode::OBJECT_TO_VALUE),
+            static_cast<uint8_t>(OpCode::VALUE_TO_OBJECT),  // MYT-631
             static_cast<uint8_t>(OpCode::CREATE_PROMISE),
+            // MYT-625: function JIT only; canCompileLoopOSR rejects it.
+            static_cast<uint8_t>(OpCode::THROW),
             static_cast<uint8_t>(OpCode::OBJECT_TO_VALUE_CREATE_PROMISE),
             static_cast<uint8_t>(OpCode::CREATE_PROMISE_RETURN_VALUE),
             static_cast<uint8_t>(OpCode::AWAIT),
@@ -268,6 +268,8 @@ namespace vm::jit
                 cc.mov(tmp, static_cast<int64_t>(bits));
                 cc.mov(Mem(s.stackBase, s.stackDepth * 8), tmp);
                 s.slotTypes.push_back(SlotType::FLOAT);
+                // MYT-611: memory only; the slot's hint must not outlive it.
+                clearSlotHint(s, s.stackDepth);
                 s.stackDepth++;
                 return true;
             }

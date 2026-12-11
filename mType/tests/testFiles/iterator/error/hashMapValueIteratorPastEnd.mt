@@ -1,5 +1,5 @@
-// Test: HashMap value iterator past end
-// Purpose: Verify exception is thrown when calling next() past the last value
+// Error: HashMap value iterator past end
+// Purpose (MYT-571): verify NoSuchElementException is thrown when calling next() past the last value
 
 import * from "../../lib/collections/HashMap.mt";
 import * from "../../lib/primitives/String.mt";

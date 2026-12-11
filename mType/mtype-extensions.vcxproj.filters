@@ -165,6 +165,9 @@
     <ClInclude Include="net\NetNatives.hpp">
       <Filter>net</Filter>
     </ClInclude>
+    <ClInclude Include="net\NetPlatform.hpp">
+      <Filter>net</Filter>
+    </ClInclude>
     <ClInclude Include="net\Socket.hpp">
       <Filter>net</Filter>
     </ClInclude>
@@ -267,6 +270,9 @@
     <ClInclude Include="reflection\AnnotationInstanceFactory.hpp">
       <Filter>reflection</Filter>
     </ClInclude>
+    <ClInclude Include="reflection\ReflectionArrayMirror.hpp">
+      <Filter>reflection</Filter>
+    </ClInclude>
     <ClInclude Include="reflection\ReflectionHandle.hpp">
       <Filter>reflection</Filter>
     </ClInclude>
@@ -295,6 +301,9 @@
       <Filter>services</Filter>
     </ClInclude>
     <ClInclude Include="services\ImportResolver.hpp">
+      <Filter>services</Filter>
+    </ClInclude>
+    <ClInclude Include="services\LoadedDefinitionFacts.hpp">
       <Filter>services</Filter>
     </ClInclude>
     <ClInclude Include="services\NativeFunctionRegistry.hpp">
@@ -446,6 +455,9 @@
     <ClCompile Include="net\NetNatives.cpp">
       <Filter>net</Filter>
     </ClCompile>
+    <ClCompile Include="net\NetNatives_Server.cpp">
+      <Filter>net</Filter>
+    </ClCompile>
     <ClCompile Include="net\SocketRegistry.cpp">
       <Filter>net</Filter>
     </ClCompile>
@@ -536,6 +548,9 @@
     <ClCompile Include="reflection\AnnotationInstanceFactory.cpp">
       <Filter>reflection</Filter>
     </ClCompile>
+    <ClCompile Include="reflection\ReflectionArrayMirror.cpp">
+      <Filter>reflection</Filter>
+    </ClCompile>
     <ClCompile Include="reflection\ReflectionHandle.cpp">
       <Filter>reflection</Filter>
     </ClCompile>
@@ -594,6 +609,9 @@
       <Filter>services</Filter>
     </ClCompile>
     <ClCompile Include="services\ImportResolver.cpp">
+      <Filter>services</Filter>
+    </ClCompile>
+    <ClCompile Include="services\LoadedDefinitionFacts.cpp">
       <Filter>services</Filter>
     </ClCompile>
     <ClCompile Include="services\NativeFunctionRegistry.cpp">

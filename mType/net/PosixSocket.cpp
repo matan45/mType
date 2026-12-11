@@ -209,6 +209,7 @@ namespace net
     }
 
     void PosixSocketServer::start(int port,
+                                  const std::string& host,
                                   std::function<void(uintptr_t)> onAccept,
                                   std::function<void(const std::string&)> onError)
     {
@@ -228,6 +229,11 @@ namespace net
         addr.sin_family      = AF_INET;
         addr.sin_port        = htons(static_cast<uint16_t>(port));
         addr.sin_addr.s_addr = htonl(INADDR_ANY);
+        if (!host.empty() && inet_pton(AF_INET, host.c_str(), &addr.sin_addr) != 1)
+        {
+            ::close(s);
+            throw std::runtime_error("connection:invalid bind address '" + host + "'");
+        }
 
         if (bind(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) < 0)
         {
@@ -243,7 +249,15 @@ namespace net
             int savedErrno = errno;
             ::close(s);
             throw std::runtime_error(
-                std::string("listen failed: ") + std::strerror(savedErrno));
+                std::string("connection:listen failed: ") + std::strerror(savedErrno));
+        }
+
+        // MYT-644: the port bound, which the system picked for port 0.
+        sockaddr_in bound{};
+        socklen_t boundLen = sizeof(bound);
+        if (getsockname(s, reinterpret_cast<sockaddr*>(&bound), &boundLen) == 0)
+        {
+            boundPortValue.store(ntohs(bound.sin_port));
         }
 
         listenFd.store(s);

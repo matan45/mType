@@ -32,7 +32,9 @@ class Counter {
 }
 
 // 6 elements: 4 Dogs, 2 Cats. Looped 200 times to exercise warm-up.
-Animal[] zoo = new Animal[6];
+// MYT-602: declared Object[] to match count(Object[] xs). Arrays are
+// invariant, so an Animal[] argument is rejected like an assignment.
+Object[] zoo = new Object[6];
 zoo[0] = new Dog();
 zoo[1] = new Cat();
 zoo[2] = new Dog();

@@ -304,7 +304,9 @@ namespace tests::testSuite
                                   passPath + "inlining/inline_recursive_guard.mt");
         // MYT-167 Phase F-e: value-object receivers inline for read-only methods;
         // write-containing callees originally fell through (now materialise — see
-        // MYT-346 below).
+        // MYT-346 below). MYT-631: the three write fixtures print two lines, the
+        // call on a variable (written back) and the call through an interface
+        // (the materialised copy these were written for).
         addOutputVerificationTest("Inline Value Object Read-Only",
                                   passPath + "inlining/inline_value_object_readonly.mt");
         addOutputVerificationTest("Inline Value Object Write Skip",
@@ -317,6 +319,12 @@ namespace tests::testSuite
                                   passPath + "inlining/inline_value_object_write_osr.mt");
         addOutputVerificationTest("Inline Value Object Write Poly",
                                   passPath + "inlining/inline_value_object_write_poly.mt");
+
+        // MYT-628: a peephole pair whose second instruction a jump lands on
+        // was removed when an earlier rewrite in the same pass had shortened
+        // the program (the pass's jump-target analysis was stale).
+        addOutputVerificationTest("MYT-628 Peephole Keeps A Jump Target After A Shrinking Rewrite",
+                                  passPath + "myt628PeepholeJumpTargetAfterShrink.mt");
 
         // MYT-164 Phase F-b: internal jumps + nested inlining.
         addOutputVerificationTest("Inline With If/Else Branches",
@@ -588,6 +596,8 @@ namespace tests::testSuite
                                   benchmarkPath + "function_call_medium_hot.mt");
         addOutputVerificationTest("Benchmark: generic_dispatch_hot",
                                   benchmarkPath + "generic_dispatch_hot.mt");
+        addOutputVerificationTest("Benchmark: generic_instance_dispatch_hot",
+                                  benchmarkPath + "generic_instance_dispatch_hot.mt");
         addOutputVerificationTest("Benchmark: inline_branching",
                                   benchmarkPath + "inline_branching.mt");
         addOutputVerificationTest("Benchmark: inline_monomorphic",
@@ -608,6 +618,8 @@ namespace tests::testSuite
                                   benchmarkPath + "lambda_closure_hot.mt");
         // lexer_stress skipped: --no-jit reference run exits non-zero;
         // needs separate investigation before it can be a regression test.
+        // list_sort_sorted_probe skipped too (MYT-568): it overflows the VM
+        // call stack by design; see the MYT-568 block below.
         addOutputVerificationTest("Benchmark: linked_list_nested_hot",
                                   benchmarkPath + "linked_list_nested_hot.mt");
         // MYT-173 follow-up: 6 subclasses overflow IC_MAX_POLYMORPHIC_ENTRIES.
@@ -672,11 +684,10 @@ namespace tests::testSuite
         //   - value_class_mut_hot           : value-class write-skip path
         //   - int_only_arith_hot            : pure-INT arithmetic (companion to mixed loop)
         //
-        // MYT-346: value_class_mut_hot currently FAILS under --jit (the OSR-
-        // compiled body diverges from the interpreter on value-class write
-        // methods past the OSR threshold — JIT prints total=500 vs the
-        // correct interpreter result total=2000000). Kept in the suite as a
-        // regression canary that will pass once the OSR path is fixed.
+        // MYT-346: value_class_mut_hot is a regression canary for the fixed
+        // OSR divergence on value-class write methods (JIT once printed
+        // total=500 against the interpreter's total=2000000). MYT-631: the
+        // receiver is written back now, so the total is 1 + 2 + ... + N.
         // ====================================
         addOutputVerificationTest("Benchmark: deep_inheritance_hot",
                                   benchmarkPath + "deep_inheritance_hot.mt");
@@ -700,6 +711,42 @@ namespace tests::testSuite
                                   benchmarkPath + "value_class_mut_hot.mt");
         addOutputVerificationTest("Benchmark: int_only_arith_hot",
                                   benchmarkPath + "int_only_arith_hot.mt");
+        // MYT-611: boxed field vs raw primitive comparisons.
+        addOutputVerificationTest("Benchmark: field_compare_hot",
+                                  benchmarkPath + "field_compare_hot.mt");
+        // MYT-612: value-class element-field writes.
+        addOutputVerificationTest("Benchmark: value_class_array_field_write",
+                                  benchmarkPath + "value_class_array_field_write.mt");
+        // MYT-568: collection/stream baseline before the MYT-573 refactor.
+        // list_sort_sorted_probe is intentionally unregistered: it sorts an
+        // already-sorted list deeper than the VM call-depth limit and fails
+        // with a stack overflow by design (see docs/bench-baseline.md).
+        addOutputVerificationTest("Benchmark: collection_foreach_lambda_hot",
+                                  benchmarkPath + "collection_foreach_lambda_hot.mt");
+        addOutputVerificationTest("Benchmark: list_sort_hot",
+                                  benchmarkPath + "list_sort_hot.mt");
+        addOutputVerificationTest("Benchmark: stream_distinct_hot",
+                                  benchmarkPath + "stream_distinct_hot.mt");
+        addOutputVerificationTest("Benchmark: map_iteration_hot",
+                                  benchmarkPath + "map_iteration_hot.mt");
+        addOutputVerificationTest("Benchmark: stream_collect_hot",
+                                  benchmarkPath + "stream_collect_hot.mt");
+        addOutputVerificationTest("Benchmark: list_iface_iteration_hot",
+                                  benchmarkPath + "list_iface_iteration_hot.mt");
+        addOutputVerificationTest("Benchmark: list_iface_foreach_hot",
+                                  benchmarkPath + "list_iface_foreach_hot.mt");
+        // MYT-584: one FIFO workload through Queue<Int> per implementation.
+        addOutputVerificationTest("Benchmark: queue_arraydeque_hot",
+                                  benchmarkPath + "queue_arraydeque_hot.mt");
+        addOutputVerificationTest("Benchmark: queue_arrayqueue_hot",
+                                  benchmarkPath + "queue_arrayqueue_hot.mt");
+        addOutputVerificationTest("Benchmark: queue_linkedlist_hot",
+                                  benchmarkPath + "queue_linkedlist_hot.mt");
+        // MYT-585: one Int-keyed map workload per implementation.
+        addOutputVerificationTest("Benchmark: map_hashmap_int_hot",
+                                  benchmarkPath + "map_hashmap_int_hot.mt");
+        addOutputVerificationTest("Benchmark: map_linkedhashmap_int_hot",
+                                  benchmarkPath + "map_linkedhashmap_int_hot.mt");
 
         // ====================================
         // COMMENTED OUT - Test files were not created

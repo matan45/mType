@@ -81,7 +81,7 @@ class Derived extends Base {
 
 - `final class C` — cannot be extended.
 - `final function f()` — cannot be overridden.
-- `final` on a local or field — write-once.
+- `final` on a local or field — write-once. A final field is assigned by its initializer or by a constructor of the class that declares it, through `this` (`this.count = count;`). Any other store is a compile error: from a method, another object of the class (`other.count = 1`), a subclass constructor, `super.count`, or a lambda written in the constructor.
 
 ## Static
 
@@ -139,6 +139,17 @@ Derived d1 = new Derived(10);
 Base    b  = (Base) d1;
 print(b.value);
 ```
+
+A cast is checked at run time and throws `ClassCastException` when the object
+is not an instance of the target:
+
+- A downcast succeeds only if the object really is of the target class:
+  `(Derived) new Base(1)` fails, like `isClassOf`.
+- A cast to a generic type compares type arguments, which are invariant:
+  a `Box<Tag>` cannot be cast to `Box<Num>`.
+- A cast to a primitive unwraps a matching box held in an `Object`:
+  `(int) o` yields the `int` of an `Int`; any other object is an error
+  (`Cannot cast Dog to int`). A cast to the box class (`(Int) o`) keeps the box.
 
 ## Nullable Types
 

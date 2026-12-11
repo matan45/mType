@@ -3,11 +3,17 @@ interface Function {
     function apply(int x) : int;
 }
 
+// MYT-609: a lambda that returns a Function has a SAM returning Function;
+// `Function.apply` returns an int, which the result was untyped enough to hide.
+interface FunctionFactory {
+    function apply(int x) : Function;
+}
+
 print("=== Double Closure Test ===");
 
 int base = 10;
 
-Function createMultiplier = mult -> {
+FunctionFactory createMultiplier = mult -> {
     // This lambda captures 'base' and 'mult'
     Function multiplier = x -> {
         // This inner lambda captures everything from outer lambda

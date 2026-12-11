@@ -8,6 +8,7 @@
 #include <vector>
 #include <cstdint>
 #include "../environment/registry/ClassDefinition.hpp"
+#include "../environment/registry/ClassRegistry.hpp"
 #include "../environment/registry/FieldDefinition.hpp"
 #include "../environment/registry/MethodDefinition.hpp"
 #include "../environment/registry/ConstructorDefinition.hpp"
@@ -145,8 +146,11 @@ namespace reflection
         // Handle -> ClassDefinition mapping
         std::unordered_map<int64_t, std::shared_ptr<runtimeTypes::klass::ClassDefinition>> classHandles;
 
-        // Reverse mapping: class name -> handle (for fast lookup)
-        std::unordered_map<std::string, int64_t> classNameToHandle;
+        // Reverse mapping: class definition -> its open-form handle. MYT-629:
+        // keyed by the definition, not its name. Every interpreter (and a
+        // rebuilt one) has its own `Foo`; by name, forName handed all of them
+        // the handle of the first, and reflected on that interpreter's class.
+        std::unordered_map<const runtimeTypes::klass::ClassDefinition*, int64_t> classToHandle;
 
         // Handle -> FieldHandleInfo mapping
         std::unordered_map<int64_t, FieldHandleInfo> fieldHandles;
@@ -193,15 +197,26 @@ namespace reflection
         std::unordered_map<int64_t, ::types::UnifiedTypePtr> closedHandleReified;
 
         // Reverse dedup map keyed by UnifiedType::toCanonicalString() (e.g. "Box<Int>").
-        // Disjoint from classNameToHandle (keyed on raw names like "Box"), which
-        // automatically gives `forName("Box") != forName("Box<Int>")` for free.
+        // MYT-629: a closed handle's key also names its base definition
+        // (closedHandleKey), so two interpreters' Box<Int> are two handles.
+        // Disjoint from classToHandle, which gives
+        // `forName("Box") != forName("Box<Int>")` for free.
         std::unordered_map<std::string, int64_t> canonicalStringToHandle;
+
+        // MYT-600: array Class handles -> interned array type. Not in
+        // classHandles (no ClassDefinition) nor closedHandleReified. Shares
+        // canonicalStringToHandle for deduplication ("Num[]" never collides
+        // with a class or closed-generic canonical string).
+        std::unordered_map<int64_t, ::types::UnifiedTypePtr> arrayHandleTypes;
 
         // ========== Private Helper Methods ==========
         static std::string makeFieldKey(int64_t classHandle, const std::string& fieldName);
         static std::string makeMethodKey(int64_t classHandle, const std::string& methodName,
                                          const std::vector<std::string>& paramTypes);
         static std::string makeConstructorKey(int64_t classHandle, int constructorIndex);
+        // MYT-629: canonicalStringToHandle's key of a closed class handle.
+        static std::string closedHandleKey(const runtimeTypes::klass::ClassDefinition* baseDef,
+                                           const std::string& canonical);
 
         // Private constructor for singleton
         ReflectionHandleRegistry() = default;
@@ -211,7 +226,7 @@ namespace reflection
         {
             // Clear all maps to release shared_ptr references before other static objects are destroyed
             classHandles.clear();
-            classNameToHandle.clear();
+            classToHandle.clear();
             fieldHandles.clear();
             methodHandles.clear();
             constructorHandles.clear();
@@ -264,7 +279,7 @@ namespace reflection
          * @param className The fully qualified class name
          * @return Handle if found, -1 otherwise
          */
-        int64_t findClassHandle(const std::string& className) const;
+        int64_t findClassHandle(const runtimeTypes::klass::ClassDefinition* classDef) const;
 
         /**
          * @brief Get or create a handle for a class
@@ -307,6 +322,27 @@ namespace reflection
          * @return true if a reified type is associated with this handle
          */
         bool isClosedHandle(int64_t handle) const;
+
+        /**
+         * @brief MYT-600: get or create the Class handle of an array type
+         * ("Num[]", "int[][]", "Box<Int>[]").
+         *
+         * Array handles have no ClassDefinition: getClass() returns nullptr for
+         * them, so each native's existing null branch is where arrays are
+         * answered (see ReflectionArrayMirror). They are kept apart from
+         * closedHandleReified because an array type lists its element as a type
+         * argument, and the closed-generic paths would read it as one.
+         *
+         * @param arrayType An interned array type
+         * @return Existing or new handle (deduplicated by canonical string)
+         */
+        int64_t getOrCreateArrayClassHandle(const ::types::UnifiedTypePtr& arrayType);
+
+        /**
+         * @brief MYT-600: the array type behind an array Class handle
+         * @return nullptr for any other handle
+         */
+        ::types::UnifiedTypePtr getArrayType(int64_t handle) const;
 
         // ========== Field Handle Management ==========
 
@@ -408,6 +444,15 @@ namespace reflection
          * @param handle The handle to release
          */
         void releaseHandle(int64_t handle);
+
+        /**
+         * @brief MYT-629: release the handles of the classes `registry` holds
+         * (open and closed class handles, and their field, method and
+         * constructor handles). An interpreter's teardown and rebuild call it
+         * through ReflectionNatives::cleanup(owner), so the registry neither
+         * keeps that interpreter's class definitions alive nor hands them out.
+         */
+        void releaseClassesOf(const environment::registry::ClassRegistry& registry);
 
         /**
          * @brief Clear all handles (use with caution)

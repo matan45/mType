@@ -1,0 +1,3 @@
+same seed, same order: true; other seed differs: true
+still a permutation: size 10 sum 45 contains 9 true
+seed 42: [0, 7, 4, 9, 3, 6, 2, 8, 5, 1]

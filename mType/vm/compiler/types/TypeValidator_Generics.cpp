@@ -1,0 +1,234 @@
+#include "TypeValidator.hpp"
+#include <algorithm>
+#include <cstddef>
+#include "SupertypeProjector.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
+#include "../../../types/TypeSubstitutionService.hpp"
+
+// MYT-600: the shared object-assignability rule, including generic-argument
+// invariance. Kept apart from TypeValidator.cpp, which owns the per-position
+// entry points and their error messages.
+namespace vm::compiler::types
+{
+    namespace
+    {
+        // Spaces are cosmetic ("Pair<A, B>" vs "Pair<A,B>"), and nullable type
+        // arguments are not tracked by every spelling yet (MYT-596).
+        std::string normalizeTypeArgument(std::string name)
+        {
+            name.erase(std::remove_if(name.begin(), name.end(),
+                                      [](char c) { return c == ' ' || c == '?'; }),
+                       name.end());
+            return name;
+        }
+
+        bool isPrimitiveTypeName(const std::string& name)
+        {
+            return name == "int" || name == "float" || name == "bool" || name == "string";
+        }
+    }
+
+    void TypeValidator::setTypeParameterOracle(std::function<bool(const std::string&)> oracle)
+    {
+        typeParameterOracle = std::move(oracle);
+    }
+
+    TypeValidator::ObjectAssignability TypeValidator::classifyObjectAssignment(
+        const std::string& target,
+        const std::string& source,
+        const std::unordered_set<std::string>* calleeTypeParameters) const
+    {
+        // Non-nullable T is always assignable to nullable T?, so strip suffix first.
+        const std::string varClass = ::types::TypeConversionUtils::stripNullable(target);
+        const std::string valueClass = ::types::TypeConversionUtils::stripNullable(source);
+
+        if (varClass == valueClass)
+        {
+            return ObjectAssignability::Ok;
+        }
+        if ((varClass == "Array" || varClass.find("Array<") == 0) &&
+            ::types::TypeConversionUtils::hasArraySuffix(valueClass))
+        {
+            return ObjectAssignability::Ok;
+        }
+        if (validatePromiseTypeAssignment(varClass, valueClass))
+        {
+            return ObjectAssignability::Ok;
+        }
+        if (::types::TypeConversionUtils::hasArraySuffix(varClass) &&
+            ::types::TypeConversionUtils::hasArraySuffix(valueClass))
+        {
+            return classifyArrayAssignment(varClass, valueClass, calleeTypeParameters);
+        }
+
+        const std::string baseVarClass = stripGenericParameters(normalizeArrayType(varClass));
+        const std::string baseValueClass = stripGenericParameters(normalizeArrayType(valueClass));
+        if (!isClassCompatible(baseValueClass, baseVarClass))
+        {
+            return ObjectAssignability::BaseMismatch;
+        }
+        if (typeArgumentsConflict(varClass, valueClass, calleeTypeParameters))
+        {
+            return ObjectAssignability::TypeArgumentMismatch;
+        }
+        return ObjectAssignability::Ok;
+    }
+
+    TypeValidator::ObjectAssignability TypeValidator::classifyArrayAssignment(
+        const std::string& target,
+        const std::string& source,
+        const std::unordered_set<std::string>* calleeTypeParameters) const
+    {
+        const int targetDims = ::types::TypeConversionUtils::arrayDimensionCount(target);
+        const int sourceDims = ::types::TypeConversionUtils::arrayDimensionCount(source);
+        const std::string targetElement = ::types::TypeConversionUtils::canonicalTypeName(::types::TypeConversionUtils::arrayElementTypeName(target));
+        const std::string sourceElement = ::types::TypeConversionUtils::canonicalTypeName(::types::TypeConversionUtils::arrayElementTypeName(source));
+
+        // MYT-602: an element type that is not concrete (a type parameter, as
+        // in a `T[]` parameter) is judged like a MYT-600 generic argument: it
+        // never causes a mismatch by itself. It can still stand for an array,
+        // so it may absorb extra dimensions (`T[]` with T = Num[] is Num[][]),
+        // but never supply missing ones.
+        const bool targetConcrete = isConcreteTypeArgument(targetElement, calleeTypeParameters);
+        const bool sourceConcrete = isConcreteTypeArgument(sourceElement, calleeTypeParameters);
+        if (!targetConcrete || !sourceConcrete)
+        {
+            if (targetConcrete == sourceConcrete)
+            {
+                return ObjectAssignability::Ok;
+            }
+            const bool fits = targetConcrete ? targetDims >= sourceDims : sourceDims >= targetDims;
+            return fits ? ObjectAssignability::Ok : ObjectAssignability::ArrayDimensionMismatch;
+        }
+
+        // MYT-600: the dimension count comes first; element types are compared
+        // after peeling every `[]`.
+        if (targetDims != sourceDims)
+        {
+            return ObjectAssignability::ArrayDimensionMismatch;
+        }
+
+        // MYT-137: strict array invariance. Element types must match exactly
+        // (`Animal[] a = dogs` is rejected); spaces inside generic arguments
+        // are cosmetic.
+        if (targetElement != sourceElement)
+        {
+            return ObjectAssignability::ArrayElementMismatch;
+        }
+        return ObjectAssignability::Ok;
+    }
+
+    bool TypeValidator::typeArgumentsConflict(
+        const std::string& target,
+        const std::string& source,
+        const std::unordered_set<std::string>* calleeTypeParameters) const
+    {
+        ::types::TypeSubstitutionService service;
+        const std::vector<std::string> targetArgs = service.extractTypeArguments(target);
+        if (targetArgs.empty() || !environment)
+        {
+            return false; // raw or non-generic target
+        }
+
+        // View the source as the target's class: ArrayList<Num> as List<Num>.
+        auto projected = SupertypeProjector(*environment).project(source, service.extractBaseTypeName(target));
+        if (!projected)
+        {
+            return false; // raw source, diamond, or a hierarchy we cannot follow
+        }
+        const std::vector<std::string> sourceArgs = service.extractTypeArguments(*projected);
+        if (sourceArgs.size() != targetArgs.size())
+        {
+            return false; // diamond `<>` or an arity error reported elsewhere
+        }
+
+        for (size_t i = 0; i < targetArgs.size(); ++i)
+        {
+            const std::string expected = normalizeTypeArgument(targetArgs[i]);
+            const std::string actual = normalizeTypeArgument(sourceArgs[i]);
+            if (expected != actual &&
+                isConcreteTypeArgument(expected, calleeTypeParameters) &&
+                isConcreteTypeArgument(actual, calleeTypeParameters))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool TypeValidator::isConcreteTypeArgument(
+        const std::string& typeArgument,
+        const std::unordered_set<std::string>* calleeTypeParameters) const
+    {
+        // Concrete = every name in it is a known class or interface (or a
+        // primitive array element) and none is a type parameter.
+        const auto identifiers = ::types::TypeConversionUtils::typeIdentifiers(typeArgument);
+        for (const auto& token : identifiers)
+        {
+            const bool typeParameter =
+                ::types::TypeConversionUtils::isGenericTypeParameter(token) ||
+                (calleeTypeParameters && calleeTypeParameters->count(token) > 0) ||
+                (typeParameterOracle && typeParameterOracle(token));
+            const bool known = isPrimitiveTypeName(token) ||
+                environment->findClass(token) || environment->findInterface(token);
+            if (typeParameter || !known)
+            {
+                return false;
+            }
+        }
+        return !identifiers.empty();
+    }
+
+    // MYT-612: `a == b` / `a != b` on two references compiles when both could
+    // point at one object, as in Java: one type is assignable to the other,
+    // one is an interface and the other a type that a subclass could make
+    // implement it, or one is a type parameter, Object or of unknown class.
+    // It required identical class names, so a parent-typed reference could
+    // not be compared with a child-typed one.
+    bool TypeValidator::referencesComparable(const std::string& left, const std::string& right) const
+    {
+        const std::string l = stripGenericParameters(normalizeArrayType(
+            ::types::TypeConversionUtils::stripNullable(left)));
+        const std::string r = stripGenericParameters(normalizeArrayType(
+            ::types::TypeConversionUtils::stripNullable(right)));
+        if (l.empty() || r.empty() || l == r || l == "Object" || r == "Object")
+        {
+            return true;
+        }
+        if (isTypeParameterName(l) || isTypeParameterName(r))
+        {
+            return true;
+        }
+        if (isClassCompatible(l, r) || isClassCompatible(r, l))
+        {
+            return true;
+        }
+        return interfaceMeetsOpenType(l, r) || interfaceMeetsOpenType(r, l);
+    }
+
+    bool TypeValidator::isTypeParameterName(const std::string& name) const
+    {
+        if (typeParameterOracle && typeParameterOracle(name))
+        {
+            return true;
+        }
+        return ::types::TypeConversionUtils::isGenericTypeParameter(name) &&
+               !environment->findClass(name) && !environment->findInterface(name);
+    }
+
+    // An interface and a type that is an interface too, or a class that is
+    // neither final nor a value class: some subclass could implement it.
+    bool TypeValidator::interfaceMeetsOpenType(const std::string& interfaceName, const std::string& other) const
+    {
+        if (!environment->findInterface(interfaceName))
+        {
+            return false;
+        }
+        if (environment->findInterface(other))
+        {
+            return true;
+        }
+        const auto classDef = environment->findClass(other);
+        return classDef && !classDef->isFinal() && !classDef->isValueClass();
+    }
+}

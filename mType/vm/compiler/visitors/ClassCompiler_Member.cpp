@@ -1,14 +1,15 @@
 #include "ClassCompiler.hpp"
+#include "../types/NullFactKey.hpp"
+#include "../overload/StaticMemberOwner.hpp"
+#include "ExpectedTypeScope.hpp"
+#include "FieldStoreCheck.hpp"
+#include "ValueFieldWriteBack.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
-#include "../../../errors/AccessViolationException.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/expressions/IndexAccessNode.hpp"
-#include "../../../ast/nodes/classes/SuperMemberAccessNode.hpp"
-#include "../../../ast/nodes/classes/SuperMemberAssignmentNode.hpp"
-#include "../../../ast/nodes/classes/ThisConstructorCallNode.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -26,15 +27,24 @@ namespace vm::compiler::visitors
             } else {
                 qualifiedName = memberName;
             }
-            size_t fieldNameIndex = ctx.program.getConstantPool().addString(qualifiedName);
+            // MYT-608: read where the field is declared.
+            size_t fieldNameIndex = ctx.program.getConstantPool().addString(
+                overload::StaticMemberOwner::qualifiedStaticField(*ctx.env, qualifiedName));
             ctx.emitter.emitWithLocation(bytecode::OpCode::GET_STATIC, static_cast<uint64_t>(fieldNameIndex), node);
         }
         else
         {
-            // .length is ALWAYS handled with ARRAY_LENGTH opcode — checked BEFORE the
-            // SoA optimization because (1) array[index].length should work for nested
-            // arrays and (2) .length is not a field in SoA structure.
-            if (memberName == "length")
+            // .length is ARRAY_LENGTH unless the receiver's static type is a
+            // class or interface (MYT-627: a class may declare a field named
+            // `length`; it was compiled as an array length by its name and
+            // failed with "ARRAY_LENGTH: Invalid array type"). An array, Object,
+            // a type parameter or an untyped receiver keeps ARRAY_LENGTH, so
+            // TypeInferenceEngine::inferMemberAccessType asks the same question.
+            // Checked BEFORE the SoA path because array[index].length must work
+            // for nested arrays and .length is not a field of an SoA structure.
+            if (memberName == "length" &&
+                ctx.typeInference.staticArrayShape(node->getObject()) !=
+                    types::TypeInferenceEngine::ArrayShape::NotArray)
             {
                 node->getObject()->accept(ctx.visitor);
                 // MYT-374: arr?.length short-circuits to null on a null array
@@ -172,70 +182,141 @@ namespace vm::compiler::visitors
 
     value::Value ClassCompiler::compileMemberAssignment(ast::MemberAssignmentNode* node)
     {
-        std::string memberName = node->getMemberName();
-
-        bool safe = node->getIsSafe();
+        const std::string memberName = node->getMemberName();
+        const bool safe = node->getIsSafe();
 
         // array[index].field = value — SoA optimization via ARRAY_SET_FIELD.
         // Safe-nav targets (arr[i]?.field = value) fall through to the regular
         // path so the element is materialised and null-checked first.
-        auto* objectNode = node->getObject();
-        if (!safe && dynamic_cast<ast::IndexAccessNode*>(objectNode))
+        if (!safe && dynamic_cast<ast::IndexAccessNode*>(node->getObject()))
         {
-            auto* indexAccessNode = dynamic_cast<ast::IndexAccessNode*>(objectNode);
+            compileElementFieldAssignment(node);
+            return std::monostate{};
+        }
+
+        // Regular member assignment: object.field = value
+        ast::ASTNode* receiverNode = node->getObject();
+        // Safe navigation (obj?.field = value) permits a nullable receiver
+        // and skips the write (yielding null) when it is null.
+        if (!isReceiverNonNullable(receiverNode) && !safe)
+        {
+            throw errors::TypeException(
+                "Cannot assign field '" + memberName + "' on nullable receiver. "
+                "Add a null check (if (x != null) { ... }) or change the receiver's declared type to non-nullable.",
+                node->getLocation()
+            );
+        }
+
+        ValueFieldWriteBack writeBack(ctx);  // MYT-612: a value object is written back
+        if (writeBack.applies(receiverNode))
+        {
+            if (safe)
+            {
+                throw errors::TypeException(
+                    "Cannot assign field '" + memberName + "' of a value-class variable through `?.`: "
+                    "check it for null first", node->getLocation());
+            }
+            const std::string receiverType = ctx.typeInference.inferExpressionClassName(receiverNode);
+            FieldStoreCheck(ctx).checkFinal(receiverType, memberName,
+                                            FieldStoreCheck::isThisReceiver(receiverNode), node->getLocation());
+            writeBack.emit(receiverNode, memberName, [&] {
+                compileFieldValue(receiverType, memberName, node->getValue());
+                FieldStoreCheck(ctx).checkStore(receiverType, memberName, node->getValue(), node->getLocation());
+            }, node);
+            invalidateMemberFacts(receiverNode, memberName, false);
+            return std::monostate{};
+        }
+
+        compileObjectFieldAssignment(node, safe);
+        return std::monostate{};
+    }
+
+    // `array[index].field = value` (ARRAY_SET_FIELD, which leaves nothing).
+    // MYT-612: as an expression its value is the field's new value: the value
+    // is computed first and kept below the store's operands (it read a stray
+    // stack value).
+    void ClassCompiler::compileElementFieldAssignment(ast::MemberAssignmentNode* node)
+    {
+        const std::string memberName = node->getMemberName();
+        auto* indexAccessNode = dynamic_cast<ast::IndexAccessNode*>(node->getObject());
+        const std::string receiverType = ctx.typeInference.inferExpressionClassName(indexAccessNode);
+        FieldStoreCheck(ctx).checkFinal(receiverType, memberName, /*throughThis*/ false, node->getLocation());
+        const auto emitValue = [&] {
+            compileFieldValue(receiverType, memberName, node->getValue());
+            FieldStoreCheck(ctx).checkStore(receiverType, memberName, node->getValue(), node->getLocation());
+        };
+        if (ctx.currentStatement == node)
+        {
             indexAccessNode->getCollection()->accept(ctx.visitor);
             indexAccessNode->getIndex()->accept(ctx.visitor);
-            node->getValue()->accept(ctx.visitor);
-
-            size_t fieldNameIndex = ctx.program.getConstantPool().addString(memberName);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_SET_FIELD, static_cast<uint64_t>(fieldNameIndex), node);
+            emitValue();
         }
         else
         {
-            // Regular member assignment: object.field = value
-            ast::ASTNode* receiverNode = node->getObject();
-            bool nonNullReceiver = isReceiverNonNullable(receiverNode);
+            // [v v] -> [v arr v] -> [v arr i v]
+            emitValue();
+            ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, node);
+            indexAccessNode->getCollection()->accept(ctx.visitor);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::SWAP, node);
+            indexAccessNode->getIndex()->accept(ctx.visitor);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::SWAP, node);
+        }
+        size_t fieldNameIndex = ctx.program.getConstantPool().addString(memberName);
+        ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_SET_FIELD, static_cast<uint64_t>(fieldNameIndex), node);
+    }
 
-            // Safe navigation (obj?.field = value) permits a nullable receiver
-            // and skips the write (yielding null) when it is null.
-            if (!nonNullReceiver && !safe)
-            {
-                throw errors::TypeException(
-                    "Cannot assign field '" + memberName + "' on nullable receiver. "
-                    "Add a null check (if (x != null) { ... }) or change the receiver's declared type to non-nullable.",
-                    node->getLocation()
-                );
-            }
+    // `object.field = value` (or `object?.field = value`) on a reference object.
+    void ClassCompiler::compileObjectFieldAssignment(ast::MemberAssignmentNode* node, bool safe)
+    {
+        const std::string memberName = node->getMemberName();
+        ast::ASTNode* receiverNode = node->getObject();
+        FieldStoreCheck(ctx).checkFinal(ctx.typeInference.inferExpressionClassName(receiverNode), memberName,
+                                        FieldStoreCheck::isThisReceiver(receiverNode), node->getLocation());
+        receiverNode->accept(ctx.visitor);
 
-            receiverNode->accept(ctx.visitor);
-
-            // MYT-374: desugar obj?.field = value to a DUP + JUMP_IF_NULL short-circuit.
-            size_t safeJumpNull = 0;
-            if (safe)
-            {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, node);
-                safeJumpNull = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_NULL, node);
-            }
-
-            node->getValue()->accept(ctx.visitor);
-
-            size_t fieldNameIndex = ctx.program.getConstantPool().addString(memberName);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD, static_cast<uint64_t>(fieldNameIndex), node);
-            ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
-
-            // MYT-374: close the safe-navigation short-circuit. On a null receiver
-            // drop it and yield null instead of performing the write.
-            if (safe)
-            {
-                size_t safeEndJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP, node);
-                ctx.emitter.patchJump(safeJumpNull);
-                ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
-                ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
-                ctx.emitter.patchJump(safeEndJump);
-            }
+        // MYT-374: desugar obj?.field = value to a DUP + JUMP_IF_NULL short-circuit.
+        size_t safeJumpNull = 0;
+        if (safe)
+        {
+            ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, node);
+            safeJumpNull = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_NULL, node);
         }
 
-        return std::monostate{};
+        const std::string receiverType = ctx.typeInference.inferExpressionClassName(receiverNode);
+        compileFieldValue(receiverType, memberName, node->getValue());
+        FieldStoreCheck(ctx).checkStore(receiverType, memberName, node->getValue(), node->getLocation());
+        invalidateMemberFacts(receiverNode, memberName, safe);
+
+        size_t fieldNameIndex = ctx.program.getConstantPool().addString(memberName);
+        ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD, static_cast<uint64_t>(fieldNameIndex), node);
+        ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
+
+        // MYT-374: close the safe-navigation short-circuit. On a null receiver
+        // drop it and yield null instead of performing the write.
+        if (safe)
+        {
+            size_t safeEndJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP, node);
+            ctx.emitter.patchJump(safeJumpNull);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
+            ctx.emitter.patchJump(safeEndJump);
+        }
+    }
+
+    // MYT-608: facts about the stored path (`this.f`, `x.f`) no longer hold.
+    void ClassCompiler::invalidateMemberFacts(ast::ASTNode* receiverNode, const std::string& memberName, bool safe)
+    {
+        if (auto key = types::NullFactKey::ofMember(receiverNode, memberName, safe))
+        {
+            ctx.nullNarrowing.invalidate(*key);
+        }
+    }
+
+    void ClassCompiler::compileFieldValue(const std::string& receiverType, const std::string& fieldName,
+                                          ast::ASTNode* value)
+    {
+        ExpectedTypeScope scope(ctx, FieldStoreCheck(ctx).literalContext(receiverType, fieldName, value));
+        value->accept(ctx.visitor);
     }
 
     value::Value ClassCompiler::compileMethodCall(ast::MethodCallNode* node)
@@ -246,175 +327,8 @@ namespace vm::compiler::visitors
         }
         else
         {
-            compileInstanceMethodCall(node);
+            compileInstanceCallWithWriteBack(node);
         }
-        return std::monostate{};
-    }
-
-    value::Value ClassCompiler::compileSuperConstructorCall(ast::SuperConstructorCallNode* node)
-    {
-        const auto& arguments = node->getArguments();
-        for (const auto& arg : arguments)
-        {
-            arg->accept(ctx.visitor);
-        }
-
-        std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
-        size_t classNameIndex = ctx.program.getConstantPool().addString(currentClassName);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::SUPER_CONSTRUCTOR,
-                         static_cast<uint64_t>(classNameIndex),
-                         static_cast<uint64_t>(arguments.size()), node);
-
-        return std::monostate{};
-    }
-
-    value::Value ClassCompiler::compileThisConstructorCall(ast::ThisConstructorCallNode* node)
-    {
-        const auto& arguments = node->getArguments();
-        for (const auto& arg : arguments)
-        {
-            arg->accept(ctx.visitor);
-        }
-
-        std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
-        size_t classNameIndex = ctx.program.getConstantPool().addString(currentClassName);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::THIS_CONSTRUCTOR,
-                         static_cast<uint64_t>(classNameIndex),
-                         static_cast<uint64_t>(arguments.size()), node);
-
-        return std::monostate{};
-    }
-
-    value::Value ClassCompiler::compileSuperMethodCall(ast::SuperMethodCallNode* node)
-    {
-        std::string methodName = node->getMethodName();
-
-        // Validate access modifiers for super method calls
-        if (ctx.currentClassNode) {
-            auto classRegistry = ctx.env->getClassRegistry();
-            if (classRegistry) {
-                auto classDef = classRegistry->findClass(ctx.currentClassNode->getClassName());
-                if (classDef && classDef->hasParentClass()) {
-                    auto parentClass = classDef->getParentClass();
-                    while (parentClass) {
-                        auto method = parentClass->getMethod(methodName);
-                        if (method) {
-                            if (method->getAccessModifier() == ast::AccessModifier::PRIVATE) {
-                                throw errors::AccessViolationException(
-                                    "Cannot call private method '" + methodName + "' from parent class '" +
-                                    parentClass->getName() + "' in child class '" + classDef->getName() + "'",
-                                    node->getLocation()
-                                );
-                            }
-                            break;
-                        }
-                        parentClass = parentClass->hasParentClass() ? parentClass->getParentClass() : nullptr;
-                    }
-                }
-            }
-        }
-
-        const auto& arguments = node->getArguments();
-        for (const auto& arg : arguments)
-        {
-            arg->accept(ctx.visitor);
-        }
-
-        std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
-        size_t classNameIndex = ctx.program.getConstantPool().addString(currentClassName);
-        size_t methodNameIndex = ctx.program.getConstantPool().addString(methodName);
-
-        ctx.emitter.emitWithLocation(bytecode::OpCode::SUPER_INVOKE,
-                         std::vector<uint64_t>{
-                             static_cast<uint64_t>(classNameIndex),
-                             static_cast<uint64_t>(methodNameIndex),
-                             static_cast<uint64_t>(arguments.size())
-                         }, node);
-
-        return std::monostate{};
-    }
-
-    value::Value ClassCompiler::compileSuperMemberAccess(ast::SuperMemberAccessNode* node)
-    {
-        std::string memberName = node->getMemberName();
-
-        if (ctx.currentClassNode) {
-            auto classRegistry = ctx.env->getClassRegistry();
-            if (classRegistry) {
-                auto classDef = classRegistry->findClass(ctx.currentClassNode->getClassName());
-                if (classDef && classDef->hasParentClass()) {
-                    auto parentClass = classDef->getParentClass();
-                    while (parentClass) {
-                        auto field = parentClass->getField(memberName);
-                        if (field) {
-                            if (field->getAccessModifier() == ast::AccessModifier::PRIVATE) {
-                                throw errors::AccessViolationException(
-                                    "Cannot access private field '" + memberName + "' from parent class '" +
-                                    parentClass->getName() + "' in child class '" + classDef->getName() + "'",
-                                    node->getLocation()
-                                );
-                            }
-                            break;
-                        }
-                        parentClass = parentClass->hasParentClass() ? parentClass->getParentClass() : nullptr;
-                    }
-                }
-            }
-        }
-
-        std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
-        size_t classNameIndex = ctx.program.getConstantPool().addString(currentClassName);
-        size_t memberNameIndex = ctx.program.getConstantPool().addString(memberName);
-
-        ctx.emitter.emitWithLocation(bytecode::OpCode::SUPER_GET_FIELD,
-                         std::vector<uint64_t>{
-                             static_cast<uint64_t>(classNameIndex),
-                             static_cast<uint64_t>(memberNameIndex)
-                         }, node);
-
-        return std::monostate{};
-    }
-
-    value::Value ClassCompiler::compileSuperMemberAssignment(ast::SuperMemberAssignmentNode* node)
-    {
-        std::string memberName = node->getMemberName();
-
-        if (ctx.currentClassNode) {
-            auto classRegistry = ctx.env->getClassRegistry();
-            if (classRegistry) {
-                auto classDef = classRegistry->findClass(ctx.currentClassNode->getClassName());
-                if (classDef && classDef->hasParentClass()) {
-                    auto parentClass = classDef->getParentClass();
-                    while (parentClass) {
-                        auto field = parentClass->getField(memberName);
-                        if (field) {
-                            if (field->getAccessModifier() == ast::AccessModifier::PRIVATE) {
-                                throw errors::AccessViolationException(
-                                    "Cannot access private field '" + memberName + "' from parent class '" +
-                                    parentClass->getName() + "' in child class '" + classDef->getName() + "'",
-                                    node->getLocation()
-                                );
-                            }
-                            break;
-                        }
-                        parentClass = parentClass->hasParentClass() ? parentClass->getParentClass() : nullptr;
-                    }
-                }
-            }
-        }
-
-        node->getValue()->accept(ctx.visitor);
-
-        std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
-        size_t classNameIndex = ctx.program.getConstantPool().addString(currentClassName);
-        size_t memberNameIndex = ctx.program.getConstantPool().addString(memberName);
-
-        ctx.emitter.emitWithLocation(bytecode::OpCode::SUPER_SET_FIELD,
-                         std::vector<uint64_t>{
-                             static_cast<uint64_t>(classNameIndex),
-                             static_cast<uint64_t>(memberNameIndex)
-                         }, node);
-
         return std::monostate{};
     }
 }

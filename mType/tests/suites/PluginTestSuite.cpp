@@ -15,6 +15,7 @@
 #include "../../environment/registry/FieldDefinition.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../services/ScriptAPI.hpp"
+#include "../../services/ScriptInterpreter.hpp"
 #include "../../errors/RuntimeException.hpp"
 
 #include "../../plugin/PluginHostApi.h"
@@ -921,6 +922,32 @@ namespace tests::testSuite
                 require(threw, "second load() of an already-loaded path should throw");
                 require(msg.find("already loaded") != std::string::npos,
                         "exception should mention 'already loaded', got: " + msg);
+            });
+
+        /* MYT-629: a plugin goes with the interpreter that loaded it. A dead
+         * interpreter's plugin stayed loaded (the process-wide table records no
+         * owner), and the next interpreter's load of the same file failed with
+         * "already loaded". Another interpreter's teardown leaves it loaded. */
+        addCallbackTest("Integration: an interpreter's teardown unloads its own plugins only",
+            "",
+            [fixturePath](services::ScriptAPI&) {
+                auto& loader = ::plugin::PluginLoader::instance();
+                {
+                    services::ScriptInterpreter first;
+                    loader.load(fixturePath, first.getEnvironment(), first.getVM());
+                    require(loader.isLoaded(fixturePath), "precondition: the first interpreter loaded the fixture");
+                }
+                require(!loader.isLoaded(fixturePath),
+                        "MYT-629: the teardown of the interpreter that loaded a plugin must unload it");
+
+                services::ScriptInterpreter second;
+                loader.load(fixturePath, second.getEnvironment(), second.getVM());
+                LoadedPluginGuard guard{fixturePath, second.getEnvironment(), second.getVM()};
+                {
+                    services::ScriptInterpreter third;
+                }
+                require(loader.isLoaded(fixturePath),
+                        "MYT-629: another interpreter's teardown must not unload the plugin");
             });
 
         /* MYT-325 follow-up: load() must resolve a relative basename via a

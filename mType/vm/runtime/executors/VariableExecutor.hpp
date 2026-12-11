@@ -146,16 +146,15 @@ namespace vm::runtime
                 if (slot >= paramCount && slot < paramCount + capturedCount)
                 {
                     size_t capturedIndex = slot - paramCount;
-                    if (capturedIndex < lambda->capturedNames.size())
+                    // MYT-612: a by-value capture has no shared slot (the
+                    // compiler rejects such a store; it stays in the snapshot).
+                    // MYT-622: any other goes to the variable's slot in the
+                    // frame that holds it, not to a name looked up from here.
+                    if (capturedIndex < lambda->capturedNames.size() &&
+                        lambda->storeCaptured(capturedIndex, val))
                     {
-                        const std::string& capturedVarName = lambda->capturedNames[capturedIndex];
-
-                        if (!capturedVarName.empty() && lambda->capturedFrame)
-                        {
-                            lambda->capturedFrame->setLocalByName(capturedVarName, val);
-                            context.stackManager->push(val);
-                            return;
-                        }
+                        context.stackManager->push(val);
+                        return;
                     }
                 }
             }
@@ -181,12 +180,12 @@ namespace vm::runtime
             // Mirror into an existing SharedStackFrame for closure reference semantics.
             // Do not create one for ordinary local stores: stack-promoted objects
             // cannot safely be captured by a frame that may outlive the call frame.
-            if (!lambda && !context.callStack.empty())
+            // MYT-612: a lambda frame mirrors too: its shared frame holds its
+            // parameters, which a load reads first, so a reassigned parameter
+            // read back its argument.
+            if (!context.callStack.empty() && context.callStack.back().sharedFrame)
             {
-                if (context.callStack.back().sharedFrame)
-                {
-                    context.callStack.back().sharedFrame->setLocal(slot, val);
-                }
+                context.callStack.back().sharedFrame->setLocal(slot, val);
             }
 
             // Push value back for assignment expressions
@@ -233,17 +232,12 @@ namespace vm::runtime
                     size_t capturedIndex = slot - paramCount;
                     if (capturedIndex < lambda->capturedNames.size())
                     {
-                        size_t capturedSlot = lambda->capturedSlots[capturedIndex];
-
-                        if (lambda->capturedFrame)
+                        // MYT-612: a by-value capture reads its snapshot.
+                        value::Value val = lambda->capturedValue(capturedIndex);
+                        if (!value::isVoid(val))
                         {
-                            value::Value val = lambda->capturedFrame->getLocal(capturedSlot);
-
-                            if (!value::isVoid(val))
-                            {
-                                context.stackManager->push(val);
-                                return;
-                            }
+                            context.stackManager->push(val);
+                            return;
                         }
                     }
                 }
@@ -325,15 +319,11 @@ namespace vm::runtime
                 if (slot >= paramCount && slot < paramCount + capturedCount)
                 {
                     size_t capturedIndex = slot - paramCount;
-                    if (capturedIndex < lambda->capturedNames.size())
+                    if (capturedIndex < lambda->capturedNames.size() &&
+                        lambda->storeCaptured(capturedIndex, val))  // MYT-612, MYT-622
                     {
-                        const std::string& capturedVarName = lambda->capturedNames[capturedIndex];
-                        if (!capturedVarName.empty() && lambda->capturedFrame)
-                        {
-                            lambda->capturedFrame->setLocalByName(capturedVarName, val);
-                            context.stackManager->push(val);
-                            return;
-                        }
+                        context.stackManager->push(val);
+                        return;
                     }
                 }
             }
@@ -354,9 +344,8 @@ namespace vm::runtime
                 (*context.stackManager)[stackPos] = val;
             }
 
-            // Mirror into an existing SharedStackFrame.
-            if (!context.callStack.empty() && !context.callStack.back().originatingLambda
-                && context.callStack.back().sharedFrame)
+            // Mirror into an existing SharedStackFrame (a lambda frame's too, MYT-612).
+            if (!context.callStack.empty() && context.callStack.back().sharedFrame)
             {
                 context.callStack.back().sharedFrame->setLocal(slot, val);
             }
@@ -425,14 +414,12 @@ namespace vm::runtime
         // paths above; out-of-lining them would defeat the migration).
         inline bool isCurrentFrameSimple() const
         {
-            // Top-level script frame has no capture machinery — treat as simple.
-            if (context.callStack.empty()) return true;
-            const auto& frame = context.callStack.back();
-            // Lambda bodies route LOAD_LOCAL through capturedFrame.
-            if (frame.originatingLambda) return false;
-            // sharedFrame with use_count == 1 is speculative bookkeeping.
-            if (frame.sharedFrame && frame.sharedFrame.use_count() > 1) return false;
-            return true;
+            // A top-level script frame has no capture machinery; a lambda body
+            // routes LOAD_LOCAL through its captures; a function whose lambdas
+            // are still alive reads its shared frame. MYT-622: a shared frame
+            // no lambda holds any more is folded back into the stack first, as
+            // it may hold a lambda's store the stack copy never saw.
+            return context.foldUnreachableSharedFrame();
         }
 
         inline void tryPromoteLoadLocal(value::ValueType observedTag)

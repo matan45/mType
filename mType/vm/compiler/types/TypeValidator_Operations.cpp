@@ -1,11 +1,17 @@
 #include "TypeValidator.hpp"
 #include <cstddef>
+#include <optional>
 #include <unordered_set>
+#include <vector>
+#include "SupertypeProjector.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
+#include "../../../constants/StdlibContract.hpp"
 
 namespace vm::compiler::types
 {
+    namespace stdlib = ::constants::stdlib;
+
     bool TypeValidator::isArithmeticOperationValid(value::ValueType leftType, value::ValueType rightType, token::TokenType op) const
     {
         // String concatenation with +
@@ -107,7 +113,8 @@ namespace vm::compiler::types
                     return true;
                 }
 
-                return false;
+                // MYT-612: related references (Java's rule).
+                return referencesComparable(leftClassName, rightClassName);
             }
 
             // For same primitive types
@@ -155,8 +162,13 @@ namespace vm::compiler::types
     void TypeValidator::throwBinaryOperationError(value::ValueType leftType, value::ValueType rightType, token::TokenType op,
                                                   const ast::SourceLocation& location) const
     {
-        std::string leftTypeStr = ::types::TypeConversionUtils::getTypeDisplayName(leftType);
-        std::string rightTypeStr = ::types::TypeConversionUtils::getTypeDisplayName(rightType);
+        throwBinaryOperationError(::types::TypeConversionUtils::getTypeDisplayName(leftType),
+                                  ::types::TypeConversionUtils::getTypeDisplayName(rightType), op, location);
+    }
+
+    void TypeValidator::throwBinaryOperationError(const std::string& leftTypeStr, const std::string& rightTypeStr,
+                                                  token::TokenType op, const ast::SourceLocation& location) const
+    {
         std::string opStr;
 
         switch (op) {
@@ -172,6 +184,13 @@ namespace vm::compiler::types
             case token::TokenType::BITWISE_XOR: opStr = "^"; break;
             case token::TokenType::LEFT_SHIFT: opStr = "<<"; break;
             case token::TokenType::RIGHT_SHIFT: opStr = ">>"; break;
+            // MYT-611: comparisons used to print as 'operator'.
+            case token::TokenType::LESS: opStr = "<"; break;
+            case token::TokenType::GREATER: opStr = ">"; break;
+            case token::TokenType::LESS_EQUALS: opStr = "<="; break;
+            case token::TokenType::GREATER_EQUALS: opStr = ">="; break;
+            case token::TokenType::EQUALS: opStr = "=="; break;
+            case token::TokenType::NOT_EQUALS: opStr = "!="; break;
             default: opStr = "operator"; break;
         }
 
@@ -263,6 +282,12 @@ namespace vm::compiler::types
         }
 
         if (!isValid) {
+            // MYT-612: two references are reported by class ("Dog and Cat"),
+            // not as "object and object".
+            if (leftType == value::ValueType::OBJECT && rightType == value::ValueType::OBJECT &&
+                !leftClassName.empty() && !rightClassName.empty()) {
+                throwBinaryOperationError(leftClassName, rightClassName, op, location);
+            }
             throwBinaryOperationError(leftType, rightType, op, location);
         }
     }
@@ -278,7 +303,7 @@ namespace vm::compiler::types
         }
         visited.insert(baseInterfaceName);
 
-        if (baseInterfaceName == "Iterable") {
+        if (baseInterfaceName == stdlib::iterable::NAME) {
             // "FOUND" marker — caller extracts element type from the collection class.
             return "FOUND";
         }
@@ -297,16 +322,57 @@ namespace vm::compiler::types
         return "";
     }
 
-    std::string TypeValidator::validateAndExtractIterableElementType(
+    namespace
+    {
+        // The first type argument of a type name, or "Object" when it has
+        // none: ArrayList<String> -> String, HashMap<K,V> -> K. Only for a
+        // source that cannot be viewed as Iterable<X> (a raw type).
+        std::string firstTypeArgumentOrObject(const std::string& className)
+        {
+            size_t openBracket = className.find('<');
+            size_t closeBracket = className.rfind('>');
+            if (openBracket == std::string::npos || closeBracket == std::string::npos ||
+                closeBracket <= openBracket) {
+                return "Object";
+            }
+
+            std::string genericParams = className.substr(openBracket + 1, closeBracket - openBracket - 1);
+            size_t commaPos = genericParams.find(',');
+            if (commaPos == std::string::npos) {
+                return genericParams;
+            }
+
+            std::string elementType = genericParams.substr(0, commaPos);
+            size_t firstNonSpace = elementType.find_first_not_of(" \t");
+            size_t lastNonSpace = elementType.find_last_not_of(" \t");
+            if (firstNonSpace != std::string::npos && lastNonSpace != std::string::npos) {
+                elementType = elementType.substr(firstNonSpace, lastNonSpace - firstNonSpace + 1);
+            }
+            return elementType;
+        }
+    }
+
+    std::optional<std::string> TypeValidator::projectedIterableElement(const std::string& sourceType) const
+    {
+        auto projected = SupertypeProjector(*environment).project(sourceType, stdlib::iterable::NAME);
+        if (!projected) {
+            return std::nullopt;
+        }
+        const auto arguments = ::types::TypeSubstitutionService().extractTypeArguments(*projected);
+        return arguments.empty() ? std::string("Object") : arguments.front();
+    }
+
+    void TypeValidator::requireIterableByName(
+        const std::string& sourceType,
         const std::string& className,
-        const std::string& loopVarType,
         const ast::SourceLocation& location
     ) const
     {
-        std::string baseClassName = stripGenericParameters(className);
-
-        auto classDef = environment->findClass(baseClassName);
-        if (!classDef) {
+        const std::string baseName = stripGenericParameters(sourceType);
+        auto classDef = environment->findClass(baseName);
+        // MYT-614: an interface is a for-each source too (List<Int> xs).
+        const bool isInterface = !classDef && environment->findInterface(baseName) != nullptr;
+        if (!classDef && !isInterface) {
             throw errors::TypeException(
                 "Type error: Cannot use for-each loop on type '" + className +
                 "' - class definition not found",
@@ -314,85 +380,86 @@ namespace vm::compiler::types
             );
         }
 
-        // Check if the class implements Iterable<T> (directly or through interface hierarchy)
-        const auto& interfaces = classDef->getImplementedInterfaces();
-        bool implementsIterable = false;
-
-        for (const auto& interfaceName : interfaces) {
-            std::unordered_set<std::string> visited;
-            std::string result = findIterableInInterfaceHierarchy(interfaceName, visited);
-            if (!result.empty()) {
-                implementsIterable = true;
-                break;
-            }
-        }
-
-        // If not found in direct interfaces, check parent class
-        if (!implementsIterable) {
-            std::string parentClassName = classDef->getParentClassName();
-            if (!parentClassName.empty()) {
-                auto parentClass = environment->findClass(parentClassName);
-                if (parentClass) {
-                    const auto& parentInterfaces = parentClass->getImplementedInterfaces();
-                    for (const auto& interfaceName : parentInterfaces) {
-                        std::unordered_set<std::string> visited;
-                        std::string result = findIterableInInterfaceHierarchy(interfaceName, visited);
-                        if (!result.empty()) {
-                            implementsIterable = true;
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-
-        if (!implementsIterable) {
-            throw errors::TypeException(
-                "Type error: Cannot use for-each loop on type '" + className +
-                "' - it does not implement Iterable<T> interface",
-                location
-            );
-        }
-
-        // Extract element type from the collection's generic parameters.
-        // ArrayList<String> -> "String"; HashMap<K,V> iterates over keys -> "K" (first parameter).
-        std::string elementType;
-        size_t openBracket = className.find('<');
-        size_t closeBracket = className.rfind('>');
-
-        if (openBracket != std::string::npos && closeBracket != std::string::npos &&
-            closeBracket > openBracket) {
-            std::string genericParams = className.substr(openBracket + 1, closeBracket - openBracket - 1);
-
-            size_t commaPos = genericParams.find(',');
-            if (commaPos != std::string::npos) {
-                elementType = genericParams.substr(0, commaPos);
-                size_t firstNonSpace = elementType.find_first_not_of(" \t");
-                size_t lastNonSpace = elementType.find_last_not_of(" \t");
-                if (firstNonSpace != std::string::npos && lastNonSpace != std::string::npos) {
-                    elementType = elementType.substr(firstNonSpace, lastNonSpace - firstNonSpace + 1);
-                }
-            } else {
-                elementType = genericParams;
-            }
+        // A class: its own interfaces, then its parent's. An interface: itself.
+        std::vector<std::string> candidates;
+        if (isInterface) {
+            candidates.push_back(baseName);
         } else {
-            elementType = "Object";
+            candidates = classDef->getImplementedInterfaces();
+            const std::string parentClassName = classDef->getParentClassName();
+            auto parentClass = parentClassName.empty() ? nullptr : environment->findClass(parentClassName);
+            if (parentClass) {
+                const auto& parentInterfaces = parentClass->getImplementedInterfaces();
+                candidates.insert(candidates.end(), parentInterfaces.begin(), parentInterfaces.end());
+            }
         }
 
+        for (const auto& interfaceName : candidates) {
+            std::unordered_set<std::string> visited;
+            if (!findIterableInInterfaceHierarchy(interfaceName, visited).empty()) {
+                return;
+            }
+        }
+        throw errors::TypeException(
+            "Type error: Cannot use for-each loop on type '" + className +
+            "' - it does not implement Iterable<T> interface",
+            location
+        );
+    }
+
+    void TypeValidator::requireLoopVariableAccepts(
+        const std::string& loopVarType,
+        const std::string& elementType,
+        const std::string& className,
+        const ast::SourceLocation& location
+    ) const
+    {
         std::string strippedLoopVarType = stripGenericParameters(loopVarType);
         std::string strippedElementType = stripGenericParameters(elementType);
 
-        if (strippedLoopVarType != strippedElementType) {
-            if (!isClassCompatible(strippedElementType, strippedLoopVarType)) {
-                throw errors::TypeException(
-                    "Type error: For-each loop variable type '" + loopVarType +
-                    "' is incompatible with iterator element type '" + elementType +
-                    "'. Collection '" + className + "' is Iterable<" + elementType + ">",
-                    location
-                );
-            }
+        // An `Object` loop variable takes any element: every element of an
+        // Iterable is an object.
+        if (strippedLoopVarType == strippedElementType || strippedLoopVarType == "Object") {
+            return;
+        }
+        if (!isClassCompatible(strippedElementType, strippedLoopVarType)) {
+            throw errors::TypeException(
+                "Type error: For-each loop variable type '" + loopVarType +
+                "' is incompatible with iterator element type '" + elementType +
+                "'. Collection '" + className + "' is Iterable<" + elementType + ">",
+                location
+            );
+        }
+    }
+
+    // The source of a for-each must be an Iterable<X>, and the loop variable
+    // must accept X.
+    //
+    // MYT-614: X is the argument of the source's Iterable supertype, found
+    // through `extends` / `implements` with type arguments substituted. The
+    // source used to have to be a class (`List<Int> xs` was "class definition
+    // not found"), and X was the first type argument of its static type, so a
+    // non-generic `Roster implements Iterable<Player>` iterated as Object and
+    // a `MyList extends ArrayList<Int>` was not iterable at all.
+    std::string TypeValidator::validateAndExtractIterableElementType(
+        const std::string& className,
+        const std::string& loopVarType,
+        const ast::SourceLocation& location
+    ) const
+    {
+        const std::string sourceType = ::types::TypeConversionUtils::stripNullable(className);
+
+        std::string elementType;
+        if (auto projected = projectedIterableElement(sourceType)) {
+            elementType = *projected;
+        } else {
+            // A raw generic type (`ArrayList` without arguments) has no
+            // projection; it keeps the by-name rules.
+            requireIterableByName(sourceType, className, location);
+            elementType = firstTypeArgumentOrObject(sourceType);
         }
 
+        requireLoopVariableAccepts(loopVarType, elementType, className, location);
         return elementType;
     }
 }

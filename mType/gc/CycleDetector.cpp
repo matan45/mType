@@ -216,14 +216,19 @@ namespace gc
                 header->color = config::ObjectColor::GRAY;
                 visited.insert(current);
 
-                // Decrement virtual refcount of all children and queue them
-                forEachReference(current, [this, &workStack](void* child) {
+                // Release this object's references to its children (per
+                // bridge, see releaseEdge) and queue them
+                forEachReference(current, [this, &workStack](const Edge& edge) {
+                    void* child = edge.object;
                     if (!child) return;
 
                     GCObjectHeader* childHeader = tracker.getHeader(child);
                     if (childHeader)
                     {
-                        childHeader->virtualRefCount--;
+                        if (releaseEdge(edge))
+                        {
+                            childHeader->virtualRefCount--;
+                        }
                         workStack.push(child);
                     }
                 });
@@ -260,9 +265,9 @@ namespace gc
                     // Object is only reachable through the cycle - mark as garbage
                     header->color = config::ObjectColor::WHITE;
 
-                    forEachReference(current, [&workStack](void* child) {
-                        if (!child) return;
-                        workStack.push(child);
+                    forEachReference(current, [&workStack](const Edge& edge) {
+                        if (!edge.object) return;
+                        workStack.push(edge.object);
                     });
                 }
             }
@@ -290,13 +295,17 @@ namespace gc
             {
                 header->color = config::ObjectColor::BLACK;
 
-                forEachReference(current, [this, &workStack](void* child) {
+                forEachReference(current, [this, &workStack](const Edge& edge) {
+                    void* child = edge.object;
                     if (!child) return;
 
                     GCObjectHeader* childHeader = tracker.getHeader(child);
                     if (childHeader)
                     {
-                        childHeader->virtualRefCount++;
+                        if (retainEdge(edge))
+                        {
+                            childHeader->virtualRefCount++;
+                        }
 
                         if (childHeader->color != config::ObjectColor::BLACK)
                         {
@@ -330,9 +339,9 @@ namespace gc
                 header->color = config::ObjectColor::BLACK;
                 header->cycleCount++;
 
-                forEachReference(current, [&workStack](void* child) {
-                    if (!child) return;
-                    workStack.push(child);
+                forEachReference(current, [&workStack](const Edge& edge) {
+                    if (!edge.object) return;
+                    workStack.push(edge.object);
                 });
 
                 // Mark for collection
@@ -341,7 +350,28 @@ namespace gc
         }
     }
 
-    void CycleDetector::forEachReference(void* object, std::function<void(void*)> callback)
+    // A direct shared_ptr owner is one use_count unit. A Value bridge is one
+    // unit too, however many Values share it, and is released only when every
+    // one of its references has been seen from inside the candidate set.
+    bool CycleDetector::releaseEdge(const Edge& edge)
+    {
+        if (!edge.bridge) return true;
+        auto [it, inserted] = bridgeRemaining.try_emplace(edge.bridge, edge.bridgeRefs);
+        if (it->second == 0) return false;
+        return --it->second == 0;
+    }
+
+    bool CycleDetector::retainEdge(const Edge& edge)
+    {
+        if (!edge.bridge) return true;
+        auto it = bridgeRemaining.find(edge.bridge);
+        // Never released (an edge from an object markGray did not visit):
+        // count it, as before, which only errs towards keeping the child.
+        if (it == bridgeRemaining.end()) return true;
+        return it->second++ == 0;
+    }
+
+    void CycleDetector::forEachReference(void* object, std::function<void(const Edge&)> callback)
     {
         if (referenceVisitor)
         {
@@ -365,6 +395,7 @@ namespace gc
         roots.clear();
         toFree.clear();
         visited.clear();
+        bridgeRemaining.clear();
 
         // Reset virtual refcounts to CURRENT refcounts for Bacon algorithm
         // The callback receives the current use_count() from weak_ptr

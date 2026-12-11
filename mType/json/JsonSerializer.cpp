@@ -8,7 +8,9 @@
 #include "../value/ValueObject.hpp"
 #include "../value/ValueShim.hpp"
 #include "../errors/RuntimeException.hpp"
+#include "../vm/runtime/utils/ErrorLocationHelper.hpp"
 #include <stdexcept>
+#include "../constants/StdlibContract.hpp"
 
 namespace
 {
@@ -25,6 +27,8 @@ namespace
 
 namespace json
 {
+    namespace stdlib = ::constants::stdlib;
+
     JsonSerializer::JsonSerializer(std::shared_ptr<environment::Environment> env,
                                    const SerializationOptions& opts)
         : environment(std::move(env)), options(opts)
@@ -75,9 +79,18 @@ namespace json
             auto p = value::asNativeArray(val);
             return p ? serializeArray(p) : JsonValue::null();
         }
-        // FlatMultiArray / SparseMultiArray / FlatMultiObjectArray / Lambda /
-        // Promise — not representable in JSON.
+        if (value::isLambda(val))
+            rejectFunctionValue("");
+        // FlatMultiArray / SparseMultiArray / FlatMultiObjectArray / Promise —
+        // not representable in JSON.
         return JsonValue::null();
+    }
+
+    void JsonSerializer::rejectFunctionValue(const std::string& where) const
+    {
+        vm::runtime::utils::ErrorLocationHelper::throwUserException(
+            environment, "UnsupportedOperationException",
+            "Json.serialize: a function value" + where + " cannot be represented in JSON");
     }
 
     std::shared_ptr<JsonValue> JsonSerializer::serializeObject(
@@ -106,6 +119,8 @@ namespace json
         for (const auto& [name, fieldVal] : obj->getAllFields())
         {
             checkReservedFieldName(name, obj->getTypeName());
+            if (value::isLambda(fieldVal))
+                rejectFunctionValue(" (field '" + name + "' of '" + obj->getTypeName() + "')");
             jsonObj->setProperty(name, serializeValue(fieldVal));
         }
 
@@ -141,6 +156,8 @@ namespace json
             {
                 checkReservedFieldName(name, classDef->getClassName());
                 value::Value fieldVal = obj->getFieldValue(name);
+                if (value::isLambda(fieldVal))
+                    rejectFunctionValue(" (field '" + name + "' of '" + classDef->getClassName() + "')");
                 jsonObj->setProperty(name, serializeValue(fieldVal));
             }
 
@@ -198,9 +215,9 @@ namespace json
 
     bool JsonSerializer::isCollectionType(const std::string& typeName)
     {
-        return typeName == "ArrayList" || typeName == "HashMap" ||
-               typeName == "HashSet" || typeName == "LinkedList" ||
-               typeName == "Stack" || typeName == "ArrayQueue";
+        return typeName == stdlib::arrayList::NAME || typeName == stdlib::hashMap::NAME ||
+               typeName == stdlib::hashSet::NAME || typeName == stdlib::linkedList::NAME ||
+               typeName == stdlib::stack::NAME || typeName == stdlib::arrayQueue::NAME;
     }
 
     JsonSerializer::DepthGuard::DepthGuard(JsonSerializer& s) : serializer(s)

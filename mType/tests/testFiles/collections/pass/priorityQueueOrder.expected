@@ -1,0 +1,4 @@
+empty: true peekOrNull null: true
+size 7 peek 1 contains 19: true contains 2: false
+dequeued 1 3 7 19 42 left 2 peek 56
+after clear: true

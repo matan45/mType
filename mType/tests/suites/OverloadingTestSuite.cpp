@@ -138,5 +138,33 @@ namespace tests::testSuite
                         passPath + "overloadStaticInArithmetic.mt");
         addOutputVerificationTest("Static Overload Nested As Arg",
                         passPath + "overloadStaticNestedAsArg.mt");
+
+        // === MYT-602: overloaded calls are checked against the picked overload ===
+        addTestFromFile("MYT-602 Overloaded Function Argument Mismatch",
+                        errorPath + "myt602OverloadedFnArgMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Function 'f' parameter 1 expects Bx<Num> but got Bx<Tag>");
+        addOutputVerificationTest("MYT-602 Explicit Array Type Argument Picks Overload",
+                        passPath + "myt602ExplicitArrayTypeArgOverload.mt");
+
+        // === MYT-610: method arguments widen int -> float; exact still wins ===
+        addOutputVerificationTest("MYT-610 Exact Overload Beats Int To Float Widening",
+                        passPath + "myt610ExactBeatsWidening.mt");
+        addTestFromFile("MYT-610 Int Array For Float Array Parameter Rejected",
+                        errorPath + "myt610IntArrayForFloatArrayParam.mt",
+                        TestType::ERROR_EXPECTED,
+                        "expects float[] but got int[]");
+
+        // === MYT-608: type parameters by declaration, not by name length ===
+        addOutputVerificationTest("MYT-608 Two-Letter Classes Are Not Type Parameters",
+                        passPath + "myt608TwoLetterClassNotGeneric.mt");
+        addOutputVerificationTest("MYT-608 Single-Letter Classes Are Not Type Parameters",
+                        passPath + "myt608SingleLetterClassNotGeneric.mt");
+        addOutputVerificationTest("MYT-608 Subclass Argument Resolves Overload By Inheritance",
+                        passPath + "myt608SubclassArgOverload.mt");
+        addTestFromFile("MYT-608 Long Class Name Argument Mismatch Names The Parameter",
+                        errorPath + "myt608LongClassArgMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Function 'f' parameter 1 expects Boxy<Num> but got Boxy<Tag>");
     }
 }

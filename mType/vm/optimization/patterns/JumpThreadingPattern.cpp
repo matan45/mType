@@ -4,6 +4,8 @@
 #include "../../bytecode/OpCode.hpp"
 #include "../analysis/ControlFlowAnalyzer.hpp"
 #include <algorithm>
+#include <utility>
+#include <vector>
 
 namespace vm::optimization::patterns
 {
@@ -95,6 +97,14 @@ namespace vm::optimization::patterns
         // This prevents multiple passes for long jump chains
         int effectiveMaxDepth = std::max(maxDepth, static_cast<int>(program.getInstructionCount()));
 
+        // Every offset already on the chain. A jump back to any of them is a
+        // cycle; checking only the start let a cycle further along spin until
+        // effectiveMaxDepth (the whole program's length), scanning every
+        // function per step. All nodes of such a cycle are unconditional
+        // jumps around one infinite loop, so stopping at the first repeat is
+        // as good a target as any other.
+        std::vector<size_t> visited{startOffset};
+
         while (depth < effectiveMaxDepth && currentOffset < program.getInstructionCount())
         {
             const auto& instr = program.getInstruction(currentOffset);
@@ -112,10 +122,11 @@ namespace vm::optimization::patterns
                 }
 
                 // Detect cycles (avoid infinite loops)
-                if (nextTarget == currentOffset || nextTarget == startOffset)
+                if (std::find(visited.begin(), visited.end(), nextTarget) != visited.end())
                 {
                     break;
                 }
+                visited.push_back(nextTarget);
 
                 currentOffset = nextTarget;
                 depth++;
@@ -182,26 +193,10 @@ namespace vm::optimization::patterns
     bool JumpThreadingPattern::areInSameFunction(const bytecode::BytecodeProgram& program,
                                                   size_t offset1, size_t offset2)
     {
-        const auto& functions = program.getFunctions();
-
-        const bytecode::BytecodeProgram::FunctionMetadata* func1 = nullptr;
-        const bytecode::BytecodeProgram::FunctionMetadata* func2 = nullptr;
-
-        for (const auto& [name, meta] : functions)
-        {
-            size_t start = meta.startOffset;
-            size_t end = start + meta.instructionCount;
-
-            if (offset1 >= start && offset1 < end) func1 = &meta;
-            if (offset2 >= start && offset2 < end) func2 = &meta;
-
-            if (func1 && func2) break;
-        }
-
-        // Both in global code, or both in the same function
-        if (!func1 && !func2) return true;
-        if (!func1 || !func2) return false;
-        return func1->startOffset == func2->startOffset;
+        // MYT-626: the program keeps its functions' ranges up to date across
+        // rewrites; this pattern used to rebuild and sort a table of them
+        // after every rewrite that changed the program's length.
+        return program.inSameFunction(offset1, offset2);
     }
 
 } // namespace vm::optimization::patterns

@@ -186,7 +186,7 @@ function testComplexErrorScenarios():void {
     print("  Group size: " + personGroup.size());
 
     for (int i = 0; i < personGroup.size(); i++) {
-        Person p = personGroup.get(i);
+        Person? p = personGroup.get(i);
         if (p != null) {
             print("  [" + i + "] = " + p.toString());
         }
@@ -196,7 +196,7 @@ function testComplexErrorScenarios():void {
     personGroup.add(new Person("David", 40));
 
     // Test invalid index access
-    Person invalidPerson = personGroup.get(99);
+    Person? invalidPerson = personGroup.get(99);
     if (invalidPerson == null) {
         print("Properly handled invalid index access");
     }

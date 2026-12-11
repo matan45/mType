@@ -17,6 +17,7 @@
 #include "../../../value/ObjectInstance.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../utils/ArrayBoundsChecker.hpp"
+#include "../utils/NativeArrayAccess.hpp"
 
 namespace environment::registry { class ClassRegistry; }
 
@@ -152,11 +153,20 @@ namespace vm::runtime
         // MYT-146: shared multi-dim factory usable from the interpreter executor
         // and from JIT runtime helpers. Takes pre-popped dimension sizes so it is
         // independent of any ExecutionContext.
+        // MYT-635: `plainStorage` (NEW_ARRAY_MULTI operand 3, set for a type
+        // parameter element) keeps the innermost level out of SoA storage.
         static value::Value buildMultiArray(
             environment::registry::ClassRegistry* classRegistry,
             const std::string& elementTypeName,
             const std::vector<int64_t>& dimensions,
-            size_t totalDimensions);
+            size_t totalDimensions,
+            bool plainStorage = false);
+
+        // MYT-635: NEW_ARRAY_MULTI's operand 3.
+        static bool multiArrayPlainStorage(const bytecode::BytecodeProgram::Instruction& instr)
+        {
+            return instr.numOperands() > 3 && instr.operandAt(3) == 1;
+        }
 
         // SoA Field Access Optimization (avoids object materialization)
         inline void handleArrayGetField(const bytecode::BytecodeProgram::Instruction& instr) {
@@ -171,35 +181,18 @@ namespace vm::runtime
             value::Value arrayVal = context.stackManager->pop();
             auto array = value::asNativeArray(arrayVal);
 
-            utils::ArrayBoundsChecker::checkBounds(context, environment, static_cast<int>(index), array->size(), "Array");
+            utils::ArrayBoundsChecker::checkBounds(context, environment, index, array->size(), "Array");
 
             size_t arrayIndex = static_cast<size_t>(index);
 
-            // Check if this is a SoA ObjectArray (fast path)
-            auto objectArray = array->getObjectArrayData();
-            if (objectArray) {
-                // FAST PATH: Direct field access from SoA structure.
-                value::Value fieldValue = objectArray->getFieldUnchecked(arrayIndex, fieldName);
-                context.stackManager->push(fieldValue);
-                return;
-            }
-
-            // SLOW PATH: Array is not SoA-optimized, need to materialize object.
-            value::Value element = array->getUnchecked(arrayIndex);
-
-            if (value::isObject(element)) {
-                auto objInstance = value::asObject(element);
-                value::Value fieldValue = objInstance->getFieldValue(fieldName);
-                context.stackManager->push(fieldValue);
-            } else if (value::isValueObject(element)) {
-                auto valueObj = value::asValueObject(element);
-                value::Value fieldValue = valueObj->getFieldValue(fieldName);
-                context.stackManager->push(fieldValue);
-            } else {
+            // MYT-611: SoA storage first, else the object or value object
+            // stored there; the rule the JIT shares.
+            value::Value fieldValue;
+            if (!utils::NativeArrayAccess::getElementField(*array, arrayIndex, fieldName, fieldValue)) {
                 utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                    context,
-                    "Cannot access field '" + fieldName + "' on non-object array element");
+                    context, utils::NativeArrayAccess::elementFieldError(false, fieldName));
             }
+            context.stackManager->push(std::move(fieldValue));
         }
 
         inline void handleArraySetField(const bytecode::BytecodeProgram::Instruction& instr) {
@@ -212,66 +205,22 @@ namespace vm::runtime
             value::Value arrayVal = context.stackManager->pop();
             auto array = value::asNativeArray(arrayVal);
 
-            utils::ArrayBoundsChecker::checkBounds(context, environment, static_cast<int>(index), array->size(), "Array");
+            utils::ArrayBoundsChecker::checkBounds(context, environment, index, array->size(), "Array");
 
             size_t arrayIndex = static_cast<size_t>(index);
 
-            auto objectArray = array->getObjectArrayData();
-            if (objectArray) {
-                // FAST PATH: Direct field write to SoA structure.
-                objectArray->setFieldUnchecked(arrayIndex, fieldName, valueToSet);
-                return;
-            }
-
-            // SLOW PATH: materialize object.
-            value::Value element = array->getUnchecked(arrayIndex);
-
-            if (value::isObject(element)) {
-                auto objInstance = value::asObject(element);
-                objInstance->setField(fieldName, valueToSet);
-            } else if (value::isValueObject(element)) {
-                auto valueObj = value::asValueObject(element);
-                valueObj->setField(fieldName, valueToSet);
-                // Write back modified value object to the array (value semantics)
-                array->setUnchecked(arrayIndex, value::Value(valueObj));
-            } else {
+            // MYT-611: the rule the JIT shares (a value object is written back).
+            if (!utils::NativeArrayAccess::setElementField(*array, arrayIndex, fieldName, valueToSet)) {
                 utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                    context,
-                    "Cannot set field '" + fieldName + "' on non-object array element");
+                    context, utils::NativeArrayAccess::elementFieldError(true, fieldName));
             }
         }
 
-        // Fused local-array operations (read array from local, skip stack copy)
-        inline void handleArrayGetIntLocal(const bytecode::BytecodeProgram::Instruction& instr) {
-            size_t localSlot = instr.inlineOperands[0];
-            size_t frameBase = context.callStack.empty() ? 0 : context.callStack.back().localBase;
-            const value::Value& arrayVal = (*context.stackManager)[frameBase + localSlot];
-
-            value::Value indexVal = context.stackManager->pop();
-            int64_t index = value::asInt(indexVal);
-
-            const auto& array = value::asNativeArray(arrayVal);
-            context.stackManager->push(array->getIntDirect(static_cast<size_t>(index)));
-        }
-
-        inline void handleArraySetIntLocal(const bytecode::BytecodeProgram::Instruction& instr) {
-            size_t localSlot = instr.inlineOperands[0];
-            size_t frameBase = context.callStack.empty() ? 0 : context.callStack.back().localBase;
-            const value::Value& arrayVal = (*context.stackManager)[frameBase + localSlot];
-
-            value::Value valToSet = context.stackManager->pop();
-            value::Value indexVal = context.stackManager->pop();
-            int64_t index = value::asInt(indexVal);
-            int64_t val = value::asInt(valToSet);
-
-            const auto& array = value::asNativeArray(arrayVal);
-            array->setIntDirect(static_cast<size_t>(index), val);
-        }
-
+        // Fused local-array operation (read array from local, skip stack copy)
         inline void handleArrayLengthLocal(const bytecode::BytecodeProgram::Instruction& instr) {
-            size_t localSlot = instr.inlineOperands[0];
-            size_t frameBase = context.callStack.empty() ? 0 : context.callStack.back().localBase;
-            const value::Value& arrayVal = (*context.stackManager)[frameBase + localSlot];
+            // MYT-622: peekLocal, not the raw stack slot: a lambda may have
+            // assigned the array variable, and that store is in the shared frame.
+            const value::Value& arrayVal = context.peekLocal(instr.inlineOperands[0]);
 
             // Match handleArrayLength's dispatch.
             if (value::isNativeArray(arrayVal)) {
@@ -297,28 +246,9 @@ namespace vm::runtime
         ExecutionContext& context;
         std::shared_ptr<environment::Environment> environment;
 
-        // Array creation helpers (out-of-line).
-        std::shared_ptr<value::NativeArray> createJaggedArray(
-            const std::vector<int64_t>& dimensions,
-            size_t dimIndex,
-            const std::string& elementTypeName,
-            size_t totalDimensions
-        );
-
-        std::shared_ptr<value::NativeArray> createNestedArray(
-            const std::vector<int64_t>& dimensions,
-            size_t dimIndex,
-            const std::string& elementTypeName
-        );
-
-        value::Value createPooledMultiDimensionalArray(
-            const std::vector<size_t>& dimensions,
-            const std::string& elementTypeName
-        );
-
         // Inlined helpers for the hot GET/SET dispatch paths.
         inline void getNativeArrayElement(const std::shared_ptr<value::NativeArray>& array, int64_t index, bool alias) {
-            utils::ArrayBoundsChecker::checkBounds(context, environment, static_cast<int>(index), array->size(), "Array");
+            utils::ArrayBoundsChecker::checkBounds(context, environment, index, array->size(), "Array");
 
             // MYT-303: a full object element load only escapes into a named local
             // when the consumer stores it. For transient consumers we keep SoA
@@ -327,21 +257,13 @@ namespace vm::runtime
                 array->materializeObjectStorageForAlias();
             }
 
-            // Get element using unchecked access (bounds already verified).
-            value::Value element = array->getUnchecked(static_cast<size_t>(index));
-
-            // Deep copy ValueObjects when retrieving from arrays (value semantics).
-            // Gate the isValueObject check on element-type == OBJECT.
-            if (array->getElementType() == value::ValueType::OBJECT && value::isValueObject(element)) {
-                auto valueObj = value::asValueObject(element);
-                element = value::Value(valueObj->deepCopy());
-            }
-
-            context.stackManager->push(std::move(element));
+            // Bounds already verified. MYT-611: a value object element is
+            // copied on the way out (utils::NativeArrayAccess, shared with the JIT).
+            context.stackManager->push(utils::NativeArrayAccess::loadElement(*array, static_cast<size_t>(index)));
         }
 
         inline void getFlatMultiArrayElement(const std::shared_ptr<value::FlatMultiArray>& flatArray, int64_t index) {
-            utils::ArrayBoundsChecker::checkBounds(context, environment, static_cast<int>(index), flatArray->size(), "FlatMultiArray");
+            utils::ArrayBoundsChecker::checkBounds(context, environment, index, flatArray->size(), "FlatMultiArray");
 
             // For multi-dimensional arrays, return sub-array; for 1D, return element.
             if (flatArray->getRank() > 1) {
@@ -352,7 +274,7 @@ namespace vm::runtime
         }
 
         inline void getSparseMultiArrayElement(const std::shared_ptr<value::SparseMultiArray>& sparseArray, int64_t index) {
-            utils::ArrayBoundsChecker::checkBounds(context, environment, static_cast<int>(index), sparseArray->size(), "SparseMultiArray");
+            utils::ArrayBoundsChecker::checkBounds(context, environment, index, sparseArray->size(), "SparseMultiArray");
 
             if (sparseArray->getRank() > 1) {
                 context.stackManager->push(value::Value(sparseArray->getSubArray(static_cast<size_t>(index))));
@@ -367,7 +289,7 @@ namespace vm::runtime
         void setNativeArrayElement(const std::shared_ptr<value::NativeArray>& array, int64_t index, const value::Value& valueToSet);
 
         inline void setFlatMultiArrayElement(const std::shared_ptr<value::FlatMultiArray>& flatArray, int64_t index, const value::Value& valueToSet) {
-            utils::ArrayBoundsChecker::checkBounds(context, environment, static_cast<int>(index), flatArray->size(), "FlatMultiArray");
+            utils::ArrayBoundsChecker::checkBounds(context, environment, index, flatArray->size(), "FlatMultiArray");
 
             if (flatArray->getRank() == 1) {
                 flatArray->set(static_cast<size_t>(index), valueToSet);
@@ -379,7 +301,7 @@ namespace vm::runtime
         }
 
         inline void setSparseMultiArrayElement(const std::shared_ptr<value::SparseMultiArray>& sparseArray, int64_t index, const value::Value& valueToSet) {
-            utils::ArrayBoundsChecker::checkBounds(context, environment, static_cast<int>(index), sparseArray->size(), "SparseMultiArray");
+            utils::ArrayBoundsChecker::checkBounds(context, environment, index, sparseArray->size(), "SparseMultiArray");
 
             if (sparseArray->getRank() == 1) {
                 std::vector<size_t> indices = {static_cast<size_t>(index)};

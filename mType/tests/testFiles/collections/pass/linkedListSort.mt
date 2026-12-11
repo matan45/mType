@@ -1,4 +1,4 @@
-// Test LinkedList.sortWith() functionality
+// Test LinkedList.sort() functionality
 import * from "../../lib/collections/LinkedList.mt";
 import * from "../../lib/functional/Comparator.mt";
 import * from "../../lib/primitives/Int.mt";
@@ -27,7 +27,7 @@ function main(): void {
 
     // Sort the list
     IntComparator comparator = new IntComparator();
-    list.sortWith(comparator);
+    list.sort(comparator);
 
     print("After sort:");
     for (Int num : list) {

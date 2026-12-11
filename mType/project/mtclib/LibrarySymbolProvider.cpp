@@ -1,5 +1,6 @@
 #include "LibrarySymbolProvider.hpp"
 #include <cstddef>
+#include "../../services/LoadedDefinitionFacts.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../environment/registry/InterfaceDefinition.hpp"
 #include "../../environment/registry/InterfaceRegistry.hpp"
@@ -9,6 +10,7 @@
 #include "../../environment/registry/FunctionDefinition.hpp"
 #include "../../environment/registry/ClassRegistry.hpp"
 #include "../../environment/registry/FunctionRegistry.hpp"
+#include "../../types/RecordedType.hpp"
 #include "../../types/UnifiedType.hpp"
 #include "../../value/ParameterType.hpp"
 #include "../../ast/GenericTypeParameter.hpp"
@@ -60,8 +62,15 @@ namespace project::mtclib
         const std::vector<std::string>& selectedSymbols,
         const std::unordered_map<std::string, std::string>& aliases)
     {
-        const auto& program = library.bytecodeProgram;
+        registerLibrarySymbols(library.bytecodeProgram, environment, selectedSymbols, aliases);
+    }
 
+    void LibrarySymbolProvider::registerLibrarySymbols(
+        const vm::bytecode::BytecodeProgram& program,
+        std::shared_ptr<environment::Environment> environment,
+        const std::vector<std::string>& selectedSymbols,
+        const std::unordered_map<std::string, std::string>& aliases)
+    {
         // Build filter set (empty = allow all)
         std::unordered_set<std::string> filter(selectedSymbols.begin(), selectedSymbols.end());
 
@@ -125,17 +134,19 @@ namespace project::mtclib
             // Add field stubs
             auto addFields = [&](const std::vector<vm::bytecode::BytecodeProgram::FieldMetadata>& fields, bool isStatic) {
                 for (const auto& fieldMeta : fields) {
-                    auto fieldType = ::types::UnifiedType::classType(fieldMeta.type);
+                    // MYT-612: the recorded type (every field was an OBJECT
+                    // of a class named by the record, "int" included).
                     auto fieldDef = std::make_shared<FieldDefinition>(
                         fieldMeta.name,
-                        value::ValueType::OBJECT,
-                        fieldType,
+                        ::types::RecordedType::valueType(fieldMeta.type),
+                        ::types::RecordedType::unifiedType(fieldMeta.type),
                         std::monostate{},
                         isStatic,
                         fieldMeta.isFinal,
                         fieldMeta.isPrivate ? ast::AccessModifier::PRIVATE
                             : (fieldMeta.isProtected ? ast::AccessModifier::PROTECTED : ast::AccessModifier::PUBLIC)
                     );
+                    services::LoadedDefinitionFacts::applyField(*fieldDef, fieldMeta);  // MYT-611
                     if (isStatic) {
                         classDef->addStaticField(fieldMeta.name, fieldDef);
                     } else {
@@ -150,27 +161,16 @@ namespace project::mtclib
             // Add method stubs (no bytecode body — stubs only for type checking)
             auto addMethods = [&](const std::vector<vm::bytecode::BytecodeProgram::MethodMetadata>& methods, bool isStatic) {
                 for (const auto& methodMeta : methods) {
-                    // Build parameter list with correct ValueType for primitives
-                    std::vector<std::pair<std::string, value::ValueType>> params;
-
-                    // Instance methods need implicit 'this' parameter to match how
-                    // ObjectClassBootstrap and the compiler register methods
-                    if (!isStatic) {
-                        params.emplace_back("this", value::ValueType::OBJECT);
-                    }
-
-                    for (size_t i = 0; i < methodMeta.parameterTypes.size(); ++i) {
-                        std::string pName = (i < methodMeta.parameterNames.size())
-                            ? methodMeta.parameterNames[i] : "p" + std::to_string(i);
-                        params.emplace_back(pName, stringToValueType(methodMeta.parameterTypes[i]));
-                    }
+                    // MYT-612: parameters keep their recorded class, with the
+                    // implicit `this` of an instance method.
+                    auto params = services::LoadedDefinitionFacts::methodParameters(methodMeta, isStatic);
 
                     ast::AccessModifier access = methodMeta.isPrivate ? ast::AccessModifier::PRIVATE
                         : (methodMeta.isProtected ? ast::AccessModifier::PROTECTED : ast::AccessModifier::PUBLIC);
 
                     auto methodDef = std::make_shared<MethodDefinition>(
                         methodMeta.name,
-                        stringToValueType(methodMeta.returnType),
+                        ::types::RecordedType::valueType(methodMeta.returnType),
                         params,
                         nullptr,  // no body — stub only
                         isStatic,
@@ -178,6 +178,7 @@ namespace project::mtclib
                     );
                     methodDef->setFinal(methodMeta.isFinal);
                     methodDef->setAbstract(methodMeta.isAbstract);
+                    services::LoadedDefinitionFacts::applyMethod(*methodDef, methodMeta);  // MYT-611
 
                     classDef->addMethod(methodDef);
                 }
@@ -195,7 +196,8 @@ namespace project::mtclib
                     params.emplace_back(pName, stringToParameterType(ctorMeta.parameterTypes[i]));
                 }
 
-                auto ctorDef = std::make_shared<ConstructorDefinition>(params, nullptr);
+                auto ctorDef = std::make_shared<ConstructorDefinition>(
+                    params, nullptr, services::LoadedDefinitionFacts::constructorAccess(ctorMeta));  // MYT-611
                 classDef->addConstructor(ctorDef);
             }
 
@@ -216,18 +218,19 @@ namespace project::mtclib
 
             auto& classDef = it->second;
 
-            // Try library-internal parent first
-            auto parentIt = classMap.find(classMeta.parentClassName);
-            if (parentIt != classMap.end()) {
-                classDef->setParentClass(parentIt->second);
-            } else {
-                // Fall back to environment (e.g., Object, Exception from stdlib)
-                auto parentDef = classRegistry->findClass(classMeta.parentClassName);
-                if (parentDef) {
-                    classDef->setParentClass(parentDef);
-                }
-            }
+            // Library-internal parent first, then the environment (e.g.
+            // Object, Exception from the stdlib). MYT-592: by base name, with
+            // the recorded type arguments mapped (generic parents).
+            services::LoadedDefinitionFacts::linkParent(*classDef, classMeta.parentClassName,
+                [&](const std::string& name) -> std::shared_ptr<runtimeTypes::klass::ClassDefinition> {
+                    auto parentIt = classMap.find(name);
+                    if (parentIt != classMap.end()) return parentIt->second;
+                    return classRegistry->findClass(name);
+                });
         }
+
+        // MYT-611: with every stub populated and linked.
+        services::LoadedDefinitionFacts::restoreTrivialConstructors(program.getClasses(), classMap);
     }
 
     void LibrarySymbolProvider::registerInterfaceStubs(
@@ -253,21 +256,7 @@ namespace project::mtclib
             interfaceDef->setFinal(ifaceMeta.isFinal);
 
             for (const auto& methodMeta : ifaceMeta.methods) {
-                runtimeTypes::klass::MethodSignature sig;
-                sig.name = methodMeta.name;
-                sig.returnType = ::types::UnifiedType::classType(methodMeta.returnType);
-
-                for (size_t i = 0; i < methodMeta.parameterTypes.size(); ++i) {
-                    std::string pName = (i < methodMeta.parameterNames.size())
-                        ? methodMeta.parameterNames[i] : "p" + std::to_string(i);
-                    sig.parameters.emplace_back(pName, ::types::UnifiedType::classType(methodMeta.parameterTypes[i]));
-                }
-
-                for (const auto& gp : methodMeta.genericTypeParameters) {
-                    sig.genericParameters.push_back(ast::GenericTypeParameter(gp));
-                }
-
-                interfaceDef->addMethodSignature(sig);
+                interfaceDef->addMethodSignature(services::LoadedDefinitionFacts::interfaceMethod(methodMeta));  // MYT-612
             }
 
             auto ifaceAliasIt = aliases.find(ifaceMeta.name);

@@ -102,7 +102,10 @@ namespace value
         }
         Value(double v) noexcept : tag_(ValueType::FLOAT) { payload_.d = v; }
         Value(float v) noexcept : tag_(ValueType::FLOAT) { payload_.d = v; }
-        Value(bool v) noexcept : tag_(ValueType::BOOL) { payload_.b = v; }
+        // MYT-620: the whole payload is defined, not only the bool's byte. Code
+        // that mirrors a boxed payload as 8 bytes (three JIT sites did) read the
+        // 7 undefined bytes above it, and `true` compared unequal to `true`.
+        Value(bool v) noexcept : tag_(ValueType::BOOL) { payload_.i = 0; payload_.b = v; }
         Value(std::nullptr_t) noexcept : tag_(ValueType::NULL_TYPE) { payload_.i = 0; }
         Value(std::monostate) noexcept : tag_(ValueType::VOID) { payload_.i = 0; }
 
@@ -185,13 +188,19 @@ namespace value
             other.payload_.i = 0;
         }
 
+        // The old value is released last (the std::shared_ptr order): `other`
+        // can live inside the object this Value holds the last reference to,
+        // as in a field read that overwrites its receiver's slot
+        // (`slot = slot.object.field`). Releasing first freed that object, and
+        // `other` with it, before the copy (MYT-610 JIT field-read crash).
         Value& operator=(const Value& other) noexcept
         {
             if (this != &other)
             {
-                releaseIfHeap();
+                RefCounted* const old = heapPtr();
                 std::memcpy(this, &other, sizeof(Value));
                 retainIfHeap();
+                if (old) old->release();
             }
             return *this;
         }
@@ -200,10 +209,11 @@ namespace value
         {
             if (this != &other)
             {
-                releaseIfHeap();
+                RefCounted* const old = heapPtr();
                 std::memcpy(this, &other, sizeof(Value));
                 other.tag_ = ValueType::VOID;
                 other.payload_.i = 0;
+                if (old) old->release();
             }
             return *this;
         }
@@ -314,6 +324,12 @@ namespace value
             default:
                 return false;
             }
+        }
+
+        // The reference this Value owns, or nullptr.
+        RefCounted* heapPtr() const noexcept
+        {
+            return isHeapTag() ? payload_.ptr : nullptr;
         }
 
         void retainIfHeap() noexcept

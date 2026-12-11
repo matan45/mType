@@ -72,16 +72,15 @@ namespace reflection
             throw std::invalid_argument("registerClass: classDef cannot be null");
         }
 
-        const std::string& className = classDef->getName();
-        auto it = classNameToHandle.find(className);
-        if (it != classNameToHandle.end())
+        auto it = classToHandle.find(classDef.get());
+        if (it != classToHandle.end())
         {
             return it->second;
         }
 
         int64_t handle = nextHandle++;
         classHandles[handle] = classDef;
-        classNameToHandle[className] = handle;
+        classToHandle[classDef.get()] = handle;
         handleTypeMap[handle] = HandleType::CLASS;
 
         return handle;
@@ -97,10 +96,10 @@ namespace reflection
         return nullptr;
     }
 
-    int64_t ReflectionHandleRegistry::findClassHandle(const std::string& className) const
+    int64_t ReflectionHandleRegistry::findClassHandle(const runtimeTypes::klass::ClassDefinition* classDef) const
     {
-        auto it = classNameToHandle.find(className);
-        if (it != classNameToHandle.end())
+        auto it = classToHandle.find(classDef);
+        if (it != classToHandle.end())
         {
             return it->second;
         }
@@ -115,7 +114,7 @@ namespace reflection
             throw std::invalid_argument("getOrCreateClassHandle: classDef cannot be null");
         }
 
-        int64_t existingHandle = findClassHandle(classDef->getName());
+        int64_t existingHandle = findClassHandle(classDef.get());
         if (existingHandle != -1)
         {
             return existingHandle;

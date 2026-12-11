@@ -12,6 +12,7 @@
 #include "NullNarrowingTracker.hpp"
 #include <string>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -48,6 +49,78 @@ namespace vm::compiler::types
         // Nullability inference - returns true if expression may evaluate to null
         bool inferExpressionNullable(ast::ASTNode* node) const;
 
+        // MYT-609: a call whose declared result is void (it has no value), as
+        // opposed to an expression of unknown type; both infer as VOID.
+        bool isVoidCall(ast::ASTNode* node) const;
+        std::string declaredMethodCallReturnType(ast::MethodCallNode* methodCall) const;
+
+        // MYT-619: what the static type of an expression says about it being
+        // an array. NotArray needs positive evidence, a registered class or
+        // interface other than Object: `Object`, a type parameter and an
+        // unknown type can all hold an array, so they are Unknown. A method
+        // call whose type is not inferred (an unbound `T[]`) is judged by its
+        // declared return type.
+        enum class ArrayShape { Array, NotArray, Unknown };
+        ArrayShape staticArrayShape(ast::ASTNode* expr) const;
+
+        // MYT-611: the parameter types of the interface method a call on
+        // `receiverType` names (declared by that interface or one it
+        // extends), seen through the receiver's type arguments: `T` of
+        // Consumer<T>.accept is `Num` on a Consumer<Num>. An entry is ""
+        // when the type still names a type parameter. nullopt when the
+        // receiver is not an interface or has no such method.
+        std::optional<std::vector<std::string>> interfaceMethodParameterTypeNames(
+            const std::string& receiverType, const std::string& methodName, size_t argCount) const;
+
+        // MYT-613: the signature of the class method a resolved call name
+        // stands for ("Holder::put/Box", "Holder::make$static"), as function
+        // metadata built from the class definition's declared types. For a
+        // method the program being compiled holds no function metadata for:
+        // one of a class loaded from a library's metadata, an abstract
+        // method. Never registered in the program: for checks and inference
+        // only. Null when there is no such class or method, or its record is
+        // untyped.
+        const bytecode::BytecodeProgram::FunctionMetadata* classMethodSignature(
+            const std::string& resolvedName, size_t argCount) const;
+
+        // MYT-597: the names of the method-level type parameters (`R` of
+        // `function <R> drainTo(...)`) that same interface method declares,
+        // in order; empty for a non-generic method. nullopt when the receiver
+        // is not an interface or has no such method.
+        std::optional<std::vector<std::string>> interfaceMethodTypeParameters(
+            const std::string& receiverType, const std::string& methodName, size_t argCount) const;
+
+        // MYT-615: whether each parameter of that same interface method takes
+        // null: it is declared `?`, or its declared type is a bare type
+        // parameter (`T item`), which a class receiver does not check either
+        // (ParameterValidator::validateGenericParameter). Empty when the
+        // receiver is not an interface or has no such method.
+        std::vector<bool> interfaceMethodParametersTakeNull(
+            const std::string& receiverType, const std::string& methodName, size_t argCount) const;
+
+        // MYT-614: the type each argument of that same call is expected to
+        // have, for the call site (boxing, widening, lambda and array-literal
+        // target types). A method the receiver's own interface declares keeps
+        // its declared type; the call site resolves it with the receiver's
+        // bindings, as it always did. A method of an extended interface is
+        // seen through the receiver (`T` of Collection<T>.add is `Int` on a
+        // List<Int>), or is "" when that leaves a type parameter: the name
+        // belongs to the parent interface and must not meet the receiver's
+        // own bindings. nullopt as above.
+        std::optional<std::vector<std::string>> interfaceMethodExpectedParameterTypes(
+            const std::string& receiverType, const std::string& methodName, size_t argCount) const;
+
+        // MYT-614: the parameter counts `methodName` is declared with by the
+        // interface `receiverType` names or one it extends, ascending. Empty
+        // when the receiver is not an interface or declares no such method.
+        std::vector<size_t> interfaceMethodArities(
+            const std::string& receiverType, const std::string& methodName) const;
+
+        // MYT-608: the one spelling of a null-fact key (NullFactKey): a key
+        // rooted at a bare field name of the current class (`f`, `f.g`) is
+        // spelled from `this`, so a check on `f` and a read of `this.f` meet.
+        std::string canonicalNullKey(const std::string& key) const;
+
         // Returns true if the expression is the null literal, possibly wrapped in
         // any number of cast expressions. Casts cannot launder null into a non-
         // nullable target — null-assignment validation must see through them.
@@ -63,7 +136,14 @@ namespace vm::compiler::types
         void setResolvedFunctionCallTypes(const std::unordered_map<const ast::ASTNode*, std::string>* cache);
 
         // Set current class context for field type inference
-        void setCurrentClassContext(ast::ClassNode* classNode, bool isInstanceMethod);
+        void setCurrentClassContext(ast::ClassNode* classNode, bool instanceMethod, bool staticMethod = false);
+
+        // Overload-resolution argument types: NULL_TYPE for a literal null,
+        // class / interface / array names when known, else the value type.
+        // MYT-602: public so OverloadResolutionHelper uses the same rules
+        // (it lacked the array branch, so array arguments matched as "array").
+        std::vector<value::ParameterType> inferArgumentParameterTypes(
+            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments) const;
 
     private:
         const bytecode::BytecodeProgram& program;
@@ -75,6 +155,7 @@ namespace vm::compiler::types
         const std::unordered_map<const ast::ASTNode*, std::string>* resolvedFunctionCallTypes = nullptr;  // PHASE 3
         ast::ClassNode* currentClassNode = nullptr;  // Current class context for field lookup
         bool inInstanceMethod = false;  // Whether we're in an instance method
+        bool inStaticMethod = false;    // MYT-608: whether we're in a static method
 
         // Helper to resolve generic types
         std::string resolveGenericType(const std::string& typeName) const;
@@ -87,6 +168,26 @@ namespace vm::compiler::types
         // (MethodCallNode) type inference paths.
         const bytecode::BytecodeProgram::FunctionMetadata* findOverloadMetadata(
             const std::string& callName,
+            size_t argCount,
+            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments) const;
+
+        // MYT-608: findOverloadMetadata for a call by name; a static
+        // `Cls::m(...)` that `Cls` inherits is looked up on the nearest
+        // ancestor declaring `m`, the class the call binds to.
+        // MYT-608: the name a function call resolves under: an unqualified
+        // static call inside a class is "S::m" (UnqualifiedCallTarget).
+        std::string callNameInContext(ast::FunctionCallNode* funcCall) const;
+
+        const bytecode::BytecodeProgram::FunctionMetadata* findCallMetadata(
+            const std::string& callName,
+            size_t argCount,
+            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments) const;
+
+        // Scores one overload candidate for findOverloadMetadata: arity first,
+        // then per-argument type compatibility. nullopt when it cannot accept
+        // the arguments.
+        std::optional<int> scoreOverloadCandidate(
+            const bytecode::BytecodeProgram::FunctionMetadata& overload,
             size_t argCount,
             const std::vector<std::unique_ptr<ast::ASTNode>>& arguments) const;
 
@@ -155,8 +256,8 @@ namespace vm::compiler::types
             value::ValueType rightType) const;
 
         // Resolve instance-method overload (className::methodName) by argument
-        // arity and type compatibility. Mirrors findOverloadMetadata for the
-        // method-call path; used by inferMethodCallClassName.
+        // arity and type compatibility: findOverloadMetadata on the qualified
+        // name. Used by inferMethodCallClassName.
         const bytecode::BytecodeProgram::FunctionMetadata* findInstanceMethodMetadata(
             const std::string& className,
             ast::MethodCallNode* methodCall) const;
@@ -166,8 +267,49 @@ namespace vm::compiler::types
         // a normal VariableNode, while type inference needs the current class.
         std::string resolveMethodCallReceiverClassName(ast::MethodCallNode* methodCall) const;
 
-        std::vector<value::ParameterType> inferArgumentParameterTypes(
-            const std::vector<std::unique_ptr<ast::ASTNode>>& arguments) const;
+        // MYT-603 (TypeInferenceEngine_Receiver.cpp): a member's declared type
+        // seen through the receiver ("T" on a Bx<Num> is "Num", also for
+        // members inherited from Bx<Num>). Returns `declaredType` unchanged
+        // when the receiver binds nothing (raw `this`) or the result would
+        // name anything but known classes, interfaces and primitives (an
+        // enclosing type parameter): callers then keep their old behavior.
+        std::string applyReceiverTypeArguments(const std::string& declaredType,
+                                               const std::string& receiverType,
+                                               const std::string& ownerClass) const;
+        // The class declaring `method`, walking up from the receiver's class.
+        std::string methodOwnerClassName(
+            const std::string& receiverType,
+            const std::shared_ptr<runtimeTypes::klass::MethodDefinition>& method) const;
+        // The class prefix of a method's metadata name ("Bx::get/..." -> "Bx").
+        static std::string metadataOwnerClassName(const bytecode::BytecodeProgram::FunctionMetadata* metadata);
+        bool namesOnlyKnownTypes(const std::string& typeName) const;
+        // The field `memberName` on the receiver (own or inherited) with its
+        // declared type seen through the receiver. Empty when the receiver's
+        // class or the field is unknown, or the type cannot be resolved for a
+        // parameterized receiver or an inherited field.
+        // An interface receiver's method (own or from an extended interface)
+        // whose declared return type mentions the interface's type
+        // parameters, seen through the receiver ("E" on a List<Num> is
+        // "Num"). nullopt otherwise (not an interface, not found, the method
+        // has its own type parameters, nothing substituted, or not fully
+        // resolved): interface calls stay untyped as before.
+        std::optional<std::string> interfaceMethodReturnTypeName(const std::string& receiverType,
+                                                                 ast::MethodCallNode* methodCall) const;
+        struct InterfaceMethod
+        {
+            std::shared_ptr<runtimeTypes::klass::InterfaceDefinition> owner;
+            const runtimeTypes::klass::MethodSignature* signature;
+        };
+        InterfaceMethod findInterfaceMethod(const std::string& receiver, const std::string& methodName,
+                                            size_t argCount) const;
+        // The interface `receiver` names, then every interface it extends
+        // (each once), in the order a method is looked up. Empty when
+        // `receiver` is not an interface.
+        std::vector<std::shared_ptr<runtimeTypes::klass::InterfaceDefinition>> interfaceHierarchy(
+            const std::string& receiver) const;
+        std::optional<std::string> receiverFieldTypeName(const std::string& receiverType,
+                                                         const std::string& memberName,
+                                                         value::ValueType* fieldType) const;
 
         std::shared_ptr<runtimeTypes::klass::MethodDefinition> resolveEnvironmentMethodCall(
             ast::MethodCallNode* methodCall) const;
@@ -176,6 +318,25 @@ namespace vm::compiler::types
             std::string returnType,
             ast::MethodCallNode* methodCall,
             const std::vector<std::string>& genericTypeParameters) const;
+
+        // MYT-600: substitute method/function type parameters anywhere in a
+        // return type ("T", "T[][]", "Bx<U[]>", "Two<T, T[]>"). A bare "T?" is
+        // left alone. nullopt when nothing was substituted.
+        static std::optional<std::string> substituteMethodTypeParameter(
+            const std::string& returnType,
+            const std::unordered_map<std::string, std::string>& substitutions);
+
+        // substituteMethodTypeParameter with the map built from a call's
+        // explicit type arguments (`m.f<Num>(...)`, `f<Num>(...)`).
+        static std::optional<std::string> substituteCallTypeArguments(
+            const std::string& returnType,
+            const std::vector<std::string>& genericTypeParameters,
+            const std::vector<std::string>& genericTypeArgs);
+
+        // MYT-600: true when an identifier inside typeName is one of the
+        // callee's type parameters with no active binding (e.g. "Bx<T>").
+        bool mentionsUnboundTypeParameter(const std::string& typeName,
+                                          const std::vector<std::string>& genericTypeParameters) const;
 
         std::string getMethodDefinitionReturnTypeName(
             const std::shared_ptr<runtimeTypes::klass::MethodDefinition>& method,
@@ -206,7 +367,50 @@ namespace vm::compiler::types
 
         // Per-node-kind nullable helpers for inferExpressionNullable
         bool inferVariableNullable(ast::VariableNode* varNode) const;
+        // MYT-608: inside a method, whether a bare name reading a field of the
+        // current class (own or inherited) was declared `?`; nullopt when the
+        // name is no such field.
+        std::optional<bool> currentClassFieldNullable(const std::string& name) const;
+        // MYT-608: the declared `?` of a method of an interface receiver.
+        std::optional<bool> interfaceMethodReturnNullable(const std::string& interfaceName,
+                                                          ast::MethodCallNode* methodCall) const;
         bool inferMethodCallNullable(ast::MethodCallNode* methodCall) const;
         bool inferMemberAccessNullable(ast::MemberAccessNode* memberAccess) const;
+
+        // The type and class name of the binary operations inferred during
+        // one outermost inference of a binary operation. Inferring `a + b`
+        // asks for each operand's type, and BoxOperatorPlan and the class-name
+        // inference ask again, so a chain `a + b + c + ...` was inferred 2^n
+        // times: 24 terms took 30 seconds to compile. The results are kept
+        // only while the outermost call runs; nothing they depend on changes
+        // meanwhile (inference does not modify the compiler's state).
+        class BinaryInferenceScope
+        {
+        public:
+            explicit BinaryInferenceScope(const TypeInferenceEngine& engine) : engine(engine)
+            {
+                ++engine.binaryInferenceDepth;
+            }
+            ~BinaryInferenceScope()
+            {
+                if (--engine.binaryInferenceDepth == 0)
+                {
+                    engine.binaryTypeMemo.clear();
+                    engine.binaryClassNameMemo.clear();
+                }
+            }
+            BinaryInferenceScope(const BinaryInferenceScope&) = delete;
+            BinaryInferenceScope& operator=(const BinaryInferenceScope&) = delete;
+
+        private:
+            const TypeInferenceEngine& engine;
+        };
+        // classMethodSignature's results, by method definition (a null entry:
+        // untyped record).
+        mutable std::unordered_map<const runtimeTypes::klass::MethodDefinition*,
+                                   std::unique_ptr<bytecode::BytecodeProgram::FunctionMetadata>> classMethodSignatures;
+        mutable int binaryInferenceDepth = 0;
+        mutable std::unordered_map<const ast::BinaryOpNode*, value::ValueType> binaryTypeMemo;
+        mutable std::unordered_map<const ast::BinaryOpNode*, std::string> binaryClassNameMemo;
     };
 }

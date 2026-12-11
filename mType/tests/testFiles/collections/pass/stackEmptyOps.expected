@@ -1,6 +1,7 @@
 empty: true
 size: 0
-pop empty null: true
-peek empty null: true
+pop empty throws: Stack.pop: stack is empty
+peek empty throws: Stack.peek: stack is empty
 pop after push: 7
-pop empty again null: true
+pop empty again throws: Stack.pop: stack is empty
+size: 0

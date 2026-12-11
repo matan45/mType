@@ -260,9 +260,11 @@ void CodeActionHandlerTestSuite::registerTests(LspTestHarness& harness) {
     // ---------------------------------------------------------------
     // Test 6: Implement interface action
     // ---------------------------------------------------------------
+    // (MYT-594: not `toString()` — Object provides that one, so it is no
+    // longer missing; see CodeActionHandlerTestSuite_Myt594.cpp.)
     harness.addTest("implement interface: generates stub methods", []() {
         auto docMgr = makeDocManager("file:///test/impl.mt",
-            "interface Printable {\n    function toString(): string;\n}\n"
+            "interface Printable {\n    function describe(): string;\n}\n"
             "class Widget implements Printable {\n}\n");
         CodeActionHandler handler(docMgr.get());
 
@@ -278,14 +280,14 @@ void CodeActionHandlerTestSuite::registerTests(LspTestHarness& harness) {
                 if (action.edit.has_value()) {
                     for (const auto& [uri, edits] : action.edit->changes) {
                         for (const auto& edit : edits) {
-                            require(edit.newText.find("toString") != std::string::npos,
-                                "stub should contain 'toString' method");
+                            require(edit.newText.find("describe") != std::string::npos,
+                                "stub should contain 'describe' method");
                             // Lock in the modifier + signature shape so a
                             // regression to the old `function name(...)` form
                             // (no `public`) surfaces immediately.
-                            require(edit.newText.find("public function toString(): string")
+                            require(edit.newText.find("public function describe(): string")
                                     != std::string::npos,
-                                "stub should be `public function toString(): string`, got: "
+                                "stub should be `public function describe(): string`, got: "
                                 + edit.newText);
                             require(edit.newText.find("@Override") != std::string::npos,
                                 "stub should be annotated `@Override`");
@@ -1319,6 +1321,9 @@ void CodeActionHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(!hasImplementAction(actions),
             "put(List<String>) already implements Sink<String>.put; no stub expected");
     });
+
+    // MYT-594 — inherited methods are not stubbed.
+    registerMyt594CodeActionTests(harness);
 }
 
 } // namespace mtype::lsp::test

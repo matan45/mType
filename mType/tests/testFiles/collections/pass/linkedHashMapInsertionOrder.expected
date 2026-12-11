@@ -1,0 +1,7 @@
+Int for-each: 42 7 99 1 64 3
+Int toString: {42=v42, 7=v7, 99=v99, 1=v1, 64=v64, 3=v3}
+getKeys first 42 last 3, getValues first v42 last v3
+String keys(): [zeta, alpha, mid] values(): [1, 2, 3]
+entries(): zeta=1;alpha=2;mid=3;
+user keys: {(5,5)=1, (0,1)=2, (2,0)=3} get(0,1)=2
+stream filter > 5: 42 7 99 64

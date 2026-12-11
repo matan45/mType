@@ -217,6 +217,12 @@ namespace vm::compiler::overload
 
         if (!result.hasViableCandidates || !result.selectedOverload)
         {
+            result.selectedOverload = soleOverloadWithArity(filteredOverloads, argTypes.size(),
+                [](const runtimeTypes::global::FunctionDefinition& f) { return f.getParameters().size(); });
+        }
+
+        if (!result.selectedOverload)
+        {
             std::vector<std::string> argTypeStrings;
             for (const auto& argType : argTypes)
             {

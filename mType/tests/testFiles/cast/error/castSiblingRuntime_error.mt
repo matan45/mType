@@ -1,29 +1,22 @@
-@Script
-@Throw
-// Test sibling class cast at runtime (error)
+// Error: a cast to a sibling class fails at run time. (MYT-611: this fixture
+// used `fn`, `let` and `as`, none of which is mType syntax, and failed at
+// parse time.)
 class Parent {
-    fn getName(): String {
-        return "Parent";
-    }
+    public constructor() {}
+    public function getName(): string { return "Parent"; }
 }
 
 class ChildA extends Parent {
-    fn getName(): String {
-        return "ChildA";
-    }
+    public constructor() {}
+    public function getName(): string { return "ChildA"; }
 }
 
 class ChildB extends Parent {
-    fn getName(): String {
-        return "ChildB";
-    }
+    public constructor() {}
+    public function getName(): string { return "ChildB"; }
 }
 
-fn main() {
-    let childA: ChildA = new ChildA();
-    let parent: Parent = childA as Parent;  // Upcast OK
-
-    // This should fail at runtime - trying to cast to sibling class
-    let childB: ChildB = parent as ChildB;  // Runtime error
-    print(childB.getName());
-}
+ChildA childA = new ChildA();
+Parent parent = (Parent) childA;      // Upcast OK
+ChildB childB = (ChildB) parent;      // Runtime error: a ChildA is not a ChildB
+print(childB.getName());

@@ -318,6 +318,17 @@ namespace types {
         return typeName;
     }
 
+    std::string TypeConversionUtils::canonicalTypeName(const std::string& typeName) {
+        std::string canonical;
+        canonical.reserve(typeName.size());
+        for (char c : typeName) {
+            if (!std::isspace(static_cast<unsigned char>(c))) {
+                canonical += c;
+            }
+        }
+        return canonical;
+    }
+
     double TypeConversionUtils::calculateStringSimilarity(const std::string& str1, const std::string& str2) {
         // Optimized Levenshtein distance using single row (O(min(n,m)) space instead of O(n*m))
         const size_t len1 = str1.length();
@@ -378,6 +389,31 @@ namespace types {
         return !typeName.empty() && typeName.back() == '?';
     }
 
+    bool TypeConversionUtils::hasArraySuffix(const std::string& typeName)
+    {
+        return ArrayTypeParser::parseArrayTypeName(stripNullable(typeName)).second > 0;
+    }
+
+    std::string TypeConversionUtils::arrayElementTypeName(const std::string& typeName)
+    {
+        return ArrayTypeParser::parseArrayTypeName(stripNullable(typeName)).first;
+    }
+
+    int TypeConversionUtils::arrayDimensionCount(const std::string& typeName)
+    {
+        return ArrayTypeParser::parseArrayTypeName(stripNullable(typeName)).second;
+    }
+
+    std::string TypeConversionUtils::peelArrayDimension(const std::string& typeName)
+    {
+        auto [elementType, dimensions] = ArrayTypeParser::parseArrayTypeName(stripNullable(typeName));
+        if (dimensions == 0)
+        {
+            return elementType;
+        }
+        return ArrayTypeParser::createArrayTypeName(elementType, dimensions - 1);
+    }
+
     bool TypeConversionUtils::isGenericTypeParameter(const std::string& typeName)
     {
         return typeName.length() == 1 && std::isupper(static_cast<unsigned char>(typeName[0]));
@@ -385,27 +421,38 @@ namespace types {
 
     bool TypeConversionUtils::containsGenericTypeParameter(const std::string& typeName)
     {
+        for (const auto& token : typeIdentifiers(typeName))
+        {
+            if (isGenericTypeParameter(token))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    std::vector<std::string> TypeConversionUtils::typeIdentifiers(const std::string& typeName)
+    {
+        std::vector<std::string> identifiers;
         std::string token;
         for (char ch : typeName)
         {
-            unsigned char c = static_cast<unsigned char>(ch);
-            if (std::isalnum(c) || ch == '_')
+            if (std::isalnum(static_cast<unsigned char>(ch)) || ch == '_')
             {
                 token.push_back(ch);
                 continue;
             }
-
             if (!token.empty())
             {
-                if (isGenericTypeParameter(token))
-                {
-                    return true;
-                }
+                identifiers.push_back(std::move(token));
                 token.clear();
             }
         }
-
-        return !token.empty() && isGenericTypeParameter(token);
+        if (!token.empty())
+        {
+            identifiers.push_back(std::move(token));
+        }
+        return identifiers;
     }
 
 } // namespace types

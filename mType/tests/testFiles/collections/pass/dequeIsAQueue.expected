@@ -1,0 +1,6 @@
+ArrayDeque as Queue: peek 1, dequeued 1 2 3
+LinkedList as Queue: peek 1, dequeued 1 2 3
+Stack as Queue: peek 1, dequeued 1 2 3
+ArrayDeque as Deque then Queue: 1 size 3 [1, 2, 3]
+LinkedList as Deque then Queue: 1 size 3 [1, 2, 3]
+Stack as Deque then Queue: 1 size 3 [1, 2, 3]

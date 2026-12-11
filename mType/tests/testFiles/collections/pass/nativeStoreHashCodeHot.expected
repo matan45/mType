@@ -1,0 +1,6 @@
+set hash is not zero: true
+map hash is not zero: true
+set hash stable: 400
+map hash stable: 400
+set hash follows a change: true
+map hash follows a change: true

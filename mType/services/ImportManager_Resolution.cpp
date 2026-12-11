@@ -7,13 +7,21 @@ namespace services
 {
     namespace fs = std::filesystem;
 
+    void ImportManager::forgetResolvedPaths()
+    {
+        resolvedPathMemo.clear();
+        consistentPathMemo.clear();
+    }
+
     void ImportManager::setBaseDirectory(const std::string& dir)
     {
         baseDirectory = dir;
+        forgetResolvedPaths();
     }
 
     void ImportManager::setProjectRoot(const std::string& root)
     {
+        forgetResolvedPaths();
         allowedRoots.clear();
         if (!root.empty())
         {
@@ -26,6 +34,7 @@ namespace services
         if (!root.empty())
         {
             allowedRoots.push_back(root);
+            forgetResolvedPaths();
         }
     }
 
@@ -42,14 +51,34 @@ namespace services
     void ImportManager::setSearchPaths(const std::vector<std::string>& paths)
     {
         searchPaths = paths;
+        forgetResolvedPaths();
     }
 
     void ImportManager::setPathAliases(const std::unordered_map<std::string, std::string>& aliases)
     {
         pathAliases = aliases;
+        forgetResolvedPaths();
     }
 
     std::string ImportManager::resolvePath(const std::string& path)
+    {
+        // The directory of the importing file decides a relative path.
+        const size_t dirEnd = currentFilePath.find_last_of("/\\");
+        std::string key = dirEnd == std::string::npos ? std::string() : currentFilePath.substr(0, dirEnd);
+        key += '\n';
+        key += path;
+
+        auto it = resolvedPathMemo.find(key);
+        if (it != resolvedPathMemo.end())
+        {
+            return it->second;
+        }
+        std::string resolved = resolvePathUncached(path);
+        resolvedPathMemo.emplace(std::move(key), resolved);
+        return resolved;
+    }
+
+    std::string ImportManager::resolvePathUncached(const std::string& path)
     {
         std::string resolvedPath = path;
 
@@ -228,6 +257,18 @@ namespace services
     }
 
     std::string ImportManager::resolvePathConsistently(const std::string& path)
+    {
+        auto it = consistentPathMemo.find(path);
+        if (it != consistentPathMemo.end())
+        {
+            return it->second;
+        }
+        std::string resolved = resolvePathConsistentlyUncached(path);
+        consistentPathMemo.emplace(path, resolved);
+        return resolved;
+    }
+
+    std::string ImportManager::resolvePathConsistentlyUncached(const std::string& path)
     {
         fs::path filePath(path);
 
