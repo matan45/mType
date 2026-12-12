@@ -213,6 +213,19 @@ void registerEdgeTests(LspTestHarness& harness) {
         requireNames(*result, {"Beta"}, "transitive subtypes of Alpha");
         requireNames(index->typeGraph().transitiveSubtypes("Beta"), {"Alpha"}, "transitive subtypes of Beta");
     });
+
+    harness.addTest("MYT-435 rootClasses: classes without extends, not Object, not interfaces", []() {
+        TempDir root;
+        root.createFile("Object.mt", "class Object {}\n");
+        root.createFile("Shapes.mt",
+            "interface Shape {}\n"
+            "class Base implements Shape {}\n"
+            "class Leaf extends Base {}\n"
+            "class Lone {}\n");
+        analysis::WorkspaceSymbolIndex index;
+        index.buildFromWorkspace(root.path());
+        requireNames(index.typeGraph().rootClasses(), {"Base", "Lone"}, "root classes");
+    });
 }
 
 void registerMemberAndHintTests(LspTestHarness& harness) {

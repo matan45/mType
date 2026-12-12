@@ -44,12 +44,10 @@ private:
 
     // Re-indent and space every line. Produces exactly one output line per
     // input line, so range formatting (MYT-298) can take a slice of it.
+    // Before it, formatDocument sorts and merges the leading imports with
+    // imports::organizeLeadingImports (MYT-442), removing none.
     FormattedLines formatLines(const std::vector<std::string>& lines,
                                const FormattingOptions& options) const;
-
-    // Sort and de-duplicate the leading block of one-line import statements,
-    // followed by exactly one blank line.
-    std::vector<std::string> organizeImports(const std::vector<std::string>& lines) const;
 };
 
 } // namespace mtype::lsp

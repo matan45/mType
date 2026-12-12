@@ -73,6 +73,8 @@ namespace mtype::lsp
 
     void CompletionHandler::setProjectConfig(std::shared_ptr<ProjectConfigProvider> config)
     {
+        // MYT-441 — auto-import spells imports through the project's aliases too.
+        autoImportProvider_->setProjectConfig(config);
         pathCompletionHandler_->setProjectConfig(std::move(config));
     }
 

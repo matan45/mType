@@ -296,7 +296,11 @@ namespace net
             stopping = true;
             if (fd >= 0)
             {
-                // Close the listen FD to unblock accept().
+                // Wake the accept thread before the join below. Linux wakes a
+                // blocked accept() only on shutdown() (it returns EINVAL);
+                // close() alone leaves the join waiting forever. macOS wakes
+                // it on close().
+                ::shutdown(fd, SHUT_RDWR);
                 ::close(fd);
                 listenFd.store(-1);
             }

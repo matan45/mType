@@ -1,12 +1,13 @@
 #include "FormattingHandler.hpp"
 #include "FormattingSpacingRules.hpp"
+#include "../analysis/BestEffortLexer.hpp"
+#include "../imports/ImportOrganizer.hpp"
 #include "../utils/SourceSegmenter.hpp"
+
+#include "../../../mType/diagnostics/SourceFileCache.hpp"
 
 #include <algorithm>
 #include <cctype>
-#include <regex>
-#include <string_view>
-#include <tuple>
 
 namespace mtype::lsp {
 
@@ -18,10 +19,6 @@ using utils::SourceSegmenter;
 
 bool isBlankChar(char c) {
     return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f' || c == '\v';
-}
-
-bool isWordChar(char c) {
-    return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
 }
 
 bool isBlank(const std::string& text) {
@@ -94,49 +91,17 @@ std::string formatLine(const std::string& line, const LineScan& scan, int indent
     return text;
 }
 
-// A one-line `import ... ;` statement: whole-word keyword, entirely code, and
-// the `;` is its last code character. A multi-line `import {` is therefore
-// left in place instead of being separated from its continuation lines.
-bool isImportLine(const std::string& line, const LineScan& scan) {
-    if (scan.startsIn != Region::Code || scan.endsIn != Region::Code) {
-        return false;
-    }
-    constexpr std::string_view keyword = "import";
-    const std::string text = trimLeft(line);
-    if (text.compare(0, keyword.size(), keyword) != 0) {
-        return false;
-    }
-    if (text.size() > keyword.size() && isWordChar(text[keyword.size()])) {
-        return false;
-    }
-    return utils::lastCodeChar(line, scan) == ';';
-}
+// Never a real document URI or path, so the SourceFileCache entry the Lexer
+// publishes can't clobber an open document's snippet source.
+constexpr const char* kScratchPath = "<mtype-lsp-format-imports>";
 
-std::string extractImportPath(const std::string& importLine) {
-    static const std::regex pathRegex(R"(from\s+["']([^"']+)["'])");
-    std::smatch match;
-    return std::regex_search(importLine, match, pathRegex) ? match[1].str() : std::string();
-}
-
-int countRelativeDepth(const std::string& path) {
-    int depth = 0;
-    for (std::size_t pos = path.find("../"); pos != std::string::npos; pos = path.find("../", pos + 3)) {
-        ++depth;
-    }
-    return depth;
-}
-
-// Shallower relative paths first, then by path, then by the full line, so the
-// order is total and a second format cannot reorder equal paths.
-void sortAndDedupImports(std::vector<std::string>& imports) {
-    auto key = [](const std::string& line) {
-        std::string path = extractImportPath(line);
-        int depth = countRelativeDepth(path);
-        return std::make_tuple(depth, std::move(path), line);
-    };
-    std::sort(imports.begin(), imports.end(),
-        [&](const std::string& a, const std::string& b) { return key(a) < key(b); });
-    imports.erase(std::unique(imports.begin(), imports.end()), imports.end());
+// MYT-442 — the leading imports sorted and merged by the same organizer as
+// Organize Imports, removing nothing, so the two never undo each other.
+std::string organizeImports(const std::string& content) {
+    auto lexed = analysis::lexBestEffort(kScratchPath, content);
+    diagnostics::SourceFileCache::instance().invalidate(kScratchPath);
+    const auto edit = imports::organizeLeadingImports(content, lexed.tokens);
+    return edit ? imports::applyOrganizeEdit(content, *edit) : content;
 }
 
 } // namespace
@@ -146,7 +111,7 @@ std::vector<TextEdit> FormattingHandler::formatDocument(
     const FormattingOptions& options
 ) {
     const std::vector<std::string> originalLines = splitLines(content);
-    const FormattedLines formatted = formatLines(organizeImports(originalLines), options);
+    const FormattedLines formatted = formatLines(splitLines(organizeImports(content)), options);
 
     // Keep a final newline the document already had. Add one only when asked,
     // and never at the end of an unterminated string or comment, where it
@@ -200,33 +165,6 @@ FormattingHandler::FormattedLines FormattingHandler::formatLines(
 
     result.endsInsideStringOrComment = segmenter.region() != Region::Code;
     return result;
-}
-
-std::vector<std::string> FormattingHandler::organizeImports(const std::vector<std::string>& lines) const {
-    SourceSegmenter segmenter;
-    std::vector<std::string> imports;
-    std::size_t next = 0;
-
-    // Blank lines inside the import block are dropped; the block ends at the
-    // first line that is not a one-line import.
-    for (; next < lines.size(); ++next) {
-        const LineScan scan = segmenter.scanLine(lines[next]);
-        if (isBlank(lines[next])) continue;
-        if (!isImportLine(lines[next], scan)) break;
-        // Normalize spacing first so de-duplication sees the final text.
-        imports.push_back(trimRight(trimLeft(FormattingSpacingRules::apply(lines[next], scan))));
-    }
-
-    if (imports.empty()) {
-        return lines;
-    }
-
-    sortAndDedupImports(imports);
-    if (next < lines.size()) {
-        imports.emplace_back();  // exactly one blank line between imports and code
-        imports.insert(imports.end(), lines.begin() + static_cast<std::ptrdiff_t>(next), lines.end());
-    }
-    return imports;
 }
 
 } // namespace mtype::lsp

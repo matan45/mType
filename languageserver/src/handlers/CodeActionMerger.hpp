@@ -20,6 +20,13 @@ namespace mtype::lsp {
 class CodeActionMerger {
 public:
     static std::vector<CodeAction> mergeDuplicates(std::vector<CodeAction> actions);
+
+    // MYT-442 — the actions a request's `context.only` asks for: those whose
+    // kind is one of `only` or below one of them (`refactor` covers
+    // `refactor.extract`, `source` covers `source.organizeImports`). An empty
+    // `only` keeps everything; an action without a kind matches nothing.
+    static std::vector<CodeAction> filterByKinds(std::vector<CodeAction> actions,
+                                                 const std::vector<std::string>& only);
 };
 
 } // namespace mtype::lsp

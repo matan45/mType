@@ -61,6 +61,10 @@ namespace mtype::lsp::analysis
         std::vector<TypeMember> membersOf(const std::string& typeName,
                                           const std::string& fileUri = {}) const;
 
+        // MYT-435 — every class declared without `extends`, other than
+        // `Object` itself: the classes whose parent is the implicit `Object`.
+        std::vector<TypeDecl> rootClasses() const;
+
     private:
         // A subtype edge, seen from its parent's side.
         struct SubtypeLink

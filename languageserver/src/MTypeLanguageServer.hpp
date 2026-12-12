@@ -23,6 +23,8 @@
 #include "handlers/SignatureHelpHandler.hpp"
 #include "handlers/SemanticTokensHandler.hpp"
 #include "handlers/CallHierarchyHandler.hpp"
+#include "handlers/ImplementationHandler.hpp"
+#include "handlers/TypeHierarchyHandler.hpp"
 #include "analysis/WorkspaceSymbolIndex.hpp"
 #include "utils/JsonRpc.hpp"
 #include "utils/LSPTypes.hpp"
@@ -79,6 +81,11 @@ private:
     void handlePrepareCallHierarchy(const json& id, const json& params);
     void handleCallHierarchyIncomingCalls(const json& id, const json& params);
     void handleCallHierarchyOutgoingCalls(const json& id, const json& params);
+    // MYT-433 / MYT-435 — MTypeLanguageServer_Navigation.cpp.
+    void handleImplementation(const json& id, const json& params);
+    void handlePrepareTypeHierarchy(const json& id, const json& params);
+    void handleTypeHierarchySupertypes(const json& id, const json& params);
+    void handleTypeHierarchySubtypes(const json& id, const json& params);
 
     // Utility methods
     void sendResponse(const json& id, const json& result);
@@ -103,6 +110,8 @@ private:
     std::unique_ptr<DocumentSymbolHandler> documentSymbolHandler_;
     std::unique_ptr<WorkspaceSymbolHandler> workspaceSymbolHandler_;
     std::unique_ptr<CallHierarchyHandler> callHierarchyHandler_;
+    std::unique_ptr<ImplementationHandler> implementationHandler_;
+    std::unique_ptr<TypeHierarchyHandler> typeHierarchyHandler_;
     std::shared_ptr<ProjectConfigProvider> projectConfig_;
 
     // MYT-47 — workspace-wide symbol index used by the missing-import

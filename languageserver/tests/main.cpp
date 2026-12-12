@@ -25,11 +25,14 @@
 #include "ReferencesHandlerTestSuite.hpp"
 #include "RenameHandlerTestSuite.hpp"
 #include "SignatureHelpHandlerTestSuite.hpp"
+#include "CallSiteScannerTestSuite.hpp"
 #include "SemanticTokensHandlerTestSuite.hpp"
 #include "InlayHintHandlerTestSuite.hpp"
 #include "DocumentSymbolHandlerTestSuite.hpp"
 #include "WorkspaceSymbolHandlerTestSuite.hpp"
 #include "CallHierarchyHandlerTestSuite.hpp"
+#include "ImplementationHandlerTestSuite.hpp"
+#include "TypeHierarchyHandlerTestSuite.hpp"
 
 // Phase 4: Analysis suites
 #include "SymbolRegistrationVisitorTestSuite.hpp"
@@ -45,6 +48,8 @@
 #include "MtFileWalkerTestSuite.hpp"
 #include "ProjectConfigProviderTestSuite.hpp"
 #include "ImportResolverTestSuite.hpp"
+#include "ImportEditsTestSuite.hpp"
+#include "OrganizeImportsTestSuite.hpp"
 #include "FormattingCorpusTestSuite.hpp"
 #include "UnresolvedTypeAnalyzerTestSuite.hpp"
 #include "UnresolvedTypeSweepTestSuite.hpp"
@@ -105,11 +110,14 @@ int main(int argc, char* argv[]) {
     RUN_SUITE("references", "ReferencesHandler Tests", ReferencesHandlerTestSuite)
     RUN_SUITE("rename", "RenameHandler Tests", RenameHandlerTestSuite)
     RUN_SUITE("signaturehelp", "SignatureHelpHandler Tests", SignatureHelpHandlerTestSuite)
+    RUN_SUITE("callsitescanner", "CallSiteScanner Tests", CallSiteScannerTestSuite)
     RUN_SUITE("semantictokens", "SemanticTokensHandler Tests", SemanticTokensHandlerTestSuite)
     RUN_SUITE("inlayhint", "InlayHintHandler Tests", InlayHintHandlerTestSuite)
     RUN_SUITE("documentsymbol", "DocumentSymbolHandler Tests", DocumentSymbolHandlerTestSuite)
     RUN_SUITE("workspacesymbol", "WorkspaceSymbolHandler Tests", WorkspaceSymbolHandlerTestSuite)
     RUN_SUITE("callhierarchy", "CallHierarchyHandler Tests", CallHierarchyHandlerTestSuite)
+    RUN_SUITE("implementation", "ImplementationHandler Tests", ImplementationHandlerTestSuite)
+    RUN_SUITE("typehierarchyhandler", "TypeHierarchyHandler Tests", TypeHierarchyHandlerTestSuite)
 
     // Phase 4: Analysis
     RUN_SUITE("symbolregistration", "SymbolRegistrationVisitor Tests", SymbolRegistrationVisitorTestSuite)
@@ -125,6 +133,8 @@ int main(int argc, char* argv[]) {
     RUN_SUITE("mtfilewalker", "MtFileWalker Tests", MtFileWalkerTestSuite)
     RUN_SUITE("projectconfig", "ProjectConfigProvider Tests", ProjectConfigProviderTestSuite)
     RUN_SUITE("importresolver", "ImportResolver Tests", ImportResolverTestSuite)
+    RUN_SUITE("importedits", "Import Edits Tests", ImportEditsTestSuite)
+    RUN_SUITE("organizeimports", "Organize Imports Tests", OrganizeImportsTestSuite)
     RUN_SUITE("formattingcorpus", "Formatting Corpus Tests", FormattingCorpusTestSuite)
     RUN_SUITE("unresolvedtypes", "Unresolved Type Diagnostics Tests", UnresolvedTypeAnalyzerTestSuite)
     RUN_SUITE("unresolvedtypesweep", "Unresolved Type Sweep Tests", UnresolvedTypeSweepTestSuite)

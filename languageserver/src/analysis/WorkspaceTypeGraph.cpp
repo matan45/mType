@@ -170,6 +170,23 @@ namespace mtype::lsp::analysis
         return out;
     }
 
+    std::vector<TypeDecl> WorkspaceTypeGraph::rootClasses() const
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        std::vector<const TypeFacts*> roots;
+        for (const auto& [uri, types] : byFile_)
+        {
+            for (const auto& facts : types)
+            {
+                if (facts.decl.kind != TypeDeclKind::Class || facts.decl.name == "Object") continue;
+                const bool extends = std::any_of(facts.decl.supertypes.begin(), facts.decl.supertypes.end(),
+                    [](const SupertypeEdge& edge) { return edge.relation == SupertypeRelation::Extends; });
+                if (!extends) roots.push_back(&facts);
+            }
+        }
+        return sortedDecls(roots);
+    }
+
     const TypeFacts* WorkspaceTypeGraph::findLocked(const std::string& name,
                                                     const std::string& fileUri) const
     {

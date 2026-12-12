@@ -65,6 +65,7 @@ namespace mtype::lsp::analysis
         Range declRange{};
         std::size_t arity = 0;
         std::vector<std::string> paramTypes; // GenericType::toString() with spaces removed
+        std::vector<std::string> typeParams; // a generic method's own `<R, S>` (MYT-433)
         std::string type;                    // return type (method) or declared type (field)
         ast::AccessModifier access = ast::AccessModifier::PRIVATE;
         bool isStatic = false;

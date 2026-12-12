@@ -1,6 +1,7 @@
 #include "WorkspaceSymbolIndex.hpp"
 
 #include "WorkspaceFileParser.hpp"
+#include "ImportProximity.hpp"
 #include "../utils/MtFileWalker.hpp"
 #include "../utils/StringUtils.hpp"
 #include "../utils/UriUtils.hpp"
@@ -43,20 +44,24 @@ namespace mtype::lsp::analysis
         // same way. Runs on the caller's copy, outside the index mutex.
         std::vector<WorkspaceSymbol> rankAndTake(std::vector<WorkspaceSymbol> results,
                                                  const std::string& loweredQuery,
-                                                 std::size_t maxResults)
+                                                 std::size_t maxResults,
+                                                 const std::string& referencingPath = {})
         {
             // Pre-compute lowered names once so the comparator reduces to
             // cached-string comparisons instead of re-lowering both sides
-            // on every call.
+            // on every call. MYT-441: with a referencing file, same-named
+            // symbols rank nearest first (before the file-URI tiebreak).
             struct Ranked {
                 std::size_t idx;
                 std::string lowered;
+                ImportProximity proximity;
             };
             std::vector<Ranked> ranked;
             ranked.reserve(results.size());
             for (std::size_t i = 0; i < results.size(); ++i)
             {
-                ranked.push_back({ i, toLowerAscii(results[i].name) });
+                ranked.push_back({ i, toLowerAscii(results[i].name),
+                                   importProximity(results[i].fileUri, referencingPath) });
             }
 
             const auto better = [&loweredQuery, &results](const Ranked& a, const Ranked& b)
@@ -68,6 +73,7 @@ namespace mtype::lsp::analysis
                 const auto& sa = results[a.idx];
                 const auto& sb = results[b.idx];
                 if (sa.name != sb.name) return sa.name < sb.name;
+                if (a.proximity != b.proximity) return a.proximity < b.proximity;
                 return sa.fileUri < sb.fileUri;
             };
 
@@ -283,22 +289,42 @@ namespace mtype::lsp::analysis
     }
 
     std::vector<WorkspaceSymbol> WorkspaceSymbolIndex::findByName(
-        const std::string& name, std::size_t maxResults) const
+        const std::string& name, std::size_t maxResults, const std::string& referencingUri) const
     {
-        std::lock_guard<std::mutex> lock(mutex_);
-        auto it = byName_.find(name);
-        if (it == byName_.end()) return {};
-
-        std::vector<WorkspaceSymbol> results = it->second;
-        if (results.size() > maxResults)
+        std::vector<WorkspaceSymbol> results;
         {
-            results.resize(maxResults);
+            std::lock_guard<std::mutex> lock(mutex_);
+            auto it = byName_.find(name);
+            if (it == byName_.end()) return {};
+            results = it->second;
         }
-        return results;
+
+        // Ranked BEFORE truncating, so the nearest declaration is never the
+        // one cut (MYT-441); by file URI alone without a referencing file.
+        const std::string referencingPath =
+            referencingUri.empty() ? std::string{} : UriUtils::uriToFilePath(referencingUri);
+        std::vector<std::pair<ImportProximity, std::size_t>> order;
+        order.reserve(results.size());
+        for (std::size_t i = 0; i < results.size(); ++i)
+        {
+            order.emplace_back(importProximity(results[i].fileUri, referencingPath), i);
+        }
+        std::sort(order.begin(), order.end(), [&results](const auto& a, const auto& b) {
+            if (a.first != b.first) return a.first < b.first;
+            return results[a.second].fileUri < results[b.second].fileUri;
+        });
+
+        std::vector<WorkspaceSymbol> sorted;
+        sorted.reserve(std::min(order.size(), maxResults));
+        for (std::size_t i = 0; i < order.size() && i < maxResults; ++i)
+        {
+            sorted.push_back(std::move(results[order[i].second]));
+        }
+        return sorted;
     }
 
     std::vector<WorkspaceSymbol> WorkspaceSymbolIndex::findByPrefix(
-        const std::string& prefix, std::size_t maxResults) const
+        const std::string& prefix, std::size_t maxResults, const std::string& referencingUri) const
     {
         if (prefix.empty() || maxResults == 0) return {};
 
@@ -317,7 +343,8 @@ namespace mtype::lsp::analysis
         }
 
         if (results.empty()) return results;
-        return rankAndTake(std::move(results), toLowerAscii(prefix), maxResults);
+        return rankAndTake(std::move(results), toLowerAscii(prefix), maxResults,
+                           referencingUri.empty() ? std::string{} : UriUtils::uriToFilePath(referencingUri));
     }
 
     std::vector<WorkspaceSymbol> WorkspaceSymbolIndex::listAll(std::size_t maxResults) const
