@@ -1,5 +1,6 @@
 #include "CollectionsTestSuite.hpp"
 #include "../testFramework/LauncherSearchPaths.hpp"
+#include "../testFramework/InProcessLibraryConsumer.hpp"
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -103,38 +104,11 @@ namespace tests::testSuite
             return output;
         }
 
-        // Removes the listed build outputs however the test ends.
-        struct RemoveOnExit
-        {
-            std::vector<fs::path> paths;
-            ~RemoveOnExit()
-            {
-                std::error_code ignored;
-                for (const auto& path : paths) fs::remove_all(path, ignored);
-            }
-        };
-
         // Builds parity/lib as ParityLib.mtcLib and places it in the
         // consumer's libs/ (both removed by `cleanup`). Returns the copy.
         fs::path installParityLib(const fs::path& consumerRoot, RemoveOnExit& cleanup)
         {
-            project::ProjectConfigParser parser;
-            auto libConfig = parser.parse(kParity + "lib/ParityLib.mtproj");
-            if (!libConfig) throw std::runtime_error("cannot parse ParityLib.mtproj");
-            const fs::path libOut = fs::path(libConfig->projectRoot) / libConfig->output.directory;
-            cleanup.paths.push_back(libOut);
-            fs::create_directories(libOut);
-            const std::string libPath = (libOut / "ParityLib.mtcLib").string();
-            auto libResult = project::ProjectBuilder().buildLibrary(*libConfig, libPath);
-            if (!libResult.success)
-                throw std::runtime_error("ParityLib build failed: " +
-                                         (libResult.errors.empty() ? "unknown" : libResult.errors[0]));
-
-            cleanup.paths.push_back(consumerRoot / "libs");
-            fs::create_directories(consumerRoot / "libs");
-            const fs::path installed = consumerRoot / "libs" / "ParityLib.mtcLib";
-            fs::copy_file(libPath, installed, fs::copy_options::overwrite_existing);
-            return installed;
+            return installLibrary(kParity + "lib/ParityLib.mtproj", consumerRoot, cleanup);
         }
 
         void requireSameOutput(const std::string& consumerName, const fs::path& consumerRoot, const std::string& output)
@@ -157,29 +131,10 @@ namespace tests::testSuite
             RemoveOnExit cleanup;
             const fs::path consumerRoot = kParity + consumerDir;
             const fs::path library = installParityLib(consumerRoot, cleanup);
-            project::ProjectConfigParser parser;
-            auto config = parser.parse((consumerRoot / (consumerName + ".mtproj")).string());
-            if (!config) throw std::runtime_error("cannot parse " + consumerName + ".mtproj");
-            auto program = project::ProjectBuilder().compileToProgram(*config);
-
-            std::ostringstream captured;
-            std::streambuf* previous = std::cout.rdbuf(captured.rdbuf());
-            try
-            {
-                interp.loadFromProgram(std::move(program), false);
-                interp.addLibrarySearchPath(consumerRoot.string());
-                interp.loadLibrariesWithDependencies({library.string()});
-                interp.runStaticInitializersForLoadedPrograms();
-                value::Value args = std::make_shared<value::NativeArray>(0, value::ValueType::STRING);
-                interp.callStaticMethod("App", "main", {args});
-            }
-            catch (...)
-            {
-                std::cout.rdbuf(previous);
-                throw;
-            }
-            std::cout.rdbuf(previous);
-            requireSameOutput(consumerName, consumerRoot, captured.str());
+            value::Value args = std::make_shared<value::NativeArray>(0, value::ValueType::STRING);
+            const std::string output = runConsumerInProcess(
+                interp, (consumerRoot / (consumerName + ".mtproj")).string(), library, "App", "main", {args});
+            requireSameOutput(consumerName, consumerRoot, output);
         }
 
         // Builds parity/lib as ParityLib.mtcLib, places it in the consumer's

@@ -1,7 +1,7 @@
-#include "ReflectionHandle.hpp"
+#include "ReflectionContext.hpp"
 #include <cstddef>
 #include <stdexcept>
-#include "../types/ReifiedTypeRegistry.hpp"
+#include "../../types/ReifiedTypeRegistry.hpp"
 
 namespace reflection
 {
@@ -35,13 +35,13 @@ namespace reflection
         return hashCombine(seed, std::hash<bool>{}(key.declaredOnly));
     }
 
-    std::string ReflectionHandleRegistry::makeFieldKey(int64_t classHandle, const std::string& fieldName)
+    std::string ReflectionContext::makeFieldKey(int64_t classHandle, const std::string& fieldName)
     {
         return std::to_string(classHandle) + ":" + fieldName;
     }
 
-    std::string ReflectionHandleRegistry::makeMethodKey(int64_t classHandle, const std::string& methodName,
-                                                        const std::vector<std::string>& paramTypes)
+    std::string ReflectionContext::makeMethodKey(int64_t classHandle, const std::string& methodName,
+                                                 const std::vector<std::string>& paramTypes)
     {
         // Length-prefixed encoding avoids delimiter collisions with generic
         // types like Foo<A,B>. Format: "classHandle:methodName#count:len1:type1:..."
@@ -53,18 +53,12 @@ namespace reflection
         return key;
     }
 
-    std::string ReflectionHandleRegistry::makeConstructorKey(int64_t classHandle, int constructorIndex)
+    std::string ReflectionContext::makeConstructorKey(int64_t classHandle, int constructorIndex)
     {
         return std::to_string(classHandle) + ":ctor:" + std::to_string(constructorIndex);
     }
 
-    ReflectionHandleRegistry& ReflectionHandleRegistry::instance()
-    {
-        static ReflectionHandleRegistry instance;
-        return instance;
-    }
-
-    int64_t ReflectionHandleRegistry::registerClass(
+    int64_t ReflectionContext::registerClass(
         const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef)
     {
         if (!classDef)
@@ -78,7 +72,7 @@ namespace reflection
             return it->second;
         }
 
-        int64_t handle = nextHandle++;
+        int64_t handle = nextId();
         classHandles[handle] = classDef;
         classToHandle[classDef.get()] = handle;
         handleTypeMap[handle] = HandleType::CLASS;
@@ -86,17 +80,18 @@ namespace reflection
         return handle;
     }
 
-    std::shared_ptr<runtimeTypes::klass::ClassDefinition> ReflectionHandleRegistry::getClass(int64_t handle) const
+    std::shared_ptr<runtimeTypes::klass::ClassDefinition> ReflectionContext::getClass(int64_t handle) const
     {
         auto it = classHandles.find(handle);
         if (it != classHandles.end())
         {
             return it->second;
         }
+        throwIfStale(handle);
         return nullptr;
     }
 
-    int64_t ReflectionHandleRegistry::findClassHandle(const runtimeTypes::klass::ClassDefinition* classDef) const
+    int64_t ReflectionContext::findClassHandle(const runtimeTypes::klass::ClassDefinition* classDef) const
     {
         auto it = classToHandle.find(classDef);
         if (it != classToHandle.end())
@@ -106,7 +101,7 @@ namespace reflection
         return -1;
     }
 
-    int64_t ReflectionHandleRegistry::getOrCreateClassHandle(
+    int64_t ReflectionContext::getOrCreateClassHandle(
         const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef)
     {
         if (!classDef)
@@ -123,8 +118,8 @@ namespace reflection
         return registerClass(classDef);
     }
 
-    int64_t ReflectionHandleRegistry::registerField(const std::shared_ptr<runtimeTypes::klass::FieldDefinition>& field,
-                                                    int64_t classHandle, const std::string& fieldName)
+    int64_t ReflectionContext::registerField(const std::shared_ptr<runtimeTypes::klass::FieldDefinition>& field,
+                                             int64_t classHandle, const std::string& fieldName)
     {
         if (!field)
         {
@@ -138,7 +133,7 @@ namespace reflection
             return it->second;
         }
 
-        int64_t handle = nextHandle++;
+        int64_t handle = nextId();
         fieldHandles[handle] = FieldHandleInfo{field, classHandle, fieldName};
         fieldKeyToHandle[key] = handle;
         handleTypeMap[handle] = HandleType::FIELD;
@@ -146,17 +141,18 @@ namespace reflection
         return handle;
     }
 
-    FieldHandleInfo ReflectionHandleRegistry::getField(int64_t handle) const
+    FieldHandleInfo ReflectionContext::getField(int64_t handle) const
     {
         auto it = fieldHandles.find(handle);
         if (it != fieldHandles.end())
         {
             return it->second;
         }
+        throwIfStale(handle);
         return FieldHandleInfo{nullptr, -1, ""};
     }
 
-    int64_t ReflectionHandleRegistry::registerMethod(
+    int64_t ReflectionContext::registerMethod(
         const std::shared_ptr<runtimeTypes::klass::MethodDefinition>& method,
         int64_t classHandle, const std::string& methodName)
     {
@@ -178,7 +174,7 @@ namespace reflection
             return it->second;
         }
 
-        int64_t handle = nextHandle++;
+        int64_t handle = nextId();
         size_t userParamCount = method->getParameters().size();
         if (!method->isStatic() && userParamCount > 0)
         {
@@ -191,17 +187,18 @@ namespace reflection
         return handle;
     }
 
-    MethodHandleInfo ReflectionHandleRegistry::getMethod(int64_t handle) const
+    MethodHandleInfo ReflectionContext::getMethod(int64_t handle) const
     {
         auto it = methodHandles.find(handle);
         if (it != methodHandles.end())
         {
             return it->second;
         }
+        throwIfStale(handle);
         return MethodHandleInfo{nullptr, -1, "", 0};
     }
 
-    int64_t ReflectionHandleRegistry::registerConstructor(
+    int64_t ReflectionContext::registerConstructor(
         const std::shared_ptr<runtimeTypes::klass::ConstructorDefinition>& constructor,
         int64_t classHandle, int constructorIndex)
     {
@@ -217,7 +214,7 @@ namespace reflection
             return it->second;
         }
 
-        int64_t handle = nextHandle++;
+        int64_t handle = nextId();
         constructorHandles[handle] = ConstructorHandleInfo{constructor, classHandle, constructorIndex};
         constructorKeyToHandle[key] = handle;
         handleTypeMap[handle] = HandleType::CONSTRUCTOR;
@@ -225,13 +222,14 @@ namespace reflection
         return handle;
     }
 
-    ConstructorHandleInfo ReflectionHandleRegistry::getConstructor(int64_t handle) const
+    ConstructorHandleInfo ReflectionContext::getConstructor(int64_t handle) const
     {
         auto it = constructorHandles.find(handle);
         if (it != constructorHandles.end())
         {
             return it->second;
         }
+        throwIfStale(handle);
         return ConstructorHandleInfo{nullptr, -1, -1};
     }
 }

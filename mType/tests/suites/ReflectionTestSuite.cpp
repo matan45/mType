@@ -186,23 +186,29 @@ namespace tests::testSuite
                         passPath + "annotationReflection.mt");
 
         // === ERROR TESTS ===
-        // Tests for proper error handling in reflection
+        // Tests for proper error handling in reflection. MYT-538 pinned each
+        // message (text only, never an MT-E code).
 
         addTestFromFile("Class Not Found Error",
                         errorPath + "classNotFound.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Class not found: NonExistentClass");
         addTestFromFile("For Name Invalid Parameterized",
                         errorPath + "forNameInvalidParameterized.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Class not found: NotAType");
         addTestFromFile("Field Not Found Error",
                         errorPath + "fieldNotFound.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Field not found: nonExistentField");
         addTestFromFile("Method Not Found Error",
                         errorPath + "methodNotFound.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Method not found: nonExistentMethod");
         addTestFromFile("Private Method Access Error",
                         errorPath + "privateMethodAccess.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Cannot invoke non-public method 'hidden'");
         addTestFromFile("Invoke With Wrong Arity Error",
                         errorPath + "invokeWithWrongArity.mt",
                         TestType::ERROR_EXPECTED,
@@ -216,7 +222,8 @@ namespace tests::testSuite
 
         addTestFromFile("Reflect ForName Null Error",
                         errorPath + "reflectForNameNull.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "requires className to be a string");
 
         // === MYT-599: array type arguments (`Box<Num[]>`) ===
         addOutputVerificationTest("MYT-599 Array Type Arg Reflection",
@@ -250,5 +257,86 @@ namespace tests::testSuite
                         errorPath + "myt600ArrayForNameUnknownElement.mt",
                         TestType::ERROR_EXPECTED,
                         "Class not found: Nope");
+
+        setupMyt538Tests();
+    }
+
+    void ReflectionTestSuite::addCanary(bool fixed, const std::string& name, const std::string& file,
+                                        const std::string& today)
+    {
+        if (fixed)
+        {
+            addOutputVerificationTest(name, passPath + file);
+        }
+        else
+        {
+            addSkippedTest(name, "canary, fails today: " + today + ". Fixture: " + passPath + file);
+        }
+    }
+
+    void ReflectionTestSuite::setupMyt538Tests()
+    {
+        // === MYT-538: pins (today's behaviour the reflection rewrite keeps) ===
+        // The setAccessible round trip is pinned by setAccessibleRoundTrip.mt.
+        addOutputVerificationTest("MYT-538 Invoke Async Returns Promise",
+                        passPath + "invokeAsyncReturnsPromise.mt");
+        addOutputVerificationTest("MYT-538 Declared Method Order",
+                        passPath + "declaredMethodOrder.mt");
+        addOutputVerificationTest("MYT-538 Synthetic Members Hidden",
+                        passPath + "syntheticMembersHidden.mt");
+        // MYT-552 flips this on purpose (InvocationTargetException).
+        addOutputVerificationTest("MYT-538 Invoke Target Exception Unwrapped",
+                        passPath + "invokeTargetExceptionUnwrapped.mt");
+
+        // === MYT-538: canaries (flip the story's flag when it lands) ===
+        constexpr bool kMyt541Fixed = false;  // typed, catchable reflection exceptions
+        constexpr bool kMyt542Fixed = false;  // declaring class, inherited members
+        constexpr bool kMyt543Fixed = false;  // one mirror per type
+        constexpr bool kMyt544Fixed = false;  // interfaces as mirrors
+        constexpr bool kMyt546Fixed = false;  // real types
+        constexpr bool kMyt547Fixed = false;  // getClass everywhere
+        constexpr bool kMyt550Fixed = false;  // exact invocation
+        constexpr bool kMyt551Fixed = false;  // closed generic construction
+        constexpr bool kMyt554Fixed = false;  // annotation API completeness
+        // Found while pinning invokeAsyncReturnsPromise; no story yet.
+        constexpr bool kAsyncInvokeAwaitFixed = false;
+
+        addCanary(kMyt543Fixed, "MYT-543 Mirror Identity getClass", "mirrorIdentityGetClass.mt",
+                  "every forName/getClass call builds a new Class wrapper, so == is false");
+        addCanary(kMyt542Fixed, "MYT-542 Declaring Class Inherited", "declaringClassInherited.mt",
+                  "the declaring-class natives return the class the member was looked up on");
+        addCanary(kMyt542Fixed, "MYT-542 getFields Includes Inherited", "getFieldsIncludesInherited.mt",
+                  "getFields() lists the class's own fields only");
+        addCanary(kMyt550Fixed, "MYT-550 Invoke Same Arity Overload", "invokeSameArityOverload.mt",
+                  "invoke re-resolves by name and argument count and runs show(int)");
+        addCanary(kMyt550Fixed, "MYT-550 Invoke Static Via Null", "invokeStaticViaNull.mt",
+                  "invoke(null, ...) does not compile: the instance parameter is not nullable");
+        addCanary(kMyt550Fixed, "MYT-550 Invoke On Value Class Receiver", "invokeOnValueClassReceiver.mt",
+                  "__reflect_invokeMethod requires instance to be an object");
+        addCanary(kMyt544Fixed, "MYT-544 forName Interface", "forNameInterface.mt",
+                  "Class not found: Drawable (forName searches classes only)");
+        addCanary(kMyt544Fixed, "MYT-544 isInterface True For Interface", "isInterfaceTrueForInterface.mt",
+                  "Class not found: Drawable; __reflect_isInterface is always false");
+        addCanary(kMyt544Fixed, "MYT-544 isAssignableFrom Interface", "isAssignableFromInterface.mt",
+                  "Class not found: Drawable; isAssignableFrom walks superclasses only");
+        addCanary(kMyt541Fixed, "MYT-541 Catch No Such Method", "catchNoSuchMethod.mt",
+                  "Method not found: absent escapes the script catch (a C++ RuntimeException)");
+        addCanary(kMyt546Fixed, "MYT-546 Method isGeneric Only When Type Params",
+                  "methodIsGenericOnlyWhenTypeParams.mt",
+                  "isGeneric() is true for any method with a parameter or a return type");
+        addCanary(kMyt554Fixed, "MYT-554 Annotation getName", "annotationGetName.mt",
+                  "Annotation.getName() returns an empty string");
+        addCanary(kMyt554Fixed, "MYT-554 Field getAnnotations List", "fieldGetAnnotationsList.mt",
+                  "Field has no getAnnotations() (compile error)");
+        addCanary(kMyt547Fixed, "MYT-547 getClass With Object Lib Imported", "getClassWithObjectLibImported.mt",
+                  "lib/Object.mt's getClass(): string body runs instead of the native path");
+        addCanary(kMyt547Fixed, "MYT-547 getClass On Lambda", "getClassOnLambda.mt",
+                  "getClass() on a lambda calls the lambda: Lambda expects 1 arguments but got 0");
+        addCanary(kMyt551Fixed, "MYT-551 newInstance Closed Generic Keeps Type Args",
+                  "newInstanceClosedGenericKeepsTypeArgs.mt",
+                  "the object is created by its raw class name: Box, not closed");
+        addCanary(kAsyncInvokeAwaitFixed, "MYT-538 Invoke Async Await Gives Value (no story yet)",
+                  "invokeAsyncAwaitGivesValue.mt",
+                  "the invoke result stays a primitive promise value: Cannot cast primitive type to Payload");
     }
 }

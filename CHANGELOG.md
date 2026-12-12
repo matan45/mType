@@ -2,6 +2,21 @@
 
 This file summarizes user-visible changes for mType releases.
 
+## Unreleased — reflection foundation, first stories (MYT-538 to MYT-540)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| Where reflection state lives | one process-wide registry of handles, shared by every interpreter; a rebuild released only class, field, method and constructor handles, and handle numbers restarted at 1 when the test harness cleared it | each `Environment` owns a `ReflectionContext` (installed by `ReflectionNatives::registerAll`, which can run twice), handed to every reflection native; nothing reflection-related is process-wide but the counter that numbers epochs | MYT-540 |
+| A reflection handle (the int behind `Class`, `Method`, `Field`, `Constructor`, `Annotation`) | a serial counted from 1, narrowed to 32 bits by several natives; after a rebuild an old number could name nothing or, once numbers restarted, another class; a number from another interpreter resolved to that interpreter's class | carries its context's epoch (`epoch << 32 \| serial`, always positive). A handle from before a rebuild fails with "Stale reflection handle: issued before the environment was rebuilt", one to a class whose library was unloaded with "Stale reflection handle: its class was unloaded", one from another interpreter with "Reflection handle belongs to another interpreter". It never resolves to another definition | MYT-540 |
+| `Environment::resetForRebuild` | left reflection state alone (the interpreter released class handles itself) | resets the reflection context: every entry dropped, a new epoch | MYT-540 |
+| Unloading a library | its classes stayed reachable through reflection handles, which kept their definitions alive | the handles of its classes, their members, annotations, closed generic and array mirrors are dropped (`Environment::removeClass`) | MYT-540 |
+| Reflection tests | 6 of 7 error tests passed on any exception; known defects had no test | every error test pins its message; 4 pins of behaviour the rewrite keeps; 17 skipped script canaries, 3 skipped library canaries and 1 host canary (now passing) name the story that flips each | MYT-538 |
+| Reflection benchmarks | only `reflection_lookup_hot` | `reflection_invoke_hot` (two call depths), `reflection_static_invoke_hot`, `reflection_newinstance_hot`, `reflection_field_getset_hot`, `reflection_getclass_hot`, `reflection_discovery_scan`; baseline in `docs/bench-baseline.md` | MYT-539 |
+
+For hosts (MYT-540): an `api::Class` (or a raw handle) kept across `ScriptInterpreter::resetForRebuild` now fails with the stale-handle error instead of answering for whatever the old number named. Get the class again after a rebuild. `ReflectionNatives::cleanup()` is a no-op; `cleanup(env)` resets that environment's context. Code that held `reflection::ReflectionHandleRegistry` uses `reflection::ReflectionContext::of(env)` (or the native's `userData`).
+
+Found while writing the canaries, not fixed: awaiting `Method.invoke` of an async method cannot give the resolved value (the result is a primitive promise value no cast accepts); `getParameterTypes()` reports a class-typed parameter as `Object`; a class of a `.mtcLib` does not convert to `Object` in the consumer's compile; a JIT-compiled top-level function that calls a void top-level function crashes (heap corruption, every build since 2026-12-04).
+
 ## Unreleased — follow-ups (MYT-643 to MYT-645)
 
 | Area | Before | Now | Story |

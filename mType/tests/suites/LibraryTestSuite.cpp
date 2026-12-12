@@ -1,5 +1,6 @@
 #include "LibraryTestSuite.hpp"
 #include "../testFramework/LauncherSearchPaths.hpp"
+#include "../testFramework/InProcessLibraryConsumer.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../services/ScriptInterpreter.hpp"
@@ -24,6 +25,7 @@
 #include "../../environment/EnvironmentBuilder.hpp"
 #include "../../environment/NativeContext.hpp"
 #include "../../environment/registry/NativeRegistry.hpp"
+#include "../../reflection/core/ReflectionContext.hpp"
 #include "../../version/Version.hpp"
 #include <sstream>
 #include <stdexcept>
@@ -41,6 +43,24 @@ namespace tests::testSuite
 
     namespace
     {
+        void require(bool cond, const std::string& msg);
+
+        // MYT-538: library/projects/reflect-lib built as ReflectLib.mtcLib and
+        // reflect-consumer run in this process against it; App.`method` must
+        // print `expected`.
+        void requireReflectConsumerPrints(ScriptInterpreter& interp, const std::string& method,
+                                          const std::string& expected)
+        {
+            const std::filesystem::path consumerRoot = "mType/tests/testFiles/library/projects/reflect-consumer";
+            RemoveOnExit cleanup;
+            const std::filesystem::path library = installLibrary(
+                "mType/tests/testFiles/library/projects/reflect-lib/ReflectLib.mtproj", consumerRoot, cleanup);
+            const std::string output = runConsumerInProcess(
+                interp, (consumerRoot / "ReflectConsumer.mtproj").string(), library, "App", method, {});
+            require(output.find(expected) != std::string::npos,
+                    "App." + method + " should print '" + expected + "', printed:\n" + output);
+        }
+
         void require(bool cond, const std::string& msg)
         {
             if (!cond) throw std::runtime_error(msg);
@@ -3028,6 +3048,63 @@ namespace tests::testSuite
                 } catch (...) {}
             });
 
+        // MYT-540: unloading a library drops the reflection entries of its
+        // classes; a handle to one fails as stale, also after a reload, and
+        // never resolves to the reloaded class.
+        addCallbackTest("MYT-540 unloadLibrary drops the reflection handles of the removed classes",
+            "",
+            [](ScriptAPI&) {
+                namespace fs = std::filesystem;
+                using namespace project::mtclib;
+
+                std::string libMtproj = "mType/tests/testFiles/library/projects/mathlib/MathLib.mtproj";
+                project::ProjectConfigParser configParser;
+                auto libConfig = configParser.parse(libMtproj);
+                fs::path libOutputDir = fs::path(libConfig->projectRoot) / libConfig->output.directory;
+                fs::create_directories(libOutputDir);
+                std::string libPath = (libOutputDir / (libConfig->name + ".mtcLib")).string();
+                project::ProjectBuilder libBuilder;
+                require(libBuilder.buildLibrary(*libConfig, libPath).success, "MathLib build failed");
+
+                environment::EnvironmentBuilder envBuilder;
+                auto env = envBuilder.build();
+                auto vm = std::make_shared<vm::runtime::VirtualMachine>(env);
+                TransitiveDependencyLoader loader;
+                loader.loadLibraryWithDependencies(libPath, *vm, env);
+
+                auto natives = env->getNativeRegistry();
+                const auto forName = natives->findNativeFunction("__reflect_forName");
+                const auto simpleName = natives->findNativeFunction("__reflect_getSimpleName");
+                const value::Value handle = invokeNative(forName, env, vm, { std::string("Vector2") });
+                require(value::isInt(handle), "forName(Vector2) should give a handle");
+                const value::Value name = invokeNative(simpleName, env, vm, { handle });
+                require(value::isAnyString(name) && std::string(value::asStringView(name)) == "Vector2",
+                        "the handle should name Vector2");
+                auto& context = reflection::ReflectionContext::of(*env);
+                const size_t live = context.liveHandleCount();
+
+                loader.unloadLibrary("MathLib", *vm, env);
+                require(context.liveHandleCount() < live, "MYT-540: unloading MathLib must drop Vector2's entry");
+                auto staleError = [&]() {
+                    try { invokeNative(simpleName, env, vm, { handle }); }
+                    catch (const std::exception& e) { return std::string(e.what()); }
+                    return std::string();
+                };
+                require(staleError().find("Stale reflection handle: its class was unloaded") != std::string::npos,
+                        "MYT-540: a handle to an unloaded class should fail as unloaded, got: " + staleError());
+
+                loader.loadLibraryWithDependencies(libPath, *vm, env);
+                const value::Value again = invokeNative(forName, env, vm, { std::string("Vector2") });
+                require(value::asInt(again) != value::asInt(handle), "the reloaded Vector2 should get a new handle");
+                require(staleError().find("Stale reflection handle: its class was unloaded") != std::string::npos,
+                        "MYT-540: the old handle must stay rejected after the reload, got: " + staleError());
+
+                try {
+                    fs::remove(libPath);
+                    fs::remove_all(libOutputDir);
+                } catch (...) {}
+            });
+
         addCallbackTest("unloadLibrary allows re-load after unload",
             "",
             [](ScriptAPI&) {
@@ -3156,6 +3233,56 @@ namespace tests::testSuite
     void LibraryTestSuite::setupReflectionTests()
     {
         addOutputVerificationTest("Library type reflection", passPath + "reflectionLibraryType.mt");
+
+        // === MYT-538: reflection metadata of classes loaded from a .mtc ===
+        // Each fixture runs from source and from a .mtc compiled from it.
+        addOutputVerificationTest("MYT-538 Reflect Constructor Access (source)",
+                                  passPath + "myt538ReflectCtorAccess.mt");
+        addMtcRoundTripTest("MYT-538 Reflect Constructor Access (.mtc)",
+                            passPath + "myt538ReflectCtorAccess.mt");
+        addOutputVerificationTest("MYT-538 Invoke Class-Typed Parameter (source)",
+                                  passPath + "myt538InvokeClassParam.mt");
+        addMtcRoundTripTest("MYT-538 Invoke Class-Typed Parameter (.mtc)",
+                            passPath + "myt538InvokeClassParam.mt");
+        addOutputVerificationTest("MYT-538 Reflect Async And Synthetic (source)",
+                                  passPath + "myt538ReflectAsyncSynthetic.mt");
+        constexpr bool kMyt545Fixed = false;  // metadata completeness
+        if (kMyt545Fixed)
+        {
+            addMtcRoundTripTest("MYT-545 Reflect Async And Synthetic (.mtc)",
+                                passPath + "myt538ReflectAsyncSynthetic.mt");
+        }
+        else
+        {
+            addSkippedTest("MYT-545 Reflect Async And Synthetic (.mtc)",
+                "MYT-545 canary, fails today: .mtc method metadata has no async or synthetic flag, so "
+                "isAsync() is false and the synthesized equals/hashCode show up in getDeclaredMethods(). "
+                "Fixture: " + passPath + "myt538ReflectAsyncSynthetic.mt");
+        }
+
+        // === MYT-538: reflective invoke across a .mtcLib boundary ===
+        // VirtualMachine::invokeMethod looks the target up in the main program
+        // only and runs it on the caller's program. Library code invoking a
+        // main-program method can run the wrong program's bytecode (never run
+        // it while this is unfixed); main-program code invoking a library
+        // method throws "has no bytecode".
+        constexpr bool kMyt549Fixed = false;  // resolved call targets
+        if (kMyt549Fixed)
+        {
+            addInterpreterCallbackTest("MYT-549 Reflective invoke from a library into the main program", "",
+                [](ScriptInterpreter& interp) { requireReflectConsumerPrints(interp, "libCallsMain", "c: main greeter"); });
+            addInterpreterCallbackTest("MYT-549 Reflective invoke from the main program into a library", "",
+                [](ScriptInterpreter& interp) { requireReflectConsumerPrints(interp, "mainCallsLib", "d: lib greeter"); });
+        }
+        else
+        {
+            addSkippedTest("MYT-549 Reflective invoke from a library into the main program",
+                "MYT-549 canary, fails today and may crash: the target runs on the library's bytecode. "
+                "Projects: library/projects/reflect-lib, library/projects/reflect-consumer (App.libCallsMain)");
+            addSkippedTest("MYT-549 Reflective invoke from the main program into a library",
+                "MYT-549 canary, fails today: \"Method 'LibGreeter::greet' has no bytecode\". "
+                "Projects: library/projects/reflect-lib, library/projects/reflect-consumer (App.mainCallsLib)");
+        }
     }
 
     // =========================================================================

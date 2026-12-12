@@ -1,5 +1,5 @@
 #include "ReflectionArrayMirror.hpp"
-#include "ReflectionHandle.hpp"
+#include "core/ReflectionContext.hpp"
 #include "../environment/registry/ClassRegistry.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../types/ReifiedTypeRegistry.hpp"
@@ -8,9 +8,9 @@
 
 namespace reflection::array_mirror
 {
-    ::types::UnifiedTypePtr typeOf(int64_t classHandle)
+    ::types::UnifiedTypePtr typeOf(const ReflectionContext& context, int64_t classHandle)
     {
-        return ReflectionHandleRegistry::instance().getArrayType(classHandle);
+        return context.getArrayType(classHandle);
     }
 
     std::string name(const ::types::UnifiedTypePtr& arrayType)
@@ -37,10 +37,9 @@ namespace reflection::array_mirror
         return std::make_shared<value::NativeArray>(0, value::ValueType::INT);
     }
 
-    int64_t mirrorHandleFor(const ::types::UnifiedTypePtr& type,
+    int64_t mirrorHandleFor(ReflectionContext& registry, const ::types::UnifiedTypePtr& type,
                             const std::shared_ptr<environment::Environment>& env)
     {
-        auto& registry = ReflectionHandleRegistry::instance();
         if (type->isArray())
         {
             // Intern: only the outermost type of a resolved array is interned.
@@ -65,13 +64,13 @@ namespace reflection::array_mirror
             : registry.getOrCreateClassHandle(classDef);
     }
 
-    int64_t objectHandle(const std::shared_ptr<environment::Environment>& env)
+    int64_t objectHandle(ReflectionContext& context, const std::shared_ptr<environment::Environment>& env)
     {
         auto objectClass = env ? env->findClass("Object") : nullptr;
-        return objectClass ? ReflectionHandleRegistry::instance().getOrCreateClassHandle(objectClass) : 0;
+        return objectClass ? context.getOrCreateClassHandle(objectClass) : 0;
     }
 
-    bool isAssignableFrom(int64_t targetHandle, int64_t sourceHandle)
+    bool isAssignableFrom(const ReflectionContext& context, int64_t targetHandle, int64_t sourceHandle)
     {
         if (targetHandle == sourceHandle)
         {
@@ -79,8 +78,7 @@ namespace reflection::array_mirror
         }
         // Arrays are Object subtypes (MYT-281); array-to-array covariance is
         // left to MYT-544's Assignability, matching the exact runtime isClassOf.
-        auto& registry = ReflectionHandleRegistry::instance();
-        auto targetClass = registry.getClass(targetHandle);
-        return typeOf(sourceHandle) && targetClass && targetClass->getName() == "Object";
+        auto targetClass = context.getClass(targetHandle);
+        return typeOf(context, sourceHandle) && targetClass && targetClass->getName() == "Object";
     }
 }

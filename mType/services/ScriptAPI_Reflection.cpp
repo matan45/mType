@@ -7,7 +7,7 @@
 #include "../errors/ObjectException.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../vm/runtime/executors/TypeExecutor.hpp"
-#include "../reflection/ReflectionHandle.hpp"
+#include "../reflection/core/ReflectionContext.hpp"
 #include "../types/UnifiedType.hpp"
 
 namespace services
@@ -59,8 +59,8 @@ namespace services
         }
 
         // Route through the same reflection path as language-side
-        // Class.forName — same ReflectionHandleRegistry, same interning,
-        // same handle identity.
+        // Class.forName — the same ReflectionContext, same interning, same
+        // handle identity.
         value::Value raw = callStaticMethod(
             "Class", "forName", { value::Value(canonicalName) });
         return api::Class(std::move(raw));
@@ -122,8 +122,8 @@ namespace services
     bool ScriptAPI::isInstanceOf(const value::Value& object, const api::Class& cls)
     {
         // Hot-path implementation — read the Class's `_nativeHandle`
-        // field directly and resolve the canonical name through
-        // ReflectionHandleRegistry. No VM round-trip, no bytecode
+        // field directly and resolve the canonical name through the
+        // environment's ReflectionContext. No VM round-trip, no bytecode
         // invocation. For closed handles (parameterized types) we use
         // the reified UnifiedType's canonical string; for open handles
         // we use the ClassDefinition's raw name.
@@ -137,7 +137,9 @@ namespace services
         }
         int64_t handle = value::asInt(handleVal);
 
-        auto& registry = reflection::ReflectionHandleRegistry::instance();
+        // MYT-540: a handle kept across a rebuild (or from another
+        // interpreter) fails with the context's stale-handle error.
+        auto& registry = reflection::ReflectionContext::of(*environment);
         std::string name;
         auto reified = registry.getReifiedType(handle);
         if (reified)

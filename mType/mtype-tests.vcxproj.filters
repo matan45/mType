@@ -541,6 +541,18 @@
     <Filter Include="testFiles\library\projects\mathlib\src">
       <UniqueIdentifier>{FC52C37B-E8A4-9A6B-D1C3-D77BBDB4B354}</UniqueIdentifier>
     </Filter>
+    <Filter Include="testFiles\library\projects\reflect-consumer">
+      <UniqueIdentifier>{424B8C0A-AEB0-1F91-3789-C169A3ED1400}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\library\projects\reflect-consumer\src">
+      <UniqueIdentifier>{59DA7FC2-C515-E085-CE0A-5D153AC564B6}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\library\projects\reflect-lib">
+      <UniqueIdentifier>{8D2B6451-797D-3B41-629C-78514E8D542A}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\library\projects\reflect-lib\src">
+      <UniqueIdentifier>{24E89477-1050-5B45-79BB-6F5B65427231}</UniqueIdentifier>
+    </Filter>
     <Filter Include="testFiles\library\projects\staticfinal-consumer">
       <UniqueIdentifier>{2F773C69-9BB2-9C2C-A4A7-19BC1062215D}</UniqueIdentifier>
     </Filter>
@@ -936,6 +948,9 @@
     <ClInclude Include="tests\suites\WorkspaceTestSuite.hpp">
       <Filter>suites</Filter>
     </ClInclude>
+    <ClInclude Include="tests\testFramework\InProcessLibraryConsumer.hpp">
+      <Filter>testFramework</Filter>
+    </ClInclude>
     <ClInclude Include="tests\testFramework\LauncherSearchPaths.hpp">
       <Filter>testFramework</Filter>
     </ClInclude>
@@ -1105,6 +1120,9 @@
     </ClCompile>
     <ClCompile Include="tests\suites\WorkspaceTestSuite_Xml.cpp">
       <Filter>suites</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\testFramework\InProcessLibraryConsumer.cpp">
+      <Filter>testFramework</Filter>
     </ClCompile>
     <ClCompile Include="tests\testFramework\ProcessStateReset.cpp">
       <Filter>testFramework</Filter>
@@ -3820,10 +3838,46 @@
     <None Include="tests\testFiles\benchmarks\recursive.mt">
       <Filter>testFiles\benchmarks</Filter>
     </None>
+    <None Include="tests\testFiles\benchmarks\reflection_discovery_scan.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\reflection_discovery_scan.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\reflection_field_getset_hot.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\reflection_field_getset_hot.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\reflection_getclass_hot.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\reflection_getclass_hot.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\reflection_invoke_hot.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\reflection_invoke_hot.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
     <None Include="tests\testFiles\benchmarks\reflection_lookup_hot.expected">
       <Filter>testFiles\benchmarks</Filter>
     </None>
     <None Include="tests\testFiles\benchmarks\reflection_lookup_hot.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\reflection_newinstance_hot.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\reflection_newinstance_hot.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\reflection_static_invoke_hot.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\reflection_static_invoke_hot.mt">
       <Filter>testFiles\benchmarks</Filter>
     </None>
     <None Include="tests\testFiles\benchmarks\short_circuit_chain.expected">
@@ -15499,6 +15553,24 @@
     <None Include="tests\testFiles\library\pass\modifierAccessControl.mt">
       <Filter>testFiles\library\pass</Filter>
     </None>
+    <None Include="tests\testFiles\library\pass\myt538InvokeClassParam.expected">
+      <Filter>testFiles\library\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\library\pass\myt538InvokeClassParam.mt">
+      <Filter>testFiles\library\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\library\pass\myt538ReflectAsyncSynthetic.expected">
+      <Filter>testFiles\library\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\library\pass\myt538ReflectAsyncSynthetic.mt">
+      <Filter>testFiles\library\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\library\pass\myt538ReflectCtorAccess.expected">
+      <Filter>testFiles\library\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\library\pass\myt538ReflectCtorAccess.mt">
+      <Filter>testFiles\library\pass</Filter>
+    </None>
     <None Include="tests\testFiles\library\pass\myt611MtcFacts.mt">
       <Filter>testFiles\library\pass</Filter>
     </None>
@@ -15615,6 +15687,12 @@
     </None>
     <None Include="tests\testFiles\library\projects\mathlib\src\Vector2.mt">
       <Filter>testFiles\library\projects\mathlib\src</Filter>
+    </None>
+    <None Include="tests\testFiles\library\projects\reflect-consumer\src\Main.mt">
+      <Filter>testFiles\library\projects\reflect-consumer\src</Filter>
+    </None>
+    <None Include="tests\testFiles\library\projects\reflect-lib\src\Reflector.mt">
+      <Filter>testFiles\library\projects\reflect-lib\src</Filter>
     </None>
     <None Include="tests\testFiles\library\projects\staticfinal-consumer\src\Main.mt">
       <Filter>testFiles\library\projects\staticfinal-consumer\src</Filter>
@@ -17230,6 +17308,12 @@
     <None Include="tests\testFiles\reflection\error\reflectInvokeUncaughtKeepsThrowSite.mt">
       <Filter>testFiles\reflection\error</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\pass\annotationGetName.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\annotationGetName.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\pass\annotationReflection.expected">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
@@ -17270,6 +17354,12 @@
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\boxUserClass.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\catchNoSuchMethod.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\catchNoSuchMethod.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\classForName.expected">
@@ -17326,10 +17416,28 @@
     <None Include="tests\testFiles\reflection\pass\constructorParameters.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\pass\declaredMethodOrder.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\declaredMethodOrder.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\declaringClassInherited.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\declaringClassInherited.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\pass\fieldDiscovery.expected">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\fieldDiscovery.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\fieldGetAnnotationsList.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\fieldGetAnnotationsList.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\fieldGetSetInstance.expected">
@@ -17356,6 +17464,12 @@
     <None Include="tests\testFiles\reflection\pass\forNameIdentityConvergence.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\pass\forNameInterface.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\forNameInterface.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\pass\genericClassReflection.expected">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
@@ -17366,6 +17480,24 @@
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\getClassNameStillRaw.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\getClassOnLambda.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\getClassOnLambda.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\getClassWithObjectLibImported.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\getClassWithObjectLibImported.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\getFieldsIncludesInherited.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\getFieldsIncludesInherited.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\getParameterCountExcludesThis.expected">
@@ -17428,6 +17560,54 @@
     <None Include="tests\testFiles\reflection\pass\interfaceReflection.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\pass\invokeAsyncAwaitGivesValue.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\invokeAsyncAwaitGivesValue.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\invokeAsyncReturnsPromise.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\invokeAsyncReturnsPromise.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\invokeOnValueClassReceiver.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\invokeOnValueClassReceiver.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\invokeSameArityOverload.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\invokeSameArityOverload.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\invokeStaticViaNull.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\invokeStaticViaNull.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\invokeTargetExceptionUnwrapped.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\invokeTargetExceptionUnwrapped.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\isAssignableFromInterface.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\isAssignableFromInterface.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\isInterfaceTrueForInterface.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\isInterfaceTrueForInterface.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\pass\metaAnnotationReadParams.expected">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
@@ -17446,6 +17626,12 @@
     <None Include="tests\testFiles\reflection\pass\methodGetAnnotationsArray.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\pass\methodIsGenericOnlyWhenTypeParams.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\methodIsGenericOnlyWhenTypeParams.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\pass\methodModifiers.expected">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
@@ -17462,6 +17648,12 @@
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\methodReturnTypes.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\mirrorIdentityGetClass.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\mirrorIdentityGetClass.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\modifierConstants.expected">
@@ -17510,6 +17702,12 @@
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\myt600ArrayClassMembers.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\newInstanceClosedGenericKeepsTypeArgs.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\newInstanceClosedGenericKeepsTypeArgs.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\newInstanceWithMultipleArgs.expected">
@@ -17602,7 +17800,19 @@
     <None Include="tests\testFiles\reflection\pass\superclassReflection.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\pass\syntheticMembersHidden.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\syntheticMembersHidden.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
     <None Include="tests\testFiles\scriptapi\bootstrap.mt">
+      <Filter>testFiles\scriptapi</Filter>
+    </None>
+    <None Include="tests\testFiles\scriptapi\myt538ReflectFooFirst.mt">
+      <Filter>testFiles\scriptapi</Filter>
+    </None>
+    <None Include="tests\testFiles\scriptapi\myt538ReflectFooSecond.mt">
       <Filter>testFiles\scriptapi</Filter>
     </None>
     <None Include="tests\testFiles\scriptapi\myt612Functions.mt">

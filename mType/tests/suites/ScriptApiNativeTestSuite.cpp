@@ -8,6 +8,10 @@
 #include "../../errors/ObjectException.hpp"
 #include "../../errors/ClassNotFoundException.hpp"
 #include "../../errors/RuntimeException.hpp"
+#include "../../environment/Environment.hpp"
+#include "../../environment/registry/NativeRegistry.hpp"
+#include "../../reflection/ReflectionNatives.hpp"
+#include "../../reflection/core/ReflectionContext.hpp"
 
 #include <cmath>
 #include <filesystem>
@@ -51,6 +55,13 @@ namespace tests::testSuite
         const std::string kMyt612Functions =
             "mType/tests/testFiles/scriptapi/myt612Functions.mt";
 
+        // MYT-538: two builds of one script; only the name of Foo's field
+        // differs (firstBuild / secondBuild).
+        const std::string kMyt538FooFirst =
+            "mType/tests/testFiles/scriptapi/myt538ReflectFooFirst.mt";
+        const std::string kMyt538FooSecond =
+            "mType/tests/testFiles/scriptapi/myt538ReflectFooSecond.mt";
+
         // `source` compiled by an interpreter of its own and read back from
         // its .mtc: a program that has never run, as a host loads one.
         vm::bytecode::BytecodeProgram compileAfresh(const std::string& source)
@@ -71,6 +82,77 @@ namespace tests::testSuite
             std::error_code ignored;
             fs::remove(mtc, ignored);
             return program;
+        }
+
+        std::string stringOf(const value::Value& value)
+        {
+            require(value::isAnyString(value), "expected a string result");
+            return std::string(value::asStringView(value));
+        }
+
+        // The message `fn` throws, or "" when it returns.
+        template <typename Fn>
+        std::string errorOf(Fn&& fn)
+        {
+            try
+            {
+                fn();
+            }
+            catch (const std::exception& e)
+            {
+                return e.what();
+            }
+            return "";
+        }
+
+        // MYT-538 / MYT-540: a handle minted by one interpreter, passed to
+        // another, must not resolve there. With one process-wide registry
+        // the second interpreter reflected on the first one's Foo.
+        void checkForeignHandleRejected()
+        {
+            services::ScriptInterpreter alpha;
+            alpha.parseAndRegisterClasses(kMyt538FooFirst);
+            services::ScriptInterpreter beta;
+            beta.parseAndRegisterClasses(kMyt538FooSecond);
+            const value::Value alphaHandle = alpha.callFunction("fooHandle");
+            std::string resolved;
+            const std::string error = errorOf([&] {
+                resolved = stringOf(beta.callFunction("firstFieldOfHandle", {alphaHandle}));
+            });
+            require(!error.empty(),
+                    "MYT-540: the second interpreter resolved the first interpreter's handle (to field '" +
+                        resolved + "')");
+            require(error.find("belongs to another interpreter") != std::string::npos,
+                    "MYT-540: a foreign handle should be rejected as another interpreter's, got: " + error);
+        }
+
+        // MYT-540: the reflection context the interpreter's natives use.
+        reflection::ReflectionContext& contextOf(services::ScriptInterpreter& interp)
+        {
+            return reflection::ReflectionContext::of(*interp.getEnvironment());
+        }
+
+        // MYT-540: each interpreter's Environment owns its own context, ids
+        // carry that context's epoch, and one interpreter's reflection adds
+        // nothing to another's context.
+        void checkIdsDistinctAcrossInterpreters()
+        {
+            services::ScriptInterpreter alpha;
+            alpha.parseAndRegisterClasses(kMyt538FooFirst);
+            services::ScriptInterpreter beta;
+            beta.parseAndRegisterClasses(kMyt538FooSecond);
+            const int64_t alphaHandle = value::asInt(alpha.callFunction("fooHandle"));
+            const size_t alphaLive = contextOf(alpha).liveHandleCount();
+            const int64_t betaHandle = value::asInt(beta.callFunction("fooHandle"));
+
+            require(&contextOf(alpha) != &contextOf(beta),
+                    "MYT-540: each interpreter's Environment must own its own ReflectionContext");
+            require(alphaHandle != betaHandle, "MYT-540: two interpreters must not issue the same reflection id");
+            require(reflection::ReflectionId::epochOf(alphaHandle) == contextOf(alpha).currentEpoch() &&
+                        reflection::ReflectionId::epochOf(betaHandle) == contextOf(beta).currentEpoch(),
+                    "MYT-540: an id must carry the epoch of the context that issued it");
+            require(contextOf(alpha).liveHandleCount() == alphaLive,
+                    "MYT-540: the second interpreter's reflection must not add entries to the first one's context");
         }
 
         // Extract an int64 from a Class value's _nativeHandle field.
@@ -356,8 +438,8 @@ namespace tests::testSuite
             [](ScriptAPI& api) {
                 // langForNameHandle() captures the native handle from the
                 // language-side Class.forName("Box<Int>"). If the native
-                // classOf handle matches, the same ReflectionHandleRegistry
-                // is shared across both surfaces.
+                // classOf handle matches, both surfaces share the
+                // environment's ReflectionContext.
                 value::Value langHandleVal = api.callFunction("langForNameHandle", {});
                 require(value::isInt(langHandleVal),
                     "langForNameHandle() must return an int");
@@ -459,6 +541,127 @@ namespace tests::testSuite
                     requireBoolValue(api.callFunction("same", {one, yes}), false, "same(1, true)");
                     requireBoolValue(api.callFunction("same", {one, one}), true, "same(1, 1)");
                 }
+            });
+
+        // === MYT-538: reflection state across a rebuild and between interpreters ===
+        // Class.forName after a rebuild reflects on the rebuilt class.
+        addInterpreterCallbackTest("MYT-538 forName after resetForRebuild returns the rebuilt class",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                interp.parseAndRegisterClasses(kMyt538FooFirst);
+                require(stringOf(interp.callFunction("fooFieldName")) == "firstBuild",
+                        "the first build's Foo has the field firstBuild");
+
+                vm::bytecode::BytecodeProgram rebuilt = compileAfresh(kMyt538FooSecond);
+                interp.resetForRebuild();
+                interp.loadFromProgram(std::move(rebuilt), /*runStaticInitializers=*/true);
+
+                require(stringOf(interp.callFunction("fooFieldName")) == "secondBuild",
+                        "MYT-538: forName after resetForRebuild must reflect on the rebuilt Foo");
+            });
+
+        // A raw handle the host kept across the rebuild names a class that
+        // is gone: it must fail, never reflect on the rebuilt Foo.
+        addInterpreterCallbackTest("MYT-538 a handle kept across resetForRebuild does not resolve to the rebuilt class",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                interp.parseAndRegisterClasses(kMyt538FooFirst);
+                const value::Value stale = interp.callFunction("fooHandle");
+
+                vm::bytecode::BytecodeProgram rebuilt = compileAfresh(kMyt538FooSecond);
+                interp.resetForRebuild();
+                interp.loadFromProgram(std::move(rebuilt), /*runStaticInitializers=*/true);
+
+                const value::Value fresh = interp.callFunction("fooHandle");
+                require(value::asInt(fresh) != value::asInt(stale),
+                        "the rebuilt Foo should get a handle of its own");
+                std::string resolved;
+                const std::string error = errorOf([&] {
+                    resolved = stringOf(interp.callFunction("firstFieldOfHandle", {stale}));
+                });
+                require(!error.empty(),
+                        "MYT-538: a handle from before the rebuild resolved (to field '" + resolved + "')");
+                require(error.find("Stale reflection handle: issued before the environment was rebuilt") !=
+                            std::string::npos,
+                        "MYT-540: a handle from before the rebuild should be rejected as stale, got: " + error);
+            });
+
+        // A MYT-538 canary until MYT-540 gave each Environment its own
+        // reflection context: with one process-wide registry the second
+        // interpreter resolved the first one's handle to that one's Foo.
+        addCallbackTest("MYT-538 an interpreter's reflection handle does not resolve in another interpreter",
+            "",
+            [](ScriptAPI&) { checkForeignHandleRejected(); });
+
+        // === MYT-540: per-Environment reflection context ===
+        addCallbackTest("MYT-540 each interpreter has its own reflection context and ids",
+            "",
+            [](ScriptAPI&) { checkIdsDistinctAcrossInterpreters(); });
+
+        // EnvironmentBuilder and ScriptInterpreter both call registerAll.
+        addInterpreterCallbackTest("MYT-540 registerAll is idempotent per Environment",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                interp.parseAndRegisterClasses(kMyt538FooFirst);
+                const int64_t before = value::asInt(interp.callFunction("fooHandle"));
+                auto env = interp.getEnvironment();
+                reflection::ReflectionContext* context = &reflection::ReflectionContext::of(*env);
+                const size_t live = context->liveHandleCount();
+
+                reflection::ReflectionNatives::registerAll(env);
+
+                require(&reflection::ReflectionContext::of(*env) == context,
+                        "MYT-540: a second registerAll must keep the installed context");
+                require(env->getNativeRegistry()->findNativeFunction("__reflect_forName").userData == context,
+                        "MYT-540: every reflection native gets the Environment's context as userData");
+                require(context->liveHandleCount() == live,
+                        "MYT-540: a second registerAll must keep the context's entries");
+                require(value::asInt(interp.callFunction("fooHandle")) == before,
+                        "MYT-540: Foo must keep its id across a second registerAll");
+            });
+
+        addInterpreterCallbackTest("MYT-540 resetForRebuild moves reflection to a new epoch and drops every entry",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                interp.parseAndRegisterClasses(kMyt538FooFirst);
+                const int64_t handle = value::asInt(interp.callFunction("fooHandle"));
+                reflection::ReflectionContext& context = contextOf(interp);
+                const uint32_t epoch = context.currentEpoch();
+                require(reflection::ReflectionId::epochOf(handle) == epoch, "an id carries its context's epoch");
+                require(context.liveHandleCount() > 0, "forName should have registered Foo");
+
+                vm::bytecode::BytecodeProgram rebuilt = compileAfresh(kMyt538FooSecond);
+                interp.resetForRebuild();
+
+                require(&contextOf(interp) == &context,
+                        "MYT-540: the context is reset in place, never replaced (natives keep it as userData)");
+                require(context.liveHandleCount() == 0, "MYT-540: resetForRebuild must drop every reflection entry");
+                require(context.currentEpoch() != epoch, "MYT-540: resetForRebuild must move to a new epoch");
+
+                interp.loadFromProgram(std::move(rebuilt), /*runStaticInitializers=*/true);
+                const int64_t fresh = value::asInt(interp.callFunction("fooHandle"));
+                require(reflection::ReflectionId::epochOf(fresh) == context.currentEpoch(),
+                        "MYT-540: ids issued after the rebuild carry the new epoch");
+            });
+
+        // A host that keeps an api::Class across a rebuild gets the stale
+        // error instead of a silently different class.
+        addInterpreterCallbackTest("MYT-540 a host's Class kept across resetForRebuild is rejected as stale",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                interp.parseAndRegisterClasses(kMyt538FooFirst);
+                const Class kept(interp.callFunction("fooClass"));
+
+                vm::bytecode::BytecodeProgram rebuilt = compileAfresh(kMyt538FooSecond);
+                interp.resetForRebuild();
+                interp.loadFromProgram(std::move(rebuilt), /*runStaticInitializers=*/true);
+
+                ScriptAPI api(interp.getEnvironment(), interp.getVM().get());
+                const value::Value foo = interp.callFunction("newFoo");
+                const std::string error = errorOf([&] { (void)api.isInstanceOf(foo, kept); });
+                require(error.find("Stale reflection handle: issued before the environment was rebuilt") !=
+                            std::string::npos,
+                        "MYT-540: a Class kept across the rebuild should be rejected as stale, got: " + error);
             });
 
         setupNativeStackTests();

@@ -1,0 +1,3 @@
+forName identity: true
+getClass identity: true
+getClass repeat identity: true

@@ -38,12 +38,14 @@ namespace reflection
          */
         static void registerAll(std::shared_ptr<environment::Environment> env);
 
-        // Cleanup static resources: every interpreter's handles (process
-        // exit, the test harness between tests).
+        // MYT-540: a no-op kept for its callers (process exit, the test
+        // harness): reflection state lives in each Environment's
+        // ReflectionContext and dies with it.
         static void cleanup();
 
-        // MYT-629: the handles of the classes `owner` registered (an
-        // interpreter's teardown and rebuild), leaving other interpreters'.
+        // MYT-540: resets `owner`'s ReflectionContext (an interpreter's
+        // teardown); other interpreters keep theirs. A rebuild resets it
+        // through Environment::resetForRebuild.
         static void cleanup(const environment::Environment& owner);
 
     private:
@@ -624,7 +626,6 @@ namespace reflection
         static std::shared_ptr<runtimeTypes::klass::ObjectInstance> extractObject(
             const value::Value& arg, const std::string& funcName, const std::string& paramName);
         static std::string valueTypeToTypeName(value::ValueType type);
-        static int getClassHandleForTypeName(const std::string& typeName, environment::Environment& env);
     };
 
 } // namespace reflection

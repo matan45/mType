@@ -1,0 +1,6 @@
+run async=true
+label async=false
+declared count=2
+declared run
+declared label
+equal=true

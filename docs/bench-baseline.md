@@ -159,6 +159,25 @@ Scratch build of the branch (not the release binary), `--benchmark=<script> --be
 - `ArrayDeque` first measured about 990 ms with the JIT: its end operations called a shared private helper. With the bodies inlined it matches `ArrayQueue` (MYT-584).
 - `LinkedHashMap` is 3.4x slower than `HashMap` with the JIT and 5.0x without: an index `HashMap<K, Int>` plus ordered arrays, all in mType code, against a native store (MYT-585). The factor is in the collections docs.
 
+### New in MYT-539: reflection baseline before the MYT-536 rewrite (2026-12-12, branch MYT-538-540)
+
+Release binary of 2026-12-11 (no reflection change since), `--benchmark=<script> --benchmark-iterations=7`, pinned to the P-cores, idle machine. Median of the 7 measured iterations, in ms. Taken before MYT-540 moved reflection state into the Environment, so later stories of epic MYT-536 compare against these rows.
+
+| Benchmark | Path under test | Sizes | JIT on | `--no-jit` |
+| --- | --- | --- | ---: | ---: |
+| `reflection_lookup_hot` (reference) | `getDeclaredField` + 2x `getMethod` | 200000 iterations | 1393.30 | 2506.35 |
+| `reflection_invoke_hot` | `Method.invoke` of an instance method, from a shallow frame and from 64 frames deeper | 5 rounds x 120000 invokes per depth | 1723.77 | 2427.62 |
+| `reflection_static_invoke_hot` | raw `__reflect_invokeStaticMethod` (until `Method.invoke(null, ...)`, MYT-550) | 2400000 invokes | 1508.34 | 2221.44 |
+| `reflection_newinstance_hot` | `Constructor.newInstance`, non-trivial constructor | 800000 objects | 1221.77 | 2071.30 |
+| `reflection_field_getset_hot` | `Field.set` + `Field.get` on a reference field | 900000 iterations | 1442.07 | 2467.31 |
+| `reflection_getclass_hot` | `obj.getClass()` (native path through `ScriptAPI::getClass`) | 450000 calls | 1594.30 | 1897.25 |
+| `reflection_discovery_scan` | `forName` + `getDeclaredMethods` + annotation lookups, the `lib/mtest` TestRunner scan | 3750 rounds x 6 classes | 1666.11 | 2269.84 |
+
+- **Call depth does not change the cost of an invoke** since MYT-643 stopped copying the call stack per call: the `reflection_invoke_hot` workload with `DEPTH` 0 against 256 measured 1701 against 1706 ms with the JIT and 2471 against 2444 ms with `--no-jit` (5 iterations). Before MYT-643 the deep half would have copied about 27 KB per call at depth 64.
+- `reflection_invoke_hot` drives its loops from static methods. A top-level function that calls a void top-level function crashes once the JIT compiles it (heap corruption, every build since 2026-12-04), so the first draft with top-level helpers could not run with the JIT.
+- **MYT-540 (per-Environment reflection context) costs nothing measurable.** A scratch build of the pre-MYT-540 source and the MYT-540 build, compiled the same way, both run from the same directory (7 iterations, P-cores): JIT -2.8 % (`reflection_newinstance_hot`) to +0.6 %, `--no-jit` -1.5 % to +0.8 % across the seven rows. Reversing the link order of either build moves rows by up to 2 %.
+- **Run both builds from the same directory.** The same exe ran `reflection_invoke_hot --no-jit` 5-6 % slower from the scratch shadow tree (`shadow\bin\mType\Release\x64`) than from `bin\` (2586 against 2437 ms, 2595 against 2459 ms), which first read as a regression.
+
 ### `list_sort_hot`: sorted and reversed input
 
 `SortUtils::quicksort` (`mType/tests/testFiles/lib/utils/SortUtils.mt:24-49`)

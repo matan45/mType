@@ -1,7 +1,7 @@
 #include "ReflectionNatives.hpp"
 #include <cstddef>
 #include <cstdint>
-#include "ReflectionHandle.hpp"
+#include "core/ReflectionContext.hpp"
 #include "AnnotationInstanceFactory.hpp"
 #include "../value/NativeArray.hpp"
 #include "../value/InternedString.hpp"
@@ -33,7 +33,7 @@ namespace reflection
             if (isAnyString(args[1])) key = std::string(asStringView(args[1]));
             else throw errors::RuntimeException(std::string(fn) + " requires paramKey:string");
 
-            auto info = ReflectionHandleRegistry::instance().getAnnotation(handle);
+            auto info = ReflectionContext::of(userData, ctx).getAnnotation(handle);
             if (!info.annotation)
                 throw errors::RuntimeException("Invalid annotation handle");
             return info.annotation->getTypedParameter(key);
@@ -113,7 +113,7 @@ namespace reflection
         {
             auto def = reg->findClass(names[i]);
             if (!def) throw errors::RuntimeException("Annotation Class[] contains unknown class: " + names[i]);
-            result->set(static_cast<int>(i), ReflectionHandleRegistry::instance().getOrCreateClassHandle(def));
+            result->set(static_cast<int>(i), ReflectionContext::of(userData, ctx).getOrCreateClassHandle(def));
         }
         return result;
     }
@@ -180,7 +180,7 @@ namespace reflection
         int64_t targetHandle = extractInt(args[0], "__reflect_getAnnotationObject", "targetHandle");
         int64_t classHandle = extractInt(args[1], "__reflect_getAnnotationObject", "annotationClassHandle");
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         auto target = registry.getAnnotation(targetHandle);
         auto classDef = registry.getClass(classHandle);
 

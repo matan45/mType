@@ -2,7 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "ReflectionArrayMirror.hpp"
-#include "ReflectionHandle.hpp"
+#include "core/ReflectionContext.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../value/ObjectInstance.hpp"
 #include "../value/NativeArray.hpp"
@@ -21,11 +21,11 @@ namespace reflection
         const std::string& fieldName = extractString(args[1], "__reflect_getField", "fieldName");
         bool declaredOnly = extractBool(args[2], "__reflect_getField", "declaredOnly");
 
-        auto& handleRegistry = ReflectionHandleRegistry::instance();
+        auto& handleRegistry = ReflectionContext::of(userData, ctx);
         auto classDef = handleRegistry.getClass(classHandle);
         if (!classDef)
         {
-            if (array_mirror::typeOf(classHandle)) throw errors::RuntimeException("Field not found: " + fieldName);
+            if (array_mirror::typeOf(handleRegistry, classHandle)) throw errors::RuntimeException("Field not found: " + fieldName);
             throw errors::RuntimeException("Invalid class handle");
         }
 
@@ -33,7 +33,7 @@ namespace reflection
             classHandle, fieldName, declaredOnly);
         if (cachedHandle != -1)
         {
-            return static_cast<int>(cachedHandle);
+            return static_cast<int64_t>(cachedHandle);
         }
 
         std::shared_ptr<FieldDefinition> fieldDef = nullptr;
@@ -76,7 +76,7 @@ namespace reflection
 
         int64_t fieldHandle = handleRegistry.registerField(fieldDef, classHandle, fieldName);
         handleRegistry.cacheFieldLookup(classHandle, fieldName, declaredOnly, fieldHandle);
-        return static_cast<int>(fieldHandle);
+        return static_cast<int64_t>(fieldHandle);
     }
 
     Value ReflectionNatives::__reflect_getFields(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
@@ -85,15 +85,15 @@ namespace reflection
         int64_t classHandle = extractInt(args[0], "__reflect_getFields", "classHandle");
         bool declaredOnly = extractBool(args[1], "__reflect_getFields", "declaredOnly");
 
-        auto& handleRegistry = ReflectionHandleRegistry::instance();
+        auto& handleRegistry = ReflectionContext::of(userData, ctx);
         auto classDef = handleRegistry.getClass(classHandle);
         if (!classDef)
         {
-            if (array_mirror::typeOf(classHandle)) return array_mirror::emptyHandleArray();
+            if (array_mirror::typeOf(handleRegistry, classHandle)) return array_mirror::emptyHandleArray();
             throw errors::RuntimeException("Invalid class handle");
         }
 
-        std::vector<int> fieldHandles;
+        std::vector<int64_t> fieldHandles;
 
         // Collect instance fields in declaration order.
         const auto& instanceFields = classDef->getInstanceFields();
@@ -105,7 +105,7 @@ namespace reflection
             if (declaredOnly || fieldDef->getAccessModifier() == ast::AccessModifier::PUBLIC)
             {
                 int64_t handle = handleRegistry.registerField(fieldDef, classHandle, name);
-                fieldHandles.push_back(static_cast<int>(handle));
+                fieldHandles.push_back(static_cast<int64_t>(handle));
             }
         }
 
@@ -119,7 +119,7 @@ namespace reflection
             if (declaredOnly || fieldDef->getAccessModifier() == ast::AccessModifier::PUBLIC)
             {
                 int64_t handle = handleRegistry.registerField(fieldDef, classHandle, name);
-                fieldHandles.push_back(static_cast<int>(handle));
+                fieldHandles.push_back(static_cast<int64_t>(handle));
             }
         }
 
@@ -138,7 +138,7 @@ namespace reflection
         validateArgCount(args, 1, "__reflect_getFieldType");
         int64_t fieldHandle = extractInt(args[0], "__reflect_getFieldType", "fieldHandle");
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         auto fieldInfo = registry.getField(fieldHandle);
         if (!fieldInfo.field)
         {
@@ -175,7 +175,7 @@ namespace reflection
         validateArgCount(args, 1, "__reflect_getFieldModifiers");
         int64_t fieldHandle = extractInt(args[0], "__reflect_getFieldModifiers", "fieldHandle");
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         auto fieldInfo = registry.getField(fieldHandle);
         if (!fieldInfo.field)
         {
@@ -192,7 +192,7 @@ namespace reflection
         int64_t fieldHandle = extractInt(args[1], "__reflect_getFieldValue", "fieldHandle");
         bool accessible = extractBool(args[2], "__reflect_getFieldValue", "accessible");
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         auto fieldInfo = registry.getField(fieldHandle);
         if (!fieldInfo.field)
         {
@@ -225,7 +225,7 @@ namespace reflection
         const Value& newValue = args[2];
         bool accessible = extractBool(args[3], "__reflect_setFieldValue", "accessible");
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         auto fieldInfo = registry.getField(fieldHandle);
         if (!fieldInfo.field)
         {
@@ -263,7 +263,7 @@ namespace reflection
         int64_t classHandle = extractInt(args[0], "__reflect_getStaticFieldValue", "classHandle");
         int64_t fieldHandle = extractInt(args[1], "__reflect_getStaticFieldValue", "fieldHandle");
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         auto fieldInfo = registry.getField(fieldHandle);
         if (!fieldInfo.field)
         {
@@ -285,7 +285,7 @@ namespace reflection
         int64_t fieldHandle = extractInt(args[1], "__reflect_setStaticFieldValue", "fieldHandle");
         const Value& newValue = args[2];
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         auto fieldInfo = registry.getField(fieldHandle);
         if (!fieldInfo.field)
         {
@@ -306,7 +306,7 @@ namespace reflection
         validateArgCount(args, 1, "__reflect_getFieldName");
         int64_t fieldHandle = extractInt(args[0], "__reflect_getFieldName", "fieldHandle");
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         auto fieldInfo = registry.getField(fieldHandle);
         if (!fieldInfo.field)
         {

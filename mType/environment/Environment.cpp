@@ -3,6 +3,8 @@
 #include "../circularDependency/TrueCyclicException.hpp"
 #include "../circularDependency/DepthLimitException.hpp"
 #include "../validation/builtins/BuiltInAnnotations.hpp"
+#include <stdexcept>
+#include <utility>
 namespace environment
 {
     Environment::Environment(
@@ -51,6 +53,11 @@ namespace environment
 
     void Environment::resetForRebuild()
     {
+        // MYT-540: services drop what they hold for the classes about to go.
+        for (const auto& slot : serviceSlots)
+        {
+            if (slot.hooks.onReset) slot.hooks.onReset();
+        }
         if (classRegistry) classRegistry->clearScriptDefinitions();
         if (functionRegistry) functionRegistry->clearAllFunctions();
         if (interfaceRegistry) interfaceRegistry->clear();
@@ -191,6 +198,36 @@ namespace environment
     {
         if (!interfaceRegistry) return nullptr;
         return interfaceRegistry->findInterface(name);
+    }
+
+    void* Environment::findService(ServiceKey key) const
+    {
+        for (const auto& slot : serviceSlots)
+        {
+            if (slot.key == key) return slot.service.get();
+        }
+        return nullptr;
+    }
+
+    void Environment::installService(ServiceKey key, std::shared_ptr<void> service, ServiceHooks hooks)
+    {
+        if (findService(key))
+        {
+            throw std::logic_error("Environment::installService: a service is already installed under this key");
+        }
+        serviceSlots.push_back(ServiceSlot{key, std::move(service), std::move(hooks)});
+    }
+
+    bool Environment::removeClass(const std::string& name)
+    {
+        auto classDef = findClass(name);
+        if (!classDef) return false;
+        for (const auto& slot : serviceSlots)
+        {
+            if (slot.hooks.onClassRemoved) slot.hooks.onClassRemoved(*classDef);
+        }
+        classRegistry->removeItem(name);
+        return true;
     }
 
     bool Environment::removeInterface(const std::string& name)

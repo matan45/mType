@@ -2,7 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "ReflectionArrayMirror.hpp"
-#include "ReflectionHandle.hpp"
+#include "core/ReflectionContext.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../value/ObjectInstance.hpp"
 #include "../value/NativeArray.hpp"
@@ -21,16 +21,16 @@ namespace reflection
     namespace
     {
         Value getMethodByArityImpl(
+            ReflectionContext& handleRegistry,
             int64_t classHandle,
             const std::string& methodName,
             size_t paramCount,
             bool declaredOnly)
         {
-            auto& handleRegistry = ReflectionHandleRegistry::instance();
             auto classDef = handleRegistry.getClass(classHandle);
             if (!classDef)
             {
-                if (array_mirror::typeOf(classHandle)) throw errors::RuntimeException("Method not found: " + methodName);
+                if (array_mirror::typeOf(handleRegistry, classHandle)) throw errors::RuntimeException("Method not found: " + methodName);
                 throw errors::RuntimeException("Invalid class handle");
             }
 
@@ -38,7 +38,7 @@ namespace reflection
                 classHandle, methodName, paramCount, declaredOnly);
             if (cachedHandle != -1)
             {
-                return static_cast<int>(cachedHandle);
+                return static_cast<int64_t>(cachedHandle);
             }
 
             std::shared_ptr<MethodDefinition> methodDef = nullptr;
@@ -72,7 +72,7 @@ namespace reflection
 
             int64_t methodHandle = handleRegistry.registerMethod(methodDef, classHandle, methodName);
             handleRegistry.cacheMethodLookup(classHandle, methodName, paramCount, declaredOnly, methodHandle);
-            return static_cast<int>(methodHandle);
+            return static_cast<int64_t>(methodHandle);
         }
     }
 
@@ -92,7 +92,7 @@ namespace reflection
             paramCount = paramArray->size();
         }
 
-        return getMethodByArityImpl(classHandle, methodName, paramCount, declaredOnly);
+        return getMethodByArityImpl(ReflectionContext::of(userData, ctx), classHandle, methodName, paramCount, declaredOnly);
     }
 
     Value ReflectionNatives::__reflect_getMethodByArity(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
@@ -109,6 +109,7 @@ namespace reflection
         }
 
         return getMethodByArityImpl(
+            ReflectionContext::of(userData, ctx),
             classHandle, methodName, static_cast<size_t>(rawParamCount), declaredOnly);
     }
 
@@ -118,15 +119,15 @@ namespace reflection
         int64_t classHandle = extractInt(args[0], "__reflect_getMethods", "classHandle");
         bool declaredOnly = extractBool(args[1], "__reflect_getMethods", "declaredOnly");
 
-        auto& handleRegistry = ReflectionHandleRegistry::instance();
+        auto& handleRegistry = ReflectionContext::of(userData, ctx);
         auto classDef = handleRegistry.getClass(classHandle);
         if (!classDef)
         {
-            if (array_mirror::typeOf(classHandle)) return array_mirror::emptyHandleArray();
+            if (array_mirror::typeOf(handleRegistry, classHandle)) return array_mirror::emptyHandleArray();
             throw errors::RuntimeException("Invalid class handle");
         }
 
-        std::vector<int> methodHandles;
+        std::vector<int64_t> methodHandles;
 
         if (declaredOnly)
         {
@@ -142,7 +143,7 @@ namespace reflection
                 {
                     if (methodDef->isSynthetic()) continue;
                     int64_t handle = handleRegistry.registerMethod(methodDef, classHandle, name);
-                    methodHandles.push_back(static_cast<int>(handle));
+                    methodHandles.push_back(static_cast<int64_t>(handle));
                 }
             }
             const auto& staticMethods = classDef->getStaticMethods();
@@ -155,7 +156,7 @@ namespace reflection
                 {
                     if (methodDef->isSynthetic()) continue;
                     int64_t handle = handleRegistry.registerMethod(methodDef, classHandle, name);
-                    methodHandles.push_back(static_cast<int>(handle));
+                    methodHandles.push_back(static_cast<int64_t>(handle));
                 }
             }
         }
@@ -177,7 +178,7 @@ namespace reflection
                 std::string key = (isStatic ? "S:" : "I:") + sig.toMangledName(name, isStatic);
                 if (!seenSigs.insert(key).second) return;
                 int64_t handle = handleRegistry.registerMethod(methodDef, classHandle, name);
-                methodHandles.push_back(static_cast<int>(handle));
+                methodHandles.push_back(static_cast<int64_t>(handle));
             };
 
             auto current = classDef;
@@ -225,7 +226,7 @@ namespace reflection
         validateArgCount(args, 1, "__reflect_getMethodReturnType");
         int64_t methodHandle = extractInt(args[0], "__reflect_getMethodReturnType", "methodHandle");
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         auto methodInfo = registry.getMethod(methodHandle);
         if (!methodInfo.method)
         {
@@ -240,7 +241,7 @@ namespace reflection
         validateArgCount(args, 1, "__reflect_getMethodParamTypes");
         int64_t methodHandle = extractInt(args[0], "__reflect_getMethodParamTypes", "methodHandle");
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         auto methodInfo = registry.getMethod(methodHandle);
         if (!methodInfo.method)
         {
@@ -266,7 +267,7 @@ namespace reflection
         validateArgCount(args, 1, "__reflect_getMethodParamCount");
         int64_t methodHandle = extractInt(args[0], "__reflect_getMethodParamCount", "methodHandle");
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         const MethodHandleInfo* methodInfo = registry.getMethodInfo(methodHandle);
         if (!methodInfo || !methodInfo->method)
         {
@@ -288,7 +289,7 @@ namespace reflection
         validateArgCount(args, 1, "__reflect_getMethodModifiers");
         int64_t methodHandle = extractInt(args[0], "__reflect_getMethodModifiers", "methodHandle");
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         auto methodInfo = registry.getMethod(methodHandle);
         if (!methodInfo.method)
         {
@@ -303,7 +304,7 @@ namespace reflection
         validateArgCount(args, 1, "__reflect_isMethodAsync");
         int64_t methodHandle = extractInt(args[0], "__reflect_isMethodAsync", "methodHandle");
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         auto methodInfo = registry.getMethod(methodHandle);
         if (!methodInfo.method)
         {
@@ -318,7 +319,7 @@ namespace reflection
         validateArgCount(args, 1, "__reflect_isMethodGeneric");
         int64_t methodHandle = extractInt(args[0], "__reflect_isMethodGeneric", "methodHandle");
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         auto methodInfo = registry.getMethod(methodHandle);
         if (!methodInfo.method)
         {
@@ -340,7 +341,7 @@ namespace reflection
         int64_t methodHandle = extractInt(args[1], "__reflect_invokeMethod", "methodHandle");
         bool accessible = extractBool(args[3], "__reflect_invokeMethod", "accessible");
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         auto methodInfo = registry.getMethod(methodHandle);
         if (!methodInfo.method)
         {
@@ -382,11 +383,11 @@ namespace reflection
         int64_t methodHandle = extractInt(args[1], "__reflect_invokeStaticMethod", "methodHandle");
         bool accessible = extractBool(args[3], "__reflect_invokeStaticMethod", "accessible");
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         auto classDef = registry.getClass(classHandle);
         if (!classDef)
         {
-            if (auto arrayType = array_mirror::typeOf(classHandle)) throw errors::RuntimeException("Array class '" + array_mirror::name(arrayType) + "' has no static methods");
+            if (auto arrayType = array_mirror::typeOf(registry, classHandle)) throw errors::RuntimeException("Array class '" + array_mirror::name(arrayType) + "' has no static methods");
             throw errors::RuntimeException("Invalid class handle");
         }
 
@@ -430,7 +431,7 @@ namespace reflection
         validateArgCount(args, 1, "__reflect_getMethodName");
         int64_t methodHandle = extractInt(args[0], "__reflect_getMethodName", "methodHandle");
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         auto methodInfo = registry.getMethod(methodHandle);
         if (!methodInfo.method)
         {

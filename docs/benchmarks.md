@@ -12,7 +12,7 @@ From the repo root:
 bin\mType\Release\x64\mType.exe --benchmark
 ```
 
-This runs the 72-script canonical suite with 1 warmup + 3 measured iterations,
+This runs the 80-script canonical suite with 1 warmup + 3 measured iterations,
 JIT on, and prints a human-readable table.
 
 ## Flags

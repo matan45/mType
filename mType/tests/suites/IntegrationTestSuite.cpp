@@ -651,8 +651,22 @@ namespace tests::testSuite
                                   benchmarkPath + "primitive_method_dispatch.mt");
         addOutputVerificationTest("Benchmark: recursive",
                                   benchmarkPath + "recursive.mt");
+        // MYT-539: reflection invoke, construction, field access, getClass and
+        // discovery (the static-invoke and newInstance entries follow lookup_hot).
+        addOutputVerificationTest("Benchmark: reflection_discovery_scan",
+                                  benchmarkPath + "reflection_discovery_scan.mt");
+        addOutputVerificationTest("Benchmark: reflection_field_getset_hot",
+                                  benchmarkPath + "reflection_field_getset_hot.mt");
+        addOutputVerificationTest("Benchmark: reflection_getclass_hot",
+                                  benchmarkPath + "reflection_getclass_hot.mt");
+        addOutputVerificationTest("Benchmark: reflection_invoke_hot",
+                                  benchmarkPath + "reflection_invoke_hot.mt");
         addOutputVerificationTest("Benchmark: reflection_lookup_hot",
                                   benchmarkPath + "reflection_lookup_hot.mt");
+        addOutputVerificationTest("Benchmark: reflection_newinstance_hot",
+                                  benchmarkPath + "reflection_newinstance_hot.mt");
+        addOutputVerificationTest("Benchmark: reflection_static_invoke_hot",
+                                  benchmarkPath + "reflection_static_invoke_hot.mt");
         addOutputVerificationTest("Benchmark: short_circuit_chain",
                                   benchmarkPath + "short_circuit_chain.mt");
         addOutputVerificationTest("Benchmark: static_call_hot",

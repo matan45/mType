@@ -2,7 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "ReflectionArrayMirror.hpp"
-#include "ReflectionHandle.hpp"
+#include "core/ReflectionContext.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../value/InternedString.hpp"
 #include "../value/NativeArray.hpp"
@@ -17,15 +17,15 @@ namespace reflection
     namespace
     {
         Value getConstructorByArityImpl(
+            ReflectionContext& handleRegistry,
             int64_t classHandle,
             size_t paramCount,
             bool declaredOnly)
         {
-            auto& handleRegistry = ReflectionHandleRegistry::instance();
             auto classDef = handleRegistry.getClass(classHandle);
             if (!classDef)
             {
-                if (array_mirror::typeOf(classHandle)) throw errors::RuntimeException("Constructor not found with " + std::to_string(paramCount) + " parameters");
+                if (array_mirror::typeOf(handleRegistry, classHandle)) throw errors::RuntimeException("Constructor not found with " + std::to_string(paramCount) + " parameters");
                 throw errors::RuntimeException("Invalid class handle");
             }
 
@@ -33,7 +33,7 @@ namespace reflection
                 classHandle, paramCount, declaredOnly);
             if (cachedHandle != -1)
             {
-                return static_cast<int>(cachedHandle);
+                return static_cast<int64_t>(cachedHandle);
             }
 
             auto* ctorDef = classDef->findConstructor(paramCount);
@@ -56,7 +56,7 @@ namespace reflection
                         constructors[i], classHandle, static_cast<int>(i));
                     handleRegistry.cacheConstructorLookup(
                         classHandle, paramCount, declaredOnly, ctorHandle);
-                    return static_cast<int>(ctorHandle);
+                    return static_cast<int64_t>(ctorHandle);
                 }
             }
 
@@ -77,7 +77,7 @@ namespace reflection
             paramCount = paramArray->size();
         }
 
-        return getConstructorByArityImpl(classHandle, paramCount, declaredOnly);
+        return getConstructorByArityImpl(ReflectionContext::of(userData, ctx), classHandle, paramCount, declaredOnly);
     }
 
     Value ReflectionNatives::__reflect_getConstructorByArity(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
@@ -92,7 +92,7 @@ namespace reflection
             throw errors::RuntimeException("__reflect_getConstructorByArity requires paramCount to be non-negative");
         }
 
-        return getConstructorByArityImpl(classHandle, static_cast<size_t>(rawParamCount), declaredOnly);
+        return getConstructorByArityImpl(ReflectionContext::of(userData, ctx), classHandle, static_cast<size_t>(rawParamCount), declaredOnly);
     }
 
     Value ReflectionNatives::__reflect_getConstructors(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
@@ -101,15 +101,15 @@ namespace reflection
         int64_t classHandle = extractInt(args[0], "__reflect_getConstructors", "classHandle");
         bool declaredOnly = extractBool(args[1], "__reflect_getConstructors", "declaredOnly");
 
-        auto& handleRegistry = ReflectionHandleRegistry::instance();
+        auto& handleRegistry = ReflectionContext::of(userData, ctx);
         auto classDef = handleRegistry.getClass(classHandle);
         if (!classDef)
         {
-            if (array_mirror::typeOf(classHandle)) return array_mirror::emptyHandleArray();
+            if (array_mirror::typeOf(handleRegistry, classHandle)) return array_mirror::emptyHandleArray();
             throw errors::RuntimeException("Invalid class handle");
         }
 
-        std::vector<int> ctorHandles;
+        std::vector<int64_t> ctorHandles;
         const auto& constructors = classDef->getConstructors();
 
         for (size_t i = 0; i < constructors.size(); ++i)
@@ -117,7 +117,7 @@ namespace reflection
             if (declaredOnly || constructors[i]->getAccessModifier() == ast::AccessModifier::PUBLIC)
             {
                 int64_t handle = handleRegistry.registerConstructor(constructors[i], classHandle, static_cast<int>(i));
-                ctorHandles.push_back(static_cast<int>(handle));
+                ctorHandles.push_back(static_cast<int64_t>(handle));
             }
         }
 
@@ -135,7 +135,7 @@ namespace reflection
         validateArgCount(args, 1, "__reflect_getConstructorParamTypes");
         int64_t ctorHandle = extractInt(args[0], "__reflect_getConstructorParamTypes", "ctorHandle");
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         auto ctorInfo = registry.getConstructor(ctorHandle);
         if (!ctorInfo.constructor)
         {
@@ -158,7 +158,7 @@ namespace reflection
         validateArgCount(args, 1, "__reflect_getConstructorParamCount");
         int64_t ctorHandle = extractInt(args[0], "__reflect_getConstructorParamCount", "ctorHandle");
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         auto ctorInfo = registry.getConstructor(ctorHandle);
         if (!ctorInfo.constructor)
         {
@@ -173,7 +173,7 @@ namespace reflection
         validateArgCount(args, 1, "__reflect_getConstructorModifiers");
         int64_t ctorHandle = extractInt(args[0], "__reflect_getConstructorModifiers", "ctorHandle");
 
-        auto& registry = ReflectionHandleRegistry::instance();
+        auto& registry = ReflectionContext::of(userData, ctx);
         auto ctorInfo = registry.getConstructor(ctorHandle);
         if (!ctorInfo.constructor)
         {

@@ -31,6 +31,9 @@
     <Filter Include="reflection">
       <UniqueIdentifier>{30732186-1C2B-63D3-8532-3C2F7109FEC3}</UniqueIdentifier>
     </Filter>
+    <Filter Include="reflection\core">
+      <UniqueIdentifier>{A8A18337-142D-F1FB-1D3E-74F089484DFC}</UniqueIdentifier>
+    </Filter>
     <Filter Include="services">
       <UniqueIdentifier>{C98C7E0E-B559-D919-DE72-C7C1CA9E0EA8}</UniqueIdentifier>
     </Filter>
@@ -273,11 +276,17 @@
     <ClInclude Include="reflection\ReflectionArrayMirror.hpp">
       <Filter>reflection</Filter>
     </ClInclude>
-    <ClInclude Include="reflection\ReflectionHandle.hpp">
-      <Filter>reflection</Filter>
-    </ClInclude>
     <ClInclude Include="reflection\ReflectionNatives.hpp">
       <Filter>reflection</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\ReflectionContext.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\ReflectionHandleInfo.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\ReflectionId.hpp">
+      <Filter>reflection\core</Filter>
     </ClInclude>
     <ClInclude Include="services\BytecodeExecutionStrategy.hpp">
       <Filter>services</Filter>
@@ -551,12 +560,6 @@
     <ClCompile Include="reflection\ReflectionArrayMirror.cpp">
       <Filter>reflection</Filter>
     </ClCompile>
-    <ClCompile Include="reflection\ReflectionHandle.cpp">
-      <Filter>reflection</Filter>
-    </ClCompile>
-    <ClCompile Include="reflection\ReflectionHandle_Accessors.cpp">
-      <Filter>reflection</Filter>
-    </ClCompile>
     <ClCompile Include="reflection\ReflectionNatives.cpp">
       <Filter>reflection</Filter>
     </ClCompile>
@@ -583,6 +586,15 @@
     </ClCompile>
     <ClCompile Include="reflection\ReflectionNatives_TypedAnnotation.cpp">
       <Filter>reflection</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\ReflectionContext.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\ReflectionContext_Accessors.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\ReflectionContext_Lifecycle.cpp">
+      <Filter>reflection\core</Filter>
     </ClCompile>
     <ClCompile Include="services\BytecodeExecutionStrategy.cpp">
       <Filter>services</Filter>

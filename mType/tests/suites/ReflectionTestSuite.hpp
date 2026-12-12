@@ -9,6 +9,16 @@ namespace tests::testSuite
     private:
         inline static const std::string passPath = "mType/tests/testFiles/reflection/pass/";
         inline static const std::string errorPath = "mType/tests/testFiles/reflection/error/";
+
+        // MYT-538: pins of today's behaviour and canaries of known defects.
+        void setupMyt538Tests();
+
+        // MYT-538: a canary is a fixture holding the desired output of a
+        // known defect. It is skipped, with today's behaviour as the reason,
+        // until the story named in `name` fixes the defect and sets `fixed`.
+        void addCanary(bool fixed, const std::string& name, const std::string& file,
+                       const std::string& today);
+
     public:
         explicit ReflectionTestSuite() : TestSuite("Reflection Test Suite") {}
         void setupTests() override;

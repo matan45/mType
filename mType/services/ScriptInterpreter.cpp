@@ -74,7 +74,8 @@ namespace services
     {
         net::NetNatives::cleanup(environment.get());
         // MYT-629: this interpreter's plugins and reflection handles; other
-        // interpreters of the process keep theirs.
+        // interpreters of the process keep theirs (MYT-540: each Environment
+        // owns its ReflectionContext; this only releases it early).
         plugin::PluginLoader::instance().unloadOwner(environment, vm);
         if (environment)
         {
@@ -255,9 +256,8 @@ namespace services
     {
         if (environment)
         {
-            // MYT-629: before the class registry is cleared: the handles of
-            // the classes it holds are found through it.
-            reflection::ReflectionNatives::cleanup(*environment);
+            // MYT-540: resetting the Environment resets its ReflectionContext
+            // (a new epoch: every earlier handle is stale).
             environment->resetForRebuild();
         }
 

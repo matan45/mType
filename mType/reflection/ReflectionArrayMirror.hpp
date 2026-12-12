@@ -6,6 +6,11 @@
 #include "../types/UnifiedType.hpp"
 #include "../value/ValueType.hpp"
 
+namespace reflection
+{
+    class ReflectionContext;
+}
+
 // MYT-600: Class mirrors for array types ("Num[]", "int[][]", "Box<Int>[]").
 // This is the array slice of MYT-544: kind predicates (isArray,
 // getComponentType), names, and defined answers from every class native.
@@ -18,7 +23,7 @@ namespace reflection::array_mirror
     constexpr int ARRAY_CLASS_MODIFIERS = 16 | 32;
 
     // The array type behind an array Class handle, or nullptr.
-    ::types::UnifiedTypePtr typeOf(int64_t classHandle);
+    ::types::UnifiedTypePtr typeOf(const ReflectionContext& context, int64_t classHandle);
 
     // "Box<Int>[]" (canonical, like getName() of a closed generic).
     std::string name(const ::types::UnifiedTypePtr& arrayType);
@@ -33,13 +38,13 @@ namespace reflection::array_mirror
     // A Class handle for any reified type: an array gets an array handle, a
     // class its open or closed handle. A primitive (the component of
     // `int[]`) has no mirror yet and throws RuntimeException.
-    int64_t mirrorHandleFor(const ::types::UnifiedTypePtr& type,
+    int64_t mirrorHandleFor(ReflectionContext& context, const ::types::UnifiedTypePtr& type,
                             const std::shared_ptr<environment::Environment>& env);
 
     // The handle of class Object (an array's superclass), or 0.
-    int64_t objectHandle(const std::shared_ptr<environment::Environment>& env);
+    int64_t objectHandle(ReflectionContext& context, const std::shared_ptr<environment::Environment>& env);
 
     // isAssignableFrom when at least one side is an array handle: identical
     // types, or Object from any array.
-    bool isAssignableFrom(int64_t targetHandle, int64_t sourceHandle);
+    bool isAssignableFrom(const ReflectionContext& context, int64_t targetHandle, int64_t sourceHandle);
 }
