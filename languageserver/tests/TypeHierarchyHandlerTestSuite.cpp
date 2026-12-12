@@ -61,6 +61,21 @@ void registerPrepareTests(LspTestHarness& harness) {
         require(shape.kind == SymbolKind::Interface && *shape.detail == "interface Shape", "interface item");
     });
 
+    // An import records the file's canonical path; the index keeps the
+    // linked spelling the scan walked (as under macOS /var or RUNNER~1 on CI).
+    harness.addTest("prepare through a directory link picks the imported declaration", []() {
+        NavigationFixture ws;
+        if (!ws.rootThroughLink()) {
+            std::cout << "         (no directory link here: nothing to check)\n";
+            return;
+        }
+        ws.write("api/I.mt", "interface I {\n}\n");
+        ws.write("other/I.mt", "interface I {\n}\n");
+        ws.write("main.mt", "import { I } from \"./api/I.mt\";\nI x = null;\n");
+        const auto item = prepared(ws, "main.mt", 1, 0);
+        require(item.uri == ws.uriOf("api/I.mt"), "the imported I, as the client spells it: " + item.uri);
+    });
+
     harness.addTest("prepare on something that isn't a type gives nothing", []() {
         NavigationFixture ws;
         ws.write("main.mt", "int x = 5;\n");

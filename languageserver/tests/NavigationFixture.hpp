@@ -11,6 +11,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <system_error>
 #include <vector>
 
 namespace mtype::lsp::test {
@@ -22,19 +23,38 @@ struct NavigationFixture {
     std::shared_ptr<analysis::WorkspaceSymbolIndex> index = std::make_shared<analysis::WorkspaceSymbolIndex>();
     DocumentManager docMgr;
     std::map<std::string, std::string> files;
+    std::filesystem::path root = dir.path();  // the workspace as the client spells it
+    std::string storeDir;                     // where write() puts files, under dir
 
     void write(const std::string& relativePath, const std::string& text) {
         files[relativePath] = text;
-        dir.createFile(relativePath, text);
+        dir.createFile(storeDir.empty() ? relativePath : storeDir + "/" + relativePath, text);
+    }
+
+    // Spells the workspace through a directory link (<dir>/link -> <dir>/real),
+    // the way CI temp directories are spelled: macOS /var is /private/var, a
+    // Windows runner's temp is under the 8.3 name RUNNER~1. Call before
+    // write(). False when this machine can't create the link (Windows without
+    // Developer Mode or admin rights).
+    bool rootThroughLink() {
+        const std::filesystem::path real = std::filesystem::path(dir.path()) / "real";
+        const std::filesystem::path link = std::filesystem::path(dir.path()) / "link";
+        std::error_code ec;
+        std::filesystem::create_directories(real, ec);
+        if (!ec) std::filesystem::create_directory_symlink(real, link, ec);
+        if (ec) return false;
+        storeDir = "real";
+        root = link;
+        return true;
     }
 
     std::string uriOf(const std::string& relativePath) const {
-        return UriUtils::filePathToUri((std::filesystem::path(dir.path()) / relativePath).string());
+        return UriUtils::filePathToUri((root / relativePath).string());
     }
 
     // Indexes the workspace, then opens and parses `relativePath`; its URI.
     std::string open(const std::string& relativePath) {
-        index->buildFromWorkspace(dir.path());
+        index->buildFromWorkspace(root.string());
         const std::string uri = uriOf(relativePath);
         docMgr.openDocument(uri, files.at(relativePath), 1);
         docMgr.parseDocument(uri);

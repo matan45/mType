@@ -11,11 +11,17 @@
 // on top of the workspace type graph.
 namespace mtype::lsp::internal
 {
-    // The canonical URI of the file `doc` sees `typeName` declared in: the
-    // document itself, or the file an import brought it from. "" when the
-    // document doesn't know the name (the graph then matches every
-    // declaration of it). Imported symbols record a file path, not a URI.
-    std::string declaredTypeUri(const Document& doc, const std::string& typeName);
+    // The URI of the file `doc` sees `typeName` declared in (the document
+    // itself, or the file an import brought it from), spelled as the graph
+    // keys that file. "" when the document doesn't know the name (the graph
+    // then matches every declaration of it). Imported symbols record the
+    // file's weakly_canonical path, while the graph keys each file by the
+    // path the workspace scan found it under: a root reached through a link
+    // or a short name (macOS /var -> /private/var, Windows RUNNER~1) spells
+    // the same file two ways, so the graph's declaration of the same file
+    // wins.
+    std::string declaredTypeUri(const Document& doc, const analysis::WorkspaceTypeGraph& graph,
+                                const std::string& typeName);
 
     // The type an import alias stands for: `Shape` for `Sh` when the document
     // has `import { Shape as Sh } ...`. Any other name comes back unchanged.

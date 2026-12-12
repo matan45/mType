@@ -92,7 +92,7 @@ std::vector<TypeHierarchyItem> TypeHierarchyHandler::prepare(const std::string& 
     const std::string docUri = UriUtils::canonicalFileUri(uri);
     std::string preferred = docUri;
     if (std::none_of(decls.begin(), decls.end(), [&](const analysis::TypeDecl& d) { return d.fileUri == docUri; })) {
-        preferred = internal::declaredTypeUri(*doc, name);
+        preferred = internal::declaredTypeUri(*doc, graph, name);
     }
     auto chosen = internal::declarationsOf(graph, name, preferred);
     internal::orderForReference(chosen, docUri);

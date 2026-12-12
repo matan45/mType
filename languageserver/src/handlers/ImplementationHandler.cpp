@@ -101,7 +101,7 @@ std::vector<Location> ImplementationHandler::callImplementations(const Document&
     // names the original type in the graph.
     target.typeName = internal::unaliasedTypeName(doc, analysis::TypeHierarchy::baseName(member->receiverType));
     if (target.typeName.empty()) return {};
-    target.typeUri = internal::declaredTypeUri(doc, target.typeName);
+    target.typeUri = internal::declaredTypeUri(doc, workspaceIndex_->typeGraph(), target.typeName);
     target.shape.name = member->name;
     target.shape.arity = callArity(doc, position, member->name);
     if (target.shape.arity) applyOwnMethod(target, -1);
@@ -119,7 +119,7 @@ std::vector<Location> ImplementationHandler::typeImplementations(const Document&
     const std::string docUri = UriUtils::canonicalFileUri(uri);
     const bool declaredHere = std::any_of(decls.begin(), decls.end(),
         [&](const analysis::TypeDecl& d) { return d.fileUri == docUri; });
-    const std::string scope = declaredHere ? docUri : internal::declaredTypeUri(doc, name);
+    const std::string scope = declaredHere ? docUri : internal::declaredTypeUri(doc, graph, name);
 
     std::vector<Location> out;
     for (const auto& sub : graph.transitiveSubtypes(name, scope)) {

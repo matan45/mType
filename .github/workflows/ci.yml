@@ -106,8 +106,11 @@ jobs:
           ./bin/mType/Release/x64/mType --help
           ./bin/mtpm/Release/x64/mtpm --help
 
+      # A hung test fails here instead of at the 6-hour job limit (the test
+      # steps take about 11-16 minutes).
       - name: Run tests on Windows
         if: runner.os == 'Windows'
+        timeout-minutes: 60
         shell: pwsh
         run: |
           ./bin/mType/Release/x64/mType.exe --tests
@@ -116,6 +119,7 @@ jobs:
 
       - name: Run tests on Unix
         if: runner.os != 'Windows'
+        timeout-minutes: 60
         run: |
           ./bin/mType/Release/x64/mType --tests
           ./bin/mType/Release/x64/mType --tests --no-jit

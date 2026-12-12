@@ -178,6 +178,34 @@ void registerTypeTests(LspTestHarness& harness) {
             "I x = new K();\n");                    // 5
         requireSameSet(implementationsAt(ws, "main.mt", 5, 0), {"main.mt:1", "main.mt:3"}, "below I");
     });
+
+    // An import records the file's canonical path; the index keeps the
+    // linked spelling the scan walked (as under macOS /var or RUNNER~1 on CI).
+    harness.addTest("a workspace reached through a directory link", []() {
+        NavigationFixture ws;
+        if (!ws.rootThroughLink()) {
+            std::cout << "         (no directory link here: nothing to check)\n";
+            return;
+        }
+        ws.write("api/I.mt", "interface I {\n    function run(): void;\n}\n");
+        ws.write("other/I.mt", "interface I {\n    function run(): void;\n}\n");
+        ws.write("other/Z.mt",
+            "import { I } from \"./I.mt\";\n"
+            "class Z implements I {\n"
+            "    public function run(): void {}\n"
+            "}\n");
+        ws.write("main.mt",
+            "import { I } from \"./api/I.mt\";\n"     // 0
+            "interface J extends I {\n"               // 1
+            "}\n"                                     // 2
+            "class K implements J {\n"                // 3
+            "    public function run(): void {}\n"    // 4
+            "}\n"                                     // 5
+            "I x = new K();\n"                        // 6
+            "x.run();\n");                            // 7
+        requireSameSet(implementationsAt(ws, "main.mt", 6, 0), {"main.mt:1", "main.mt:3"}, "below the imported I");
+        requireSameSet(implementationsAt(ws, "main.mt", 7, 3), {"main.mt:4"}, "x.run(), not the other I's Z");
+    });
 }
 
 } // namespace

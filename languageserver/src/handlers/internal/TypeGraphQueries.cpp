@@ -6,19 +6,33 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <system_error>
 #include <tuple>
 
 namespace fs = std::filesystem;
 
 namespace mtype::lsp::internal
 {
-    std::string declaredTypeUri(const Document& doc, const std::string& typeName)
+    std::string declaredTypeUri(const Document& doc, const analysis::WorkspaceTypeGraph& graph,
+                                const std::string& typeName)
     {
         auto it = doc.symbolLocations.find(typeName);
         if (it == doc.symbolLocations.end() || it->second.uri.empty()) return {};
         const std::string& where = it->second.uri;
         const bool isUri = where.rfind("file:", 0) == 0;
-        return UriUtils::canonicalFileUri(isUri ? where : UriUtils::filePathToUri(where));
+        const std::string uri = UriUtils::canonicalFileUri(isUri ? where : UriUtils::filePathToUri(where));
+
+        const auto decls = graph.findTypes(typeName);
+        for (const auto& decl : decls) {
+            if (decl.fileUri == uri) return uri;
+        }
+        // The same file under the graph's spelling of it.
+        const fs::path file(UriUtils::uriToFilePath(uri));
+        for (const auto& decl : decls) {
+            std::error_code ec;
+            if (fs::equivalent(fs::path(UriUtils::uriToFilePath(decl.fileUri)), file, ec)) return decl.fileUri;
+        }
+        return uri;
     }
 
     std::string unaliasedTypeName(const Document& doc, const std::string& name)
