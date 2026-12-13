@@ -178,6 +178,32 @@ Release binary of 2026-12-11 (no reflection change since), `--benchmark=<script>
 - **MYT-540 (per-Environment reflection context) costs nothing measurable.** A scratch build of the pre-MYT-540 source and the MYT-540 build, compiled the same way, both run from the same directory (7 iterations, P-cores): JIT -2.8 % (`reflection_newinstance_hot`) to +0.6 %, `--no-jit` -1.5 % to +0.8 % across the seven rows. Reversing the link order of either build moves rows by up to 2 %.
 - **Run both builds from the same directory.** The same exe ran `reflection_invoke_hot --no-jit` 5-6 % slower from the scratch shadow tree (`shadow\bin\mType\Release\x64`) than from `bin\` (2586 against 2437 ms, 2595 against 2459 ms), which first read as a regression.
 
+### MYT-541..543: typed reflection errors, definition-keyed members, interned mirrors (2026-12-13, branch MYT-541-543)
+
+A/B of two scratch builds compiled the same way: the control is the same 108 translation units built from HEAD `ada10126` (`build.bat --src`), the candidate the branch. Both exes run from the same directory, alternating, 5 rounds of the default iterations, pinned to the P-cores; each exe runs from a tree with its own `lib/reflect` (the new library needs the new natives). Median of the 5 run medians in ms; p is an exact two-sided permutation test on the run medians (the smallest possible p with 5 + 5 runs is 0.008).
+
+| Benchmark | JIT ctl | JIT new | ratio | `--no-jit` ctl | `--no-jit` new | ratio |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `reflection_lookup_hot` | 1410.95 | 841.39 | 0.596 | 2488.67 | 1199.27 | 0.482 |
+| `reflection_invoke_hot` | 1748.67 | 1736.10 | 0.993 | 2388.89 | 1996.40 | 0.836 |
+| `reflection_static_invoke_hot` | 1500.45 | 1492.61 | 0.995 | 2261.26 | 2209.87 | 0.977 |
+| `reflection_newinstance_hot` | 1222.03 | 1162.31 | 0.951 | 2102.89 | 1675.48 | 0.797 |
+| `reflection_field_getset_hot` | 1469.47 | 1261.27 | 0.858 | 2519.36 | 1795.78 | 0.713 |
+| `reflection_getclass_hot` | 1580.99 | 1178.12 | 0.745 | 1948.51 | 1557.06 | 0.799 |
+| `reflection_discovery_scan` | 1614.76 | 1307.84 | 0.810 | 2281.04 | 1858.23 | 0.815 |
+| `arithmetic_tight_loop` | 32.20 | 31.89 | 0.990 | 2401.25 | 2236.53 | 0.931 |
+| `method_dispatch` | 91.86 | 92.40 | 1.006 | 1416.87 | 1391.16 | 0.982 |
+| `object_alloc` | 318.69 | 313.90 | 0.985 | 1493.50 | 1458.03 | 0.976 |
+| `collection_foreach_lambda_hot` | 869.71 | 880.39 | 1.012 | 2116.55 | 2114.03 | 0.999 |
+| `exception_throw_hot` | 741.93 | 749.17 | 1.010 | 659.75 | 651.29 | 0.987 |
+| `try_catch_finally_hot` | 359.33 | 349.28 | 0.972 | 546.35 | 521.34 | 0.954 |
+| `string_build_call_hot` | 101.75 | 100.06 | 0.983 | 127.00 | 125.30 | 0.987 |
+
+- **Interned mirrors remove most of the per-lookup cost.** `Class.getField`/`getMethod` now return the canonical object from one native call instead of building a wrapper whose constructor ran in the VM (`new Field(...)` called `super()`), so `reflection_lookup_hot` is 40 % (JIT) and 52 % (`--no-jit`) faster; `getClass()` no longer calls the script's `Class.forName`. Field get/set, invoke and newInstance pass the mirror itself and read its record through a pointer.
+- No row regresses by 3 % or more with p < 0.05 (MYT-543 acceptance). The largest increases, `collection_foreach_lambda_hot` and `exception_throw_hot` with the JIT (+1.2 %, +1.0 %), touch no changed code; they are within the 2 % that link order alone moves these builds.
+- A first candidate read `reflection_static_invoke_hot --no-jit` +9.1 %: the MYT-542 subclass check on the int native built a heap vector of the class chain and looked the declaring class up on every call. A same-handle fast path and an allocation-free walk took it to -2.3 %.
+- After the A/B, `reflection_getclass_hot` compares the Class objects with `==` instead of `getNativeHandle()`; that version measured 1168.67 ms (JIT) and 1305.83 ms (`--no-jit`), so its later rows are not comparable with the table above.
+
 ### `list_sort_hot`: sorted and reversed input
 
 `SortUtils::quicksort` (`mType/tests/testFiles/lib/utils/SortUtils.mt:24-49`)
