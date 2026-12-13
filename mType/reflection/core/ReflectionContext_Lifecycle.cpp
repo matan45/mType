@@ -103,26 +103,21 @@ namespace reflection
     {
         classHandles.clear();
         classToHandle.clear();
-        fieldHandles.clear();
-        methodHandles.clear();
-        constructorHandles.clear();
+        members.clear();
         annotationHandles.clear();
-        fieldKeyToHandle.clear();
-        methodKeyToHandle.clear();
-        fieldLookupKeyToHandle.clear();
-        methodLookupKeyToHandle.clear();
-        constructorLookupKeyToHandle.clear();
-        constructorKeyToHandle.clear();
         annotationPtrToHandle.clear();
         handleTypeMap.clear();
         closedHandleReified.clear();
         canonicalStringToHandle.clear();
         arrayHandleTypes.clear();
+        classMirrors.clear();
     }
 
     void ReflectionContext::reset()
     {
         dropAll();
+        // MYT-543: the rebuilt environment has new reflect-library classes.
+        mirrorFactory.invalidate();
         pastEpochs.push_back(epoch);
         epoch = takeEpoch();
         nextSerial = 1;
@@ -190,18 +185,9 @@ namespace reflection
         {
             if (typeNamesClass(type, name)) owned.insert(handle);
         }
-        for (const auto& [handle, info] : fieldHandles)
-        {
-            if (owned.count(info.classHandle)) others.push_back(handle);
-        }
-        for (const auto& [handle, info] : methodHandles)
-        {
-            if (owned.count(info.classHandle)) others.push_back(handle);
-        }
-        for (const auto& [handle, info] : constructorHandles)
-        {
-            if (owned.count(info.classHandle)) others.push_back(handle);
-        }
+        // MYT-542: members declared by an owned class. A member a subclass
+        // inherits is declared by the ancestor and stays.
+        members.collectDeclaredBy(owned, others);
         for (const auto& [handle, info] : annotationHandles)
         {
             if (owned.count(info.ownerClassHandle)) others.push_back(handle);
@@ -211,6 +197,13 @@ namespace reflection
 
     void ReflectionContext::onClassRemoved(const runtimeTypes::klass::ClassDefinition& classDef)
     {
+        // MYT-543: unloading a reflect-library class (Field, ...) retires every
+        // mirror built from it; mirrors are rebuilt from the next load.
+        if (mirrorFactory.isMirrorClass(&classDef))
+        {
+            dropMirrors();
+            mirrorFactory.invalidate();
+        }
         std::vector<int64_t> classes;
         std::vector<int64_t> others;
         collectHandlesOf(classDef, classes, others);
@@ -223,6 +216,9 @@ namespace reflection
         {
             releaseHandle(handle);
         }
+        // Lookups through the removed class (an inherited member's cached
+        // query, keyed by the subclass handle) must not outlive it.
+        members.dropQueryCache();
     }
 
     void ReflectionContext::releaseHandle(int64_t handle)
@@ -237,15 +233,16 @@ namespace reflection
         switch (type)
         {
         case HandleType::CLASS: releaseClassHandle(handle); break;
-        case HandleType::FIELD: releaseFieldHandle(handle); break;
-        case HandleType::METHOD: releaseMethodHandle(handle); break;
-        case HandleType::CONSTRUCTOR: releaseConstructorHandle(handle); break;
+        case HandleType::FIELD:
+        case HandleType::METHOD:
+        case HandleType::CONSTRUCTOR: members.erase(handle); break;
         case HandleType::ANNOTATION: releaseAnnotationHandle(handle); break;
         }
     }
 
     void ReflectionContext::releaseClassHandle(int64_t handle)
     {
+        classMirrors.erase(handle);
         // MYT-600: array handles live only in arrayHandleTypes.
         auto arrayIt = arrayHandleTypes.find(handle);
         if (arrayIt != arrayHandleTypes.end())
@@ -281,60 +278,6 @@ namespace reflection
             }
             classHandles.erase(classIt);
         }
-    }
-
-    void ReflectionContext::releaseFieldHandle(int64_t handle)
-    {
-        auto fieldIt = fieldHandles.find(handle);
-        if (fieldIt == fieldHandles.end())
-        {
-            return;
-        }
-        const FieldHandleInfo& info = fieldIt->second;
-        fieldKeyToHandle.erase(makeFieldKey(info.classHandle, info.fieldName));
-        fieldLookupKeyToHandle.erase(FieldLookupKey{info.classHandle, true, info.fieldName});
-        fieldLookupKeyToHandle.erase(FieldLookupKey{info.classHandle, false, info.fieldName});
-        fieldHandles.erase(fieldIt);
-    }
-
-    void ReflectionContext::releaseMethodHandle(int64_t handle)
-    {
-        auto methodIt = methodHandles.find(handle);
-        if (methodIt == methodHandles.end())
-        {
-            return;
-        }
-        const MethodHandleInfo& info = methodIt->second;
-        if (info.method)
-        {
-            std::vector<std::string> paramTypes;
-            for (const auto& param : info.method->getParameters())
-            {
-                paramTypes.push_back(param.second.toString());
-            }
-            methodKeyToHandle.erase(makeMethodKey(info.classHandle, info.methodName, paramTypes));
-            methodLookupKeyToHandle.erase(MethodLookupKey{info.classHandle, info.userParamCount, true, info.methodName});
-            methodLookupKeyToHandle.erase(MethodLookupKey{info.classHandle, info.userParamCount, false, info.methodName});
-        }
-        methodHandles.erase(methodIt);
-    }
-
-    void ReflectionContext::releaseConstructorHandle(int64_t handle)
-    {
-        auto ctorIt = constructorHandles.find(handle);
-        if (ctorIt == constructorHandles.end())
-        {
-            return;
-        }
-        const ConstructorHandleInfo& info = ctorIt->second;
-        constructorKeyToHandle.erase(makeConstructorKey(info.classHandle, info.constructorIndex));
-        if (info.constructor)
-        {
-            const size_t count = info.constructor->getParameterCount();
-            constructorLookupKeyToHandle.erase(ConstructorLookupKey{info.classHandle, count, true});
-            constructorLookupKeyToHandle.erase(ConstructorLookupKey{info.classHandle, count, false});
-        }
-        constructorHandles.erase(ctorIt);
     }
 
     void ReflectionContext::releaseAnnotationHandle(int64_t handle)

@@ -19,6 +19,8 @@ import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/primitives/Float.mt";
 import * from "../../lib/primitives/Bool.mt";
 import * from "../../lib/primitives/String.mt";
+// MYT-543: the reflect mirror classes reflection builds natively.
+import * from "../../lib/reflect/Class.mt";
 
 // Hand-written equals/hashCode keep a HashMap keyed by this class on the
 // script HashMap.mt path. A key class with synthesized equals/hashCode and

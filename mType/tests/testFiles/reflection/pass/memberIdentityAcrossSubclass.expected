@@ -1,0 +1,6 @@
+method via subclass == via parent: true
+method via declared lookup: true
+method via listing: true
+field via subclass == via parent: true
+field via listing: true
+own and inherited differ: true

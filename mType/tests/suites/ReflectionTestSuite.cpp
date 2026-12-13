@@ -259,6 +259,9 @@ namespace tests::testSuite
                         "Class not found: Nope");
 
         setupMyt538Tests();
+        setupMyt541Tests();
+        setupMyt542Tests();
+        setupMyt543Tests();
     }
 
     void ReflectionTestSuite::addCanary(bool fixed, const std::string& name, const std::string& file,
@@ -289,9 +292,9 @@ namespace tests::testSuite
                         passPath + "invokeTargetExceptionUnwrapped.mt");
 
         // === MYT-538: canaries (flip the story's flag when it lands) ===
-        constexpr bool kMyt541Fixed = false;  // typed, catchable reflection exceptions
-        constexpr bool kMyt542Fixed = false;  // declaring class, inherited members
-        constexpr bool kMyt543Fixed = false;  // one mirror per type
+        constexpr bool kMyt541Fixed = true;   // typed, catchable reflection exceptions
+        constexpr bool kMyt542Fixed = true;   // declaring class, inherited members
+        constexpr bool kMyt543Fixed = true;   // one mirror per type
         constexpr bool kMyt544Fixed = false;  // interfaces as mirrors
         constexpr bool kMyt546Fixed = false;  // real types
         constexpr bool kMyt547Fixed = false;  // getClass everywhere
@@ -337,5 +340,65 @@ namespace tests::testSuite
         addCanary(kMyt647Fixed, "MYT-647 Invoke Async Await Gives Value",
                   "invokeAsyncAwaitGivesValue.mt",
                   "one await gives the method's own Promise: Cannot cast primitive type to Payload");
+    }
+
+    void ReflectionTestSuite::setupMyt541Tests()
+    {
+        // === MYT-541: each failure kind is caught by its own type ===
+        addOutputVerificationTest("MYT-541 Catch No Such Field", passPath + "catchNoSuchField.mt");
+        addOutputVerificationTest("MYT-541 Catch Illegal Access Private Field",
+                                  passPath + "catchIllegalAccessPrivateField.mt");
+        addOutputVerificationTest("MYT-541 Catch Instantiation Abstract",
+                                  passPath + "catchInstantiationAbstract.mt");
+        addOutputVerificationTest("MYT-541 Catch Class Not Found Typed", passPath + "catchClassNotFoundTyped.mt");
+
+        // === MYT-541: the hierarchy (ReflectiveOperationException, RuntimeException) ===
+        addOutputVerificationTest("MYT-541 Catch Reflective Base", passPath + "catchReflectiveBase.mt");
+        addOutputVerificationTest("MYT-541 Catch Runtime Typed", passPath + "catchRuntimeTyped.mt");
+
+        // === MYT-541: JIT / OSR tiers ===
+        addOutputVerificationTest("MYT-541 Catch No Such Method Hot Loop",
+                                  passPath + "catchNoSuchMethodHotLoop.mt");
+
+        // === MYT-541: fallback chain when the exception classes are not loaded ===
+        addOutputVerificationTest("MYT-541 Fallback To Loaded Ancestor",
+                                  passPath + "catchReflectFallbackRuntime.mt");
+        addTestFromFile("MYT-541 Fallback Without Exception Library",
+                        errorPath + "reflectErrorWithoutExceptionLib.mt",
+                        TestType::ERROR_EXPECTED,
+                        "NoSuchFieldException: Field not found: nope");
+    }
+
+    void ReflectionTestSuite::setupMyt542Tests()
+    {
+        // === MYT-542: declaring class (the canaries flipped above cover the inherited case) ===
+        addOutputVerificationTest("MYT-542 Declaring Class Override", passPath + "declaringClassOverride.mt");
+
+        // === MYT-542: one mirror per (declaring class, definition) ===
+        addOutputVerificationTest("MYT-542 Member Identity Across Subclass",
+                                  passPath + "memberIdentityAcrossSubclass.mt");
+        addOutputVerificationTest("MYT-542 Overloads Distinct Members", passPath + "overloadsDistinctMembers.mt");
+
+        // === MYT-542: inherited members ===
+        addOutputVerificationTest("MYT-542 getFields Shadowing", passPath + "getFieldsShadowing.mt");
+        addOutputVerificationTest("MYT-542 Inherited Static Invoke Via Subclass",
+                                  passPath + "inheritedStaticInvokeViaSubclass.mt");
+    }
+
+    void ReflectionTestSuite::setupMyt543Tests()
+    {
+        // === MYT-543: == compares mirrors (the canary flipped above covers getClass) ===
+        addOutputVerificationTest("MYT-543 Mirror Identity Members", passPath + "mirrorIdentityMembers.mt");
+        addOutputVerificationTest("MYT-543 Mirror Identity Closed Generic", passPath + "mirrorIdentityClosedGeneric.mt");
+
+        // === MYT-543: mirrors cannot be forged ===
+        addTestFromFile("MYT-543 Member Constructor Private",
+                        errorPath + "memberConstructorPrivate.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access private constructor 'Field constructor' of class 'Field'");
+        addTestFromFile("MYT-543 Forged Mirror Rejected",
+                        errorPath + "forgedMirrorRejected.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Forged reflection mirror: this Field was not created by reflection");
     }
 }

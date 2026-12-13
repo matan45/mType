@@ -25,17 +25,13 @@ print("Float raw: " + boxFloat.getRawName());
 print("Bool raw: " + boxBool.getRawName());
 print("String raw: " + boxString.getRawName());
 
-// Four distinct closed handles, one per canonical form.
-int handleInt = boxInt.getNativeHandle();
-int handleFloat = boxFloat.getNativeHandle();
-int handleBool = boxBool.getNativeHandle();
-int handleString = boxString.getNativeHandle();
+// Four distinct closed Class mirrors, one per canonical form.
 
-print("Int!=Float: " + (handleInt != handleFloat));
-print("Int!=Bool: " + (handleInt != handleBool));
-print("Int!=String: " + (handleInt != handleString));
-print("Float!=Bool: " + (handleFloat != handleBool));
-print("Float!=String: " + (handleFloat != handleString));
-print("Bool!=String: " + (handleBool != handleString));
+print("Int!=Float: " + (boxInt != boxFloat));
+print("Int!=Bool: " + (boxInt != boxBool));
+print("Int!=String: " + (boxInt != boxString));
+print("Float!=Bool: " + (boxFloat != boxBool));
+print("Float!=String: " + (boxFloat != boxString));
+print("Bool!=String: " + (boxBool != boxString));
 
 print("Test passed");

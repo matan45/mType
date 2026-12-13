@@ -1,18 +1,33 @@
 // Class.mt - Main reflection entry point for class introspection
 // Part of the mType reflection API
+//
+// NAMES THE RUNTIME READS (MYT-569): pinned in mType/constants/StdlibContract.hpp
+// (constants::stdlib::reflect). MYT-543: the engine builds this class's
+// canonical instances natively and writes these fields by slot. Rename here
+// and there together, or the stdlibContractNames test in CollectionsTestSuite
+// fails.
+//   class: Class   fields: _nativeHandle, _className
 
 import * from "Modifier.mt";
 import * from "Field.mt";
 import * from "Method.mt";
 import * from "Constructor.mt";
 import * from "Annotation.mt";
+import * from "../exceptions/ClassNotFoundException.mt";
+import * from "../exceptions/NoSuchFieldException.mt";
+import * from "../exceptions/NoSuchMethodException.mt";
+import * from "../exceptions/IllegalArgumentException.mt";
+import * from "../exceptions/UnsupportedOperationException.mt";
 
 class Class {
     // Native handle to ClassDefinition
     private int _nativeHandle;
     private string _className;
 
-    // Private constructor - instances created via forName()
+    // Private constructor. MYT-543: the engine builds the one canonical
+    // Class of each type natively (this constructor does not run), so
+    // forName, getClass(), getSuperclass() and getTypeArguments() return the
+    // same object for the same type and == compares types.
     private constructor(int handle, string name) {
         this._nativeHandle = handle;
         this._className = name;
@@ -20,8 +35,7 @@ class Class {
 
     // Get Class object from class name
     public static function forName(string className): Class {
-        int handle = __reflect_forName(className);
-        return new Class(handle, className);
+        return __reflect_forNameMirror(className);
     }
 
     // Get the fully qualified class name.
@@ -47,12 +61,7 @@ class Class {
 
     // Get the superclass Class object (or null if no parent)
     public function getSuperclass(): Class? {
-        int parentHandle = __reflect_getSuperclass(this._nativeHandle);
-        if (parentHandle == 0) {
-            return null;
-        }
-        string parentName = __reflect_getSimpleName(parentHandle);
-        return new Class(parentHandle, parentName);
+        return __reflect_getSuperclassMirror(this._nativeHandle);
     }
 
     // Get implemented interfaces as string array
@@ -101,13 +110,7 @@ class Class {
     // is itself a fully usable Class — open or closed as appropriate for
     // nested generics like Map<String, List<Int>>.
     public function getTypeArguments(): Class[] {
-        int[] argHandles = __reflect_getTypeArguments(this._nativeHandle);
-        Class[] result = new Class[argHandles.length];
-        for (int i = 0; i < argHandles.length; i = i + 1) {
-            string argName = __reflect_getName(argHandles[i]);
-            result[i] = new Class(argHandles[i], argName);
-        }
-        return result;
+        return __reflect_getTypeArgumentsMirror(this._nativeHandle);
     }
 
     // True if this Class represents an open generic template — either a
@@ -132,130 +135,77 @@ class Class {
     // or null when this Class is not an array. A primitive element (`int[]`)
     // throws: primitive types have no Class mirror yet.
     public function getComponentType(): Class? {
-        int componentHandle = __reflect_getComponentType(this._nativeHandle);
-        if (componentHandle == 0) {
-            return null;
-        }
-        return new Class(componentHandle, __reflect_getName(componentHandle));
+        return __reflect_getComponentTypeMirror(this._nativeHandle);
     }
 
     // Get a public field by name (includes inherited fields)
     public function getField(string name): Field {
-        int fieldHandle = __reflect_getField(this._nativeHandle, name, false);
-        return new Field(fieldHandle, this._nativeHandle, name);
+        return __reflect_getFieldMirror(this._nativeHandle, name, false);
     }
 
     // Get a declared field by name (this class only, any access level)
     public function getDeclaredField(string name): Field {
-        int fieldHandle = __reflect_getField(this._nativeHandle, name, true);
-        return new Field(fieldHandle, this._nativeHandle, name);
+        return __reflect_getFieldMirror(this._nativeHandle, name, true);
     }
 
     // Get all public fields (includes inherited)
     public function getFields(): Field[] {
-        int[] fieldHandles = __reflect_getFields(this._nativeHandle, false);
-        Field[] fields = new Field[fieldHandles.length];
-        for (int i = 0; i < fieldHandles.length; i = i + 1) {
-            string fieldName = __reflect_getFieldName(fieldHandles[i]);
-            fields[i] = new Field(fieldHandles[i], this._nativeHandle, fieldName);
-        }
-        return fields;
+        return __reflect_getFieldsMirror(this._nativeHandle, false);
     }
 
     // Get all declared fields (this class only, any access level)
     public function getDeclaredFields(): Field[] {
-        int[] fieldHandles = __reflect_getFields(this._nativeHandle, true);
-        Field[] fields = new Field[fieldHandles.length];
-        for (int i = 0; i < fieldHandles.length; i = i + 1) {
-            string fieldName = __reflect_getFieldName(fieldHandles[i]);
-            fields[i] = new Field(fieldHandles[i], this._nativeHandle, fieldName);
-        }
-        return fields;
+        return __reflect_getFieldsMirror(this._nativeHandle, true);
     }
 
     // Get a public method by name and parameter types
     public function getMethod(string name, int paramCount): Method {
-        int methodHandle = __reflect_getMethodByArity(this._nativeHandle, name, paramCount, false);
-        return new Method(methodHandle, this._nativeHandle, name);
+        return __reflect_getMethodByArityMirror(this._nativeHandle, name, paramCount, false);
     }
 
     // Get a declared method by name and parameter count
     public function getDeclaredMethod(string name, int paramCount): Method {
-        int methodHandle = __reflect_getMethodByArity(this._nativeHandle, name, paramCount, true);
-        return new Method(methodHandle, this._nativeHandle, name);
+        return __reflect_getMethodByArityMirror(this._nativeHandle, name, paramCount, true);
     }
 
     // Get all public methods (includes inherited)
     public function getMethods(): Method[] {
-        int[] methodHandles = __reflect_getMethods(this._nativeHandle, false);
-        Method[] methods = new Method[methodHandles.length];
-        for (int i = 0; i < methodHandles.length; i = i + 1) {
-            string methodName = __reflect_getMethodName(methodHandles[i]);
-            methods[i] = new Method(methodHandles[i], this._nativeHandle, methodName);
-        }
-        return methods;
+        return __reflect_getMethodsMirror(this._nativeHandle, false);
     }
 
     // Get all declared methods (this class only, any access level)
     public function getDeclaredMethods(): Method[] {
-        int[] methodHandles = __reflect_getMethods(this._nativeHandle, true);
-        Method[] methods = new Method[methodHandles.length];
-        for (int i = 0; i < methodHandles.length; i = i + 1) {
-            string methodName = __reflect_getMethodName(methodHandles[i]);
-            methods[i] = new Method(methodHandles[i], this._nativeHandle, methodName);
-        }
-        return methods;
+        return __reflect_getMethodsMirror(this._nativeHandle, true);
     }
 
     // Get a public constructor by parameter count
     public function getConstructor(int paramCount): Constructor {
-        int ctorHandle = __reflect_getConstructorByArity(this._nativeHandle, paramCount, false);
-        return new Constructor(ctorHandle, this._nativeHandle);
+        return __reflect_getConstructorByArityMirror(this._nativeHandle, paramCount, false);
     }
 
     // Get a declared constructor by parameter count
     public function getDeclaredConstructor(int paramCount): Constructor {
-        int ctorHandle = __reflect_getConstructorByArity(this._nativeHandle, paramCount, true);
-        return new Constructor(ctorHandle, this._nativeHandle);
+        return __reflect_getConstructorByArityMirror(this._nativeHandle, paramCount, true);
     }
 
     // Get all public constructors
     public function getConstructors(): Constructor[] {
-        int[] ctorHandles = __reflect_getConstructors(this._nativeHandle, false);
-        Constructor[] ctors = new Constructor[ctorHandles.length];
-        for (int i = 0; i < ctorHandles.length; i = i + 1) {
-            ctors[i] = new Constructor(ctorHandles[i], this._nativeHandle);
-        }
-        return ctors;
+        return __reflect_getConstructorsMirror(this._nativeHandle, false);
     }
 
     // Get all declared constructors (any access level)
     public function getDeclaredConstructors(): Constructor[] {
-        int[] ctorHandles = __reflect_getConstructors(this._nativeHandle, true);
-        Constructor[] ctors = new Constructor[ctorHandles.length];
-        for (int i = 0; i < ctorHandles.length; i = i + 1) {
-            ctors[i] = new Constructor(ctorHandles[i], this._nativeHandle);
-        }
-        return ctors;
+        return __reflect_getConstructorsMirror(this._nativeHandle, true);
     }
 
     // Get all annotations on this class
     public function getAnnotations(): Annotation[] {
-        int[] annotationHandles = __reflect_getClassAnnotations(this._nativeHandle);
-        Annotation[] annotations = new Annotation[annotationHandles.length];
-        for (int i = 0; i < annotationHandles.length; i = i + 1) {
-            annotations[i] = new Annotation(annotationHandles[i]);
-        }
-        return annotations;
+        return __reflect_getClassAnnotationsMirror(this._nativeHandle);
     }
 
     // Get a specific annotation by name
     public function getAnnotation(string name): Annotation? {
-        int annotationHandle = __reflect_getClassAnnotation(this._nativeHandle, name);
-        if (annotationHandle == 0) {
-            return null;
-        }
-        return new Annotation(annotationHandle);
+        return __reflect_getClassAnnotationMirror(this._nativeHandle, name);
     }
 
     // Check if class has a specific annotation
@@ -263,7 +213,8 @@ class Class {
         return __reflect_hasClassAnnotation(this._nativeHandle, name);
     }
 
-    // Get the native handle (for internal use)
+    // Deprecated (MYT-543): compare mirrors with == instead; the raw handle
+    // stays for code that still calls the int-handle natives directly.
     public function getNativeHandle(): int {
         return this._nativeHandle;
     }

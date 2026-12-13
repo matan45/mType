@@ -1,0 +1,2 @@
+abstract: Cannot instantiate abstract class: Shape
+concrete subclass still instantiates: true

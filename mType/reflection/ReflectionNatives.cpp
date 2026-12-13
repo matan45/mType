@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "core/ReflectionContext.hpp"
+#include "core/ReflectionErrors.hpp"
 #include "../environment/Environment.hpp"
 #include "../environment/registry/ClassRegistry.hpp"
 #include "../errors/RuntimeException.hpp"
@@ -129,6 +130,10 @@ namespace reflection
         nativeRegistry->registerNativeFunction("__reflect_getConstructorParameterAnnotations", { context, __reflect_getConstructorParameterAnnotations });
         nativeRegistry->registerNativeFunction("__reflect_getConstructorParameterAnnotation",  { context, __reflect_getConstructorParameterAnnotation });
         nativeRegistry->registerNativeFunction("__reflect_hasConstructorParameterAnnotation",  { context, __reflect_hasConstructorParameterAnnotation });
+
+        // MYT-543: canonical-mirror natives (lib/reflect uses these; the int
+        // natives above stay for one release).
+        registerMirrorNatives(*nativeRegistry, context);
     }
 
     // ========== Helper Methods ==========
@@ -180,6 +185,27 @@ namespace reflection
             throw errors::RuntimeException(funcName + " requires " + paramName + " to be an object");
         }
         return asObject(arg);
+    }
+
+    std::shared_ptr<ObjectInstance> ReflectionNatives::extractReceiver(
+        NativeContext& ctx, const Value& arg, const std::string& funcName)
+    {
+        if (!isObject(arg))
+        {
+            ReflectionErrors::raise(ctx.env, ReflectionErrors::Kind::IllegalArgument,
+                                    funcName + " requires instance to be an object");
+        }
+        return asObject(arg);
+    }
+
+    Value ReflectionNatives::toHandleArray(const std::vector<int64_t>& handles)
+    {
+        auto result = std::make_shared<NativeArray>(handles.size(), ValueType::INT);
+        for (size_t i = 0; i < handles.size(); ++i)
+        {
+            result->set(static_cast<int>(i), handles[i]);
+        }
+        return result;
     }
 
     std::string ReflectionNatives::valueTypeToTypeName(ValueType type)

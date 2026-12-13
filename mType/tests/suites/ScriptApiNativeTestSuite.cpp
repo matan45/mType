@@ -155,16 +155,12 @@ namespace tests::testSuite
                     "MYT-540: the second interpreter's reflection must not add entries to the first one's context");
         }
 
-        // Extract an int64 from a Class value's _nativeHandle field.
-        // Proves identity checks without leaking internals to the test.
-        int64_t handleOf(ScriptAPI& api, const Class& cls)
+        // MYT-543: whether two values are the same script object (the
+        // canonical mirror), by pointer.
+        bool sameObject(const value::Value& a, const value::Value& b)
         {
-            value::Value nameValue = api.callMethod(cls.asValue(), "getNativeHandle", {});
-            if (!value::isInt(nameValue))
-            {
-                throw std::runtime_error("Class.getNativeHandle() did not return an int");
-            }
-            return value::asInt(nameValue);
+            return value::isAnyObject(a) && value::isAnyObject(b) &&
+                   value::asObjectInstanceRaw(a) == value::asObjectInstanceRaw(b);
         }
 
         std::string classNameOf(ScriptAPI& api, const Class& cls)
@@ -429,24 +425,19 @@ namespace tests::testSuite
                 value::Value box = api.callFunction("makeBox", {});
                 Class viaGetClass = api.getClass(box);
                 Class viaClassOf = api.classOf("Box<Int>");
-                require(handleOf(api, viaGetClass) == handleOf(api, viaClassOf),
-                    "getClass(box) and classOf(\"Box<Int>\") must return the same interned handle");
+                require(sameObject(viaGetClass.asValue(), viaClassOf.asValue()),
+                    "MYT-543: getClass(box) and classOf(\"Box<Int>\") must return the same Class object");
             });
 
-        addCallbackTest("classOf handle matches language-side Class.forName handle",
+        addCallbackTest("classOf identity equals script forName",
             kBootstrap,
             [](ScriptAPI& api) {
-                // langForNameHandle() captures the native handle from the
-                // language-side Class.forName("Box<Int>"). If the native
-                // classOf handle matches, both surfaces share the
-                // environment's ReflectionContext.
-                value::Value langHandleVal = api.callFunction("langForNameHandle", {});
-                require(value::isInt(langHandleVal),
-                    "langForNameHandle() must return an int");
-                int64_t langHandle = value::asInt(langHandleVal);
+                // MYT-543: language-side Class::forName("Box<Int>") and the
+                // native classOf return the one canonical Class.
+                value::Value langClass = api.callFunction("langForNameClass", {});
                 Class nativeCls = api.classOf("Box<Int>");
-                require(handleOf(api, nativeCls) == langHandle,
-                    "native classOf and language forName must converge on the same handle");
+                require(sameObject(langClass, nativeCls.asValue()),
+                    "native classOf and language forName must return the same Class object");
             });
 
         // ---- Error paths ----
@@ -662,6 +653,25 @@ namespace tests::testSuite
                 require(error.find("Stale reflection handle: issued before the environment was rebuilt") !=
                             std::string::npos,
                         "MYT-540: a Class kept across the rebuild should be rejected as stale, got: " + error);
+            });
+
+        // === MYT-543: canonical mirrors follow the reflection context's lifecycle ===
+        addInterpreterCallbackTest("MYT-543 resetForRebuild replaces the canonical Class",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                interp.parseAndRegisterClasses(kMyt538FooFirst);
+                const value::Value first = interp.callFunction("fooClass");
+                require(sameObject(first, interp.callFunction("fooClass")),
+                        "MYT-543: forName must return the canonical Class every time");
+
+                vm::bytecode::BytecodeProgram rebuilt = compileAfresh(kMyt538FooSecond);
+                interp.resetForRebuild();
+                interp.loadFromProgram(std::move(rebuilt), /*runStaticInitializers=*/true);
+
+                const value::Value second = interp.callFunction("fooClass");
+                require(!sameObject(first, second), "MYT-543: the rebuilt Foo must get a new Class mirror");
+                require(sameObject(second, interp.callFunction("fooClass")),
+                        "MYT-543: the rebuilt Foo's Class must be canonical too");
             });
 
         setupNativeStackTests();

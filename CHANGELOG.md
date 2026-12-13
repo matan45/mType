@@ -2,6 +2,26 @@
 
 This file summarizes user-visible changes for mType releases.
 
+## Unreleased — reflection foundation: typed errors, member identity, interned mirrors (MYT-541 to MYT-543)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| A failed reflective operation (missing field, method or constructor; private member without `setAccessible(true)`; `newInstance` of an abstract class; a bad argument) | a C++ `RuntimeException` that no script `catch` matched: the script ended (only `Class::forName` failures were catchable) | a typed exception from `lib/exceptions`: `NoSuchFieldException`, `NoSuchMethodException`, `IllegalAccessException`, `InstantiationException`, `ClassNotFoundException` (all `ReflectiveOperationException`, a `RuntimeException`) or `IllegalArgumentException`; messages unchanged. `lib/reflect` imports them. Without them loaded, the nearest loaded ancestor is thrown with the intended class name in front of the message | MYT-541 |
+| `Constructor.newInstance` on an abstract class | built an instance of the abstract class | `InstantiationException` ("Cannot instantiate abstract class: X") | MYT-541 |
+| A non-public member through `getField` / `getMethod` / `getConstructor` | aborted the script | `NoSuchFieldException` / `NoSuchMethodException` (Java's rule), same message | MYT-541 |
+| `getDeclaringClassHandle()` on a member reached through a subclass | the subclass | the class that declares the member (for a closed `Box<Int>`, the open `Box`) | MYT-542 |
+| A member reached through a subclass and through its declaring class | two handles | one (members are keyed by declaring class and definition) | MYT-542 |
+| `Class.getFields()` | the class's own public fields | public fields including inherited ones, own first; a closer declaration of a name hides the farther one. `getDeclaredFields()` is unchanged | MYT-542 |
+| Same-arity overloads | shared one handle when their parameter types printed alike (two lambda parameters), and releasing one dropped the other's lookup cache entry | always distinct; `getMethod(name, n)` keeps returning the first declared overload | MYT-542 |
+| An inherited static method invoked through a subclass (`__reflect_invokeStaticMethod`) | "cannot find method ... on class 'Child'" | runs on the declaring class | MYT-542 |
+| `a.getClass() == b.getClass()`, `Class::forName("X") == Class::forName("X")`, repeated `getField` / `getMethod` / `getConstructor` / `getAnnotation` | false: every call built a new wrapper | true: one canonical object per class (open, closed and array), member and annotation, built by the engine; `forName("Box<Int>") == new Box<Int>(..).getClass()`. `getNativeHandle()` is deprecated | MYT-543 |
+| Constructing a `Field`, `Method`, `Constructor` or `Annotation` in script code | allowed (public constructors taking a raw int handle) | a compile error (private constructors); the natives `lib/reflect` uses take the mirror object and refuse one reflection did not create ("Forged reflection mirror") | MYT-543 |
+| Constructor access (`new X()` on a private or protected constructor) | checked only when the `new` ran (and not on the JIT's trivial-constructor path) | also checked at compile time, with the same rule and message | MYT-543 |
+| `setAccessible(true)` | per lookup (each lookup was a new object) | on the member's one mirror, so it applies to every holder of that member | MYT-543 |
+| `ScriptAPI::getClass`, `classOf`, `isInstanceOf(value, Class)`, `getGenericArguments` | went through the script's `Class.forName` and read the `_nativeHandle` field by name | use the reflection core directly; return the canonical `Class` | MYT-543 |
+
+For hosts and library authors (MYT-543): the reflect classes (`Class`, `Field`, `Method`, `Constructor`, `Annotation`, `AccessibleObject`) are part of the stdlib contract (`constants/StdlibContract.hpp`); the engine writes their fields by slot. The int-handle natives stay for one release. A `lib/reflect` from this release needs this engine (it calls the `__reflect_*Mirror` natives); an older `lib/reflect` still runs on it.
+
 ## Unreleased — reflection foundation, first stories (MYT-538 to MYT-540)
 
 | Area | Before | Now | Story |

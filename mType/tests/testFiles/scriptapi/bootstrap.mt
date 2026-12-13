@@ -21,8 +21,8 @@ function makeAnimal(): Animal {
     return new Animal();
 }
 
-// Captures the native handle of Class.forName("Box<Int>") from the
-// language side, so C++ tests can assert cross-surface handle identity.
-function langForNameHandle(): int {
-    return Class::forName("Box<Int>").getNativeHandle();
+// The language side's Class::forName("Box<Int>"), so C++ tests can assert
+// cross-surface identity: MYT-543 makes it the same object as classOf.
+function langForNameClass(): Class {
+    return Class::forName("Box<Int>");
 }

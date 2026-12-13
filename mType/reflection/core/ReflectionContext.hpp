@@ -6,6 +6,9 @@
 #include <string>
 #include <vector>
 #include <cstdint>
+#include "MemberLookup.hpp"
+#include "MirrorFactory.hpp"
+#include "MirrorRegistry.hpp"
 #include "ReflectionHandleInfo.hpp"
 #include "ReflectionId.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
@@ -54,25 +57,11 @@ namespace reflection
         // keyed by the definition, not its name.
         std::unordered_map<const runtimeTypes::klass::ClassDefinition*, int64_t> classToHandle;
 
-        std::unordered_map<int64_t, FieldHandleInfo> fieldHandles;
-        std::unordered_map<int64_t, MethodHandleInfo> methodHandles;
-        std::unordered_map<int64_t, ConstructorHandleInfo> constructorHandles;
+        // MYT-542: field, method and constructor mirrors, keyed by
+        // (declaring class, definition), and the lookup cache.
+        MirrorRegistry members;
+
         std::unordered_map<int64_t, AnnotationHandleInfo> annotationHandles;
-
-        // ========== Reverse Mapping Caches for Deduplication ==========
-        // "classHandle:fieldName" -> handle
-        std::unordered_map<std::string, int64_t> fieldKeyToHandle;
-        // "classHandle:methodName#count:len:type..." -> handle
-        std::unordered_map<std::string, int64_t> methodKeyToHandle;
-
-        // Hot lookup caches for Class.getField/getMethod style reflection.
-        // Key includes declared/public mode so access filtering semantics stay exact.
-        std::unordered_map<FieldLookupKey, int64_t, FieldLookupKeyHash> fieldLookupKeyToHandle;
-        std::unordered_map<MethodLookupKey, int64_t, MethodLookupKeyHash> methodLookupKeyToHandle;
-        std::unordered_map<ConstructorLookupKey, int64_t, ConstructorLookupKeyHash> constructorLookupKeyToHandle;
-
-        // "classHandle:ctor:index" -> handle
-        std::unordered_map<std::string, int64_t> constructorKeyToHandle;
 
         // annotation pointer address -> handle
         std::unordered_map<std::uintptr_t, int64_t> annotationPtrToHandle;
@@ -94,6 +83,12 @@ namespace reflection
         // classHandles (no ClassDefinition) nor closedHandleReified.
         std::unordered_map<int64_t, ::types::UnifiedTypePtr> arrayHandleTypes;
 
+        // ========== Canonical Script Mirrors (MYT-543) ==========
+        // The canonical Class object of each class handle (open, closed,
+        // array); members and annotations keep theirs in their record.
+        std::unordered_map<int64_t, value::Value> classMirrors;
+        MirrorFactory mirrorFactory;
+
         // ========== Private Helper Methods ==========
         int64_t nextId();
         // Throws the defined stale / foreign error when `id` was issued but no
@@ -104,15 +99,27 @@ namespace reflection
         void collectHandlesOf(const runtimeTypes::klass::ClassDefinition& classDef,
                               std::vector<int64_t>& classes, std::vector<int64_t>& others) const;
         void releaseClassHandle(int64_t handle);
-        void releaseFieldHandle(int64_t handle);
-        void releaseMethodHandle(int64_t handle);
-        void releaseConstructorHandle(int64_t handle);
         void releaseAnnotationHandle(int64_t handle);
 
-        static std::string makeFieldKey(int64_t classHandle, const std::string& fieldName);
-        static std::string makeMethodKey(int64_t classHandle, const std::string& methodName,
-                                         const std::vector<std::string>& paramTypes);
-        static std::string makeConstructorKey(int64_t classHandle, int constructorIndex);
+        // MYT-542 (ReflectionContext_Members.cpp): the class a member query
+        // runs on; nullptr for an array mirror (which has no members);
+        // throws "Invalid class handle" for anything else.
+        std::shared_ptr<runtimeTypes::klass::ClassDefinition> classForLookup(int64_t classHandle) const;
+        // The id of the mirror of a hit, created on first use.
+        int64_t internField(const FieldHit& hit);
+        int64_t internMethod(const MethodHit& hit);
+        int64_t internConstructor(const ConstructorHit& hit);
+
+        // MYT-543 (ReflectionContext_Mirrors.cpp): the canonical-object slot
+        // of a live handle of `kind`, or nullptr.
+        value::Value* mirrorSlot(int64_t handle, HandleType kind);
+        // A new canonical object for the live `handle` of `kind`.
+        value::Value createMirror(const std::shared_ptr<environment::Environment>& env, int64_t handle,
+                                  HandleType kind);
+        // Drops every canonical object (an unloaded reflect-library class).
+        void dropMirrors();
+        [[noreturn]] static void raiseForged(const std::shared_ptr<environment::Environment>& env,
+                                             const std::string& kindName);
         // MYT-629: canonicalStringToHandle's key of a closed class handle.
         static std::string closedHandleKey(const runtimeTypes::klass::ClassDefinition* baseDef,
                                            const std::string& canonical);
@@ -186,39 +193,73 @@ namespace reflection
         /// MYT-600: the array type behind an array Class handle, or nullptr.
         ::types::UnifiedTypePtr getArrayType(int64_t handle) const;
 
-        // ========== Field Handle Management ==========
+        // ========== Member Mirrors (MYT-542, ReflectionContext_Members.cpp) ==========
+        //
+        // Lookups on the class behind `classHandle` (open, closed or array).
+        // A member reached through any class is one mirror per (declaring
+        // class, definition); see MemberLookup for the scope rules. Failures
+        // raise the MYT-541 typed exceptions through `env`.
 
-        int64_t registerField(const std::shared_ptr<runtimeTypes::klass::FieldDefinition>& field,
-                              int64_t classHandle, const std::string& fieldName);
+        int64_t fieldMirror(const std::shared_ptr<environment::Environment>& env, int64_t classHandle,
+                            const std::string& name, bool declaredOnly);
+        std::vector<int64_t> fieldMirrors(int64_t classHandle, bool declaredOnly);
+
+        int64_t methodMirror(const std::shared_ptr<environment::Environment>& env, int64_t classHandle,
+                             const std::string& name, size_t paramCount, bool declaredOnly);
+        std::vector<int64_t> methodMirrors(int64_t classHandle, bool declaredOnly);
+
+        int64_t constructorMirror(const std::shared_ptr<environment::Environment>& env, int64_t classHandle,
+                                  size_t paramCount, bool declaredOnly);
+        std::vector<int64_t> constructorMirrors(int64_t classHandle, bool declaredOnly);
+
+        // ========== Canonical Script Mirrors (MYT-543, ReflectionContext_Mirrors.cpp) ==========
+        //
+        // One script object per reflection id: the reflect library's Class,
+        // Field, Method, Constructor or Annotation, built natively on first
+        // use (MirrorFactory) and returned for every later request, so `==`
+        // on mirrors is identity. A mirror lives as long as its id: a rebuild
+        // (reset) and an unload drop it.
+
+        /// The canonical object of `handle` (a class, member or annotation id).
+        value::Value mirrorOf(const std::shared_ptr<environment::Environment>& env, int64_t handle);
+
+        /// mirrorOf for an int id; 0 (a lookup miss) gives null.
+        value::Value mirrorOrNull(const std::shared_ptr<environment::Environment>& env, const value::Value& id);
+
+        /// An array of the mirrors of an int[] of ids of `kind`.
+        value::Value mirrorArray(const std::shared_ptr<environment::Environment>& env, const value::Value& ids,
+                                 HandleType kind);
+
+        struct MirrorRef
+        {
+            int64_t handle;
+            bool accessible;  // the member's setAccessible flag (false for a class)
+        };
+
+        /**
+         * @brief The id behind a mirror object, accepting only the canonical
+         * object of that id
+         *
+         * Raises IllegalArgumentException for a value that is not a `kind`
+         * mirror and for a forged one (an object built some other way, e.g.
+         * through a private constructor made accessible); throws the stale
+         * error for a mirror whose id no longer resolves (kept across a
+         * rebuild, its class unloaded).
+         */
+        MirrorRef resolveMirror(const std::shared_ptr<environment::Environment>& env, const value::Value& object,
+                                HandleType kind);
+
+        /// The canonical name of a class handle: "Box<Int>" (closed), "Num[]" (array), "Box" (open).
+        std::string canonicalClassName(int64_t classHandle) const;
+
+        // ========== Member Records ==========
+
         FieldHandleInfo getField(int64_t handle) const;
         const FieldHandleInfo* getFieldInfo(int64_t handle) const;
 
-        int64_t findCachedFieldLookup(int64_t classHandle, const std::string& fieldName,
-                                      bool declaredOnly) const;
-        void cacheFieldLookup(int64_t classHandle, const std::string& fieldName,
-                              bool declaredOnly, int64_t fieldHandle);
-
-        // ========== Method Handle Management ==========
-
-        int64_t registerMethod(const std::shared_ptr<runtimeTypes::klass::MethodDefinition>& method,
-                               int64_t classHandle, const std::string& methodName);
         MethodHandleInfo getMethod(int64_t handle) const;
         const MethodHandleInfo* getMethodInfo(int64_t handle) const;
 
-        int64_t findCachedMethodLookup(int64_t classHandle, const std::string& methodName,
-                                       size_t paramCount, bool declaredOnly) const;
-        void cacheMethodLookup(int64_t classHandle, const std::string& methodName,
-                               size_t paramCount, bool declaredOnly, int64_t methodHandle);
-
-        int64_t findCachedConstructorLookup(int64_t classHandle, size_t paramCount,
-                                            bool declaredOnly) const;
-        void cacheConstructorLookup(int64_t classHandle, size_t paramCount,
-                                    bool declaredOnly, int64_t constructorHandle);
-
-        // ========== Constructor Handle Management ==========
-
-        int64_t registerConstructor(const std::shared_ptr<runtimeTypes::klass::ConstructorDefinition>& constructor,
-                                    int64_t classHandle, int constructorIndex);
         ConstructorHandleInfo getConstructor(int64_t handle) const;
         const ConstructorHandleInfo* getConstructorInfo(int64_t handle) const;
 

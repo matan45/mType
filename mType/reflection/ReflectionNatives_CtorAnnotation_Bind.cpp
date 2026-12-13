@@ -3,6 +3,7 @@
 #include <cstdint>
 #include "ReflectionArrayMirror.hpp"
 #include "core/ReflectionContext.hpp"
+#include "core/ReflectionErrors.hpp"
 #include "../environment/Environment.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../value/InternedString.hpp"
@@ -15,6 +16,7 @@ namespace reflection
 {
     using namespace value;
     using namespace runtimeTypes::klass;
+    using Kind = ReflectionErrors::Kind;
 
     Value ReflectionNatives::__reflect_newInstanceWithArgs(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
     {
@@ -32,7 +34,7 @@ namespace reflection
         auto classDef = registry.getClass(classHandle);
         if (!classDef)
         {
-            if (auto arrayType = array_mirror::typeOf(registry, classHandle)) throw errors::RuntimeException("Cannot instantiate array class: " + array_mirror::name(arrayType));
+            if (auto arrayType = array_mirror::typeOf(registry, classHandle)) ReflectionErrors::raise(ctx.env, Kind::Instantiation, "Cannot instantiate array class: " + array_mirror::name(arrayType));
             throw errors::RuntimeException("Invalid class handle");
         }
 
@@ -42,31 +44,14 @@ namespace reflection
             throw errors::RuntimeException("Invalid constructor handle");
         }
 
-        if (ctorInfo.classHandle != classHandle)
+        // MYT-542: compare definitions: the constructor's declaring class is
+        // the open handle, the caller may pass a closed one (Box<Int>).
+        if (registry.getClass(ctorInfo.declaringClass).get() != classDef.get())
         {
-            throw errors::RuntimeException("Constructor does not belong to class '" + classDef->getName() + "'");
+            ReflectionErrors::raise(ctx.env, Kind::IllegalArgument, "Constructor does not belong to class '" + classDef->getName() + "'");
         }
 
-        if (!accessible && ctorInfo.constructor->getAccessModifier() != ast::AccessModifier::PUBLIC)
-        {
-            throw errors::RuntimeException("Cannot invoke non-public constructor without setting accessible to true");
-        }
-
-        std::vector<Value> argsVec;
-        if (isNativeArray(args[2]))
-        {
-            auto argArray = asNativeArray(args[2]);
-            for (size_t i = 0; i < argArray->size(); ++i)
-            {
-                argsVec.push_back(argArray->get(i));
-            }
-        }
-        else if (!isVoid(args[2]) && !isNullType(args[2]))
-        {
-            throw errors::RuntimeException("Expected array for arguments parameter in __reflect_newInstanceWithArgs");
-        }
-
-        return ctx.vm->createObject(classDef->getName(), argsVec);
+        return constructChecked(ctx, ctorInfo, *classDef, args[2], accessible, "__reflect_newInstanceWithArgs");
     }
 
     Value ReflectionNatives::__reflect_getMethodAnnotations(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
@@ -86,7 +71,7 @@ namespace reflection
 
         for (const auto& annotation : annotations)
         {
-            int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName(), methodInfo.classHandle);
+            int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName(), methodInfo.declaringClass);
             annotationHandles.push_back(static_cast<int64_t>(handle));
         }
 
@@ -260,7 +245,7 @@ namespace reflection
         {
             if (annotation->getName() == annotationName)
             {
-                int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName(), methodInfo.classHandle);
+                int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName(), methodInfo.declaringClass);
                 return static_cast<int64_t>(handle);
             }
         }
@@ -304,7 +289,7 @@ namespace reflection
         {
             if (annotation->getName() == annotationName)
             {
-                int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName(), fieldInfo.classHandle);
+                int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName(), fieldInfo.declaringClass);
                 return static_cast<int64_t>(handle);
             }
         }
@@ -347,7 +332,7 @@ namespace reflection
         auto result = std::make_shared<NativeArray>(annotations.size(), ValueType::INT);
         for (size_t i = 0; i < annotations.size(); ++i)
         {
-            int64_t handle = handleRegistry.registerAnnotation(annotations[i], annotations[i]->getName(), ctorInfo.classHandle);
+            int64_t handle = handleRegistry.registerAnnotation(annotations[i], annotations[i]->getName(), ctorInfo.declaringClass);
             result->set(static_cast<int>(i), static_cast<int64_t>(handle));
         }
         return result;
@@ -370,7 +355,7 @@ namespace reflection
         {
             if (annotation->getName() == annotationName)
             {
-                int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName(), ctorInfo.classHandle);
+                int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName(), ctorInfo.declaringClass);
                 return static_cast<int64_t>(handle);
             }
         }

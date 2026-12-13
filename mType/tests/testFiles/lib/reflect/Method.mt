@@ -1,17 +1,30 @@
 // Method.mt - Method reflection wrapper
 // Part of the mType reflection API
+//
+// NAMES THE RUNTIME READS (MYT-569): pinned in mType/constants/StdlibContract.hpp
+// (constants::stdlib::reflect). MYT-543: the engine builds this class's
+// canonical instances natively and writes these fields by slot. Rename here
+// and there together, or the stdlibContractNames test in CollectionsTestSuite
+// fails.
+//   class: Method   fields: _nativeHandle, _classHandle, _name (+ _accessible, AccessibleObject.mt)
 
 import * from "AccessibleObject.mt";
 import * from "Modifier.mt";
 import * from "Annotation.mt";
 import * from "Parameter.mt";
+import * from "../exceptions/IllegalAccessException.mt";
+import * from "../exceptions/IllegalArgumentException.mt";
+import * from "../exceptions/NoSuchMethodException.mt";
 
 class Method extends AccessibleObject {
     private int _nativeHandle;
     private int _classHandle;
     private string _name;
 
-    public constructor(int handle, int classHandle, string name) : super() {
+    // MYT-543: private. The engine builds the one canonical Method of each
+    // method natively (this constructor does not run); repeated lookups of
+    // the same method return the same object.
+    private constructor(int handle, int classHandle, string name) : super() {
         this._nativeHandle = handle;
         this._classHandle = classHandle;
         this._name = name;
@@ -42,9 +55,10 @@ class Method extends AccessibleObject {
         return __reflect_getMethodParameters(this._nativeHandle);
     }
 
-    // Get the declaring class handle
+    // Get the handle of the class that declares this method (MYT-542: the
+    // ancestor, for an inherited method reached through a subclass)
     public function getDeclaringClassHandle(): int {
-        return this._classHandle;
+        return __reflect_getMethodDeclaringClass(this._nativeHandle);
     }
 
     // Get modifier flags
@@ -95,7 +109,7 @@ class Method extends AccessibleObject {
     // Invoke this method on an object instance with arguments
     // Returns the method's return value as Object
     public function invoke(Object instance, Object[] args): Object {
-        return __reflect_invokeMethod(instance, this._nativeHandle, args, this._accessible);
+        return __reflect_methodInvoke(this, instance, args);
     }
 
     // Get the class handle (for direct native invocation calls)
@@ -103,7 +117,8 @@ class Method extends AccessibleObject {
         return this._classHandle;
     }
 
-    // Get the native handle
+    // Deprecated (MYT-543): compare mirrors with == instead; the raw handle
+    // stays for code that still calls the int-handle natives directly.
     public function getNativeHandle(): int {
         return this._nativeHandle;
     }
@@ -114,11 +129,7 @@ class Method extends AccessibleObject {
     }
 
     public function getAnnotation(string name): Annotation? {
-        int handle = __reflect_getMethodAnnotation(this._nativeHandle, name);
-        if (handle == 0) {
-            return null;
-        }
-        return new Annotation(handle);
+        return __reflect_getMethodAnnotationMirror(this._nativeHandle, name);
     }
 
     // MYT-110: Parameter[] with per-parameter annotation access.

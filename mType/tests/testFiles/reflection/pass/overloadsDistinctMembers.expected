@@ -1,0 +1,5 @@
+one-parameter overloads listed: 2
+overloads are distinct: true
+lookup answers the first overload: true
+lookup is stable after listing: true
+listing is stable: true

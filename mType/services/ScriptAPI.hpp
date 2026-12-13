@@ -102,11 +102,12 @@ namespace services
         // ================================================================
         // Generic type metadata / Class FFI (MYT-42)
         //
-        // All methods below route through the same reflection path as the
-        // language surface (Class.forName / Class.getTypeArguments), so
-        // identity is preserved across the FFI boundary — the Class
+        // MYT-543: all methods below work on the reflection core directly
+        // (no script call): a Class is the canonical mirror of its class
+        // handle, so identity holds across the FFI boundary — the Class
         // returned by classOf("Box<Int>") is the same interned instance
-        // as language-side Class.forName("Box<Int>").
+        // as language-side Class::forName("Box<Int>") and
+        // `new Box<Int>(..).getClass()`.
         // ================================================================
 
         /**

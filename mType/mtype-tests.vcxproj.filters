@@ -15127,6 +15127,9 @@
     <None Include="tests\testFiles\lib\exceptions\Exception.mt">
       <Filter>testFiles\lib\exceptions</Filter>
     </None>
+    <None Include="tests\testFiles\lib\exceptions\IllegalAccessException.mt">
+      <Filter>testFiles\lib\exceptions</Filter>
+    </None>
     <None Include="tests\testFiles\lib\exceptions\IllegalArgumentException.mt">
       <Filter>testFiles\lib\exceptions</Filter>
     </None>
@@ -15136,10 +15139,22 @@
     <None Include="tests\testFiles\lib\exceptions\IndexOutOfBoundsException.mt">
       <Filter>testFiles\lib\exceptions</Filter>
     </None>
+    <None Include="tests\testFiles\lib\exceptions\InstantiationException.mt">
+      <Filter>testFiles\lib\exceptions</Filter>
+    </None>
     <None Include="tests\testFiles\lib\exceptions\NoSuchElementException.mt">
       <Filter>testFiles\lib\exceptions</Filter>
     </None>
+    <None Include="tests\testFiles\lib\exceptions\NoSuchFieldException.mt">
+      <Filter>testFiles\lib\exceptions</Filter>
+    </None>
+    <None Include="tests\testFiles\lib\exceptions\NoSuchMethodException.mt">
+      <Filter>testFiles\lib\exceptions</Filter>
+    </None>
     <None Include="tests\testFiles\lib\exceptions\NullPointerException.mt">
+      <Filter>testFiles\lib\exceptions</Filter>
+    </None>
+    <None Include="tests\testFiles\lib\exceptions\ReflectiveOperationException.mt">
       <Filter>testFiles\lib\exceptions</Filter>
     </None>
     <None Include="tests\testFiles\lib\exceptions\RuntimeException.mt">
@@ -15904,6 +15919,9 @@
     <None Include="tests\testFiles\modifiers\error\privateConstructorExternal.mt">
       <Filter>testFiles\modifiers\error</Filter>
     </None>
+    <None Include="tests\testFiles\modifiers\error\privateConstructorNeverCalled.mt">
+      <Filter>testFiles\modifiers\error</Filter>
+    </None>
     <None Include="tests\testFiles\modifiers\error\privateFieldExternal.mt">
       <Filter>testFiles\modifiers\error</Filter>
     </None>
@@ -15917,6 +15935,9 @@
       <Filter>testFiles\modifiers\error</Filter>
     </None>
     <None Include="tests\testFiles\modifiers\error\protectedConstructorExternal.mt">
+      <Filter>testFiles\modifiers\error</Filter>
+    </None>
+    <None Include="tests\testFiles\modifiers\error\protectedConstructorFromUnrelatedClass.mt">
       <Filter>testFiles\modifiers\error</Filter>
     </None>
     <None Include="tests\testFiles\modifiers\error\protectedFieldExternal.mt">
@@ -15935,6 +15956,12 @@
       <Filter>testFiles\modifiers\pass</Filter>
     </None>
     <None Include="tests\testFiles\modifiers\pass\classDefaultPrivate.mt">
+      <Filter>testFiles\modifiers\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\modifiers\pass\constructorAccessCompileTime.expected">
+      <Filter>testFiles\modifiers\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\modifiers\pass\constructorAccessCompileTime.mt">
       <Filter>testFiles\modifiers\pass</Filter>
     </None>
     <None Include="tests\testFiles\modifiers\pass\constructorDefaultPublic.expected">
@@ -17281,7 +17308,13 @@
     <None Include="tests\testFiles\reflection\error\forNameInvalidParameterized.mt">
       <Filter>testFiles\reflection\error</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\error\forgedMirrorRejected.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\error\invokeWithWrongArity.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\error\memberConstructorPrivate.mt">
       <Filter>testFiles\reflection\error</Filter>
     </None>
     <None Include="tests\testFiles\reflection\error\methodNotFound.mt">
@@ -17300,6 +17333,9 @@
       <Filter>testFiles\reflection\error</Filter>
     </None>
     <None Include="tests\testFiles\reflection\error\privateMethodAccess.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\error\reflectErrorWithoutExceptionLib.mt">
       <Filter>testFiles\reflection\error</Filter>
     </None>
     <None Include="tests\testFiles\reflection\error\reflectForNameNull.mt">
@@ -17356,10 +17392,58 @@
     <None Include="tests\testFiles\reflection\pass\boxUserClass.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\pass\catchClassNotFoundTyped.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\catchClassNotFoundTyped.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\catchIllegalAccessPrivateField.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\catchIllegalAccessPrivateField.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\catchInstantiationAbstract.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\catchInstantiationAbstract.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\catchNoSuchField.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\catchNoSuchField.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\pass\catchNoSuchMethod.expected">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\catchNoSuchMethod.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\catchNoSuchMethodHotLoop.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\catchNoSuchMethodHotLoop.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\catchReflectFallbackRuntime.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\catchReflectFallbackRuntime.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\catchReflectiveBase.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\catchReflectiveBase.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\catchRuntimeTyped.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\catchRuntimeTyped.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\classForName.expected">
@@ -17426,6 +17510,12 @@
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\declaringClassInherited.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\declaringClassOverride.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\declaringClassOverride.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\fieldDiscovery.expected">
@@ -17500,6 +17590,12 @@
     <None Include="tests\testFiles\reflection\pass\getFieldsIncludesInherited.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\pass\getFieldsShadowing.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\getFieldsShadowing.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\pass\getParameterCountExcludesThis.expected">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
@@ -17546,6 +17642,12 @@
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\inheritanceReflection.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\inheritedStaticInvokeViaSubclass.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\inheritedStaticInvokeViaSubclass.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\interfaceMethodReflection.expected">
@@ -17608,6 +17710,12 @@
     <None Include="tests\testFiles\reflection\pass\isInterfaceTrueForInterface.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\pass\memberIdentityAcrossSubclass.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\memberIdentityAcrossSubclass.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\pass\metaAnnotationReadParams.expected">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
@@ -17650,10 +17758,22 @@
     <None Include="tests\testFiles\reflection\pass\methodReturnTypes.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\pass\mirrorIdentityClosedGeneric.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\mirrorIdentityClosedGeneric.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\pass\mirrorIdentityGetClass.expected">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\mirrorIdentityGetClass.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\mirrorIdentityMembers.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\mirrorIdentityMembers.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\modifierConstants.expected">
@@ -17726,6 +17846,12 @@
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\openVsClosedNotEqual.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\overloadsDistinctMembers.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\overloadsDistinctMembers.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\reflectInheritedMethods.expected">

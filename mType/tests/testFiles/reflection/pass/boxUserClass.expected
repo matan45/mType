@@ -4,5 +4,5 @@ isClosed: true
 Arg count: 1
 Arg getName: Widget
 Arg isGeneric: false
-Inner handle matches Widget: true
+Inner Class is Widget's: true
 Test passed

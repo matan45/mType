@@ -13,6 +13,15 @@ namespace tests::testSuite
         // MYT-538: pins of today's behaviour and canaries of known defects.
         void setupMyt538Tests();
 
+        // MYT-541: typed, catchable reflection exceptions.
+        void setupMyt541Tests();
+
+        // MYT-542: member mirrors keyed by their declaring class.
+        void setupMyt542Tests();
+
+        // MYT-543: one canonical script mirror per reflection id.
+        void setupMyt543Tests();
+
         // MYT-538: a canary is a fixture holding the desired output of a
         // known defect. It is skipped, with today's behaviour as the reason,
         // until the story named in `name` fixes the defect and sets `fixed`.

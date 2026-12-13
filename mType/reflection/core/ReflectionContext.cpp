@@ -5,59 +5,6 @@
 
 namespace reflection
 {
-    namespace
-    {
-        inline size_t hashCombine(size_t seed, size_t value)
-        {
-            return seed ^ (value + 0x9e3779b97f4a7c15ull + (seed << 6) + (seed >> 2));
-        }
-    }
-
-    size_t FieldLookupKeyHash::operator()(const FieldLookupKey& key) const
-    {
-        size_t seed = std::hash<int64_t>{}(key.classHandle);
-        seed = hashCombine(seed, std::hash<bool>{}(key.declaredOnly));
-        return hashCombine(seed, std::hash<std::string>{}(key.fieldName));
-    }
-
-    size_t MethodLookupKeyHash::operator()(const MethodLookupKey& key) const
-    {
-        size_t seed = std::hash<int64_t>{}(key.classHandle);
-        seed = hashCombine(seed, std::hash<size_t>{}(key.paramCount));
-        seed = hashCombine(seed, std::hash<bool>{}(key.declaredOnly));
-        return hashCombine(seed, std::hash<std::string>{}(key.methodName));
-    }
-
-    size_t ConstructorLookupKeyHash::operator()(const ConstructorLookupKey& key) const
-    {
-        size_t seed = std::hash<int64_t>{}(key.classHandle);
-        seed = hashCombine(seed, std::hash<size_t>{}(key.paramCount));
-        return hashCombine(seed, std::hash<bool>{}(key.declaredOnly));
-    }
-
-    std::string ReflectionContext::makeFieldKey(int64_t classHandle, const std::string& fieldName)
-    {
-        return std::to_string(classHandle) + ":" + fieldName;
-    }
-
-    std::string ReflectionContext::makeMethodKey(int64_t classHandle, const std::string& methodName,
-                                                 const std::vector<std::string>& paramTypes)
-    {
-        // Length-prefixed encoding avoids delimiter collisions with generic
-        // types like Foo<A,B>. Format: "classHandle:methodName#count:len1:type1:..."
-        std::string key = std::to_string(classHandle) + ":" + methodName + "#" + std::to_string(paramTypes.size());
-        for (const auto& paramType : paramTypes)
-        {
-            key += ":" + std::to_string(paramType.length()) + ":" + paramType;
-        }
-        return key;
-    }
-
-    std::string ReflectionContext::makeConstructorKey(int64_t classHandle, int constructorIndex)
-    {
-        return std::to_string(classHandle) + ":ctor:" + std::to_string(constructorIndex);
-    }
-
     int64_t ReflectionContext::registerClass(
         const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef)
     {
@@ -118,118 +65,33 @@ namespace reflection
         return registerClass(classDef);
     }
 
-    int64_t ReflectionContext::registerField(const std::shared_ptr<runtimeTypes::klass::FieldDefinition>& field,
-                                             int64_t classHandle, const std::string& fieldName)
-    {
-        if (!field)
-        {
-            throw std::invalid_argument("registerField: field cannot be null");
-        }
-
-        std::string key = makeFieldKey(classHandle, fieldName);
-        auto it = fieldKeyToHandle.find(key);
-        if (it != fieldKeyToHandle.end())
-        {
-            return it->second;
-        }
-
-        int64_t handle = nextId();
-        fieldHandles[handle] = FieldHandleInfo{field, classHandle, fieldName};
-        fieldKeyToHandle[key] = handle;
-        handleTypeMap[handle] = HandleType::FIELD;
-
-        return handle;
-    }
-
     FieldHandleInfo ReflectionContext::getField(int64_t handle) const
     {
-        auto it = fieldHandles.find(handle);
-        if (it != fieldHandles.end())
+        if (const auto* record = members.field(handle))
         {
-            return it->second;
+            return *record;
         }
         throwIfStale(handle);
-        return FieldHandleInfo{nullptr, -1, ""};
-    }
-
-    int64_t ReflectionContext::registerMethod(
-        const std::shared_ptr<runtimeTypes::klass::MethodDefinition>& method,
-        int64_t classHandle, const std::string& methodName)
-    {
-        if (!method)
-        {
-            throw std::invalid_argument("registerMethod: method cannot be null");
-        }
-
-        std::vector<std::string> paramTypes;
-        for (const auto& param : method->getParameters())
-        {
-            paramTypes.push_back(param.second.toString());
-        }
-
-        std::string key = makeMethodKey(classHandle, methodName, paramTypes);
-        auto it = methodKeyToHandle.find(key);
-        if (it != methodKeyToHandle.end())
-        {
-            return it->second;
-        }
-
-        int64_t handle = nextId();
-        size_t userParamCount = method->getParameters().size();
-        if (!method->isStatic() && userParamCount > 0)
-        {
-            --userParamCount;
-        }
-        methodHandles[handle] = MethodHandleInfo{method, classHandle, methodName, userParamCount};
-        methodKeyToHandle[key] = handle;
-        handleTypeMap[handle] = HandleType::METHOD;
-
-        return handle;
+        return FieldHandleInfo{};
     }
 
     MethodHandleInfo ReflectionContext::getMethod(int64_t handle) const
     {
-        auto it = methodHandles.find(handle);
-        if (it != methodHandles.end())
+        if (const auto* record = members.method(handle))
         {
-            return it->second;
+            return *record;
         }
         throwIfStale(handle);
-        return MethodHandleInfo{nullptr, -1, "", 0};
-    }
-
-    int64_t ReflectionContext::registerConstructor(
-        const std::shared_ptr<runtimeTypes::klass::ConstructorDefinition>& constructor,
-        int64_t classHandle, int constructorIndex)
-    {
-        if (!constructor)
-        {
-            throw std::invalid_argument("registerConstructor: constructor cannot be null");
-        }
-
-        std::string key = makeConstructorKey(classHandle, constructorIndex);
-        auto it = constructorKeyToHandle.find(key);
-        if (it != constructorKeyToHandle.end())
-        {
-            return it->second;
-        }
-
-        int64_t handle = nextId();
-        constructorHandles[handle] = ConstructorHandleInfo{constructor, classHandle, constructorIndex};
-        constructorKeyToHandle[key] = handle;
-        handleTypeMap[handle] = HandleType::CONSTRUCTOR;
-
-        return handle;
+        return MethodHandleInfo{};
     }
 
     ConstructorHandleInfo ReflectionContext::getConstructor(int64_t handle) const
     {
-        auto it = constructorHandles.find(handle);
-        if (it != constructorHandles.end())
+        if (const auto* record = members.constructor(handle))
         {
-            return it->second;
+            return *record;
         }
         throwIfStale(handle);
-        return ConstructorHandleInfo{nullptr, -1, -1};
+        return ConstructorHandleInfo{};
     }
 }

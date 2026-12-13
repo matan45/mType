@@ -2,6 +2,7 @@
 // Part of the mType reflection API
 
 import * from "Annotation.mt";
+import * from "../exceptions/IllegalArgumentException.mt";
 
 class Parameter {
     private string _name;
@@ -45,29 +46,16 @@ class Parameter {
     }
 
     public function getAnnotation(string name): Annotation? {
-        int handle = 0;
         if (this._isCtor) {
-            handle = __reflect_getConstructorParameterAnnotation(this._parentHandle, this._index, name);
-        } else {
-            handle = __reflect_getMethodParameterAnnotation(this._parentHandle, this._index, name);
+            return __reflect_getConstructorParameterAnnotationMirror(this._parentHandle, this._index, name);
         }
-        if (handle == 0) {
-            return null;
-        }
-        return new Annotation(handle);
+        return __reflect_getMethodParameterAnnotationMirror(this._parentHandle, this._index, name);
     }
 
     public function getAnnotations(): Annotation[] {
-        int[] handles = new int[0];
         if (this._isCtor) {
-            handles = __reflect_getConstructorParameterAnnotations(this._parentHandle, this._index);
-        } else {
-            handles = __reflect_getMethodParameterAnnotations(this._parentHandle, this._index);
+            return __reflect_getConstructorParameterAnnotationsMirror(this._parentHandle, this._index);
         }
-        Annotation[] result = new Annotation[handles.length];
-        for (int i = 0; i < handles.length; i = i + 1) {
-            result[i] = new Annotation(handles[i]);
-        }
-        return result;
+        return __reflect_getMethodParameterAnnotationsMirror(this._parentHandle, this._index);
     }
 }

@@ -91,92 +91,29 @@ namespace reflection
 
     const FieldHandleInfo* ReflectionContext::getFieldInfo(int64_t handle) const
     {
-        auto it = fieldHandles.find(handle);
-        if (it != fieldHandles.end())
+        if (const auto* record = members.field(handle))
         {
-            return &it->second;
+            return record;
         }
         throwIfStale(handle);
         return nullptr;
-    }
-
-    int64_t ReflectionContext::findCachedFieldLookup(
-        int64_t classHandle,
-        const std::string& fieldName,
-        bool declaredOnly) const
-    {
-        auto it = fieldLookupKeyToHandle.find(FieldLookupKey{classHandle, declaredOnly, fieldName});
-        return it != fieldLookupKeyToHandle.end() ? it->second : -1;
-    }
-
-    void ReflectionContext::cacheFieldLookup(
-        int64_t classHandle,
-        const std::string& fieldName,
-        bool declaredOnly,
-        int64_t fieldHandle)
-    {
-        fieldLookupKeyToHandle[FieldLookupKey{classHandle, declaredOnly, fieldName}] = fieldHandle;
     }
 
     const MethodHandleInfo* ReflectionContext::getMethodInfo(int64_t handle) const
     {
-        auto it = methodHandles.find(handle);
-        if (it != methodHandles.end())
+        if (const auto* record = members.method(handle))
         {
-            return &it->second;
+            return record;
         }
         throwIfStale(handle);
         return nullptr;
     }
 
-    int64_t ReflectionContext::findCachedMethodLookup(
-        int64_t classHandle,
-        const std::string& methodName,
-        size_t paramCount,
-        bool declaredOnly) const
-    {
-        auto it = methodLookupKeyToHandle.find(MethodLookupKey{
-            classHandle, paramCount, declaredOnly, methodName});
-        return it != methodLookupKeyToHandle.end() ? it->second : -1;
-    }
-
-    void ReflectionContext::cacheMethodLookup(
-        int64_t classHandle,
-        const std::string& methodName,
-        size_t paramCount,
-        bool declaredOnly,
-        int64_t methodHandle)
-    {
-        methodLookupKeyToHandle[MethodLookupKey{
-            classHandle, paramCount, declaredOnly, methodName}] = methodHandle;
-    }
-
-    int64_t ReflectionContext::findCachedConstructorLookup(
-        int64_t classHandle,
-        size_t paramCount,
-        bool declaredOnly) const
-    {
-        auto it = constructorLookupKeyToHandle.find(ConstructorLookupKey{
-            classHandle, paramCount, declaredOnly});
-        return it != constructorLookupKeyToHandle.end() ? it->second : -1;
-    }
-
-    void ReflectionContext::cacheConstructorLookup(
-        int64_t classHandle,
-        size_t paramCount,
-        bool declaredOnly,
-        int64_t constructorHandle)
-    {
-        constructorLookupKeyToHandle[ConstructorLookupKey{
-            classHandle, paramCount, declaredOnly}] = constructorHandle;
-    }
-
     const ConstructorHandleInfo* ReflectionContext::getConstructorInfo(int64_t handle) const
     {
-        auto it = constructorHandles.find(handle);
-        if (it != constructorHandles.end())
+        if (const auto* record = members.constructor(handle))
         {
-            return &it->second;
+            return record;
         }
         throwIfStale(handle);
         return nullptr;
@@ -219,8 +156,7 @@ namespace reflection
 
     size_t ReflectionContext::getTotalHandleCount() const
     {
-        return classHandles.size() + fieldHandles.size() + methodHandles.size() +
-            constructorHandles.size() + annotationHandles.size();
+        return classHandles.size() + members.size() + annotationHandles.size();
     }
 
     std::string ReflectionContext::closedHandleKey(const runtimeTypes::klass::ClassDefinition* baseDef,

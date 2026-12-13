@@ -4,7 +4,9 @@
 #include <cstdint>
 #include <utility>
 #include "ReflectionArrayMirror.hpp"
+#include "core/ClassNameResolver.hpp"
 #include "core/ReflectionContext.hpp"
+#include "core/ReflectionErrors.hpp"
 #include "../environment/registry/ClassRegistry.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../types/ReifiedTypeRegistry.hpp"
@@ -16,7 +18,6 @@
 #include "../value/ObjectInstance.hpp"
 #include "../value/ObjectInstancePool.hpp"
 #include "../value/ValueShim.hpp"
-#include "../vm/runtime/utils/ErrorLocationHelper.hpp"
 #include "../vm/runtime/executors/TypeExecutor.hpp"
 
 namespace reflection
@@ -24,170 +25,15 @@ namespace reflection
     using namespace value;
     using namespace runtimeTypes::klass;
 
-    namespace
-    {
-        std::string trim(const std::string& s)
-        {
-            size_t start = 0;
-            while (start < s.size() && std::isspace(static_cast<unsigned char>(s[start])))
-            {
-                ++start;
-            }
-            size_t end = s.size();
-            while (end > start && std::isspace(static_cast<unsigned char>(s[end - 1])))
-            {
-                --end;
-            }
-            return s.substr(start, end - start);
-        }
-
-        // Parse a type expression like "Box", "Box<Int>", or
-        // "Map<String, List<Int>>" into its base name and a list of argument
-        // substrings (full substrings so nested generics can be recursively
-        // parsed). Tolerates whitespace; throws on unbalanced brackets or empty
-        // arguments.
-        std::pair<std::string, std::vector<std::string>> parseTypeNameArgs(const std::string& input)
-        {
-            std::string s = trim(input);
-            if (s.empty())
-            {
-                throw errors::RuntimeException("Invalid type name: empty string");
-            }
-
-            size_t ltPos = s.find('<');
-            if (ltPos == std::string::npos)
-            {
-                return {s, {}};
-            }
-
-            std::string base = trim(s.substr(0, ltPos));
-            if (base.empty())
-            {
-                throw errors::RuntimeException("Invalid type name: missing base name in '" + input + "'");
-            }
-
-            if (s.back() != '>')
-            {
-                throw errors::RuntimeException("Invalid type name: unbalanced angle brackets in '" + input + "'");
-            }
-
-            std::string body = s.substr(ltPos + 1, s.size() - ltPos - 2);
-
-            std::vector<std::string> args;
-            int depth = 0;
-            size_t argStart = 0;
-            for (size_t i = 0; i < body.size(); ++i)
-            {
-                char c = body[i];
-                if (c == '<')
-                {
-                    ++depth;
-                }
-                else if (c == '>')
-                {
-                    --depth;
-                    if (depth < 0)
-                    {
-                        throw errors::RuntimeException(
-                            "Invalid type name: unbalanced angle brackets in '" + input + "'");
-                    }
-                }
-                else if (c == ',' && depth == 0)
-                {
-                    std::string piece = trim(body.substr(argStart, i - argStart));
-                    if (piece.empty())
-                    {
-                        throw errors::RuntimeException(
-                            "Invalid type name: empty type argument in '" + input + "'");
-                    }
-                    args.push_back(std::move(piece));
-                    argStart = i + 1;
-                }
-            }
-
-            if (depth != 0)
-            {
-                throw errors::RuntimeException(
-                    "Invalid type name: unbalanced angle brackets in '" + input + "'");
-            }
-
-            std::string lastPiece = trim(body.substr(argStart));
-            if (lastPiece.empty())
-            {
-                throw errors::RuntimeException(
-                    "Invalid type name: empty type argument in '" + input + "'");
-            }
-            args.push_back(std::move(lastPiece));
-
-            return {std::move(base), std::move(args)};
-        }
-
-        ::types::UnifiedTypePtr resolveToReifiedType(
-            const std::string& typeExpr,
-            const std::shared_ptr<environment::Environment>& env);
-
-        // MYT-599: an array type expression ("Num[]", "int[][]", "Box<Int>[]")
-        // as it appears inside type arguments (`Box<Num[]>`). Reflection has
-        // no Class for an array, but the closed generic around it still needs
-        // its argument as a reified type: the element resolves like any other
-        // type (or as a primitive) and is wrapped once per dimension.
-        ::types::UnifiedTypePtr resolveArrayType(
-            const std::string& elementExpr,
-            int dimensions,
-            const std::shared_ptr<environment::Environment>& env)
-        {
-            const value::ValueType elementValueType = ::types::TypeConversionUtils::stringToValueType(elementExpr);
-            ::types::UnifiedTypePtr type =
-                (elementValueType == value::ValueType::OBJECT || elementValueType == value::ValueType::VOID)
-                    ? resolveToReifiedType(elementExpr, env)
-                    : ::types::UnifiedType::primitive(elementValueType);
-
-            for (int i = 0; i < dimensions; ++i)
-            {
-                type = ::types::UnifiedType::arrayOf(type);
-            }
-            return env->getClassRegistry()->getReifiedTypeRegistry()->intern(type);
-        }
-
-        // Recursively resolve a type expression string to a canonically-
-        // interned UnifiedTypePtr. Verifies each subterm's base resolves so
-        // errors surface at the precise missing-type level (e.g. "Class not
-        // found: NotAType" even when nested inside "Box<NotAType>").
-        ::types::UnifiedTypePtr resolveToReifiedType(
-            const std::string& typeExpr,
-            const std::shared_ptr<environment::Environment>& env)
-        {
-            auto [elementExpr, dimensions] = ::types::ArrayTypeParser::parseArrayTypeName(trim(typeExpr));
-            if (dimensions > 0)
-            {
-                return resolveArrayType(trim(elementExpr), dimensions, env);
-            }
-
-            auto [baseName, argStrings] = parseTypeNameArgs(typeExpr);
-
-            auto baseDef = env->findClass(baseName);
-            if (!baseDef)
-            {
-                vm::runtime::utils::ErrorLocationHelper::throwUserException(
-                    env, "ClassNotFoundException",
-                    "Class not found: " + baseName);
-            }
-
-            std::vector<::types::UnifiedTypePtr> argTypes;
-            argTypes.reserve(argStrings.size());
-            for (const auto& argStr : argStrings)
-            {
-                argTypes.push_back(resolveToReifiedType(argStr, env));
-            }
-
-            auto type = ::types::UnifiedType::classType(baseName, std::move(argTypes));
-            return env->getClassRegistry()->getReifiedTypeRegistry()->intern(type);
-        }
-    }
-
     Value ReflectionNatives::__reflect_forName(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
     {
         validateArgCount(args, 1, "__reflect_forName");
+        // MYT-541: Class::forName(null) reaches here through lib/reflect.
+        if (!isAnyString(args[0]))
+        {
+            ReflectionErrors::raise(ctx.env, ReflectionErrors::Kind::IllegalArgument,
+                                    "__reflect_forName requires className to be a string");
+        }
         std::string className = extractString(args[0], "__reflect_forName", "className");
 
         if (!ctx.env)
@@ -195,45 +41,7 @@ namespace reflection
             throw errors::RuntimeException("Reflection environment not initialized");
         }
 
-        auto& registry = ReflectionContext::of(userData, ctx);
-
-        // MYT-600: an array type ("Num[]", "int[][]", "Box<Int>[]") gets an array
-        // mirror. Its element must resolve like any other type name.
-        if (::types::TypeConversionUtils::hasArraySuffix(trim(className)))
-        {
-            return static_cast<int64_t>(registry.getOrCreateArrayClassHandle(resolveToReifiedType(className, ctx.env)));
-        }
-
-        // Closed (parameterized) form: e.g. "Box<Int>" or "Map<String, List<Int>>".
-        // Parse, recursively resolve each type argument, intern through the
-        // ReifiedTypeRegistry, and mint a closed handle distinct from the open
-        // "Box" handle.
-        if (className.find('<') != std::string::npos)
-        {
-            auto reified = resolveToReifiedType(className, ctx.env);
-            auto baseDef = ctx.env->findClass(reified->getName());
-            if (!baseDef)
-            {
-                // Defensive: resolveToReifiedType already verifies, but
-                // interning could normalize the name.
-                vm::runtime::utils::ErrorLocationHelper::throwUserException(
-                    ctx.env, "ClassNotFoundException",
-                    "Class not found: " + reified->getName());
-            }
-            int64_t handle = registry.getOrCreateClosedClassHandle(baseDef, reified);
-            return static_cast<int64_t>(handle);
-        }
-
-        auto classDef = ctx.env->findClass(className);
-        if (!classDef)
-        {
-            vm::runtime::utils::ErrorLocationHelper::throwUserException(
-                ctx.env, "ClassNotFoundException",
-                "Class not found: " + className);
-        }
-
-        int64_t handle = registry.getOrCreateClassHandle(classDef);
-        return static_cast<int64_t>(handle);
+        return ClassNameResolver::resolve(ReflectionContext::of(userData, ctx), ctx.env, className);
     }
 
     Value ReflectionNatives::__reflect_getSimpleName(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
@@ -383,13 +191,13 @@ namespace reflection
         auto classDef = registry.getClass(classHandle);
         if (!classDef)
         {
-            if (auto arrayType = array_mirror::typeOf(registry, classHandle)) throw errors::RuntimeException("Cannot instantiate array class: " + array_mirror::name(arrayType));
+            if (auto arrayType = array_mirror::typeOf(registry, classHandle)) ReflectionErrors::raise(ctx.env, ReflectionErrors::Kind::Instantiation, "Cannot instantiate array class: " + array_mirror::name(arrayType));
             throw errors::RuntimeException("Invalid class handle");
         }
 
         if (classDef->isAbstract())
         {
-            throw errors::RuntimeException("Cannot instantiate abstract class: " + classDef->getName());
+            ReflectionErrors::raise(ctx.env, ReflectionErrors::Kind::Instantiation, "Cannot instantiate abstract class: " + classDef->getName());
         }
 
         auto instance = value::ObjectInstancePool::getInstance().acquire(classDef);

@@ -27,9 +27,8 @@ print("Arg getName: " + args[0].getName());
 print("Arg isGeneric: " + args[0].isGeneric());
 
 // The inner Class for Widget should be reflection-equivalent to what
-// Class::forName("Widget") returns — same handle.
+// Class::forName("Widget") returns — the same Class object (MYT-543).
 Class widgetDirect = Class::forName("Widget");
-print("Inner handle matches Widget: " +
-      (args[0].getNativeHandle() == widgetDirect.getNativeHandle()));
+print("Inner Class is Widget's: " + (args[0] == widgetDirect));
 
 print("Test passed");

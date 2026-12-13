@@ -1,10 +1,23 @@
 // Annotation.mt - Annotation reflection wrapper
 // Part of the mType reflection API
+//
+// NAMES THE RUNTIME READS (MYT-569): pinned in mType/constants/StdlibContract.hpp
+// (constants::stdlib::reflect). MYT-543: the engine builds this class's
+// canonical instances natively and writes these fields by slot. Rename here
+// and there together, or the stdlibContractNames test in CollectionsTestSuite
+// fails.
+//   class: Annotation   fields: _nativeHandle
+
+// MYT-541: reflection failures raise these typed, catchable exceptions.
+import * from "../exceptions/IllegalArgumentException.mt";
+import * from "../exceptions/ClassNotFoundException.mt";
 
 class Annotation {
     private int _nativeHandle;
 
-    public constructor(int handle) {
+    // MYT-543: private. The engine builds the one canonical Annotation of
+    // each annotation natively (this constructor does not run).
+    private constructor(int handle) {
         this._nativeHandle = handle;
     }
 
@@ -83,7 +96,8 @@ class Annotation {
         return __reflect_isAnnotationParamNull(this._nativeHandle, key);
     }
 
-    // Get the native handle
+    // Deprecated (MYT-543): compare mirrors with == instead; the raw handle
+    // stays for code that still calls the int-handle natives directly.
     public function getNativeHandle(): int {
         return this._nativeHandle;
     }
@@ -92,11 +106,7 @@ class Annotation {
     // Returns the Annotation for meta-annotation `metaName` applied to this
     // annotation's declaration (e.g. @Retention, @Target). Null when absent.
     public function getMeta(string metaName): Annotation? {
-        int handle = __reflect_getAnnotationMeta(this._nativeHandle, metaName);
-        if (handle == 0) {
-            return null;
-        }
-        return new Annotation(handle);
+        return __reflect_getAnnotationMetaMirror(this._nativeHandle, metaName);
     }
 
     public function hasMeta(string metaName): bool {

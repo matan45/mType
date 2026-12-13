@@ -1,0 +1,113 @@
+#include "ReflectionNatives.hpp"
+#include "core/ReflectionContext.hpp"
+#include "../environment/registry/NativeRegistry.hpp"
+#include "../errors/RuntimeException.hpp"
+#include "../value/ObjectInstance.hpp"
+
+namespace reflection
+{
+    using namespace value;
+
+    namespace
+    {
+        using NativeFn = environment::registry::NativeFunctionSignature;
+
+        // The canonical mirror of the id `Base` returns; 0 (a miss) is null.
+        template<NativeFn Base>
+        Value mirrorOne(void* userData, environment::NativeContext& ctx, std::span<const Value> args)
+        {
+            const Value id = Base(userData, ctx, args);
+            return ReflectionContext::of(userData, ctx).mirrorOrNull(ctx.env, id);
+        }
+
+        // The canonical mirrors of the int[] of ids `Base` returns, as a T[].
+        template<NativeFn Base, HandleType Kind>
+        Value mirrorMany(void* userData, environment::NativeContext& ctx, std::span<const Value> args)
+        {
+            const Value ids = Base(userData, ctx, args);
+            return ReflectionContext::of(userData, ctx).mirrorArray(ctx.env, ids, Kind);
+        }
+    }
+
+    void ReflectionNatives::registerMirrorNatives(environment::registry::NativeRegistry& registry, void* context)
+    {
+        using HT = HandleType;
+        auto add = [&](const char* name, NativeFn fn) { registry.registerNativeFunction(name, { context, fn }); };
+
+        add("__reflect_forNameMirror", mirrorOne<&__reflect_forName>);
+        add("__reflect_getSuperclassMirror", mirrorOne<&__reflect_getSuperclass>);
+        add("__reflect_getComponentTypeMirror", mirrorOne<&__reflect_getComponentType>);
+        add("__reflect_getTypeArgumentsMirror", mirrorMany<&__reflect_getTypeArguments, HT::CLASS>);
+
+        add("__reflect_getFieldMirror", mirrorOne<&__reflect_getField>);
+        add("__reflect_getFieldsMirror", mirrorMany<&__reflect_getFields, HT::FIELD>);
+        add("__reflect_getMethodByArityMirror", mirrorOne<&__reflect_getMethodByArity>);
+        add("__reflect_getMethodsMirror", mirrorMany<&__reflect_getMethods, HT::METHOD>);
+        add("__reflect_getConstructorByArityMirror", mirrorOne<&__reflect_getConstructorByArity>);
+        add("__reflect_getConstructorsMirror", mirrorMany<&__reflect_getConstructors, HT::CONSTRUCTOR>);
+
+        add("__reflect_getClassAnnotationMirror", mirrorOne<&__reflect_getClassAnnotation>);
+        add("__reflect_getClassAnnotationsMirror", mirrorMany<&__reflect_getClassAnnotations, HT::ANNOTATION>);
+        add("__reflect_getFieldAnnotationMirror", mirrorOne<&__reflect_getFieldAnnotation>);
+        add("__reflect_getMethodAnnotationMirror", mirrorOne<&__reflect_getMethodAnnotation>);
+        add("__reflect_getConstructorAnnotationMirror", mirrorOne<&__reflect_getConstructorAnnotation>);
+        add("__reflect_getConstructorAnnotationsMirror",
+            mirrorMany<&__reflect_getConstructorAnnotations, HT::ANNOTATION>);
+        add("__reflect_getAnnotationMetaMirror", mirrorOne<&__reflect_getAnnotationMeta>);
+        add("__reflect_getMethodParameterAnnotationMirror", mirrorOne<&__reflect_getMethodParameterAnnotation>);
+        add("__reflect_getMethodParameterAnnotationsMirror",
+            mirrorMany<&__reflect_getMethodParameterAnnotations, HT::ANNOTATION>);
+        add("__reflect_getConstructorParameterAnnotationMirror",
+            mirrorOne<&__reflect_getConstructorParameterAnnotation>);
+        add("__reflect_getConstructorParameterAnnotationsMirror",
+            mirrorMany<&__reflect_getConstructorParameterAnnotations, HT::ANNOTATION>);
+
+        add("__reflect_fieldGet", __reflect_fieldGet);
+        add("__reflect_fieldSet", __reflect_fieldSet);
+        add("__reflect_methodInvoke", __reflect_methodInvoke);
+        add("__reflect_constructorNewInstance", __reflect_constructorNewInstance);
+    }
+
+    Value ReflectionNatives::__reflect_fieldGet(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
+    {
+        validateArgCount(args, 2, "__reflect_fieldGet");
+        auto& registry = ReflectionContext::of(userData, ctx);
+        const auto field = registry.resolveMirror(ctx.env, args[0], HandleType::FIELD);
+        auto instance = extractReceiver(ctx, args[1], "__reflect_fieldGet");
+        return readFieldChecked(ctx, *registry.getFieldInfo(field.handle), *instance, field.accessible);
+    }
+
+    Value ReflectionNatives::__reflect_fieldSet(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
+    {
+        validateArgCount(args, 3, "__reflect_fieldSet");
+        auto& registry = ReflectionContext::of(userData, ctx);
+        const auto field = registry.resolveMirror(ctx.env, args[0], HandleType::FIELD);
+        auto instance = extractReceiver(ctx, args[1], "__reflect_fieldSet");
+        writeFieldChecked(ctx, *registry.getFieldInfo(field.handle), *instance, args[2], field.accessible);
+        return std::monostate{};
+    }
+
+    Value ReflectionNatives::__reflect_methodInvoke(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
+    {
+        validateArgCount(args, 3, "__reflect_methodInvoke");
+        auto& registry = ReflectionContext::of(userData, ctx);
+        const auto method = registry.resolveMirror(ctx.env, args[0], HandleType::METHOD);
+        auto instance = extractReceiver(ctx, args[1], "__reflect_methodInvoke");
+        return invokeChecked(ctx, *registry.getMethodInfo(method.handle), instance, args[2], method.accessible,
+                             "__reflect_methodInvoke");
+    }
+
+    Value ReflectionNatives::__reflect_constructorNewInstance(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
+    {
+        validateArgCount(args, 2, "__reflect_constructorNewInstance");
+        auto& registry = ReflectionContext::of(userData, ctx);
+        const auto ctor = registry.resolveMirror(ctx.env, args[0], HandleType::CONSTRUCTOR);
+        const ConstructorHandleInfo* ctorInfo = registry.getConstructorInfo(ctor.handle);
+        auto classDef = registry.getClass(ctorInfo->declaringClass);
+        if (!classDef)
+        {
+            throw errors::RuntimeException("Invalid class handle");
+        }
+        return constructChecked(ctx, *ctorInfo, *classDef, args[1], ctor.accessible, "__reflect_constructorNewInstance");
+    }
+}

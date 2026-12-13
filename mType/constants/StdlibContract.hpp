@@ -249,6 +249,31 @@ namespace constants::stdlib {
     }
 
     // The tables the contract test walks.
+    // lib/reflect/*.mt: the mirror classes reflection builds natively, one
+    // canonical object per reflection id (MYT-543), and the fields it writes.
+    // Read by: reflection/core/MirrorFactory.cpp.
+    namespace reflect {
+        constexpr const char* CLASS = "Class";
+        constexpr const char* FIELD = "Field";
+        constexpr const char* METHOD = "Method";
+        constexpr const char* CONSTRUCTOR = "Constructor";
+        constexpr const char* ANNOTATION = "Annotation";
+        constexpr const char* ACCESSIBLE_OBJECT = "AccessibleObject";
+
+        constexpr const char* NATIVE_HANDLE = "_nativeHandle";
+        constexpr const char* CLASS_NAME = "_className";
+        constexpr const char* MEMBER_NAME = "_name";
+        constexpr const char* CLASS_HANDLE = "_classHandle";
+        constexpr const char* ACCESSIBLE = "_accessible";
+
+        constexpr const char* CLASS_FIELDS[] = { NATIVE_HANDLE, CLASS_NAME };
+        constexpr const char* NAMED_MEMBER_FIELDS[] = { NATIVE_HANDLE, CLASS_HANDLE, MEMBER_NAME };
+        constexpr const char* CONSTRUCTOR_FIELDS[] = { NATIVE_HANDLE, CLASS_HANDLE };
+        constexpr const char* ANNOTATION_FIELDS[] = { NATIVE_HANDLE };
+        // Field, Method and Constructor inherit _accessible from AccessibleObject.
+        constexpr const char* ACCESSIBLE_OBJECT_FIELDS[] = { ACCESSIBLE };
+    }
+
     constexpr ContractType CLASSES[] = {
         { arrayList::NAME, "collections/ArrayList.mt", arrayList::FIELDS, arrayList::TYPE_PARAMS },
         { stack::NAME, "collections/Stack.mt", stack::FIELDS, stack::TYPE_PARAMS },
@@ -263,6 +288,12 @@ namespace constants::stdlib {
           iterator::METHODS },
         { arrayIteratorHelper::NAME, "iterators/ArrayIteratorHelper.mt", arrayIteratorHelper::FIELDS, {},
           iterator::METHODS },
+        { reflect::CLASS, "reflect/Class.mt", reflect::CLASS_FIELDS },
+        { reflect::FIELD, "reflect/Field.mt", reflect::NAMED_MEMBER_FIELDS },
+        { reflect::METHOD, "reflect/Method.mt", reflect::NAMED_MEMBER_FIELDS },
+        { reflect::CONSTRUCTOR, "reflect/Constructor.mt", reflect::CONSTRUCTOR_FIELDS },
+        { reflect::ANNOTATION, "reflect/Annotation.mt", reflect::ANNOTATION_FIELDS },
+        { reflect::ACCESSIBLE_OBJECT, "reflect/AccessibleObject.mt", reflect::ACCESSIBLE_OBJECT_FIELDS },
     };
 
     constexpr ContractType INTERFACES[] = {

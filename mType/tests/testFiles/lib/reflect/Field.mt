@@ -1,16 +1,28 @@
 // Field.mt - Field reflection wrapper
 // Part of the mType reflection API
+//
+// NAMES THE RUNTIME READS (MYT-569): pinned in mType/constants/StdlibContract.hpp
+// (constants::stdlib::reflect). MYT-543: the engine builds this class's
+// canonical instances natively and writes these fields by slot. Rename here
+// and there together, or the stdlibContractNames test in CollectionsTestSuite
+// fails.
+//   class: Field   fields: _nativeHandle, _classHandle, _name (+ _accessible, AccessibleObject.mt)
 
 import * from "AccessibleObject.mt";
 import * from "Modifier.mt";
 import * from "Annotation.mt";
+import * from "../exceptions/IllegalAccessException.mt";
+import * from "../exceptions/IllegalArgumentException.mt";
 
 class Field extends AccessibleObject {
     private int _nativeHandle;
     private int _classHandle;
     private string _name;
 
-    public constructor(int handle, int classHandle, string name) : super() {
+    // MYT-543: private. The engine builds the one canonical Field of each
+    // field natively (this constructor does not run); repeated lookups of the
+    // same field return the same object.
+    private constructor(int handle, int classHandle, string name) : super() {
         this._nativeHandle = handle;
         this._classHandle = classHandle;
         this._name = name;
@@ -26,9 +38,10 @@ class Field extends AccessibleObject {
         return __reflect_getFieldType(this._nativeHandle);
     }
 
-    // Get the declaring class handle
+    // Get the handle of the class that declares this field (MYT-542: the
+    // ancestor, for an inherited field reached through a subclass)
     public function getDeclaringClassHandle(): int {
-        return this._classHandle;
+        return __reflect_getFieldDeclaringClass(this._nativeHandle);
     }
 
     // Get modifier flags
@@ -64,12 +77,12 @@ class Field extends AccessibleObject {
     // Get field value from an object instance
     // Returns the field value as Object (works for any type)
     public function get(Object instance): Object {
-        return __reflect_getFieldValue(instance, this._nativeHandle, this._accessible);
+        return __reflect_fieldGet(this, instance);
     }
 
     // Set field value on an object instance
     public function set(Object instance, Object value): void {
-        __reflect_setFieldValue(instance, this._nativeHandle, value, this._accessible);
+        __reflect_fieldSet(this, instance, value);
     }
 
     // Get field value as int from instance (pass instance native handle, or 0 for static)
@@ -89,7 +102,8 @@ class Field extends AccessibleObject {
         __reflect_setFieldValue(instanceHandle, this._nativeHandle, value, this._accessible);
     }
 
-    // Get the native handle
+    // Deprecated (MYT-543): compare mirrors with == instead; the raw handle
+    // stays for code that still calls the int-handle natives directly.
     public function getNativeHandle(): int {
         return this._nativeHandle;
     }
@@ -100,10 +114,6 @@ class Field extends AccessibleObject {
     }
 
     public function getAnnotation(string name): Annotation? {
-        int handle = __reflect_getFieldAnnotation(this._nativeHandle, name);
-        if (handle == 0) {
-            return null;
-        }
-        return new Annotation(handle);
+        return __reflect_getFieldAnnotationMirror(this._nativeHandle, name);
     }
 }

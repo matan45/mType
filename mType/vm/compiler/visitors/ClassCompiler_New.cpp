@@ -8,6 +8,8 @@
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../errors/AbstractClassException.hpp"
+#include "../../../errors/AccessViolationException.hpp"
+#include "../../runtime/validation/AccessValidator.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 
@@ -240,6 +242,29 @@ namespace vm::compiler::visitors
         }
     }
 
+    void ClassCompiler::validateConstructorAccess(ast::NewNode* node, const std::string& baseClassName,
+                                                  const runtimeTypes::klass::ConstructorDefinition& constructor)
+    {
+        const ast::AccessModifier access = constructor.getAccessModifier();
+        if (access == ast::AccessModifier::PUBLIC)
+        {
+            return;
+        }
+        // Lambda bodies compile in their enclosing class (FunctionCompiler_Lambda),
+        // so the caller is the lexically enclosing class; empty at top level.
+        const std::string caller = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : std::string();
+        const bool sameClass = caller == baseClassName;
+        bool subclass = false;
+        if (!sameClass && !caller.empty())
+        {
+            auto callerDef = ctx.env->findClass(caller);
+            subclass = callerDef && callerDef->isSubclassOf(baseClassName);
+        }
+        vm::runtime::validation::AccessContext accessContext(caller, baseClassName, sameClass, subclass,
+                                                             false, node->getLocation());
+        vm::runtime::validation::AccessValidator::validateConstructorAccess(baseClassName, access, accessContext);
+    }
+
     value::Value ClassCompiler::compileNew(ast::NewNode* node)
     {
         std::string fullClassName = node->getClassName();
@@ -308,6 +333,9 @@ namespace vm::compiler::visitors
 
             if (!matchingConstructor && !lastError.empty()) {
                 throw std::runtime_error(lastError);
+            }
+            if (matchingConstructor) {
+                validateConstructorAccess(node, baseClassName, *matchingConstructor);
             }
         }
 

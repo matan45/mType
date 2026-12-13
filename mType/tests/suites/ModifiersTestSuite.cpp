@@ -84,6 +84,18 @@ namespace tests::testSuite
                         errorPath + "protectedConstructorExternal.mt",
                         TestType::ERROR_EXPECTED);
 
+        // ===== MYT-543: CONSTRUCTOR ACCESS IS CHECKED AT COMPILE TIME =====
+        addOutputVerificationTest("MYT-543 Constructor Access Allowed Where The Runtime Allows It",
+                        passPath + "constructorAccessCompileTime.mt");
+        addTestFromFile("MYT-543 Private Constructor In A Function Never Called",
+                        errorPath + "privateConstructorNeverCalled.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access private constructor 'Sealed constructor' of class 'Sealed' from global scope");
+        addTestFromFile("MYT-543 Protected Constructor From An Unrelated Class",
+                        errorPath + "protectedConstructorFromUnrelatedClass.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access protected constructor 'Base constructor' of class 'Base' from class 'Stranger'");
+
         // ===== ERROR TESTS - INTERFACE RESTRICTIONS =====
         addTestFromFile("Interface - Private Method Not Allowed",
                         errorPath + "interfacePrivateMethod.mt",

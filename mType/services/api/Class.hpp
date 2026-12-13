@@ -54,7 +54,9 @@ namespace services::api
         const value::Value& asValue() const { return value_; }
 
         /**
-         * Runtime check: is this Value a Class ObjectInstance?
+         * Runtime check: is this Value a Class ObjectInstance? A shape check
+         * only; ScriptAPI then requires the canonical mirror (MYT-543:
+         * ReflectionContext::resolveMirror refuses a forged Class).
          *
          * Two signals are required — the class name must be "Class" AND
          * the instance must carry a `_nativeHandle: int` field. This

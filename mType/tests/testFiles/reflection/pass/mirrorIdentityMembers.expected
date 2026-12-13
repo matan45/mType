@@ -1,0 +1,13 @@
+field repeat: true
+field declared == public: true
+method repeat: true
+constructor repeat: true
+listing == lookup: true
+inherited via subclass: true
+superclass: true
+annotation repeat: true
+annotation listing == lookup: true
+wide listing: 17
+wide element 16 == lookup: true
+wide listing repeat: true
+setAccessible is shared: true

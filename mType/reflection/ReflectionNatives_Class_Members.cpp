@@ -154,22 +154,9 @@ namespace reflection
         validateArgCount(args, 1, "__reflect_getName");
         int64_t classHandle = extractInt(args[0], "__reflect_getName", "classHandle");
 
-        auto& registry = ReflectionContext::of(userData, ctx);
-        auto classDef = registry.getClass(classHandle);
-        if (!classDef)
-        {
-            if (auto arrayType = array_mirror::typeOf(registry, classHandle)) return array_mirror::name(arrayType);
-            throw errors::RuntimeException("Invalid class handle");
-        }
-
         // Closed-form handles render the parameterized canonical string
-        // (e.g. "Box<Int>"); open-form handles return the raw class name.
-        auto reified = registry.getReifiedType(classHandle);
-        if (reified)
-        {
-            return reified->toCanonicalString();
-        }
-        return classDef->getName();
+        // (e.g. "Box<Int>"), array handles "Num[]", open handles the raw name.
+        return ReflectionContext::of(userData, ctx).canonicalClassName(classHandle);
     }
 
     Value ReflectionNatives::__reflect_getRawName(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)

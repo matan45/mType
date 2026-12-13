@@ -13,6 +13,6 @@ int closedHandle = boxInt.getNativeHandle();
 
 print("Open handle positive: " + (openHandle > 0));
 print("Closed handle positive: " + (closedHandle > 0));
-print("Handles differ: " + (openHandle != closedHandle));
+print("Classes differ: " + (boxOpen != boxInt));
 
 print("Test passed");

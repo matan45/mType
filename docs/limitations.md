@@ -27,6 +27,13 @@ The 1.0.0 release is a stable-core release. The following advanced gaps are docu
 - A collection holds no `null` elements or keys (`IllegalArgumentException`), and a `HashMap` holding a `null` value cannot snapshot its values with `values()` (the list rejects the `null`). `getValues()` still returns them.
 - `Stream.collect` does not infer its result type through a `Stream<T>` receiver: write it on the variable (`List<Int> xs = s.collect(Collectors::toList<Int>());`). Group order in `Collectors::groupingBy` / `toMap` follows `HashMap` and is unspecified.
 
+## Reflection
+
+- A member reached through a closed generic type (`Class::forName("Box<Int>").getMethod(...)`) is the open class's member: its declaring class is `Box`, and `Constructor.newInstance` creates a raw `Box` (closed-generic member views, MYT-558; MYT-551).
+- `getMethod(name, n)` picks the first overload with `n` parameters; lookup by parameter types is MYT-550.
+- `setAccessible(true)` changes the member's one reflection object, so it applies to every holder of that member in the interpreter (MYT-543).
+- The int-handle natives (`__reflect_getFieldValue`, `__reflect_invokeMethod`, ... with an `accessible` argument) stay for one release next to the mirror natives `lib/reflect` uses, and still take the access flag from the caller (MYT-543). The static-field natives check neither access nor `final`.
+
 ## Runtime and JIT
 
 - JIT specialization is limited to proven hot paths and falls back to interpreter execution for unsupported opcodes.

@@ -6,5 +6,5 @@ Inner getRawName: Box
 Inner isClosed: true
 Inner arg count: 1
 Innermost getName: Int
-Inner handle matches forName: true
+Inner Class is forName's: true
 Test passed

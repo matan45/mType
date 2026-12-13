@@ -15,11 +15,18 @@ Exception
 │   ├── IllegalArgumentException
 │   ├── IndexOutOfBoundsException
 │   ├── NullPointerException
-│   └── ClassNotFoundException
+│   └── ReflectiveOperationException
+│       ├── ClassNotFoundException
+│       ├── NoSuchFieldException
+│       ├── NoSuchMethodException
+│       ├── IllegalAccessException
+│       └── InstantiationException
 └── (your custom exception classes)
 ```
 
 All exceptions extend `Exception` and carry a message accessible via `getMessage()`.
+
+Reflection raises the `ReflectiveOperationException` family (and `IllegalArgumentException` for a bad argument), so a missing member or an access violation can be caught like any other exception. See [Reflection → Errors](reflect.md#errors).
 
 ## Throwing
 

@@ -10,9 +10,14 @@
 #include <vector>
 
 namespace vm::runtime { class VirtualMachine; }
+namespace runtimeTypes::klass { class ClassDefinition; class ObjectInstance; }
 
 namespace reflection
 {
+    struct FieldMirror;
+    struct MethodMirror;
+    struct ConstructorMirror;
+
     /**
      * @brief Native functions for the mType reflection API
      *
@@ -232,9 +237,9 @@ namespace reflection
         static value::Value __reflect_getFieldType(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
         /**
-         * @brief Get field declaring class
-         * args[0]: classHandle (int)
-         * Returns: Class object
+         * @brief Get field declaring class (MYT-542)
+         * args[0]: fieldHandle (int)
+         * Returns: the open-form handle of the class that declares the member
          */
         static value::Value __reflect_getFieldDeclaringClass(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
@@ -340,9 +345,9 @@ namespace reflection
         static value::Value __reflect_getMethodParamCount(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
         /**
-         * @brief Get method declaring class
-         * args[0]: classHandle (int)
-         * Returns: Class object
+         * @brief Get method declaring class (MYT-542)
+         * args[0]: methodHandle (int)
+         * Returns: the open-form handle of the class that declares the member
          */
         static value::Value __reflect_getMethodDeclaringClass(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
@@ -454,9 +459,9 @@ namespace reflection
         static value::Value __reflect_newInstanceWithArgs(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
         /**
-         * @brief Get constructor declaring class
-         * args[0]: classHandle (int)
-         * Returns: Class object
+         * @brief Get constructor declaring class (MYT-542)
+         * args[0]: ctorHandle (int)
+         * Returns: the open-form handle of the class that declares the member
          */
         static value::Value __reflect_getConstructorDeclaringClass(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
@@ -615,6 +620,40 @@ namespace reflection
          */
         static value::Value __reflect_getParameterType(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
+        // ========== MYT-543: Canonical Mirror Natives (ReflectionNatives_Mirrors.cpp) ==========
+        // Object-returning twins of the lookup natives (`__reflect_<name>Mirror`:
+        // the canonical Class/Field/Method/Constructor/Annotation instead of an
+        // int id, null for a miss, a typed array for a listing) and the natives
+        // that take the canonical mirror itself, so a forged object is refused.
+        static void registerMirrorNatives(environment::registry::NativeRegistry& registry, void* context);
+
+        /// args: (field:Field, instance:Object) -> Object
+        static value::Value __reflect_fieldGet(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        /// args: (field:Field, instance:Object, value:Object) -> void
+        static value::Value __reflect_fieldSet(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        /// args: (method:Method, instance:Object, args:Object[]) -> Object
+        static value::Value __reflect_methodInvoke(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        /// args: (ctor:Constructor, args:Object[]) -> Object
+        static value::Value __reflect_constructorNewInstance(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+
+        // ========== MYT-543: access-checked operations (ReflectionNatives_Access.cpp) ==========
+        // Shared by the int-handle natives and the mirror natives, so the two
+        // cannot drift apart. `accessible` is the member's setAccessible flag.
+        static value::Value readFieldChecked(NativeContext& ctx, const FieldMirror& field,
+                                             const runtimeTypes::klass::ObjectInstance& instance, bool accessible);
+        static void writeFieldChecked(NativeContext& ctx, const FieldMirror& field,
+                                      runtimeTypes::klass::ObjectInstance& instance, const value::Value& newValue,
+                                      bool accessible);
+        static value::Value invokeChecked(NativeContext& ctx, const MethodMirror& method,
+                                          const std::shared_ptr<runtimeTypes::klass::ObjectInstance>& instance,
+                                          const value::Value& args, bool accessible, const std::string& funcName);
+        static value::Value constructChecked(NativeContext& ctx, const ConstructorMirror& ctor,
+                                             const runtimeTypes::klass::ClassDefinition& classDef,
+                                             const value::Value& args, bool accessible, const std::string& funcName);
+        // The arguments of an invoke: an array, or none for void/null.
+        static std::vector<value::Value> argumentList(NativeContext& ctx, const value::Value& args,
+                                                      const std::string& funcName);
+
         // ========== Helper Methods ==========
         static void validateArgCount(std::span<const value::Value> args, size_t expected, const std::string& funcName);
         static int64_t extractInt(const value::Value& arg, const std::string& funcName, const std::string& paramName);
@@ -625,7 +664,14 @@ namespace reflection
         static bool extractBool(const value::Value& arg, const std::string& funcName, const std::string& paramName);
         static std::shared_ptr<runtimeTypes::klass::ObjectInstance> extractObject(
             const value::Value& arg, const std::string& funcName, const std::string& paramName);
+        // MYT-541: the receiver of a field read/write or method invoke; a
+        // non-object (null included) raises IllegalArgumentException with
+        // extractObject's message.
+        static std::shared_ptr<runtimeTypes::klass::ObjectInstance> extractReceiver(
+            NativeContext& ctx, const value::Value& arg, const std::string& funcName);
         static std::string valueTypeToTypeName(value::ValueType type);
+        // An int[] of reflection handles, in order.
+        static value::Value toHandleArray(const std::vector<int64_t>& handles);
     };
 
 } // namespace reflection

@@ -1,5 +1,6 @@
 #include "ReflectionArrayMirror.hpp"
 #include "core/ReflectionContext.hpp"
+#include "core/ReflectionErrors.hpp"
 #include "../environment/registry/ClassRegistry.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../types/ReifiedTypeRegistry.hpp"
@@ -48,14 +49,14 @@ namespace reflection::array_mirror
         }
         if (type->isPrimitive())
         {
-            throw errors::RuntimeException(
-                "Primitive types have no Class mirror yet: '" + type->toCanonicalString() + "'");
+            ReflectionErrors::raise(env, ReflectionErrors::Kind::UnsupportedOperation,
+                                    "Primitive types have no Class mirror yet: '" + type->toCanonicalString() + "'");
         }
 
         auto classDef = env->findClass(type->getName());
         if (!classDef)
         {
-            throw errors::RuntimeException("Class not found: " + type->getName());
+            ReflectionErrors::raise(env, ReflectionErrors::Kind::ClassNotFound, "Class not found: " + type->getName());
         }
         // Nested closed forms (List<Int> inside Map<String,List<Int>>) get a
         // closed handle so callers can keep introspecting.

@@ -62,6 +62,13 @@ namespace vm::compiler::visitors
         void emitNewObjectBytecode(ast::NewNode* node, const std::string& fullClassName,
                                   const runtimeTypes::klass::ConstructorDefinition* constructor,
                                   const std::unordered_map<std::string, std::string>& genericTypeBindings);
+        // MYT-543: `new X(...)` must see the chosen constructor: a private
+        // one only from inside X, a protected one from X or a subclass. The
+        // same rule the runtime applies (ObjectInstanceHelper_New), checked
+        // at compile time so an inaccessible `new` fails even when it never
+        // runs. Throws AccessViolationException.
+        void validateConstructorAccess(ast::NewNode* node, const std::string& baseClassName,
+                                       const runtimeTypes::klass::ConstructorDefinition& constructor);
 
         // compileMethodCall helpers
         void compileStaticMethodCall(ast::MethodCallNode* node);
