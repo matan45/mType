@@ -213,29 +213,34 @@ namespace reflection
             throw errors::RuntimeException("Invalid class handle");
         }
 
-        auto methodInfo = registry.getMethod(methodHandle);
-        if (!methodInfo.method)
+        const MethodHandleInfo* methodInfo = registry.getMethodInfo(methodHandle);
+        if (!methodInfo)
         {
             throw errors::RuntimeException("Invalid method handle");
         }
 
         // MYT-542: the class may be the declaring class or a subclass of it
-        // (an inherited static); the call goes to the declaring class.
-        auto declaringDef = registry.getClass(methodInfo.declaringClass);
-        if (!declaringDef || !MemberLookup::isSameOrSubclass(classDef, declaringDef.get()))
+        // (an inherited static); the call goes to the declaring class. The
+        // common case passes the declaring class's own handle.
+        auto declaringDef = classDef;
+        if (methodInfo->declaringClass != classHandle)
         {
-            ReflectionErrors::raise(ctx.env, Kind::IllegalArgument, "Method '" + methodInfo.methodName +
-                "' does not belong to class '" + classDef->getName() + "'");
+            declaringDef = registry.getClass(methodInfo->declaringClass);
+            if (!declaringDef || !MemberLookup::isSameOrSubclass(classDef, declaringDef.get()))
+            {
+                ReflectionErrors::raise(ctx.env, Kind::IllegalArgument, "Method '" + methodInfo->methodName +
+                    "' does not belong to class '" + classDef->getName() + "'");
+            }
         }
 
-        if (!accessible && methodInfo.method->getAccessModifier() != ast::AccessModifier::PUBLIC)
+        if (!accessible && methodInfo->method->getAccessModifier() != ast::AccessModifier::PUBLIC)
         {
-            ReflectionErrors::raise(ctx.env, Kind::IllegalAccess, "Cannot invoke non-public static method '" + methodInfo.methodName +
+            ReflectionErrors::raise(ctx.env, Kind::IllegalAccess, "Cannot invoke non-public static method '" + methodInfo->methodName +
                 "' without setting accessible to true");
         }
 
         std::vector<Value> argsVec = argumentList(ctx, args[2], "__reflect_invokeStaticMethod");
-        return ctx.vm->invokeStaticMethod(declaringDef->getName(), methodInfo.methodName, argsVec);
+        return ctx.vm->invokeStaticMethod(declaringDef->getName(), methodInfo->methodName, argsVec);
     }
 
     Value ReflectionNatives::__reflect_getMethodName(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)

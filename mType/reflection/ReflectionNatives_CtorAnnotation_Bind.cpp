@@ -38,20 +38,21 @@ namespace reflection
             throw errors::RuntimeException("Invalid class handle");
         }
 
-        auto ctorInfo = registry.getConstructor(ctorHandle);
-        if (!ctorInfo.constructor)
+        const ConstructorHandleInfo* ctorInfo = registry.getConstructorInfo(ctorHandle);
+        if (!ctorInfo)
         {
             throw errors::RuntimeException("Invalid constructor handle");
         }
 
         // MYT-542: compare definitions: the constructor's declaring class is
         // the open handle, the caller may pass a closed one (Box<Int>).
-        if (registry.getClass(ctorInfo.declaringClass).get() != classDef.get())
+        if (ctorInfo->declaringClass != classHandle &&
+            registry.getClass(ctorInfo->declaringClass).get() != classDef.get())
         {
             ReflectionErrors::raise(ctx.env, Kind::IllegalArgument, "Constructor does not belong to class '" + classDef->getName() + "'");
         }
 
-        return constructChecked(ctx, ctorInfo, *classDef, args[2], accessible, "__reflect_newInstanceWithArgs");
+        return constructChecked(ctx, *ctorInfo, *classDef, args[2], accessible, "__reflect_newInstanceWithArgs");
     }
 
     Value ReflectionNatives::__reflect_getMethodAnnotations(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)

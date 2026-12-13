@@ -175,7 +175,9 @@ namespace reflection
 
     bool MemberLookup::isSameOrSubclass(const ClassPtr& cls, const ClassDefinition* ancestor)
     {
-        for (const auto& level : chainOf(cls))
+        // No chain vector: this runs on reflective invokes.
+        size_t depth = 0;
+        for (auto level = cls; level && depth < MAX_CHAIN; level = level->getParentClass(), ++depth)
         {
             if (level.get() == ancestor) return true;
         }
