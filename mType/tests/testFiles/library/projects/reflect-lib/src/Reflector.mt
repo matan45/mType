@@ -15,7 +15,8 @@ class LibGreeter {
     public constructor() { }
 
     // The consumer cannot pass a LibGreeter where Object is expected: a class
-    // of a .mtcLib does not convert to Object in the consumer's compile.
+    // of a .mtcLib does not convert to Object in the consumer's compile
+    // (MYT-648).
     public static function create(): Object {
         return new LibGreeter();
     }

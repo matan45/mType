@@ -15,7 +15,7 @@ This file summarizes user-visible changes for mType releases.
 
 For hosts (MYT-540): an `api::Class` (or a raw handle) kept across `ScriptInterpreter::resetForRebuild` now fails with the stale-handle error instead of answering for whatever the old number named. Get the class again after a rebuild. `ReflectionNatives::cleanup()` is a no-op; `cleanup(env)` resets that environment's context. Code that held `reflection::ReflectionHandleRegistry` uses `reflection::ReflectionContext::of(env)` (or the native's `userData`).
 
-Found while writing the canaries, not fixed: awaiting `Method.invoke` of an async method cannot give the resolved value (the result is a primitive promise value no cast accepts); `getParameterTypes()` reports a class-typed parameter as `Object`; a class of a `.mtcLib` does not convert to `Object` in the consumer's compile; a JIT-compiled top-level function that calls a void top-level function crashes (heap corruption, every build since 2026-12-04).
+Found while writing the canaries, not fixed: one `await` on `Method.invoke` of an async method gives a promise, not the value (a Promise of a Promise, MYT-647); `getParameterTypes()` reports a class-typed parameter as `Object` (MYT-546); a class of a `.mtcLib` does not convert to `Object` in the consumer's compile (MYT-648); a JIT-compiled top-level function that calls a void top-level function crashes (heap corruption, every build since 2026-12-04; MYT-646).
 
 ## Unreleased — follow-ups (MYT-643 to MYT-645)
 

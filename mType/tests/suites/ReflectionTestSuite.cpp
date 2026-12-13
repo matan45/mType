@@ -298,8 +298,7 @@ namespace tests::testSuite
         constexpr bool kMyt550Fixed = false;  // exact invocation
         constexpr bool kMyt551Fixed = false;  // closed generic construction
         constexpr bool kMyt554Fixed = false;  // annotation API completeness
-        // Found while pinning invokeAsyncReturnsPromise; no story yet.
-        constexpr bool kAsyncInvokeAwaitFixed = false;
+        constexpr bool kMyt647Fixed = false;  // async invoke result is a Promise of a Promise
 
         addCanary(kMyt543Fixed, "MYT-543 Mirror Identity getClass", "mirrorIdentityGetClass.mt",
                   "every forName/getClass call builds a new Class wrapper, so == is false");
@@ -335,8 +334,8 @@ namespace tests::testSuite
         addCanary(kMyt551Fixed, "MYT-551 newInstance Closed Generic Keeps Type Args",
                   "newInstanceClosedGenericKeepsTypeArgs.mt",
                   "the object is created by its raw class name: Box, not closed");
-        addCanary(kAsyncInvokeAwaitFixed, "MYT-538 Invoke Async Await Gives Value (no story yet)",
+        addCanary(kMyt647Fixed, "MYT-647 Invoke Async Await Gives Value",
                   "invokeAsyncAwaitGivesValue.mt",
-                  "the invoke result stays a primitive promise value: Cannot cast primitive type to Payload");
+                  "one await gives the method's own Promise: Cannot cast primitive type to Payload");
     }
 }

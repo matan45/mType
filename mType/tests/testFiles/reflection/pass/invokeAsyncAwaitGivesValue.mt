@@ -1,8 +1,8 @@
-// MYT-538 canary (found while pinning invokeAsyncReturnsPromise; no story
-// yet): awaiting the result of Method.invoke on an async method should give
-// the resolved value. Today the result is a primitive promise value: `await`
-// on the Object-typed expression leaves it as it is, and casting it to the
-// payload class or to Promise<Payload> fails with "Cannot cast primitive type".
+// MYT-538 canary for MYT-647 (found while pinning invokeAsyncReturnsPromise):
+// awaiting the result of Method.invoke on an async method should give the
+// resolved value. Today the invoke returns a Promise resolved with the
+// method's own Promise, so one `await` gives a promise and casting it to the
+// payload class fails with "Cannot cast primitive type".
 import * from "../../lib/reflect/Class.mt";
 
 class Payload {

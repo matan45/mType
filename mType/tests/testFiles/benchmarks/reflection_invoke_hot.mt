@@ -33,8 +33,8 @@ class InvokeTarget {
 }
 
 // Static methods, not top-level functions: a top-level function that calls a
-// void top-level function crashes once the JIT compiles it (found while
-// writing this benchmark; reproduced on every build since 2026-12-04).
+// void top-level function crashes once the JIT compiles it (MYT-646, found
+// while writing this benchmark).
 class Driver {
     public static function invokeShallow(Method m, InvokeTarget target, Object[] args, int n): void {
         for (int i = 0; i < n; i = i + 1) {

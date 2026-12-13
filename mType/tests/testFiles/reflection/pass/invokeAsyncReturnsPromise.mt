@@ -1,7 +1,7 @@
 // MYT-538 pin: Method.invoke on an async method runs the method and returns
 // its Promise (not the resolved value), and `await` on that result completes.
 // The reflection rewrite (MYT-549/550) must keep this. Reading the resolved
-// value through the Object-typed result does not work today: see the canary
+// value after one `await` does not work today (MYT-647): see the canary
 // invokeAsyncAwaitGivesValue.mt.
 import * from "../../lib/reflect/Class.mt";
 
