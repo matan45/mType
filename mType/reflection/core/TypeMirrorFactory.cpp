@@ -1,4 +1,5 @@
 #include "TypeMirrorFactory.hpp"
+#include <algorithm>
 #include <cctype>
 #include <cstddef>
 #include <vector>
@@ -100,6 +101,18 @@ namespace reflection
 
     int64_t TypeMirrorFactory::forName(ReflectionContext& context, const EnvPtr& env, const std::string& typeName)
     {
+        // The common case — getClass() (ScriptAPI::classOf) and forName("Shape"):
+        // a plain class name skips parsing and interning, as the resolver before
+        // MYT-544 did (reflection_getclass_hot). The resolver gives the same
+        // handle: it too answers the primitive names first, then a class.
+        const bool plain = !typeName.empty() &&
+                           std::all_of(typeName.begin(), typeName.end(), [](unsigned char c) {
+                               return std::isalnum(c) || c == '_';
+                           });
+        if (plain && !TypeNameResolver::isPrimitiveName(typeName))
+        {
+            if (auto classDef = env->findClass(typeName)) return context.getOrCreateClassHandle(classDef);
+        }
         return handleFor(context, TypeNameResolver::resolve(typeName, env), env);
     }
 
