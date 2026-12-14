@@ -1,0 +1,13 @@
+count: int -> int (primitive) nullable=false
+label: string -> string (primitive) nullable=false
+num: Num -> Num (class) nullable=false
+maybe: Num -> Num (class) nullable=true
+shape: Shape -> Shape (interface) nullable=false
+counts: int[] -> int[] (array) nullable=false
+nested: Holder<Num> -> Holder<Num> (closed class) nullable=true
+item: T -> T (type parameter) nullable=true
+self: Holder<T> -> Holder (class) nullable=true
+items: T[] -> Object[] (array) nullable=true
+num is Num: true
+nested is Holder<Num>: true
+item is Holder's T: true

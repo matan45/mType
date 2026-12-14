@@ -1,7 +1,6 @@
 // MYT-538: the async flag and the compiler-synthesized equals/hashCode as
-// reflection reports them. From source this passes; the .mtc run is a
-// MYT-545 canary: method metadata in a .mtc has no async or synthetic flag,
-// so isAsync() is false and equals/hashCode show up in getDeclaredMethods().
+// reflection reports them, from source and from a .mtc (MYT-545: method
+// metadata records both flags since format v19).
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/reflect/Method.mt";
 

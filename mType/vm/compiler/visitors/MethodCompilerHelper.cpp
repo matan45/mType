@@ -10,6 +10,7 @@
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../MethodSignature.hpp"
+#include "../registration/MemberLinkName.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -237,18 +238,11 @@ namespace vm::compiler::visitors
         MethodParameters params = collectMethodParameters(node, isStatic);
 
         // Pre-register so exception tables can be added during body compilation.
-        // MYT-279: route through MethodSignature so the mangled name matches
-        // both finalizeMethodCompilation's overwrite and ClassRegistrar's
-        // pre-registration. Skip "this" for instance methods.
-        std::string qualifiedMethodName = node->getName();
-        if (ctx.currentClassNode)
-        {
-            std::vector<std::string> sigTypes(
-                params.paramTypes.begin() + (isStatic ? 0 : 1),
-                params.paramTypes.end());
-            qualifiedMethodName = vm::MethodSignature(node->getName(), sigTypes)
-                .toMangledName(ctx.currentClassNode->getClassName(), isStatic);
-        }
+        // MYT-279 / MYT-545: the link name matches finalizeMethodCompilation's
+        // overwrite, ClassRegistrar's pre-registration and the class metadata.
+        std::string qualifiedMethodName = ctx.currentClassNode
+            ? registration::MemberLinkName::method(*node, ctx.currentClassNode->getClassName())
+            : node->getName();
 
         bytecode::BytecodeProgram::FunctionMetadata tempMetadata;
         tempMetadata.name = qualifiedMethodName;
@@ -303,20 +297,8 @@ namespace vm::compiler::visitors
 
         std::string className = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
 
-        // MYT-282: ParameterType overload preserves `int[]` etc. for ARRAY-tag
-        // parameters in constructor overload-resolution keys.
-        std::string typeSignature;
-        for (size_t i = 0; i < params.size(); ++i) {
-            if (i > 0) typeSignature += ",";
-            typeSignature += ::types::TypeConversionUtils::getTypeDisplayName(params[i].second);
-        }
-
-        std::string constructorName;
-        if (typeSignature.empty()) {
-            constructorName = className + "::<init>";
-        } else {
-            constructorName = className + "::<init>/" + typeSignature;
-        }
+        // MYT-282 / MYT-545: one link name for the function table and metadata.
+        const std::string constructorName = registration::MemberLinkName::constructor(params, className);
 
         bytecode::BytecodeProgram::FunctionMetadata tempMetadata;
         tempMetadata.name = constructorName;
@@ -482,7 +464,8 @@ namespace vm::compiler::visitors
         if (ctx.currentClassNode && ctx.currentClassNode->isGeneric())
         {
             std::string fullClassName = ctx.currentClassNode->getFullClassName();
-            std::string genericConstructorName = fullClassName + "::<init>/" + typeSignature;
+            std::string genericConstructorName =
+                fullClassName + "::<init>/" + registration::MemberLinkName::constructorSignature(params);
             ctx.program.registerFunction(genericConstructorName, metadata);
         }
 

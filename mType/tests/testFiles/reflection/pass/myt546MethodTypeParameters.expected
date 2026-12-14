@@ -1,0 +1,9 @@
+convert generic: true, params: 2
+method U: U true
+U of convert differs from U of keep: true (U)
+first parameter is method U: true
+same mirror again: true
+R bound: Object
+plain generic: false, params: 0
+structural: true
+equals synthetic: true, plain synthetic: false

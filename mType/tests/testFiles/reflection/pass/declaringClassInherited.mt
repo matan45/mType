@@ -1,8 +1,7 @@
 // MYT-538 canary for MYT-542: the declaring class of an inherited member is
 // the parent that declares it. Today the declaring-class natives return the
 // class the member was looked up on, so both lines print ChildCar.
-// (__reflect_getName is used because Method/Field have no getDeclaringClass()
-// returning a Class yet; MYT-546 adds the Class-typed accessors.)
+// (MYT-546: getDeclaringClass() returns the Class.)
 import * from "../../lib/reflect/Class.mt";
 
 class ParentVehicle {
@@ -23,9 +22,9 @@ class ChildCar extends ParentVehicle {
 
 Class child = Class::forName("ChildCar");
 Method m = child.getMethod("start", 0);
-print("method declaring: " + __reflect_getName(m.getDeclaringClassHandle()));
+print("method declaring: " + m.getDeclaringClass().getName());
 Field f = child.getField("wheels");
-print("field declaring: " + __reflect_getName(f.getDeclaringClassHandle()));
+print("field declaring: " + f.getDeclaringClass().getName());
 
 // Expected output:
 // method declaring: ParentVehicle

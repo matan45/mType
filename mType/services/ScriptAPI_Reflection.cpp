@@ -7,9 +7,9 @@
 #include "../errors/ObjectException.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../vm/runtime/executors/TypeExecutor.hpp"
-#include "../reflection/ReflectionArrayMirror.hpp"
-#include "../reflection/core/ClassNameResolver.hpp"
+#include "../reflection/core/Assignability.hpp"
 #include "../reflection/core/ReflectionContext.hpp"
+#include "../reflection/core/TypeMirrorFactory.hpp"
 #include "../types/UnifiedType.hpp"
 
 namespace services
@@ -66,7 +66,7 @@ namespace services
     api::Class ScriptAPI::classOf(const std::string& typeName)
     {
         auto& context = reflection::ReflectionContext::of(*environment);
-        const int64_t handle = reflection::ClassNameResolver::resolve(context, environment, typeName);
+        const int64_t handle = reflection::TypeMirrorFactory::forName(context, environment, typeName);
         return api::Class(context.mirrorOf(environment, handle));
     }
 
@@ -90,7 +90,7 @@ namespace services
             }
             // A nested closed form (List<Int> in Map<String, List<Int>>) gets
             // its own closed handle, as Class.getTypeArguments() does.
-            const int64_t argumentHandle = reflection::array_mirror::mirrorHandleFor(context, argument, environment);
+            const int64_t argumentHandle = reflection::TypeMirrorFactory::handleFor(context, argument, environment);
             result.emplace_back(context.mirrorOf(environment, argumentHandle));
         }
         return result;
@@ -113,6 +113,7 @@ namespace services
         // context's stale-handle error (MYT-540).
         auto& context = reflection::ReflectionContext::of(*environment);
         const int64_t handle = context.resolveMirror(environment, cls.asValue(), reflection::HandleType::CLASS).handle;
-        return isInstanceOf(object, context.canonicalClassName(handle));
+        // MYT-544: Class.isInstance's rule (a type parameter tests its bounds).
+        return reflection::Assignability::isInstance(context, handle, object, environment);
     }
 }

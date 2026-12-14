@@ -93,6 +93,16 @@ namespace ast::nodes::classes
         visibility = vis;
     }
 
+    const std::vector<std::shared_ptr<annotations::AnnotationNode>>& InterfaceNode::getAnnotations() const
+    {
+        return annotations;
+    }
+
+    void InterfaceNode::addAnnotation(std::shared_ptr<annotations::AnnotationNode> annotation)
+    {
+        annotations.push_back(std::move(annotation));
+    }
+
     Value InterfaceNode::accept(ASTVisitor<Value>& visitor)
     {
         return visitor.visitInterfaceNode(this);
@@ -116,6 +126,11 @@ namespace ast::nodes::classes
 
         clonedInterface->setFinal(finalInterface);
         clonedInterface->setVisibility(visibility);
+        // Annotation nodes are not changed after parsing; the clone shares them,
+        // as the definitions built from this node do.
+        for (const auto& annotation : annotations) {
+            clonedInterface->addAnnotation(annotation);
+        }
 
         return clonedInterface;
     }

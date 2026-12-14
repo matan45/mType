@@ -2,6 +2,45 @@
 
 This file summarizes user-visible changes for mType releases.
 
+## Unreleased — a Class for every type, complete compiled metadata, member types as Class (MYT-544 to MYT-546)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| `Class::forName` of an interface, a primitive (`int`, `float`, `bool`, `string`, `void`) or a closed generic with an interface argument (`Box<Source<Num>>`) | `ClassNotFoundException` | a `Class` of that kind; `forName("int[]").getComponentType()` is the `int` mirror (it threw) | MYT-544 |
+| `Class.isInterface()` | always false | true for an interface, open or closed (`Comparable<Int>`) | MYT-544 |
+| `Class.isAssignableFrom` | equal names or the superclass chain | interfaces transitively (an interface a superclass implements, one an interface extends), closed generics by their arguments, arrays invariant (`Animal[]` does not accept `Dog[]`; `Object` accepts every array), `Object` accepts every interface, primitives only themselves (no boxing), a type parameter through its bounds | MYT-544 |
+| `Class.isInstance` | only the raw native, false for every value object | `isInstance(Object?)` in `Class.mt`: the `isClassOf` test for every kind (value objects, interfaces, arrays); null is never an instance | MYT-544 |
+| New on `Class` | — | `isPrimitive()`, `isValueClass()`, `isTypeParameter()`, `getBoxedType()` / `getUnboxedType()` (`int` ↔ `Int`), `getBounds()` (`[Object]` when none is declared; `T extends Comparable<T>` gives `Comparable`), `newInstance()` (the public no-argument constructor; an interface, array, primitive or type parameter throws `InstantiationException`) | MYT-544 |
+| An interface's mirror | none | lists its methods (own with `getDeclaredMethods()`, inherited too with `getMethods()`, each declared by its interface, public and abstract; `invoke` runs the receiver's implementation), the interfaces it extends, its annotations; no fields, constructors or superclass. It holds the interface weakly and goes stale when the interface is removed (after a run, or a library unload) | MYT-544 |
+| Type parameters | names only | `Class` mirrors (`getTypeParameters()`), one per declarer and position: `T` of `Box` and `T` of `List` differ | MYT-544, MYT-546 |
+| `.mtc` / `.mtcLib` format | version 18, declared in two files; a loaded method had no async or synthetic flag (`isAsync()` false, a synthesized `equals`/`hashCode` listed by `getDeclaredMethods()`), no type parameters, no bounds; classes no visibility | version 19, one constant (`vm/bytecode/BytecodeFormatVersion.hpp`); method async, synthetic, type parameters with bounds and link name; constructor link name; class visibility and bounds; interface annotations and bounds. An older file is rejected: recompile it (and exported builds) | MYT-545 |
+| `@X interface I` | a parse error ("Expected 'interface' keyword") | parsed, validated as a class annotation (`@Script` and `@EntryPoint` rejected: they need a class), kept in metadata, reported by reflection | MYT-545 |
+| Method, constructor and field definitions (C++) | no declaring class, no link name | `getDeclaringClassName()`; `getLinkName()` is the function-table key (`MemberLinkName`), the same from source and from a load | MYT-545 |
+| `Field.getType()`, `Method.getReturnType()`, `Method.getParameterTypes()`, `Constructor.getParameterTypes()`, `Class.getInterfaces()`, `Class.getTypeParameters()` | strings; a method's class-typed parameter or return read `"Object"`, a `string` one `"String"` | `Class` / `Class[]` (`void` is a primitive `Class`); the strings moved to `*Name()` (table below), canonical (`"Box<Int>"`, `"int[]"`, `"string"`). A type that mentions a type parameter is erased in the `Class` form (`Box<T>` → `Box`, `T[]` → `Object[]`), as Java's `getReturnType` does; the `*Name()` form keeps the declared text | MYT-546 |
+| New on members | — | `Field.isNullable()`, `Method.isReturnNullable()`, `Parameter.getType(): Class` and `isNullable()`, `getDeclaringClass(): Class` on `Field`, `Method` and `Constructor`, `Method.getTypeParameters()`, `Method.isSynthetic()` | MYT-546 |
+| `Method.isGeneric()` | true for any method with a parameter or a return type | true only when the method declares type parameters (`<U>`) | MYT-546 |
+| Class modifier bits | `VALUE = 64` (the bit of `ASYNC`: `Modifier.isAsync` was true for a value class); no visibility | `PUBLIC` (1) or `PRIVATE` (2, a `private class`), `FINAL` (16; value classes are final), `ABSTRACT` (32), `VALUE` (256), `INTERFACE` (512); `Modifier.SYNTHETIC` (128), `VALUE`, `INTERFACE` and their `is*`. Arrays and primitives report 49 (was 48) | MYT-546 |
+| `Class.toString()` | `Object`'s | `getName()`, so `"type: " + f.getType()` prints the name | MYT-546 |
+| `lib/reflect` layout | `Field.mt`, `Method.mt`, `Constructor.mt`, `Parameter.mt` held their classes | `Class.mt` holds `Class`, `Field`, `Method`, `Constructor` and `Parameter` (an import cycle is an error); the four files import it, so `import * from` any of them still works (a selective `import { Field } from "Field.mt"` does not) | MYT-546 |
+
+Migration (MYT-546):
+
+| Old call | Same output, new name | `Class` form |
+|---|---|---|
+| `f.getType()` (string) | `f.getTypeName()` | `f.getType(): Class` |
+| `m.getReturnType()` (string) | `m.getReturnTypeName()` | `m.getReturnType(): Class` |
+| `m.getParameterTypes()` / `ctor.getParameterTypes()` (`string[]`) | `getParameterTypeNames()` | `getParameterTypes(): Class[]` |
+| `cls.getInterfaces()` (`string[]`) | `cls.getInterfaceNames()` | `cls.getInterfaces(): Class[]` |
+| `cls.getTypeParameters()` (`string[]`) | `cls.getTypeParameterNames()` | `cls.getTypeParameters(): Class[]` |
+| `__reflect_getName(x.getDeclaringClassHandle())` | — | `x.getDeclaringClass().getName()` |
+| `(mods & 64) != 0` for a value class | `Modifier::isValue(mods)` | — |
+
+Names in the string forms are canonical now: a method's `string` return printed `String`, its class-typed parameters `Object`; they print `string` and the class's name. `new Parameter(...)` takes the parameter's `Class`, type name and nullability.
+
+For hosts: `ScriptAPI::classOf` resolves every kind; `ScriptAPI::isInstanceOf(value, Class)` is `Class.isInstance`. `reflection::ClassNameResolver` is replaced by `TypeMirrorFactory::forName` (over `TypeNameResolver`); `Environment::ServiceHooks` gains `onInterfaceRemoved` (fired by `removeInterface` and `cleanupUnusedInterfaces`; a library unload removes interfaces through the `Environment` now). The unused native `__reflect_getParameterType` is removed; `__reflect_newInstance` runs the no-argument constructor (it built an instance without running one).
+
+`f.getType() == "int"` no longer compiles (MT-E2007: `==` on an object and a string), the intended signal of the break. Found while testing, not fixed: `string s = f.getType();` does compile, and `s` then holds the object (concatenation prints its `toString()`, `s == "Name"` is false) — the DI fixture `annotation/pass/di_field_injection_pass.mt` failed at run time that way until it was migrated.
+
 ## Unreleased — reflection foundation: typed errors, member identity, interned mirrors (MYT-541 to MYT-543)
 
 | Area | Before | Now | Story |

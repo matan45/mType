@@ -71,6 +71,9 @@ namespace environment
         {
             std::function<void()> onReset;
             std::function<void(const ClassDefinition&)> onClassRemoved;
+            // MYT-544: before an interface is removed (removeInterface,
+            // cleanupUnusedInterfaces).
+            std::function<void(const runtimeTypes::klass::InterfaceDefinition&)> onInterfaceRemoved;
         };
 
     private:

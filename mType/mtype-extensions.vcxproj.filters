@@ -273,19 +273,25 @@
     <ClInclude Include="reflection\AnnotationInstanceFactory.hpp">
       <Filter>reflection</Filter>
     </ClInclude>
-    <ClInclude Include="reflection\ReflectionArrayMirror.hpp">
-      <Filter>reflection</Filter>
-    </ClInclude>
     <ClInclude Include="reflection\ReflectionNatives.hpp">
       <Filter>reflection</Filter>
     </ClInclude>
-    <ClInclude Include="reflection\core\ClassNameResolver.hpp">
+    <ClInclude Include="reflection\ReflectionTypeMirror.hpp">
+      <Filter>reflection</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\Assignability.hpp">
       <Filter>reflection\core</Filter>
     </ClInclude>
     <ClInclude Include="reflection\core\DefaultedInstance.hpp">
       <Filter>reflection\core</Filter>
     </ClInclude>
+    <ClInclude Include="reflection\core\InterfaceMemberLookup.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
     <ClInclude Include="reflection\core\MemberLookup.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\MemberTypes.hpp">
       <Filter>reflection\core</Filter>
     </ClInclude>
     <ClInclude Include="reflection\core\MirrorFactory.hpp">
@@ -307,6 +313,15 @@
       <Filter>reflection\core</Filter>
     </ClInclude>
     <ClInclude Include="reflection\core\ReflectionId.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\TypeMirrorFactory.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\TypeMirrorRecord.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\TypeNameResolver.hpp">
       <Filter>reflection\core</Filter>
     </ClInclude>
     <ClInclude Include="services\BytecodeExecutionStrategy.hpp">
@@ -578,9 +593,6 @@
     <ClCompile Include="reflection\AnnotationInstanceFactory.cpp">
       <Filter>reflection</Filter>
     </ClCompile>
-    <ClCompile Include="reflection\ReflectionArrayMirror.cpp">
-      <Filter>reflection</Filter>
-    </ClCompile>
     <ClCompile Include="reflection\ReflectionNatives.cpp">
       <Filter>reflection</Filter>
     </ClCompile>
@@ -602,6 +614,9 @@
     <ClCompile Include="reflection\ReflectionNatives_Field.cpp">
       <Filter>reflection</Filter>
     </ClCompile>
+    <ClCompile Include="reflection\ReflectionNatives_MemberTypes.cpp">
+      <Filter>reflection</Filter>
+    </ClCompile>
     <ClCompile Include="reflection\ReflectionNatives_Method.cpp">
       <Filter>reflection</Filter>
     </ClCompile>
@@ -611,16 +626,28 @@
     <ClCompile Include="reflection\ReflectionNatives_ParameterAnnotation.cpp">
       <Filter>reflection</Filter>
     </ClCompile>
+    <ClCompile Include="reflection\ReflectionNatives_TypeKinds.cpp">
+      <Filter>reflection</Filter>
+    </ClCompile>
     <ClCompile Include="reflection\ReflectionNatives_TypedAnnotation.cpp">
       <Filter>reflection</Filter>
     </ClCompile>
-    <ClCompile Include="reflection\core\ClassNameResolver.cpp">
+    <ClCompile Include="reflection\ReflectionTypeMirror.cpp">
+      <Filter>reflection</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\Assignability.cpp">
       <Filter>reflection\core</Filter>
     </ClCompile>
     <ClCompile Include="reflection\core\DefaultedInstance.cpp">
       <Filter>reflection\core</Filter>
     </ClCompile>
+    <ClCompile Include="reflection\core\InterfaceMemberLookup.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
     <ClCompile Include="reflection\core\MemberLookup.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\MemberTypes.cpp">
       <Filter>reflection\core</Filter>
     </ClCompile>
     <ClCompile Include="reflection\core\MirrorFactory.cpp">
@@ -635,6 +662,9 @@
     <ClCompile Include="reflection\core\ReflectionContext_Accessors.cpp">
       <Filter>reflection\core</Filter>
     </ClCompile>
+    <ClCompile Include="reflection\core\ReflectionContext_Interfaces.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
     <ClCompile Include="reflection\core\ReflectionContext_Lifecycle.cpp">
       <Filter>reflection\core</Filter>
     </ClCompile>
@@ -644,7 +674,16 @@
     <ClCompile Include="reflection\core\ReflectionContext_Mirrors.cpp">
       <Filter>reflection\core</Filter>
     </ClCompile>
+    <ClCompile Include="reflection\core\ReflectionContext_Types.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
     <ClCompile Include="reflection\core\ReflectionErrors.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\TypeMirrorFactory.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\TypeNameResolver.cpp">
       <Filter>reflection\core</Filter>
     </ClCompile>
     <ClCompile Include="services\BytecodeExecutionStrategy.cpp">

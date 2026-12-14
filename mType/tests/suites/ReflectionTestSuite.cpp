@@ -241,10 +241,9 @@ namespace tests::testSuite
                         passPath + "myt600ArrayClassMembers.mt");
         addOutputVerificationTest("MYT-600 Array Class Assignability",
                         passPath + "myt600ArrayClassAssignability.mt");
-        addTestFromFile("MYT-600 Array Component Primitive Has No Mirror",
-                        errorPath + "myt600ArrayComponentPrimitive.mt",
-                        TestType::ERROR_EXPECTED,
-                        "Primitive types have no Class mirror yet: 'int'");
+        // MYT-544 flipped this from an error pin (primitives had no mirror).
+        addOutputVerificationTest("MYT-544 Array Component Primitive",
+                        passPath + "myt544ArrayComponentPrimitive.mt");
         addTestFromFile("MYT-600 Array Class Has No Fields",
                         errorPath + "myt600ArrayGetField.mt",
                         TestType::ERROR_EXPECTED,
@@ -262,6 +261,55 @@ namespace tests::testSuite
         setupMyt541Tests();
         setupMyt542Tests();
         setupMyt543Tests();
+        setupMyt544Tests();
+        setupMyt546Tests();
+    }
+
+    void ReflectionTestSuite::setupMyt544Tests()
+    {
+        // === MYT-544: interfaces ===
+        addOutputVerificationTest("MYT-544 Interface Mirror Methods", passPath + "myt544InterfaceMirrorMethods.mt");
+        addOutputVerificationTest("MYT-544 Interface Annotations", passPath + "myt544InterfaceAnnotations.mt");
+        addOutputVerificationTest("MYT-544 forName Closed With Interface Arg",
+                                  passPath + "myt544ForNameClosedWithInterfaceArg.mt");
+        addOutputVerificationTest("MYT-544 isAssignableFrom Interface Transitive",
+                                  passPath + "myt544IsAssignableFromInterfaceTransitive.mt");
+
+        // === MYT-544: arrays, primitives, value classes ===
+        addOutputVerificationTest("MYT-544 Array Mirror", passPath + "myt544ArrayMirror.mt");
+        addOutputVerificationTest("MYT-544 Primitive Mirror", passPath + "myt544PrimitiveMirror.mt");
+        addOutputVerificationTest("MYT-544 Boxed Unboxed Relation", passPath + "myt544BoxedUnboxedRelation.mt");
+        addOutputVerificationTest("MYT-544 Value Class Predicate", passPath + "myt544ValueClassPredicate.mt");
+        addOutputVerificationTest("MYT-544 isInstance Value Class", passPath + "myt544IsInstanceValueClass.mt");
+
+        // === MYT-544: type parameters ===
+        addOutputVerificationTest("MYT-544 Type Parameter Bounds", passPath + "myt544TypeParameterBounds.mt");
+
+        // === MYT-544: instantiation, errors ===
+        addOutputVerificationTest("MYT-544 newInstance Rejected", passPath + "myt544NewInstanceRejected.mt");
+        addTestFromFile("MYT-544 forName Unknown Array Element",
+                        errorPath + "myt544ForNameUnknownArrayElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class not found: Nope");
+
+        // === MYT-544: JIT / OSR tiers ===
+        addOutputVerificationTest("MYT-544 isInstance Hot Loop", passPath + "myt544IsInstanceHotLoop.mt");
+    }
+
+    void ReflectionTestSuite::setupMyt546Tests()
+    {
+        // === MYT-546: member types as Class ===
+        addOutputVerificationTest("MYT-546 Field Type Is Class", passPath + "myt546FieldTypeIsClass.mt");
+        addOutputVerificationTest("MYT-546 Method Return Type Is Class",
+                                  passPath + "myt546MethodReturnTypeIsClass.mt");
+        addOutputVerificationTest("MYT-546 Parameter Types Are Classes",
+                                  passPath + "myt546ParameterTypesAreClasses.mt");
+        addOutputVerificationTest("MYT-546 Interfaces Are Classes", passPath + "myt546InterfacesAreClasses.mt");
+        addOutputVerificationTest("MYT-546 Method Type Parameters", passPath + "myt546MethodTypeParameters.mt");
+
+        // === MYT-546: names, toString, the lib's file layout ===
+        addOutputVerificationTest("MYT-546 Class toString", passPath + "myt546ClassToString.mt");
+        addOutputVerificationTest("MYT-546 Import Only Field.mt", passPath + "myt546ImportOnlyFieldMt.mt");
     }
 
     void ReflectionTestSuite::addCanary(bool fixed, const std::string& name, const std::string& file,
@@ -295,8 +343,8 @@ namespace tests::testSuite
         constexpr bool kMyt541Fixed = true;   // typed, catchable reflection exceptions
         constexpr bool kMyt542Fixed = true;   // declaring class, inherited members
         constexpr bool kMyt543Fixed = true;   // one mirror per type
-        constexpr bool kMyt544Fixed = false;  // interfaces as mirrors
-        constexpr bool kMyt546Fixed = false;  // real types
+        constexpr bool kMyt544Fixed = true;   // interfaces as mirrors
+        constexpr bool kMyt546Fixed = true;   // real types
         constexpr bool kMyt547Fixed = false;  // getClass everywhere
         constexpr bool kMyt550Fixed = false;  // exact invocation
         constexpr bool kMyt551Fixed = false;  // closed generic construction

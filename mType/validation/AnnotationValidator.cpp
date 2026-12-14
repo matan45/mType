@@ -381,6 +381,27 @@ namespace validation
         return oss.str();
     }
 
+    void AnnotationValidator::validateInterfaceAnnotations(
+        const InterfaceDefinition& interfaceDefinition,
+        std::shared_ptr<Environment> environment)
+    {
+        if (!environment) return;
+        checkNoDuplicateAnnotations(interfaceDefinition.getAnnotations(), "interface");
+        for (const auto& annotation : interfaceDefinition.getAnnotations())
+        {
+            if (!annotation) continue;
+            const std::string& name = annotation->getName();
+            if (name == "Script" || name == "EntryPoint")
+            {
+                throw TypeException("@" + name + " cannot be applied to interface '" +
+                                    interfaceDefinition.getName() + "': it needs a class",
+                                    annotation->getLocation());
+            }
+            AnnotationUsageValidator::validate(annotation, environment, annotation->getLocation(),
+                                               AnnotationHostKind::CLASS);
+        }
+    }
+
     void AnnotationValidator::checkNoDuplicateAnnotations(
         const std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>& annotations,
         const char* hostKindLabel)

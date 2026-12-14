@@ -29,7 +29,9 @@ namespace reflection
         {
             return classDef;
         }
-        if (getArrayType(classHandle))
+        // MYT-544: arrays, interfaces, primitives and type parameters have no
+        // fields or constructors (an interface's methods: methodMirror(s)).
+        if (typeMirror(classHandle))
         {
             return nullptr;
         }
@@ -52,19 +54,25 @@ namespace reflection
 
     int64_t ReflectionContext::internMethod(const MethodHit& hit)
     {
-        const int64_t declaring = getOrCreateClassHandle(hit.owner);
-        const int64_t existing = members.find(MemberKey{declaring, hit.definition.get()});
+        return internMethodOf(getOrCreateClassHandle(hit.owner), hit.definition, hit.name);
+    }
+
+    int64_t ReflectionContext::internMethodOf(int64_t declaring,
+                                              const std::shared_ptr<runtimeTypes::klass::MethodDefinition>& method,
+                                              const std::string& name)
+    {
+        const int64_t existing = members.find(MemberKey{declaring, method.get()});
         if (existing != -1)
         {
             return existing;
         }
-        size_t userParamCount = hit.definition->getParameters().size();
-        if (!hit.definition->isStatic() && userParamCount > 0)
+        size_t userParamCount = method->getParameters().size();
+        if (!method->isStatic() && userParamCount > 0)
         {
             --userParamCount;
         }
         const int64_t id = nextId();
-        members.addMethod(id, MethodMirror{hit.definition, declaring, hit.name, userParamCount});
+        members.addMethod(id, MethodMirror{method, declaring, name, userParamCount});
         handleTypeMap[id] = HandleType::METHOD;
         return id;
     }
@@ -126,14 +134,25 @@ namespace reflection
                                             size_t paramCount, bool declaredOnly)
     {
         auto classDef = classForLookup(classHandle);
-        if (!classDef)
-        {
-            ReflectionErrors::raise(env, Kind::NoSuchMethod, "Method not found: " + name);
-        }
         const int64_t cached = members.cachedMethod(classHandle, name, paramCount, declaredOnly);
         if (cached != -1)
         {
             return cached;
+        }
+        if (!classDef)
+        {
+            // MYT-544: an interface's methods (all public, abstract).
+            if (const int64_t open = openInterfaceHandle(classHandle))
+            {
+                for (const auto& [declaring, method] : interfaceMethodHits(env, open, declaredOnly))
+                {
+                    if (method->getName() != name || method->getParameters().size() != paramCount + 1) continue;
+                    const int64_t id = internMethodOf(declaring, method, name);
+                    members.cacheMethod(classHandle, name, paramCount, declaredOnly, id);
+                    return id;
+                }
+            }
+            ReflectionErrors::raise(env, Kind::NoSuchMethod, "Method not found: " + name);
         }
         auto hit = MemberLookup::findMethod(classDef, name, paramCount, declaredOnly);
         if (!hit)
@@ -150,10 +169,23 @@ namespace reflection
         return id;
     }
 
-    std::vector<int64_t> ReflectionContext::methodMirrors(int64_t classHandle, bool declaredOnly)
+    std::vector<int64_t> ReflectionContext::methodMirrors(const std::shared_ptr<environment::Environment>& env,
+                                                          int64_t classHandle, bool declaredOnly)
     {
         std::vector<int64_t> ids;
-        for (const auto& hit : MemberLookup::methods(classForLookup(classHandle), declaredOnly))
+        auto classDef = classForLookup(classHandle);
+        if (!classDef)
+        {
+            if (const int64_t open = openInterfaceHandle(classHandle))
+            {
+                for (const auto& [declaring, method] : interfaceMethodHits(env, open, declaredOnly))
+                {
+                    ids.push_back(internMethodOf(declaring, method, method->getName()));
+                }
+            }
+            return ids;
+        }
+        for (const auto& hit : MemberLookup::methods(classDef, declaredOnly))
         {
             ids.push_back(internMethod(hit));
         }

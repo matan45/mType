@@ -114,14 +114,12 @@ namespace project::mtclib
                 continue;  // Wildcard import: skip silently (first-loaded wins)
             }
 
-            // Create generic parameters
-            std::vector<ast::GenericTypeParameter> genericParams;
-            for (const auto& paramName : classMeta.genericParameters) {
-                genericParams.push_back(ast::GenericTypeParameter(paramName));
-            }
-
-            // Create ClassDefinition stub
-            auto classDef = std::make_shared<ClassDefinition>(classMeta.name, genericParams);
+            // Create ClassDefinition stub (MYT-545: type parameters with their bounds)
+            auto classDef = std::make_shared<ClassDefinition>(
+                classMeta.name,
+                services::LoadedDefinitionFacts::typeParameters(classMeta.genericParameters,
+                                                                classMeta.genericParameterBounds));
+            services::LoadedDefinitionFacts::applyClass(*classDef, classMeta);
 
             if (!classMeta.parentClassName.empty()) {
                 classDef->setParentClassName(classMeta.parentClassName);
@@ -198,6 +196,7 @@ namespace project::mtclib
 
                 auto ctorDef = std::make_shared<ConstructorDefinition>(
                     params, nullptr, services::LoadedDefinitionFacts::constructorAccess(ctorMeta));  // MYT-611
+                services::LoadedDefinitionFacts::applyConstructor(*ctorDef, ctorMeta);  // MYT-545
                 classDef->addConstructor(ctorDef);
             }
 
@@ -246,13 +245,11 @@ namespace project::mtclib
             if (!filter.empty() && filter.find(ifaceMeta.name) == filter.end()) continue;
             if (interfaceRegistry->hasInterface(ifaceMeta.name)) continue;
 
-            std::vector<ast::GenericTypeParameter> genericParams;
-            for (const auto& paramName : ifaceMeta.genericParameters) {
-                genericParams.push_back(ast::GenericTypeParameter(paramName));
-            }
-
             auto interfaceDef = std::make_shared<runtimeTypes::klass::InterfaceDefinition>(
-                ifaceMeta.name, genericParams, ifaceMeta.extendsInterfaces);
+                ifaceMeta.name,
+                services::LoadedDefinitionFacts::typeParameters(ifaceMeta.genericParameters,
+                                                                ifaceMeta.genericParameterBounds),  // MYT-545
+                ifaceMeta.extendsInterfaces);
             interfaceDef->setFinal(ifaceMeta.isFinal);
 
             for (const auto& methodMeta : ifaceMeta.methods) {

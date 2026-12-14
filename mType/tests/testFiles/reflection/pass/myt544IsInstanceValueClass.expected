@@ -1,0 +1,9 @@
+Point isInstance(point): true
+Object isInstance(point): true
+Shape isInstance(point): false
+Shape isInstance(square): true
+Base isInstance(square): true
+Square isInstance(base): false
+Int isInstance(Int): true
+Point isInstance(null): false
+Point is class of p: true

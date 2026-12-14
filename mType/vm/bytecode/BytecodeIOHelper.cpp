@@ -88,4 +88,28 @@ namespace vm::bytecode
 
         return result;
     }
+
+    void BytecodeIOHelper::writeStringVectorList(std::ostream& out,
+                                                 const std::vector<std::vector<std::string>>& list) {
+        writePrimitive(out, list.size());
+        for (const auto& vec : list) {
+            writeStringVector(out, vec);
+        }
+    }
+
+    std::vector<std::vector<std::string>> BytecodeIOHelper::readStringVectorList(std::istream& in,
+                                                                                 size_t maxCount) {
+        const size_t count = readPrimitive<size_t>(in);
+        if (count > maxCount) {
+            throw std::runtime_error(
+                "Vector list count " + std::to_string(count) +
+                " exceeds maximum allowed size of " + std::to_string(maxCount) + " elements");
+        }
+        std::vector<std::vector<std::string>> result;
+        result.reserve(count);
+        for (size_t i = 0; i < count; ++i) {
+            result.push_back(readStringVector(in));
+        }
+        return result;
+    }
 }

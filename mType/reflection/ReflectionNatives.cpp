@@ -121,7 +121,6 @@ namespace reflection
         // Parameter reflection
         nativeRegistry->registerNativeFunction("__reflect_getMethodParameters", { context, __reflect_getMethodParameters });
         nativeRegistry->registerNativeFunction("__reflect_getConstructorParameters", { context, __reflect_getConstructorParameters });
-        nativeRegistry->registerNativeFunction("__reflect_getParameterType", { context, __reflect_getParameterType });
 
         // MYT-110: parameter-level annotation reflection
         nativeRegistry->registerNativeFunction("__reflect_getMethodParameterAnnotations", { context, __reflect_getMethodParameterAnnotations });
@@ -130,6 +129,11 @@ namespace reflection
         nativeRegistry->registerNativeFunction("__reflect_getConstructorParameterAnnotations", { context, __reflect_getConstructorParameterAnnotations });
         nativeRegistry->registerNativeFunction("__reflect_getConstructorParameterAnnotation",  { context, __reflect_getConstructorParameterAnnotation });
         nativeRegistry->registerNativeFunction("__reflect_hasConstructorParameterAnnotation",  { context, __reflect_hasConstructorParameterAnnotation });
+
+        // MYT-544: kind predicates and type relations.
+        registerTypeKindNatives(*nativeRegistry, context);
+        // MYT-546: member types as Class handles, nullability.
+        registerMemberTypeNatives(*nativeRegistry, context);
 
         // MYT-543: canonical-mirror natives (lib/reflect uses these; the int
         // natives above stay for one release).

@@ -1,0 +1,8 @@
+nothing: void -> void primitive=true nullable=false
+count: int -> int primitive=true nullable=false
+make: Num -> Num primitive=false nullable=false
+maybe: Num -> Num primitive=false nullable=true
+many: Num[] -> Num[] primitive=false nullable=false
+echo: U typeParameter=true same as its U: true
+make is Num: true
+void is forName(void): true

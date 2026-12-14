@@ -109,7 +109,9 @@ namespace reflection
         handleTypeMap.clear();
         closedHandleReified.clear();
         canonicalStringToHandle.clear();
-        arrayHandleTypes.clear();
+        typeMirrors.clear();
+        interfaceToHandle.clear();
+        typeParameterHandles.clear();
         classMirrors.clear();
     }
 
@@ -135,6 +137,9 @@ namespace reflection
         hooks.onReset = [raw]() { raw->reset(); };
         hooks.onClassRemoved = [raw](const runtimeTypes::klass::ClassDefinition& classDef) {
             raw->onClassRemoved(classDef);
+        };
+        hooks.onInterfaceRemoved = [raw](const runtimeTypes::klass::InterfaceDefinition& iface) {
+            raw->onInterfaceRemoved(iface);
         };
         env.installService(serviceKey(), std::move(context), std::move(hooks));
         return *raw;
@@ -167,32 +172,60 @@ namespace reflection
         throw errors::RuntimeException("Reflection is not available: the native call has no environment");
     }
 
-    void ReflectionContext::collectHandlesOf(const runtimeTypes::klass::ClassDefinition& classDef,
-                                             std::vector<int64_t>& classes, std::vector<int64_t>& others) const
+    void ReflectionContext::collectNaming(const std::string& name, std::unordered_set<int64_t>& owned) const
     {
-        const std::string& name = classDef.getName();
-        std::unordered_set<int64_t> owned;
-        for (const auto& [handle, definition] : classHandles)
+        for (const auto& [handle, type] : closedHandleReified)
         {
-            auto closed = closedHandleReified.find(handle);
-            if (definition.get() == &classDef ||
-                (closed != closedHandleReified.end() && typeNamesClass(closed->second, name)))
+            if (typeNamesClass(type, name)) owned.insert(handle);
+        }
+        // Arrays and closed interfaces; an open interface of the same name is
+        // another type (a class and an interface may share a name).
+        for (const auto& [handle, record] : typeMirrors)
+        {
+            const bool mentions = record.kind == TypeMirrorKind::Array ||
+                                  (record.kind == TypeMirrorKind::Interface && record.type &&
+                                   record.type->isParameterized());
+            if (mentions && typeNamesClass(record.type, name)) owned.insert(handle);
+        }
+    }
+
+    void ReflectionContext::releaseOwned(std::unordered_set<int64_t> owned)
+    {
+        // Nothing reflected (the common case: every unused interface is
+        // removed after a run): keep the query cache.
+        if (owned.empty())
+        {
+            return;
+        }
+        // MYT-544: the type parameters an owned class or interface declares
+        // (its own and its methods').
+        for (const auto& [handle, record] : typeMirrors)
+        {
+            if (record.kind == TypeMirrorKind::TypeParameter && owned.count(record.ownerHandle))
             {
                 owned.insert(handle);
             }
         }
-        for (const auto& [handle, type] : arrayHandleTypes)
-        {
-            if (typeNamesClass(type, name)) owned.insert(handle);
-        }
         // MYT-542: members declared by an owned class. A member a subclass
         // inherits is declared by the ancestor and stays.
+        std::vector<int64_t> others;
         members.collectDeclaredBy(owned, others);
         for (const auto& [handle, info] : annotationHandles)
         {
             if (owned.count(info.ownerClassHandle)) others.push_back(handle);
         }
-        classes.assign(owned.begin(), owned.end());
+        // Members first: their dedup keys name the class handle.
+        for (int64_t handle : others)
+        {
+            releaseHandle(handle);
+        }
+        for (int64_t handle : owned)
+        {
+            releaseHandle(handle);
+        }
+        // Lookups through a removed class (an inherited member's cached
+        // query, keyed by the subclass handle) must not outlive it.
+        members.dropQueryCache();
     }
 
     void ReflectionContext::onClassRemoved(const runtimeTypes::klass::ClassDefinition& classDef)
@@ -204,21 +237,24 @@ namespace reflection
             dropMirrors();
             mirrorFactory.invalidate();
         }
-        std::vector<int64_t> classes;
-        std::vector<int64_t> others;
-        collectHandlesOf(classDef, classes, others);
-        // Members first: their dedup keys name the class handle.
-        for (int64_t handle : others)
+        std::unordered_set<int64_t> owned;
+        for (const auto& [handle, definition] : classHandles)
         {
-            releaseHandle(handle);
+            if (definition.get() == &classDef) owned.insert(handle);
         }
-        for (int64_t handle : classes)
+        collectNaming(classDef.getName(), owned);
+        releaseOwned(std::move(owned));
+    }
+
+    void ReflectionContext::onInterfaceRemoved(const runtimeTypes::klass::InterfaceDefinition& iface)
+    {
+        std::unordered_set<int64_t> owned;
+        for (const auto& [handle, record] : typeMirrors)
         {
-            releaseHandle(handle);
+            if (record.kind == TypeMirrorKind::Interface && record.ifaceIdentity == &iface) owned.insert(handle);
         }
-        // Lookups through the removed class (an inherited member's cached
-        // query, keyed by the subclass handle) must not outlive it.
-        members.dropQueryCache();
+        collectNaming(iface.getName(), owned);
+        releaseOwned(std::move(owned));
     }
 
     void ReflectionContext::releaseHandle(int64_t handle)
@@ -243,15 +279,11 @@ namespace reflection
     void ReflectionContext::releaseClassHandle(int64_t handle)
     {
         classMirrors.erase(handle);
-        // MYT-600: array handles live only in arrayHandleTypes.
-        auto arrayIt = arrayHandleTypes.find(handle);
-        if (arrayIt != arrayHandleTypes.end())
+        // MYT-544 (MYT-600): arrays, interfaces, primitives and type
+        // parameters live only in typeMirrors.
+        if (typeMirrors.count(handle))
         {
-            if (arrayIt->second)
-            {
-                canonicalStringToHandle.erase(arrayIt->second->toCanonicalString());
-            }
-            arrayHandleTypes.erase(arrayIt);
+            releaseTypeMirror(handle);
             return;
         }
 

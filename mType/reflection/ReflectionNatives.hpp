@@ -613,12 +613,6 @@ namespace reflection
          */
         static value::Value __reflect_getConstructorParameters(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
-        /**
-         * @brief Get parameter type as Class
-         * args[0]: typeHandle (int)
-         * Returns: Class object
-         */
-        static value::Value __reflect_getParameterType(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
         // ========== MYT-543: Canonical Mirror Natives (ReflectionNatives_Mirrors.cpp) ==========
         // Object-returning twins of the lookup natives (`__reflect_<name>Mirror`:
@@ -635,6 +629,40 @@ namespace reflection
         static value::Value __reflect_methodInvoke(void* userData, NativeContext& ctx, std::span<const value::Value> args);
         /// args: (ctor:Constructor, args:Object[]) -> Object
         static value::Value __reflect_constructorNewInstance(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+
+        // ========== MYT-544: type kinds (ReflectionNatives_TypeKinds.cpp) ==========
+        // args[0] is a class handle of any kind; Mirror twins are registered
+        // with the rest (registerTypeKindNatives).
+        static void registerTypeKindNatives(environment::registry::NativeRegistry& registry, void* context);
+
+        static value::Value __reflect_isPrimitive(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        static value::Value __reflect_isValueClass(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        static value::Value __reflect_isTypeParameter(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        /// int -> Int (a handle, 0 when there is no box: void, lambda, any non-primitive)
+        static value::Value __reflect_getBoxedType(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        /// Int -> int (a handle, 0 for anything but Int, Float, Bool, String)
+        static value::Value __reflect_getUnboxedType(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        /// A type parameter's bounds (int[]; [Object] when none declared)
+        static value::Value __reflect_getBounds(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        /// The type-parameter handles a class or interface declares (int[])
+        static value::Value __reflect_getTypeParameterHandles(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+
+        // ========== MYT-546: member types (ReflectionNatives_MemberTypes.cpp) ==========
+        // Class handles of declared types (Mirror twins in registerMirrorNatives)
+        // and nullability; args[0] is a member (or class) handle.
+        static void registerMemberTypeNatives(environment::registry::NativeRegistry& registry, void* context);
+
+        static value::Value __reflect_getFieldTypeHandle(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        static value::Value __reflect_isFieldNullable(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        static value::Value __reflect_getMethodReturnTypeHandle(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        static value::Value __reflect_isMethodReturnNullable(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        static value::Value __reflect_getMethodParamTypeHandles(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        static value::Value __reflect_getMethodParamNullability(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        static value::Value __reflect_getConstructorParamTypeHandles(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        static value::Value __reflect_getConstructorParamNullability(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        static value::Value __reflect_getMethodTypeParameterHandles(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        static value::Value __reflect_getMethodTypeParameterNames(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        static value::Value __reflect_getInterfaceHandles(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
         // ========== MYT-543: access-checked operations (ReflectionNatives_Access.cpp) ==========
         // Shared by the int-handle natives and the mirror natives, so the two

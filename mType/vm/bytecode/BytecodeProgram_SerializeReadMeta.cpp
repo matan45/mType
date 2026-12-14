@@ -210,6 +210,13 @@ namespace vm::bytecode
         method.returnNullable = BytecodeIOHelper::readPrimitive<bool>(in);  // v16
         method.parameterNullable = BytecodeIOHelper::readPrimitiveVector<bool>(in);  // v17
         method.mutatesThis = BytecodeIOHelper::readPrimitive<bool>(in);  // v18
+        // v19 (MYT-545): async, synthetic, type parameters with bounds, link name.
+        method.isAsync = BytecodeIOHelper::readPrimitive<bool>(in);
+        method.isSynthetic = BytecodeIOHelper::readPrimitive<bool>(in);
+        method.typeParameters = BytecodeIOHelper::readStringVector(in);
+        method.typeParameterBounds = BytecodeIOHelper::readStringVectorList(
+            in, constants::security::MAX_PARAMETERS_PER_FUNCTION);
+        method.linkName = BytecodeIOHelper::readString(in);
     }
 
     void BytecodeProgram::readConstructorMetadata(std::istream& in, ConstructorMetadata& ctor) {
@@ -240,6 +247,7 @@ namespace vm::bytecode
             const size_t parameterIndex = BytecodeIOHelper::readPrimitive<size_t>(in);
             ctor.trivialAssignments.emplace_back(std::move(fieldName), parameterIndex);
         }
+        ctor.linkName = BytecodeIOHelper::readString(in);  // v19 (MYT-545)
     }
 
     void BytecodeProgram::readClassMetadata(std::istream& in, ClassMetadata& classMeta) {
@@ -287,6 +295,11 @@ namespace vm::bytecode
         for (auto& ctor : classMeta.constructors) {
             readConstructorMetadata(in, ctor);
         }
+
+        // v19 (MYT-545): visibility and generic-parameter bounds.
+        classMeta.visibility = BytecodeIOHelper::readPrimitive<uint8_t>(in);
+        classMeta.genericParameterBounds = BytecodeIOHelper::readStringVectorList(
+            in, constants::security::MAX_PARAMETERS_PER_FUNCTION);
     }
 
     void BytecodeProgram::readClasses(std::istream& in) {
@@ -353,6 +366,8 @@ namespace vm::bytecode
         sig.genericTypeParameters = BytecodeIOHelper::readStringVector(in);
         sig.returnNullable = BytecodeIOHelper::readPrimitive<bool>(in);  // v16
         sig.parameterNullable = BytecodeIOHelper::readPrimitiveVector<bool>(in);  // v17
+        sig.genericTypeParameterBounds = BytecodeIOHelper::readStringVectorList(  // v19
+            in, constants::security::MAX_PARAMETERS_PER_FUNCTION);
     }
 
     void BytecodeProgram::readInterfaceMetadata(std::istream& in, InterfaceMetadata& meta) {
@@ -367,6 +382,11 @@ namespace vm::bytecode
         for (auto& method : meta.methods) {
             readInterfaceMethodSignature(in, method);
         }
+
+        // v19 (MYT-545): annotations and generic-parameter bounds.
+        readAnnotationList(in, meta.annotations);
+        meta.genericParameterBounds = BytecodeIOHelper::readStringVectorList(
+            in, constants::security::MAX_PARAMETERS_PER_FUNCTION);
     }
 
     void BytecodeProgram::readInterfaces(std::istream& in) {

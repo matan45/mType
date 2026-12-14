@@ -492,5 +492,22 @@ namespace tests::testSuite
                         errorPath + "script_inherited_missing_update_error.mt",
                         TestType::ERROR_EXPECTED,
                         "required onUpdate method");
+
+        // ===== MYT-545: ANNOTATIONS ON AN INTERFACE DECLARATION =====
+
+        addOutputVerificationTest("MYT-545 Interface Annotations Parse",
+                                  passPath + "myt545InterfaceAnnotationParses.mt");
+        addTestFromFile("MYT-545 Interface @Script Rejected",
+                        errorPath + "myt545InterfaceScriptAnnotation.mt",
+                        TestType::ERROR_EXPECTED,
+                        "@Script cannot be applied to interface 'Behaviour'");
+        addTestFromFile("MYT-545 Interface Duplicate Annotation",
+                        errorPath + "myt545InterfaceDuplicateAnnotation.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Duplicate annotation '@Tagged' on interface");
+        addTestFromFile("MYT-545 Interface Unknown Annotation",
+                        errorPath + "myt545InterfaceUnknownAnnotation.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Unknown annotation '@Nope'");
     }
 }

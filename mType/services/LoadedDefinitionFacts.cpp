@@ -107,7 +107,13 @@ namespace services
         method.setReturnNullable(metadata.returnNullable);
         method.setParameterNullable(metadata.parameterNullable);  // MYT-596
         method.setMutatesThis(metadata.mutatesThis);  // MYT-631
-        method.setTypeParameterNamesKnown(false);  // MYT-630: not recorded in MethodMetadata
+        // MYT-545 (format v19): the facts the source registrar sets. The type
+        // parameters are recorded now, so MYT-630's checks apply as from source.
+        method.setIsAsync(metadata.isAsync);
+        method.setSynthetic(metadata.isSynthetic);
+        method.setGenericTypeParameters(typeParameters(metadata.typeParameters, metadata.typeParameterBounds));
+        method.setTypeParameterNamesKnown(true);
+        method.setLinkName(metadata.linkName);
         // MYT-612: the declared types, as ClassRegistrar sets them; none when
         // a record is untyped (written before MYT-612).
         method.setReturnType(::types::RecordedType::valueType(metadata.returnType));
@@ -173,11 +179,37 @@ namespace services
             signature.parameters.emplace_back(parameterName(metadata.parameterNames, i),
                                               typeOf(metadata.parameterTypes[i]));
         }
-        for (const auto& typeParameter : metadata.genericTypeParameters)
-        {
-            signature.genericParameters.push_back(ast::GenericTypeParameter(typeParameter));
-        }
+        signature.genericParameters =
+            typeParameters(metadata.genericTypeParameters, metadata.genericTypeParameterBounds);  // MYT-545
         return signature;
+    }
+
+    std::vector<ast::GenericTypeParameter> LoadedDefinitionFacts::typeParameters(
+        const std::vector<std::string>& names, const std::vector<std::vector<std::string>>& bounds)
+    {
+        std::vector<ast::GenericTypeParameter> parameters;
+        parameters.reserve(names.size());
+        for (size_t i = 0; i < names.size(); ++i)
+        {
+            parameters.push_back(i < bounds.size() ? ast::GenericTypeParameter(names[i], bounds[i])
+                                                   : ast::GenericTypeParameter(names[i]));
+        }
+        return parameters;
+    }
+
+    void LoadedDefinitionFacts::applyConstructor(runtimeTypes::klass::ConstructorDefinition& constructor,
+                                                 const Program::ConstructorMetadata& metadata)
+    {
+        constructor.setLinkName(metadata.linkName);  // MYT-545
+    }
+
+    void LoadedDefinitionFacts::applyClass(runtimeTypes::klass::ClassDefinition& classDef,
+                                           const Program::ClassMetadata& metadata)
+    {
+        // MYT-545: anything but PRIVATE (1) reads as the default, PUBLIC.
+        classDef.setVisibility(metadata.visibility == static_cast<uint8_t>(ast::VisibilityModifier::PRIVATE)
+                                   ? ast::VisibilityModifier::PRIVATE
+                                   : ast::VisibilityModifier::PUBLIC);
     }
 
     ast::AccessModifier LoadedDefinitionFacts::constructorAccess(const Program::ConstructorMetadata& metadata)

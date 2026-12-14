@@ -1,7 +1,8 @@
 #include "ReflectionNatives.hpp"
 #include <cstddef>
 #include <cstdint>
-#include "ReflectionArrayMirror.hpp"
+#include "ReflectionTypeMirror.hpp"
+#include "core/MemberTypes.hpp"
 #include "core/ReflectionContext.hpp"
 #include "core/ReflectionErrors.hpp"
 #include "../errors/RuntimeException.hpp"
@@ -69,15 +70,13 @@ namespace reflection
             throw errors::RuntimeException("Invalid constructor handle");
         }
 
-        const auto& params = ctorInfo.constructor->getParametersWithTypes();
-        auto result = std::make_shared<NativeArray>(params.size(), ValueType::STRING);
-
-        for (size_t i = 0; i < params.size(); ++i)
+        // MYT-546: canonical names of the declared types ("Box<Int>", "int[]").
+        std::vector<std::string> names;
+        for (const auto& type : MemberTypes::parameterTypes(*ctorInfo.constructor))
         {
-            result->set(static_cast<int>(i), valueTypeToTypeName(params[i].second.basicType));
+            names.push_back(MemberTypes::nameOf(type));
         }
-
-        return result;
+        return type_mirror::stringArray(names);
     }
 
     Value ReflectionNatives::__reflect_getConstructorParamCount(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)

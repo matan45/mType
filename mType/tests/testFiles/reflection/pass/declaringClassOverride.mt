@@ -2,8 +2,7 @@
 // lookup went through: an override is declared by the subclass, an inherited
 // method by the parent, a shadowing field by the subclass, an inherited field
 // by the parent, a constructor by its own class.
-// (__reflect_getName: Method/Field have no Class-typed getDeclaringClass()
-// until MYT-546.)
+// (MYT-546: getDeclaringClass() returns the Class.)
 import * from "../../lib/reflect/Class.mt";
 
 class Base {
@@ -37,14 +36,14 @@ class Derived extends Base {
 }
 
 Class derived = Class::forName("Derived");
-print("override greet: " + __reflect_getName(derived.getMethod("greet", 0).getDeclaringClassHandle()));
-print("inherited method: " + __reflect_getName(derived.getMethod("inherited", 0).getDeclaringClassHandle()));
-print("shadowing field: " + __reflect_getName(derived.getField("shared").getDeclaringClassHandle()));
-print("inherited field: " + __reflect_getName(derived.getField("baseOnly").getDeclaringClassHandle()));
-print("constructor: " + __reflect_getName(derived.getConstructor(0).getDeclaringClassHandle()));
+print("override greet: " + derived.getMethod("greet", 0).getDeclaringClass().getName());
+print("inherited method: " + derived.getMethod("inherited", 0).getDeclaringClass().getName());
+print("shadowing field: " + derived.getField("shared").getDeclaringClass().getName());
+print("inherited field: " + derived.getField("baseOnly").getDeclaringClass().getName());
+print("constructor: " + derived.getConstructor(0).getDeclaringClass().getName());
 
 Class base = Class::forName("Base");
-print("parent's own greet: " + __reflect_getName(base.getMethod("greet", 0).getDeclaringClassHandle()));
+print("parent's own greet: " + base.getMethod("greet", 0).getDeclaringClass().getName());
 
 // Expected output:
 // override greet: Derived

@@ -1,0 +1,8 @@
+name: Box<Source<Num>>
+closed: true, interface: false
+argument: Source<Num>, interface: true, closed: true
+inner argument: Num
+same closed interface: true
+raw: Source, open differs: true
+open Source params: T
+closed lists methods: 1

@@ -1,7 +1,9 @@
 #include "ReflectionNatives.hpp"
+#include <cctype>
 #include <cstddef>
 #include <cstdint>
-#include "ReflectionArrayMirror.hpp"
+#include "ReflectionTypeMirror.hpp"
+#include "core/MemberTypes.hpp"
 #include "core/ReflectionContext.hpp"
 #include "core/ReflectionErrors.hpp"
 #include "../errors/RuntimeException.hpp"
@@ -60,7 +62,7 @@ namespace reflection
         bool declaredOnly = extractBool(args[1], "__reflect_getMethods", "declaredOnly");
 
         // MYT-213 / MYT-274 / MYT-542: see MemberLookup::methods.
-        return toHandleArray(ReflectionContext::of(userData, ctx).methodMirrors(classHandle, declaredOnly));
+        return toHandleArray(ReflectionContext::of(userData, ctx).methodMirrors(ctx.env, classHandle, declaredOnly));
     }
 
     Value ReflectionNatives::__reflect_getMethodReturnType(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
@@ -75,7 +77,8 @@ namespace reflection
             throw errors::RuntimeException("Invalid method handle");
         }
 
-        return valueTypeToTypeName(methodInfo.method->getReturnType());
+        // MYT-546: the declared type's canonical name, not its value type ("Object").
+        return MemberTypes::nameOf(MemberTypes::returnType(*methodInfo.method));
     }
 
     Value ReflectionNatives::__reflect_getMethodParamTypes(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
@@ -90,18 +93,13 @@ namespace reflection
             throw errors::RuntimeException("Invalid method handle");
         }
 
-        const auto& params = methodInfo.method->getParameters();
-        const bool skipThis = !methodInfo.method->isStatic() && !params.empty();
-        const size_t startIndex = skipThis ? 1 : 0;
-        const size_t userParamCount = params.size() - startIndex;
-        auto result = std::make_shared<NativeArray>(userParamCount, ValueType::STRING);
-
-        for (size_t i = startIndex; i < params.size(); ++i)
+        // MYT-546: canonical names of the declared types, `this` excluded.
+        std::vector<std::string> names;
+        for (const auto& type : MemberTypes::parameterTypes(*methodInfo.method))
         {
-            result->set(static_cast<int>(i - startIndex), valueTypeToTypeName(params[i].second.basicType));
+            names.push_back(MemberTypes::nameOf(type));
         }
-
-        return result;
+        return type_mirror::stringArray(names);
     }
 
     Value ReflectionNatives::__reflect_getMethodParamCount(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
@@ -175,7 +173,9 @@ namespace reflection
             throw errors::RuntimeException("Invalid method handle");
         }
 
-        return methodInfo.method->isGeneric();
+        // MYT-546: declares type parameters (`<U>`); MethodDefinition::isGeneric()
+        // only says it has unified type data.
+        return methodInfo.method->declaresTypeParameters();
     }
 
     Value ReflectionNatives::__reflect_invokeMethod(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
@@ -209,8 +209,11 @@ namespace reflection
         auto classDef = registry.getClass(classHandle);
         if (!classDef)
         {
-            if (auto arrayType = array_mirror::typeOf(registry, classHandle)) ReflectionErrors::raise(ctx.env, Kind::NoSuchMethod, "Array class '" + array_mirror::name(arrayType) + "' has no static methods");
-            throw errors::RuntimeException("Invalid class handle");
+            // MYT-544: "Array class 'Num[]' has no static methods" (and alike).
+            std::string kind = type_mirror::kindName(registry, classHandle);
+            kind[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(kind[0])));
+            ReflectionErrors::raise(ctx.env, Kind::NoSuchMethod,
+                                    kind + " '" + registry.canonicalClassName(classHandle) + "' has no static methods");
         }
 
         const MethodHandleInfo* methodInfo = registry.getMethodInfo(methodHandle);

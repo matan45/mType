@@ -11,7 +11,7 @@ Class plainClass = Class::forName("Plain");
 
 print("isGeneric: " + plainClass.isGeneric());
 
-string[] params = plainClass.getTypeParameters();
+string[] params = plainClass.getTypeParameterNames();
 print("Type param count: " + params.length);
 
 Class[] args = plainClass.getTypeArguments();

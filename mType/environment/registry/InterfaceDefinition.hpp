@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <string>
 #include "../../ast/GenericTypeParameter.hpp"
+#include "../../ast/nodes/annotations/AnnotationNode.hpp"
 #include "../../types/UnifiedType.hpp"
 #include "../../value/ValueType.hpp"
 #include <vector>
@@ -43,6 +44,8 @@ namespace runtimeTypes::klass {
         std::vector<std::string> extendsInterfaces; // Interface inheritance
         bool isGenericInterface;
         bool finalInterface; // NEW: Final modifier to prevent extension
+        // MYT-545: the declaration's retained annotations (`@X interface I`).
+        std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>> annotations;
 
     public:
         const std::string& getName() const { return name; }
@@ -139,6 +142,22 @@ namespace runtimeTypes::klass {
         // NEW: Final modifier methods
         bool isFinal() const { return finalInterface; }
         void setFinal(bool isFinal) { finalInterface = isFinal; }
+
+        // MYT-545: annotations, with ClassDefinition's lookup API.
+        const std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>& getAnnotations() const
+        {
+            return annotations;
+        }
+        void addAnnotation(std::shared_ptr<ast::nodes::annotations::AnnotationNode> annotation)
+        {
+            annotations.push_back(std::move(annotation));
+        }
+        std::shared_ptr<ast::nodes::annotations::AnnotationNode> getAnnotation(const std::string& annotationName) const
+        {
+            for (const auto& a : annotations) if (a && a->getName() == annotationName) return a;
+            return nullptr;
+        }
+        bool hasAnnotation(const std::string& annotationName) const { return getAnnotation(annotationName) != nullptr; }
 
     private:
         // Helper method to convert UnifiedType to ValueType

@@ -1,5 +1,6 @@
 #include "ClassRegistrar.hpp"
 #include "AnnotationRetention.hpp"
+#include "MemberLinkName.hpp"
 #include "../../MethodSignature.hpp"
 #include "../analysis/ValueThisMutation.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
@@ -57,6 +58,7 @@ namespace vm::compiler::registration
         classDef->setFinal(classNode->isFinal());
         classDef->setAbstract(classNode->isAbstract());
         classDef->setValueClass(classNode->isValueClass());
+        classDef->setVisibility(classNode->getVisibility());  // MYT-545
 
         for (const auto& annotation : classNode->getAnnotations()) {
             if (!annotation) continue;
@@ -100,6 +102,7 @@ namespace vm::compiler::registration
                 emptyParams,
                 nullptr
             );
+            defaultCtor->setLinkName(MemberLinkName::constructor(emptyParams, classNode->getClassName()));  // MYT-545
             classDef->addConstructor(defaultCtor);
             return;
         }
@@ -113,6 +116,8 @@ namespace vm::compiler::registration
                 ctorNode->getBody(),
                 ctorNode->getAccessModifier()
             );
+            ctorDef->setLinkName(MemberLinkName::constructor(  // MYT-545
+                ctorNode->getParametersWithTypes(), classNode->getClassName()));
 
             // MYT-108: copy ctor annotations (drop SOURCE-retention per MYT-109).
             for (const auto& annotation : ctorNode->getAnnotations()) {
@@ -236,6 +241,7 @@ namespace vm::compiler::registration
 
             methodDef->setSourceLocation(methodNode->getLocation());
             methodDef->setMutatesThis(mutating.count(methodNode) > 0);
+            methodDef->setLinkName(MemberLinkName::method(*methodNode, className));  // MYT-545
 
             if (methodNode->getGenericReturnType()) {
                 methodDef->setUnifiedReturnType(

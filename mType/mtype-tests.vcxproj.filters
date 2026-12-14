@@ -1058,6 +1058,9 @@
     <ClCompile Include="tests\suites\LibraryTestSuite_FormatV16.cpp">
       <Filter>suites</Filter>
     </ClCompile>
+    <ClCompile Include="tests\suites\LibraryTestSuite_FormatV19.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
     <ClCompile Include="tests\suites\LibraryTestSuite_NetErrors.cpp">
       <Filter>suites</Filter>
     </ClCompile>
@@ -1202,6 +1205,15 @@
       <Filter>testFiles\annotation\error</Filter>
     </None>
     <None Include="tests\testFiles\annotation\error\missing_required_param_error.mt">
+      <Filter>testFiles\annotation\error</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\error\myt545InterfaceDuplicateAnnotation.mt">
+      <Filter>testFiles\annotation\error</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\error\myt545InterfaceScriptAnnotation.mt">
+      <Filter>testFiles\annotation\error</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\error\myt545InterfaceUnknownAnnotation.mt">
       <Filter>testFiles\annotation\error</Filter>
     </None>
     <None Include="tests\testFiles\annotation\error\non_exception_class_error.mt">
@@ -1586,6 +1598,12 @@
       <Filter>testFiles\annotation\pass</Filter>
     </None>
     <None Include="tests\testFiles\annotation\pass\multiple_exceptions_pass.mt">
+      <Filter>testFiles\annotation\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\pass\myt545InterfaceAnnotationParses.expected">
+      <Filter>testFiles\annotation\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\pass\myt545InterfaceAnnotationParses.mt">
       <Filter>testFiles\annotation\pass</Filter>
     </None>
     <None Include="tests\testFiles\annotation\pass\override_grandparent_pass.expected">
@@ -15586,6 +15604,15 @@
     <None Include="tests\testFiles\library\pass\myt538ReflectCtorAccess.mt">
       <Filter>testFiles\library\pass</Filter>
     </None>
+    <None Include="tests\testFiles\library\pass\myt545MetadataFacts.mt">
+      <Filter>testFiles\library\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\library\pass\myt546MemberTypesMtc.expected">
+      <Filter>testFiles\library\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\library\pass\myt546MemberTypesMtc.mt">
+      <Filter>testFiles\library\pass</Filter>
+    </None>
     <None Include="tests\testFiles\library\pass\myt611MtcFacts.mt">
       <Filter>testFiles\library\pass</Filter>
     </None>
@@ -17320,7 +17347,7 @@
     <None Include="tests\testFiles\reflection\error\methodNotFound.mt">
       <Filter>testFiles\reflection\error</Filter>
     </None>
-    <None Include="tests\testFiles\reflection\error\myt600ArrayComponentPrimitive.mt">
+    <None Include="tests\testFiles\reflection\error\myt544ForNameUnknownArrayElement.mt">
       <Filter>testFiles\reflection\error</Filter>
     </None>
     <None Include="tests\testFiles\reflection\error\myt600ArrayForNameUnknownElement.mt">
@@ -17788,6 +17815,126 @@
     <None Include="tests\testFiles\reflection\pass\modifierUtilities.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\pass\myt544ArrayComponentPrimitive.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544ArrayComponentPrimitive.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544ArrayMirror.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544ArrayMirror.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544BoxedUnboxedRelation.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544BoxedUnboxedRelation.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544ForNameClosedWithInterfaceArg.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544ForNameClosedWithInterfaceArg.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544InterfaceAnnotations.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544InterfaceAnnotations.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544InterfaceMirrorMethods.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544InterfaceMirrorMethods.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544IsAssignableFromInterfaceTransitive.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544IsAssignableFromInterfaceTransitive.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544IsInstanceHotLoop.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544IsInstanceHotLoop.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544IsInstanceValueClass.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544IsInstanceValueClass.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544NewInstanceRejected.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544NewInstanceRejected.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544PrimitiveMirror.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544PrimitiveMirror.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544TypeParameterBounds.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544TypeParameterBounds.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544ValueClassPredicate.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt544ValueClassPredicate.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt546ClassToString.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt546ClassToString.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt546FieldTypeIsClass.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt546FieldTypeIsClass.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt546ImportOnlyFieldMt.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt546ImportOnlyFieldMt.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt546InterfacesAreClasses.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt546InterfacesAreClasses.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt546MethodReturnTypeIsClass.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt546MethodReturnTypeIsClass.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt546MethodTypeParameters.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt546MethodTypeParameters.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt546ParameterTypesAreClasses.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt546ParameterTypesAreClasses.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\pass\myt599ArrayTypeArgReflection.expected">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
@@ -17939,6 +18086,9 @@
       <Filter>testFiles\scriptapi</Filter>
     </None>
     <None Include="tests\testFiles\scriptapi\myt538ReflectFooSecond.mt">
+      <Filter>testFiles\scriptapi</Filter>
+    </None>
+    <None Include="tests\testFiles\scriptapi\myt544InterfaceMirror.mt">
       <Filter>testFiles\scriptapi</Filter>
     </None>
     <None Include="tests\testFiles\scriptapi\myt612Functions.mt">

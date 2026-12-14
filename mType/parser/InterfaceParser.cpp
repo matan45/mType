@@ -9,6 +9,7 @@
 #include "utilities/ParameterParser.hpp"
 #include "utilities/AccessModifierParser.hpp"
 #include "utilities/VisibilityParser.hpp"
+#include "utilities/AnnotationParser.hpp"
 #include "../token/TokenType.hpp"
 #include "../ast/GenericType.hpp"
 #include "../ast/nodes/classes/InterfaceNode.hpp"
@@ -51,6 +52,10 @@ namespace parser
 
     std::unique_ptr<InterfaceNode> InterfaceParser::parseInterface()
     {
+        // MYT-545: `@X interface I` (StatementTypeDetector routes it here), as
+        // ClassParser::parseClass does for classes.
+        auto annotations = AnnotationParser::parseAnnotations(tokenStream, &context);
+
         // Step 1: Validate declaration context
         validateInterfaceDeclarationContext();
 
@@ -97,6 +102,10 @@ namespace parser
         // Step 6: Set final attributes and return
         interfaceNode->setFinal(isFinal);
         interfaceNode->setVisibility(visibility);
+        for (auto& annotation : annotations)
+        {
+            interfaceNode->addAnnotation(std::move(annotation));
+        }
         return interfaceNode;
     }
 

@@ -15,9 +15,12 @@ namespace reflection
 
     std::string ReflectionContext::canonicalClassName(int64_t classHandle) const
     {
-        if (auto arrayType = getArrayType(classHandle))
+        // MYT-544: "Num[]", "Comparable<Int>" / "Comparable", "int", "T".
+        if (const TypeMirrorRecord* record = typeMirror(classHandle))
         {
-            return arrayType->toCanonicalString();
+            const bool named = record->kind == TypeMirrorKind::Primitive ||
+                               record->kind == TypeMirrorKind::TypeParameter;
+            return named ? record->name : record->type->toCanonicalString();
         }
         auto classDef = getClass(classHandle);
         if (!classDef)

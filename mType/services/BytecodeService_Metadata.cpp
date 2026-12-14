@@ -154,18 +154,19 @@ namespace services
         {
             if (interfaceRegistry->hasInterface(ifaceMeta.name)) continue;
 
-            std::vector<ast::GenericTypeParameter> genericParams;
-            for (const auto& paramName : ifaceMeta.genericParameters) {
-                genericParams.push_back(ast::GenericTypeParameter(paramName));
-            }
-
             auto interfaceDef = std::make_shared<runtimeTypes::klass::InterfaceDefinition>(
-                ifaceMeta.name, genericParams, ifaceMeta.extendsInterfaces);
+                ifaceMeta.name,
+                LoadedDefinitionFacts::typeParameters(ifaceMeta.genericParameters, ifaceMeta.genericParameterBounds),
+                ifaceMeta.extendsInterfaces);
 
             interfaceDef->setFinal(ifaceMeta.isFinal);
 
             for (const auto& methodMeta : ifaceMeta.methods) {
                 interfaceDef->addMethodSignature(LoadedDefinitionFacts::interfaceMethod(methodMeta));  // MYT-612
+            }
+            // MYT-545: the declaration's annotations (format v19).
+            for (const auto& annotData : ifaceMeta.annotations) {
+                interfaceDef->addAnnotation(buildAnnotationNodeFromMetadata(annotData));
             }
 
             interfaceRegistry->registerInterface(ifaceMeta.name, interfaceDef);
@@ -180,13 +181,11 @@ namespace services
 
         for (const auto& classMeta : classes)
         {
-            std::vector<ast::GenericTypeParameter> genericParams;
-            for (const auto& paramName : classMeta.genericParameters)
-            {
-                genericParams.push_back(ast::GenericTypeParameter(paramName));
-            }
-
-            auto classDef = std::make_shared<ClassDefinition>(classMeta.name, genericParams);
+            // MYT-545: with the bounds recorded beside the names.
+            auto classDef = std::make_shared<ClassDefinition>(
+                classMeta.name,
+                LoadedDefinitionFacts::typeParameters(classMeta.genericParameters, classMeta.genericParameterBounds));
+            LoadedDefinitionFacts::applyClass(*classDef, classMeta);
 
             if (!classMeta.parentClassName.empty())
             {
@@ -407,6 +406,7 @@ namespace services
                 nullptr,
                 LoadedDefinitionFacts::constructorAccess(ctorMeta)
             );
+            LoadedDefinitionFacts::applyConstructor(*ctorDef, ctorMeta);  // MYT-545
 
             // MYT-108: restore constructor annotations from bytecode metadata.
             for (const auto& annotData : ctorMeta.annotations) {

@@ -1,4 +1,6 @@
 #include "InterfaceRegistrar.hpp"
+#include "AnnotationRetention.hpp"
+#include "../../../validation/AnnotationValidator.hpp"
 #include <cstddef>
 #include "../../../ast/nodes/functions/FunctionNode.hpp"
 #include "../../../ast/nodes/statements/ProgramNode.hpp"
@@ -112,6 +114,7 @@ namespace vm::compiler::registration
 
         auto interfaceDef = describeInterface(interfaceNode);
         rejectSameArityOverloads(interfaceNode, *interfaceDef);
+        ::validation::AnnotationValidator::validateInterfaceAnnotations(*interfaceDef, environment);  // MYT-545
 
         // Register interface FIRST (needed for hierarchy validation)
         interfaceRegistry->registerInterface(interfaceName, interfaceDef);
@@ -143,6 +146,13 @@ namespace vm::compiler::registration
 
         // Set final modifier
         interfaceDef->setFinal(interfaceNode->isFinal());
+
+        // MYT-545: retained annotations (SOURCE retention dropped, as for classes).
+        for (const auto& annotation : interfaceNode->getAnnotations()) {
+            if (annotation && shouldRetainAnnotation(*annotation, environment)) {
+                interfaceDef->addAnnotation(annotation);
+            }
+        }
 
         // Add method signatures
         for (const auto& method : interfaceNode->getMethods()) {

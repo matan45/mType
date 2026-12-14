@@ -35,7 +35,7 @@ Class shapeClass = Class::forName("Shape");
 print("Shape isInterface: " + shapeClass.isInterface());
 
 // Get implemented interfaces
-string[] interfaces = shapeClass.getInterfaces();
+string[] interfaces = shapeClass.getInterfaceNames();
 print("Number of interfaces: " + interfaces.length);
 
 for (int i = 0; i < interfaces.length; i = i + 1) {

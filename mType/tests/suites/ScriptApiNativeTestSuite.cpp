@@ -61,6 +61,8 @@ namespace tests::testSuite
             "mType/tests/testFiles/scriptapi/myt538ReflectFooFirst.mt";
         const std::string kMyt538FooSecond =
             "mType/tests/testFiles/scriptapi/myt538ReflectFooSecond.mt";
+        const std::string kMyt544Interface =
+            "mType/tests/testFiles/scriptapi/myt544InterfaceMirror.mt";
 
         // `source` compiled by an interpreter of its own and read back from
         // its .mtc: a program that has never run, as a host loads one.
@@ -672,6 +674,39 @@ namespace tests::testSuite
                 require(!sameObject(first, second), "MYT-543: the rebuilt Foo must get a new Class mirror");
                 require(sameObject(second, interp.callFunction("fooClass")),
                         "MYT-543: the rebuilt Foo's Class must be canonical too");
+            });
+
+        // === MYT-544: an interface mirror does not outlive its interface ===
+        addInterpreterCallbackTest("MYT-544 removing an interface drops its mirrors",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                interp.parseAndRegisterClasses(kMyt544Interface);
+                const int64_t handle = value::asInt(interp.callFunction("drawableHandle"));
+                reflection::ReflectionContext& context = contextOf(interp);
+                const size_t live = context.liveHandleCount();
+                auto env = interp.getEnvironment();
+                require(env->removeInterface("Drawable"), "Drawable should be registered");
+                // The interface's handle and its method mirror go.
+                require(context.liveHandleCount() + 2 <= live,
+                        "MYT-544: removing Drawable must drop its Class and Method mirrors");
+                const std::string error = errorOf([&] { (void)context.mirrorOf(env, handle); });
+                require(error.find("Stale reflection handle: its class was unloaded") != std::string::npos,
+                        "MYT-544: a removed interface's handle must be stale, got: " + error);
+            });
+
+        addInterpreterCallbackTest("MYT-544 cleanupUnusedInterfaces drops the mirrors of what it removes",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                interp.parseAndRegisterClasses(kMyt544Interface);
+                const int64_t handle = value::asInt(interp.callFunction("goneHandle"));
+                reflection::ReflectionContext& context = contextOf(interp);
+                auto env = interp.getEnvironment();
+                // The mirror holds the interface weakly: it does not keep it registered.
+                require(env->cleanupUnusedInterfaces() > 0, "Gone is used by nothing and should be removed");
+                require(!env->findInterface("Gone"), "Gone should be gone");
+                const std::string error = errorOf([&] { (void)context.mirrorOf(env, handle); });
+                require(error.find("Stale reflection handle") != std::string::npos,
+                        "MYT-544: a cleaned-up interface's handle must be stale, got: " + error);
             });
 
         setupNativeStackTests();

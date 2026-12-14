@@ -233,13 +233,37 @@ namespace environment
     bool Environment::removeInterface(const std::string& name)
     {
         if (!interfaceRegistry) return false;
+        // MYT-544: services (reflection) drop what they hold of it first.
+        if (auto interfaceDef = interfaceRegistry->findInterface(name))
+        {
+            for (const auto& slot : serviceSlots)
+            {
+                if (slot.hooks.onInterfaceRemoved) slot.hooks.onInterfaceRemoved(*interfaceDef);
+            }
+        }
         return interfaceRegistry->removeInterface(name);
     }
 
     size_t Environment::cleanupUnusedInterfaces()
     {
         if (!interfaceRegistry) return 0;
-        return interfaceRegistry->cleanupUnusedInterfaces();
+        bool hooked = false;
+        for (const auto& slot : serviceSlots)
+        {
+            hooked = hooked || static_cast<bool>(slot.hooks.onInterfaceRemoved);
+        }
+        if (!hooked)
+        {
+            return interfaceRegistry->cleanupUnusedInterfaces();
+        }
+        // MYT-544: one at a time, so each removal runs the hooks. The names
+        // are taken first: what is unused is decided before anything goes.
+        const auto unused = interfaceRegistry->findUnusedInterfaces();
+        for (const auto& name : unused)
+        {
+            removeInterface(name);
+        }
+        return unused.size();
     }
 
     std::vector<std::string> Environment::findUnusedInterfaces() const

@@ -90,6 +90,9 @@
     <ClInclude Include="vm\MethodSignature.hpp">
       <Filter>vm</Filter>
     </ClInclude>
+    <ClInclude Include="vm\bytecode\BytecodeFormatVersion.hpp">
+      <Filter>vm\bytecode</Filter>
+    </ClInclude>
     <ClInclude Include="vm\bytecode\BytecodeIOHelper.hpp">
       <Filter>vm\bytecode</Filter>
     </ClInclude>
@@ -165,7 +168,13 @@
     <ClInclude Include="vm\compiler\registration\FunctionRegistrar.hpp">
       <Filter>vm\compiler\registration</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\registration\InterfaceMetadataBuilder.hpp">
+      <Filter>vm\compiler\registration</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\registration\InterfaceRegistrar.hpp">
+      <Filter>vm\compiler\registration</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\compiler\registration\MemberLinkName.hpp">
       <Filter>vm\compiler\registration</Filter>
     </ClInclude>
     <ClInclude Include="vm\compiler\types\BoxOperatorPlan.hpp">
@@ -683,6 +692,9 @@
     <ClCompile Include="vm\compiler\registration\FunctionRegistrar.cpp">
       <Filter>vm\compiler\registration</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\registration\InterfaceMetadataBuilder.cpp">
+      <Filter>vm\compiler\registration</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\registration\InterfaceRegistrar.cpp">
       <Filter>vm\compiler\registration</Filter>
     </ClCompile>
@@ -690,6 +702,9 @@
       <Filter>vm\compiler\registration</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\registration\InterfaceRegistrar_TypeParameters.cpp">
+      <Filter>vm\compiler\registration</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\registration\MemberLinkName.cpp">
       <Filter>vm\compiler\registration</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\types\BoxOperatorPlan.cpp">

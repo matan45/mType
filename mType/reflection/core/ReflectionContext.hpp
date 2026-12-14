@@ -1,9 +1,12 @@
 #pragma once
 
 #include <unordered_map>
+#include <unordered_set>
 #include <cstddef>
+#include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 #include <cstdint>
 #include "MemberLookup.hpp"
@@ -11,6 +14,7 @@
 #include "MirrorRegistry.hpp"
 #include "ReflectionHandleInfo.hpp"
 #include "ReflectionId.hpp"
+#include "TypeMirrorRecord.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../types/UnifiedType.hpp"
 
@@ -75,13 +79,19 @@ namespace reflection
         // class native works on it unchanged.
         std::unordered_map<int64_t, ::types::UnifiedTypePtr> closedHandleReified;
 
-        // Reverse dedup map: closedHandleKey(...) for closed handles, the
-        // canonical string for array handles ("Num[]" never collides).
+        // Reverse dedup map: closedHandleKey(...) for closed class and closed
+        // interface handles, the canonical string for array and primitive
+        // handles ("Num[]", "int"; never colliding with a closed key's '@').
         std::unordered_map<std::string, int64_t> canonicalStringToHandle;
 
-        // MYT-600: array Class handles -> interned array type. Not in
-        // classHandles (no ClassDefinition) nor closedHandleReified.
-        std::unordered_map<int64_t, ::types::UnifiedTypePtr> arrayHandleTypes;
+        // MYT-544 (arrays MYT-600): Class handles with no ClassDefinition —
+        // arrays, interfaces, primitives, type parameters. Not in classHandles,
+        // so getClass() is null for them; TypeMirrorRecord says what they are.
+        std::unordered_map<int64_t, TypeMirrorRecord> typeMirrors;
+        // Open interface handles by definition (as classToHandle for classes).
+        std::unordered_map<const void*, int64_t> interfaceToHandle;
+        // Type-parameter handles by (declaring definition, index).
+        std::map<std::pair<const void*, size_t>, int64_t> typeParameterHandles;
 
         // ========== Canonical Script Mirrors (MYT-543) ==========
         // The canonical Class object of each class handle (open, closed,
@@ -96,10 +106,16 @@ namespace reflection
         // issued (a probe of the wrong table, garbage).
         void throwIfStale(int64_t id) const;
         void dropAll();
-        void collectHandlesOf(const runtimeTypes::klass::ClassDefinition& classDef,
-                              std::vector<int64_t>& classes, std::vector<int64_t>& others) const;
+        // Class handles whose type mentions `name` (closed generics, arrays).
+        void collectNaming(const std::string& name, std::unordered_set<int64_t>& owned) const;
+        // Releases `owned` with every handle that depends on one of them: type
+        // parameters they declare, members they declare, annotations they own.
+        void releaseOwned(std::unordered_set<int64_t> owned);
         void releaseClassHandle(int64_t handle);
+        // MYT-544: drops a type mirror's record and its dedup key.
+        void releaseTypeMirror(int64_t handle);
         void releaseAnnotationHandle(int64_t handle);
+        int64_t addTypeMirror(TypeMirrorRecord record);
 
         // MYT-542 (ReflectionContext_Members.cpp): the class a member query
         // runs on; nullptr for an array mirror (which has no members);
@@ -108,7 +124,24 @@ namespace reflection
         // The id of the mirror of a hit, created on first use.
         int64_t internField(const FieldHit& hit);
         int64_t internMethod(const MethodHit& hit);
+        int64_t internMethodOf(int64_t declaringHandle,
+                               const std::shared_ptr<runtimeTypes::klass::MethodDefinition>& method,
+                               const std::string& name);
         int64_t internConstructor(const ConstructorHit& hit);
+
+        // MYT-544 (ReflectionContext_Interfaces.cpp): the open interface
+        // handle behind an interface handle (open or closed), or 0.
+        int64_t openInterfaceHandle(int64_t classHandle) const;
+        // The abstract methods of an open interface handle's interface,
+        // built on first use.
+        const std::vector<std::shared_ptr<runtimeTypes::klass::MethodDefinition>>& interfaceMethodsOf(
+            int64_t openHandle);
+        // (declaring open interface handle, method) of every method the
+        // interface lists: its own, then (unless declaredOnly) the inherited
+        // ones, nearer (name, arity) hiding farther.
+        std::vector<std::pair<int64_t, std::shared_ptr<runtimeTypes::klass::MethodDefinition>>>
+        interfaceMethodHits(const std::shared_ptr<environment::Environment>& env, int64_t openHandle,
+                            bool declaredOnly);
 
         // MYT-543 (ReflectionContext_Mirrors.cpp): the canonical-object slot
         // of a live handle of `kind`, or nullptr.
@@ -120,9 +153,9 @@ namespace reflection
         void dropMirrors();
         [[noreturn]] static void raiseForged(const std::shared_ptr<environment::Environment>& env,
                                              const std::string& kindName);
-        // MYT-629: canonicalStringToHandle's key of a closed class handle.
-        static std::string closedHandleKey(const runtimeTypes::klass::ClassDefinition* baseDef,
-                                           const std::string& canonical);
+        // MYT-629: canonicalStringToHandle's key of a closed class handle
+        // (MYT-544: and of a closed interface handle, keyed by its interface).
+        static std::string closedHandleKey(const void* baseDef, const std::string& canonical);
 
     public:
         // Takes a fresh epoch from the process-wide epoch source.
@@ -155,6 +188,10 @@ namespace reflection
 
         /// Drops the entries of `classDef` and of its members (library unload).
         void onClassRemoved(const runtimeTypes::klass::ClassDefinition& classDef);
+
+        /// MYT-544: drops the mirrors of `iface` (a removed interface) and of
+        /// everything that depends on it.
+        void onInterfaceRemoved(const runtimeTypes::klass::InterfaceDefinition& iface);
 
         uint32_t currentEpoch() const { return epoch; }
         size_t liveHandleCount() const { return handleTypeMap.size(); }
@@ -193,6 +230,35 @@ namespace reflection
         /// MYT-600: the array type behind an array Class handle, or nullptr.
         ::types::UnifiedTypePtr getArrayType(int64_t handle) const;
 
+        // ========== MYT-544: Class handles of every kind (ReflectionContext_Types.cpp) ==========
+
+        /**
+         * @brief The record of a Class handle that is not a class (array,
+         * interface, primitive, type parameter); nullptr for a class handle
+         * or an id that is not live (a stale id throws the stale error).
+         */
+        const TypeMirrorRecord* typeMirror(int64_t handle) const;
+
+        /// The open handle of an interface, keyed by its definition.
+        int64_t getOrCreateInterfaceHandle(const std::shared_ptr<runtimeTypes::klass::InterfaceDefinition>& iface);
+
+        /// A closed interface type ("Comparable<Int>"), distinct from the open one.
+        int64_t getOrCreateClosedInterfaceHandle(const std::shared_ptr<runtimeTypes::klass::InterfaceDefinition>& iface,
+                                                 const ::types::UnifiedTypePtr& reified);
+
+        /// A primitive type: int, float, bool, string, void or lambda.
+        int64_t getOrCreatePrimitiveHandle(const ::types::UnifiedTypePtr& primitive, const std::string& name);
+
+        /// A type parameter, keyed by (declarer, index).
+        int64_t getOrCreateTypeParameterHandle(const TypeParameterSpec& spec);
+
+        /**
+         * @brief The interface behind an interface handle (open or closed),
+         * or nullptr for any other handle. An interface the registry has
+         * dropped since gives the stale-handle error (its handles go too).
+         */
+        std::shared_ptr<runtimeTypes::klass::InterfaceDefinition> getInterface(int64_t handle);
+
         // ========== Member Mirrors (MYT-542, ReflectionContext_Members.cpp) ==========
         //
         // Lookups on the class behind `classHandle` (open, closed or array).
@@ -206,7 +272,9 @@ namespace reflection
 
         int64_t methodMirror(const std::shared_ptr<environment::Environment>& env, int64_t classHandle,
                              const std::string& name, size_t paramCount, bool declaredOnly);
-        std::vector<int64_t> methodMirrors(int64_t classHandle, bool declaredOnly);
+        // MYT-544: `env` finds an interface's super-interfaces.
+        std::vector<int64_t> methodMirrors(const std::shared_ptr<environment::Environment>& env, int64_t classHandle,
+                                           bool declaredOnly);
 
         int64_t constructorMirror(const std::shared_ptr<environment::Environment>& env, int64_t classHandle,
                                   size_t paramCount, bool declaredOnly);

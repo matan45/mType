@@ -1,0 +1,7 @@
+Int: true
+String: true
+Money: true
+Wallet: false
+Payable: false
+int: false
+Money[]: false

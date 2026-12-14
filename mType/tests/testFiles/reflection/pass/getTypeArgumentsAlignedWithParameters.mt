@@ -17,7 +17,7 @@ class Pair<K, V> {
 
 Class pairSI = Class::forName("Pair<String, Int>");
 
-string[] params = pairSI.getTypeParameters();
+string[] params = pairSI.getTypeParameterNames();
 Class[] args = pairSI.getTypeArguments();
 
 print("Params length: " + params.length);

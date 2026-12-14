@@ -42,8 +42,15 @@ namespace runtimeTypes::klass
         // MYT-108: per-field annotations populated by ClassRegistrar.
         std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>> annotations;
 
+        // MYT-545: the name of the class that declares the field (set once by
+        // ClassDefinition::addInstanceField / addStaticField).
+        std::string declaringClassName;
+
     public:
         const std::string& getName() const { return name; }
+
+        const std::string& getDeclaringClassName() const { return declaringClassName; }
+        void setDeclaringClassName(std::string className) { declaringClassName = std::move(className); }
 
         // Legacy constructor for backward compatibility
         explicit FieldDefinition(const std::string& n, ValueType t, const Value& v = {},

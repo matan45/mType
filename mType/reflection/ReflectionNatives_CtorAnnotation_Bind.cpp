@@ -1,7 +1,7 @@
 #include "ReflectionNatives.hpp"
 #include <cstddef>
 #include <cstdint>
-#include "ReflectionArrayMirror.hpp"
+#include "ReflectionTypeMirror.hpp"
 #include "core/ReflectionContext.hpp"
 #include "core/ReflectionErrors.hpp"
 #include "../environment/Environment.hpp"
@@ -34,8 +34,8 @@ namespace reflection
         auto classDef = registry.getClass(classHandle);
         if (!classDef)
         {
-            if (auto arrayType = array_mirror::typeOf(registry, classHandle)) ReflectionErrors::raise(ctx.env, Kind::Instantiation, "Cannot instantiate array class: " + array_mirror::name(arrayType));
-            throw errors::RuntimeException("Invalid class handle");
+            // MYT-544: an array, interface, primitive or type parameter.
+            type_mirror::rejectInstantiation(registry, classHandle, ctx.env);
         }
 
         const ConstructorHandleInfo* ctorInfo = registry.getConstructorInfo(ctorHandle);
@@ -208,21 +208,8 @@ namespace reflection
         return result;
     }
 
-    Value ReflectionNatives::__reflect_getParameterType(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
-    {
-        validateArgCount(args, 1, "__reflect_getParameterType");
-        int64_t typeHandle = extractInt(args[0], "__reflect_getParameterType", "typeHandle");
-
-        // typeHandle is actually a class handle in this context.
-        auto& registry = ReflectionContext::of(userData, ctx);
-        auto classDef = registry.getClass(typeHandle);
-        if (classDef)
-        {
-            return classDef->getName();
-        }
-
-        return "unknown";
-    }
+    // MYT-546: __reflect_getParameterType (unused, a class handle's name or
+    // "unknown") was removed; Parameter.getType() returns a Class.
 
     // Annotation lookup-by-name natives. Each pair (get/has) walks the
     // annotation list on the target handle's definition (method/field/ctor)

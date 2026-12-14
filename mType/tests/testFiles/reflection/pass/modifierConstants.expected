@@ -5,6 +5,12 @@ STATIC = 8
 FINAL = 16
 ABSTRACT = 32
 ASYNC = 64
+SYNTHETIC = 128
+VALUE = 256
+INTERFACE = 512
+isValue(ASYNC) = false
+isSynthetic(SYNTHETIC) = true
+isInterface(INTERFACE | ABSTRACT) = true
 PUBLIC | STATIC = 9
 PRIVATE | STATIC | FINAL = 26
 publicStatic equals 9: true

@@ -34,5 +34,11 @@ namespace vm::runtime::utils
                                const std::string& receiverType,
                                const std::string& targetType,
                                const environment::Environment* env);
+
+        // MYT-544: the same rule from a type name alone, so the source may be
+        // an interface ("Comparable<Int>"): reflection's isAssignableFrom.
+        static bool isSubtype(const std::string& sourceType,
+                              const std::string& targetType,
+                              const environment::Environment* env);
     };
 }

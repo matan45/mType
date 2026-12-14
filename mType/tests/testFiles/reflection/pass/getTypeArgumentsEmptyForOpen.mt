@@ -18,7 +18,7 @@ print("isGeneric: " + containerOpen.isGeneric());
 print("isOpen: " + containerOpen.isOpen());
 print("isClosed: " + containerOpen.isClosed());
 
-string[] params = containerOpen.getTypeParameters();
+string[] params = containerOpen.getTypeParameterNames();
 print("Type param count: " + params.length);
 
 Class[] args = containerOpen.getTypeArguments();

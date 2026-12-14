@@ -11,13 +11,16 @@ sidebar_position: 8
 
 | Type | File | Role |
 |---|---|---|
-| `Class` | `lib/reflect/Class.mt` | A reflected class declaration. |
-| `Method` | `lib/reflect/Method.mt` | A reflected method on a class. |
-| `Field` | `lib/reflect/Field.mt` | A reflected field. |
-| `Constructor` | `lib/reflect/Constructor.mt` | A reflected constructor. |
+| `Class` | `lib/reflect/Class.mt` | Any type: a class, interface, array, primitive, value class or type parameter. |
+| `Method` | `lib/reflect/Class.mt` | A reflected method on a class or interface. |
+| `Field` | `lib/reflect/Class.mt` | A reflected field. |
+| `Constructor` | `lib/reflect/Class.mt` | A reflected constructor. |
+| `Parameter` | `lib/reflect/Class.mt` | A method's or constructor's parameter. |
 | `Annotation` | `lib/reflect/Annotation.mt` | A reflected annotation instance. |
 | `Library` | `lib/reflect/Library.mt` | Loaded `.mtcLib` introspection. |
-| `Modifier` | `lib/reflect/Modifier.mt` | Access modifier flags. |
+| `Modifier` | `lib/reflect/Modifier.mt` | Modifier flags. |
+
+`Field`, `Method`, `Constructor` and `Parameter` live in `Class.mt` (their types name `Class`, and an import cycle is an error); `Field.mt`, `Method.mt`, `Constructor.mt` and `Parameter.mt` import it, so importing any of them works.
 
 ## Looking up a Class
 
@@ -28,6 +31,23 @@ Class c = Class::forName("Service");
 print(c.getName());
 ```
 
+`forName` accepts every kind of type: `"Service"`, `"Box<Int>"`, `"Drawable"` (an interface), `"Comparable<Int>"`, `"int"`, `"void"`, `"int[]"`, `"Box<Int>[]"`. One `Class` type covers them all; the predicates tell them apart:
+
+| Method | True for |
+|---|---|
+| `isInterface()` | an interface, open or closed |
+| `isArray()` | an array; `getComponentType()` is its element type |
+| `isPrimitive()` | `int`, `float`, `bool`, `string`, `void` (and `lambda`) |
+| `isValueClass()` | a `value class` (`Int`, `String`, or your own) |
+| `isTypeParameter()` | a type parameter such as `T` of `Box` (from `getTypeParameters()`, or a member type) |
+| `isClosed()` | a closed generic (`Box<Int>`), class or interface |
+
+`getBoxedType()` gives `Int` for `int` (and `Float`, `Bool`, `String`); `getUnboxedType()` the way back; they stay different types. `getBounds()` gives a type parameter's bounds (`[Object]` when none is declared; `T extends Comparable<T>` gives the raw `Comparable`). `T` of `Box` and `T` of `List` are different mirrors.
+
+`isAssignableFrom(other)` follows superclasses and interfaces transitively and compares closed generics by their arguments. Arrays are invariant (`Animal[]` does not accept `Dog[]`, as `isClassOf` says), `Object` accepts every array and interface, and a primitive accepts only itself (`int` and `Int` differ). `isInstance(obj)` is `obj isClassOf` the type, value objects included; `null` is never an instance. `newInstance()` calls the public no-argument constructor; an interface, array, primitive or type parameter throws `InstantiationException`.
+
+An interface's `Class` lists its methods: `getDeclaredMethods()` its own, `getMethods()` its own and inherited ones. Each is public and abstract, declared by its interface, and `invoke` runs the receiver's implementation. An interface has no fields, constructors or superclass; `getInterfaces()` gives the interfaces it extends, and `getAnnotations()` the annotations on `@X interface I`.
+
 ## Listing Methods
 
 ```mtype
@@ -37,7 +57,7 @@ import * from "lib/reflect/Method.mt";
 Class c = Class::forName("Service");
 Method[] methods = c.getDeclaredMethods();
 for (Method m : methods) {
-    print(m.getName() + " : " + m.getReturnType());
+    print(m.getName() + " : " + m.getReturnType());   // a Class, printed by name
 }
 ```
 
@@ -45,7 +65,41 @@ for (Method m : methods) {
 
 `getMethod(name, n)` returns the first method with `n` parameters: instance methods along the superclass chain (overloads in declaration order), then static ones. Same-arity overloads are distinct `Method` objects in the listings.
 
-`getDeclaringClassHandle()` on a `Field`, `Method` or `Constructor` is the class that declares the member, also when the member was reached through a subclass. For a member reached through a closed generic type (`Box<Int>`) it is the open class (`Box`).
+`getDeclaringClass()` on a `Field`, `Method` or `Constructor` is the class that declares the member, also when the member was reached through a subclass. For a member reached through a closed generic type (`Box<Int>`) it is the open class (`Box`). (`getDeclaringClassHandle()` is deprecated.)
+
+## Member Types
+
+Member types are `Class` objects; the declared spelling is under `*Name()`:
+
+| `Class` form | String form | Notes |
+|---|---|---|
+| `Field.getType()` | `getTypeName()` | `isNullable()`: declared `?` |
+| `Method.getReturnType()` | `getReturnTypeName()` | `void` is a primitive `Class`; `isReturnNullable()` |
+| `Method.getParameterTypes()`, `Constructor.getParameterTypes()` | `getParameterTypeNames()` | |
+| `Parameter.getType()` | `getTypeName()` | `isNullable()` |
+| `Class.getInterfaces()` | `getInterfaceNames()` | |
+| `Class.getTypeParameters()`, `Method.getTypeParameters()` | `getTypeParameterNames()` | `Method.isGeneric()`: declares type parameters |
+
+```mtype
+class Holder<T> {
+    public T item;
+    public Holder<T>? next;
+    public int[] counts;
+}
+
+Class h = Class::forName("Holder");
+Field item = h.getDeclaredField("item");
+print(item.getType().isTypeParameter());           // true: Holder's T
+print(h.getDeclaredField("next").getType());       // Holder (erased)
+print(h.getDeclaredField("next").getTypeName());   // Holder<T>
+print(h.getDeclaredField("counts").getType());     // int[]
+```
+
+A bare type parameter is its own mirror. A type that mentions one is erased in the `Class` form, as Java's `getReturnType` does: `Holder<T>` gives the raw `Holder`, `T[]` gives the erasure of `T` (its first bound, else `Object`) plus `[]`. Names are canonical: `"Box<Int>"`, `"Map<String,Int>"`, `"int[]"`, `"string"`. `Class.toString()` is `getName()`, so concatenation and `print` show the name.
+
+Modifier bits of a class: `PUBLIC` (1) or `PRIVATE` (2, a `private class`), `FINAL` (16; value classes are final), `ABSTRACT` (32), `VALUE` (256), `INTERFACE` (512). Methods also use `STATIC` (8), `ASYNC` (64) and `SYNTHETIC` (128, the compiler's `equals`/`hashCode`).
+
+A class or interface loaded from a `.mtc` or `.mtcLib` (format version 19) reports the same facts as from source: async and synthetic methods, type parameters with their bounds, visibility, interface annotations.
 
 ## Reading Annotations
 
@@ -143,7 +197,7 @@ A failed reflective operation throws a typed exception from `lib/exceptions/` th
 | a missing field, or a non-public one through `getField` | `NoSuchFieldException` |
 | a missing method or constructor, or a non-public one through `getMethod` / `getConstructor` | `NoSuchMethodException` |
 | reading, writing or invoking a private or protected member, or writing a final field, without `setAccessible(true)` | `IllegalAccessException` |
-| `newInstance` of an abstract class | `InstantiationException` |
+| `newInstance` of an abstract class, or `Class.newInstance()` of an interface, array, primitive or type parameter | `InstantiationException` |
 | a bad argument (a negative parameter count, a `null` class name, an annotation parameter that is missing or of another type, a reflection object not created by reflection) | `IllegalArgumentException` |
 
 The first five extend `ReflectiveOperationException`, which extends `RuntimeException`:

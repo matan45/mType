@@ -1,0 +1,39 @@
+#pragma once
+
+#include <cstdint>
+
+namespace vm::bytecode
+{
+    // .mtc format version (MYT-545: the one constant the writer and the reader
+    // share). The reader rejects any other version with a "recompile"
+    // diagnostic, so a stale .mtc cannot silently misexecute against a newer
+    // interpreter. A .mtcLib embeds a whole program stream, so it carries this
+    // version too (MtcLibHeader::CURRENT_VERSION versions only the container).
+    //
+    // History:
+    //   8: MYT-202 compile-time fused superinstructions
+    //   9: MYT-B1 dead lambda opcodes removed (LAMBDA_INVOKE / CLOSURE /
+    //      LOAD_UPVALUE / STORE_UPVALUE / CLOSE_UPVALUE) — opcode numbering
+    //      shifted, so prior .mtc files reference the wrong numeric op for
+    //      every entry past the deletions.
+    //   10: MYT-290 serialized static-initializer function list.
+    //   11: Serialized top-level local names for debugger variable inspection.
+    //   12: MYT-375 typed annotation array payloads.
+    //   13: MYT-375 annotation schema default value type.
+    //   14: MYT-380 serialized per-function local-variable names for debugger inspection.
+    //   15: MYT-606 INT_TO_FLOAT (the unused TYPE_CONVERT slot) is emitted at
+    //       int-to-float stores and mixed comparisons; older .mtc files lack
+    //       those conversions, so they must be recompiled.
+    //   16: MYT-611 facts a loaded program used to lose: function
+    //       parameter types, nullability, async flag and type parameters;
+    //       field and return nullability; constructor access and trivial
+    //       (copy-only) constructors; and a record for the implicit
+    //       constructor of a class that declares none.
+    //   17: MYT-596 / MYT-615 each method parameter's declared nullability.
+    //   18: MYT-631 a value-class method that assigns a field of `this`.
+    //   19: MYT-545 the reflective facts of source: method async, synthetic,
+    //       type parameters with bounds and link name; constructor link name;
+    //       class visibility and type-parameter bounds; interface annotations
+    //       and type-parameter bounds (on the interface and its methods).
+    inline constexpr uint32_t BYTECODE_FORMAT_VERSION = 19;
+}

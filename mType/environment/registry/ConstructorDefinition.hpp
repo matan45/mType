@@ -73,8 +73,19 @@ namespace runtimeTypes::klass
         // Parallel to trivialFieldAssignments; always same length.
         std::vector<std::pair<size_t, size_t>> trivialFieldIndexAssignments;
 
+        // MYT-545: the key the compiled constructor is registered under
+        // (MemberLinkName) and the name of the class that declares it (set
+        // once by ClassDefinition::addConstructor).
+        std::string linkName;
+        std::string declaringClassName;
+
       public:
         const std::string& getName() const { return name; }
+
+        const std::string& getLinkName() const { return linkName; }
+        void setLinkName(std::string link) { linkName = std::move(link); }
+        const std::string& getDeclaringClassName() const { return declaringClassName; }
+        void setDeclaringClassName(std::string className) { declaringClassName = std::move(className); }
 
         CallSiteCache& getCallSiteCache() const { return callSiteCache; }
 

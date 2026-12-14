@@ -91,6 +91,7 @@ namespace tests::testSuite
     {
         setupSerializationTests();
         setupFormatV16Tests();
+        setupFormatV19Tests();
         setupProcessStateTests();
         setupWorkerThreadTests();
         setupNetErrorTests();
@@ -3246,19 +3247,12 @@ namespace tests::testSuite
                             passPath + "myt538InvokeClassParam.mt");
         addOutputVerificationTest("MYT-538 Reflect Async And Synthetic (source)",
                                   passPath + "myt538ReflectAsyncSynthetic.mt");
-        constexpr bool kMyt545Fixed = false;  // metadata completeness
-        if (kMyt545Fixed)
-        {
-            addMtcRoundTripTest("MYT-545 Reflect Async And Synthetic (.mtc)",
-                                passPath + "myt538ReflectAsyncSynthetic.mt");
-        }
-        else
-        {
-            addSkippedTest("MYT-545 Reflect Async And Synthetic (.mtc)",
-                "MYT-545 canary, fails today: .mtc method metadata has no async or synthetic flag, so "
-                "isAsync() is false and the synthesized equals/hashCode show up in getDeclaredMethods(). "
-                "Fixture: " + passPath + "myt538ReflectAsyncSynthetic.mt");
-        }
+        // MYT-545 (format v19): method metadata records async and synthetic.
+        addMtcRoundTripTest("MYT-545 Reflect Async And Synthetic (.mtc)",
+                            passPath + "myt538ReflectAsyncSynthetic.mt");
+        // MYT-546: member types as Class, from source and from a .mtc.
+        addOutputVerificationTest("MYT-546 Member Types (source)", passPath + "myt546MemberTypesMtc.mt");
+        addMtcRoundTripTest("MYT-546 Member Types (.mtc)", passPath + "myt546MemberTypesMtc.mt");
 
         // === MYT-538: reflective invoke across a .mtcLib boundary ===
         // VirtualMachine::invokeMethod looks the target up in the main program

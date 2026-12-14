@@ -1,0 +1,9 @@
+arrays: true true true
+Pet[] element is interface: true
+Animal[] from Dog[]: false
+Dog[] from Dog[]: true
+Object from Pet[]: true
+Object from int[]: true
+int[] from Object: false
+Dog[] isInstance: true
+Animal[] isInstance: false

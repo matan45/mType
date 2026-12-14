@@ -14,25 +14,12 @@ namespace vm::runtime::utils
         using ::types::TypeConversionUtils;
         using vm::compiler::types::SupertypeProjector;
 
-        // Raw target: the receiver's class, a superclass or an interface it
-        // implements or extends, at any depth, has the target's name.
-        bool reachesByName(const runtimeTypes::klass::ClassDefinition& classDef,
-                           const std::string& receiverBase,
-                           const std::string& targetBase,
-                           const environment::Environment* env)
+        // Whether a supertype of `receiverBase` (its parent, an interface it
+        // implements or extends, at any depth) is named `targetBase`.
+        bool reachesThroughSupertypes(const std::string& receiverBase, const std::string& targetBase,
+                                      const environment::Environment& env)
         {
-            if (receiverBase == targetBase || classDef.isSubclassOf(targetBase))
-            {
-                return true;
-            }
-            // A class is reached only along the superclass chain checked
-            // above; the interface walk below cannot produce a class name.
-            if (!env || env->findClass(targetBase))
-            {
-                return false;
-            }
-
-            const SupertypeProjector projector(*env);
+            const SupertypeProjector projector(env);
             std::unordered_set<std::string> visited{receiverBase};
             std::deque<std::string> pending{receiverBase};
             while (!pending.empty())
@@ -53,6 +40,26 @@ namespace vm::runtime::utils
                 }
             }
             return false;
+        }
+
+        // Raw target: the receiver's class, a superclass or an interface it
+        // implements or extends, at any depth, has the target's name.
+        bool reachesByName(const runtimeTypes::klass::ClassDefinition& classDef,
+                           const std::string& receiverBase,
+                           const std::string& targetBase,
+                           const environment::Environment* env)
+        {
+            if (receiverBase == targetBase || classDef.isSubclassOf(targetBase))
+            {
+                return true;
+            }
+            // A class is reached only along the superclass chain checked
+            // above; the interface walk below cannot produce a class name.
+            if (!env || env->findClass(targetBase))
+            {
+                return false;
+            }
+            return reachesThroughSupertypes(receiverBase, targetBase, *env);
         }
     }
 
@@ -79,6 +86,38 @@ namespace vm::runtime::utils
             return false;
         }
         const std::optional<std::string> projected = SupertypeProjector(*env).project(receiver, targetBase);
+        return projected && TypeConversionUtils::canonicalTypeName(*projected) == target;
+    }
+
+    bool RuntimeSubtypeChecker::isSubtype(const std::string& sourceType,
+                                          const std::string& targetType,
+                                          const environment::Environment* env)
+    {
+        const std::string source = TypeConversionUtils::canonicalTypeName(sourceType);
+        const std::string target = TypeConversionUtils::canonicalTypeName(targetType);
+        if (source == target)
+        {
+            return true;
+        }
+        if (!env)
+        {
+            return false;
+        }
+        const std::string sourceBase = TypeConversionUtils::extractBaseTypeName(source);
+        if (auto classDef = env->findClass(sourceBase))
+        {
+            return isInstance(*classDef, source, target, env);
+        }
+        // An interface source: only interfaces are above it (Object aside,
+        // which callers decide).
+        const std::string targetBase = TypeConversionUtils::extractBaseTypeName(target);
+        if (target.find('<') == std::string::npos)
+        {
+            // A raw target accepts its own closed forms ("Holder" from "Holder<Num>").
+            return sourceBase == targetBase ||
+                   (!env->findClass(targetBase) && reachesThroughSupertypes(sourceBase, targetBase, *env));
+        }
+        const std::optional<std::string> projected = SupertypeProjector(*env).project(source, targetBase);
         return projected && TypeConversionUtils::canonicalTypeName(*projected) == target;
     }
 }

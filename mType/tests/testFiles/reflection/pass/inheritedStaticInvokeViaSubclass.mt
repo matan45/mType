@@ -21,7 +21,7 @@ class Child extends Base {
 
 Class child = Class::forName("Child");
 Method twice = child.getMethod("twice", 1);
-print("declared by: " + __reflect_getName(twice.getDeclaringClassHandle()));
+print("declared by: " + twice.getDeclaringClass().getName());
 
 Object[] args = new Object[1];
 args[0] = 21;

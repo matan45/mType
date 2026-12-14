@@ -351,6 +351,15 @@ namespace vm::bytecode
             // MYT-631 (.mtc v18): an instance method of a value class that
             // assigns a field of `this`.
             bool mutatesThis = false;
+            // MYT-545 (.mtc v19): the reflective facts of source. The type
+            // parameters the method declares (`<U extends Base>`), each with
+            // its bound strings (parallel to typeParameters), and the key the
+            // compiled function is registered under (MemberLinkName).
+            bool isAsync = false;
+            bool isSynthetic = false;
+            std::vector<std::string> typeParameters;
+            std::vector<std::vector<std::string>> typeParameterBounds;
+            std::string linkName;
         };
 
         struct ConstructorMetadata
@@ -368,6 +377,9 @@ namespace vm::bytecode
             uint8_t access = 1;
             bool trivial = false;
             std::vector<std::pair<std::string, size_t>> trivialAssignments;
+            // MYT-545 (.mtc v19): the key the compiled constructor is
+            // registered under (MemberLinkName).
+            std::string linkName;
         };
 
         struct ClassMetadata
@@ -385,6 +397,12 @@ namespace vm::bytecode
             std::vector<MethodMetadata> instanceMethods;
             std::vector<MethodMetadata> staticMethods;
             std::vector<ConstructorMetadata> constructors;
+            // MYT-545 (.mtc v19): the top-level visibility
+            // (ast::VisibilityModifier's value: 0 public, 1 private) and the
+            // bound strings of each generic parameter (parallel to
+            // genericParameters).
+            uint8_t visibility = 0;
+            std::vector<std::vector<std::string>> genericParameterBounds;
         };
 
         struct InterfaceMethodSignature
@@ -398,6 +416,9 @@ namespace vm::bytecode
             // MYT-615 (.mtc v17): each parameter's declared `?`, parallel to
             // parameterTypes.
             std::vector<bool> parameterNullable;
+            // MYT-545 (.mtc v19): bound strings of each method type parameter,
+            // parallel to genericTypeParameters.
+            std::vector<std::vector<std::string>> genericTypeParameterBounds;
         };
 
         struct InterfaceMetadata
@@ -407,6 +428,10 @@ namespace vm::bytecode
             std::vector<InterfaceMethodSignature> methods;
             std::vector<std::string> extendsInterfaces;
             bool isFinal = false;
+            // MYT-545 (.mtc v19): the interface's annotations and the bound
+            // strings of each generic parameter (parallel to genericParameters).
+            std::vector<AnnotationData> annotations;
+            std::vector<std::vector<std::string>> genericParameterBounds;
         };
 
     private:

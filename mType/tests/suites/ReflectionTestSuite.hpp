@@ -22,6 +22,13 @@ namespace tests::testSuite
         // MYT-543: one canonical script mirror per reflection id.
         void setupMyt543Tests();
 
+        // MYT-544: a Class for every kind (interfaces, arrays, primitives,
+        // value classes, type parameters).
+        void setupMyt544Tests();
+
+        // MYT-546: member types as Class (breaking: strings moved to *Name()).
+        void setupMyt546Tests();
+
         // MYT-538: a canary is a fixture holding the desired output of a
         // known defect. It is skipped, with today's behaviour as the reason,
         // until the story named in `name` fixes the defect and sets `fixed`.

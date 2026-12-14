@@ -7,6 +7,7 @@
 #include "../../types/TypeConversionUtils.hpp"
 #include "../../types/TypeConversionBridge.hpp"
 #include "analysis/NestedReferenceCollector.hpp"
+#include "registration/InterfaceMetadataBuilder.hpp"
 #include "visitors/GenericScopeHelper.hpp"
 #include <stdexcept>
 
@@ -292,51 +293,7 @@ namespace vm::compiler
 
         if (auto interfaceNode = dynamic_cast<ast::nodes::classes::InterfaceNode*>(node))
         {
-            bytecode::BytecodeProgram::InterfaceMetadata meta;
-            meta.name = interfaceNode->getName();
-            meta.isFinal = interfaceNode->isFinal();
-
-            const auto& genericParams = interfaceNode->getGenericParameters();
-            for (const auto& param : genericParams) {
-                meta.genericParameters.push_back(param.name);
-            }
-
-            meta.extendsInterfaces = interfaceNode->getExtendedInterfaces();
-
-            for (const auto& method : interfaceNode->getMethods()) {
-                if (auto* funcNode = dynamic_cast<ast::FunctionNode*>(method.get())) {
-                    bytecode::BytecodeProgram::InterfaceMethodSignature sig;
-                    sig.name = funcNode->getName();
-                    // MYT-612: declared types ("Box"), not value types ("object").
-                    sig.returnType = ::types::RecordedType::of(funcNode->getGenericReturnType().get(),
-                                                               funcNode->getReturnType());
-                    // MYT-611 (.mtc v16): the declared `?` of the return type.
-                    sig.returnNullable = funcNode->getGenericReturnType() &&
-                                         funcNode->getGenericReturnType()->isNullable();
-
-                    const auto& params = funcNode->getGenericParameters();
-                    for (const auto& [paramName, genType] : params) {
-                        value::ValueType vType = value::ValueType::VOID;
-                        if (genType) {
-                            auto uType = ::types::TypeConversionBridge::toUnifiedType(genType);
-                            vType = uType->isGenericParameter() ? value::ValueType::OBJECT : uType->toValueType();
-                        }
-                        sig.parameterTypes.push_back(::types::RecordedType::of(genType.get(), vType));
-                        sig.parameterNames.push_back(paramName);
-                        // MYT-615 (.mtc v17): the declared `?` of the parameter.
-                        sig.parameterNullable.push_back(genType && genType->isNullable());
-                    }
-
-                    const auto& methodGenericParams = funcNode->getGenericTypeParameters();
-                    for (const auto& gp : methodGenericParams) {
-                        sig.genericTypeParameters.push_back(gp.name);
-                    }
-
-                    meta.methods.push_back(sig);
-                }
-            }
-
-            program.addInterface(meta);
+            program.addInterface(registration::interfaceMetadata(*interfaceNode, environment));
             return;
         }
 

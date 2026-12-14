@@ -1,0 +1,6 @@
+Item 0: Labeled -> Labeled interface=true closed=false
+Item 1: Holder<Num> -> Holder<Num> interface=true closed=true
+Holder<Num> mirror: true
+Box: Holder<T> -> Holder raw=true
+Labeled extends: Named
+Num has none: 0

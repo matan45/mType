@@ -29,6 +29,11 @@ namespace vm::bytecode
         static void writeStringVector(std::ostream& out, const std::vector<std::string>& vec);
         static std::vector<std::string> readStringVector(std::istream& in);
 
+        // A list of string vectors (MYT-545: the bound strings of each type
+        // parameter). `maxCount` caps the outer count on read.
+        static void writeStringVectorList(std::ostream& out, const std::vector<std::vector<std::string>>& list);
+        static std::vector<std::vector<std::string>> readStringVectorList(std::istream& in, size_t maxCount);
+
         // Template for primitive types
         template<typename T>
         static void writePrimitive(std::ostream& out, const T& value) {

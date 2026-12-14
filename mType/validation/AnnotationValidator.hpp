@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../environment/registry/ClassDefinition.hpp"
+#include "../environment/registry/InterfaceDefinition.hpp"
 #include "../environment/registry/MethodDefinition.hpp"
 #include "../errors/SourceLocation.hpp"
 #include "../environment/Environment.hpp"
@@ -33,6 +34,19 @@ namespace validation
          */
         static void validateClassAnnotations(
             std::shared_ptr<ClassDefinition> classDefinition,
+            std::shared_ptr<Environment> environment);
+
+        /**
+         * @brief MYT-545: validate the annotations on an interface declaration
+         *
+         * Each is checked as a CLASS-target use (an interface is a type, as in
+         * Java's TYPE target); duplicates are rejected; `@Script` and
+         * `@EntryPoint`, which need a class body, are rejected.
+         *
+         * @throws TypeException on an invalid annotation
+         */
+        static void validateInterfaceAnnotations(
+            const InterfaceDefinition& interfaceDefinition,
             std::shared_ptr<Environment> environment);
 
         /**

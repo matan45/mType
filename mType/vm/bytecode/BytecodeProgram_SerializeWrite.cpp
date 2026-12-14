@@ -1,4 +1,5 @@
 #include "BytecodeProgram.hpp"
+#include "BytecodeFormatVersion.hpp"
 #include "BytecodeIOHelper.hpp"
 #include <sstream>
 #include <iomanip>
@@ -6,33 +7,6 @@
 
 namespace vm::bytecode
 {
-    namespace
-    {
-        // .mtc format version. MUST match the value in BytecodeProgram_SerializeRead.cpp;
-        // the reader rejects any other version with a "recompile" diagnostic.
-        //
-        // History:
-        //   8: MYT-202 compile-time fused superinstructions
-        //   9: MYT-B1 dead lambda opcodes removed (LAMBDA_INVOKE / CLOSURE /
-        //      LOAD_UPVALUE / STORE_UPVALUE / CLOSE_UPVALUE) — opcode numbering
-        //      shifted, so prior .mtc files reference the wrong numeric op for
-        //      every entry past the deletions.
-        //   10: MYT-290 serialized static-initializer function list.
-        //   11: Serialized top-level local names for debugger variable inspection.
-        //   12: MYT-375 typed annotation array payloads.
-        //   13: MYT-375 annotation schema default value type.
-        //   14: MYT-380 serialized per-function local-variable names for debugger inspection.
-        //   15: MYT-606 INT_TO_FLOAT (the unused TYPE_CONVERT slot) is emitted at
-        //       int-to-float stores and mixed comparisons; older .mtc files lack
-        //       those conversions, so they must be recompiled.
-        //   16: MYT-611 facts a loaded program used to lose: function
-        //       parameter types, nullability, async flag and type parameters;
-        //       field and return nullability; constructor access and trivial
-        //       (copy-only) constructors; and a record for the implicit
-        //       constructor of a class that declares none.
-        constexpr uint32_t BYTECODE_FORMAT_VERSION = 18;
-    }
-
     std::string BytecodeProgram::disassemble() const {
         std::ostringstream oss;
         oss << "=== Bytecode Disassembly ===\n";

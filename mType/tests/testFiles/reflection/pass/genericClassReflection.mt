@@ -36,7 +36,7 @@ class NonGeneric {
 Class containerClass = Class::forName("Container");
 print("Container isGeneric: " + containerClass.isGeneric());
 
-string[] containerParams = containerClass.getTypeParameters();
+string[] containerParams = containerClass.getTypeParameterNames();
 print("Container type params: " + containerParams.length);
 for (int i = 0; i < containerParams.length; i = i + 1) {
     print("  Type param: " + containerParams[i]);
@@ -46,7 +46,7 @@ for (int i = 0; i < containerParams.length; i = i + 1) {
 Class pairClass = Class::forName("Pair");
 print("Pair isGeneric: " + pairClass.isGeneric());
 
-string[] pairParams = pairClass.getTypeParameters();
+string[] pairParams = pairClass.getTypeParameterNames();
 print("Pair type params: " + pairParams.length);
 for (int i = 0; i < pairParams.length; i = i + 1) {
     print("  Type param: " + pairParams[i]);

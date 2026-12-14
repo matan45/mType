@@ -40,7 +40,7 @@ Method threeParams = mathClass.getDeclaredMethod("threeParams", 3);
 print("threeParams param count: " + threeParams.getParameterCount());
 
 // Get parameter types
-string[] paramTypes = threeParams.getParameterTypes();
+Class[] paramTypes = threeParams.getParameterTypes();  // MYT-546: Class[]
 print("threeParams param types count: " + paramTypes.length);
 
 print("Test passed");

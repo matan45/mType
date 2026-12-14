@@ -289,9 +289,10 @@ namespace constants::stdlib {
         { arrayIteratorHelper::NAME, "iterators/ArrayIteratorHelper.mt", arrayIteratorHelper::FIELDS, {},
           iterator::METHODS },
         { reflect::CLASS, "reflect/Class.mt", reflect::CLASS_FIELDS },
-        { reflect::FIELD, "reflect/Field.mt", reflect::NAMED_MEMBER_FIELDS },
-        { reflect::METHOD, "reflect/Method.mt", reflect::NAMED_MEMBER_FIELDS },
-        { reflect::CONSTRUCTOR, "reflect/Constructor.mt", reflect::CONSTRUCTOR_FIELDS },
+        // MYT-546: Field, Method and Constructor live in Class.mt.
+        { reflect::FIELD, "reflect/Class.mt", reflect::NAMED_MEMBER_FIELDS },
+        { reflect::METHOD, "reflect/Class.mt", reflect::NAMED_MEMBER_FIELDS },
+        { reflect::CONSTRUCTOR, "reflect/Class.mt", reflect::CONSTRUCTOR_FIELDS },
         { reflect::ANNOTATION, "reflect/Annotation.mt", reflect::ANNOTATION_FIELDS },
         { reflect::ACCESSIBLE_OBJECT, "reflect/AccessibleObject.mt", reflect::ACCESSIBLE_OBJECT_FIELDS },
     };

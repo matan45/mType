@@ -70,6 +70,12 @@ namespace vm::bytecode
         BytecodeIOHelper::writePrimitive(out, method.returnNullable);  // v16
         BytecodeIOHelper::writePrimitiveVector(out, method.parameterNullable);  // v17
         BytecodeIOHelper::writePrimitive(out, method.mutatesThis);  // v18
+        // v19 (MYT-545): async, synthetic, type parameters with bounds, link name.
+        BytecodeIOHelper::writePrimitive(out, method.isAsync);
+        BytecodeIOHelper::writePrimitive(out, method.isSynthetic);
+        BytecodeIOHelper::writeStringVector(out, method.typeParameters);
+        BytecodeIOHelper::writeStringVectorList(out, method.typeParameterBounds);
+        BytecodeIOHelper::writeString(out, method.linkName);
     }
 
     void BytecodeProgram::writeConstructorMetadata(std::ostream& out, const ConstructorMetadata& ctor) const {
@@ -96,6 +102,7 @@ namespace vm::bytecode
             BytecodeIOHelper::writeString(out, fieldName);
             BytecodeIOHelper::writePrimitive(out, parameterIndex);
         }
+        BytecodeIOHelper::writeString(out, ctor.linkName);  // v19 (MYT-545)
     }
 
     void BytecodeProgram::writeClassMetadata(std::ostream& out, const ClassMetadata& classMeta) const {
@@ -140,6 +147,10 @@ namespace vm::bytecode
         for (const auto& ctor : classMeta.constructors) {
             writeConstructorMetadata(out, ctor);
         }
+
+        // v19 (MYT-545): visibility and generic-parameter bounds.
+        BytecodeIOHelper::writePrimitive(out, classMeta.visibility);
+        BytecodeIOHelper::writeStringVectorList(out, classMeta.genericParameterBounds);
     }
 
     void BytecodeProgram::writeClasses(std::ostream& out) const {
@@ -190,6 +201,7 @@ namespace vm::bytecode
         BytecodeIOHelper::writeStringVector(out, sig.genericTypeParameters);
         BytecodeIOHelper::writePrimitive(out, sig.returnNullable);  // v16
         BytecodeIOHelper::writePrimitiveVector(out, sig.parameterNullable);  // v17
+        BytecodeIOHelper::writeStringVectorList(out, sig.genericTypeParameterBounds);  // v19
     }
 
     void BytecodeProgram::writeInterfaceMetadata(std::ostream& out, const InterfaceMetadata& meta) const {
@@ -203,6 +215,10 @@ namespace vm::bytecode
         for (const auto& method : meta.methods) {
             writeInterfaceMethodSignature(out, method);
         }
+
+        // v19 (MYT-545): annotations and generic-parameter bounds.
+        writeAnnotationList(out, meta.annotations);
+        BytecodeIOHelper::writeStringVectorList(out, meta.genericParameterBounds);
     }
 
     void BytecodeProgram::writeInterfaces(std::ostream& out) const {

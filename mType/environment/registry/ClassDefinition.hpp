@@ -12,6 +12,7 @@
 #include "FieldDefinition.hpp"
 #include "MethodDefinition.hpp"
 #include "../../ast/GenericTypeParameter.hpp"
+#include "../../ast/VisibilityModifier.hpp"
 #include "../../ast/nodes/annotations/AnnotationNode.hpp"
 #include "../../types/UnifiedType.hpp"
 
@@ -103,8 +104,14 @@ namespace runtimeTypes::klass
         // NEW: Annotations for this class
         std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>> annotations;
 
+        // MYT-545: the top-level visibility (`private class X` is file-local).
+        ast::VisibilityModifier visibility = ast::VisibilityModifier::PUBLIC;
+
     public:
         const std::string& getName() const { return name; }
+
+        ast::VisibilityModifier getVisibility() const { return visibility; }
+        void setVisibility(ast::VisibilityModifier modifier) { visibility = modifier; }
 
         explicit ClassDefinition(const std::string& n)
             : name(n), isGenericClass(false), finalClass(false), abstractClass(false), valueClass(false)
@@ -402,13 +409,14 @@ namespace runtimeTypes::klass
         bool hasAnnotation(const std::string& annotationName) const;
         std::shared_ptr<ast::nodes::annotations::AnnotationNode> getAnnotation(const std::string& annotationName) const;
 
-        // Reflection support: get modifier flags as bitmask
-        // FINAL=16, ABSTRACT=32, VALUE=64
+        // Reflection support: get modifier flags as bitmask (lib/reflect/Modifier.mt)
+        // PUBLIC=1 or PRIVATE=2 (the top-level visibility), FINAL=16,
+        // ABSTRACT=32, VALUE=256. MYT-546: VALUE was 64, ASYNC's bit.
         int getModifierFlags() const {
-            int flags = 0;
+            int flags = visibility == ast::VisibilityModifier::PRIVATE ? 2 : 1;
             if (finalClass) flags |= 16;
             if (abstractClass) flags |= 32;
-            if (valueClass) flags |= 64;
+            if (valueClass) flags |= 256;
             return flags;
         }
 

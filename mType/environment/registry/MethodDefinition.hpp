@@ -82,6 +82,13 @@ namespace runtimeTypes::klass
         // NEW: Source location for error reporting
         ast::SourceLocation sourceLocation;
 
+        // MYT-545: the key the compiled method is registered under
+        // (MemberLinkName; empty for a method with no compiled body, such as
+        // a native bootstrap method) and the name of the class that declares
+        // it (set once by ClassDefinition::add*).
+        std::string linkName;
+        std::string declaringClassName;
+
         // Helper methods for resolveParameterType
         ValueType resolveGenericParameter(size_t paramIndex, ValueType storedType) const;
         ValueType resolveFallbackMapping(size_t paramIndex) const;
@@ -274,7 +281,18 @@ namespace runtimeTypes::klass
         ValueType resolveParameterType(size_t paramIndex) const;
         ValueType resolveParameterType(const std::string& paramName) const;
         ValueType resolveReturnType() const;
+        // Has unified type data (substitution applies). Not "declares type
+        // parameters": that is declaresTypeParameters().
         bool isGeneric() const { return unifiedReturnType != nullptr || !unifiedParameters.empty(); }
+
+        // MYT-546: the method declares its own type parameters (`<U>`).
+        bool declaresTypeParameters() const { return !genericTypeParameters.empty(); }
+
+        // MYT-545: see linkName / declaringClassName.
+        const std::string& getLinkName() const { return linkName; }
+        void setLinkName(std::string link) { linkName = std::move(link); }
+        const std::string& getDeclaringClassName() const { return declaringClassName; }
+        void setDeclaringClassName(std::string name) { declaringClassName = std::move(name); }
 
         // NEW: Async support
         bool getIsAsync() const { return isAsync; }

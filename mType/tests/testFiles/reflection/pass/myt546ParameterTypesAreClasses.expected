@@ -1,0 +1,11 @@
+transfer 0: Account / Account
+transfer 1: Shape / Shape
+transfer 2: float / float
+param to: Account nullable=false interface=false
+param via: Shape nullable=true interface=true
+param amount: float nullable=false interface=false
+to is Account: true
+ctor 0: string / string array=false
+ctor 1: Num / Num array=false
+ctor 2: int[] / int[] array=true
+limit nullable: true, owner nullable: false

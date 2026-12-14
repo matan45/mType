@@ -181,6 +181,7 @@ namespace runtimeTypes::klass
 
     void ClassDefinition::addInstanceField(const std::string& name, std::shared_ptr<FieldDefinition> field)
     {
+        if (field && field->getDeclaringClassName().empty()) field->setDeclaringClassName(getName());  // MYT-545
         if (instanceFields.find(name) == instanceFields.end())
         {
             instanceFieldOrder.push_back(name);
@@ -195,6 +196,7 @@ namespace runtimeTypes::klass
         // MYT-274: compiler-synthesized methods are routed into a separate map
         // so they don't perturb the user-method unordered_map's bucket layout
         // (which would change reflection iteration order).
+        if (method && method->getDeclaringClassName().empty()) method->setDeclaringClassName(getName());  // MYT-545
         if (method && method->isSynthetic())
         {
             syntheticInstanceMethods[name].push_back(method);
@@ -210,6 +212,7 @@ namespace runtimeTypes::klass
 
     void ClassDefinition::addStaticField(const std::string& name, std::shared_ptr<FieldDefinition> field)
     {
+        if (field && field->getDeclaringClassName().empty()) field->setDeclaringClassName(getName());  // MYT-545
         if (staticFields.find(name) == staticFields.end())
         {
             staticFieldOrder.push_back(name);
@@ -219,6 +222,7 @@ namespace runtimeTypes::klass
 
     void ClassDefinition::addStaticMethod(const std::string& name, std::shared_ptr<MethodDefinition> method)
     {
+        if (method && method->getDeclaringClassName().empty()) method->setDeclaringClassName(getName());  // MYT-545
         auto [it, inserted] = staticMethods.try_emplace(name);
         if (inserted)
         {
@@ -229,6 +233,10 @@ namespace runtimeTypes::klass
 
     void ClassDefinition::addConstructor(std::shared_ptr<ConstructorDefinition> constructor)
     {
+        if (constructor && constructor->getDeclaringClassName().empty())
+        {
+            constructor->setDeclaringClassName(getName());  // MYT-545
+        }
         constructors.push_back(constructor);
     }
 

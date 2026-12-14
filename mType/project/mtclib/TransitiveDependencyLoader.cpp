@@ -53,7 +53,6 @@ namespace project::mtclib
 
         // Remove exported symbols from registries
         auto functionRegistry = env->getFunctionRegistry();
-        auto interfaceRegistry = env->getInterfaceRegistry();
 
         for (const auto& exp : targetLib->exports) {
             switch (exp.kind) {
@@ -63,7 +62,8 @@ namespace project::mtclib
                     (void)env->removeClass(exp.name);
                     break;
                 case SymbolKind::INTERFACE:
-                    interfaceRegistry->removeInterface(exp.name);
+                    // MYT-544: as for classes, so reflection drops its mirrors.
+                    (void)env->removeInterface(exp.name);
                     break;
                 case SymbolKind::FUNCTION:
                     (void)functionRegistry->removeFunction(exp.name);

@@ -10,6 +10,12 @@ class Modifier {
     public static final int FINAL = 16;
     public static final int ABSTRACT = 32;
     public static final int ASYNC = 64;
+    // MYT-546: a compiler-generated method (equals/hashCode of a structural class)
+    public static final int SYNTHETIC = 128;
+    // MYT-546: a value class (was 64, ASYNC's bit)
+    public static final int VALUE = 256;
+    // MYT-544: an interface
+    public static final int INTERFACE = 512;
 
     // Check if modifier flags include PUBLIC
     public static function isPublic(int mod): bool {
@@ -44,6 +50,21 @@ class Modifier {
     // Check if modifier flags include ASYNC
     public static function isAsync(int mod): bool {
         return (mod & ASYNC) != 0;
+    }
+
+    // Check if modifier flags include SYNTHETIC
+    public static function isSynthetic(int mod): bool {
+        return (mod & SYNTHETIC) != 0;
+    }
+
+    // Check if modifier flags include VALUE
+    public static function isValue(int mod): bool {
+        return (mod & VALUE) != 0;
+    }
+
+    // Check if modifier flags include INTERFACE
+    public static function isInterface(int mod): bool {
+        return (mod & INTERFACE) != 0;
     }
 
     // Combine two modifier flags (bitwise OR)
@@ -89,6 +110,15 @@ class Modifier {
         }
         if (isAsync(mod)) {
             result = result + "async ";
+        }
+        if (isSynthetic(mod)) {
+            result = result + "synthetic ";
+        }
+        if (isValue(mod)) {
+            result = result + "value ";
+        }
+        if (isInterface(mod)) {
+            result = result + "interface ";
         }
         return result;
     }

@@ -38,6 +38,23 @@ namespace reflection
         add("__reflect_getSuperclassMirror", mirrorOne<&__reflect_getSuperclass>);
         add("__reflect_getComponentTypeMirror", mirrorOne<&__reflect_getComponentType>);
         add("__reflect_getTypeArgumentsMirror", mirrorMany<&__reflect_getTypeArguments, HT::CLASS>);
+        // MYT-544: type kinds.
+        add("__reflect_getBoxedTypeMirror", mirrorOne<&__reflect_getBoxedType>);
+        add("__reflect_getUnboxedTypeMirror", mirrorOne<&__reflect_getUnboxedType>);
+        add("__reflect_getBoundsMirror", mirrorMany<&__reflect_getBounds, HT::CLASS>);
+        add("__reflect_getTypeParametersMirror", mirrorMany<&__reflect_getTypeParameterHandles, HT::CLASS>);
+        // MYT-546: member types and declaring classes as Class.
+        add("__reflect_getInterfacesMirror", mirrorMany<&__reflect_getInterfaceHandles, HT::CLASS>);
+        add("__reflect_getFieldTypeMirror", mirrorOne<&__reflect_getFieldTypeHandle>);
+        add("__reflect_getMethodReturnTypeMirror", mirrorOne<&__reflect_getMethodReturnTypeHandle>);
+        add("__reflect_getMethodParamTypesMirror", mirrorMany<&__reflect_getMethodParamTypeHandles, HT::CLASS>);
+        add("__reflect_getConstructorParamTypesMirror",
+            mirrorMany<&__reflect_getConstructorParamTypeHandles, HT::CLASS>);
+        add("__reflect_getMethodTypeParametersMirror",
+            mirrorMany<&__reflect_getMethodTypeParameterHandles, HT::CLASS>);
+        add("__reflect_getFieldDeclaringClassMirror", mirrorOne<&__reflect_getFieldDeclaringClass>);
+        add("__reflect_getMethodDeclaringClassMirror", mirrorOne<&__reflect_getMethodDeclaringClass>);
+        add("__reflect_getConstructorDeclaringClassMirror", mirrorOne<&__reflect_getConstructorDeclaringClass>);
 
         add("__reflect_getFieldMirror", mirrorOne<&__reflect_getField>);
         add("__reflect_getFieldsMirror", mirrorMany<&__reflect_getFields, HT::FIELD>);

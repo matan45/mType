@@ -39,7 +39,7 @@ class Leaf extends Mid {
 Field[] fields = Class::forName("Leaf").getFields();
 print("count: " + fields.length);
 for (int i = 0; i < fields.length; i = i + 1) {
-    print(fields[i].getName() + " from " + __reflect_getName(fields[i].getDeclaringClassHandle()));
+    print(fields[i].getName() + " from " + fields[i].getDeclaringClass().getName());
 }
 
 Field[] declared = Class::forName("Leaf").getDeclaredFields();

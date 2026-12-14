@@ -1,4 +1,5 @@
 #include "BytecodeProgram.hpp"
+#include "BytecodeFormatVersion.hpp"
 #include "BytecodeIOHelper.hpp"
 #include "BytecodeProgramReadValidators.hpp"
 #include "../../constants/SecurityConstants.hpp"
@@ -6,15 +7,6 @@
 
 namespace vm::bytecode
 {
-    namespace
-    {
-        // .mtc format version. MUST match BYTECODE_FORMAT_VERSION in
-        // BytecodeProgram_SerializeWrite.cpp. Reader rejects any other value
-        // with a "recompile" diagnostic so a stale .mtc cannot silently
-        // misexecute against a newer interpreter.
-        constexpr uint32_t BYTECODE_FORMAT_VERSION = 18;
-    }
-
     BytecodeProgram BytecodeProgram::deserialize(std::istream& in) {
         BytecodeProgram program;
 

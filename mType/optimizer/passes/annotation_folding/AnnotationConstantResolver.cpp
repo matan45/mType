@@ -444,6 +444,7 @@ namespace optimizer::passes::annotation_folding
                 }
                 if (auto* interfaceNode = dynamic_cast<cls::InterfaceNode*>(node))
                 {
+                    foldAll(interfaceNode->getAnnotations());  // MYT-545
                     for (const auto& m : interfaceNode->getMethods())
                         if (auto* method = dynamic_cast<cls::MethodNode*>(m.get()))
                         {

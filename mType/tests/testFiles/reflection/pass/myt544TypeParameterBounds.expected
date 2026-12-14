@@ -1,0 +1,12 @@
+Box T: T true
+Shelf T: T true
+distinct declarers: true
+same mirror again: true
+closed Box shares T: true
+Box T bounds: 1 Object
+Shelf T bounds: 1 Measured true
+Ladder T bound: Rankable closed=false
+class bounds: 0
+Object from T: true
+Measured from Shelf T: true
+T from Object: false

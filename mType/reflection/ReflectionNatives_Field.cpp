@@ -1,7 +1,8 @@
 #include "ReflectionNatives.hpp"
 #include <cstddef>
 #include <cstdint>
-#include "ReflectionArrayMirror.hpp"
+#include "ReflectionTypeMirror.hpp"
+#include "core/MemberTypes.hpp"
 #include "core/ReflectionContext.hpp"
 #include "core/ReflectionErrors.hpp"
 #include "../errors/RuntimeException.hpp"
@@ -48,20 +49,8 @@ namespace reflection
             throw errors::RuntimeException("Invalid field handle");
         }
 
-        if (fieldInfo.field->hasUnifiedType())
-        {
-            auto unifiedType = fieldInfo.field->getUnifiedType();
-            if (unifiedType)
-            {
-                std::string typeName = unifiedType->toString();
-                if (!typeName.empty())
-                {
-                    return typeName;
-                }
-            }
-        }
-
-        return valueTypeToTypeName(fieldInfo.field->getType());
+        // MYT-546: the canonical name of the declared type (Field.getTypeName()).
+        return MemberTypes::nameOf(MemberTypes::fieldType(*fieldInfo.field));
     }
 
     Value ReflectionNatives::__reflect_getFieldDeclaringClass(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)

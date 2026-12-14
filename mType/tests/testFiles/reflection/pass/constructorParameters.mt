@@ -22,7 +22,7 @@ Constructor ctor = personClass.getDeclaredConstructor(3);
 print("Constructor param count: " + ctor.getParameterCount());
 
 // Get parameter types
-string[] paramTypes = ctor.getParameterTypes();
+Class[] paramTypes = ctor.getParameterTypes();  // MYT-546: Class[], printed by name
 print("Number of param types: " + paramTypes.length);
 
 for (int i = 0; i < paramTypes.length; i = i + 1) {

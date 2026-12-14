@@ -57,38 +57,6 @@ namespace reflection
         return getReifiedType(handle) != nullptr;
     }
 
-    int64_t ReflectionContext::getOrCreateArrayClassHandle(const ::types::UnifiedTypePtr& arrayType)
-    {
-        if (!arrayType || !arrayType->isArray())
-        {
-            throw std::invalid_argument("getOrCreateArrayClassHandle: an array type is required");
-        }
-
-        const std::string canonical = arrayType->toCanonicalString();
-        auto it = canonicalStringToHandle.find(canonical);
-        if (it != canonicalStringToHandle.end())
-        {
-            return it->second;
-        }
-
-        int64_t handle = nextId();
-        arrayHandleTypes[handle] = arrayType;
-        canonicalStringToHandle[canonical] = handle;
-        handleTypeMap[handle] = HandleType::CLASS;
-        return handle;
-    }
-
-    ::types::UnifiedTypePtr ReflectionContext::getArrayType(int64_t handle) const
-    {
-        auto it = arrayHandleTypes.find(handle);
-        if (it != arrayHandleTypes.end())
-        {
-            return it->second;
-        }
-        throwIfStale(handle);
-        return nullptr;
-    }
-
     const FieldHandleInfo* ReflectionContext::getFieldInfo(int64_t handle) const
     {
         if (const auto* record = members.field(handle))
@@ -156,14 +124,13 @@ namespace reflection
 
     size_t ReflectionContext::getTotalHandleCount() const
     {
-        return classHandles.size() + members.size() + annotationHandles.size();
+        return classHandles.size() + typeMirrors.size() + members.size() + annotationHandles.size();
     }
 
-    std::string ReflectionContext::closedHandleKey(const runtimeTypes::klass::ClassDefinition* baseDef,
-                                                   const std::string& canonical)
+    std::string ReflectionContext::closedHandleKey(const void* baseDef, const std::string& canonical)
     {
-        // '@' cannot occur in a type's canonical string (nor in an array
-        // handle's, which shares the map).
+        // '@' cannot occur in a type's canonical string (nor in an array or
+        // primitive handle's, which share the map).
         return canonical + "@" + std::to_string(reinterpret_cast<std::uintptr_t>(baseDef));
     }
 }

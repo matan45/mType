@@ -1,10 +1,17 @@
-AbstractClass modifiers: 32
+AbstractClass modifiers: 33
 AbstractClass is abstract: true
 AbstractClass is final: false
-FinalClass modifiers: 16
+FinalClass modifiers: 17
 FinalClass is abstract: false
 FinalClass is final: true
-NormalClass modifiers: 0
+NormalClass modifiers: 1
 NormalClass is abstract: false
 NormalClass is final: false
+NormalClass is public: true
+Point modifiers: 273
+Point is value: true
+Point is async: false
+Point modifier names: public final value
+Hidden is private: true
+Hidden is public: false
 Test passed
