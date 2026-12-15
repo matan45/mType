@@ -348,6 +348,51 @@ namespace tests::testSuite
                 debugger::DebugContext::shutdown();
             });
 
+        // MYT-549: the same through a reflective invoke. runReflective is
+        // called through the interop static entry and invokes step through
+        // __reflect_invokeMethod, so the breakpoint sits two interop calls
+        // deep, in a frame pushed by the resolved-target runner.
+        const std::string reflectiveFixture =
+            "mType/tests/testFiles/debugger/reflectiveBreakpoint.mt";
+
+        addInterpreterCallbackTest(
+            "interop: breakpoint pauses inside a reflectively invoked method (MYT-549)",
+            reflectiveFixture,
+            [reflectiveFixture](services::ScriptInterpreter& interp) {
+                interp.getVM()->setJitEnabled(false);  // the debugger runs in the interpreter
+
+                resetDebugContext();
+                auto& ctx = debugger::DebugContext::getInstance();
+
+                // line 16 is `this.total = this.total + delta;` inside step().
+                ctx.addBreakpoint(reflectiveFixture, 16);
+
+                bool hit = false;
+                ctx.setEventCallback([&](const debugger::DebugEvent& event) {
+                    if (event.type == debugger::DebugEvent::Type::BREAKPOINT_HIT &&
+                        event.location.getLine() == 16)
+                    {
+                        hit = true;
+                    }
+                    ctx.continueExecution();
+                });
+
+                interp.enableDebugging();
+
+                value::Value target = interp.createObject("ReflectiveBreakTarget");
+                require(value::isObject(target), "fixture object should construct");
+
+                std::vector<value::Value> args{ target, value::Value(int64_t{5}) };
+                value::Value result = interp.callStaticMethod("ReflectiveBreakTarget", "runReflective", args);
+
+                ctx.setEventCallback(nullptr);
+                require(hit, "breakpoint inside a reflectively invoked method did not pause");
+                require(value::isInt(result) && value::asInt(result) == 5,
+                    "runReflective should return step's value after the debug pause");
+
+                debugger::DebugContext::shutdown();
+            });
+
         const std::string methodLocalsFixture =
             "mType/tests/testFiles/debugger/methodFrameLocalNames.mt";
 

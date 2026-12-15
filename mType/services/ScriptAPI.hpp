@@ -111,15 +111,17 @@ namespace services
         // ================================================================
 
         /**
-         * Get the runtime Class of an object, including parameterized type
+         * Get the runtime Class of a value, including parameterized type
          * arguments for generic instances. Equivalent to language-side
-         * obj.getClass().
+         * x.getClass() (MYT-547): an object or value object gives its class,
+         * a raw int / float / bool / string its box class (Int, ...), an
+         * array its array Class, a lambda the "lambda" Class.
          *
          * Example:
          *   Value box = api.createObject("Box", { Value(int64_t{42}) });
          *   api::Class cls = api.getClass(box);   // Class for "Box<Int>"
          *
-         * @throws ObjectException if `object` is not an ObjectInstance.
+         * @throws ObjectException if `object` is null.
          */
         api::Class getClass(const value::Value& object);
 

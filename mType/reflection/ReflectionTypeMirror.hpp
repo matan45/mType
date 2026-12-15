@@ -29,6 +29,11 @@ namespace reflection::type_mirror
     /// `handle` is neither a class nor a type mirror.
     const TypeMirrorRecord& recordOf(ReflectionContext& context, int64_t handle);
 
+    /// MYT-547: the "lambda" mirror (kind Primitive, type lambda): what a
+    /// lambda's getClass() and a lambda-typed member's type answer. Not a
+    /// primitive for isPrimitive().
+    bool isLambda(const TypeMirrorRecord& record);
+
     /// Arrays and primitives PUBLIC|FINAL|ABSTRACT (Java), interfaces
     /// PUBLIC|ABSTRACT|INTERFACE (+FINAL), type parameters none.
     int modifiers(ReflectionContext& context, int64_t handle);

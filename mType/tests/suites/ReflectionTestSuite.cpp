@@ -263,6 +263,9 @@ namespace tests::testSuite
         setupMyt543Tests();
         setupMyt544Tests();
         setupMyt546Tests();
+        setupMyt547Tests();
+        setupMyt548Tests();
+        setupMyt549Tests();
     }
 
     void ReflectionTestSuite::setupMyt544Tests()
@@ -312,6 +315,34 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-546 Import Only Field.mt", passPath + "myt546ImportOnlyFieldMt.mt");
     }
 
+    void ReflectionTestSuite::setupMyt547Tests()
+    {
+        // === MYT-547: one Class for every receiver kind (canaries flipped in setupMyt538Tests) ===
+        addOutputVerificationTest("MYT-547 getClass Array", passPath + "getClassArray.mt");
+        addOutputVerificationTest("MYT-547 getClass Boxed Primitive", passPath + "getClassBoxedPrimitive.mt");
+        addOutputVerificationTest("MYT-547 getClass Value Class", passPath + "getClassValueClass.mt");
+        addOutputVerificationTest("MYT-547 getClass Receiver Static Types",
+                                  passPath + "getClassReceiverStaticTypes.mt");
+        addOutputVerificationTest("MYT-547 getClass Lambda Mirror", passPath + "getClassLambdaMirror.mt");
+
+        // === MYT-547: JIT / OSR tiers ===
+        addOutputVerificationTest("MYT-547 getClass Hot Loop", passPath + "getClassHotLoop.mt");
+
+        // === MYT-547: missing lib/reflect at run time is catchable (compile time: ClassTestSuite) ===
+        addOutputVerificationTest("MYT-547 getClass Missing Reflect Catchable",
+                                  passPath + "getClassMissingReflectCatchable.mt");
+
+        // === MYT-547: lib/mtest names exceptions by getClass() ===
+        addOutputVerificationTest("MYT-547 mtest ExceptionName", passPath + "mtestExceptionName.mt");
+    }
+
+    void ReflectionTestSuite::setupMyt549Tests()
+    {
+        // === MYT-549: the resolved interop entry (cross-library cases: LibraryTestSuite) ===
+        addOutputVerificationTest("MYT-549 Invoke In Hot Loop JIT Parity", passPath + "invokeInHotLoopJitParity.mt");
+        addOutputVerificationTest("MYT-549 Invoke Native Object Method", passPath + "invokeNativeObjectMethod.mt");
+    }
+
     void ReflectionTestSuite::addCanary(bool fixed, const std::string& name, const std::string& file,
                                         const std::string& today)
     {
@@ -345,7 +376,7 @@ namespace tests::testSuite
         constexpr bool kMyt543Fixed = true;   // one mirror per type
         constexpr bool kMyt544Fixed = true;   // interfaces as mirrors
         constexpr bool kMyt546Fixed = true;   // real types
-        constexpr bool kMyt547Fixed = false;  // getClass everywhere
+        constexpr bool kMyt547Fixed = true;   // getClass everywhere
         constexpr bool kMyt550Fixed = false;  // exact invocation
         constexpr bool kMyt551Fixed = false;  // closed generic construction
         constexpr bool kMyt554Fixed = false;  // annotation API completeness

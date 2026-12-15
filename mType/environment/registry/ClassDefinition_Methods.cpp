@@ -1,4 +1,5 @@
 #include "ClassDefinition.hpp"
+#include <utility>
 #include <algorithm>
 #include "SignatureUtils.hpp"
 #include "../../vm/MethodSignature.hpp"
@@ -105,6 +106,12 @@ namespace runtimeTypes::klass
     ClassDefinition::MethodLookupResult ClassDefinition::findInstanceMethodCached(
         const std::string& methodName, size_t argCount) const
     {
+        return findInstanceMethodCachedEntry(methodName, argCount);
+    }
+
+    const ClassDefinition::MethodLookupResult& ClassDefinition::findInstanceMethodCachedEntry(
+        const std::string& methodName, size_t argCount) const
+    {
         std::string cacheKey = methodName + "/" + std::to_string(argCount);
 
         auto cacheIt = instanceMethodCache.find(cacheKey);
@@ -120,8 +127,7 @@ namespace runtimeTypes::klass
             result.definingClassName = getName();
             auto signature = vm::MethodSignature::fromMethodDefinition(method.get());
             result.qualifiedName = signature.toMangledName(result.definingClassName, false);
-            instanceMethodCache[cacheKey] = result;
-            return result;
+            return instanceMethodCache.emplace(std::move(cacheKey), std::move(result)).first->second;
         }
 
         auto current = parentClass.lock();
@@ -134,18 +140,14 @@ namespace runtimeTypes::klass
                 result.definingClassName = current->getName();
                 auto signature = vm::MethodSignature::fromMethodDefinition(method.get());
                 result.qualifiedName = signature.toMangledName(result.definingClassName, false);
-                instanceMethodCache[cacheKey] = result;
-                return result;
+                return instanceMethodCache.emplace(std::move(cacheKey), std::move(result)).first->second;
             }
             current = current->parentClass.lock();
             depth++;
         }
 
-        result.method = nullptr;
-        result.definingClassName = "";
-        result.qualifiedName = "";
-        instanceMethodCache[cacheKey] = result;
-        return result;
+        // A miss is cached too (method null), as before.
+        return instanceMethodCache.emplace(std::move(cacheKey), std::move(result)).first->second;
     }
 
     ClassDefinition::MethodLookupResult ClassDefinition::findInstanceMethodForCallNameCached(

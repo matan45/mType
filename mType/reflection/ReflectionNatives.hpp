@@ -629,6 +629,9 @@ namespace reflection
         static value::Value __reflect_methodInvoke(void* userData, NativeContext& ctx, std::span<const value::Value> args);
         /// args: (ctor:Constructor, args:Object[]) -> Object
         static value::Value __reflect_constructorNewInstance(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        /// MYT-547: what `x.getClass()` compiles to, for every receiver kind
+        /// (core/ClassMirrors). args: (receiver:any) -> Class
+        static value::Value __reflect_getClassMirror(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
         // ========== MYT-544: type kinds (ReflectionNatives_TypeKinds.cpp) ==========
         // args[0] is a class handle of any kind; Mirror twins are registered

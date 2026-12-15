@@ -1,7 +1,9 @@
 // MYT-282: toString/getClass on arrays of object element types
 // (Animal[], etc.) — NativeArray's elementTypeName carries the class name
-// for object-element arrays just as it does for primitives.
+// for object-element arrays just as it does for primitives. (MYT-547:
+// getClass() returns the array's Class.)
 import * from "../../../lib/Object.mt";
+import * from "../../../lib/reflect/Class.mt";
 
 class Animal {
     public string name;
@@ -18,6 +20,6 @@ zoo[1] = new Animal("Buddy");
 
 Object x = zoo;
 print("Animal[] toString: " + x.toString());
-print("Animal[] getClass: " + x.getClass());
+print("Animal[] getClass: " + x.getClass().getName());
 
 print("Done");

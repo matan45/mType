@@ -1,13 +1,15 @@
 // MYT-281/282: an array passes through multiple `Object` parameter
 // signatures and returns identity-preserved each time. Combines the
 // FunctionCallHelper widening, the parameter validator widening, and
-// the return-type widening in a single round-trip chain.
+// the return-type widening in a single round-trip chain. (MYT-547:
+// getClass() returns a Class; describe returns its name.)
 import * from "../../../lib/Object.mt";
+import * from "../../../lib/reflect/Class.mt";
 
 print("Testing array passed through Object parameters");
 
 function describe(Object x): string {
-    return x.getClass();
+    return x.getClass().getName();
 }
 
 function passThrough(Object x): Object {

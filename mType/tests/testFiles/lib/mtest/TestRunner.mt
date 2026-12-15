@@ -231,6 +231,7 @@ public class TestRunner {
 
         bool threw = false;
         bool assertionFailure = false;
+        bool expectedMatched = false;
         string failureMsg = "";
         string actualExcName = "";
         try {
@@ -249,6 +250,7 @@ public class TestRunner {
             threw = true;
             failureMsg = e.getMessage();
             actualExcName = ExceptionName::of(e);
+            expectedMatched = expected != "" && ExceptionName::matches(e, expected);
         }
 
         String afterFailure = await this._invokeAll(afterEach, instance);
@@ -260,7 +262,7 @@ public class TestRunner {
                 result.markFailedWithActual(
                     "unexpected " + actualExcName + ": " + failureMsg,
                     actualExcName);
-            } else if (expected == "Exception" || actualExcName == expected) {
+            } else if (expected == "Exception" || expectedMatched) {
                 result.markPassed();
             } else {
                 result.markFailedWithActual(

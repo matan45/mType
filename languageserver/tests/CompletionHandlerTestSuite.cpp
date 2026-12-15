@@ -1161,6 +1161,79 @@ void registerMyt580StdlibMemberTests(LspTestHarness& harness) {
     });
 }
 
+// =====================================================================
+// MYT-547 — getClass() is built in for every receiver and returns Class,
+// with or without lib/Object.mt (which no longer declares it).
+// =====================================================================
+void registerMyt547GetClassTests(LspTestHarness& harness) {
+    harness.addTest("MYT-547 obj.getClass(). offers Class members", []() {
+        auto items = completeAgainstStdlib(
+            "import * from \"../../lib/reflect/Class.mt\";\n"         // 0
+            "class Plain {\n"                                         // 1
+            "}\n"                                                     // 2
+            "Plain p = new Plain();\n"                                // 3
+            "p.getClass().getName();\n",                              // 4
+            {4, 13});
+        for (const char* name : {"getName", "isArray", "getSuperclass"}) {
+            require(hasItemWithLabel(items, name), std::string("p.getClass(). should offer ") + name + "()");
+        }
+    });
+
+    harness.addTest("MYT-547 getClass with lib/Object.mt imported is still Object's and typed Class", []() {
+        auto members = completeAgainstStdlib(
+            "import * from \"../../lib/Object.mt\";\n"                // 0
+            "import * from \"../../lib/reflect/Class.mt\";\n"         // 1
+            "class Plain {\n"                                         // 2
+            "}\n"                                                     // 3
+            "Plain p = new Plain();\n"                                // 4
+            "p.getClass().getName();\n",                              // 5
+            {5, 2});
+        require(ownerOf(findItemWithLabel(members, "getClass")) == "Object",
+            "getClass() should be listed, owned by Object, although lib/Object.mt does not declare it");
+        auto chained = completeAgainstStdlib(
+            "import * from \"../../lib/Object.mt\";\n"                // 0
+            "import * from \"../../lib/reflect/Class.mt\";\n"         // 1
+            "class Plain {\n"                                         // 2
+            "}\n"                                                     // 3
+            "Plain p = new Plain();\n"                                // 4
+            "p.getClass().getName();\n",                              // 5
+            {5, 13});
+        require(hasItemWithLabel(chained, "getName"), "p.getClass(). should offer getName() with lib/Object.mt");
+    });
+
+    harness.addTest("MYT-547 array and interface receivers offer getClass", []() {
+        auto arrayItems = completeAgainstStdlib(
+            "import * from \"../../lib/reflect/Class.mt\";\n"         // 0
+            "int[] a = new int[2];\n"                                 // 1
+            "a.getClass().isArray();\n",                              // 2
+            {2, 2});
+        require(hasItemWithLabel(arrayItems, "getClass") && hasItemWithLabel(arrayItems, "length"),
+            "an array receiver should offer getClass() and length");
+        require(!hasItemWithLabel(arrayItems, "toString"), "other Object methods stay off array receivers");
+        auto arrayChained = completeAgainstStdlib(
+            "import * from \"../../lib/reflect/Class.mt\";\n"         // 0
+            "int[] a = new int[2];\n"                                 // 1
+            "a.getClass().isArray();\n",                              // 2
+            {2, 13});
+        require(hasItemWithLabel(arrayChained, "isArray"), "a.getClass(). should offer isArray()");
+
+        auto ifaceItems = completeAgainstStdlib(
+            "import * from \"../../lib/reflect/Class.mt\";\n"         // 0
+            "interface Shape {\n"                                     // 1
+            "    function area(): int;\n"                             // 2
+            "}\n"                                                     // 3
+            "class Square implements Shape {\n"                       // 4
+            "    public function area(): int { return 4; }\n"         // 5
+            "}\n"                                                     // 6
+            "Shape s = new Square();\n"                               // 7
+            "s.area();\n",                                            // 8
+            {8, 2});
+        require(hasItemWithLabel(ifaceItems, "area") && hasItemWithLabel(ifaceItems, "getClass"),
+            "an interface receiver should offer its methods and getClass()");
+        require(!hasItemWithLabel(ifaceItems, "toString"), "other Object methods stay off interface receivers");
+    });
+}
+
 } // anonymous namespace
 
 void CompletionHandlerTestSuite::registerTests(LspTestHarness& harness) {
@@ -1882,6 +1955,7 @@ function topLevelFn(): void {}
 
     // MYT-580 — new standard-library members on interface receivers.
     registerMyt580StdlibMemberTests(harness);
+    registerMyt547GetClassTests(harness);
 }
 
 } // namespace mtype::lsp::test

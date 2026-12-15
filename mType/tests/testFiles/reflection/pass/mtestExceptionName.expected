@@ -1,0 +1,8 @@
+name: QuietArgError
+loud name: LoudArgError
+matches own class: true
+matches parent: true
+matches unrelated: false
+matches unknown name: false
+assertThrows parent: passed
+assertThrows unrelated: expected exception IllegalStateException but got LoudArgError: d

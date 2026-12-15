@@ -352,6 +352,11 @@ namespace runtimeTypes::klass
         // PERFORMANCE: Cached instance method lookup - O(1) for repeated calls
         // Returns the method, defining class, and pre-built qualified name in a single traversal
         MethodLookupResult findInstanceMethodCached(const std::string& methodName, size_t argCount) const;
+        // MYT-549: the same lookup without copying the result (a shared_ptr
+        // and two strings): the cached entry itself, whose `method` is null
+        // when nothing matches. Entries are never removed, so the reference
+        // stays valid as long as the class.
+        const MethodLookupResult& findInstanceMethodCachedEntry(const std::string& methodName, size_t argCount) const;
 
         // Signature-aware cached instance method lookup for compiler-emitted
         // call names. If callName contains a type signature, the exact overload

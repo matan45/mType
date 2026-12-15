@@ -1,0 +1,178 @@
+#include "ParityRun.hpp"
+#include <algorithm>
+#include <iterator>
+#include <cstddef>
+#include <iostream>
+#include <random>
+#include <sstream>
+#include <stdexcept>
+#include <system_error>
+#include <vector>
+#include "../../services/ScriptInterpreter.hpp"
+#include "../../vm/runtime/VirtualMachine.hpp"
+
+namespace tests::testFramework
+{
+    namespace fs = std::filesystem;
+
+    namespace
+    {
+        constexpr const char* kLoaderBannerEnd = "Executing bytecode...";
+
+        // A name of its own: two test processes (and both tiers) may run at once.
+        std::string uniqueSuffix()
+        {
+            return std::to_string(std::random_device{}());
+        }
+
+        // Runs `body` with std::cout captured; restores it however `body` ends.
+        template <class Body>
+        std::string captured(Body&& body)
+        {
+            std::ostringstream buffer;
+            std::streambuf* previous = std::cout.rdbuf(buffer.rdbuf());
+            try
+            {
+                body();
+            }
+            catch (...)
+            {
+                std::cout.rdbuf(previous);
+                throw;
+            }
+            std::cout.rdbuf(previous);
+            return buffer.str();
+        }
+
+        std::vector<std::string> lines(const std::string& text)
+        {
+            std::vector<std::string> result;
+            std::istringstream in(text);
+            for (std::string line; std::getline(in, line);)
+            {
+                result.push_back(line);
+            }
+            return result;
+        }
+
+        // The lines of `a` that `b` lacks (as multisets), at most `limit`.
+        std::string onlyIn(std::vector<std::string> a, std::vector<std::string> b, size_t limit)
+        {
+            std::sort(a.begin(), a.end());
+            std::sort(b.begin(), b.end());
+            std::vector<std::string> missing;
+            std::set_difference(a.begin(), a.end(), b.begin(), b.end(), std::back_inserter(missing));
+            std::string text;
+            for (size_t i = 0; i < missing.size() && i < limit; ++i)
+            {
+                text += "    " + missing[i] + "\n";
+            }
+            if (missing.size() > limit)
+            {
+                text += "    ... " + std::to_string(missing.size() - limit) + " more\n";
+            }
+            return text;
+        }
+
+        std::string context(const std::vector<std::string>& all, size_t at)
+        {
+            std::string text;
+            const size_t from = at >= 2 ? at - 2 : 0;
+            for (size_t i = from; i < std::min(all.size(), at + 3); ++i)
+            {
+                text += (i == at ? "  > " : "    ") + all[i] + "\n";
+            }
+            return text;
+        }
+    }
+
+    std::string runScriptCaptured(const std::string& scriptPath, bool jitEnabled)
+    {
+        return captured([&] {
+            services::ScriptInterpreter interpreter;
+            interpreter.getVM()->setJitEnabled(jitEnabled);
+            interpreter.runScript(scriptPath);
+        });
+    }
+
+    std::string runMtcCaptured(const std::string& scriptPath, bool jitEnabled)
+    {
+        struct TempFile
+        {
+            fs::path path;
+            ~TempFile()
+            {
+                std::error_code ignored;
+                fs::remove(path, ignored);
+            }
+        } mtc{fs::temp_directory_path() /
+              ("parity_" + fs::path(scriptPath).stem().string() + "_" + uniqueSuffix() + ".mtc")};
+        {
+            services::ScriptInterpreter compiler;
+            compiler.compileToFile(scriptPath, mtc.path.string());
+        }
+        return stripMtcLoaderBanner(captured([&] {
+            services::ScriptInterpreter interpreter;
+            interpreter.getVM()->setJitEnabled(jitEnabled);
+            interpreter.runCompiledBytecode(mtc.path.string());
+        }));
+    }
+
+    std::string stripMtcLoaderBanner(const std::string& captured)
+    {
+        const size_t marker = captured.find(kLoaderBannerEnd);
+        if (marker == std::string::npos)
+        {
+            return captured;
+        }
+        size_t start = captured.find('\n', marker);
+        if (start == std::string::npos)
+        {
+            return std::string();
+        }
+        while (start < captured.size() && (captured[start] == '\n' || captured[start] == '\r'))
+        {
+            ++start;
+        }
+        return captured.substr(start);
+    }
+
+    fs::path installLibraryWithoutSources(const std::string& libraryProject, const fs::path& consumerRoot,
+                                          RemoveOnExit& cleanup)
+    {
+        const fs::path project(libraryProject);
+        const fs::path copy = fs::temp_directory_path() /
+                              ("parity_" + project.stem().string() + "_" + uniqueSuffix());
+        cleanup.paths.push_back(copy);
+        fs::create_directories(copy);
+        fs::copy(project.parent_path(), copy, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+        const fs::path installed = installLibrary((copy / project.filename()).string(), consumerRoot, cleanup);
+        fs::remove_all(copy);
+        if (fs::exists(copy))
+        {
+            throw std::runtime_error("could not remove the library's sources at " + copy.string());
+        }
+        return installed;
+    }
+
+    void requireIdentical(const std::string& what, const std::string& expected, const std::string& actual)
+    {
+        if (expected == actual)
+        {
+            return;
+        }
+        const auto expectedLines = lines(expected);
+        const auto actualLines = lines(actual);
+        size_t at = 0;
+        while (at < expectedLines.size() && at < actualLines.size() && expectedLines[at] == actualLines[at])
+        {
+            ++at;
+        }
+        throw std::runtime_error(what + " differs from the source run at line " + std::to_string(at + 1) + " (" +
+                                 std::to_string(expectedLines.size()) + " lines vs " +
+                                 std::to_string(actualLines.size()) + ").\nSource:\n" + context(expectedLines, at) +
+                                 "Other:\n" + context(actualLines, at) +
+                                 "Only in the source run:\n" + onlyIn(expectedLines, actualLines, 40) +
+                                 "Only in the other run:\n" + onlyIn(actualLines, expectedLines, 40));
+    }
+}

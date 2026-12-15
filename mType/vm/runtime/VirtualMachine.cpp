@@ -132,6 +132,10 @@ namespace vm::runtime
 
     value::Value VirtualMachine::execute(const bytecode::BytecodeProgram& bytecodeProgram)
     {
+        if (program != &bytecodeProgram)
+        {
+            bumpProgramTag();  // MYT-549: resolved call targets name programs
+        }
         program = &bytecodeProgram;
         bytecodeProgram.markTakenByVm();  // MYT-645
 

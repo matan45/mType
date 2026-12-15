@@ -1,23 +1,34 @@
-// Shared helper — extract a best-effort runtime class name from an
-// Exception instance. Relies on the `<ClassName>: <message>` convention
-// used by the stdlib exception toString() overrides in lib/exceptions/.
-// If no colon is present, the entire toString() is returned as-is.
+// Shared helper — the runtime class name of an Exception instance.
 //
 // Wrapped as a static-method holder (rather than a top-level function) so
 // the barrel import + consumer-file imports don't produce a duplicate
 // function-signature error.
 //
-// v1 limitation: this is string-parsing, not true runtime type lookup.
-// When mType exposes a runtime-class accessor on Object, replace the body.
+// MYT-547: getClass() answers every value with its runtime Class, so the name
+// is the thrown object's own class. (It used to be parsed out of toString()'s
+// `<ClassName>: <message>` convention, which named the nearest ancestor that
+// overrides toString for a subclass that does not.)
 import * from "../exceptions/Exception.mt";
+import * from "../reflect/Class.mt";
 
 public class ExceptionName {
     public static function of(Exception e): string {
-        string repr = e.toString();
-        int colonIdx = indexOf(repr, ":");
-        if (colonIdx <= 0) {
-            return repr;
+        return e.getClass().getName();
+    }
+
+    // Whether `e` is what `expectedName` expects: an instance of the class
+    // of that name or of a subclass, as JUnit's expected= and assertThrows
+    // match (the toString parsing above used to accept a subclass only when
+    // it did not override toString). The exact name when no class of that
+    // name is loaded.
+    public static function matches(Exception e, string expectedName): bool {
+        if (ExceptionName::of(e) == expectedName) {
+            return true;
         }
-        return substring(repr, 0, colonIdx);
+        try {
+            return Class::forName(expectedName).isInstance(e);
+        } catch (ClassNotFoundException missing) {
+            return false;
+        }
     }
 }

@@ -8,17 +8,12 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
-#include "context/SharedStackFramePool.hpp"
-#include "executors/ControlFlowExecutor.hpp"
-#include "utils/ExceptionHandler.hpp"
-#include "utils/InteropExceptionDecorator.hpp"
+#include "utils/InteropCallShell.hpp"
 #include "utils/NativeStoreAttacher.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../errors/ClassNotFoundException.hpp"
 #include "../../errors/ConstructorNotFoundException.hpp"
 #include "../../errors/RuntimeException.hpp"
-#include "../../errors/ScriptException.hpp"
-#include "../../errors/UserException.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/ObjectInstancePool.hpp"
 #include "../../value/ValueShim.hpp"  // MYT-208: makeStackObjectValue
@@ -114,13 +109,7 @@ namespace vm::runtime
         // NestedEntry). This used to copy the whole call stack, also for
         // the trivial constructors below that push no frame: the JIT's
         // NEW_OBJECT reaches here for every allocation it does not inline.
-        const NestedEntry entry = captureNestedEntry();
-
-        // MYT-642: an exception leaves through `escaped`, rethrown after the
-        // catch blocks (never inside one: see utils/NativeStack.hpp). An
-        // optional, so a call that throws nothing constructs nothing.
-        std::optional<std::exception_ptr> escaped;
-        try
+        return utils::runInteropCall(*this, [&](const NestedEntry& entry, std::optional<std::exception_ptr>& escaped)
         {
             if (!program)
             {
@@ -189,97 +178,16 @@ namespace vm::runtime
             // (the paths above return without one and stay check-free).
             requireNativeStackForInterop();
 
-            // Phase 2b (allocation perf): resolve constructor bytecode + frame
-            // name once per (ctor, program) pair and cache on ConstructorDefinition.
-            // Eliminates a per-call string concat + getFunction hashmap hit +
-            // internFrameName hashmap hit — hot for jit_new_object → createObject.
-            auto& cache = constructor->getCallSiteCache();
-            const bytecode::BytecodeProgram::FunctionMetadata* ctorMetadata = nullptr;
-            bytecode::FunctionNameHandle frameNameHandle{cache.frameNameHandle};
-
-            if (cache.programTag == program && cache.funcMetadata != nullptr)
-            {
-                ctorMetadata = static_cast<const bytecode::BytecodeProgram::FunctionMetadata*>(
-                    cache.funcMetadata);
-            }
-            else
-            {
-                std::string typeSignature = constructor->getTypeSignature();
-                std::string qualifiedName = typeSignature.empty()
-                    ? baseClassName + "::<init>"
-                    : baseClassName + "::<init>/" + typeSignature;
-                ctorMetadata = program->getFunction(qualifiedName);
-                if (!ctorMetadata)
-                {
-                    throw errors::RuntimeException("Constructor '" + qualifiedName +
-                        "' has no bytecode. Bytecode compilation is required for VM execution.");
-                }
-                frameNameHandle = program->internFrameName(qualifiedName);
-                cache.programTag = program;
-                cache.funcMetadata = ctorMetadata;
-                cache.frameNameHandle = frameNameHandle.id;
-            }
-
-            currentFinallyOffset = SIZE_MAX;
-
-            size_t frameBase = stackManager->size();
-            push(instance);
-            for (const auto& arg : args)
-            {
-                push(arg);
-            }
-
-            CallFrame frame;
-            // Return past end-of-program so interpretLoop exits after ctor returns.
-            frame.returnAddress = program->getInstructionCount();
-            frame.frameBase = frameBase;
-            frame.localBase = frameBase;
-            frame.functionName = frameNameHandle;
-            frame.thisInstance = instance;
-            frame.definingClassName = baseClassName;
-
-            pushCallFrame(std::move(frame));
-            stats.functionCalls++;
-
-            // Direct execution loop here (vs interpretLoop) avoids recreating
-            // executors, which would invalidate the outer ExecutionContext.
-            instructionPointer = ctorMetadata->startOffset;
-            if (controlFlowExecutor)
-            {
-                if (!runNestedLoop(entry.depth, /*stopOnAwait=*/false, /*countInstructions=*/false, escaped))
-                {
-                    std::rethrow_exception(std::move(*escaped));  // to the handlers below
-                }
-                while (stackManager->size() > frameBase)
-                    stackManager->pop();
-            }
-            else
-            {
-                interpretLoop();
-            }
-
-            restoreNestedEntry(entry);
-            return instance;
-        }
-        catch (errors::UserException&)
-        {
-            // MYT-643: the handler stopped at the boundary, so the frames
-            // below it (the caller's) are still on the stack: decorating
-            // would replace the trace the throw recorded with theirs.
-            escaped.emplace(std::current_exception());
-        }
-        catch (errors::ScriptException& e)
-        {
-            // MYT-46: decorate using LIVE callStack BEFORE state restore.
-            utils::decorateFromCallStack(e, callStack, program);
-            escaped.emplace(std::current_exception());
-        }
-        catch (...)
-        {
-            escaped.emplace(std::current_exception());
-        }
-        restoreNestedEntry(entry);
-        std::rethrow_exception(std::move(*escaped));
+            // Phase 2b (allocation perf) / MYT-549: the body is resolved once
+            // per program set and cached on the ConstructorDefinition — hot
+            // for jit_new_object → createObject. It is looked up in every
+            // loaded program (a library class's non-trivial constructor used
+            // to say "has no bytecode").
+            const auto target = resolveConstructorTarget(*constructor, baseClassName);
+            value::Value receiver(std::move(instance));  // moved: no refcount round trip
+            runResolvedConstructor(entry, target, receiver, args, escaped);
+            return receiver;
+        });
     }
 
     value::Value VirtualMachine::createStackObject(const std::string& className,

@@ -37,7 +37,7 @@ print(c.getName());
 |---|---|
 | `isInterface()` | an interface, open or closed |
 | `isArray()` | an array; `getComponentType()` is its element type |
-| `isPrimitive()` | `int`, `float`, `bool`, `string`, `void` (and `lambda`) |
+| `isPrimitive()` | `int`, `float`, `bool`, `string`, `void` (not the `lambda` mirror) |
 | `isValueClass()` | a `value class` (`Int`, `String`, or your own) |
 | `isTypeParameter()` | a type parameter such as `T` of `Box` (from `getTypeParameters()`, or a member type) |
 | `isClosed()` | a closed generic (`Box<Int>`), class or interface |
@@ -47,6 +47,28 @@ print(c.getName());
 `isAssignableFrom(other)` follows superclasses and interfaces transitively and compares closed generics by their arguments. Arrays are invariant (`Animal[]` does not accept `Dog[]`, as `isClassOf` says), `Object` accepts every array and interface, and a primitive accepts only itself (`int` and `Int` differ). `isInstance(obj)` is `obj isClassOf` the type, value objects included; `null` is never an instance. `newInstance()` calls the public no-argument constructor; an interface, array, primitive or type parameter throws `InstantiationException`.
 
 An interface's `Class` lists its methods: `getDeclaredMethods()` its own, `getMethods()` its own and inherited ones. Each is public and abstract, declared by its interface, and `invoke` runs the receiver's implementation. An interface has no fields, constructors or superclass; `getInterfaces()` gives the interfaces it extends, and `getAnnotations()` the annotations on `@X interface I`.
+
+## getClass()
+
+Every value answers `getClass()` with its runtime `Class`:
+
+| Value | `getClass()` |
+|---|---|
+| an object or a value object | its class, closed with its type arguments for a generic instance (`new Box<Int>(1)` gives `Box<Int>`) |
+| a raw `int`, `float`, `bool` or `string` | its box class: `Int`, `Float`, `Bool`, `String` (a method call on the value dispatches there) |
+| an array | its array `Class` (`isArray()`), the same as `Class::forName("int[]")` |
+| a lambda | the one `lambda` `Class` (a lambda does not record the interface it implements) |
+
+```mtype
+import * from "lib/reflect/Class.mt";
+
+int[] counts = new int[3];
+print(counts.getClass().getName());            // int[]
+Shape s = new Square(2);
+print(s.getClass().getName());                 // Square: the runtime class, whatever the static type
+```
+
+The receiver's static type does not matter (an interface, a type parameter, an array, `Object`), `super.getClass()` is the object's runtime class as in Java, and `x?.getClass()` is null when `x` is. `getClass()` is built in: it compiles to one native call, `Object.getClass()` is final (a class cannot declare its own), and it needs `lib/reflect/Class.mt` — without that import the call does not compile, and where the compiler cannot see it (a reflective call, older bytecode) it throws an `UnsupportedOperationException` naming the import.
 
 ## Listing Methods
 
@@ -186,6 +208,8 @@ m.invoke(instance, args);
 ```
 
 `newInstance` and `invoke` are **instance** methods — call them with `.` on a `Constructor` or `Method` value returned from reflection. Both take a `Object[]` of arguments. An exception thrown by the invoked method or constructor reaches the caller as it was thrown.
+
+The target runs in the program that holds it, so reflection works across a `.mtcLib` boundary both ways (a library's code invoking a method of your program, your program constructing or invoking a library's class). `invoke` of `toString`, `equals`, `hashCode` or `getClass` on a class that does not declare it gives `Object`'s answer, as a direct call does.
 
 ## Errors
 

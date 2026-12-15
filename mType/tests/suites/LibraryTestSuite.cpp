@@ -66,6 +66,48 @@ namespace tests::testSuite
             if (!cond) throw std::runtime_error(msg);
         }
 
+        // MYT-549: a resolved target names its program by index. An empty
+        // program is loaded before ReflectLib (so the library is program 2),
+        // LibGreeter.greet is resolved, the empty program is unloaded (the
+        // library becomes program 1): the target must be stale, and the next
+        // resolution and the name-based entry must find program 1.
+        void checkResolvedTargetAfterIndexShift(ScriptInterpreter& interp)
+        {
+            const std::filesystem::path consumerRoot = "mType/tests/testFiles/library/projects/reflect-consumer";
+            RemoveOnExit cleanup;
+            const std::filesystem::path library = installLibrary(
+                "mType/tests/testFiles/library/projects/reflect-lib/ReflectLib.mtproj", consumerRoot, cleanup);
+            auto config = project::ProjectConfigParser().parse((consumerRoot / "ReflectConsumer.mtproj").string());
+            require(config != nullptr, "cannot parse ReflectConsumer.mtproj");
+            interp.loadFromProgram(project::ProjectBuilder().compileToProgram(*config), false);
+            auto vm = interp.getVM();
+            vm::bytecode::BytecodeProgram empty;
+            vm->addLoadedProgram(&empty);
+            interp.addLibrarySearchPath(consumerRoot.string());
+            interp.loadLibrariesWithDependencies({library.string()});
+            interp.runStaticInitializersForLoadedPrograms();
+
+            const value::Value greeter = interp.callStaticMethod("LibGreeter", "create", {});
+            const auto* instance = value::asObjectInstanceRaw(greeter);
+            require(instance != nullptr, "LibGreeter.create should return the object");
+            const auto before = vm->resolveInstanceTarget(*instance->getClassDefinition(), "greet", 0);
+            require(before.programIndex == 2, "greet should resolve to program 2, got " +
+                    std::to_string(before.programIndex));
+
+            require(vm->removeLoadedProgram(&empty), "the empty program should unload");
+            require(!vm->isCurrent(before), "unloading a program must invalidate resolved targets");
+            const auto after = vm->resolveInstanceTarget(*instance->getClassDefinition(), "greet", 0);
+            require(after.programIndex == 1 && after.program == before.program,
+                    "greet should resolve to the same program, now index 1, got " +
+                    std::to_string(after.programIndex));
+            const value::Value viaTarget = vm->invokeResolved(after, greeter, {});
+            const value::Value viaName = interp.callMethod(greeter, "greet", {});
+            require(value::isAnyString(viaTarget) && value::asStringView(viaTarget) == "lib greeter",
+                    "invokeResolved should run LibGreeter.greet");
+            require(value::isAnyString(viaName) && value::asStringView(viaName) == "lib greeter",
+                    "callMethod should run LibGreeter.greet");
+        }
+
         void requireEq(const std::string& expected, const std::string& actual, const std::string& context)
         {
             if (expected != actual)
@@ -3254,29 +3296,31 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-546 Member Types (source)", passPath + "myt546MemberTypesMtc.mt");
         addMtcRoundTripTest("MYT-546 Member Types (.mtc)", passPath + "myt546MemberTypesMtc.mt");
 
-        // === MYT-538: reflective invoke across a .mtcLib boundary ===
-        // VirtualMachine::invokeMethod looks the target up in the main program
-        // only and runs it on the caller's program. Library code invoking a
-        // main-program method can run the wrong program's bytecode (never run
-        // it while this is unfixed); main-program code invoking a library
-        // method throws "has no bytecode".
-        constexpr bool kMyt549Fixed = false;  // resolved call targets
-        if (kMyt549Fixed)
-        {
-            addInterpreterCallbackTest("MYT-549 Reflective invoke from a library into the main program", "",
-                [](ScriptInterpreter& interp) { requireReflectConsumerPrints(interp, "libCallsMain", "c: main greeter"); });
-            addInterpreterCallbackTest("MYT-549 Reflective invoke from the main program into a library", "",
-                [](ScriptInterpreter& interp) { requireReflectConsumerPrints(interp, "mainCallsLib", "d: lib greeter"); });
-        }
-        else
-        {
-            addSkippedTest("MYT-549 Reflective invoke from a library into the main program",
-                "MYT-549 canary, fails today and may crash: the target runs on the library's bytecode. "
-                "Projects: library/projects/reflect-lib, library/projects/reflect-consumer (App.libCallsMain)");
-            addSkippedTest("MYT-549 Reflective invoke from the main program into a library",
-                "MYT-549 canary, fails today: \"Method 'LibGreeter::greet' has no bytecode\". "
-                "Projects: library/projects/reflect-lib, library/projects/reflect-consumer (App.mainCallsLib)");
-        }
+        // === MYT-549: reflective calls across a .mtcLib boundary ===
+        // The interop entries (invokeMethod, invokeStaticMethod, createObject)
+        // used to look the target up in the main program only and run it on
+        // the caller's program: library code invoking a main-program method
+        // ran the wrong program's bytecode, and main-program code invoking a
+        // library method said "has no bytecode". They now resolve the target
+        // in every loaded program, and the frame carries the callee's program.
+        addInterpreterCallbackTest("MYT-549 Reflective invoke from a library into the main program", "",
+            [](ScriptInterpreter& interp) { requireReflectConsumerPrints(interp, "libCallsMain", "c: main greeter"); });
+        addInterpreterCallbackTest("MYT-549 Reflective invoke from the main program into a library", "",
+            [](ScriptInterpreter& interp) { requireReflectConsumerPrints(interp, "mainCallsLib", "d: lib greeter"); });
+        addInterpreterCallbackTest("MYT-549 Reflective construction of a library class", "",
+            [](ScriptInterpreter& interp) { requireReflectConsumerPrints(interp, "mainConstructsLib", "e: 42"); });
+        addInterpreterCallbackTest("MYT-549 Reflective static invoke into a library", "",
+            [](ScriptInterpreter& interp) { requireReflectConsumerPrints(interp, "mainCallsLibStatic", "f: hey!"); });
+        addInterpreterCallbackTest("MYT-549 Try/catch inside a reflectively invoked library method", "",
+            [](ScriptInterpreter& interp)
+            {
+                requireReflectConsumerPrints(interp, "libTargetCatches", "g: caught divide by zero / ok 1");
+            });
+        addInterpreterCallbackTest("MYT-549 Resolved target after a program index shift", "",
+            [](ScriptInterpreter& interp) { checkResolvedTargetAfterIndexShift(interp); });
+        // MYT-648: fixed by MYT-548 (LoadedDefinitionFacts::linkParent links Object).
+        addInterpreterCallbackTest("MYT-648 A library class converts to Object in the consumer", "",
+            [](ScriptInterpreter& interp) { requireReflectConsumerPrints(interp, "libClassIsObject", "h: true"); });
     }
 
     // =========================================================================

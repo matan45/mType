@@ -4,7 +4,8 @@
 #include "../../../value/ObjectInstance.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/HashUtils.hpp"
-#include "../../../services/ScriptAPI.hpp"
+#include "../../../value/ValueShim.hpp"
+#include "../../../reflection/core/ClassMirrors.hpp"
 
 namespace vm::runtime::utils
 {
@@ -75,12 +76,12 @@ namespace vm::runtime::utils
             return true;
         }
         if (simpleName == kGetClass) {
-            // MYT-42: language-side obj.getClass() and native
-            // ScriptAPI::getClass are one code path. Passing the original
-            // receiver Value keeps OBJECT and STACK_OBJECT receivers working
-            // without re-boxing (MYT-208).
-            services::ScriptAPI api(environment, vm, program);
-            out = api.getClass(receiverValue).asValue();
+            // MYT-547: x.getClass() compiles to __reflect_getClassMirror; this
+            // name-based path remains for a reflective Method.invoke of
+            // getClass and bytecode compiled before. One answer for both
+            // (and ScriptAPI::getClass). The original receiver Value keeps
+            // OBJECT and STACK_OBJECT receivers working (MYT-208).
+            out = reflection::ClassMirrors::mirrorOfValue(environment, receiverValue);
             return true;
         }
         return false;

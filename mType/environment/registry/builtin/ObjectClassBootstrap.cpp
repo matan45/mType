@@ -4,6 +4,7 @@
 #include "../../../environment/registry/MethodDefinition.hpp"
 #include "../../../value/ParameterType.hpp"
 #include "../../../ast/AccessModifier.hpp"
+#include "../../../types/UnifiedType.hpp"
 #include <stdexcept>
 
 namespace environment::registry::builtin
@@ -75,11 +76,13 @@ namespace environment::registry::builtin
             objectClass->addInstanceMethod("hashCode", hashCodeMethod);
         }
 
-        // getClass() : Class — returns the runtime Class of this instance,
-        // including parameterized type arguments for generic instances.
-        // Implemented natively in ObjectExecutor — routes through
-        // ScriptAPI::getClass which calls Class.forName, so there is a
-        // single code path shared with the C++ FFI surface (MYT-42).
+        // getClass() : Class — the runtime Class of the receiver, closed with
+        // its type arguments for a generic instance. MYT-547: `x.getClass()`
+        // compiles to the native __reflect_getClassMirror for every receiver
+        // (vm/compiler/types/GetClassIntrinsic.hpp); this definition types
+        // the method for reflection and the paths that still reach it by
+        // name (Method.invoke, NativeObjectMethods), which answer the same.
+        // Final, as in Java: no class declares its own getClass().
         {
             std::vector<std::pair<std::string, value::ParameterType>> params;
             params.emplace_back("this", value::ParameterType::forClass("Object"));
@@ -91,6 +94,8 @@ namespace environment::registry::builtin
                 false,   // Not static
                 ast::AccessModifier::PUBLIC
             );
+            getClassMethod->setFinal(true);
+            getClassMethod->setUnifiedReturnType(::types::UnifiedType::classType("Class"));
             objectClass->addInstanceMethod("getClass", getClassMethod);
         }
 

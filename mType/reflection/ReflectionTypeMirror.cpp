@@ -121,13 +121,19 @@ namespace reflection::type_mirror
         return TypeMirrorFactory::handleFor(context, element, env);
     }
 
+    bool isLambda(const TypeMirrorRecord& record)
+    {
+        return record.kind == TypeMirrorKind::Primitive && record.type && record.type->isLambda();
+    }
+
     std::string kindName(ReflectionContext& context, int64_t handle)
     {
-        switch (recordOf(context, handle).kind)
+        const TypeMirrorRecord& record = recordOf(context, handle);
+        switch (record.kind)
         {
         case TypeMirrorKind::Array: return "array class";
         case TypeMirrorKind::Interface: return "interface";
-        case TypeMirrorKind::Primitive: return "primitive type";
+        case TypeMirrorKind::Primitive: return isLambda(record) ? "lambda type" : "primitive type";
         case TypeMirrorKind::TypeParameter: return "type parameter";
         }
         return "type";

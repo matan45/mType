@@ -52,6 +52,10 @@ namespace vm::compiler::visitors
 
     value::Value ClassCompiler::compileSuperMethodCall(ast::SuperMethodCallNode* node)
     {
+        if (tryCompileSuperGetClass(node))
+        {
+            return std::monostate{};  // MYT-547
+        }
         std::string methodName = node->getMethodName();
 
         // Validate access modifiers for super method calls

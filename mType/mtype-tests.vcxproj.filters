@@ -733,6 +733,21 @@
     <Filter Include="testFiles\reflection\error">
       <UniqueIdentifier>{2B1C2911-172C-D5E1-80E5-39006C14C47A}</UniqueIdentifier>
     </Filter>
+    <Filter Include="testFiles\reflection\parity">
+      <UniqueIdentifier>{1AA7C14E-86B4-EF34-0F9B-EB1F7BA7BBEB}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\reflection\parity\consumer">
+      <UniqueIdentifier>{D52A69EF-C111-2BE7-6A62-91045628A44D}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\reflection\parity\consumer\src">
+      <UniqueIdentifier>{6C4B1883-58C8-0BC6-8145-0CDA6D21A859}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\reflection\parity\corpus">
+      <UniqueIdentifier>{A552280D-918E-2B77-FAA0-436EE6FBD391}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\reflection\parity\corpus\src">
+      <UniqueIdentifier>{3CDBC638-282D-9E28-114C-DB38FD3CB711}</UniqueIdentifier>
+    </Filter>
     <Filter Include="testFiles\reflection\pass">
       <UniqueIdentifier>{98C82D8C-048B-6116-4D3B-F0A2B93C3AF4}</UniqueIdentifier>
     </Filter>
@@ -954,6 +969,9 @@
     <ClInclude Include="tests\testFramework\LauncherSearchPaths.hpp">
       <Filter>testFramework</Filter>
     </ClInclude>
+    <ClInclude Include="tests\testFramework\ParityRun.hpp">
+      <Filter>testFramework</Filter>
+    </ClInclude>
     <ClInclude Include="tests\testFramework\ProcessStateReset.hpp">
       <Filter>testFramework</Filter>
     </ClInclude>
@@ -1094,6 +1112,9 @@
     <ClCompile Include="tests\suites\ReflectionTestSuite.cpp">
       <Filter>suites</Filter>
     </ClCompile>
+    <ClCompile Include="tests\suites\ReflectionTestSuite_Parity.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
     <ClCompile Include="tests\suites\ScriptApiNativeTestSuite.cpp">
       <Filter>suites</Filter>
     </ClCompile>
@@ -1125,6 +1146,9 @@
       <Filter>suites</Filter>
     </ClCompile>
     <ClCompile Include="tests\testFramework\InProcessLibraryConsumer.cpp">
+      <Filter>testFramework</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\testFramework\ParityRun.cpp">
       <Filter>testFramework</Filter>
     </ClCompile>
     <ClCompile Include="tests\testFramework\ProcessStateReset.cpp">
@@ -5107,6 +5131,12 @@
     <None Include="tests\testFiles\class\error\getClassOnNull.mt">
       <Filter>testFiles\class\error</Filter>
     </None>
+    <None Include="tests\testFiles\class\error\getClassOverrideFinal.mt">
+      <Filter>testFiles\class\error</Filter>
+    </None>
+    <None Include="tests\testFiles\class\error\getClassWithoutReflectLib.mt">
+      <Filter>testFiles\class\error</Filter>
+    </None>
     <None Include="tests\testFiles\class\error\invalidConstructor.mt">
       <Filter>testFiles\class\error</Filter>
     </None>
@@ -8252,6 +8282,9 @@
       <Filter>testFiles\debugger</Filter>
     </None>
     <None Include="tests\testFiles\debugger\methodFrameLocalNames.mt">
+      <Filter>testFiles\debugger</Filter>
+    </None>
+    <None Include="tests\testFiles\debugger\reflectiveBreakpoint.mt">
       <Filter>testFiles\debugger</Filter>
     </None>
     <None Include="tests\testFiles\deps\alias\Main.mt">
@@ -17371,6 +17404,27 @@
     <None Include="tests\testFiles\reflection\error\reflectInvokeUncaughtKeepsThrowSite.mt">
       <Filter>testFiles\reflection\error</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\parity\ReflectionDumper.mt">
+      <Filter>testFiles\reflection\parity</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\parity\consumer\src\Main.mt">
+      <Filter>testFiles\reflection\parity\consumer\src</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\parity\corpus\src\ReflectionCorpus.mt">
+      <Filter>testFiles\reflection\parity\corpus\src</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\parity\interfaceMethodFacts.expected">
+      <Filter>testFiles\reflection\parity</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\parity\interfaceMethodFacts.mt">
+      <Filter>testFiles\reflection\parity</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\parity\reflectionDump.expected">
+      <Filter>testFiles\reflection\parity</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\parity\reflectionDump.mt">
+      <Filter>testFiles\reflection\parity</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\pass\annotationGetName.expected">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
@@ -17593,6 +17647,36 @@
     <None Include="tests\testFiles\reflection\pass\genericClassReflection.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\pass\getClassArray.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\getClassArray.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\getClassBoxedPrimitive.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\getClassBoxedPrimitive.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\getClassHotLoop.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\getClassHotLoop.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\getClassLambdaMirror.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\getClassLambdaMirror.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\getClassMissingReflectCatchable.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\getClassMissingReflectCatchable.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\pass\getClassNameStillRaw.expected">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
@@ -17603,6 +17687,18 @@
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\getClassOnLambda.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\getClassReceiverStaticTypes.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\getClassReceiverStaticTypes.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\getClassValueClass.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\getClassValueClass.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\getClassWithObjectLibImported.expected">
@@ -17699,6 +17795,18 @@
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\invokeAsyncReturnsPromise.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\invokeInHotLoopJitParity.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\invokeInHotLoopJitParity.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\invokeNativeObjectMethod.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\invokeNativeObjectMethod.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\invokeOnValueClassReceiver.expected">
@@ -17813,6 +17921,12 @@
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\modifierUtilities.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\mtestExceptionName.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\mtestExceptionName.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\myt544ArrayComponentPrimitive.expected">
@@ -18089,6 +18203,12 @@
       <Filter>testFiles\scriptapi</Filter>
     </None>
     <None Include="tests\testFiles\scriptapi\myt544InterfaceMirror.mt">
+      <Filter>testFiles\scriptapi</Filter>
+    </None>
+    <None Include="tests\testFiles\scriptapi\myt549TargetFirst.mt">
+      <Filter>testFiles\scriptapi</Filter>
+    </None>
+    <None Include="tests\testFiles\scriptapi\myt549TargetSecond.mt">
       <Filter>testFiles\scriptapi</Filter>
     </None>
     <None Include="tests\testFiles\scriptapi\myt612Functions.mt">

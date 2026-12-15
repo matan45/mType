@@ -1,4 +1,5 @@
 #include "BytecodeService.hpp"
+#include "LoadedAnnotations.hpp"
 #include "LoadedDefinitionFacts.hpp"
 #include "../types/RecordedType.hpp"
 #include <cstddef>
@@ -62,86 +63,10 @@ namespace services
         LoadedDefinitionFacts::restoreTrivialConstructors(classes, classMap);
     }
 
-    std::shared_ptr<ast::nodes::annotations::AnnotationNode>
-        BytecodeService::buildAnnotationNodeFromMetadata(
-            const vm::bytecode::BytecodeProgram::AnnotationData& annotData)
-    {
-        using ast::nodes::annotations::AnnotationValueType;
-        using ast::nodes::annotations::TypedAnnotationValue;
-
-        auto node = std::make_shared<ast::nodes::annotations::AnnotationNode>(
-            annotData.name, annotData.location);
-        for (const auto& arg : annotData.typedArguments)
-        {
-            auto t = static_cast<AnnotationValueType>(arg.valueType);
-            TypedAnnotationValue v;
-            switch (t)
-            {
-            case AnnotationValueType::INT:         v = TypedAnnotationValue::makeInt(arg.intVal); break;
-            case AnnotationValueType::FLOAT:       v = TypedAnnotationValue::makeFloat(arg.floatVal); break;
-            case AnnotationValueType::BOOL:        v = TypedAnnotationValue::makeBool(arg.boolVal); break;
-            case AnnotationValueType::STRING:      v = TypedAnnotationValue::makeString(arg.stringVal); break;
-            case AnnotationValueType::CLASS_REF:   v = TypedAnnotationValue::makeClassRef(arg.stringVal); break;
-            case AnnotationValueType::CLASS_ARRAY: v = TypedAnnotationValue::makeClassArray(arg.arrayVal); break;
-            case AnnotationValueType::INT_ARRAY:   v = TypedAnnotationValue::makeIntArray(arg.intArrayVal); break;
-            case AnnotationValueType::FLOAT_ARRAY: v = TypedAnnotationValue::makeFloatArray(arg.floatArrayVal); break;
-            case AnnotationValueType::BOOL_ARRAY:  v = TypedAnnotationValue::makeBoolArray(arg.boolArrayVal); break;
-            case AnnotationValueType::STRING_ARRAY:v = TypedAnnotationValue::makeStringArray(arg.stringArrayVal); break;
-            case AnnotationValueType::NULL_VALUE:  v = TypedAnnotationValue::makeNull(); break;
-            }
-            node->setTypedParameter(arg.key, std::move(v));
-        }
-        return node;
-    }
-
     void BytecodeService::registerAnnotationsFromMetadata(
         const std::vector<vm::bytecode::BytecodeProgram::AnnotationDeclData>& declarations)
     {
-        using ast::nodes::annotations::AnnotationValueType;
-        using ast::nodes::annotations::TypedAnnotationValue;
-
-        auto annotationRegistry = environment->getAnnotationRegistry();
-        if (!annotationRegistry) return;
-
-        for (const auto& decl : declarations)
-        {
-            if (annotationRegistry->hasAnnotation(decl.name)) continue;
-            auto def = std::make_shared<runtimeTypes::klass::AnnotationDefinition>(decl.name, false);
-            for (const auto& p : decl.params)
-            {
-                runtimeTypes::klass::AnnotationParamSchema schema;
-                schema.name         = p.name;
-                schema.declaredType = static_cast<AnnotationValueType>(p.declaredType);
-                schema.nullable     = p.nullable;
-                schema.isArray      = p.isArray;
-                if (p.hasDefault)
-                {
-                    const auto defaultType = static_cast<AnnotationValueType>(p.defaultValueType);
-                    switch (defaultType)
-                    {
-                    case AnnotationValueType::INT:         schema.defaultValue = TypedAnnotationValue::makeInt(p.defaultInt); break;
-                    case AnnotationValueType::FLOAT:       schema.defaultValue = TypedAnnotationValue::makeFloat(p.defaultFloat); break;
-                    case AnnotationValueType::BOOL:        schema.defaultValue = TypedAnnotationValue::makeBool(p.defaultBool); break;
-                    case AnnotationValueType::STRING:      schema.defaultValue = TypedAnnotationValue::makeString(p.defaultString); break;
-                    case AnnotationValueType::CLASS_REF:   schema.defaultValue = TypedAnnotationValue::makeClassRef(p.defaultString); break;
-                    case AnnotationValueType::CLASS_ARRAY: schema.defaultValue = TypedAnnotationValue::makeClassArray(p.defaultStringArray); break;
-                    case AnnotationValueType::INT_ARRAY:   schema.defaultValue = TypedAnnotationValue::makeIntArray(p.defaultIntArray); break;
-                    case AnnotationValueType::FLOAT_ARRAY: schema.defaultValue = TypedAnnotationValue::makeFloatArray(p.defaultFloatArray); break;
-                    case AnnotationValueType::BOOL_ARRAY:  schema.defaultValue = TypedAnnotationValue::makeBoolArray(p.defaultBoolArray); break;
-                    case AnnotationValueType::STRING_ARRAY:schema.defaultValue = TypedAnnotationValue::makeStringArray(p.defaultTextArray); break;
-                    case AnnotationValueType::NULL_VALUE:  schema.defaultValue = TypedAnnotationValue::makeNull(); break;
-                    }
-                }
-                def->addParam(std::move(schema));
-            }
-            // MYT-109: rebuild meta-annotation AST nodes from serialized form
-            // so reflection / @Retention / @Target enforcement work after load.
-            for (const auto& metaData : decl.metaAnnotations)
-            {
-                def->addMetaAnnotation(buildAnnotationNodeFromMetadata(metaData));
-            }
-            annotationRegistry->registerAnnotation(decl.name, def);
-        }
+        LoadedAnnotations::registerDeclarations(*environment, declarations);
     }
 
     void BytecodeService::registerInterfacesFromMetadata(
@@ -164,10 +89,7 @@ namespace services
             for (const auto& methodMeta : ifaceMeta.methods) {
                 interfaceDef->addMethodSignature(LoadedDefinitionFacts::interfaceMethod(methodMeta));  // MYT-612
             }
-            // MYT-545: the declaration's annotations (format v19).
-            for (const auto& annotData : ifaceMeta.annotations) {
-                interfaceDef->addAnnotation(buildAnnotationNodeFromMetadata(annotData));
-            }
+            LoadedAnnotations::applyInterface(*interfaceDef, ifaceMeta);  // MYT-545
 
             interfaceRegistry->registerInterface(ifaceMeta.name, interfaceDef);
         }
@@ -197,11 +119,7 @@ namespace services
             classDef->setFinal(classMeta.isFinal);
             classDef->setValueClass(classMeta.isValueClass);
 
-            // MYT-108: restore class annotations from bytecode metadata (typed-args).
-            for (const auto& annotData : classMeta.annotations)
-            {
-                classDef->addAnnotation(buildAnnotationNodeFromMetadata(annotData));
-            }
+            LoadedAnnotations::applyClass(*classDef, classMeta);  // MYT-108
 
             classMap[classMeta.name] = classDef;
         }
@@ -214,8 +132,8 @@ namespace services
     {
         // Link parent class — check bytecode metadata first, then fall back to
         // the environment's class registry for library classes (e.g. Exception)
-        // that may have been registered separately.
-        if (!classMeta.parentClassName.empty())
+        // that may have been registered separately. MYT-548: no recorded
+        // parent links the implicit Object (linkParent).
         {
             auto classRegistry = environment->getClassRegistry();
             LoadedDefinitionFacts::linkParent(*classDef, classMeta.parentClassName,
@@ -289,10 +207,7 @@ namespace services
 
             LoadedDefinitionFacts::applyField(*fieldDef, fieldMeta);  // MYT-611
 
-            // MYT-108: restore field annotations from bytecode metadata.
-            for (const auto& annotData : fieldMeta.annotations) {
-                fieldDef->addAnnotation(buildAnnotationNodeFromMetadata(annotData));
-            }
+            LoadedAnnotations::applyField(*fieldDef, fieldMeta);  // MYT-108
 
             if (isStatic)
             {
@@ -341,29 +256,7 @@ namespace services
                 classDef->addAbstractMethod(methodMeta.name);
             }
 
-            // MYT-108: restore method annotations from bytecode metadata.
-            for (const auto& annotData : methodMeta.annotations) {
-                methodDef->addAnnotation(buildAnnotationNodeFromMetadata(annotData));
-            }
-
-            // MYT-110: restore per-parameter annotations. methodDef's params
-            // prepend `this` for instance methods; metadata does not carry
-            // that slot, so we offset by one.
-            {
-                std::vector<std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>> restored;
-                const size_t runtimeSize = methodDef->getParameters().size();
-                restored.reserve(runtimeSize);
-                if (!isStatic) restored.push_back({}); // `this`
-                for (const auto& perParam : methodMeta.parameterAnnotations) {
-                    std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>> nodes;
-                    nodes.reserve(perParam.size());
-                    for (const auto& ad : perParam) {
-                        nodes.push_back(buildAnnotationNodeFromMetadata(ad));
-                    }
-                    restored.push_back(std::move(nodes));
-                }
-                methodDef->setParameterAnnotations(std::move(restored));
-            }
+            LoadedAnnotations::applyMethod(*methodDef, methodMeta, isStatic);  // MYT-108, MYT-110
 
             if (isStatic)
             {
@@ -408,25 +301,7 @@ namespace services
             );
             LoadedDefinitionFacts::applyConstructor(*ctorDef, ctorMeta);  // MYT-545
 
-            // MYT-108: restore constructor annotations from bytecode metadata.
-            for (const auto& annotData : ctorMeta.annotations) {
-                ctorDef->addAnnotation(buildAnnotationNodeFromMetadata(annotData));
-            }
-
-            // MYT-110: restore per-parameter annotations (1:1 with metadata).
-            {
-                std::vector<std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>> restored;
-                restored.reserve(ctorMeta.parameterAnnotations.size());
-                for (const auto& perParam : ctorMeta.parameterAnnotations) {
-                    std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>> nodes;
-                    nodes.reserve(perParam.size());
-                    for (const auto& ad : perParam) {
-                        nodes.push_back(buildAnnotationNodeFromMetadata(ad));
-                    }
-                    restored.push_back(std::move(nodes));
-                }
-                ctorDef->setParameterAnnotations(std::move(restored));
-            }
+            LoadedAnnotations::applyConstructor(*ctorDef, ctorMeta);  // MYT-108, MYT-110
             classDef->addConstructor(ctorDef);
         }
     }

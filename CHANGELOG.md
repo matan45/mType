@@ -2,6 +2,33 @@
 
 This file summarizes user-visible changes for mType releases.
 
+## Unreleased — getClass() for every value, reflective calls across libraries, load-path parity (MYT-547 to MYT-549)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| `x.getClass()` | four behaviours: an object's `Class`; the string `"Object"` with `lib/Object.mt` imported; an array's name as a string (`"int[]"`); on a lambda it called the lambda | a `Class` for every value, compiled to one native call: an object or value object gives its class (closed for a generic instance, `Box<Int>`), a raw `int` / `float` / `bool` / `string` its box class (`Int`, ...), an array its array `Class` (`isArray()`), a lambda the one `lambda` `Class`. Any static receiver type works (an interface, a type parameter, an array, `Object`), and so does `super.getClass()`; `x?.getClass()` is null for a null `x` | MYT-547 |
+| `getClass()` without `lib/reflect/Class.mt` | compiled, then failed at run time with an error no `catch` saw | a compile error naming the import; where the compiler cannot see it (a reflective call, older bytecode, the FFI) a catchable `UnsupportedOperationException` naming it | MYT-547 |
+| `Object.getClass()` | overridable; `lib/Object.mt` declared `getClass(): string` | final (a class cannot declare its own `getClass()`); not declared in `lib/Object.mt` | MYT-547 |
+| The `lambda` mirror | `isPrimitive()` true | false | MYT-547 |
+| `lib/mtest` exception names | parsed from `toString()`, so a subclass without its own `toString` reported its parent's name | `getClass().getName()`; `assertThrows` and `@Test(expected = ...)` accept the class or a subclass, as JUnit does | MYT-547 |
+| A reflective call (`Method.invoke`, `Constructor.newInstance`, static invoke), `ScriptAPI::callMethod` / `callStaticMethod` / `createObject` and plugin calls, into or out of a `.mtcLib` | the target was looked up in the main program only: a call into a library said "has no bytecode" (a non-trivial constructor too); a call from library code into the main program ran the library's bytecode | the target is found in whichever loaded program holds it and runs in that program; the lookup is cached per definition | MYT-549 |
+| `Method.invoke` of `toString`, `equals`, `hashCode` or `getClass` on a class that does not declare it | "Method 'Object::toString' has no bytecode" | answered natively, as a direct call is | MYT-549 |
+| A breakpoint in a library's code | matched against the main program's source map | the executing program's | MYT-549 |
+| `.mtc` and `.mtcLib` classes without `extends` | no superclass: `getSuperclass()` null, `Object`'s methods not inherited, and a `.mtcLib` class did not convert to `Object` in a consumer's compile ("cannot assign LibGreeter to Object", MYT-648) | `Object` is their superclass, as from source | MYT-548 |
+| Annotations on `.mtcLib` classes | none at all (class, field, method, constructor, parameter); the library's annotation declarations were not registered | restored as from a `.mtc`, with the defaults of omitted parameters | MYT-548 |
+
+Migration (MYT-547):
+
+| Old | New |
+|---|---|
+| `string name = arr.getClass();` (an array) | `arr.getClass().getName()` |
+| a class declaring `getClass()` (0 parameters) | rename it: `Object.getClass()` is final |
+| `obj.getClass()` without importing `lib/reflect/Class.mt` | add the import |
+
+For hosts: `ScriptAPI::getClass` answers every value (a raw `1` gives the `Int` class; null still throws `ObjectException`). `VirtualMachine` gains `resolveInstanceTarget` / `resolveStaticTarget` / `resolveConstructorTarget`, `invokeResolved`, `constructResolved`, `isCurrent` and `getProgramTag` (`vm/runtime/utils/ResolvedCallTarget.hpp`): a resolved target is rejected ("Stale call target") once the VM's programs change (a library loaded or unloaded, `setProgram`, `resetForRebuild`). `ConstructorDefinition::getCallSiteCache()` is replaced by `getCallTargetCache()`, also on `MethodDefinition`. `reflection::ClassMirrors::mirrorFor(type)` gives the mirror of a static type (for `T::class`, MYT-43).
+
+Tests: the reflection parity suite (`reflection/parity/`) dumps the reflective surface of a corpus of every class kind and requires the dump from source, from a `.mtc` and from a `.mtcLib` whose sources were removed to be byte-identical (both tiers). Found and not fixed (reported): `Method.getReturnType()` of an async method (`Promise<X>`) throws "Class not found: Promise"; Lombok members of a class in an imported file are not visible to the importing program (so the corpus's `RpPersonBuilder` is not found); an interface method's async flag and parameter annotations are not reflected (canary `MYT-548 interface method facts`, MYT-651); inside JIT-compiled code, `toString` / `hashCode` / `equals` on an array receiver fail ("JIT: cannot call method").
+
 ## Unreleased — a Class for every type, complete compiled metadata, member types as Class (MYT-544 to MYT-546)
 
 | Area | Before | Now | Story |

@@ -8,59 +8,26 @@
 #include "../errors/RuntimeException.hpp"
 #include "../vm/runtime/executors/TypeExecutor.hpp"
 #include "../reflection/core/Assignability.hpp"
+#include "../reflection/core/ClassMirrors.hpp"
 #include "../reflection/core/ReflectionContext.hpp"
 #include "../reflection/core/TypeMirrorFactory.hpp"
 #include "../types/UnifiedType.hpp"
 
 namespace services
 {
-    namespace
-    {
-        std::shared_ptr<runtimeTypes::klass::ObjectInstance>
-        asObjectInstance(const value::Value& v, const char* apiName)
-        {
-            if (value::isStackObject(v))
-            {
-                auto* raw = value::asObjectInstanceRaw(v);
-                if (!raw)
-                {
-                    throw errors::ObjectException(
-                        "Value is a null object", "", apiName);
-                }
-                return std::shared_ptr<runtimeTypes::klass::ObjectInstance>(
-                    raw, [](runtimeTypes::klass::ObjectInstance*) {});
-            }
-            if (!value::isObject(v))
-            {
-                throw errors::ObjectException(
-                    "Value is not an object", "", apiName);
-            }
-            auto instance = value::asObject(v);
-            if (!instance)
-            {
-                throw errors::ObjectException(
-                    "Value is a null object", "", apiName);
-            }
-            return instance;
-        }
-    }
-
     // MYT-543: getClass, classOf and getGenericArguments return the canonical
     // Class mirror straight from the reflection core: the same object
     // language-side Class::forName returns, with no script call.
+    // MYT-547: getClass answers every value as language-side getClass() does
+    // (objects, value objects, primitives as their box class, arrays,
+    // lambdas): one code path (MYT-42).
     api::Class ScriptAPI::getClass(const value::Value& object)
     {
-        auto instance = asObjectInstance(object, "ScriptAPI::getClass");
-
-        // The canonical parameterized name the bytecode INSTANCEOF op builds
-        // (e.g. "Box<Int>" with ", " spacing), resolved like Class::forName.
-        std::string canonicalName =
-            vm::runtime::TypeExecutor::reconstructObjectFullType(instance.get());
-        if (canonicalName.empty())
+        if (value::isNullType(object) || value::isVoid(object))
         {
-            canonicalName = instance->getClassDefinition()->getName();
+            throw errors::ObjectException("Value is a null object", "", "ScriptAPI::getClass");
         }
-        return classOf(canonicalName);
+        return api::Class(reflection::ClassMirrors::mirrorOfValue(environment, object));
     }
 
     api::Class ScriptAPI::classOf(const std::string& typeName)
@@ -72,6 +39,10 @@ namespace services
 
     std::vector<api::Class> ScriptAPI::getGenericArguments(const value::Value& object)
     {
+        if (!value::isAnyObject(object) || value::asObjectInstanceRaw(object) == nullptr)
+        {
+            throw errors::ObjectException("Value is not an object", "", "ScriptAPI::getGenericArguments");
+        }
         auto& context = reflection::ReflectionContext::of(*environment);
         const api::Class cls = getClass(object);
         const int64_t handle = context.resolveMirror(environment, cls.asValue(), reflection::HandleType::CLASS).handle;

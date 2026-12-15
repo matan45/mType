@@ -18,6 +18,11 @@ namespace services
 {
     namespace
     {
+        constexpr const char* kObjectClass = "Object";
+    }
+
+    namespace
+    {
         using runtimeTypes::klass::ClassDefinition;
         using runtimeTypes::klass::FieldNullability;
         using ClassMetadata = vm::bytecode::BytecodeProgram::ClassMetadata;
@@ -239,6 +244,15 @@ namespace services
     void LoadedDefinitionFacts::linkParent(runtimeTypes::klass::ClassDefinition& child,
                                            const std::string& recordedParent, const ClassLookup& findClass)
     {
+        // MYT-548: no recorded parent is the implicit Object, as from source
+        // (ClassRegistrar::linkSingleClass). A loaded class had none:
+        // getSuperclass() was null and Object's methods were not inherited.
+        if (recordedParent.empty())
+        {
+            if (child.getName() == kObjectClass) return;
+            if (auto object = findClass(kObjectClass)) child.setParentClass(object);
+            return;
+        }
         const auto [baseName, typeArguments] = ::types::TypeSubstitutionService().parseGenericTypeName(recordedParent);
         auto parent = findClass(baseName);
         if (!parent)

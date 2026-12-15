@@ -1,6 +1,8 @@
 #include "ReflectionNatives.hpp"
+#include "core/ClassMirrors.hpp"
 #include "core/ReflectionContext.hpp"
 #include "../environment/registry/NativeRegistry.hpp"
+#include "../errors/NullPointerException.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../value/ObjectInstance.hpp"
 
@@ -83,6 +85,21 @@ namespace reflection
         add("__reflect_fieldSet", __reflect_fieldSet);
         add("__reflect_methodInvoke", __reflect_methodInvoke);
         add("__reflect_constructorNewInstance", __reflect_constructorNewInstance);
+        add("__reflect_getClassMirror", __reflect_getClassMirror);  // MYT-547
+    }
+
+    Value ReflectionNatives::__reflect_getClassMirror(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
+    {
+        validateArgCount(args, 1, "__reflect_getClassMirror");
+        if (isNullType(args[0]) || isVoid(args[0]))
+        {
+            // The compiler rejects a call on a nullable receiver and `x?.getClass()`
+            // skips the call on null; a null that still gets here is reported
+            // like a method call on null.
+            throw errors::NullPointerException("Cannot call method 'getClass' on null object");
+        }
+        auto& context = ReflectionContext::of(userData, ctx);
+        return context.mirrorOf(ctx.env, ClassMirrors::handleOfValue(context, ctx.env, args[0]));
     }
 
     Value ReflectionNatives::__reflect_fieldGet(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)

@@ -1,5 +1,6 @@
 #include "TypeInferenceEngine.hpp"
 #include "UnqualifiedCallTarget.hpp"
+#include "GetClassIntrinsic.hpp"
 #include "../../../ast/GenericType.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
@@ -63,6 +64,9 @@ namespace vm::compiler::types
     // method and an interface method were not seen as void calls.
     std::string TypeInferenceEngine::declaredMethodCallReturnType(ast::MethodCallNode* methodCall) const
     {
+        if (GetClassIntrinsic::isGetClassCall(*methodCall)) {
+            return GetClassIntrinsic::RESULT_CLASS;  // MYT-547: every receiver
+        }
         const std::string className = resolveMethodCallReceiverClassName(methodCall);
         if (!className.empty()) {
             const auto* metadata = findInstanceMethodMetadata(className, methodCall);
@@ -108,6 +112,10 @@ namespace vm::compiler::types
 
     value::ValueType TypeInferenceEngine::inferMethodCallType(ast::MethodCallNode* methodCall) const
     {
+        if (GetClassIntrinsic::isGetClassCall(*methodCall))
+        {
+            return value::ValueType::OBJECT;  // MYT-547: a Class, for every receiver
+        }
         std::string className = resolveMethodCallReceiverClassName(methodCall);
         if (!className.empty()) {
             std::string methodName = className + "::" + methodCall->getMethodName();
@@ -191,5 +199,87 @@ namespace vm::compiler::types
         }
 
         return inferExpressionClassName(objectNode);
+    }
+
+    std::string TypeInferenceEngine::inferMethodCallClassName(ast::MethodCallNode* methodCall) const
+    {
+        if (GetClassIntrinsic::isGetClassCall(*methodCall)) {
+            return GetClassIntrinsic::RESULT_CLASS;  // MYT-547: with or without lib/Object.mt
+        }
+        std::string className = resolveMethodCallReceiverClassName(methodCall);
+        if (className.empty()) {
+            return "";
+        }
+
+        const auto* funcMetadata = findInstanceMethodMetadata(className, methodCall);
+
+        // Generic methods: substitute call-site type arguments into the return
+        // type, anywhere in it ("T", "T[]", "Bx<T[]>" - MYT-600).
+        if (methodCall->hasGenericTypeArguments() && funcMetadata && !funcMetadata->genericTypeParameters.empty())
+        {
+            if (auto substituted = substituteCallTypeArguments(
+                    funcMetadata->returnType, funcMetadata->genericTypeParameters,
+                    methodCall->getGenericTypeArguments()))
+            {
+                // MYT-603: "T?" substitutes to "Num?"; the class is "Num".
+                // The receiver's class parameters are substituted too.
+                return ::types::TypeConversionUtils::stripNullable(applyReceiverTypeArguments(
+                    *substituted, className, metadataOwnerClassName(funcMetadata)));
+            }
+        }
+
+        bool genericArityMatches = funcMetadata &&
+            (!methodCall->hasGenericTypeArguments() ||
+             funcMetadata->genericTypeParameters.size() == methodCall->getGenericTypeArguments().size());
+
+        if (funcMetadata && genericArityMatches && !funcMetadata->returnType.empty()) {
+            std::string returnType = applyReceiverTypeArguments(
+                applyGenericMethodReturnSubstitutions(
+                    funcMetadata->returnType,
+                    methodCall,
+                    funcMetadata->genericTypeParameters),
+                className, metadataOwnerClassName(funcMetadata));
+            if (isUnresolvedGenericReturnTypeName(returnType) ||
+                isReceiverTypeParameterName(returnType, className)) {
+                return "";
+            }
+            value::ValueType classifiedType = classifyReturnTypeName(returnType);
+            std::string resolvedReturnType = ::types::TypeConversionUtils::stripNullable(resolveGenericType(returnType));
+            if ((classifiedType == value::ValueType::OBJECT || classifiedType == value::ValueType::ARRAY) &&
+                resolvedReturnType != "object") {
+                return resolvedReturnType;
+            }
+        }
+
+        auto methodDef = resolveEnvironmentMethodCall(methodCall);
+        if (methodDef) {
+            // MYT-603: seen through the receiver ("T" on a Bx<Num> is "Num").
+            std::string returnType = applyReceiverTypeArguments(
+                getMethodDefinitionReturnTypeName(methodDef, methodCall),
+                className, methodOwnerClassName(className, methodDef));
+            // MYT-534: a return typed by the receiver's own (or an ancestor's)
+            // type parameter is unknown here, whatever the parameter's spelling.
+            if (isUnresolvedGenericReturnTypeName(returnType) ||
+                isReceiverTypeParameterName(returnType, className)) {
+                return "";
+            }
+            value::ValueType classifiedType = classifyReturnTypeName(returnType);
+            std::string resolvedReturnType = ::types::TypeConversionUtils::stripNullable(resolveGenericType(returnType));
+            if ((classifiedType == value::ValueType::OBJECT || classifiedType == value::ValueType::ARRAY) &&
+                resolvedReturnType != "object") {
+                return resolvedReturnType;
+            }
+        }
+
+        // MYT-603: an interface receiver (`List<Num> l; l.get(0)`).
+        if (auto interfaceReturn = interfaceMethodReturnTypeName(className, methodCall)) {
+            value::ValueType classifiedType = classifyReturnTypeName(*interfaceReturn);
+            std::string resolvedReturnType = ::types::TypeConversionUtils::stripNullable(*interfaceReturn);
+            if (classifiedType == value::ValueType::OBJECT || classifiedType == value::ValueType::ARRAY) {
+                return resolvedReturnType;
+            }
+        }
+
+        return "";
     }
 }

@@ -12,6 +12,7 @@
 #include "../../ast/GenericTypeParameter.hpp"
 #include "../../ast/nodes/annotations/AnnotationNode.hpp"
 #include "../../errors/SourceLocation.hpp"
+#include "CallTargetCache.hpp"
 #include <string>
 
 // Forward declarations to avoid circular dependency
@@ -88,6 +89,10 @@ namespace runtimeTypes::klass
         // it (set once by ClassDefinition::add*).
         std::string linkName;
         std::string declaringClassName;
+
+        // MYT-549: where the VM's interop calls (Method.invoke,
+        // ScriptAPI::callMethod, plugins) found this method's compiled body.
+        mutable CallTargetCache callTargetCache;
 
         // Helper methods for resolveParameterType
         ValueType resolveGenericParameter(size_t paramIndex, ValueType storedType) const;
@@ -293,6 +298,7 @@ namespace runtimeTypes::klass
         void setLinkName(std::string link) { linkName = std::move(link); }
         const std::string& getDeclaringClassName() const { return declaringClassName; }
         void setDeclaringClassName(std::string name) { declaringClassName = std::move(name); }
+        CallTargetCache& getCallTargetCache() const { return callTargetCache; }
 
         // NEW: Async support
         bool getIsAsync() const { return isAsync; }

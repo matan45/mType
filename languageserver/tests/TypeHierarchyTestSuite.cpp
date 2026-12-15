@@ -398,19 +398,23 @@ void registerMemberTests(LspTestHarness& harness) {
 // MYT-496 — arrays, superTypeOf, and full-spelling member types.
 void registerMyt496Tests(LspTestHarness& harness) {
 
-    harness.addTest("MYT-496 array receivers list length only", []() {
+    harness.addTest("MYT-496 array receivers list length and getClass only", []() {
         auto docMgr = openFixture(kClassSource);
         auto hierarchy = hierarchyOf(*docMgr);
         require(hierarchy.isKnownType("Apple[]"), "an array spelling is a known type");
-        require(hierarchy.methods("Apple[]", MemberScope::Instance).empty(),
-            "arrays expose no methods: the compiler rejects `a.toString()` (MT-E2007)");
+        // MYT-547: getClass() is built in for every receiver; the other
+        // Object methods stay off arrays (the compiler rejects `a.toString()`).
+        auto methods = hierarchy.methods("Apple[]", MemberScope::Instance);
+        require(methods.size() == 1 && methods[0].name == "getClass" && methods[0].owner == "Object",
+            "an array's only method is Object's built-in getClass()");
         auto fields = hierarchy.fields("Apple[]", MemberScope::Instance);
         require(fields.size() == 1 && fields[0].name == "length",
             "the only array member is length");
         require(fields[0].owner == "Array" && fields[0].type == "int",
             "length is owned by the implicit Array and typed int, got " + fields[0].owner + ": " + fields[0].type);
         require(hierarchy.fields("Apple[]", MemberScope::Static).empty(), "arrays have no statics");
-        require(hierarchy.methods("int[][]", MemberScope::Instance).empty(), "multi-dim arrays too");
+        auto multiDim = hierarchy.methods("int[][]", MemberScope::Instance);
+        require(multiDim.size() == 1 && multiDim[0].name == "getClass", "multi-dim arrays too");
         require(chainNames(classChain(hierarchy, "Apple[]")) == std::vector<std::string>{"Array"},
             "the Array root does not reach Object");
     });

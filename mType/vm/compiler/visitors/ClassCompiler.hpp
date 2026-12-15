@@ -77,6 +77,10 @@ namespace vm::compiler::visitors
         // when the call changes a value object held in a variable, a field
         // or an array element (ValueFieldWriteBack::emitCall).
         void compileInstanceCallWithWriteBack(ast::MethodCallNode* node);
+        // MYT-547: `x.getClass()` -> CALL __reflect_getClassMirror(x)
+        // (types::GetClassIntrinsic); `super.getClass()` -> the same on this.
+        void compileGetClassCall(ast::MethodCallNode* node);
+        bool tryCompileSuperGetClass(ast::SuperMethodCallNode* node);
 
         // MYT-534: compile-time "method exists" check for an instance-call
         // receiver. Skipped when the receiver is typed by a type parameter

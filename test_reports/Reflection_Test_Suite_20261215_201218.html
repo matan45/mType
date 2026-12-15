@@ -1,0 +1,1397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reflection Test Suite - Test Report</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f5f5f5; }
+        .container { max-width: 1200px; margin: 0 auto; background-color: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        h1 { color: #333; border-bottom: 2px solid #4CAF50; padding-bottom: 10px; }
+        h2 { color: #555; margin-top: 30px; }
+        .summary { display: flex; justify-content: space-around; margin: 20px 0; }
+        .summary-card { text-align: center; padding: 15px; border-radius: 5px; flex: 1; margin: 0 10px; }
+        .passed { background-color: #d4edda; color: #155724; }
+        .failed { background-color: #f8d7da; color: #721c24; }
+        .error { background-color: #e7d4f8; color: #4a1a5c; }
+        .skipped { background-color: #fff3cd; color: #856404; }
+        .info { background-color: #d1ecf1; color: #0c5460; }
+        .test-table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        .test-table th, .test-table td { padding: 10px; text-align: left; border: 1px solid #ddd; }
+        .test-table th { background-color: #f2f2f2; font-weight: bold; }
+        .test-table tr:nth-child(even) { background-color: #f9f9f9; }
+        .status-passed { color: #28a745; font-weight: bold; }
+        .status-failed { color: #dc3545; font-weight: bold; }
+        .status-error { color: #6f42c1; font-weight: bold; }
+        .status-skipped { color: #ffc107; font-weight: bold; }
+        .timestamp { color: #666; font-size: 0.9em; margin-top: 10px; }
+        .progress-bar { width: 100%; height: 30px; background-color: #e0e0e0; border-radius: 15px; overflow: hidden; margin: 20px 0; }
+        .progress-fill { height: 100%; background-color: #4CAF50; text-align: center; line-height: 30px; color: white; }
+        .error-message { color: #dc3545; font-style: italic; font-size: 0.9em; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Reflection Test Suite - Test Report</h1>
+        <div class="timestamp">Generated: 2026-12-15 20:12:18</div>
+        <div class="progress-bar">
+            <div class="progress-fill" style="width: 94.5205%;">
+                94.5% Passed
+            </div>
+        </div>
+        <div class="summary">
+            <div class="summary-card info">
+                <h3>Total Tests</h3>
+                <h2>146</h2>
+            </div>
+            <div class="summary-card passed">
+                <h3>Passed</h3>
+                <h2>138</h2>
+            </div>
+            <div class="summary-card failed">
+                <h3>Failed</h3>
+                <h2>1</h2>
+            </div>
+            <div class="summary-card error">
+                <h3>Errors</h3>
+                <h2>0</h2>
+            </div>
+            <div class="summary-card skipped">
+                <h3>Skipped</h3>
+                <h2>7</h2>
+            </div>
+        </div>
+        <p><strong>Total Execution Time:</strong> 2532ms</p>
+        <h2>Test Details</h2>
+        <table class="test-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Test Name</th>
+                    <th>Status</th>
+                    <th>Type</th>
+                    <th>Time (ms)</th>
+                    <th>File Path</th>
+                    <th>Error Message</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>1</td>
+                    <td>Basic Reflection</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>16</td>
+                    <td>mType/tests/testFiles/reflection/pass/basicReflection.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>2</td>
+                    <td>Class forName</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>14</td>
+                    <td>mType/tests/testFiles/reflection/pass/classForName.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>3</td>
+                    <td>Class Metadata</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/classMetadata.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>4</td>
+                    <td>Class Modifiers</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>14</td>
+                    <td>mType/tests/testFiles/reflection/pass/classModifiers.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>5</td>
+                    <td>Field Discovery</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>14</td>
+                    <td>mType/tests/testFiles/reflection/pass/fieldDiscovery.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>6</td>
+                    <td>Field Modifiers</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>14</td>
+                    <td>mType/tests/testFiles/reflection/pass/fieldModifiers.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>7</td>
+                    <td>Field Types</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>14</td>
+                    <td>mType/tests/testFiles/reflection/pass/fieldTypes.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>8</td>
+                    <td>Static Field Access</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>15</td>
+                    <td>mType/tests/testFiles/reflection/pass/staticFieldAccess.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>9</td>
+                    <td>Method Discovery</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>14</td>
+                    <td>mType/tests/testFiles/reflection/pass/methodDiscovery.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>10</td>
+                    <td>Method Modifiers</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>14</td>
+                    <td>mType/tests/testFiles/reflection/pass/methodModifiers.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>11</td>
+                    <td>Method Parameters</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>14</td>
+                    <td>mType/tests/testFiles/reflection/pass/methodParameters.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>12</td>
+                    <td>Method Parameter Count Excludes This (MYT-214)</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>14</td>
+                    <td>mType/tests/testFiles/reflection/pass/getParameterCountExcludesThis.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>13</td>
+                    <td>Method Return Types</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>14</td>
+                    <td>mType/tests/testFiles/reflection/pass/methodReturnTypes.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>14</td>
+                    <td>Constructor Discovery</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>14</td>
+                    <td>mType/tests/testFiles/reflection/pass/constructorDiscovery.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>15</td>
+                    <td>Constructor Parameters</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>14</td>
+                    <td>mType/tests/testFiles/reflection/pass/constructorParameters.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>16</td>
+                    <td>Modifier Constants</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>2</td>
+                    <td>mType/tests/testFiles/reflection/pass/modifierConstants.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>17</td>
+                    <td>Modifier Utilities</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>2</td>
+                    <td>mType/tests/testFiles/reflection/pass/modifierUtilities.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>18</td>
+                    <td>Inheritance Reflection</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/inheritanceReflection.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>19</td>
+                    <td>Superclass Reflection</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>14</td>
+                    <td>mType/tests/testFiles/reflection/pass/superclassReflection.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>20</td>
+                    <td>Interface Reflection</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>14</td>
+                    <td>mType/tests/testFiles/reflection/pass/interfaceReflection.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>21</td>
+                    <td>Generic Class Reflection</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/genericClassReflection.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>22</td>
+                    <td>Get Type Arguments Basic</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>16</td>
+                    <td>mType/tests/testFiles/reflection/pass/getTypeArgumentsBasic.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>23</td>
+                    <td>Get Type Arguments Are Classes</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>17</td>
+                    <td>mType/tests/testFiles/reflection/pass/getTypeArgumentsAreClasses.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>24</td>
+                    <td>Get Type Arguments Multiple Params</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>18</td>
+                    <td>mType/tests/testFiles/reflection/pass/getTypeArgumentsMultipleParams.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>25</td>
+                    <td>Get Type Arguments Aligned With Parameters</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>18</td>
+                    <td>mType/tests/testFiles/reflection/pass/getTypeArgumentsAlignedWithParameters.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>26</td>
+                    <td>Get Type Arguments Empty For Open</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/getTypeArgumentsEmptyForOpen.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>27</td>
+                    <td>Get Type Arguments Empty For Non Generic</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>14</td>
+                    <td>mType/tests/testFiles/reflection/pass/getTypeArgumentsEmptyForNonGeneric.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>28</td>
+                    <td>Class Get Name Parameterized</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>16</td>
+                    <td>mType/tests/testFiles/reflection/pass/classGetNameParameterized.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>29</td>
+                    <td>Class Get Name Nested</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>18</td>
+                    <td>mType/tests/testFiles/reflection/pass/classGetNameNested.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>30</td>
+                    <td>Open Vs Closed Not Equal</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>16</td>
+                    <td>mType/tests/testFiles/reflection/pass/openVsClosedNotEqual.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>31</td>
+                    <td>For Name Identity Convergence</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>16</td>
+                    <td>mType/tests/testFiles/reflection/pass/forNameIdentityConvergence.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>32</td>
+                    <td>Get Class Name Still Raw</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>16</td>
+                    <td>mType/tests/testFiles/reflection/pass/getClassNameStillRaw.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>33</td>
+                    <td>Box Template Reflection</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/boxTemplateReflection.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>34</td>
+                    <td>Box Multiple Primitives</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>20</td>
+                    <td>mType/tests/testFiles/reflection/pass/boxMultiplePrimitives.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>35</td>
+                    <td>Box Of Box</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>16</td>
+                    <td>mType/tests/testFiles/reflection/pass/boxOfBox.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>36</td>
+                    <td>Box User Class</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/boxUserClass.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>37</td>
+                    <td>Reflection Invocation</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>15</td>
+                    <td>mType/tests/testFiles/reflection/pass/reflectionInvocation.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>38</td>
+                    <td>New Instance With Multiple Args</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>14</td>
+                    <td>mType/tests/testFiles/reflection/pass/newInstanceWithMultipleArgs.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>39</td>
+                    <td>Reflect Invoke Method Throws Caught By Caller</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>14</td>
+                    <td>mType/tests/testFiles/reflection/pass/reflectInvokeMethodThrowsCaughtByCaller.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>40</td>
+                    <td>Reflect New Instance Throws Caught By Caller</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/pass/reflectNewInstanceThrowsCaughtByCaller.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>41</td>
+                    <td>MYT-643 Reflect Invoke Catch Below Boundary Keeps Frames</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>19</td>
+                    <td>mType/tests/testFiles/reflection/pass/reflectInvokeCatchBelowBoundaryKeepsFrames.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>42</td>
+                    <td>MYT-643 Reflect Invoke Finally Below Boundary Runs Once</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/reflectInvokeFinallyBelowBoundaryRunsOnce.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>43</td>
+                    <td>MYT-643 Reflect Invoke Uncaught Keeps Throw Site</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>ERROR_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/error/reflectInvokeUncaughtKeepsThrowSite.mt</td>
+                    <td class="error-message">Expected error: Error at mType/tests/testFiles/reflection/error/reflectInvokeUncaughtKeepsThrowSite.mt:12:9: User exception thrown: Exception: uncaught kaboom</td>
+                </tr>
+                <tr>
+                    <td>44</td>
+                    <td>Field Get Set Instance</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/fieldGetSetInstance.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>45</td>
+                    <td>Static Field Set</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/staticFieldSet.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>46</td>
+                    <td>Set Field Wrong Type Silent (doc pin)</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/setFieldWrongTypeSilent.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>47</td>
+                    <td>Set Accessible Round Trip</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/setAccessibleRoundTrip.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>48</td>
+                    <td>Interface Method Reflection</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>14</td>
+                    <td>mType/tests/testFiles/reflection/pass/interfaceMethodReflection.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>49</td>
+                    <td>Class Get Annotation Missing Returns Null</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/classGetAnnotationMissingReturnsNull.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>50</td>
+                    <td>Method Get Annotations Array</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/methodGetAnnotationsArray.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>51</td>
+                    <td>Constructor Get Annotations Array</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/constructorGetAnnotationsArray.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>52</td>
+                    <td>Annotation Typed Params All Variants</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/annotationTypedParamsAllVariants.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>53</td>
+                    <td>Meta Annotation Read Params</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/metaAnnotationReadParams.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>54</td>
+                    <td>Object Reflection API</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>15</td>
+                    <td>mType/tests/testFiles/reflection/pass/objectReflectionApi.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>55</td>
+                    <td>Annotation Reflection</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/annotationReflection.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>56</td>
+                    <td>Class Not Found Error</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>ERROR_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/error/classNotFound.mt</td>
+                    <td class="error-message">Expected error: Error at <unknown>:1:1: User exception thrown: ClassNotFoundException: Class not found: NonExistentClass</td>
+                </tr>
+                <tr>
+                    <td>57</td>
+                    <td>For Name Invalid Parameterized</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>ERROR_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/error/forNameInvalidParameterized.mt</td>
+                    <td class="error-message">Expected error: Error at <unknown>:1:1: User exception thrown: ClassNotFoundException: Class not found: NotAType</td>
+                </tr>
+                <tr>
+                    <td>58</td>
+                    <td>Field Not Found Error</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>ERROR_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/error/fieldNotFound.mt</td>
+                    <td class="error-message">Expected error: Error at <unknown>:1:1: User exception thrown: NoSuchFieldException: Field not found: nonExistentField</td>
+                </tr>
+                <tr>
+                    <td>59</td>
+                    <td>Method Not Found Error</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>ERROR_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/error/methodNotFound.mt</td>
+                    <td class="error-message">Expected error: Error at <unknown>:1:1: User exception thrown: NoSuchMethodException: Method not found: nonExistentMethod</td>
+                </tr>
+                <tr>
+                    <td>60</td>
+                    <td>Private Method Access Error</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>ERROR_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/error/privateMethodAccess.mt</td>
+                    <td class="error-message">Expected error: Error at <unknown>:1:1: User exception thrown: IllegalAccessException: Cannot invoke non-public method 'hidden' without setting accessible to true</td>
+                </tr>
+                <tr>
+                    <td>61</td>
+                    <td>Invoke With Wrong Arity Error</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>ERROR_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/error/invokeWithWrongArity.mt</td>
+                    <td class="error-message">Expected error: Error at mType/tests/testFiles/reflection/error/invokeWithWrongArity.mt:5:1: Runtime error: Method 'add' not found on class 'Adder'</td>
+                </tr>
+                <tr>
+                    <td>62</td>
+                    <td>Reflect Private Field</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/reflectPrivateField.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>63</td>
+                    <td>Reflect Inherited Methods</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/reflectInheritedMethods.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>64</td>
+                    <td>Reflect ForName Null Error</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>ERROR_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/error/reflectForNameNull.mt</td>
+                    <td class="error-message">Expected error: Error at <unknown>:1:1: User exception thrown: IllegalArgumentException: __reflect_forName requires className to be a string</td>
+                </tr>
+                <tr>
+                    <td>65</td>
+                    <td>MYT-599 Array Type Arg Reflection</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt599ArrayTypeArgReflection.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>66</td>
+                    <td>MYT-599 GetTypeArguments On Array Arg</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt599GetTypeArgumentsArrayArg.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>67</td>
+                    <td>MYT-600 Array Class ForName And Component Type</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt600ArrayClassForName.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>68</td>
+                    <td>MYT-600 Array Class Identity And Names</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt600ArrayClassIdentity.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>69</td>
+                    <td>MYT-600 Array Class Members</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt600ArrayClassMembers.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>70</td>
+                    <td>MYT-600 Array Class Assignability</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt600ArrayClassAssignability.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>71</td>
+                    <td>MYT-544 Array Component Primitive</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt544ArrayComponentPrimitive.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>72</td>
+                    <td>MYT-600 Array Class Has No Fields</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>ERROR_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/error/myt600ArrayGetField.mt</td>
+                    <td class="error-message">Expected error: Error at <unknown>:1:1: User exception thrown: NoSuchFieldException: Field not found: length</td>
+                </tr>
+                <tr>
+                    <td>73</td>
+                    <td>MYT-600 Array Class Has No Constructors</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>ERROR_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/error/myt600ArrayGetConstructor.mt</td>
+                    <td class="error-message">Expected error: Error at <unknown>:1:1: User exception thrown: NoSuchMethodException: Constructor not found with 0 parameters</td>
+                </tr>
+                <tr>
+                    <td>74</td>
+                    <td>MYT-600 Array Class Unknown Element</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>ERROR_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/error/myt600ArrayForNameUnknownElement.mt</td>
+                    <td class="error-message">Expected error: Error at <unknown>:1:1: User exception thrown: ClassNotFoundException: Class not found: Nope</td>
+                </tr>
+                <tr>
+                    <td>75</td>
+                    <td>MYT-538 Invoke Async Returns Promise</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/invokeAsyncReturnsPromise.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>76</td>
+                    <td>MYT-538 Declared Method Order</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/declaredMethodOrder.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>77</td>
+                    <td>MYT-538 Synthetic Members Hidden</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/syntheticMembersHidden.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>78</td>
+                    <td>MYT-538 Invoke Target Exception Unwrapped</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/invokeTargetExceptionUnwrapped.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>79</td>
+                    <td>MYT-543 Mirror Identity getClass</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/pass/mirrorIdentityGetClass.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>80</td>
+                    <td>MYT-542 Declaring Class Inherited</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/declaringClassInherited.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>81</td>
+                    <td>MYT-542 getFields Includes Inherited</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/getFieldsIncludesInherited.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>82</td>
+                    <td>MYT-550 Invoke Same Arity Overload</td>
+                    <td class="status-skipped">SKIPPED</td>
+                    <td>NORMAL</td>
+                    <td>0</td>
+                    <td></td>
+                    <td class="error-message">canary, fails today: invoke re-resolves by name and argument count and runs show(int). Fixture: mType/tests/testFiles/reflection/pass/invokeSameArityOverload.mt</td>
+                </tr>
+                <tr>
+                    <td>83</td>
+                    <td>MYT-550 Invoke Static Via Null</td>
+                    <td class="status-skipped">SKIPPED</td>
+                    <td>NORMAL</td>
+                    <td>0</td>
+                    <td></td>
+                    <td class="error-message">canary, fails today: invoke(null, ...) does not compile: the instance parameter is not nullable. Fixture: mType/tests/testFiles/reflection/pass/invokeStaticViaNull.mt</td>
+                </tr>
+                <tr>
+                    <td>84</td>
+                    <td>MYT-550 Invoke On Value Class Receiver</td>
+                    <td class="status-skipped">SKIPPED</td>
+                    <td>NORMAL</td>
+                    <td>0</td>
+                    <td></td>
+                    <td class="error-message">canary, fails today: __reflect_invokeMethod requires instance to be an object. Fixture: mType/tests/testFiles/reflection/pass/invokeOnValueClassReceiver.mt</td>
+                </tr>
+                <tr>
+                    <td>85</td>
+                    <td>MYT-544 forName Interface</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/pass/forNameInterface.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>86</td>
+                    <td>MYT-544 isInterface True For Interface</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/pass/isInterfaceTrueForInterface.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>87</td>
+                    <td>MYT-544 isAssignableFrom Interface</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/pass/isAssignableFromInterface.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>88</td>
+                    <td>MYT-541 Catch No Such Method</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/pass/catchNoSuchMethod.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>89</td>
+                    <td>MYT-546 Method isGeneric Only When Type Params</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/methodIsGenericOnlyWhenTypeParams.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>90</td>
+                    <td>MYT-554 Annotation getName</td>
+                    <td class="status-skipped">SKIPPED</td>
+                    <td>NORMAL</td>
+                    <td>0</td>
+                    <td></td>
+                    <td class="error-message">canary, fails today: Annotation.getName() returns an empty string. Fixture: mType/tests/testFiles/reflection/pass/annotationGetName.mt</td>
+                </tr>
+                <tr>
+                    <td>91</td>
+                    <td>MYT-554 Field getAnnotations List</td>
+                    <td class="status-skipped">SKIPPED</td>
+                    <td>NORMAL</td>
+                    <td>0</td>
+                    <td></td>
+                    <td class="error-message">canary, fails today: Field has no getAnnotations() (compile error). Fixture: mType/tests/testFiles/reflection/pass/fieldGetAnnotationsList.mt</td>
+                </tr>
+                <tr>
+                    <td>92</td>
+                    <td>MYT-547 getClass With Object Lib Imported</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/getClassWithObjectLibImported.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>93</td>
+                    <td>MYT-547 getClass On Lambda</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/pass/getClassOnLambda.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>94</td>
+                    <td>MYT-551 newInstance Closed Generic Keeps Type Args</td>
+                    <td class="status-skipped">SKIPPED</td>
+                    <td>NORMAL</td>
+                    <td>0</td>
+                    <td></td>
+                    <td class="error-message">canary, fails today: the object is created by its raw class name: Box, not closed. Fixture: mType/tests/testFiles/reflection/pass/newInstanceClosedGenericKeepsTypeArgs.mt</td>
+                </tr>
+                <tr>
+                    <td>95</td>
+                    <td>MYT-647 Invoke Async Await Gives Value</td>
+                    <td class="status-skipped">SKIPPED</td>
+                    <td>NORMAL</td>
+                    <td>0</td>
+                    <td></td>
+                    <td class="error-message">canary, fails today: one await gives the method's own Promise: Cannot cast primitive type to Payload. Fixture: mType/tests/testFiles/reflection/pass/invokeAsyncAwaitGivesValue.mt</td>
+                </tr>
+                <tr>
+                    <td>96</td>
+                    <td>MYT-541 Catch No Such Field</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/catchNoSuchField.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>97</td>
+                    <td>MYT-541 Catch Illegal Access Private Field</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/catchIllegalAccessPrivateField.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>98</td>
+                    <td>MYT-541 Catch Instantiation Abstract</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/catchInstantiationAbstract.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>99</td>
+                    <td>MYT-541 Catch Class Not Found Typed</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/pass/catchClassNotFoundTyped.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>100</td>
+                    <td>MYT-541 Catch Reflective Base</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/pass/catchReflectiveBase.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>101</td>
+                    <td>MYT-541 Catch Runtime Typed</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/pass/catchRuntimeTyped.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>102</td>
+                    <td>MYT-541 Catch No Such Method Hot Loop</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>227</td>
+                    <td>mType/tests/testFiles/reflection/pass/catchNoSuchMethodHotLoop.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>103</td>
+                    <td>MYT-541 Fallback To Loaded Ancestor</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>1</td>
+                    <td>mType/tests/testFiles/reflection/pass/catchReflectFallbackRuntime.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>104</td>
+                    <td>MYT-541 Fallback Without Exception Library</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>ERROR_EXPECTED</td>
+                    <td>0</td>
+                    <td>mType/tests/testFiles/reflection/error/reflectErrorWithoutExceptionLib.mt</td>
+                    <td class="error-message">Expected error: Error at <unknown>:1:1: Runtime error: NoSuchFieldException: Field not found: nope</td>
+                </tr>
+                <tr>
+                    <td>105</td>
+                    <td>MYT-542 Declaring Class Override</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/declaringClassOverride.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>106</td>
+                    <td>MYT-542 Member Identity Across Subclass</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/memberIdentityAcrossSubclass.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>107</td>
+                    <td>MYT-542 Overloads Distinct Members</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/pass/overloadsDistinctMembers.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>108</td>
+                    <td>MYT-542 getFields Shadowing</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/getFieldsShadowing.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>109</td>
+                    <td>MYT-542 Inherited Static Invoke Via Subclass</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/pass/inheritedStaticInvokeViaSubclass.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>110</td>
+                    <td>MYT-543 Mirror Identity Members</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>15</td>
+                    <td>mType/tests/testFiles/reflection/pass/mirrorIdentityMembers.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>111</td>
+                    <td>MYT-543 Mirror Identity Closed Generic</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>16</td>
+                    <td>mType/tests/testFiles/reflection/pass/mirrorIdentityClosedGeneric.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>112</td>
+                    <td>MYT-543 Member Constructor Private</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>ERROR_EXPECTED</td>
+                    <td>9</td>
+                    <td>mType/tests/testFiles/reflection/error/memberConstructorPrivate.mt</td>
+                    <td class="error-message">Expected type error: Error at mType/tests/testFiles/reflection/error/memberConstructorPrivate.mt:7:32: Cannot access private constructor 'Field constructor' of class 'Field' from global scope</td>
+                </tr>
+                <tr>
+                    <td>113</td>
+                    <td>MYT-543 Forged Mirror Rejected</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>ERROR_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/error/forgedMirrorRejected.mt</td>
+                    <td class="error-message">Expected error: Error at <unknown>:1:1: User exception thrown: IllegalArgumentException: Forged reflection mirror: this Field was not created by reflection</td>
+                </tr>
+                <tr>
+                    <td>114</td>
+                    <td>MYT-544 Interface Mirror Methods</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt544InterfaceMirrorMethods.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>115</td>
+                    <td>MYT-544 Interface Annotations</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt544InterfaceAnnotations.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>116</td>
+                    <td>MYT-544 forName Closed With Interface Arg</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt544ForNameClosedWithInterfaceArg.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>117</td>
+                    <td>MYT-544 isAssignableFrom Interface Transitive</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt544IsAssignableFromInterfaceTransitive.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>118</td>
+                    <td>MYT-544 Array Mirror</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt544ArrayMirror.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>119</td>
+                    <td>MYT-544 Primitive Mirror</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt544PrimitiveMirror.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>120</td>
+                    <td>MYT-544 Boxed Unboxed Relation</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>19</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt544BoxedUnboxedRelation.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>121</td>
+                    <td>MYT-544 Value Class Predicate</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>17</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt544ValueClassPredicate.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>122</td>
+                    <td>MYT-544 isInstance Value Class</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>16</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt544IsInstanceValueClass.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>123</td>
+                    <td>MYT-544 Type Parameter Bounds</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt544TypeParameterBounds.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>124</td>
+                    <td>MYT-544 newInstance Rejected</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt544NewInstanceRejected.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>125</td>
+                    <td>MYT-544 forName Unknown Array Element</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>ERROR_EXPECTED</td>
+                    <td>11</td>
+                    <td>mType/tests/testFiles/reflection/error/myt544ForNameUnknownArrayElement.mt</td>
+                    <td class="error-message">Expected error: Error at <unknown>:1:1: User exception thrown: ClassNotFoundException: Class not found: Nope</td>
+                </tr>
+                <tr>
+                    <td>126</td>
+                    <td>MYT-544 isInstance Hot Loop</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>224</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt544IsInstanceHotLoop.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>127</td>
+                    <td>MYT-546 Field Type Is Class</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>14</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt546FieldTypeIsClass.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>128</td>
+                    <td>MYT-546 Method Return Type Is Class</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt546MethodReturnTypeIsClass.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>129</td>
+                    <td>MYT-546 Parameter Types Are Classes</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt546ParameterTypesAreClasses.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>130</td>
+                    <td>MYT-546 Interfaces Are Classes</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt546InterfacesAreClasses.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>131</td>
+                    <td>MYT-546 Method Type Parameters</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>14</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt546MethodTypeParameters.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>132</td>
+                    <td>MYT-546 Class toString</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt546ClassToString.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>133</td>
+                    <td>MYT-546 Import Only Field.mt</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>14</td>
+                    <td>mType/tests/testFiles/reflection/pass/myt546ImportOnlyFieldMt.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>134</td>
+                    <td>MYT-547 getClass Array</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/getClassArray.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>135</td>
+                    <td>MYT-547 getClass Boxed Primitive</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>20</td>
+                    <td>mType/tests/testFiles/reflection/pass/getClassBoxedPrimitive.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>136</td>
+                    <td>MYT-547 getClass Value Class</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>12</td>
+                    <td>mType/tests/testFiles/reflection/pass/getClassValueClass.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>137</td>
+                    <td>MYT-547 getClass Receiver Static Types</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>16</td>
+                    <td>mType/tests/testFiles/reflection/pass/getClassReceiverStaticTypes.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>138</td>
+                    <td>MYT-547 getClass Lambda Mirror</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/getClassLambdaMirror.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>139</td>
+                    <td>MYT-547 getClass Hot Loop</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>25</td>
+                    <td>mType/tests/testFiles/reflection/pass/getClassHotLoop.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>140</td>
+                    <td>MYT-547 getClass Missing Reflect Catchable</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>1</td>
+                    <td>mType/tests/testFiles/reflection/pass/getClassMissingReflectCatchable.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>141</td>
+                    <td>MYT-547 mtest ExceptionName</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>17</td>
+                    <td>mType/tests/testFiles/reflection/pass/mtestExceptionName.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>142</td>
+                    <td>MYT-548 parity: source</td>
+                    <td class="status-failed">FAILED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>32</td>
+                    <td>mType/tests/testFiles/reflection/parity/reflectionDump.mt</td>
+                    <td class="error-message">Output does not match expected result</td>
+                </tr>
+                <tr>
+                    <td>143</td>
+                    <td>MYT-548 parity: source vs .mtc</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>NATIVE_CALLBACK</td>
+                    <td>78</td>
+                    <td></td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>144</td>
+                    <td>MYT-548 parity: source vs .mtcLib</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>NATIVE_CALLBACK</td>
+                    <td>84</td>
+                    <td></td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>145</td>
+                    <td>MYT-549 Invoke In Hot Loop JIT Parity</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>128</td>
+                    <td>mType/tests/testFiles/reflection/pass/invokeInHotLoopJitParity.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+                <tr>
+                    <td>146</td>
+                    <td>MYT-549 Invoke Native Object Method</td>
+                    <td class="status-passed">PASSED</td>
+                    <td>OUTPUT_EXPECTED</td>
+                    <td>13</td>
+                    <td>mType/tests/testFiles/reflection/pass/invokeNativeObjectMethod.mt</td>
+                    <td class="error-message">-</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</body>
+</html>

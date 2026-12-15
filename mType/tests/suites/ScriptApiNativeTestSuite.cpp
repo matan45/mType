@@ -64,6 +64,10 @@ namespace tests::testSuite
         const std::string kMyt544Interface =
             "mType/tests/testFiles/scriptapi/myt544InterfaceMirror.mt";
 
+        // MYT-549: two builds of one script; only Target.answer's result differs.
+        const std::string kMyt549First = "mType/tests/testFiles/scriptapi/myt549TargetFirst.mt";
+        const std::string kMyt549Second = "mType/tests/testFiles/scriptapi/myt549TargetSecond.mt";
+
         // `source` compiled by an interpreter of its own and read back from
         // its .mtc: a program that has never run, as a host loads one.
         vm::bytecode::BytecodeProgram compileAfresh(const std::string& source)
@@ -456,17 +460,21 @@ namespace tests::testSuite
                 require(threw, "classOf on unknown type must throw");
             });
 
-        addCallbackTest("getClass on non-object throws cleanly",
+        // MYT-547: getClass answers every value, as language-side getClass()
+        // does: a raw int gives the Int class (it used to throw).
+        addCallbackTest("getClass on an int value gives the Int class",
             kBootstrap,
             [](ScriptAPI& api) {
-                value::Value notAnObject(int64_t{1});
+                const Class viaInt = api.getClass(value::Value(int64_t{1}));
+                require(sameObject(viaInt.asValue(), api.classOf("Int").asValue()),
+                    "MYT-547: getClass(1) must return the same Class object as classOf(\"Int\")");
                 bool threw = false;
                 try {
-                    api.getClass(notAnObject);
+                    api.getClass(value::Value(nullptr));
                 } catch (const errors::ObjectException&) {
                     threw = true;
                 }
-                require(threw, "getClass on int value must throw ObjectException");
+                require(threw, "getClass on null must throw ObjectException");
             });
 
         addCallbackTest("getGenericArguments on non-object throws cleanly",
@@ -585,6 +593,56 @@ namespace tests::testSuite
         addCallbackTest("MYT-538 an interpreter's reflection handle does not resolve in another interpreter",
             "",
             [](ScriptAPI&) { checkForeignHandleRejected(); });
+
+        // === MYT-547: getClass without lib/reflect names the missing import ===
+        // myt549TargetFirst.mt imports nothing: the FFI getClass reaches the
+        // mirror factory, which reports what to import (catchable in a script
+        // that loaded lib/exceptions, a plain error here).
+        addCallbackTest("MYT-547 getClass without lib/reflect names the import",
+            kMyt549First,
+            [](ScriptAPI& api) {
+                const value::Value target = api.createObject("Target");
+                const std::string error = errorOf([&] { api.getClass(target); });
+                require(error.find("import lib/reflect/Class.mt") != std::string::npos,
+                        "MYT-547: getClass without lib/reflect should name the import, got: " + error);
+            });
+
+        // === MYT-549: a resolved call target is valid for one program set ===
+        // A host keeps a resolved target (MYT-408's method handles): it runs
+        // without a name lookup while the VM's programs are unchanged, and is
+        // rejected once they change. The name-based entries re-resolve.
+        addInterpreterCallbackTest("MYT-549 a resolved target kept across resetForRebuild is rejected",
+            "",
+            [](services::ScriptInterpreter& interp) {
+                interp.parseAndRegisterClasses(kMyt549First);
+                auto vm = interp.getVM();
+                const value::Value target = interp.createObject("Target");
+                const auto* instance = value::asObjectInstanceRaw(target);
+                require(instance != nullptr, "Target should construct");
+                const auto resolved = vm->resolveInstanceTarget(*instance->getClassDefinition(), "answer", 0);
+                require(vm->isCurrent(resolved), "a freshly resolved target is current");
+                require(stringOf(vm->invokeResolved(resolved, target, {})) == "first build",
+                        "invokeResolved runs the resolved body");
+
+                // Any change of the program set makes it stale, even re-setting the same program.
+                vm->setProgram(vm->getProgram());
+                require(!vm->isCurrent(resolved), "setProgram must invalidate resolved targets");
+                const auto again = vm->resolveInstanceTarget(*instance->getClassDefinition(), "answer", 0);
+                require(again.function == resolved.function, "re-resolving finds the same body");
+
+                vm::bytecode::BytecodeProgram rebuilt = compileAfresh(kMyt549Second);
+                interp.resetForRebuild();
+                interp.loadFromProgram(std::move(rebuilt), /*runStaticInitializers=*/true);
+                auto rebuiltVm = interp.getVM();
+                require(!rebuiltVm->isCurrent(again), "a target from before the rebuild must not be current");
+                const std::string error = errorOf([&] { rebuiltVm->invokeResolved(again, target, {}); });
+                require(error.find("Stale call target 'Target::answer'") != std::string::npos,
+                        "MYT-549: a target from before the rebuild should be rejected as stale, got: " + error);
+
+                const value::Value fresh = interp.createObject("Target");
+                require(stringOf(interp.callMethod(fresh, "answer", {})) == "second build",
+                        "callMethod resolves the rebuilt body");
+            });
 
         // === MYT-540: per-Environment reflection context ===
         addCallbackTest("MYT-540 each interpreter has its own reflection context and ids",

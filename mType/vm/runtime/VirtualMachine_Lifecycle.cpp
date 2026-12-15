@@ -60,6 +60,7 @@ namespace vm::runtime
         else
         {
             program = &bytecodeProgram;
+            bumpProgramTag();  // MYT-549: no call target resolved during the swap outlives it
             if (executionCtx)
             {
                 executionCtx->program = &bytecodeProgram;
@@ -84,6 +85,10 @@ namespace vm::runtime
             instructionPointer = savedIP;
             callStack = savedCallStack;
             currentFinallyOffset = savedCurrentFinallyOffset;
+            if (program != savedProgram)
+            {
+                bumpProgramTag();  // MYT-549
+            }
             program = savedProgram;
             if (executionCtx)
             {
@@ -298,6 +303,10 @@ namespace vm::runtime
         // silently read 0.
         staticInitializedPrograms.clear();
         executedStaticInitializers.clear();
+
+        // MYT-549: the rebuild frees the programs and definitions resolved
+        // call targets point into; a target resolved before is stale now.
+        bumpProgramTag();
     }
 
     std::vector<void*> VirtualMachine::collectGCRoots() const

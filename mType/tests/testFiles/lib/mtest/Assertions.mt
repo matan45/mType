@@ -185,6 +185,7 @@ public function assertNotNull(Object value, string message): void {
 // form; callers with a user message pass it + " " (with trailing space).
 function _assertThrowsImpl(string expectedExceptionName, ThrowingRunnable body, string prefix): void {
     bool threw = false;
+    bool matched = false;
     string actualName = "";
     string actualMsg = "";
     try {
@@ -193,6 +194,7 @@ function _assertThrowsImpl(string expectedExceptionName, ThrowingRunnable body, 
         threw = true;
         actualName = ExceptionName::of(e);
         actualMsg = e.getMessage();
+        matched = ExceptionName::matches(e, expectedExceptionName);
     }
     if (!threw) {
         throw new AssertionFailedException(
@@ -202,7 +204,7 @@ function _assertThrowsImpl(string expectedExceptionName, ThrowingRunnable body, 
     if (expectedExceptionName == "Exception") {
         return;
     }
-    if (actualName != expectedExceptionName) {
+    if (!matched) {
         throw new AssertionFailedException(
             prefix + "expected exception " + expectedExceptionName
             + " but got " + actualName + ": " + actualMsg);

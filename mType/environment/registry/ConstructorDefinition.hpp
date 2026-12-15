@@ -12,6 +12,7 @@
 #include "../../types/UnifiedType.hpp"
 #include "../../ast/nodes/classes/SuperConstructorCallNode.hpp"
 #include "../../ast/nodes/annotations/AnnotationNode.hpp"
+#include "CallTargetCache.hpp"
 
 namespace runtimeTypes::klass
 {
@@ -41,23 +42,13 @@ namespace runtimeTypes::klass
         // MYT-110: per-parameter annotations, parallel to parametersWithTypes.
         std::vector<std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>> parameterAnnotations;
 
-      public:
-        // Phase 2b (allocation perf): opaque per-constructor cache for the
-        // jit_new_object → VirtualMachine::createObject hot path. Without it
-        // every allocation pays a string concat (`className + "::<init>/" +
-        // typeSignature`) + two hashmap lookups (getFunction + internFrameName).
-        // The cache is keyed by programTag so reloading a program invalidates.
-        // Types are void* / uint32_t to avoid pulling BytecodeProgram.hpp into
-        // mtype-core — callers static_cast back to the concrete types.
-        struct CallSiteCache
-        {
-            const void* programTag = nullptr;     // BytecodeProgram* (identity tag)
-            const void* funcMetadata = nullptr;   // BytecodeProgram::FunctionMetadata*
-            uint32_t frameNameHandle = UINT32_MAX;// FunctionNameHandle::id
-        };
-
-      private:
-        mutable CallSiteCache callSiteCache;
+        // Phase 2b (allocation perf): where the compiled body was found, for
+        // the jit_new_object → VirtualMachine::createObject hot path. Without
+        // it every allocation pays the name lookups + internFrameName. MYT-549:
+        // the shared CallTargetCache, valid for the VM program tag it was
+        // filled under (it used to be keyed by the main program's address,
+        // which a later program could reuse).
+        mutable CallTargetCache callTargetCache;
 
         // Phase 3 (allocation perf): the body is strictly `this.F_k = param_k`
         // assignments. When true, trivialFieldAssignments lists the (fieldName,
@@ -87,7 +78,7 @@ namespace runtimeTypes::klass
         const std::string& getDeclaringClassName() const { return declaringClassName; }
         void setDeclaringClassName(std::string className) { declaringClassName = std::move(className); }
 
-        CallSiteCache& getCallSiteCache() const { return callSiteCache; }
+        CallTargetCache& getCallTargetCache() const { return callTargetCache; }
 
         bool isTrivialConstructor() const { return trivialConstructor; }
         const std::vector<std::pair<std::string, size_t>>& getTrivialFieldAssignments() const

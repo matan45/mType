@@ -1,4 +1,5 @@
 #include "MirrorFactory.hpp"
+#include "ReflectionErrors.hpp"
 #include "DefaultedInstance.hpp"
 #include "../../constants/StdlibContract.hpp"
 #include "../../environment/Environment.hpp"
@@ -48,8 +49,13 @@ namespace reflection
         auto classDef = env ? env->findClass(name) : nullptr;
         if (!classDef)
         {
-            throw errors::RuntimeException(std::string("reflection library class '") + name +
-                                           "' is not loaded (import lib/reflect)");
+            // MYT-547: catchable (UnsupportedOperationException, or the
+            // nearest loaded ancestor), naming the import that is missing.
+            // getClass() reaches here without any reflection import when the
+            // compiler could not see it (a reflective call, older bytecode).
+            ReflectionErrors::raise(env, ReflectionErrors::Kind::UnsupportedOperation,
+                                    std::string("reflection library class '") + name +
+                                        "' is not loaded: import lib/reflect/Class.mt");
         }
         MirrorLayout layout;
         layout.classDef = classDef;

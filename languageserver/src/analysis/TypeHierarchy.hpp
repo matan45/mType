@@ -51,6 +51,9 @@ namespace mtype::lsp::analysis
     // Interfaces do not reach Object (the compiler rejects `iface.toString()`).
     // MYT-496 — neither do arrays: any array spelling ("Foo[]", "Box<Int>[]")
     // resolves to implicitArrayClass(), a root whose only member is `length`.
+    // MYT-547 — except getClass(): built in for every class, array and
+    // interface receiver (also when lib/Object.mt, which does not declare it,
+    // is the registry Object), typed Class.
     //
     // Walks are bounded by kMaxDepth and guarded against cycles.
     class TypeHierarchy
@@ -133,6 +136,10 @@ namespace mtype::lsp::analysis
         static void appendInterfaceMethods(const InterfaceLink& link, int depth,
                                            std::vector<MethodHit>& out,
                                            std::unordered_set<std::string>& seen);
+        // MYT-547: getClass() is built in for every receiver (the compiler
+        // turns it into a native call): Object's, ranked last, unless the
+        // walk already found it.
+        static void appendBuiltinGetClass(std::vector<MethodHit>& out, std::unordered_set<std::string>& seen);
 
         std::shared_ptr<environment::registry::ClassRegistry> classes_;
         std::shared_ptr<runtimeTypes::klass::InterfaceRegistry> interfaces_;

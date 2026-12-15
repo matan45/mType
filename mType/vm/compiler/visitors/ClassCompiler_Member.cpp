@@ -1,5 +1,6 @@
 #include "ClassCompiler.hpp"
 #include "../types/NullFactKey.hpp"
+#include "../types/GetClassIntrinsic.hpp"
 #include "../overload/StaticMemberOwner.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "FieldStoreCheck.hpp"
@@ -324,6 +325,10 @@ namespace vm::compiler::visitors
         if (node->getIsStaticCall())
         {
             compileStaticMethodCall(node);
+        }
+        else if (types::GetClassIntrinsic::isGetClassCall(*node))
+        {
+            compileGetClassCall(node);
         }
         else
         {

@@ -84,7 +84,9 @@ namespace services
         // ClassRegistrar::linkSingleClass does from source. A lookup by the
         // full spelling found no class, so a class with a generic parent ran
         // from .mtc / .mtcLib with no parent: every inherited method was
-        // "not found" (ArrayList.addAll, from AbstractCollection).
+        // "not found" (ArrayList.addAll, from AbstractCollection). MYT-548: an
+        // empty `recordedParent` links Object (every class but Object itself
+        // extends it), as the source registrar does.
         using ClassLookup = std::function<std::shared_ptr<runtimeTypes::klass::ClassDefinition>(const std::string&)>;
         static void linkParent(runtimeTypes::klass::ClassDefinition& child, const std::string& recordedParent,
                                const ClassLookup& findClass);

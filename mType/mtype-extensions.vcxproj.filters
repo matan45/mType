@@ -282,6 +282,9 @@
     <ClInclude Include="reflection\core\Assignability.hpp">
       <Filter>reflection\core</Filter>
     </ClInclude>
+    <ClInclude Include="reflection\core\ClassMirrors.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
     <ClInclude Include="reflection\core\DefaultedInstance.hpp">
       <Filter>reflection\core</Filter>
     </ClInclude>
@@ -346,6 +349,9 @@
       <Filter>services</Filter>
     </ClInclude>
     <ClInclude Include="services\ImportResolver.hpp">
+      <Filter>services</Filter>
+    </ClInclude>
+    <ClInclude Include="services\LoadedAnnotations.hpp">
       <Filter>services</Filter>
     </ClInclude>
     <ClInclude Include="services\LoadedDefinitionFacts.hpp">
@@ -638,6 +644,9 @@
     <ClCompile Include="reflection\core\Assignability.cpp">
       <Filter>reflection\core</Filter>
     </ClCompile>
+    <ClCompile Include="reflection\core\ClassMirrors.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
     <ClCompile Include="reflection\core\DefaultedInstance.cpp">
       <Filter>reflection\core</Filter>
     </ClCompile>
@@ -711,6 +720,9 @@
       <Filter>services</Filter>
     </ClCompile>
     <ClCompile Include="services\ImportResolver.cpp">
+      <Filter>services</Filter>
+    </ClCompile>
+    <ClCompile Include="services\LoadedAnnotations.cpp">
       <Filter>services</Filter>
     </ClCompile>
     <ClCompile Include="services\LoadedDefinitionFacts.cpp">

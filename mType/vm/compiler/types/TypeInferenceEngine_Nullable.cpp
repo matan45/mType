@@ -1,5 +1,6 @@
 #include "TypeInferenceEngine.hpp"
 #include "NullFactKey.hpp"
+#include "GetClassIntrinsic.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../ast/nodes/expressions/IntegerNode.hpp"
 #include "../../../ast/nodes/expressions/FloatNode.hpp"
@@ -65,6 +66,10 @@ namespace vm::compiler::types
         if (methodCall->getIsSafe())
         {
             return true;
+        }
+        if (GetClassIntrinsic::isGetClassCall(*methodCall))
+        {
+            return false;  // MYT-547: every value has a Class
         }
 
         std::string className = resolveMethodCallReceiverClassName(methodCall);

@@ -15,6 +15,7 @@
 #include "context/ExecutionContext.hpp"
 #include "stack/StackManager.hpp"
 #include "utils/NativeStack.hpp"
+#include "utils/ResolvedCallTarget.hpp"
 
 // Forward declarations for JIT
 namespace vm::jit {
@@ -68,6 +69,12 @@ namespace errors {
 // Forward declaration for async promise (MYT-113 interop)
 namespace value {
     class AsyncPromiseValue;
+}
+
+// MYT-549: resolved call targets
+namespace runtimeTypes::klass {
+    class ClassDefinition;
+    class ConstructorDefinition;
 }
 
 namespace vm::runtime
@@ -285,6 +292,43 @@ namespace vm::runtime
                                   const value::Value* args,
                                   size_t argCount);
 
+        // ---- MYT-549: interop calls on already-resolved targets ----
+        // invokeMethod / invokeStaticMethod / createObject resolve by name
+        // and then run the call here. A caller that keeps a target (a
+        // reflective Method, a host's method handle) calls invokeResolved
+        // and skips the lookups. Resolution finds the body in whichever
+        // loaded program holds it, and the call frame carries that program.
+        //
+        // The program tag changes whenever the VM's set of programs changes
+        // (setProgram, addLoadedProgram, removeLoadedProgram, execute of
+        // another program, reset); a target resolved under another tag is
+        // stale and invokeResolved rejects it.
+        uint64_t getProgramTag() const noexcept { return programTag; }
+        bool isCurrent(const utils::ResolvedCallTarget& target) const noexcept
+        {
+            return target.programTag == programTag;
+        }
+        // The method `receiverClass` dispatches `methodName` with `argCount`
+        // arguments to (an override wins). Throws MethodNotFoundException
+        // when there is none, and "has no bytecode" when it has no compiled
+        // body (Object's own four methods resolve to Kind::NativeObjectMethod).
+        utils::ResolvedCallTarget resolveInstanceTarget(const runtimeTypes::klass::ClassDefinition& receiverClass,
+                                                        const std::string& methodName, size_t argCount);
+        utils::ResolvedCallTarget resolveStaticTarget(const runtimeTypes::klass::ClassDefinition& classDef,
+                                                      const std::string& methodName, size_t argCount);
+        utils::ResolvedCallTarget resolveConstructorTarget(const runtimeTypes::klass::ConstructorDefinition& ctor,
+                                                           const std::string& className);
+        // `receiver`: the object (heap, stack-promoted or value object) for an
+        // instance method, std::monostate for a static one. Same exception
+        // and async behaviour as invokeMethod (MYT-111, MYT-113, MYT-643).
+        value::Value invokeResolved(const utils::ResolvedCallTarget& target,
+                                    const value::Value& receiver,
+                                    std::span<const value::Value> args);
+        // Runs the resolved constructor on `instance` (already allocated).
+        value::Value constructResolved(const utils::ResolvedCallTarget& target,
+                                       std::shared_ptr<runtimeTypes::klass::ObjectInstance> instance,
+                                       std::span<const value::Value> args);
+
         // C++ Interop API - Field access
         value::Value getField(std::shared_ptr<runtimeTypes::klass::ObjectInstance> instance,
                              const std::string& fieldName);
@@ -305,6 +349,7 @@ namespace vm::runtime
                 staticInitializedPrograms.erase(program);
             }
             program = prog;
+            bumpProgramTag();  // MYT-549
             if (prog) { prog->markTakenByVm(); }  // MYT-645
             if (executionCtx) { executionCtx->program = prog; }
             // Ensure main program is at index 0 in loadedPrograms
@@ -319,6 +364,7 @@ namespace vm::runtime
         void addLoadedProgram(const bytecode::BytecodeProgram* prog) {
             if (prog) { prog->markTakenByVm(); }  // MYT-645
             loadedPrograms.push_back(prog);
+            bumpProgramTag();  // MYT-549
         }
         [[nodiscard]] bool removeLoadedProgram(const bytecode::BytecodeProgram* prog) {
             // Never remove the main program
@@ -328,6 +374,7 @@ namespace vm::runtime
             auto it = std::find(loadedPrograms.begin(), loadedPrograms.end(), prog);
             if (it != loadedPrograms.end()) {
                 loadedPrograms.erase(it);
+                bumpProgramTag();  // MYT-549: the later programs' indices moved
                 return true;
             }
             return false;
@@ -759,6 +806,39 @@ namespace vm::runtime
         // pendingException; SIZE_MAX when none. See ownsPendingException().
         // Kept last so the offsets of every member above stay unchanged.
         size_t pendingFinallyDepth = SIZE_MAX;
+
+        // ---- MYT-549 (after pendingFinallyDepth, for the same reason) ----
+        // A process-wide counter's next value, so no two VMs (and no two
+        // program sets of one VM) share a tag.
+        static uint64_t nextProgramTag() noexcept;
+        void bumpProgramTag() noexcept { programTag = nextProgramTag(); }
+        uint64_t programTag = nextProgramTag();
+
+        // Pushes the receiver (when there is one), the arguments and the
+        // callee's remaining local slots, then the call frame (with the
+        // callee's program index), and switches execution to the callee's
+        // program at its first instruction. Returns the frame base.
+        size_t enterResolvedFrame(const utils::ResolvedCallTarget& target,
+                                  const value::Value* receiver,
+                                  std::span<const value::Value> args);
+        // Runs the frame enterResolvedFrame pushed until it returns (an async
+        // body: until its first await, returning the Promise), then puts the
+        // entry state back. The body of every interop entry point.
+        value::Value runInteropFrame(const NestedEntry& entry, size_t frameBase, bool isAsync,
+                                     bool stopOnAwait, std::optional<std::exception_ptr>& escaped);
+        // enterResolvedFrame + runInteropFrame for a method, or the native
+        // Object method a Kind::NativeObjectMethod target names.
+        value::Value runResolvedMethod(const NestedEntry& entry,
+                                       const utils::ResolvedCallTarget& target,
+                                       const value::Value* receiver,
+                                       std::span<const value::Value> args,
+                                       std::optional<std::exception_ptr>& escaped);
+        // The same for a constructor run on `instance`.
+        void runResolvedConstructor(const NestedEntry& entry,
+                                    const utils::ResolvedCallTarget& target,
+                                    const value::Value& instance,
+                                    std::span<const value::Value> args,
+                                    std::optional<std::exception_ptr>& escaped);
     };
 
     // MYT-207: out-of-line definition. `inline` lets the same constant live

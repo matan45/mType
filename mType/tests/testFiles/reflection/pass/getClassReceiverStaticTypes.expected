@@ -1,0 +1,7 @@
+interface-typed: Square
+superclass-typed: Dog
+Object-typed: Dog
+this: Dog, super: Dog
+type parameter: Int, holder: Holder<Int>
+?. on null: true
+?. on a Dog: true

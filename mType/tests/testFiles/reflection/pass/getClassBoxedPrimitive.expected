@@ -1,0 +1,5 @@
+int: Int same=true
+float: Float same=true
+bool: Bool same=true
+string: String same=true
+value class: true

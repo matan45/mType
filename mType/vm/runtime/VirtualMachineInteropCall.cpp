@@ -1,25 +1,19 @@
 #include "VirtualMachine.hpp"
 #include <cstddef>
-#include <cstdint>
 #include <exception>
 #include <optional>
-#include <utility>
-#include "executors/ControlFlowExecutor.hpp"
-#include "utils/InteropExceptionDecorator.hpp"
+#include "utils/InteropCallShell.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../errors/ClassNotFoundException.hpp"
-#include "../../errors/MethodNotFoundException.hpp"
 #include "../../errors/NullPointerException.hpp"
-#include "../../errors/ScriptException.hpp"
-#include "../../errors/UserException.hpp"
-#include "utils/ExceptionHandler.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
-#include "../../environment/registry/MethodDefinition.hpp"
 #include "../../environment/registry/SignatureUtils.hpp"
-#include "../../value/AsyncPromiseValue.hpp"
-#include "../../value/PromiseValue.hpp"
 
+// The name-based interop entry points: reflection (Method.invoke),
+// ScriptAPI::callMethod / callStaticMethod, the plugin ABI and the net
+// natives. MYT-549: each resolves its target once, in every loaded program,
+// and runs it through the shared frame runner (VirtualMachineInteropResolved).
 namespace vm::runtime
 {
     namespace
@@ -49,15 +43,7 @@ namespace vm::runtime
                                               const std::string& methodName,
                                               std::span<const value::Value> args)
     {
-        // MYT-643: what to put back when the call ends (its depth, not a
-        // copy of the call stack: see NestedEntry).
-        const NestedEntry entry = captureNestedEntry();
-
-        // MYT-642: an exception leaves through `escaped`, rethrown after the
-        // catch blocks (never inside one: see utils/NativeStack.hpp). An
-        // optional, so a call that throws nothing constructs nothing.
-        std::optional<std::exception_ptr> escaped;
-        try
+        return utils::runInteropCall(*this, [&](const NestedEntry& entry, std::optional<std::exception_ptr>& escaped)
         {
             if (!program)
             {
@@ -77,150 +63,17 @@ namespace vm::runtime
                 return storeResult;
             }
 
-            auto classDef = instance->getClassDefinition();
-            size_t argCount = args.size();
-
-            // Find method in hierarchy
-            auto method = classDef->findInstanceMethodInHierarchy(methodName, argCount);
-            if (!method)
-            {
-                // MYT-46: typed throw so the converter routes this to MT-E1007
-                // (NameMethodNotFound) instead of the catchall MT-E5005.
-                throw errors::MethodNotFoundException(methodName, classDef->getName());
-            }
-
-            // Find which class defines this method and get the type signature
-            std::string definingClassName = classDef->getName();
-            std::string typeSignature;
-            auto currentClass = classDef;
-            while (currentClass)
-            {
-                auto localMethod = currentClass->findInstanceMethod(methodName, argCount);
-                if (localMethod)
-                {
-                    definingClassName = currentClass->getName();
-                    typeSignature = localMethod->getTypeSignature();
-                    break;
-                }
-                currentClass = currentClass->getParentClass();
-            }
-
-            // Look for method bytecode using type signature (matches compiler naming)
-            std::string qualifiedName = typeSignature.empty()
-                ? definingClassName + "::" + methodName
-                : definingClassName + "::" + methodName + "/" + typeSignature;
-            auto* funcMetadata = program->getFunction(qualifiedName);
-            if (!funcMetadata)
-            {
-                throw errors::RuntimeException("Method '" + qualifiedName +
-                    "' has no bytecode. Bytecode compilation is required for VM execution.");
-            }
-
-            // Reset finally offset for new function call
-            currentFinallyOffset = SIZE_MAX;
-
-            // Push instance and arguments onto stack
-            size_t frameBase = stackManager->size();
-            push(instance);
-            for (const auto& arg : args)
-            {
-                push(arg);
-            }
-
-            // Create call frame
-            CallFrame frame;
-            // Set return address to end of program so interpretLoop exits after method returns
-            frame.returnAddress = program->getInstructionCount();
-            frame.frameBase = frameBase;
-            frame.localBase = frameBase;
-            frame.functionName = program->internFrameName(qualifiedName);
-            frame.thisInstance = instance;
-            frame.definingClassName = definingClassName;
-
-            pushCallFrame(std::move(frame));
-            stats.functionCalls++;
-
-            // Execute method (direct loop with UserException handling for try/catch support)
-            instructionPointer = funcMetadata->startOffset;
-
-            // MYT-113: For async target methods, drive via the continuation-
-            // based interop async path so nested awaits work and the caller
-            // gets a Promise representing full body completion.
-            if (method->getIsAsync())
-            {
-                auto outerPromise = std::make_shared<value::AsyncPromiseValue>();
-                driveAsyncInvocation(outerPromise, entry.ip, callStackPrefix(entry.depth),
-                                     entry.finallyOffset, frameBase);
-                return value::Value(
-                    std::static_pointer_cast<value::PromiseValue>(outerPromise));
-            }
-
-            value::Value result = std::monostate{};
-            if (controlFlowExecutor)
-            {
-                if (!runNestedLoop(entry.depth, /*stopOnAwait=*/true, /*countInstructions=*/false, escaped))
-                {
-                    std::rethrow_exception(std::move(*escaped));  // to the handlers below
-                }
-                requireFramesUnwound(entry.depth);  // MYT-636
-                if (!suspendedByAwait && stackManager->size() > frameBase)
-                    result = stackManager->pop();
-                if (!suspendedByAwait)
-                {
-                    while (stackManager->size() > frameBase)
-                        stackManager->pop();
-                }
-            }
-            else
-            {
-                result = interpretLoop();
-            }
-
-            // If suspended by await (sync method that somehow awaited — kept
-            // for backwards compatibility), don't restore state — EventLoop
-            // will resume.
-            if (suspendedByAwait)
-            {
-                suspendedByAwait = false;
-                return result;
-            }
-
-            restoreNestedEntry(entry);
-            return result;
-        }
-        catch (errors::UserException&)
-        {
-            // MYT-643: the handler stopped at the boundary, so the frames
-            // below it (the caller's) are still on the stack: decorating
-            // would replace the trace the throw recorded with theirs.
-            escaped.emplace(std::current_exception());
-        }
-        catch (errors::ScriptException& e)
-        {
-            // MYT-46: decorate using LIVE callStack BEFORE state restore.
-            utils::decorateFromCallStack(e, callStack, program);
-            escaped.emplace(std::current_exception());
-        }
-        catch (...)
-        {
-            escaped.emplace(std::current_exception());
-        }
-        restoreNestedEntry(entry);
-        std::rethrow_exception(std::move(*escaped));
+            const auto target = resolveInstanceTarget(*instance->getClassDefinition(), methodName, args.size());
+            const value::Value receiver(instance);
+            return runResolvedMethod(entry, target, &receiver, args, escaped);
+        });
     }
 
     value::Value VirtualMachine::invokeStaticMethod(const std::string& className,
                                                     const std::string& methodName,
                                                     std::span<const value::Value> args)
     {
-        // MYT-643: what to put back when the call ends (see NestedEntry).
-        const NestedEntry entry = captureNestedEntry();
-
-        // MYT-642: an exception leaves through `escaped`, rethrown after the
-        // catch blocks (never inside one: see utils/NativeStack.hpp). An
-        // optional, so a call that throws nothing constructs nothing.
-        std::optional<std::exception_ptr> escaped;
-        try
+        return utils::runInteropCall(*this, [&](const NestedEntry& entry, std::optional<std::exception_ptr>& escaped)
         {
             if (!program)
             {
@@ -235,136 +88,8 @@ namespace vm::runtime
                 throw errors::ClassNotFoundException(className);
             }
 
-            size_t argCount = args.size();
-            auto method = classDef->findStaticMethod(methodName, argCount);
-            if (!method)
-            {
-                // MYT-46: typed throw so the converter routes this to MT-E1007
-                // (NameMethodNotFound) instead of the catchall MT-E5005.
-                throw errors::MethodNotFoundException(methodName, className);
-            }
-
-            // Look for method bytecode using type signature (matches compiler naming)
-            std::string typeSignature = method->getTypeSignature();
-            std::string qualifiedName = typeSignature.empty()
-                ? className + "::" + methodName
-                : className + "::" + methodName + "/" + typeSignature;
-            // For static methods, append $static suffix
-            if (method->isStatic()) {
-                qualifiedName += "$static";
-            }
-            auto* funcMetadata = program->getFunction(qualifiedName);
-
-            // Fallback: the method's type signature (e.g. "array") may differ from the
-            // compiler's function name (e.g. "string[]"). Scan for a matching function.
-            if (!funcMetadata)
-            {
-                std::string prefix = className + "::" + methodName;
-                std::string suffix = method->isStatic() ? "$static" : "";
-                for (const auto& [fname, fmeta] : program->getFunctions())
-                {
-                    if (fname.rfind(prefix, 0) == 0 &&
-                        (!suffix.empty() ? fname.find(suffix) != std::string::npos : true) &&
-                        fname != prefix + suffix)
-                    {
-                        funcMetadata = program->getFunction(fname);
-                        qualifiedName = fname;  // Update to match actual function name
-                        break;
-                    }
-                }
-            }
-
-            if (!funcMetadata)
-            {
-                throw errors::RuntimeException("Static method '" + qualifiedName +
-                    "' has no bytecode. Bytecode compilation is required for VM execution.");
-            }
-
-            // Reset finally offset for new function call
-            currentFinallyOffset = SIZE_MAX;
-
-            // Push arguments onto stack
-            size_t frameBase = stackManager->size();
-            for (const auto& arg : args)
-            {
-                push(arg);
-            }
-
-            // Create call frame
-            CallFrame frame;
-            // Set return address to end of program so interpretLoop exits after method returns
-            frame.returnAddress = program->getInstructionCount();
-            frame.frameBase = frameBase;
-            frame.localBase = frameBase;
-            frame.functionName = program->internFrameName(qualifiedName);
-            frame.thisInstance = nullptr; // Static methods have no 'this'
-            frame.definingClassName = className;
-
-            pushCallFrame(std::move(frame));
-            stats.functionCalls++;
-
-            // Execute method (direct loop with UserException handling for try/catch support)
-            instructionPointer = funcMetadata->startOffset;
-
-            // MYT-113: Async target -> drive via the continuation path.
-            if (method->getIsAsync())
-            {
-                auto outerPromise = std::make_shared<value::AsyncPromiseValue>();
-                driveAsyncInvocation(outerPromise, entry.ip, callStackPrefix(entry.depth),
-                                     entry.finallyOffset, frameBase);
-                return value::Value(
-                    std::static_pointer_cast<value::PromiseValue>(outerPromise));
-            }
-
-            value::Value result = std::monostate{};
-            if (controlFlowExecutor)
-            {
-                if (!runNestedLoop(entry.depth, /*stopOnAwait=*/true, /*countInstructions=*/false, escaped))
-                {
-                    std::rethrow_exception(std::move(*escaped));  // to the handlers below
-                }
-                requireFramesUnwound(entry.depth);  // MYT-636
-                if (!suspendedByAwait && stackManager->size() > frameBase)
-                    result = stackManager->pop();
-                if (!suspendedByAwait)
-                {
-                    while (stackManager->size() > frameBase)
-                        stackManager->pop();
-                }
-            }
-            else
-            {
-                result = interpretLoop();
-            }
-
-            // If suspended by await, don't restore state — EventLoop will resume
-            if (suspendedByAwait)
-            {
-                suspendedByAwait = false;
-                return result;
-            }
-
-            restoreNestedEntry(entry);
-            return result;
-        }
-        catch (errors::UserException&)
-        {
-            // MYT-643: the handler stopped at the boundary, so the frames
-            // below it (the caller's) are still on the stack: decorating
-            // would replace the trace the throw recorded with theirs.
-            escaped.emplace(std::current_exception());
-        }
-        catch (errors::ScriptException& e)
-        {
-            // MYT-46: decorate using LIVE callStack BEFORE state restore.
-            utils::decorateFromCallStack(e, callStack, program);
-            escaped.emplace(std::current_exception());
-        }
-        catch (...)
-        {
-            escaped.emplace(std::current_exception());
-        }
-        restoreNestedEntry(entry);
-        std::rethrow_exception(std::move(*escaped));
+            const auto target = resolveStaticTarget(*classDef, methodName, args.size());
+            return runResolvedMethod(entry, target, nullptr, args, escaped);
+        });
     }
 }

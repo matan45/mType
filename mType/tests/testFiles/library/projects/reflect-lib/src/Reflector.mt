@@ -24,4 +24,40 @@ class LibGreeter {
     public function greet(): string {
         return "lib greeter";
     }
+
+    // MYT-549: a static method of the library, invoked from the main program.
+    public static function shout(string text): string {
+        return text + "!";
+    }
+}
+
+// MYT-549: a constructor that is more than `this.f = p` runs its bytecode
+// (the trivial-constructor fast path never looked the constructor up).
+class LibCounter {
+    public int count;
+
+    public constructor(int start) {
+        this.count = start + 1;
+    }
+
+    public function value(): int {
+        return this.count;
+    }
+}
+
+// MYT-549: a try/catch inside a method of the library, invoked from the main
+// program: the handler is found in the library's program.
+class LibThrower {
+    public constructor() { }
+
+    public function safeDivide(int a, int b): string {
+        try {
+            if (b == 0) {
+                throw new IllegalArgumentException("divide by zero");
+            }
+            return "ok " + (a / b);
+        } catch (IllegalArgumentException e) {
+            return "caught " + e.getMessage();
+        }
+    }
 }

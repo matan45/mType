@@ -29,6 +29,17 @@ namespace tests::testSuite
         // MYT-546: member types as Class (breaking: strings moved to *Name()).
         void setupMyt546Tests();
 
+        // MYT-547: getClass() returns a Class for every value.
+        void setupMyt547Tests();
+
+        // MYT-548: the reflection parity suite (source / .mtc / .mtcLib),
+        // in ReflectionTestSuite_Parity.cpp.
+        void setupMyt548Tests();
+
+        // MYT-549: interop calls on resolved targets (reflective invoke and
+        // construction, in both tiers).
+        void setupMyt549Tests();
+
         // MYT-538: a canary is a fixture holding the desired output of a
         // known defect. It is skipped, with today's behaviour as the reason,
         // until the story named in `name` fixes the defect and sets `fixed`.

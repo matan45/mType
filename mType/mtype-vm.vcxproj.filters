@@ -186,6 +186,9 @@
     <ClInclude Include="vm\compiler\types\GenericPatternAnalyzer.hpp">
       <Filter>vm\compiler\types</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\types\GetClassIntrinsic.hpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\types\NullAssignmentScan.hpp">
       <Filter>vm\compiler\types</Filter>
     </ClInclude>
@@ -498,6 +501,9 @@
     <ClInclude Include="vm\runtime\utils\BoxingUtils.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
+    <ClInclude Include="vm\runtime\utils\CallTargetResolver.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
     <ClInclude Include="vm\runtime\utils\CastCompatibility.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
@@ -514,6 +520,9 @@
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
     <ClInclude Include="vm\runtime\utils\GenericArithmetic.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\runtime\utils\InteropCallShell.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
     <ClInclude Include="vm\runtime\utils\InteropExceptionDecorator.hpp">
@@ -544,6 +553,9 @@
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
     <ClInclude Include="vm\runtime\utils\PrimitiveUnbox.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\runtime\utils\ResolvedCallTarget.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
     <ClInclude Include="vm\runtime\utils\RuntimeSubtypeChecker.hpp">
@@ -716,6 +728,9 @@
     <ClCompile Include="vm\compiler\types\GenericPatternAnalyzer.cpp">
       <Filter>vm\compiler\types</Filter>
     </ClCompile>
+    <ClCompile Include="vm\compiler\types\GetClassIntrinsic.cpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClCompile>
     <ClCompile Include="vm\compiler\types\NullAssignmentScan.cpp">
       <Filter>vm\compiler\types</Filter>
     </ClCompile>
@@ -801,6 +816,9 @@
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\ClassCompiler.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\ClassCompiler_GetClass.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\ClassCompiler_Member.cpp">
@@ -1043,6 +1061,9 @@
     <ClCompile Include="vm\runtime\VirtualMachineAsync.cpp">
       <Filter>vm\runtime</Filter>
     </ClCompile>
+    <ClCompile Include="vm\runtime\VirtualMachineCallTargets.cpp">
+      <Filter>vm\runtime</Filter>
+    </ClCompile>
     <ClCompile Include="vm\runtime\VirtualMachineDispatch.cpp">
       <Filter>vm\runtime</Filter>
     </ClCompile>
@@ -1065,6 +1086,9 @@
       <Filter>vm\runtime</Filter>
     </ClCompile>
     <ClCompile Include="vm\runtime\VirtualMachineInteropConstruct_Args.cpp">
+      <Filter>vm\runtime</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\runtime\VirtualMachineInteropResolved.cpp">
       <Filter>vm\runtime</Filter>
     </ClCompile>
     <ClCompile Include="vm\runtime\VirtualMachineJit.cpp">
@@ -1204,6 +1228,9 @@
     </ClCompile>
     <ClCompile Include="vm\runtime\stack\StackManager.cpp">
       <Filter>vm\runtime\stack</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\runtime\utils\CallTargetResolver.cpp">
+      <Filter>vm\runtime\utils</Filter>
     </ClCompile>
     <ClCompile Include="vm\runtime\utils\CastCompatibility.cpp">
       <Filter>vm\runtime\utils</Filter>

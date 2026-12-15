@@ -241,6 +241,16 @@ namespace mtype::lsp::analysis
         }
     }
 
+    void TypeHierarchy::appendBuiltinGetClass(std::vector<MethodHit>& out, std::unordered_set<std::string>& seen)
+    {
+        const auto& objectMethods = implicitObjectClass()->getInstanceMethods();
+        auto it = objectMethods.find("getClass");
+        if (it == objectMethods.end() || it->second.empty() || !it->second.front()) return;
+        MethodHit hit = makeMethodHit(kObjectClassName, it->second.front(), {});
+        hit.depth = kMaxDepth + 2;
+        if (seen.insert(overrideKey(hit)).second) out.push_back(std::move(hit));
+    }
+
     std::vector<MethodHit> TypeHierarchy::methods(const std::string& receiverType, MemberScope scope) const
     {
         std::vector<MethodHit> out;
@@ -257,14 +267,18 @@ namespace mtype::lsp::analysis
                     appendInterfaceMethods(link, kMaxDepth + 1, out, seen);
                 });
             }
+            if (scope == MemberScope::Instance) appendBuiltinGetClass(out, seen);  // MYT-547
             return out;
         }
         if (scope == MemberScope::Instance) {
             // MYT-497: the receiver interface's own signatures rank first.
             const std::string own = baseName(receiverType);
+            bool isInterface = false;
             forEachInterface(receiverType, [&](const InterfaceLink& link) {
+                isInterface = true;
                 appendInterfaceMethods(link, link.iface->getName() == own ? 0 : 1, out, seen);
             });
+            if (isInterface) appendBuiltinGetClass(out, seen);  // MYT-547
         }
         return out;
     }

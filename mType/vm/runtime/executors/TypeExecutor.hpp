@@ -120,6 +120,11 @@ namespace vm::runtime
         // multi-dim path doesn't currently produce.
         static std::string reconstructMultiArrayTypeName(const value::Value& val);
 
+        // The same for a value object ("Pair<Int, String>"). Public for
+        // getClass() (MYT-547, reflection/core/ClassMirrors).
+        static std::string reconstructValueObjectFullType(
+            const std::shared_ptr<value::ValueObject>& obj);
+
     private:
         ExecutionContext& context;
         std::shared_ptr<environment::Environment> environment;
@@ -148,9 +153,6 @@ namespace vm::runtime
         // Returns `val` (an ARRAY) cast to targetTypeName, or throws
         // ClassCastException. Shared by CAST and CAST_TYPEPARAM (MYT-600).
         value::Value castArrayValue(const value::Value& val, const std::string& targetTypeName);
-
-        static std::string reconstructValueObjectFullType(
-            const std::shared_ptr<value::ValueObject>& obj);
 
         // Shared join helper used by both reconstruction paths.
         static std::string buildParameterizedName(

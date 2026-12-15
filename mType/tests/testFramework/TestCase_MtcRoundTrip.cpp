@@ -1,4 +1,5 @@
 #include "TestCase.hpp"
+#include "ParityRun.hpp"
 #include <filesystem>
 #include <iostream>
 #include <sstream>
@@ -24,8 +25,6 @@ namespace tests::testFramework
                 std::filesystem::remove(path, ignored);
             }
         };
-
-        constexpr const char* kLoaderBannerEnd = "Executing bytecode...";
     }
 
     void TestCase::runThroughMtc(services::ScriptInterpreter& interpreter) const
@@ -42,20 +41,6 @@ namespace tests::testFramework
 
     std::string TestCase::stripMtcLoaderBanner(const std::string& captured)
     {
-        const size_t marker = captured.find(kLoaderBannerEnd);
-        if (marker == std::string::npos)
-        {
-            return captured;
-        }
-        size_t start = captured.find('\n', marker);
-        if (start == std::string::npos)
-        {
-            return std::string();
-        }
-        while (start < captured.size() && (captured[start] == '\n' || captured[start] == '\r'))
-        {
-            ++start;
-        }
-        return captured.substr(start);
+        return testFramework::stripMtcLoaderBanner(captured);  // MYT-548: shared with ParityRun
     }
 }

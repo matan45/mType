@@ -2,8 +2,10 @@
 // intercept (ObjectExecutor::invokeArrayObjectMethod). The test goes
 // through the Object-typed slot so the type checker resolves the method
 // against lib/Object.mt; at runtime the receiver still has tag ARRAY and
-// the intercept fires before any class-instance dispatch.
+// the intercept fires before any class-instance dispatch. (MYT-547:
+// getClass() is built in and returns the array's Class.)
 import * from "../../../lib/Object.mt";
+import * from "../../../lib/reflect/Class.mt";
 
 print("Testing array Object methods callable");
 
@@ -15,7 +17,8 @@ a[2] = 3;
 Object x = a;
 
 print("toString: " + x.toString());
-print("getClass: " + x.getClass());
+print("getClass: " + x.getClass().getName());
+print("getClass isArray: " + x.getClass().isArray());
 print("hashCode equals self: " + (x.hashCode() == x.hashCode()));
 
 // Reference equality — same bridge → true.

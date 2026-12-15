@@ -40,15 +40,10 @@ namespace services
         // Register interfaces from bytecode metadata into environment
         void registerInterfacesFromMetadata(const std::vector<vm::bytecode::BytecodeProgram::InterfaceMetadata>& interfaces);
 
-        // Register annotation type declarations from bytecode metadata (MYT-108)
+        // Register annotation type declarations from bytecode metadata
+        // (MYT-108; MYT-548: LoadedAnnotations, shared with library loading)
         void registerAnnotationsFromMetadata(
             const std::vector<vm::bytecode::BytecodeProgram::AnnotationDeclData>& declarations);
-
-        // Reconstruct a typed AnnotationNode from serialized bytecode metadata.
-        // Preserves full type fidelity across .mtc round-trip (MYT-108).
-        static std::shared_ptr<ast::nodes::annotations::AnnotationNode>
-            buildAnnotationNodeFromMetadata(
-                const vm::bytecode::BytecodeProgram::AnnotationData& annotData);
 
         // Helper functions for class registration
         void createClassDefinitionsFirstPass(

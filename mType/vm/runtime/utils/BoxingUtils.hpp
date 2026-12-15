@@ -74,8 +74,8 @@ namespace vm::runtime::utils
     // hashmap entirely. On any resolution failure the slot is still marked
     // resolved with tag=NONE so we don't retry.
     //
-    // Mirrors the (programTag, funcMetadata) caching pattern used by
-    // ConstructorDefinition::CallSiteCache for jit_new_object -> createObject.
+    // Mirrors the (tag, function) caching pattern of the
+    // ConstructorDefinition's CallTargetCache for jit_new_object -> createObject.
     inline bool tryCreatePrimitiveValueObjectCached(
         const vm::bytecode::BytecodeProgram* program,
         uint32_t classIndex,

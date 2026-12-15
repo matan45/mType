@@ -47,7 +47,9 @@ namespace reflection
     {
         validateArgCount(args, 1, "__reflect_isPrimitive");
         const int64_t classHandle = extractInt(args[0], "__reflect_isPrimitive", "classHandle");
-        return isKind(ReflectionContext::of(userData, ctx), classHandle, TypeMirrorKind::Primitive);
+        // MYT-547: the lambda mirror shares the Primitive kind but is not one.
+        const TypeMirrorRecord* record = recordOrNull(ReflectionContext::of(userData, ctx), classHandle);
+        return record != nullptr && record->kind == TypeMirrorKind::Primitive && !type_mirror::isLambda(*record);
     }
 
     Value ReflectionNatives::__reflect_isTypeParameter(void* userData, environment::NativeContext& ctx, std::span<const Value> args)

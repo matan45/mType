@@ -11,6 +11,7 @@
 #include "../../../errors/SourceLocation.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../constants/StdlibContract.hpp"
+#include "../../../reflection/core/ClassMirrors.hpp"
 
 namespace vm::runtime
 {
@@ -219,7 +220,7 @@ namespace vm::runtime
             runtimeTypes::klass::SignatureUtils::extractSimpleName(methodName);
 
         // Element-type display name + dimensional shape, used for
-        // toString / getClass. NativeArray exposes elementTypeName directly;
+        // toString. NativeArray exposes elementTypeName directly;
         // FlatMultiArray / SparseMultiArray / FlatMultiObjectArray fall back
         // to "array" until they grow an accessor.
         std::string elementName = "array";
@@ -242,8 +243,9 @@ namespace vm::runtime
             return;
         }
         if (simpleName == "getClass") {
-            std::string cls = elementName + "[]";
-            context.stackManager->push(value::Value(std::move(cls)));
+            // MYT-547: the array's Class mirror (isArray()), as
+            // __reflect_getClassMirror answers; it used to be the name string.
+            context.stackManager->push(reflection::ClassMirrors::mirrorOfValue(environment, arr));
             return;
         }
         if (simpleName == "hashCode") {

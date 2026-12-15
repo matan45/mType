@@ -1,6 +1,8 @@
 #include "LibrarySymbolProvider.hpp"
 #include <cstddef>
+#include "../../services/LoadedAnnotations.hpp"
 #include "../../services/LoadedDefinitionFacts.hpp"
+#include "../../validation/AnnotationValidator.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../environment/registry/InterfaceDefinition.hpp"
 #include "../../environment/registry/InterfaceRegistry.hpp"
@@ -74,6 +76,10 @@ namespace project::mtclib
         // Build filter set (empty = allow all)
         std::unordered_set<std::string> filter(selectedSymbols.begin(), selectedSymbols.end());
 
+        // MYT-548: the annotation declarations first (their defaults and
+        // meta-annotations), as BytecodeService does for a .mtc.
+        services::LoadedAnnotations::registerDeclarations(*environment, program.getAnnotationDeclarations());
+
         // Register in order: interfaces first (classes may implement them)
         registerInterfaceStubs(program, environment, filter, aliases);
         registerClassStubs(program, environment, filter, aliases);
@@ -128,6 +134,7 @@ namespace project::mtclib
             classDef->setAbstract(classMeta.isAbstract);
             classDef->setFinal(classMeta.isFinal);
             classDef->setValueClass(classMeta.isValueClass);
+            services::LoadedAnnotations::applyClass(*classDef, classMeta);  // MYT-548
 
             // Add field stubs
             auto addFields = [&](const std::vector<vm::bytecode::BytecodeProgram::FieldMetadata>& fields, bool isStatic) {
@@ -145,6 +152,7 @@ namespace project::mtclib
                             : (fieldMeta.isProtected ? ast::AccessModifier::PROTECTED : ast::AccessModifier::PUBLIC)
                     );
                     services::LoadedDefinitionFacts::applyField(*fieldDef, fieldMeta);  // MYT-611
+                    services::LoadedAnnotations::applyField(*fieldDef, fieldMeta);      // MYT-548
                     if (isStatic) {
                         classDef->addStaticField(fieldMeta.name, fieldDef);
                     } else {
@@ -177,6 +185,10 @@ namespace project::mtclib
                     methodDef->setFinal(methodMeta.isFinal);
                     methodDef->setAbstract(methodMeta.isAbstract);
                     services::LoadedDefinitionFacts::applyMethod(*methodDef, methodMeta);  // MYT-611
+                    services::LoadedAnnotations::applyMethod(*methodDef, methodMeta, isStatic);  // MYT-548
+                    if (methodMeta.isAbstract) {
+                        classDef->addAbstractMethod(methodMeta.name);  // MYT-548, as BytecodeService
+                    }
 
                     classDef->addMethod(methodDef);
                 }
@@ -197,6 +209,7 @@ namespace project::mtclib
                 auto ctorDef = std::make_shared<ConstructorDefinition>(
                     params, nullptr, services::LoadedDefinitionFacts::constructorAccess(ctorMeta));  // MYT-611
                 services::LoadedDefinitionFacts::applyConstructor(*ctorDef, ctorMeta);  // MYT-545
+                services::LoadedAnnotations::applyConstructor(*ctorDef, ctorMeta);      // MYT-548
                 classDef->addConstructor(ctorDef);
             }
 
@@ -208,10 +221,8 @@ namespace project::mtclib
             classRegistry->registerClass(registrationName, classDef);
         }
 
-        // === Pass 2: Link parent classes ===
+        // === Pass 2: Link parent classes (MYT-548: none recorded = Object) ===
         for (const auto& classMeta : program.getClasses()) {
-            if (classMeta.parentClassName.empty()) continue;
-
             auto it = classMap.find(classMeta.name);
             if (it == classMap.end()) continue;
 
@@ -230,6 +241,13 @@ namespace project::mtclib
 
         // MYT-611: with every stub populated and linked.
         services::LoadedDefinitionFacts::restoreTrivialConstructors(program.getClasses(), classMap);
+
+        // MYT-548: the annotations' checks and the defaults of the parameters
+        // a use left out, as BytecodeService does for a .mtc (only the given
+        // arguments are recorded).
+        for (const auto& [name, classDef] : classMap) {
+            ::validation::AnnotationValidator::validateClassAnnotations(classDef, environment);
+        }
     }
 
     void LibrarySymbolProvider::registerInterfaceStubs(
@@ -255,6 +273,7 @@ namespace project::mtclib
             for (const auto& methodMeta : ifaceMeta.methods) {
                 interfaceDef->addMethodSignature(services::LoadedDefinitionFacts::interfaceMethod(methodMeta));  // MYT-612
             }
+            services::LoadedAnnotations::applyInterface(*interfaceDef, ifaceMeta);  // MYT-548
 
             auto ifaceAliasIt = aliases.find(ifaceMeta.name);
             std::string ifaceRegName = (ifaceAliasIt != aliases.end()) ? ifaceAliasIt->second : ifaceMeta.name;

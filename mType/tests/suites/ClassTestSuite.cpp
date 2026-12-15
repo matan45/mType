@@ -642,6 +642,15 @@ namespace tests::testSuite
         addTestFromFile("Get Class On Null Error",
                         errorPath + "getClassOnNull.mt",
                         TestType::ERROR_EXPECTED);
+        // === MYT-547: getClass() is built in and final ===
+        addTestFromFile("MYT-547 getClass Without Reflect Lib",
+                        errorPath + "getClassWithoutReflectLib.mt",
+                        TestType::ERROR_EXPECTED,
+                        "getClass() returns a Class: import lib/reflect/Class.mt");
+        addTestFromFile("MYT-547 getClass Override Final",
+                        errorPath + "getClassOverrideFinal.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot override final method 'getClass' from class 'Object' in class 'Sneaky'");
 
         // === EDGE CASE TESTS - empty class / shadowing / static in abstract ===
         addOutputVerificationTest("Empty Class Definition",

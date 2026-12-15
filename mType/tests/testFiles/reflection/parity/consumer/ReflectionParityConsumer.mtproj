@@ -1,0 +1,13 @@
+<Project Name="ReflectionParityConsumer" Version="1.0.0">
+  <Source>
+    <Include>src/**/*.mt</Include>
+  </Source>
+  <Output Directory="build" />
+  <Imports>
+    <SearchPath>../../../lib</SearchPath>
+    <SearchPath>..</SearchPath>
+  </Imports>
+  <Dependencies>
+    <Package Name="ReflectionCorpus" Version="1.0.0" />
+  </Dependencies>
+</Project>

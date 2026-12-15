@@ -94,7 +94,12 @@ namespace vm::runtime
 
     void VirtualMachine::debugPauseIfNeeded()
     {
-        auto* loc = program->getSourceLocation(instructionPointer);
+        // MYT-549: the executing program's source map. The instruction pointer
+        // indexes the program the loops fetch from, which is a library's
+        // inside a library frame (an interop call into a library, a
+        // cross-library CALL); main's map gave the wrong file and line.
+        const auto* executing = executionCtx && executionCtx->program ? executionCtx->program : program;
+        auto* loc = executing->getSourceLocation(instructionPointer);
         if (loc && loc->line > 0 && !loc->filename.empty())
         {
             errors::SourceLocation location(loc->filename,
