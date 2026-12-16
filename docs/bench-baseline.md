@@ -204,6 +204,32 @@ A/B of two scratch builds compiled the same way: the control is the same 108 tra
 - A first candidate read `reflection_static_invoke_hot --no-jit` +9.1 %: the MYT-542 subclass check on the int native built a heap vector of the class chain and looked the declaring class up on every call. A same-handle fast path and an allocation-free walk took it to -2.3 %.
 - After the A/B, `reflection_getclass_hot` compares the Class objects with `==` instead of `getNativeHandle()`; that version measured 1168.67 ms (JIT) and 1305.83 ms (`--no-jit`), so its later rows are not comparable with the table above.
 
+### MYT-547..549: getClass built in, resolved interop targets, load-path parity (2026-12-15, branch MYT-547-549)
+
+A/B of two scratch builds compiled the same way: the control is the same ~355 translation units built from HEAD `50d9f5b1` (`build.bat --src`), the candidate the branch (as committed in `a73c1ebf`). Both exes in the same directory, alternating, pinned to the P-cores; the control runs from a tree with HEAD's `lib`, the candidate from the new one. Median of the run medians in ms; p is an exact two-sided permutation test on the run medians. Rows marked † were re-measured after the two hot-path fixes below (7 rounds; `--no-jit` 5); the others are from the first pass (5 rounds), whose code paths the fixes do not touch.
+
+| Benchmark | JIT ctl | JIT new | ratio | p | `--no-jit` ctl | `--no-jit` new | ratio | p |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `reflection_getclass_hot` | 1375.35 | 97.95 | 0.071 | 0.008 | 1519.65 | 247.34 | 0.163 | 0.008 |
+| `reflection_static_invoke_hot` | 1509.99 | 1183.85 | 0.784 | 0.008 | 2429.62 | 1980.45 | 0.815 | 0.008 |
+| `reflection_invoke_hot` † | 1660.03 | 1673.15 | 1.008 | 0.273 | 1989.90 | 1882.25 | 0.946 | 0.008 |
+| `reflection_newinstance_hot` † | 1198.61 | 1247.02 | **1.040** | 0.001 | 1691.26 | 1672.05 | 0.989 | 0.357 |
+| `reflection_field_getset_hot` † | 1328.39 | 1384.12 | **1.042** | 0.002 | 1907.30 | 1885.98 | 0.989 | 0.635 |
+| `reflection_lookup_hot` † | 871.23 | 906.28 | **1.040** | 0.003 | 1280.04 | 1277.47 | 0.998 | 0.627 |
+| `reflection_discovery_scan` † | 1304.60 | 1316.22 | 1.009 | 0.002 | 1892.00 | 1879.10 | 0.993 | 0.032 |
+| `exception_throw_hot` † | 732.70 | 744.52 | 1.016 | 0.005 | 630.55 | 622.09 | 0.987 | 0.024 |
+| `object_alloc` | 333.28 | 315.95 | 0.948 | 0.008 | 1462.66 | 1456.20 | 0.996 | 0.452 |
+| `object_alloc_nested` | 730.87 | 715.43 | 0.979 | 0.016 | 3781.96 | 3718.73 | 0.983 | 0.214 |
+| `method_dispatch` | 91.37 | 88.50 | 0.969 | 0.008 | 1355.30 | 1363.86 | 1.006 | 0.357 |
+| `function_call_hot` | 89.27 | 89.87 | 1.007 | 0.143 | 1093.86 | 1092.66 | 0.999 | 0.738 |
+| `collections_hash_user_class_hot` | 348.49 | 349.73 | 1.004 | 0.460 | 748.19 | 742.63 | 0.993 | 0.786 |
+
+- **`getClass()` is 14x (JIT) and 6x (`--no-jit`) faster**: it compiles to one native call (`__reflect_getClassMirror`) instead of a method dispatch that missed every method table before reaching the native fallback (MYT-650's per-call scan) and then went through `ScriptAPI::getClass` and `Class.forName`.
+- **Static invoke is 18-22 % faster**: the resolved target (body, program, frame name) is cached on the method definition, so a call no longer builds the qualified name, looks it up and interns the frame name.
+- Two fixes after the first pass: `resolveInstanceTarget` copied the cached method lookup (a `shared_ptr` and a heap-allocated qualified name) on every call, and `createObject` made an extra copy of the new instance (`ClassDefinition::findInstanceMethodCachedEntry`, a move). They took `reflection_invoke_hot` from +4.0 % to +0.8 % (JIT) and `reflection_discovery_scan` from +3.3 % to +0.9 %.
+- **Open (MYT-549 acceptance not met with the JIT):** `reflection_newinstance_hot`, `reflection_field_getset_hot` and `reflection_lookup_hot` are about 4 % slower with the JIT (p < 0.01) and 0-1 % faster with `--no-jit`. Field get/set and lookup run no changed code. `--jit-stats` is identical for both builds (same hot functions, compiles, OSR). Swapping two functions' order in `VirtualMachineInteropConstruct.cpp` moved `reflection_newinstance_hot` by 1.1 % (control) and 0.4 % (candidate), so the gap is not that kind of placement effect. Not yet tested: the layout change of `MethodDefinition` and `ConstructorDefinition`, whose call-target cache fields sit in the middle of the objects. The common path of the three is the JIT's mini-interpreter running a `lib/reflect` method and calling a native.
+- The control `reflection_lookup_hot` read 1139 ms in the first pass and 871 ms in the second; within a pass the alternating runs keep the comparison fair, but this benchmark varies a lot from one session to the next.
+
 ### `list_sort_hot`: sorted and reversed input
 
 `SortUtils::quicksort` (`mType/tests/testFiles/lib/utils/SortUtils.mt:24-49`)
