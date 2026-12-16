@@ -8,6 +8,7 @@
 #include "../../errors/ObjectException.hpp"
 #include "../../errors/ClassNotFoundException.hpp"
 #include "../../errors/RuntimeException.hpp"
+#include "../../errors/UserException.hpp"
 #include "../../environment/Environment.hpp"
 #include "../../environment/registry/NativeRegistry.hpp"
 #include "../../reflection/ReflectionNatives.hpp"
@@ -54,6 +55,26 @@ namespace tests::testSuite
 
         const std::string kMyt612Functions =
             "mType/tests/testFiles/scriptapi/myt612Functions.mt";
+
+        const std::string kMyt552HostCalls =
+            "mType/tests/testFiles/scriptapi/myt552HostCallsUnwrapped.mt";
+
+        // MYT-552: `call` throws the script's own IllegalStateException.
+        template <class Call>
+        void requireOwnException(Call&& call, const std::string& what)
+        {
+            try
+            {
+                call();
+            }
+            catch (const errors::UserException& e)
+            {
+                require(e.getExceptionTypeName() == "IllegalStateException",
+                        what + " should throw the script's IllegalStateException, got " + e.getExceptionTypeName());
+                return;
+            }
+            throw std::runtime_error(what + " threw nothing");
+        }
 
         // MYT-538: two builds of one script; only the name of Foo's field
         // differs (firstBuild / secondBuild).
@@ -765,6 +786,18 @@ namespace tests::testSuite
                 const std::string error = errorOf([&] { (void)context.mirrorOf(env, handle); });
                 require(error.find("Stale reflection handle") != std::string::npos,
                         "MYT-544: a cleaned-up interface's handle must be stale, got: " + error);
+            });
+
+        // ---- MYT-552: host calls are not reflection: no InvocationTargetException ----
+        addCallbackTest("MYT-552 host calls get the script's own exception",
+            kMyt552HostCalls,
+            [](ScriptAPI& api) {
+                value::Value thrower = api.createObject("Myt552Thrower", {});
+                requireOwnException([&] { api.callMethod(thrower, "run", {}); }, "callMethod");
+                requireOwnException([&] { api.callStaticMethod("Myt552Thrower", "runStatic", {}); },
+                                    "callStaticMethod");
+                requireOwnException([&] { api.createObject("Myt552Thrower", {value::Value(int64_t{1})}); },
+                                    "createObject");
             });
 
         setupNativeStackTests();

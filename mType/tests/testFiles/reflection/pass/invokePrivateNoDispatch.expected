@@ -1,0 +1,2 @@
+private on Derived: base secret
+public on Derived: derived

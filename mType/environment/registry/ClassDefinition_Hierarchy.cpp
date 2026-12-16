@@ -261,4 +261,27 @@ namespace runtimeTypes::klass
     {
         return findStaticMethodInHierarchy(signature.getMethodName(), signature.getParameterCount());
     }
+
+    std::vector<std::shared_ptr<MethodDefinition>> ClassDefinition::getSyntheticInstanceMethodOverloads(
+        const std::string& methodName) const
+    {
+        auto it = syntheticInstanceMethods.find(methodName);
+        return it != syntheticInstanceMethods.end() ? it->second : std::vector<std::shared_ptr<MethodDefinition>>{};
+    }
+
+    ClassDefinition::MethodLookupResult ClassDefinition::findOverrideOf(const MethodDefinition& declared) const
+    {
+        // The call name a compiled call to `declared` carries ("m/int,Label"):
+        // findInstanceMethodForCallNameCached compares it with each
+        // candidate's getTypeSignature(), substituting the chain's type
+        // arguments, so `Base<T>.f(T)` finds `Sub extends Base<Int>`'s f(Int).
+        const std::string signature = declared.getTypeSignature();
+        const std::string callName = signature.empty() ? declared.getName() : declared.getName() + "/" + signature;
+        size_t arity = declared.getParameters().size();
+        if (!declared.isStatic() && arity > 0)
+        {
+            --arity;  // `this`
+        }
+        return findInstanceMethodForCallNameCached(callName, arity);
+    }
 }

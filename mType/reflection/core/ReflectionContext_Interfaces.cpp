@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 #include "InterfaceMemberLookup.hpp"
+#include "../../vm/MethodSignature.hpp"
 #include "../../environment/Environment.hpp"
 
 // MYT-544: the methods an interface mirror lists. A closed interface handle
@@ -17,9 +18,11 @@ namespace reflection
     {
         using MethodPtr = std::shared_ptr<runtimeTypes::klass::MethodDefinition>;
 
+        // MYT-550: by signature, so same-arity overloads (f(int), f(string))
+        // are each listed; a nearer interface's method hides a farther one's.
         std::string signatureKey(const runtimeTypes::klass::MethodDefinition& method)
         {
-            return method.getName() + "/" + std::to_string(method.getParameters().size());
+            return vm::MethodSignature::fromMethodDefinition(&method).toMangledName(std::string(), false);
         }
     }
 

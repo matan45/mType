@@ -85,9 +85,15 @@ for (Method m : methods) {
 
 `getMethods()` and `getFields()` list public members including inherited ones; `getDeclaredMethods()` and `getDeclaredFields()` list the class's own members at every access level. In `getFields()` the class's own fields come first (instance, then static, in declaration order), then each ancestor's; a field name declared closer to the class hides the same name farther up. An override hides the ancestor's method in `getMethods()`.
 
-`getMethod(name, n)` returns the first method with `n` parameters: instance methods along the superclass chain (overloads in declaration order), then static ones. Same-arity overloads are distinct `Method` objects in the listings.
+`getMethod(name, Class[])` returns the method with exactly these parameter types (`int` and `Int` differ); failing that, one whose parameters these are the erasure of (`Object` for a parameter `T`, `Box` for `Box<Int>`). `getMethod(name, n)` returns the one method with `n` parameters; when more than one visible signature has that many — the class's overloads, inherited methods, `Object`'s `equals(Object)` next to a class's `equals(Point)` — it throws `IllegalArgumentException`: pick one by its types. Same-arity overloads are distinct `Method` objects in the listings. `getDeclaredMethod` and `getConstructor` / `getDeclaredConstructor` follow the same two forms (MYT-550, MYT-551).
 
-`getDeclaringClass()` on a `Field`, `Method` or `Constructor` is the class that declares the member, also when the member was reached through a subclass. For a member reached through a closed generic type (`Box<Int>`) it is the open class (`Box`). (`getDeclaringClassHandle()` is deprecated.)
+```mtype
+Class[] types = [Class::forName("Label")];
+Method m = c.getMethod("show", types);              // show(Label), not show(int)
+print(c.getMethod(m.getName(), m.getParameterTypes()) == m);   // true
+```
+
+`getDeclaringClass()` on a `Field`, `Method` or `Constructor` is the class that declares the member, also when the member was reached through a subclass. For a member reached through a closed generic type (`Box<Int>`) it is the open class (`Box`). A constructor looked up through a closed generic type is still its own `Constructor`, which makes that type (see Invocation). (`getDeclaringClassHandle()` is deprecated.)
 
 ## Member Types
 
@@ -207,7 +213,36 @@ Method m = c.getDeclaredMethod("greet", 0);
 m.invoke(instance, args);
 ```
 
-`newInstance` and `invoke` are **instance** methods — call them with `.` on a `Constructor` or `Method` value returned from reflection. Both take a `Object[]` of arguments. An exception thrown by the invoked method or constructor reaches the caller as it was thrown.
+`newInstance` and `invoke` are **instance** methods — call them with `.` on a `Constructor` or `Method` value returned from reflection. Both take a `Object[]` of arguments.
+
+`invoke` runs exactly the method its `Method` denotes (MYT-550):
+
+- An instance method dispatches on the receiver's class, so a `Method` of a base class runs a subclass's override, as in Java and C#; a private or final method does not dispatch. A `Method` looked up on an interface runs the receiver's implementation.
+- A static method runs with `invoke(null, args)`; a receiver passed anyway is ignored.
+- Value-class receivers work (`Int`, `String`, any `value class`); a method that changes `this` changes a copy.
+- The arguments are converted as a compiled call converts them: an `int` widens to a `float` parameter, an `int` boxes to an `Int` one and an `Int` unboxes to an `int` one (an `Int` to a `float` parameter: unboxed, then widened), a lambda passes to a functional-interface parameter. `null` passes only to a parameter declared `?`. A parameter declared with a type parameter takes any value of its erasure.
+- A null receiver for an instance method, a receiver of another class, a wrong number of arguments or an argument that does not fit throws `IllegalArgumentException` before the method runs.
+- An async method returns its `Promise`.
+
+`Constructor.newInstance` runs exactly its constructor, with the same argument checks (MYT-551). A constructor looked up through a closed generic type makes that type and checks its arguments against the type arguments:
+
+```mtype
+Constructor ctor = Class::forName("Box<Int>").getConstructor(1);
+Object box = ctor.newInstance(args);
+print(box.getClass().getName());   // Box<Int>
+```
+
+`Class.newInstance()` runs the no-argument constructor, as in Java: a non-public one throws `IllegalAccessException` (unless made accessible on the `Constructor`), a class without one `InstantiationException`. A value class comes back as a value object, as `new` makes it.
+
+An exception thrown by the invoked method or constructor arrives wrapped in an `InvocationTargetException` (MYT-552, as in Java and C#): `getCause()` is the object the target threw, with its own message and stack trace. The wrapper's message is the cause's type and message (`IllegalStateException: bad state`), and its stack trace is the cause's. Errors of the reflective call itself (`IllegalArgumentException`, `NoSuchMethodException`, `IllegalAccessException`, `InstantiationException`) are not wrapped, and an async method's rejected `Promise` carries the original exception.
+
+```mtype
+try {
+    m.invoke(instance, args);
+} catch (InvocationTargetException e) {
+    Exception? cause = e.getCause();   // what the method threw
+}
+```
 
 The target runs in the program that holds it, so reflection works across a `.mtcLib` boundary both ways (a library's code invoking a method of your program, your program constructing or invoking a library's class). `invoke` of `toString`, `equals`, `hashCode` or `getClass` on a class that does not declare it gives `Object`'s answer, as a direct call does.
 
@@ -221,10 +256,11 @@ A failed reflective operation throws a typed exception from `lib/exceptions/` th
 | a missing field, or a non-public one through `getField` | `NoSuchFieldException` |
 | a missing method or constructor, or a non-public one through `getMethod` / `getConstructor` | `NoSuchMethodException` |
 | reading, writing or invoking a private or protected member, or writing a final field, without `setAccessible(true)` | `IllegalAccessException` |
-| `newInstance` of an abstract class, or `Class.newInstance()` of an interface, array, primitive or type parameter | `InstantiationException` |
-| a bad argument (a negative parameter count, a `null` class name, an annotation parameter that is missing or of another type, a reflection object not created by reflection) | `IllegalArgumentException` |
+| `newInstance` of an abstract class, or `Class.newInstance()` of an interface, array, primitive, type parameter or a class without a no-argument constructor | `InstantiationException` |
+| the invoked method or constructor threw (the cause is what it threw) | `InvocationTargetException` |
+| a bad argument (a negative parameter count, a `null` class name, an annotation parameter that is missing or of another type, a reflection object not created by reflection), an ambiguous lookup by parameter count, or an `invoke` / `newInstance` whose receiver or arguments do not fit | `IllegalArgumentException` |
 
-The first five extend `ReflectiveOperationException`, which extends `RuntimeException`:
+All but `IllegalArgumentException` extend `ReflectiveOperationException`, which extends `RuntimeException`:
 
 ```mtype
 try {
@@ -234,7 +270,7 @@ try {
 }
 ```
 
-A script that calls the `__reflect_*` natives directly without loading the exception classes gets the nearest loaded ancestor (`ReflectiveOperationException`, then `RuntimeException`, then `Exception`) with the intended class name in front of the message ("NoSuchFieldException: Field not found: x"), or a runtime error when none is loaded.
+A script that calls the `__reflect_*` natives directly without loading `InvocationTargetException` gets the target's exception unwrapped. One that calls them without loading the exception classes gets the nearest loaded ancestor (`ReflectiveOperationException`, then `RuntimeException`, then `Exception`) with the intended class name in front of the message ("NoSuchFieldException: Field not found: x"), or a runtime error when none is loaded.
 
 ## See Also
 

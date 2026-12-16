@@ -77,16 +77,19 @@ namespace reflection
         return id;
     }
 
-    int64_t ReflectionContext::internConstructor(const ConstructorHit& hit)
+    int64_t ReflectionContext::internConstructor(const ConstructorHit& hit, int64_t instantiatedClass)
     {
         const int64_t declaring = getOrCreateClassHandle(hit.owner);
-        const int64_t existing = members.find(MemberKey{declaring, hit.definition.get()});
+        const int64_t view = instantiatedClass > 0 ? instantiatedClass : declaring;
+        const int64_t existing = members.find(MemberKey{view, hit.definition.get()});
         if (existing != -1)
         {
             return existing;
         }
         const int64_t id = nextId();
-        members.addConstructor(id, ConstructorMirror{hit.definition, declaring});
+        ConstructorMirror record{hit.definition, declaring};
+        record.instantiatedClass = view;
+        members.addConstructor(id, std::move(record));
         handleTypeMap[id] = HandleType::CONSTRUCTOR;
         return id;
     }
@@ -133,38 +136,16 @@ namespace reflection
                                             int64_t classHandle, const std::string& name,
                                             size_t paramCount, bool declaredOnly)
     {
-        auto classDef = classForLookup(classHandle);
+        classForLookup(classHandle);  // the defined error for an invalid handle
         const int64_t cached = members.cachedMethod(classHandle, name, paramCount, declaredOnly);
         if (cached != -1)
         {
             return cached;
         }
-        if (!classDef)
-        {
-            // MYT-544: an interface's methods (all public, abstract).
-            if (const int64_t open = openInterfaceHandle(classHandle))
-            {
-                for (const auto& [declaring, method] : interfaceMethodHits(env, open, declaredOnly))
-                {
-                    if (method->getName() != name || method->getParameters().size() != paramCount + 1) continue;
-                    const int64_t id = internMethodOf(declaring, method, name);
-                    members.cacheMethod(classHandle, name, paramCount, declaredOnly, id);
-                    return id;
-                }
-            }
-            ReflectionErrors::raise(env, Kind::NoSuchMethod, "Method not found: " + name);
-        }
-        auto hit = MemberLookup::findMethod(classDef, name, paramCount, declaredOnly);
-        if (!hit)
-        {
-            ReflectionErrors::raise(env, Kind::NoSuchMethod, "Method not found: " + name);
-        }
-        if (!declaredOnly && !isPublic(hit->definition->getAccessModifier()))
-        {
-            ReflectionErrors::raise(env, Kind::NoSuchMethod,
-                                    "Method " + name + " is not public. Use getDeclaredMethod() instead.");
-        }
-        const int64_t id = internMethod(*hit);
+        // MYT-550 (D5): every visible signature with the arity counts; more
+        // than one is ambiguous (getMethod(name, Class[]) picks one).
+        const int64_t id = selectMethod(env, methodCandidates(env, classHandle, name, paramCount, declaredOnly), name,
+                                        name, declaredOnly);
         members.cacheMethod(classHandle, name, paramCount, declaredOnly, id);
         return id;
     }
@@ -200,23 +181,19 @@ namespace reflection
         {
             ReflectionErrors::raise(env, Kind::NoSuchMethod, constructorNotFound(paramCount));
         }
-        const int64_t cached = members.cachedConstructor(classHandle, paramCount, declaredOnly);
+        const int64_t cached = members.cachedConstructor(classHandle, std::string(), paramCount, declaredOnly);
         if (cached != -1)
         {
             return cached;
         }
-        auto hit = MemberLookup::findConstructor(classDef, paramCount);
-        if (!hit)
+        std::vector<ConstructorHit> candidates;
+        for (const auto& hit : MemberLookup::constructors(classDef, true))
         {
-            ReflectionErrors::raise(env, Kind::NoSuchMethod, constructorNotFound(paramCount));
+            if (hit.definition->getParametersWithTypes().size() == paramCount) candidates.push_back(hit);
         }
-        if (!declaredOnly && !isPublic(hit->definition->getAccessModifier()))
-        {
-            ReflectionErrors::raise(env, Kind::NoSuchMethod,
-                                    "Constructor is not public. Use getDeclaredConstructor() instead.");
-        }
-        const int64_t id = internConstructor(*hit);
-        members.cacheConstructor(classHandle, paramCount, declaredOnly, id);
+        const int64_t id = selectConstructor(env, classHandle, std::move(candidates), constructorNotFound(paramCount),
+                                             declaredOnly);
+        members.cacheConstructor(classHandle, std::string(), paramCount, declaredOnly, id);
         return id;
     }
 
@@ -225,7 +202,7 @@ namespace reflection
         std::vector<int64_t> ids;
         for (const auto& hit : MemberLookup::constructors(classForLookup(classHandle), declaredOnly))
         {
-            ids.push_back(internConstructor(hit));
+            ids.push_back(internConstructor(hit, classHandle));
         }
         return ids;
     }

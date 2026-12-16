@@ -1,5 +1,7 @@
 one-parameter overloads listed: 2
 overloads are distinct: true
-lookup answers the first overload: true
+lookups by types answer each overload: true
+arity lookup: Method show is ambiguous: show(int), show(string). Use getMethod(name, Class[]) to pick one.
+the only two-parameter overload: 2
 lookup is stable after listing: true
 listing is stable: true

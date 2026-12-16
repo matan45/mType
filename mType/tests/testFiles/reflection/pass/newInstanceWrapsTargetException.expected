@@ -1,0 +1,2 @@
+Constructor.newInstance: IllegalArgumentException: negative: -1
+Class.newInstance cause: no instances today

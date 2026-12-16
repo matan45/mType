@@ -10,6 +10,10 @@ class RuntimeException extends Exception {
     public constructor() : super("Runtime exception occurred") {
     }
 
+    // MYT-552: constructor with message and cause
+    public constructor(string msg, Exception? cause) : super(msg, cause) {
+    }
+
     // Convert to string
     public function toString(): string {
         return "RuntimeException: " + message;

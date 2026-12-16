@@ -192,6 +192,9 @@ namespace runtimeTypes::klass
         std::vector<std::shared_ptr<MethodDefinition>> getAllInstanceMethodOverloads(
             const std::string& methodName) const;
         std::vector<std::shared_ptr<MethodDefinition>> getAllStaticMethodOverloads(const std::string& methodName) const;
+        // MYT-550: the compiler-synthesized overloads of `methodName` (MYT-274), declared here.
+        std::vector<std::shared_ptr<MethodDefinition>> getSyntheticInstanceMethodOverloads(
+            const std::string& methodName) const;
 
         // Get all overloads including inherited methods from parent classes
         std::vector<std::shared_ptr<MethodDefinition>> getAllInstanceMethodOverloadsInHierarchy(
@@ -364,6 +367,13 @@ namespace runtimeTypes::klass
         MethodLookupResult findInstanceMethodForCallNameCached(
             const std::string& callName,
             size_t argCount) const;
+
+        // MYT-550: the instance method this class runs for `declared` (an
+        // instance method of this class, an ancestor or an interface it
+        // implements): the nearest non-abstract method with the same name and
+        // type signature (generic substitution as compiled calls), else the
+        // only one of that arity. `method` is null when neither exists.
+        MethodLookupResult findOverrideOf(const MethodDefinition& declared) const;
 
         // Polymorphic field lookup (search in parent classes)
         std::shared_ptr<FieldDefinition> getFieldInHierarchy(const std::string& fieldName) const;

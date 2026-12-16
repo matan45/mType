@@ -20,13 +20,14 @@ Exception
 │       ├── NoSuchFieldException
 │       ├── NoSuchMethodException
 │       ├── IllegalAccessException
-│       └── InstantiationException
+│       ├── InstantiationException
+│       └── InvocationTargetException
 └── (your custom exception classes)
 ```
 
-All exceptions extend `Exception` and carry a message accessible via `getMessage()`.
+All exceptions extend `Exception` and carry a message accessible via `getMessage()`. An exception can carry the one that caused it: `getCause()` returns it, or null; build one with the `(string msg, Exception? cause)` constructor of `Exception`, `RuntimeException` or `ReflectiveOperationException` (MYT-552).
 
-Reflection raises the `ReflectiveOperationException` family (and `IllegalArgumentException` for a bad argument), so a missing member or an access violation can be caught like any other exception. See [Reflection → Errors](reflect.md#errors).
+Reflection raises the `ReflectiveOperationException` family (and `IllegalArgumentException` for a bad argument), so a missing member or an access violation can be caught like any other exception. What a reflectively invoked method or constructor throws arrives as an `InvocationTargetException` whose `getCause()` is the original. See [Reflection → Errors](reflect.md#errors).
 
 ## Throwing
 

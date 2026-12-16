@@ -14,7 +14,8 @@ namespace reflection
      * @brief MYT-542: the member mirrors of one ReflectionContext
      *
      * Identity: one record per (declaring class, definition), looked up by
-     * MemberKey, stored under the id the context issued for it. The registry
+     * MemberKey, stored under the id the context issued for it; a
+     * constructor is keyed by the class it instantiates (MYT-551). The registry
      * never issues ids; ReflectionContext does, and keeps the handle-kind
      * table and the stale-id checks.
      *
@@ -50,8 +51,12 @@ namespace reflection
         /// Removes the record of `id` (if any) and drops the query cache.
         void erase(int64_t id);
 
-        /// Appends the ids of the records declared by any class in `classes`.
+        /// Appends the ids of the records declared by any class in `classes`
+        /// (MYT-551: and of the constructors that instantiate one of them).
         void collectDeclaredBy(const std::unordered_set<int64_t>& classes, std::vector<int64_t>& out) const;
+
+        /// MYT-550: drops every record's cached call target (a class went away).
+        void forgetInvocationTargets();
 
         size_t size() const;
         void clear();
@@ -66,8 +71,12 @@ namespace reflection
         void cacheMethod(int64_t queriedClass, const std::string& name, size_t paramCount,
                          bool declaredOnly, int64_t id);
 
-        int64_t cachedConstructor(int64_t queriedClass, size_t paramCount, bool declaredOnly) const;
-        void cacheConstructor(int64_t queriedClass, size_t paramCount, bool declaredOnly, int64_t id);
+        // `key`: empty for a lookup by arity, the parameter types for one by
+        // types (MYT-551); a method query by types keeps them in its name.
+        int64_t cachedConstructor(int64_t queriedClass, const std::string& key, size_t paramCount,
+                                  bool declaredOnly) const;
+        void cacheConstructor(int64_t queriedClass, const std::string& key, size_t paramCount, bool declaredOnly,
+                              int64_t id);
 
         void dropQueryCache();
 
@@ -97,7 +106,7 @@ namespace reflection
         std::unordered_map<MemberKey, int64_t, MemberKeyHash> idsByKey;
 
         // One map per kind; a field query has paramCount 0, a constructor
-        // query an empty name.
+        // query by arity an empty name.
         std::unordered_map<Query, int64_t, QueryHash> fieldQueries;
         std::unordered_map<Query, int64_t, QueryHash> methodQueries;
         std::unordered_map<Query, int64_t, QueryHash> constructorQueries;

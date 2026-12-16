@@ -5,6 +5,8 @@
 #include <cstddef>
 #include <map>
 #include <memory>
+#include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -14,6 +16,7 @@
 #include "MirrorRegistry.hpp"
 #include "ReflectionHandleInfo.hpp"
 #include "ReflectionId.hpp"
+#include "TypeMirrorFactory.hpp"
 #include "TypeMirrorRecord.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../types/UnifiedType.hpp"
@@ -127,7 +130,37 @@ namespace reflection
         int64_t internMethodOf(int64_t declaringHandle,
                                const std::shared_ptr<runtimeTypes::klass::MethodDefinition>& method,
                                const std::string& name);
-        int64_t internConstructor(const ConstructorHit& hit);
+        // MYT-551: `instantiatedClass` is the (open or closed) class handle the
+        // constructor was looked up through; one mirror per (it, definition).
+        int64_t internConstructor(const ConstructorHit& hit, int64_t instantiatedClass);
+
+        // ========== MYT-550 / MYT-551: lookups (ReflectionContext_Signatures.cpp) ==========
+        struct MethodCandidate
+        {
+            int64_t declaring;  // the open class or interface handle that declares it
+            std::shared_ptr<runtimeTypes::klass::MethodDefinition> method;
+        };
+        // The methods named `name` (with `arity` parameters, when given) a
+        // lookup on `classHandle` sees: one per signature, a nearer one
+        // hiding a farther one (MemberLookup::methodsNamed); an interface's
+        // own and inherited methods.
+        std::vector<MethodCandidate> methodCandidates(const std::shared_ptr<environment::Environment>& env,
+                                                      int64_t classHandle, const std::string& name,
+                                                      std::optional<size_t> arity, bool declaredOnly);
+        // The one candidate a lookup answers (public scope: public ones only).
+        // None: NoSuchMethodException ("not public" when only non-public
+        // ones match); more than one: IllegalArgumentException (D5).
+        int64_t selectMethod(const std::shared_ptr<environment::Environment>& env,
+                             std::vector<MethodCandidate> candidates, const std::string& name,
+                             const std::string& what, bool declaredOnly);
+        int64_t selectConstructor(const std::shared_ptr<environment::Environment>& env, int64_t classHandle,
+                                  std::vector<ConstructorHit> candidates, const std::string& what, bool declaredOnly);
+        // Whether `types` are a member's parameter types: the declared ones
+        // (exact), or else each one's erasure or, for a closed class, its
+        // substituted type argument (loose).
+        bool parametersMatch(const std::shared_ptr<environment::Environment>& env, const TypeScope& scope,
+                             const std::vector<::types::UnifiedTypePtr>& declared, std::span<const int64_t> types,
+                             bool exact, int64_t viewHandle);
 
         // MYT-544 (ReflectionContext_Interfaces.cpp): the open interface
         // handle behind an interface handle (open or closed), or 0.
@@ -138,7 +171,7 @@ namespace reflection
             int64_t openHandle);
         // (declaring open interface handle, method) of every method the
         // interface lists: its own, then (unless declaredOnly) the inherited
-        // ones, nearer (name, arity) hiding farther.
+        // ones, a nearer method of a signature hiding a farther one (MYT-550).
         std::vector<std::pair<int64_t, std::shared_ptr<runtimeTypes::klass::MethodDefinition>>>
         interfaceMethodHits(const std::shared_ptr<environment::Environment>& env, int64_t openHandle,
                             bool declaredOnly);
@@ -221,6 +254,14 @@ namespace reflection
         ::types::UnifiedTypePtr getReifiedType(int64_t handle) const;
         bool isClosedHandle(int64_t handle) const;
 
+        /// MYT-551: a closed class handle's type arguments by its class's
+        /// type-parameter names (Box<Int>: T -> Int); empty for an open one.
+        std::unordered_map<std::string, ::types::UnifiedTypePtr> typeSubstitutionOf(int64_t classHandle) const;
+
+        /// MYT-551: the same, spelled as an ObjectInstance carries its
+        /// bindings (T -> "Int", "Map<String, Int>"; UnifiedType::toString).
+        std::unordered_map<std::string, std::string> typeBindingsOf(int64_t classHandle) const;
+
         /**
          * @brief MYT-600: Class handle of an array type ("Num[]"). Array
          * handles have no ClassDefinition: getClass() returns nullptr for them.
@@ -279,6 +320,18 @@ namespace reflection
         int64_t constructorMirror(const std::shared_ptr<environment::Environment>& env, int64_t classHandle,
                                   size_t paramCount, bool declaredOnly);
         std::vector<int64_t> constructorMirrors(int64_t classHandle, bool declaredOnly);
+
+        // MYT-550 / MYT-551: lookups by parameter types (Class handles of any
+        // kind, in order). A member matches when its declared parameter types
+        // are exactly these; failing that, when each is the declared type's
+        // erasure (Object for `T`, Box for `Box<Int>`) or, on a closed class,
+        // its type argument (Int for `T` on Box<Int>).
+        int64_t methodMirrorBySignature(const std::shared_ptr<environment::Environment>& env, int64_t classHandle,
+                                        const std::string& name, std::span<const int64_t> parameterTypes,
+                                        bool declaredOnly);
+        int64_t constructorMirrorBySignature(const std::shared_ptr<environment::Environment>& env,
+                                             int64_t classHandle, std::span<const int64_t> parameterTypes,
+                                             bool declaredOnly);
 
         // ========== Canonical Script Mirrors (MYT-543, ReflectionContext_Mirrors.cpp) ==========
         //

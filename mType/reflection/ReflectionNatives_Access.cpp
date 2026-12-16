@@ -1,12 +1,16 @@
 #include "ReflectionNatives.hpp"
 #include <cstddef>
 #include <vector>
+#include "core/InvocationBinder.hpp"
+#include "core/InvocationTargetWrapper.hpp"
 #include "core/MirrorRecords.hpp"
+#include "core/ReflectionContext.hpp"
 #include "core/ReflectionErrors.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../value/NativeArray.hpp"
 #include "../value/ObjectInstance.hpp"
+#include "../value/ValueObject.hpp"
 #include "../value/ValueShim.hpp"
 #include "../vm/runtime/VirtualMachine.hpp"
 
@@ -36,24 +40,33 @@ namespace reflection
         }
     }
 
-    std::vector<Value> ReflectionNatives::argumentList(NativeContext& ctx, const Value& args, const std::string& funcName)
+    std::vector<int64_t> ReflectionNatives::classHandles(NativeContext& ctx, ReflectionContext& context,
+                                                         const Value& types, const std::string& funcName)
     {
-        std::vector<Value> list;
-        if (isNativeArray(args))
-        {
-            auto array = asNativeArray(args);
-            list.reserve(array->size());
-            for (size_t i = 0; i < array->size(); ++i)
-            {
-                list.push_back(array->get(i));
-            }
-        }
-        else if (!isVoid(args) && !isNullType(args))
+        if (!isNativeArray(types))
         {
             ReflectionErrors::raise(ctx.env, Kind::IllegalArgument,
-                                    "Expected array for arguments parameter in " + funcName);
+                                    funcName + " requires the parameter types as an array of Class");
         }
-        return list;
+        auto array = asNativeArray(types);
+        std::vector<int64_t> handles;
+        handles.reserve(array->size());
+        for (size_t i = 0; i < array->size(); ++i)
+        {
+            const Value element = array->get(i);
+            if (isInt(element))
+            {
+                handles.push_back(asInt(element));
+                continue;
+            }
+            if (isNullType(element) || isVoid(element))
+            {
+                ReflectionErrors::raise(ctx.env, Kind::IllegalArgument,
+                                        "Parameter type " + std::to_string(i + 1) + " is null in " + funcName);
+            }
+            handles.push_back(context.resolveMirror(ctx.env, element, HandleType::CLASS).handle);
+        }
+        return handles;
     }
 
     Value ReflectionNatives::readFieldChecked(NativeContext& ctx, const FieldMirror& field,
@@ -77,27 +90,35 @@ namespace reflection
         instance.setField(field.fieldName, newValue);
     }
 
-    Value ReflectionNatives::invokeChecked(NativeContext& ctx, const MethodMirror& method,
-                                           const std::shared_ptr<runtimeTypes::klass::ObjectInstance>& instance,
-                                           const Value& args, bool accessible, const std::string& funcName)
+    Value ReflectionNatives::invokeChecked(NativeContext& ctx, ReflectionContext& context, const MethodMirror& method,
+                                           int64_t methodId, const Value& receiver, const Value& args,
+                                           bool accessible, const std::string& funcName)
     {
-        if (!ctx.vm)
-        {
-            throw errors::RuntimeException("VM not initialized for reflection method invocation");
-        }
-        if (!accessible && method.method->getAccessModifier() != ast::AccessModifier::PUBLIC)
-        {
-            ReflectionErrors::raise(ctx.env, Kind::IllegalAccess, "Cannot invoke non-public method '" +
-                                    method.methodName + "' without setting accessible to true");
-        }
-        std::vector<Value> argumentValues = argumentList(ctx, args, funcName);
-        // Not wrapped: the target's own exception reaches the caller (MYT-552).
-        return ctx.vm->invokeMethod(instance, method.methodName, argumentValues);
+        // MYT-550: exactly this method, every check before the call.
+        BoundInvocation bound = InvocationBinder::bindMethod(ctx, context, method, methodId, receiver, args,
+                                                             accessible, funcName);
+        // MYT-552: what the target throws arrives as an InvocationTargetException.
+        return InvocationTargetWrapper::call(ctx.env, [&] {
+            return ctx.vm->invokeResolved(bound.target, bound.receiver, bound.arguments);
+        });
     }
 
-    Value ReflectionNatives::constructChecked(NativeContext& ctx, const ConstructorMirror& ctor,
-                                              const runtimeTypes::klass::ClassDefinition& classDef,
-                                              const Value& args, bool accessible, const std::string& funcName)
+    namespace
+    {
+        // As `new` of a value class makes a value object (MYT-551).
+        Value asConstructed(Value made, const runtimeTypes::klass::ClassDefinition& classDef)
+        {
+            if (classDef.isValueClass() && isObject(made))
+            {
+                return Value(asObject(made)->toValueObject());
+            }
+            return made;
+        }
+    }
+
+    Value ReflectionNatives::constructChecked(NativeContext& ctx, ReflectionContext& context,
+                                              const ConstructorMirror& ctor, const Value& args, bool accessible,
+                                              const std::string& funcName)
     {
         if (!ctx.vm)
         {
@@ -108,13 +129,45 @@ namespace reflection
             ReflectionErrors::raise(ctx.env, Kind::IllegalAccess,
                                     "Cannot invoke non-public constructor without setting accessible to true");
         }
+        // MYT-551: the class the mirror instantiates (Box<Int> for a closed view).
+        auto classDef = context.getClass(ctor.instantiatedClass);
+        if (!classDef)
+        {
+            throw errors::RuntimeException("Invalid class handle");
+        }
         // MYT-541: createObject has no abstract check of its own.
-        if (classDef.isAbstract())
+        if (classDef->isAbstract())
         {
             ReflectionErrors::raise(ctx.env, Kind::Instantiation,
-                                    "Cannot instantiate abstract class: " + classDef.getName());
+                                    "Cannot instantiate abstract class: " + classDef->getName());
         }
-        std::vector<Value> argumentValues = argumentList(ctx, args, funcName);
-        return ctx.vm->createObject(classDef.getName(), argumentValues);
+        // MYT-550 / MYT-551: the arguments checked and converted against this
+        // constructor's parameters, then exactly it runs.
+        std::vector<Value> values = InvocationBinder::argumentValues(ctx, args, funcName);
+        InvocationBinder::bindArguments(ctx, InvocationBinder::constructorPlan(ctx, context, ctor), values);
+        const auto bindings = context.typeBindingsOf(ctor.instantiatedClass);
+        Value made = InvocationTargetWrapper::call(ctx.env, [&] {  // MYT-552
+            return ctx.vm->constructWith(classDef, bindings, ctor.constructor.get(), values);
+        });
+        return asConstructed(std::move(made), *classDef);
+    }
+
+    Value ReflectionNatives::constructDefault(NativeContext& ctx, ReflectionContext& context, int64_t classHandle)
+    {
+        auto classDef = context.getClass(classHandle);
+        if (!ctx.vm || !classDef)
+        {
+            throw errors::RuntimeException("VM not initialized for reflection constructor invocation");
+        }
+        if (classDef->isAbstract())
+        {
+            ReflectionErrors::raise(ctx.env, Kind::Instantiation,
+                                    "Cannot instantiate abstract class: " + classDef->getName());
+        }
+        const auto bindings = context.typeBindingsOf(classHandle);
+        Value made = InvocationTargetWrapper::call(ctx.env, [&] {  // MYT-552
+            return ctx.vm->constructWith(classDef, bindings, nullptr, {});
+        });
+        return asConstructed(std::move(made), *classDef);
     }
 }

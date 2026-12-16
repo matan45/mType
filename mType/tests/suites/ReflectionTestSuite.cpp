@@ -212,7 +212,7 @@ namespace tests::testSuite
         addTestFromFile("Invoke With Wrong Arity Error",
                         errorPath + "invokeWithWrongArity.mt",
                         TestType::ERROR_EXPECTED,
-                        "not found on class");
+                        "Adder.add(int, int) takes 2 argument(s), got 1");  // MYT-550
 
         // === EDGE CASE TESTS - private fields / inherited methods / null forName ===
         addOutputVerificationTest("Reflect Private Field",
@@ -266,6 +266,9 @@ namespace tests::testSuite
         setupMyt547Tests();
         setupMyt548Tests();
         setupMyt549Tests();
+        setupMyt550Tests();
+        setupMyt551Tests();
+        setupMyt552Tests();
     }
 
     void ReflectionTestSuite::setupMyt544Tests()
@@ -366,9 +369,10 @@ namespace tests::testSuite
                         passPath + "declaredMethodOrder.mt");
         addOutputVerificationTest("MYT-538 Synthetic Members Hidden",
                         passPath + "syntheticMembersHidden.mt");
-        // MYT-552 flips this on purpose (InvocationTargetException).
-        addOutputVerificationTest("MYT-538 Invoke Target Exception Unwrapped",
-                        passPath + "invokeTargetExceptionUnwrapped.mt");
+        // Flipped on purpose by MYT-552 (InvocationTargetException; it was
+        // invokeTargetExceptionUnwrapped.mt).
+        addOutputVerificationTest("MYT-538 Invoke Target Exception Wrapped",
+                        passPath + "invokeTargetExceptionWrapped.mt");
 
         // === MYT-538: canaries (flip the story's flag when it lands) ===
         constexpr bool kMyt541Fixed = true;   // typed, catchable reflection exceptions
@@ -377,8 +381,8 @@ namespace tests::testSuite
         constexpr bool kMyt544Fixed = true;   // interfaces as mirrors
         constexpr bool kMyt546Fixed = true;   // real types
         constexpr bool kMyt547Fixed = true;   // getClass everywhere
-        constexpr bool kMyt550Fixed = false;  // exact invocation
-        constexpr bool kMyt551Fixed = false;  // closed generic construction
+        constexpr bool kMyt550Fixed = true;   // exact invocation
+        constexpr bool kMyt551Fixed = true;   // closed generic construction
         constexpr bool kMyt554Fixed = false;  // annotation API completeness
         constexpr bool kMyt647Fixed = false;  // async invoke result is a Promise of a Promise
 

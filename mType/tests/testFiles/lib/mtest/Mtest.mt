@@ -26,9 +26,9 @@
 //   * runAndExit() returns 0/1 but does NOT terminate — mType has no
 //     exit() native. Output includes a FAILED/ALL-PASSED summary line.
 //   * Test discovery is explicit via addClass(). No auto-scan.
-//   * @BeforeAll/@AfterAll run on a dedicated bootstrap instance (not a
-//     true static context) because Method.invoke requires a non-null
-//     receiver. Treat them as "shared-instance" hooks in v1.
+//   * @BeforeAll/@AfterAll must be static (as in JUnit); MYT-550 lets the
+//     runner invoke them on a null receiver. A non-static one fails the
+//     suite's tests with "must be static".
 
 import * from "../annotations/Retention.mt";
 import * from "../annotations/Targets.mt";

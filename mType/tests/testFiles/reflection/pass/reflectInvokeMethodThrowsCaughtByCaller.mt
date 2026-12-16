@@ -3,6 +3,8 @@
 // reflective invocation boundary. Previously the exception was silently
 // swallowed because VirtualMachine::invokeMethod restored the saved
 // callStack after the handler had unwound it.
+// MYT-552: the target's exception arrives wrapped in InvocationTargetException
+// (an Exception, so the catch still matches); its message names the cause.
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/exceptions/Exception.mt";
 

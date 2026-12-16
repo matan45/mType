@@ -17,6 +17,7 @@ namespace reflection
     struct FieldMirror;
     struct MethodMirror;
     struct ConstructorMirror;
+    class ReflectionContext;
 
     /**
      * @brief Native functions for the mType reflection API
@@ -296,12 +297,12 @@ namespace reflection
         // ========== Method Reflection Natives ==========
 
         /**
-         * @brief Get method by name and parameter types
+         * @brief Get method by name and parameter types (MYT-550)
          * args[0]: classHandle (int)
          * args[1]: methodName (String)
-         * args[2]: paramTypes (array of class handles)
+         * args[2]: paramTypes (Class[], or int[] of class handles)
          * args[3]: declaredOnly (bool)
-         * Returns: Method object
+         * Returns: the method id (the Mirror twin: the Method)
          */
         static value::Value __reflect_getMethod(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
@@ -402,11 +403,11 @@ namespace reflection
         // ========== Constructor Reflection Natives ==========
 
         /**
-         * @brief Get constructor by parameter types
+         * @brief Get constructor by parameter types (MYT-551)
          * args[0]: classHandle (int)
-         * args[1]: paramTypes (array of class handles)
+         * args[1]: paramTypes (Class[], or int[] of class handles)
          * args[2]: declaredOnly (bool)
-         * Returns: Constructor object
+         * Returns: the constructor id (the Mirror twin: the Constructor)
          */
         static value::Value __reflect_getConstructor(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
@@ -675,15 +676,23 @@ namespace reflection
         static void writeFieldChecked(NativeContext& ctx, const FieldMirror& field,
                                       runtimeTypes::klass::ObjectInstance& instance, const value::Value& newValue,
                                       bool accessible);
-        static value::Value invokeChecked(NativeContext& ctx, const MethodMirror& method,
-                                          const std::shared_ptr<runtimeTypes::klass::ObjectInstance>& instance,
-                                          const value::Value& args, bool accessible, const std::string& funcName);
-        static value::Value constructChecked(NativeContext& ctx, const ConstructorMirror& ctor,
-                                             const runtimeTypes::klass::ClassDefinition& classDef,
-                                             const value::Value& args, bool accessible, const std::string& funcName);
-        // The arguments of an invoke: an array, or none for void/null.
-        static std::vector<value::Value> argumentList(NativeContext& ctx, const value::Value& args,
-                                                      const std::string& funcName);
+        // MYT-550: binds the call to exactly `method` (InvocationBinder) and
+        // runs it; `receiver` is ignored for a static method.
+        static value::Value invokeChecked(NativeContext& ctx, ReflectionContext& context, const MethodMirror& method,
+                                          int64_t methodId, const value::Value& receiver, const value::Value& args,
+                                          bool accessible, const std::string& funcName);
+        // MYT-551: exactly `ctor`, instantiating its class (a closed view's
+        // Box<Int> included), with its arguments checked and converted.
+        static value::Value constructChecked(NativeContext& ctx, ReflectionContext& context,
+                                             const ConstructorMirror& ctor, const value::Value& args,
+                                             bool accessible, const std::string& funcName);
+        // MYT-551: a class with no constructor definitions (Object, a native
+        // class) built without one.
+        static value::Value constructDefault(NativeContext& ctx, ReflectionContext& context, int64_t classHandle);
+        // MYT-550: the class handles of a parameter-type array (Class objects,
+        // or class handles from code that calls the int natives).
+        static std::vector<int64_t> classHandles(NativeContext& ctx, ReflectionContext& context,
+                                                 const value::Value& types, const std::string& funcName);
 
         // ========== Helper Methods ==========
         static void validateArgCount(std::span<const value::Value> args, size_t expected, const std::string& funcName);

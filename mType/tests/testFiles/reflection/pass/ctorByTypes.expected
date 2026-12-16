@@ -1,0 +1,6 @@
+int 4
+string s
+pair 3
+round trip: true
+Constructor not found: Point(float)
+Constructor of Point is ambiguous: Point(int), Point(string). Use getConstructor(Class[]) to pick one.

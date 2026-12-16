@@ -23,14 +23,10 @@ namespace reflection
         int64_t classHandle = extractInt(args[0], "__reflect_getConstructor", "classHandle");
         bool declaredOnly = extractBool(args[2], "__reflect_getConstructor", "declaredOnly");
 
-        size_t paramCount = 0;
-        if (isNativeArray(args[1]))
-        {
-            auto paramArray = asNativeArray(args[1]);
-            paramCount = paramArray->size();
-        }
-
-        return ReflectionContext::of(userData, ctx).constructorMirror(ctx.env, classHandle, paramCount, declaredOnly);
+        // MYT-551: by parameter types (Class objects or class handles).
+        auto& registry = ReflectionContext::of(userData, ctx);
+        const std::vector<int64_t> types = classHandles(ctx, registry, args[1], "__reflect_getConstructor");
+        return registry.constructorMirrorBySignature(ctx.env, classHandle, types, declaredOnly);
     }
 
     Value ReflectionNatives::__reflect_getConstructorByArity(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)

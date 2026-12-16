@@ -52,5 +52,21 @@ namespace reflection
         /// The Class handle of a declared type read in `scope` (erasure above).
         static int64_t handleOf(ReflectionContext& context, const TypePtr& type,
                                 const std::shared_ptr<environment::Environment>& env, const TypeScope& scope);
+
+        /// MYT-550: `type` is a bare type parameter of `scope` (`T`; not `Box<T>`, not `T[]`).
+        static bool isTypeParameter(ReflectionContext& context, const TypePtr& type, const TypeScope& scope);
+
+        /// MYT-550: the name a runtime check tests a value against (Java's
+        /// erasure): a type parameter as its first bound's raw class (Object
+        /// when unbounded), a parameterized type as its raw class ("Box"), an
+        /// array that mentions a type parameter as "Object" (any array), any
+        /// other type as declared ("int", "Label", "int[]", "lambda").
+        static std::string erasedName(ReflectionContext& context, const TypePtr& type, const TypeScope& scope);
+
+        /// MYT-550: the Class handle of `type`'s full erasure (erasedName as a
+        /// handle): a getMethod(name, Class[]) argument may name it instead
+        /// of the declared type ("Object" for `T`, "Box" for `Box<Int>`).
+        static int64_t erasedHandleOf(ReflectionContext& context, const TypePtr& type,
+                                      const std::shared_ptr<environment::Environment>& env, const TypeScope& scope);
     };
 }

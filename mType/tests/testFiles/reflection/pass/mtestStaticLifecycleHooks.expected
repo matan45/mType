@@ -1,0 +1,9 @@
+[LifecycleTest] testSetupRanOnce PASSED
+[LifecycleTest] testFreshInstance PASSED
+--- LifecycleTest: 2 passed, 0 failed, 0 skipped (2 total) ---
+[InstanceHookTest] testNever FAILED -- BeforeAll failed: notStatic: @BeforeAll and @AfterAll methods must be static
+--- InstanceHookTest: 0 passed, 1 failed, 0 skipped (1 total) ---
+
+=== mtest: 2 passed, 1 failed, 0 skipped ===
+FAILED: 1 tests
+teardowns: 1

@@ -1,0 +1,7 @@
+[CauseTest] testAssertionFails FAILED -- expected 2 but was 1
+[CauseTest] testExpectedThrows PASSED  (expected=IllegalStateException)
+[CauseTest] testUnexpected FAILED -- unexpected IllegalStateException: surprise
+--- CauseTest: 1 passed, 2 failed, 0 skipped (3 total) ---
+
+=== mtest: 1 passed, 2 failed, 0 skipped ===
+FAILED: 2 tests

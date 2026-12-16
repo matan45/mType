@@ -1,4 +1,5 @@
 #include "MirrorRegistry.hpp"
+#include "InvocationPlan.hpp"
 #include <functional>
 #include <utility>
 
@@ -15,6 +16,14 @@ namespace reflection
         MemberKey keyOf(const Record& record, const Definition& definition)
         {
             return MemberKey{record.declaringClass, definition.get()};
+        }
+
+        // MYT-551 (D2): a constructor is one mirror per class it instantiates
+        // (Box and Box<Int> each have their own).
+        MemberKey keyOf(const ConstructorMirror& record,
+                        const std::shared_ptr<runtimeTypes::klass::ConstructorDefinition>& definition)
+        {
+            return MemberKey{record.instantiatedClass, definition.get()};
         }
     }
 
@@ -120,7 +129,19 @@ namespace reflection
         }
         for (const auto& [id, record] : constructors)
         {
-            if (classes.count(record.declaringClass)) out.push_back(id);
+            if (classes.count(record.declaringClass) || classes.count(record.instantiatedClass)) out.push_back(id);
+        }
+    }
+
+    void MirrorRegistry::forgetInvocationTargets()
+    {
+        for (auto& [id, record] : methods)
+        {
+            if (record.invocation) record.invocation->forgetTarget();
+        }
+        for (auto& [id, record] : constructors)
+        {
+            if (record.invocation) record.invocation->forgetTarget();
         }
     }
 
@@ -166,14 +187,16 @@ namespace reflection
         methodQueries[Query{queriedClass, paramCount, declaredOnly, name}] = id;
     }
 
-    int64_t MirrorRegistry::cachedConstructor(int64_t queriedClass, size_t paramCount, bool declaredOnly) const
+    int64_t MirrorRegistry::cachedConstructor(int64_t queriedClass, const std::string& key, size_t paramCount,
+                                              bool declaredOnly) const
     {
-        return lookup(constructorQueries, Query{queriedClass, paramCount, declaredOnly, std::string()});
+        return lookup(constructorQueries, Query{queriedClass, paramCount, declaredOnly, key});
     }
 
-    void MirrorRegistry::cacheConstructor(int64_t queriedClass, size_t paramCount, bool declaredOnly, int64_t id)
+    void MirrorRegistry::cacheConstructor(int64_t queriedClass, const std::string& key, size_t paramCount,
+                                          bool declaredOnly, int64_t id)
     {
-        constructorQueries[Query{queriedClass, paramCount, declaredOnly, std::string()}] = id;
+        constructorQueries[Query{queriedClass, paramCount, declaredOnly, key}] = id;
     }
 
     void MirrorRegistry::dropQueryCache()

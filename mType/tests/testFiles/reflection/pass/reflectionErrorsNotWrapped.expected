@@ -1,0 +1,4 @@
+IllegalArgumentException: Argument 1 of Target.take(int): expected int, got string
+NoSuchMethodException: Method not found: absent
+IllegalAccessException: Cannot invoke non-public method 'hidden' without setting accessible to true
+InstantiationException: Cannot instantiate abstract class: Shape

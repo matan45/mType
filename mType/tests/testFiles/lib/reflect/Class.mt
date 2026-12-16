@@ -20,6 +20,7 @@ import * from "../exceptions/ClassNotFoundException.mt";
 import * from "../exceptions/IllegalAccessException.mt";
 import * from "../exceptions/IllegalArgumentException.mt";
 import * from "../exceptions/InstantiationException.mt";
+import * from "../exceptions/InvocationTargetException.mt";
 import * from "../exceptions/NoSuchFieldException.mt";
 import * from "../exceptions/NoSuchMethodException.mt";
 import * from "../exceptions/UnsupportedOperationException.mt";
@@ -141,9 +142,11 @@ class Class {
         return __reflect_isInstance(this._nativeHandle, obj);
     }
 
-    // MYT-544: a new instance through the public no-argument constructor.
-    // An interface, array, primitive or type parameter throws
-    // InstantiationException.
+    // A new instance through the no-argument constructor (MYT-551, as
+    // Java): a non-public one throws IllegalAccessException, a class without
+    // one InstantiationException, as do an abstract class, an interface, an
+    // array, a primitive and a type parameter (MYT-544). A closed generic
+    // (forName("Box<Int>")) makes a Box<Int>.
     public function newInstance(): Object {
         return __reflect_newInstance(this._nativeHandle);
     }
@@ -213,14 +216,29 @@ class Class {
         return __reflect_getFieldsMirror(this._nativeHandle, true);
     }
 
-    // A public method by name and parameter count (an interface: its own or inherited)
+    // A public method by name and parameter count (an interface: its own or
+    // inherited). MYT-550: when more than one method of the name has that
+    // many parameters it throws IllegalArgumentException: pick one by its
+    // parameter types with getMethod(name, Class[]).
     public function getMethod(string name, int paramCount): Method {
         return __reflect_getMethodByArityMirror(this._nativeHandle, name, paramCount, false);
     }
 
-    // A declared method by name and parameter count
+    // A declared method by name and parameter count (ambiguity: as getMethod)
     public function getDeclaredMethod(string name, int paramCount): Method {
         return __reflect_getMethodByArityMirror(this._nativeHandle, name, paramCount, true);
+    }
+
+    // MYT-550: a public method by name and parameter types (includes
+    // inherited methods): its declared types, or their erasure (Object for
+    // a parameter `T`, Box for `Box<Int>`).
+    public function getMethod(string name, Class[] parameterTypes): Method {
+        return __reflect_getMethodMirror(this._nativeHandle, name, parameterTypes, false);
+    }
+
+    // MYT-550: a declared method by name and parameter types
+    public function getDeclaredMethod(string name, Class[] parameterTypes): Method {
+        return __reflect_getMethodMirror(this._nativeHandle, name, parameterTypes, true);
     }
 
     // All public methods (includes inherited)
@@ -233,7 +251,9 @@ class Class {
         return __reflect_getMethodsMirror(this._nativeHandle, true);
     }
 
-    // A public constructor by parameter count
+    // A public constructor by parameter count (MYT-551: more than one with
+    // that many parameters throws IllegalArgumentException). Looked up on a
+    // closed generic (Box<Int>), it makes that type.
     public function getConstructor(int paramCount): Constructor {
         return __reflect_getConstructorByArityMirror(this._nativeHandle, paramCount, false);
     }
@@ -241,6 +261,18 @@ class Class {
     // A declared constructor by parameter count
     public function getDeclaredConstructor(int paramCount): Constructor {
         return __reflect_getConstructorByArityMirror(this._nativeHandle, paramCount, true);
+    }
+
+    // MYT-551: a public constructor by parameter types: its declared types,
+    // their erasure, or on a closed generic the type arguments (Int for `T`
+    // on Box<Int>).
+    public function getConstructor(Class[] parameterTypes): Constructor {
+        return __reflect_getConstructorMirror(this._nativeHandle, parameterTypes, false);
+    }
+
+    // MYT-551: a declared constructor by parameter types
+    public function getDeclaredConstructor(Class[] parameterTypes): Constructor {
+        return __reflect_getConstructorMirror(this._nativeHandle, parameterTypes, true);
     }
 
     // All public constructors
@@ -494,8 +526,15 @@ class Method extends AccessibleObject {
         return __reflect_getMethodTypeParameterNames(this._nativeHandle);
     }
 
-    // Invoke on `instance` with `args`; the result as Object
-    public function invoke(Object instance, Object[] args): Object {
+    // Invoke exactly this method on `instance` with `args`; the result as
+    // Object (an async method: its Promise). MYT-550: an instance method
+    // dispatches on the receiver's class (an override runs); a static one
+    // ignores `instance` (pass null). Arguments are converted as a compiled
+    // call converts them (int to float, int to and from Int, a lambda for a
+    // functional interface; null only for a `?` parameter). A null or wrong
+    // receiver, a wrong argument count or an argument that does not fit
+    // throws IllegalArgumentException before the method runs.
+    public function invoke(Object? instance, Object[] args): Object {
         return __reflect_methodInvoke(this, instance, args);
     }
 
@@ -586,7 +625,9 @@ class Constructor extends AccessibleObject {
         return Modifier::isProtected(this.getModifiers());
     }
 
-    // A new instance through this constructor; the result as Object
+    // A new instance through exactly this constructor (MYT-551), its
+    // arguments checked and converted as Method.invoke's; one looked up on a
+    // closed generic (Box<Int>) makes that type. The result as Object.
     public function newInstance(Object[] args): Object {
         return __reflect_constructorNewInstance(this, args);
     }

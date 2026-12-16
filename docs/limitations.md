@@ -29,8 +29,8 @@ The 1.0.0 release is a stable-core release. The following advanced gaps are docu
 
 ## Reflection
 
-- A member reached through a closed generic type (`Class::forName("Box<Int>").getMethod(...)`) is the open class's member: its declaring class is `Box`, and `Constructor.newInstance` creates a raw `Box` (closed-generic member views, MYT-558; MYT-551).
-- `getMethod(name, n)` picks the first overload with `n` parameters; lookup by parameter types is MYT-550.
+- A method or field reached through a closed generic type (`Class::forName("Box<Int>").getMethod(...)`) is the open class's member: its declaring class is `Box`, and its parameter types are the open ones (closed-generic member views, MYT-558). Constructors are the exception: one looked up through `Box<Int>` makes a `Box<Int>` (MYT-551).
+- `getMethod(name, n)` throws `IllegalArgumentException` when more than one visible signature has `n` parameters; a generic override spelled with the type argument (`Base<T>.f(T)` and `Sub extends Base<Int>`'s `f(Int)`) counts as a second signature there, as it is listed twice by `getMethods()`. Use `getMethod(name, Class[])` (MYT-550).
 - `setAccessible(true)` changes the member's one reflection object, so it applies to every holder of that member in the interpreter (MYT-543).
 - The int-handle natives (`__reflect_getFieldValue`, `__reflect_invokeMethod`, ... with an `accessible` argument) stay for one release next to the mirror natives `lib/reflect` uses, and still take the access flag from the caller (MYT-543). The static-field natives check neither access nor `final`.
 

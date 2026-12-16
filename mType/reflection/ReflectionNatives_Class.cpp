@@ -1,4 +1,5 @@
 #include "ReflectionNatives.hpp"
+#include <algorithm>
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
@@ -154,16 +155,25 @@ namespace reflection
             type_mirror::rejectInstantiation(registry, classHandle, ctx.env);
         }
 
-        // MYT-544: Class.newInstance() runs the public no-argument
-        // constructor, with Constructor.newInstance's checks (abstract,
-        // access) and errors.
-        const int64_t ctorHandle = registry.constructorMirror(ctx.env, classHandle, 0, false);
-        const ConstructorHandleInfo* ctorInfo = registry.getConstructorInfo(ctorHandle);
-        auto declaring = registry.getClass(ctorInfo->declaringClass);
-        if (!declaring)
+        // MYT-551: Class.newInstance() runs the no-argument constructor as
+        // Java does: a non-public one is an IllegalAccessException, none an
+        // InstantiationException; a closed Box<Int> keeps its type arguments.
+        const auto& constructors = classDef->getConstructors();
+        if (constructors.empty())
         {
-            throw errors::RuntimeException("Invalid class handle");
+            return constructDefault(ctx, registry, classHandle);  // Object, a native class
         }
-        return constructChecked(ctx, *ctorInfo, *declaring, Value(), false, "__reflect_newInstance");
+        const bool hasNoArg = std::any_of(constructors.begin(), constructors.end(), [](const auto& ctor) {
+            return ctor->getParametersWithTypes().empty();
+        });
+        if (!hasNoArg)
+        {
+            ReflectionErrors::raise(ctx.env, ReflectionErrors::Kind::Instantiation,
+                                    "Class " + registry.canonicalClassName(classHandle) +
+                                    " has no constructor without parameters");
+        }
+        const int64_t ctorHandle = registry.constructorMirror(ctx.env, classHandle, 0, true);
+        return constructChecked(ctx, registry, *registry.getConstructorInfo(ctorHandle), Value(), false,
+                                "__reflect_newInstance");
     }
 }

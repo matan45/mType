@@ -2,9 +2,15 @@
 class Exception {
     public string message;
     public string stackTrace;
-	
-	public constructor() {
-        message = "";
+    // MYT-552: the exception that caused this one, or null. An
+    // InvocationTargetException's cause is what the reflectively invoked
+    // method or constructor threw.
+    private Exception? cause;
+
+    // Default constructor (MYT-552: the class used to declare two; the
+    // second, this one, was the one that ran)
+    public constructor() {
+        message = "An exception occurred";
         stackTrace = "";
     }
 
@@ -14,15 +20,21 @@ class Exception {
         stackTrace = "";
     }
 
-    // Default constructor
-    public constructor() {
-        message = "An exception occurred";
+    // MYT-552: constructor with message and cause
+    public constructor(string msg, Exception? cause) {
+        message = msg;
         stackTrace = "";
+        this.cause = cause;
     }
 
     // Get the exception message
     public function getMessage(): string {
         return message;
+    }
+
+    // MYT-552: the exception that caused this one, or null
+    public function getCause(): Exception? {
+        return cause;
     }
 
     // Get the stack trace

@@ -24,18 +24,12 @@ namespace reflection
         validateArgCount(args, 4, "__reflect_getMethod");
         int64_t classHandle = extractInt(args[0], "__reflect_getMethod", "classHandle");
         const std::string& methodName = extractString(args[1], "__reflect_getMethod", "methodName");
-        // args[2] is paramTypes array - for simplicity, we'll use argCount-based lookup
         bool declaredOnly = extractBool(args[3], "__reflect_getMethod", "declaredOnly");
 
-        // Get param count from array
-        size_t paramCount = 0;
-        if (isNativeArray(args[2]))
-        {
-            auto paramArray = asNativeArray(args[2]);
-            paramCount = paramArray->size();
-        }
-
-        return ReflectionContext::of(userData, ctx).methodMirror(ctx.env, classHandle, methodName, paramCount, declaredOnly);
+        // MYT-550: by parameter types (Class objects or class handles).
+        auto& registry = ReflectionContext::of(userData, ctx);
+        const std::vector<int64_t> types = classHandles(ctx, registry, args[2], "__reflect_getMethod");
+        return registry.methodMirrorBySignature(ctx.env, classHandle, methodName, types, declaredOnly);
     }
 
     Value ReflectionNatives::__reflect_getMethodByArity(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
@@ -181,16 +175,17 @@ namespace reflection
     Value ReflectionNatives::__reflect_invokeMethod(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
     {
         validateArgCount(args, 4, "__reflect_invokeMethod");
-        auto instance = extractReceiver(ctx, args[0], "__reflect_invokeMethod");
         int64_t methodHandle = extractInt(args[1], "__reflect_invokeMethod", "methodHandle");
         bool accessible = extractBool(args[3], "__reflect_invokeMethod", "accessible");
 
-        const MethodHandleInfo* methodInfo = ReflectionContext::of(userData, ctx).getMethodInfo(methodHandle);
+        auto& registry = ReflectionContext::of(userData, ctx);
+        const MethodHandleInfo* methodInfo = registry.getMethodInfo(methodHandle);
         if (!methodInfo)
         {
             throw errors::RuntimeException("Invalid method handle");
         }
-        return invokeChecked(ctx, *methodInfo, instance, args[2], accessible, "__reflect_invokeMethod");
+        return invokeChecked(ctx, registry, *methodInfo, methodHandle, args[0], args[2], accessible,
+                             "__reflect_invokeMethod");
     }
 
     Value ReflectionNatives::__reflect_invokeStaticMethod(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
@@ -236,14 +231,9 @@ namespace reflection
             }
         }
 
-        if (!accessible && methodInfo->method->getAccessModifier() != ast::AccessModifier::PUBLIC)
-        {
-            ReflectionErrors::raise(ctx.env, Kind::IllegalAccess, "Cannot invoke non-public static method '" + methodInfo->methodName +
-                "' without setting accessible to true");
-        }
-
-        std::vector<Value> argsVec = argumentList(ctx, args[2], "__reflect_invokeStaticMethod");
-        return ctx.vm->invokeStaticMethod(declaringDef->getName(), methodInfo->methodName, argsVec);
+        // MYT-550: exactly this method (the binder does the access check).
+        return invokeChecked(ctx, registry, *methodInfo, methodHandle, Value(), args[2], accessible,
+                             "__reflect_invokeStaticMethod");
     }
 
     Value ReflectionNatives::__reflect_getMethodName(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)

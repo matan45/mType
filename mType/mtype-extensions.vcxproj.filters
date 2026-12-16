@@ -291,6 +291,15 @@
     <ClInclude Include="reflection\core\InterfaceMemberLookup.hpp">
       <Filter>reflection\core</Filter>
     </ClInclude>
+    <ClInclude Include="reflection\core\InvocationBinder.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\InvocationPlan.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\InvocationTargetWrapper.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
     <ClInclude Include="reflection\core\MemberLookup.hpp">
       <Filter>reflection\core</Filter>
     </ClInclude>
@@ -653,6 +662,15 @@
     <ClCompile Include="reflection\core\InterfaceMemberLookup.cpp">
       <Filter>reflection\core</Filter>
     </ClCompile>
+    <ClCompile Include="reflection\core\InvocationBinder.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\InvocationPlan.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\InvocationTargetWrapper.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
     <ClCompile Include="reflection\core\MemberLookup.cpp">
       <Filter>reflection\core</Filter>
     </ClCompile>
@@ -681,6 +699,9 @@
       <Filter>reflection\core</Filter>
     </ClCompile>
     <ClCompile Include="reflection\core\ReflectionContext_Mirrors.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\ReflectionContext_Signatures.cpp">
       <Filter>reflection\core</Filter>
     </ClCompile>
     <ClCompile Include="reflection\core\ReflectionContext_Types.cpp">

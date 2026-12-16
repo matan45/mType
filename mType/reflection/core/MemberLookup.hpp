@@ -39,7 +39,12 @@ namespace reflection
      *  - findMethod: instance methods along the chain (own first, overloads in
      *    declaration order, synthetic ones only when no user method matches),
      *    then static methods along the chain; the first one with the arity
-     *    wins (exact lookup by parameter types is MYT-550).
+     *    wins.
+     *  - methodsNamed (MYT-550): every method of the name (and arity) the
+     *    scope sees, one per signature: instance methods along the chain
+     *    (own first, synthetic after user ones), then static ones; a nearer
+     *    method of a signature, of any access, hides a farther one. Callers
+     *    pick by parameter types and treat more than one as ambiguous.
      *  - methods(public): public, non-synthetic methods along the chain; an
      *    override (same name and signature) hides the ancestor's method.
      *  - constructors are not inherited.
@@ -55,6 +60,8 @@ namespace reflection
         static std::optional<MethodHit> findMethod(const ClassPtr& cls, const std::string& name,
                                                    size_t paramCount, bool declaredOnly);
         static std::vector<MethodHit> methods(const ClassPtr& cls, bool declaredOnly);
+        static std::vector<MethodHit> methodsNamed(const ClassPtr& cls, const std::string& name,
+                                                   std::optional<size_t> arity, bool declaredOnly);
 
         static std::optional<ConstructorHit> findConstructor(const ClassPtr& cls, size_t paramCount);
         static std::vector<ConstructorHit> constructors(const ClassPtr& cls, bool declaredOnly);

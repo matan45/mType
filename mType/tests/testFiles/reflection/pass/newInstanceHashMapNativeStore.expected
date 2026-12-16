@@ -1,0 +1,4 @@
+class: HashMap<String,Int>
+size: 2
+get a: 3
+has b: true

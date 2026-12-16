@@ -61,8 +61,10 @@ namespace reflection
         add("__reflect_getFieldMirror", mirrorOne<&__reflect_getField>);
         add("__reflect_getFieldsMirror", mirrorMany<&__reflect_getFields, HT::FIELD>);
         add("__reflect_getMethodByArityMirror", mirrorOne<&__reflect_getMethodByArity>);
+        add("__reflect_getMethodMirror", mirrorOne<&__reflect_getMethod>);  // MYT-550: by types
         add("__reflect_getMethodsMirror", mirrorMany<&__reflect_getMethods, HT::METHOD>);
         add("__reflect_getConstructorByArityMirror", mirrorOne<&__reflect_getConstructorByArity>);
+        add("__reflect_getConstructorMirror", mirrorOne<&__reflect_getConstructor>);  // MYT-551: by types
         add("__reflect_getConstructorsMirror", mirrorMany<&__reflect_getConstructors, HT::CONSTRUCTOR>);
 
         add("__reflect_getClassAnnotationMirror", mirrorOne<&__reflect_getClassAnnotation>);
@@ -126,9 +128,9 @@ namespace reflection
         validateArgCount(args, 3, "__reflect_methodInvoke");
         auto& registry = ReflectionContext::of(userData, ctx);
         const auto method = registry.resolveMirror(ctx.env, args[0], HandleType::METHOD);
-        auto instance = extractReceiver(ctx, args[1], "__reflect_methodInvoke");
-        return invokeChecked(ctx, *registry.getMethodInfo(method.handle), instance, args[2], method.accessible,
-                             "__reflect_methodInvoke");
+        // MYT-550: the binder checks the receiver (null runs a static method).
+        return invokeChecked(ctx, registry, *registry.getMethodInfo(method.handle), method.handle, args[1], args[2],
+                             method.accessible, "__reflect_methodInvoke");
     }
 
     Value ReflectionNatives::__reflect_constructorNewInstance(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
@@ -136,12 +138,7 @@ namespace reflection
         validateArgCount(args, 2, "__reflect_constructorNewInstance");
         auto& registry = ReflectionContext::of(userData, ctx);
         const auto ctor = registry.resolveMirror(ctx.env, args[0], HandleType::CONSTRUCTOR);
-        const ConstructorHandleInfo* ctorInfo = registry.getConstructorInfo(ctor.handle);
-        auto classDef = registry.getClass(ctorInfo->declaringClass);
-        if (!classDef)
-        {
-            throw errors::RuntimeException("Invalid class handle");
-        }
-        return constructChecked(ctx, *ctorInfo, *classDef, args[1], ctor.accessible, "__reflect_constructorNewInstance");
+        return constructChecked(ctx, registry, *registry.getConstructorInfo(ctor.handle), args[1], ctor.accessible,
+                                "__reflect_constructorNewInstance");
     }
 }

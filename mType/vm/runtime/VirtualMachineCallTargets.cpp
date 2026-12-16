@@ -6,6 +6,8 @@
 #include <string>
 #include "utils/CallTargetResolver.hpp"
 #include "utils/NativeObjectMethods.hpp"
+#include "../MethodSignature.hpp"
+#include "../../environment/Environment.hpp"
 #include "../../environment/registry/CallTargetCache.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../environment/registry/ConstructorDefinition.hpp"
@@ -19,6 +21,8 @@ namespace vm::runtime
 {
     namespace
     {
+        using runtimeTypes::klass::MethodDefinition;
+
         // The name the interop entries always looked up: "Class::m[/sig]",
         // "$static" appended for a static method. Tried first, so the frame
         // name (and every stack trace) stays what it was.
@@ -78,6 +82,55 @@ namespace vm::runtime
             throw errors::RuntimeException(std::string(what) + " '" + name +
                 "' has no bytecode. Bytecode compilation is required for VM execution.");
         }
+
+        /// What a body search needs besides the method: the class that
+        /// defines it, its mangled name (instance methods), the static
+        /// fallback prefix (empty: none) and whether the call has no receiver.
+        struct BodyQuery
+        {
+            const std::string& definingClassName;
+            const std::string& qualifiedName;
+            const std::string& staticPrefix;
+            bool isStatic;
+        };
+
+        // The compiled body of exactly `method` (no dispatch), cached on the
+        // method for the VM's program tag. Object's own toString / equals /
+        // hashCode / getClass have no body: answered natively, as the
+        // interpreter and the JIT do.
+        utils::ResolvedCallTarget bodyOf(const VirtualMachine& vm, const MethodDefinition& method,
+                                         const BodyQuery& query)
+        {
+            utils::ResolvedCallTarget target;
+            target.programTag = vm.getProgramTag();
+            target.definingClassName = query.definingClassName;
+            target.methodName = method.getName();
+            target.isStatic = query.isStatic;
+            target.isAsync = method.getIsAsync();
+            if (takeCached(method.getCallTargetCache(), target))
+            {
+                return target;
+            }
+            const std::string legacy = legacyName(query.definingClassName, target.methodName,
+                                                  method.getTypeSignature(), method.isStatic());
+            const std::string names[] = {legacy, method.getLinkName(), query.qualifiedName};
+            if (search(vm, method.getCallTargetCache(), names, query.staticPrefix, target))
+            {
+                return target;
+            }
+            if (!query.isStatic && utils::NativeObjectMethods::isObjectMethodName(target.methodName))
+            {
+                target.kind = utils::ResolvedCallTarget::Kind::NativeObjectMethod;
+                return target;
+            }
+            throwNoBytecode(query.isStatic ? "Static method" : "Method", legacy);
+        }
+
+        size_t userArity(const MethodDefinition& method)
+        {
+            const size_t count = method.getParameters().size();
+            return (!method.isStatic() && count > 0) ? count - 1 : count;
+        }
     }
 
     uint64_t VirtualMachine::nextProgramTag() noexcept
@@ -98,30 +151,9 @@ namespace vm::runtime
             // MYT-46: typed, so the converter reports MT-E1007.
             throw errors::MethodNotFoundException(methodName, receiverClass.getName());
         }
-        const auto& method = *lookup.method;
-        utils::ResolvedCallTarget target;
-        target.programTag = programTag;
-        target.definingClassName = lookup.definingClassName;
-        target.methodName = methodName;
-        target.isAsync = method.getIsAsync();
-        if (takeCached(method.getCallTargetCache(), target))
-        {
-            return target;
-        }
-        const std::string legacy = legacyName(lookup.definingClassName, methodName, method.getTypeSignature(), false);
-        const std::string names[] = {legacy, method.getLinkName(), lookup.qualifiedName};
-        if (search(*this, method.getCallTargetCache(), names, std::string(), target))
-        {
-            return target;
-        }
-        // Object's own toString / equals / hashCode / getClass have no body:
-        // answered natively, as the interpreter and the JIT do.
-        if (utils::NativeObjectMethods::isObjectMethodName(methodName))
-        {
-            target.kind = utils::ResolvedCallTarget::Kind::NativeObjectMethod;
-            return target;
-        }
-        throwNoBytecode("Method", legacy);
+        const std::string noPrefix;
+        return bodyOf(*this, *lookup.method,
+                      BodyQuery{lookup.definingClassName, lookup.qualifiedName, noPrefix, false});
     }
 
     utils::ResolvedCallTarget VirtualMachine::resolveStaticTarget(
@@ -132,25 +164,58 @@ namespace vm::runtime
         {
             throw errors::MethodNotFoundException(methodName, classDef.getName());  // MYT-46
         }
-        utils::ResolvedCallTarget target;
-        target.programTag = programTag;
-        target.definingClassName = classDef.getName();
-        target.methodName = methodName;
-        target.isStatic = true;
-        target.isAsync = method->getIsAsync();
-        if (takeCached(method->getCallTargetCache(), target))
-        {
-            return target;
-        }
-        const std::string legacy = legacyName(classDef.getName(), methodName, method->getTypeSignature(),
-                                              method->isStatic());
-        const std::string names[] = {legacy, method->getLinkName()};
+        const std::string noQualifiedName;
         const std::string prefix = method->isStatic() ? classDef.getName() + "::" + methodName : std::string();
-        if (search(*this, method->getCallTargetCache(), names, prefix, target))
+        return bodyOf(*this, *method, BodyQuery{classDef.getName(), noQualifiedName, prefix, true});
+    }
+
+    utils::ResolvedCallTarget VirtualMachine::resolveDeclaredTarget(const runtimeTypes::klass::MethodDefinition& method,
+                                                                    const std::string& definingClassName)
+    {
+        std::string qualifiedName;
+        std::string prefix;
+        if (!method.isStatic())
         {
-            return target;
+            qualifiedName = MethodSignature::fromMethodDefinition(&method).toMangledName(definingClassName, false);
         }
-        throwNoBytecode("Static method", legacy);
+        else if (auto classDef = environment ? environment->findClass(definingClassName) : nullptr;
+                 classDef && classDef->getAllStaticMethodOverloads(method.getName()).size() == 1)
+        {
+            // The prefix fallback picks a function by name only: safe for
+            // the one static overload of the name.
+            prefix = definingClassName + "::" + method.getName();
+        }
+        return bodyOf(*this, method, BodyQuery{definingClassName, qualifiedName, prefix, method.isStatic()});
+    }
+
+    utils::ResolvedCallTarget VirtualMachine::resolveOverrideTarget(
+        const runtimeTypes::klass::ClassDefinition& receiverClass, const runtimeTypes::klass::MethodDefinition& declared,
+        const std::string& declaringClassName)
+    {
+        if (declared.isStatic())
+        {
+            return resolveDeclaredTarget(declared, declaringClassName);
+        }
+        const std::string noPrefix;
+        const auto lookup = receiverClass.findOverrideOf(declared);
+        if (lookup.method)
+        {
+            return bodyOf(*this, *lookup.method,
+                          BodyQuery{lookup.definingClassName, lookup.qualifiedName, noPrefix, false});
+        }
+        if (!declared.isAbstract())
+        {
+            return resolveDeclaredTarget(declared, declaringClassName);
+        }
+        // An interface (or abstract) method the signature did not find:
+        // compiled interface calls dispatch by name and arity.
+        const auto& byArity = receiverClass.findInstanceMethodCachedEntry(declared.getName(), userArity(declared));
+        if (byArity.method && !byArity.method->isAbstract())
+        {
+            return bodyOf(*this, *byArity.method,
+                          BodyQuery{byArity.definingClassName, byArity.qualifiedName, noPrefix, false});
+        }
+        throw errors::MethodNotFoundException(declared.getName(), receiverClass.getName());
     }
 
     utils::ResolvedCallTarget VirtualMachine::resolveConstructorTarget(

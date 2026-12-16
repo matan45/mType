@@ -1,6 +1,6 @@
 // Reflectively invoking a method with the wrong number of arguments must
-// throw. No existing reflection error test covers this. Pins the arity
-// mismatch contract through VirtualMachine::invokeMethod.
+// throw. MYT-550: the binder checks the count before the call and raises
+// IllegalArgumentException ("Adder.add(int, int) takes 2 argument(s), got 1").
 
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/reflect/Method.mt";

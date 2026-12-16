@@ -119,7 +119,7 @@ public class FixtureTest extends TestSuite {
 }
 ```
 
-`@BeforeAll` and `@AfterAll` run on a dedicated bootstrap instance (not a true static context) because reflection's `Method.invoke` requires a non-null receiver. Treat them as shared-instance hooks in v1.
+`@BeforeAll` and `@AfterAll` must be static methods, as in JUnit; the runner invokes them with no instance (a non-static one fails the suite's tests with "must be static"). A test's failure is classified by what the test threw: the runner unwraps the `InvocationTargetException` reflection wraps it in (MYT-550, MYT-552).
 
 ## `@Test` Options
 

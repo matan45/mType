@@ -18,8 +18,9 @@ namespace reflection
      * declared initial value, or to its type's default (0, 0.0, false, "",
      * null), parent fields first, each through the slot of the class that
      * declares it. The caller then writes the fields that matter. The
-     * instance is not registered with the GC: callers build objects that hold
-     * no references to other script objects.
+     * instance is not registered with the GC: a caller that stores a
+     * reference to another script object in it registers it
+     * (ObjectInstance::registerWithGC; MYT-552's InvocationTargetException).
      */
     class DefaultedInstance
     {

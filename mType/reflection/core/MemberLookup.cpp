@@ -147,6 +147,38 @@ namespace reflection
         return out;
     }
 
+    std::vector<MethodHit> MemberLookup::methodsNamed(const ClassPtr& cls, const std::string& name,
+                                                      std::optional<size_t> arity, bool declaredOnly)
+    {
+        std::vector<MethodHit> out;
+        if (!cls) return out;
+        std::unordered_set<std::string> seen;
+        auto consider = [&](const ClassPtr& level, const auto& overloads, bool isStatic) {
+            for (const auto& method : overloads)
+            {
+                if (!method) continue;
+                size_t count = method->getParameters().size();
+                if (!method->isStatic() && count > 0) --count;  // `this`
+                if (arity && count != *arity) continue;
+                if (seen.insert(signatureKey(*method, name, isStatic)).second)
+                {
+                    out.push_back(MethodHit{level, method, name});
+                }
+            }
+        };
+        const auto chain = declaredOnly ? std::vector<ClassPtr>{cls} : chainOf(cls);
+        for (const auto& level : chain)
+        {
+            consider(level, level->getAllInstanceMethodOverloads(name), false);
+            consider(level, level->getSyntheticInstanceMethodOverloads(name), false);
+        }
+        for (const auto& level : chain)
+        {
+            consider(level, level->getAllStaticMethodOverloads(name), true);
+        }
+        return out;
+    }
+
     std::optional<ConstructorHit> MemberLookup::findConstructor(const ClassPtr& cls, size_t paramCount)
     {
         if (!cls) return std::nullopt;

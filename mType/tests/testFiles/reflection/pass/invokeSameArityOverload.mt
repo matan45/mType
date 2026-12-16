@@ -1,10 +1,7 @@
-// MYT-538 canary for MYT-550: invoking a Method runs that exact overload.
-// Today __reflect_invokeMethod re-resolves by name and argument count, so
-// invoking show(Label) runs the first same-arity overload, show(int).
-// The overload is picked as "the one whose parameter is not int" because
-// getParameterTypes() reports a class-typed parameter as "Object" today.
+// MYT-538 canary for MYT-550: invoking a Method runs that exact overload,
+// also when another overload has the same number of parameters. Before
+// MYT-550 invoke re-resolved by name and argument count and ran show(int).
 import * from "../../lib/reflect/Class.mt";
-import * from "../../lib/reflect/Method.mt";
 
 class Label {
     public string text;
@@ -18,7 +15,7 @@ class Printer {
     public constructor() { }
 
     public function show(int x): string {
-        return "int overload";
+        return "int overload: " + x;
     }
 
     public function show(Label l): string {
@@ -27,16 +24,18 @@ class Printer {
 }
 
 Printer p = new Printer();
-Method[] methods = Class::forName("Printer").getDeclaredMethods();
-for (int i = 0; i < methods.length; i = i + 1) {
-    Method m = methods[i];
-    string t = m.getParameterTypes()[0];
-    if (t != "int") {
-        Object[] args = new Object[1];
-        args[0] = new Label("hi");
-        print("show(Label) -> " + m.invoke(p, args));
-    }
-}
+Class cls = Class::forName("Printer");
+Class[] labelType = [Class::forName("Label")];
+Class[] intType = [Class::forName("int")];
+
+Object[] labelArgs = new Object[1];
+labelArgs[0] = new Label("hi");
+print("show(Label) -> " + cls.getMethod("show", labelType).invoke(p, labelArgs));
+
+Object[] intArgs = new Object[1];
+intArgs[0] = 5;
+print("show(int) -> " + cls.getMethod("show", intType).invoke(p, intArgs));
 
 // Expected output:
 // show(Label) -> Label overload: hi
+// show(int) -> int overload: 5

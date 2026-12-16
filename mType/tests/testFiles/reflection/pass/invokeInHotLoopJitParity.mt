@@ -98,7 +98,7 @@ for (int i = 0; i < 20000; i = i + 1) {
         checkArg[0] = i;
         int c = __reflect_invokeMethod(risky, check.getNativeHandle(), checkArg, true);
         checkSum = checkSum + c;
-    } catch (IllegalArgumentException e) {
+    } catch (InvocationTargetException e) {  // MYT-552: the target's exception, wrapped
         caught = caught + 1;
     } finally {
         finallies = finallies + 1;

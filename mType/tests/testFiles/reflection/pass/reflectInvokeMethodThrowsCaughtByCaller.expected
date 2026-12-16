@@ -1,2 +1,2 @@
-caught: kaboom
+caught: Exception: kaboom
 done

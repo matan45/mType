@@ -133,4 +133,35 @@ namespace reflection
         // primitive handle's, which share the map).
         return canonical + "@" + std::to_string(reinterpret_cast<std::uintptr_t>(baseDef));
     }
+
+    std::unordered_map<std::string, ::types::UnifiedTypePtr> ReflectionContext::typeSubstitutionOf(
+        int64_t classHandle) const
+    {
+        std::unordered_map<std::string, ::types::UnifiedTypePtr> substitution;
+        auto reified = getReifiedType(classHandle);
+        auto classDef = getClass(classHandle);
+        if (!reified || !classDef)
+        {
+            return substitution;
+        }
+        const auto& parameters = classDef->getGenericParameters();
+        const auto& arguments = reified->getTypeArguments();
+        for (size_t i = 0; i < parameters.size() && i < arguments.size(); ++i)
+        {
+            substitution[parameters[i].name] = arguments[i];
+        }
+        return substitution;
+    }
+
+    std::unordered_map<std::string, std::string> ReflectionContext::typeBindingsOf(int64_t classHandle) const
+    {
+        // toString, not toCanonicalString: runtime type names join type
+        // arguments with ", " and are compared as strings.
+        std::unordered_map<std::string, std::string> bindings;
+        for (const auto& [name, type] : typeSubstitutionOf(classHandle))
+        {
+            if (type) bindings[name] = type->toString();
+        }
+        return bindings;
+    }
 }

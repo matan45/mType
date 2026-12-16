@@ -3,6 +3,8 @@
 // after the catch handles it. Distinct from
 // reflection/pass/reflectInvokeMethodThrowsCaughtByCaller.mt by
 // asserting finally runs even when the reflective call threw.
+// MYT-552: the target's exception arrives wrapped in InvocationTargetException
+// (an Exception, so the catch still matches); its message names the cause.
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/exceptions/Exception.mt";
 

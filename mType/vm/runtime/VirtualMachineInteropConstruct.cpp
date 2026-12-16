@@ -1,5 +1,6 @@
 #include "VirtualMachine.hpp"
 #include "utils/TypeArgResolution.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -103,6 +104,67 @@ namespace vm::runtime
         }
     }
 
+    value::Value VirtualMachine::constructNew(const NestedEntry& entry,
+                                              const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
+                                              const std::string& className,
+                                              const std::unordered_map<std::string, std::string>& typeBindings,
+                                              const runtimeTypes::klass::ConstructorDefinition* constructor,
+                                              std::span<const value::Value> args,
+                                              std::optional<std::exception_ptr>& escaped)
+    {
+        auto instance = typeBindings.empty()
+            ? value::ObjectInstancePool::getInstance().acquire(classDef)
+            : value::ObjectInstancePool::getInstance().acquire(classDef, typeBindings);
+
+        // MYT-570: every JIT NEW_OBJECT / NEW_STACK of a HashMap or HashSet
+        // (non-trivial constructors, so never the JIT construction cache)
+        // and ScriptAPI::createObject land here. Attach the native store the
+        // interpreter's NEW_OBJECT attaches, before the constructor runs.
+        utils::NativeStoreAttacher::attachIfEligible(
+            instance.get(), className, typeBindings, args, environment->getClassRegistry());
+
+        if (!constructor)
+        {
+            return value::Value(instance);  // the class declares no constructor
+        }
+
+        // Phase 3 (allocation perf): trivial ctor — `this.F_k = param_k`
+        // only, no super-initialiser, all fields own-class. Copy args
+        // directly into instance fields and skip the CallFrame + bytecode
+        // interpret loop entirely. Compiler flags this at class-compile
+        // time in ClassCompiler::markTrivialConstructors.
+        //
+        // Phase 4: use pre-resolved field indices + setFieldByIndex to
+        // bypass string-hashed fieldValues::insert on every write.
+        if (constructor->isTrivialConstructor())
+        {
+            const auto& indexed = constructor->getTrivialFieldIndexAssignments();
+            instance->ensureFieldVector();
+            for (const auto& [fieldIdx, paramIdx] : indexed)
+            {
+                if (paramIdx < args.size())
+                {
+                    instance->setFieldByIndex(fieldIdx, args[paramIdx]);
+                }
+            }
+            return value::Value(instance);
+        }
+
+        // MYT-642: from here the constructor body runs in a nested loop
+        // (the paths above return without one and stay check-free).
+        requireNativeStackForInterop();
+
+        // Phase 2b (allocation perf) / MYT-549: the body is resolved once
+        // per program set and cached on the ConstructorDefinition — hot
+        // for jit_new_object → createObject. It is looked up in every
+        // loaded program (a library class's non-trivial constructor used
+        // to say "has no bytecode").
+        const auto target = resolveConstructorTarget(*constructor, className);
+        value::Value receiver(std::move(instance));  // moved: no refcount round trip
+        runResolvedConstructor(entry, target, receiver, args, escaped);
+        return receiver;
+    }
+
     value::Value VirtualMachine::createObject(const std::string& className, std::span<const value::Value> args)
     {
         // MYT-643: what to put back when the constructor ends (see
@@ -128,65 +190,45 @@ namespace vm::runtime
                 throw errors::ClassNotFoundException(className);
             }
 
-            auto instance = genericTypeBindings.empty()
-                ? value::ObjectInstancePool::getInstance().acquire(classDef)
-                : value::ObjectInstancePool::getInstance().acquire(classDef, genericTypeBindings);
-
-            // MYT-570: every JIT NEW_OBJECT / NEW_STACK of a HashMap or HashSet
-            // (non-trivial constructors, so never the JIT construction cache)
-            // and ScriptAPI::createObject land here. Attach the native store the
-            // interpreter's NEW_OBJECT attaches, before the constructor runs.
-            utils::NativeStoreAttacher::attachIfEligible(
-                instance.get(), baseClassName, genericTypeBindings, args, environment->getClassRegistry());
-
+            // Default ctor: no params + no explicit constructor declared.
             auto constructor = classDef->findConstructorByTypes(args);
-            if (!constructor)
+            if (!constructor && !(args.empty() && classDef->getConstructors().empty()))
             {
-                // Default ctor: no params + no explicit constructor declared.
-                bool hasAnyConstructor = !classDef->getConstructors().empty();
-                if (args.empty() && !hasAnyConstructor)
-                {
-                    return value::Value(instance);
-                }
                 // MYT-46: typed throw → MT-E1009 NameConstructorNotFound.
                 throw errors::ConstructorNotFoundException(className, args.size());
             }
+            return constructNew(entry, classDef, baseClassName, genericTypeBindings, constructor, args, escaped);
+        });
+    }
 
-            // Phase 3 (allocation perf): trivial ctor — `this.F_k = param_k`
-            // only, no super-initialiser, all fields own-class. Copy args
-            // directly into instance fields and skip the CallFrame + bytecode
-            // interpret loop entirely. Compiler flags this at class-compile
-            // time in ClassCompiler::markTrivialConstructors.
-            //
-            // Phase 4: use pre-resolved field indices + setFieldByIndex to
-            // bypass string-hashed fieldValues::insert on every write.
-            if (constructor->isTrivialConstructor())
+    value::Value VirtualMachine::constructWith(const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
+                                               const std::unordered_map<std::string, std::string>& typeBindings,
+                                               const runtimeTypes::klass::ConstructorDefinition* constructor,
+                                               std::span<const value::Value> args)
+    {
+        return utils::runInteropCall(*this, [&](const NestedEntry& entry, std::optional<std::exception_ptr>& escaped)
+        {
+            if (!program || !classDef)
             {
-                const auto& indexed = constructor->getTrivialFieldIndexAssignments();
-                instance->ensureFieldVector();
-                for (const auto& [fieldIdx, paramIdx] : indexed)
-                {
-                    if (paramIdx < args.size())
-                    {
-                        instance->setFieldByIndex(fieldIdx, args[paramIdx]);
-                    }
-                }
-                return value::Value(instance);
+                throw errors::RuntimeException(
+                    "No program loaded - cannot create object in bytecode mode without compiled bytecode");
             }
-
-            // MYT-642: from here the constructor body runs in a nested loop
-            // (the paths above return without one and stay check-free).
-            requireNativeStackForInterop();
-
-            // Phase 2b (allocation perf) / MYT-549: the body is resolved once
-            // per program set and cached on the ConstructorDefinition — hot
-            // for jit_new_object → createObject. It is looked up in every
-            // loaded program (a library class's non-trivial constructor used
-            // to say "has no bytecode").
-            const auto target = resolveConstructorTarget(*constructor, baseClassName);
-            value::Value receiver(std::move(instance));  // moved: no refcount round trip
-            runResolvedConstructor(entry, target, receiver, args, escaped);
-            return receiver;
+            const auto& constructors = classDef->getConstructors();
+            if (!constructor && !constructors.empty())
+            {
+                throw errors::ConstructorNotFoundException(classDef->getName(), args.size());
+            }
+            if (constructor)
+            {
+                const bool owned = std::any_of(constructors.begin(), constructors.end(),
+                                               [&](const auto& own) { return own.get() == constructor; });
+                if (!owned || constructor->getParametersWithTypes().size() != args.size())
+                {
+                    throw errors::RuntimeException("Constructor does not take these arguments in class '" +
+                                                   classDef->getName() + "'");
+                }
+            }
+            return constructNew(entry, classDef, classDef->getName(), typeBindings, constructor, args, escaped);
         });
     }
 

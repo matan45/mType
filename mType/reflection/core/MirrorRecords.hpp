@@ -12,6 +12,8 @@
 
 namespace reflection
 {
+    class InvocationPlan;
+
     /**
      * @brief MYT-542: the records behind member mirrors
      *
@@ -30,6 +32,16 @@ namespace reflection
      * out for every lookup of the member; empty until then. The record owns
      * it: dropping the record (rebuild, unload) drops the object's last
      * native reference.
+     *
+     * MYT-550: `invocation` is the record's InvocationPlan (parameter checks
+     * and the cached call target), built on the first invoke; mutable
+     * because records are handed out const.
+     *
+     * MYT-551 (D2): a constructor is not inherited, but it is reached through
+     * an open or a closed class: `instantiatedClass` is the class handle it
+     * was looked up through (Box<Int>), which is the class it instantiates
+     * and part of its identity (MemberKey); `declaringClass` stays the open
+     * handle (getDeclaringClass() is Box).
      */
     struct FieldMirror
     {
@@ -46,6 +58,7 @@ namespace reflection
         std::string methodName;
         size_t userParamCount = 0;
         value::Value mirror;
+        mutable std::shared_ptr<InvocationPlan> invocation;
     };
 
     struct ConstructorMirror
@@ -53,6 +66,8 @@ namespace reflection
         std::shared_ptr<runtimeTypes::klass::ConstructorDefinition> constructor;
         int64_t declaringClass = -1;
         value::Value mirror;
+        int64_t instantiatedClass = -1;
+        mutable std::shared_ptr<InvocationPlan> invocation;
     };
 
     /**

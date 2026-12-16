@@ -6,6 +6,7 @@
 #include <exception>
 #include <memory>
 #include <optional>
+#include <unordered_map>
 #include <algorithm>
 #include <span>
 #include <unordered_set>
@@ -75,6 +76,7 @@ namespace value {
 namespace runtimeTypes::klass {
     class ClassDefinition;
     class ConstructorDefinition;
+    class MethodDefinition;
 }
 
 namespace vm::runtime
@@ -256,6 +258,16 @@ namespace vm::runtime
         // implicit construction from a contiguous range.
         value::Value createObject(const std::string& className, std::span<const value::Value> args);
 
+        // MYT-551: a new instance of `classDef` built by exactly `constructor`
+        // (one of the class's own; null only when it declares none) with
+        // `typeBindings` (T -> "Int" for a Box<Int>). Unlike createObject
+        // nothing is selected by the arguments: they must be bound already
+        // (reflection's InvocationBinder checks them).
+        value::Value constructWith(const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
+                                   const std::unordered_map<std::string, std::string>& typeBindings,
+                                   const runtimeTypes::klass::ConstructorDefinition* constructor,
+                                   std::span<const value::Value> args);
+
         // MYT-208: JIT-side stack-promoted allocation. Mirrors createObject but
         // calls ObjectInstancePool::acquireRaw, pushes the raw pointer onto
         // the current frame's stackObjects, and returns a STACK_OBJECT-tagged
@@ -316,6 +328,18 @@ namespace vm::runtime
                                                         const std::string& methodName, size_t argCount);
         utils::ResolvedCallTarget resolveStaticTarget(const runtimeTypes::klass::ClassDefinition& classDef,
                                                       const std::string& methodName, size_t argCount);
+        // MYT-550: exactly `method`, no dispatch (a static, private or final
+        // method; a reflective Method that must not dispatch).
+        // `definingClassName` is the class that declares it.
+        utils::ResolvedCallTarget resolveDeclaredTarget(const runtimeTypes::klass::MethodDefinition& method,
+                                                        const std::string& definingClassName);
+        // MYT-550: what `receiverClass` runs for `declared` (an instance method
+        // of the class, an ancestor or an interface): the override with the
+        // same signature wins, as for a compiled call; `declared` itself when
+        // none does. A static `declared` resolves to itself.
+        utils::ResolvedCallTarget resolveOverrideTarget(const runtimeTypes::klass::ClassDefinition& receiverClass,
+                                                        const runtimeTypes::klass::MethodDefinition& declared,
+                                                        const std::string& declaringClassName);
         utils::ResolvedCallTarget resolveConstructorTarget(const runtimeTypes::klass::ConstructorDefinition& ctor,
                                                            const std::string& className);
         // `receiver`: the object (heap, stack-promoted or value object) for an
@@ -839,6 +863,17 @@ namespace vm::runtime
                                     const value::Value& instance,
                                     std::span<const value::Value> args,
                                     std::optional<std::exception_ptr>& escaped);
+        // MYT-551: createObject's and constructWith's shared half: a new
+        // instance of `classDef` with `typeBindings` (the native store
+        // attached), then `constructor` run on it (none: the class declares
+        // no constructor). `className` names the class in frames.
+        value::Value constructNew(const NestedEntry& entry,
+                                  const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
+                                  const std::string& className,
+                                  const std::unordered_map<std::string, std::string>& typeBindings,
+                                  const runtimeTypes::klass::ConstructorDefinition* constructor,
+                                  std::span<const value::Value> args,
+                                  std::optional<std::exception_ptr>& escaped);
     };
 
     // MYT-207: out-of-line definition. `inline` lets the same constant live

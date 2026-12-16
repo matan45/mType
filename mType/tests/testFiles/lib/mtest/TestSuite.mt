@@ -4,13 +4,9 @@
 // The empty no-arg constructor lets TestRunner instantiate subclasses
 // reflectively (fresh instance per test).
 //
-// Lifecycle note: TestRunner creates a *fresh* instance for every @Test,
-// but @BeforeAll / @AfterAll hooks run on a single shared "bootstrap"
-// instance (mType's Method.invoke currently needs a non-null receiver, so
-// even static-intent hooks need one). Mutations to `this` inside a
-// @BeforeAll hook are NOT visible to any @Test instance. For state that
-// must persist across tests, use static fields — and remember the hook
-// sees them via the bootstrap `this`.
+// Lifecycle note: TestRunner creates a *fresh* instance for every @Test;
+// @BeforeAll / @AfterAll hooks are static methods (MYT-550) and run with no
+// instance. For state that must persist across tests, use static fields.
 public class TestSuite {
     public constructor() { }
 }

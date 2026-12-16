@@ -5,6 +5,8 @@
 // to the pool, and the call then put a copy of middle()'s frame back, so the
 // same objects were released a second time when the exception reached the
 // catch. Objects allocated after the catch could then share storage.
+// MYT-552: the target's exception arrives wrapped in InvocationTargetException
+// (an Exception, so the catch still matches); its message names the cause.
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/exceptions/Exception.mt";
 
@@ -76,6 +78,6 @@ for (int i = 0; i < 40; i++) {
 print("aliased: " + aliased);
 
 // Expected output:
-// caught: kaboom, before=42
+// caught: Exception: kaboom, before=42
 // pairs distinct: true
 // aliased: 0

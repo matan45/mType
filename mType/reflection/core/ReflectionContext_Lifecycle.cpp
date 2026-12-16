@@ -230,6 +230,8 @@ namespace reflection
 
     void ReflectionContext::onClassRemoved(const runtimeTypes::klass::ClassDefinition& classDef)
     {
+        // MYT-550: a cached call target may dispatch on the removed class.
+        members.forgetInvocationTargets();
         // MYT-543: unloading a reflect-library class (Field, ...) retires every
         // mirror built from it; mirrors are rebuilt from the next load.
         if (mirrorFactory.isMirrorClass(&classDef))

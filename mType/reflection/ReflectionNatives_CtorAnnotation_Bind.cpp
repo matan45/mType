@@ -52,7 +52,7 @@ namespace reflection
             ReflectionErrors::raise(ctx.env, Kind::IllegalArgument, "Constructor does not belong to class '" + classDef->getName() + "'");
         }
 
-        return constructChecked(ctx, *ctorInfo, *classDef, args[2], accessible, "__reflect_newInstanceWithArgs");
+        return constructChecked(ctx, registry, *ctorInfo, args[2], accessible, "__reflect_newInstanceWithArgs");
     }
 
     Value ReflectionNatives::__reflect_getMethodAnnotations(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)

@@ -40,6 +40,16 @@ namespace tests::testSuite
         // construction, in both tiers).
         void setupMyt549Tests();
 
+        // MYT-550: exact-bound Method.invoke and lookup by parameter types
+        // (ReflectionTestSuite_Invocation.cpp, as the two below).
+        void setupMyt550Tests();
+
+        // MYT-551: exact constructors, closed generic construction.
+        void setupMyt551Tests();
+
+        // MYT-552: target exceptions wrapped in InvocationTargetException.
+        void setupMyt552Tests();
+
         // MYT-538: a canary is a fixture holding the desired output of a
         // known defect. It is skipped, with today's behaviour as the reason,
         // until the story named in `name` fixes the defect and sets `fixed`.

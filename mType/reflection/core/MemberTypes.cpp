@@ -195,4 +195,35 @@ namespace reflection
         const TypePtr resolved = mentionsParameter(context, type, scope) ? erase(context, type, scope, 0) : type;
         return TypeMirrorFactory::handleFor(context, resolved, env);
     }
+
+    bool MemberTypes::isTypeParameter(ReflectionContext& context, const TypePtr& type, const TypeScope& scope)
+    {
+        return isBareName(type) && findParameter(context, type->getName(), scope) != nullptr;
+    }
+
+    std::string MemberTypes::erasedName(ReflectionContext& context, const TypePtr& type, const TypeScope& scope)
+    {
+        if (!type) return "Object";
+        if (type->isArray())
+        {
+            return mentionsParameter(context, type, scope) ? std::string("Object") : nameOf(type);
+        }
+        const TypePtr erased = mentionsParameter(context, type, scope) ? erase(context, type, scope, 0) : type;
+        if (erased->isParameterized())
+        {
+            return ::types::TypeConversionUtils::stripNullable(erased->getName());
+        }
+        return nameOf(erased);
+    }
+
+    int64_t MemberTypes::erasedHandleOf(ReflectionContext& context, const TypePtr& type,
+                                        const std::shared_ptr<environment::Environment>& env, const TypeScope& scope)
+    {
+        TypePtr erased = mentionsParameter(context, type, scope) ? erase(context, type, scope, 0) : type;
+        if (!erased->isArray() && erased->isParameterized())
+        {
+            erased = UnifiedType::classType(erased->getName());
+        }
+        return TypeMirrorFactory::handleFor(context, erased, env);
+    }
 }

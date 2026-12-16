@@ -12,6 +12,10 @@ class ReflectiveOperationException extends RuntimeException {
     public constructor() : super("Reflective operation failed") {
     }
 
+    // MYT-552: constructor with message and cause
+    public constructor(string msg, Exception? cause) : super(msg, cause) {
+    }
+
     // Convert to string
     public function toString(): string {
         return "ReflectiveOperationException: " + message;

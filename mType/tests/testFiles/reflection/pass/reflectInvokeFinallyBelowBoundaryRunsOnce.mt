@@ -3,6 +3,8 @@
 // between the catch and Method.invoke, so it belongs to the code that made
 // the native call: the reflective call's own handler search no longer
 // reaches it.
+// MYT-552: the target's exception arrives wrapped in InvocationTargetException
+// (an Exception, so the catch still matches); its message names the cause.
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/exceptions/Exception.mt";
 
@@ -40,5 +42,5 @@ try {
 print("finally ran " + Counter::finallyRuns + " time(s)");
 
 // Expected output:
-// caught: kaboom
+// caught: Exception: kaboom
 // finally ran 1 time(s)
