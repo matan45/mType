@@ -171,7 +171,7 @@ namespace reflection
             int64_t openHandle);
         // (declaring open interface handle, method) of every method the
         // interface lists: its own, then (unless declaredOnly) the inherited
-        // ones, a nearer method of a signature hiding a farther one (MYT-550).
+        // ones, nearer (name, arity) hiding farther.
         std::vector<std::pair<int64_t, std::shared_ptr<runtimeTypes::klass::MethodDefinition>>>
         interfaceMethodHits(const std::shared_ptr<environment::Environment>& env, int64_t openHandle,
                             bool declaredOnly);

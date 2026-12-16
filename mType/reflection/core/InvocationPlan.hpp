@@ -68,6 +68,11 @@ namespace reflection
         std::string displayName;    // "Printer.show(int, Label)", for messages
         std::string declaringName;  // the declaring class or interface ("Printer")
 
+        // A constructor's: the class it instantiates and that class's type
+        // bindings (T -> "Int" for a Box<Int> view; empty for an open class).
+        std::shared_ptr<runtimeTypes::klass::ClassDefinition> instantiated;
+        std::unordered_map<std::string, std::string> typeBindings;
+
         // The cached call target and the receiver class it dispatched for
         // (null: a call that does not dispatch).
         const runtimeTypes::klass::ClassDefinition* cachedReceiver = nullptr;

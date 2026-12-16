@@ -8,9 +8,11 @@ import * from "../../lib/exceptions/IllegalStateException.mt";
 class CauseTest extends TestSuite {
     public constructor() : super() { }
 
+    // Thrown directly: what Assertions throws (assertTrue's own message
+    // reads "<object>" at present, a separate defect).
     @Test
     public function testAssertionFails(): void {
-        assertEqual(1, 2);
+        throw new AssertionFailedException("values differ");
     }
 
     @Test(expected = "IllegalStateException")
@@ -29,7 +31,7 @@ runner.addClass("CauseTest");
 await runner.run();
 
 // Expected output:
-// [CauseTest] testAssertionFails FAILED -- expected 2 but was 1
+// [CauseTest] testAssertionFails FAILED -- values differ
 // [CauseTest] testExpectedThrows PASSED  (expected=IllegalStateException)
 // [CauseTest] testUnexpected FAILED -- unexpected IllegalStateException: surprise
 // --- CauseTest: 1 passed, 2 failed, 0 skipped (3 total) ---

@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <vector>
 #include "core/InvocationBinder.hpp"
+#include "core/InvocationPlan.hpp"
 #include "core/InvocationTargetWrapper.hpp"
 #include "core/MirrorRecords.hpp"
 #include "core/ReflectionContext.hpp"
@@ -129,8 +130,10 @@ namespace reflection
             ReflectionErrors::raise(ctx.env, Kind::IllegalAccess,
                                     "Cannot invoke non-public constructor without setting accessible to true");
         }
-        // MYT-551: the class the mirror instantiates (Box<Int> for a closed view).
-        auto classDef = context.getClass(ctor.instantiatedClass);
+        // MYT-551: the class the mirror instantiates (Box<Int> for a closed
+        // view) and its type bindings, read once into the plan.
+        const InvocationPlan& plan = InvocationBinder::constructorPlan(ctx, context, ctor);
+        const auto& classDef = plan.instantiated;
         if (!classDef)
         {
             throw errors::RuntimeException("Invalid class handle");
@@ -144,10 +147,9 @@ namespace reflection
         // MYT-550 / MYT-551: the arguments checked and converted against this
         // constructor's parameters, then exactly it runs.
         std::vector<Value> values = InvocationBinder::argumentValues(ctx, args, funcName);
-        InvocationBinder::bindArguments(ctx, InvocationBinder::constructorPlan(ctx, context, ctor), values);
-        const auto bindings = context.typeBindingsOf(ctor.instantiatedClass);
+        InvocationBinder::bindArguments(ctx, plan, values);
         Value made = InvocationTargetWrapper::call(ctx.env, [&] {  // MYT-552
-            return ctx.vm->constructWith(classDef, bindings, ctor.constructor.get(), values);
+            return ctx.vm->constructWith(classDef, plan.typeBindings, ctor.constructor.get(), values);
         });
         return asConstructed(std::move(made), *classDef);
     }

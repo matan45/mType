@@ -2,6 +2,7 @@
 // and the field initializers), a class's implicit constructor too, and a
 // closed generic's keeps its type arguments.
 import * from "../../lib/reflect/Class.mt";
+import * from "../../lib/primitives/Int.mt";
 
 class Counter {
     public static int made = 0;

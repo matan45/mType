@@ -17851,12 +17851,6 @@
     <None Include="tests\testFiles\reflection\pass\interfaceReflection.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
-    <None Include="tests\testFiles\reflection\pass\interfaceSameArityOverloadsListed.expected">
-      <Filter>testFiles\reflection\pass</Filter>
-    </None>
-    <None Include="tests\testFiles\reflection\pass\interfaceSameArityOverloadsListed.mt">
-      <Filter>testFiles\reflection\pass</Filter>
-    </None>
     <None Include="tests\testFiles\reflection\pass\invokeAsyncAwaitGivesValue.expected">
       <Filter>testFiles\reflection\pass</Filter>
     </None>

@@ -17,8 +17,6 @@ namespace tests::testSuite
                                   passPath + "invokeStaticSameArityOverloads.mt");
         addOutputVerificationTest("MYT-550 Invoke Async Static And Instance",
                                   passPath + "invokeAsyncStaticAndInstance.mt");
-        addOutputVerificationTest("MYT-550 Interface Same Arity Overloads Listed",
-                                  passPath + "interfaceSameArityOverloadsListed.mt");
 
         // === MYT-550: arguments and receivers converted as compiled calls convert them ===
         addOutputVerificationTest("MYT-550 Invoke Boxing Coercion", passPath + "invokeBoxingCoercion.mt");

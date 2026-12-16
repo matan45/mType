@@ -2,6 +2,34 @@
 
 This file summarizes user-visible changes for mType releases.
 
+## Unreleased — exact invocation, exact constructors, InvocationTargetException (MYT-550 to MYT-552)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| `Method.invoke` | looked the method up again by name and argument count on the receiver: a same-arity overload could run instead (`show(int)` for `show(Label)`) | runs exactly the method the `Method` denotes; an instance method dispatches by its signature on the receiver's class (an override runs, as in Java and C#; private and final methods do not dispatch), a `Method` of an interface runs the receiver's implementation | MYT-550 |
+| Static methods | only through the raw `__reflect_invokeStaticMethod` | `invoke(null, args)` (the parameter is `Object? instance`); a receiver passed to a static method is ignored | MYT-550 |
+| Receivers | objects only (`Int`, `String` and other value classes were refused) | value objects too, and a raw primitive is boxed; null for an instance method, or a receiver of another class, throws `IllegalArgumentException` | MYT-550 |
+| Arguments | passed unchecked | checked and converted before the method runs, as a compiled call converts them: `int` widens to `float`, `int` / `Int` box and unbox, a lambda passes to a functional interface, `null` only to a `?` parameter; a wrong count or an argument that does not fit throws `IllegalArgumentException` | MYT-550 |
+| Lookup by types | `getMethod(name, n)` / `getConstructor(n)` only (the int natives took a type array and used its length) | `getMethod(name, Class[])`, `getDeclaredMethod(name, Class[])`, `getConstructor(Class[])`, `getDeclaredConstructor(Class[])`: the declared types, or their erasure (`Object` for `T`, `Box` for `Box<Int>`), or on a closed generic the type arguments | MYT-550, MYT-551 |
+| `getMethod(name, n)`, `getConstructor(n)` | the first overload with `n` parameters | **breaking:** `IllegalArgumentException` when more than one visible signature has `n` parameters (inherited ones count: `Object`'s `equals(Object)` beside a class's `equals(Point)`) | MYT-550 |
+| `Constructor.newInstance` | built the object by class name, choosing the constructor again from the arguments (the first of an arity for object arguments) and dropping a closed generic's type arguments | runs exactly its constructor with the arguments checked as `invoke`'s; a constructor looked up through `Box<Int>` is its own `Constructor` and makes a `Box<Int>` (its `getDeclaringClass()` stays `Box`) | MYT-551 |
+| `Class.newInstance()` | the public no-argument constructor; a private or missing one gave `NoSuchMethodException` | Java's rules: a non-public one `IllegalAccessException`, none `InstantiationException`; a closed generic keeps its type arguments | MYT-551 |
+| A value class built through reflection | a heap object | a value object, as `new` makes it | MYT-551 |
+| An exception thrown by the invoked method or constructor | reached the caller as it was thrown | **breaking:** wrapped in the new `InvocationTargetException` (a `ReflectiveOperationException`): `getCause()` is the thrown object, the message is `"<Type>: <its message>"`, the stack trace is the cause's. Not wrapped: errors of the reflective call itself, an async method's rejection, and calls through `ScriptAPI` / plugins | MYT-552 |
+| `Exception` | `message`, `stackTrace`; two zero-argument constructors | a nullable `cause` with `getCause()`, and `(string msg, Exception? cause)` constructors on `Exception`, `RuntimeException` and `ReflectiveOperationException`; one zero-argument constructor (message "An exception occurred", the one that ran before) | MYT-552 |
+| `lib/mtest` | `@BeforeAll` / `@AfterAll` ran on a shared bootstrap instance | they must be static and run with no instance (a non-static one fails the suite's tests); test results classify what the test threw, not the wrapper | MYT-550, MYT-552 |
+
+Migration:
+
+| Old | New |
+|---|---|
+| `catch (IllegalStateException e)` around `m.invoke(...)` / `ctor.newInstance(...)` for the target's exception | `catch (InvocationTargetException e)` and `e.getCause()`; a `catch (Exception e)` still matches, but `e` is the wrapper |
+| `getMethod("show", 1)` on a class with two one-parameter `show`s | `getMethod("show", [Class::forName("Label")])` |
+| a non-static `@BeforeAll` / `@AfterAll` | make it `static` |
+| `m.invoke(obj, args)` with an argument of the wrong type that the method used to tolerate | pass a value of the parameter's type |
+
+For hosts: `VirtualMachine` gains `resolveDeclaredTarget(method, definingClass)` (no dispatch), `resolveOverrideTarget(receiverClass, method, declaringClass)` (dispatch by the exact signature) and `constructWith(classDef, typeBindings, constructor, args)` (a given constructor, nothing selected by the arguments). `ScriptAPI::callMethod` / `callStaticMethod` / `createObject` are unchanged and receive the script's own exception. Bytecode compiled against the old `Exception` keeps its own copy of the class; recompile to get `getCause()`.
+
 ## Unreleased — getClass() for every value, reflective calls across libraries, load-path parity (MYT-547 to MYT-549)
 
 | Area | Before | Now | Story |

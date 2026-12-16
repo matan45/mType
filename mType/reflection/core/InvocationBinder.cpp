@@ -147,6 +147,8 @@ namespace reflection
                 }
                 return parameter.generic ? arg : *box;
             }
+            // The common case first: an object of exactly the parameter's class.
+            if (const ClassDefinition* own = classOf(arg); own && own->getName() == parameter.typeName) return arg;
             if (vm::runtime::TypeExecutor::checkInstanceOfByName(arg, parameter.typeName, ctx.env)) return arg;
             return std::nullopt;
         }

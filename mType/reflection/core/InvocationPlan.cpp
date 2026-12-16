@@ -94,6 +94,8 @@ namespace reflection
         }
         plan->declaringName = ownerName(context, ctor.declaringClass);
         plan->displayName = describe("new " + context.canonicalClassName(ctor.instantiatedClass), plan->parameters);
+        plan->instantiated = context.getClass(ctor.instantiatedClass);
+        plan->typeBindings = context.typeBindingsOf(ctor.instantiatedClass);
         return plan;
     }
 }
