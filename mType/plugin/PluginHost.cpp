@@ -11,8 +11,10 @@
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../vm/runtime/VirtualMachine.hpp"
 #include "../errors/RuntimeException.hpp"
+#include "../reflection/core/ProgramCatalog.hpp"
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -289,7 +291,9 @@ namespace plugin
         int hostHasClass(::MTypeContext* ctx, const char* className)
         {
             if (!ctx || !ctx->env || !className) return 0;
-            return ctx->env->getClassRegistry()->hasClass(className) ? 1 : 0;
+            // MYT-559: answered by the reflection core, as script reflection
+            // is: an import alias counts, a compiler-internal name does not.
+            return ::reflection::ProgramCatalog::findClass(ctx->env, className) ? 1 : 0;
         }
         int hostHasFunction(::MTypeContext* ctx, const char* funcName)
         {
@@ -302,7 +306,10 @@ namespace plugin
         void hostListClasses(::MTypeContext* ctx, ::MTypeNameCallback cb, void* userData)
         {
             if (!ctx || !ctx->env || !cb) return;
-            const auto& names = ctx->env->getClassRegistry()->getAllItemNames();
+            // MYT-559: the classes script-side discovery lists
+            // (Library.getClasses): one name per class, in byte order, with no
+            // import alias and no compiler-internal name.
+            const auto names = ::reflection::ProgramCatalog::classNames(ctx->env, std::nullopt);
             for (const auto& name : names)
             {
                 cb(userData, name.c_str());

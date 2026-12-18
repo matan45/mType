@@ -20,7 +20,7 @@ namespace tests::testSuite
                     "reflect/constructors.mt", "reflect/invocationTargetException.mt", "reflect/arrays.mt",
                     "reflect/readAnnotations.mt", "reflect/annotationClassValues.mt", "reflect/inheritedAnnotations.mt",
                     "reflect/annotationToObject.mt", "reflect/identity.mt", "reflect/errors.mt",
-                    "reflect/discovery.mt" } },
+                    "reflect/discovery.mt", "reflect/proxies.mt" } },
                 // The runtime section only (MYT-555): its samples are fixtures.
                 { "website/docs/language/annotations.md",
                   { "annotations/retention.mt", "annotations/arrayParameters.mt" }, false },

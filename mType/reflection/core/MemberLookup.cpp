@@ -7,9 +7,6 @@ namespace reflection
 
     namespace
     {
-        // The class plus ClassDefinition's 20 ancestors.
-        constexpr size_t MAX_CHAIN = 21;
-
         bool isPublic(ast::AccessModifier modifier)
         {
             return modifier == ast::AccessModifier::PUBLIC;

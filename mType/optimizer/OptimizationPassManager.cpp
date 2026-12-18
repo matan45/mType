@@ -5,6 +5,7 @@
 #include "passes/EscapeAnalysisPass.hpp"
 #include "passes/StructuralEqualitySynthesisPass.hpp"
 #include "passes/LombokSynthesisPass.hpp"
+#include "passes/ProxySynthesisPass.hpp"
 
 namespace optimizer
 {
@@ -58,6 +59,14 @@ namespace optimizer
         if (config.isStructuralEqualitySynthesisEnabled())
         {
             registerPass(std::make_unique<passes::StructuralEqualitySynthesisPass>());
+        }
+
+        // MYT-561: proxy classes for @Proxyable interfaces. Their fields are
+        // not int-only, so StructuralEqualitySynthesis leaves them alone on
+        // the next iteration; their bodies then go through the passes below.
+        if (config.isProxySynthesisEnabled())
+        {
+            registerPass(std::make_unique<passes::ProxySynthesisPass>());
         }
 
         if (config.isConstantFoldingEnabled())

@@ -25,7 +25,12 @@ class User {
 
 User u = new User("Alice", 30);
 string raw = Json::serialize(u);
-print(raw);   // {"name":"Alice","age":30}
+print(raw);
+// {
+//     "__type": "User",
+//     "age": 30,
+//     "name": "Alice"
+// }
 ```
 
 For pretty-printed output:
@@ -90,4 +95,4 @@ Json::writeToFileWithOptions("/path/out-pretty.json", u, /*includeStatic=*/true,
 ## See Also
 
 - [Networking / JsonApi](net.md#jsonapi-class) — JSON-over-HTTP convenience wrapper.
-- [Reflection](reflect.md) — `Json` itself is built on the same metadata exposed by `Class`.
+- [Reflection](reflect.md) — `Json` finds a class's fields with the same lookup as `Class`, but reads and writes every instance field the class declares or inherits, whatever its access modifier. Deserializing does not run a constructor, and annotations are ignored.

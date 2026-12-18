@@ -1,0 +1,11 @@
+-> deposit
+<- deposit
+10
+-> deposit
+<- deposit
+15
+-> owner
+<- owner
+ada
+-> deposit
+target threw: negative deposit

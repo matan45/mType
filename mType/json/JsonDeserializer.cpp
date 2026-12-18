@@ -12,6 +12,7 @@
 #include "../value/ValueShim.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../types/UnifiedType.hpp"
+#include "../reflection/core/MemberLookup.hpp"
 
 namespace json
 {
@@ -101,15 +102,8 @@ namespace json
         if (json->hasProperty("__generics"))
             applyGenericBindings(instance, json->getProperty("__generics"));
 
+        // MYT-559: populateInstanceFields visits the inherited fields too.
         populateInstanceFields(instance, classDef, json);
-
-        // Walk parents so inherited fields are populated too.
-        auto parentDef = classDef->getParentClass();
-        while (parentDef)
-        {
-            populateInstanceFields(instance, parentDef, json);
-            parentDef = parentDef->getParentClass();
-        }
 
         if (json->hasProperty("__static"))
             populateStaticFields(classDef, json->getProperty("__static"));
@@ -156,17 +150,20 @@ namespace json
         const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
         const std::shared_ptr<JsonValue>& json)
     {
-        const auto& fields = classDef->getInstanceFields();
+        // MYT-559: the reflection core's instance fields: own first, then
+        // each ancestor's. A name declared at two levels is written twice, by
+        // name (the most-derived slot), the farther level last.
+        reflection::MemberLookup::forEachInstanceField(classDef,
+            [&](const auto&, const std::shared_ptr<runtimeTypes::klass::FieldDefinition>& fieldDef,
+                const std::string& name)
+            {
+                if (!json->hasProperty(name)) return;
 
-        for (const auto& [name, fieldDef] : fields)
-        {
-            if (!json->hasProperty(name)) continue;
-
-            auto fieldJson = json->getProperty(name);
-            std::string fieldType = resolveFieldType(fieldDef, instance);
-            value::Value val = convertToFieldType(fieldJson, fieldType, "field '" + name + "'");
-            instance->setField(name, val);
-        }
+                auto fieldJson = json->getProperty(name);
+                std::string fieldType = resolveFieldType(fieldDef, instance);
+                value::Value val = convertToFieldType(fieldJson, fieldType, "field '" + name + "'");
+                instance->setField(name, val);
+            });
     }
 
     void JsonDeserializer::populateStaticFields(
@@ -175,16 +172,15 @@ namespace json
     {
         if (!staticJson || !staticJson->isObject()) return;
 
-        const auto& staticFields = classDef->getStaticFields();
-
-        for (const auto& [name, fieldDef] : staticFields)
+        // MYT-559: the class's own static fields (declared scope), as before.
+        for (const auto& hit : reflection::MemberLookup::fields(classDef, true))
         {
-            if (!staticJson->hasProperty(name)) continue;
+            if (!hit.definition->isStatic() || !staticJson->hasProperty(hit.name)) continue;
 
-            auto fieldJson = staticJson->getProperty(name);
-            std::string fieldType = resolveFieldTypeFromDef(fieldDef);
-            value::Value val = convertToFieldType(fieldJson, fieldType, "static field '" + name + "'");
-            fieldDef->setValue(val);
+            auto fieldJson = staticJson->getProperty(hit.name);
+            std::string fieldType = resolveFieldTypeFromDef(hit.definition);
+            value::Value val = convertToFieldType(fieldJson, fieldType, "static field '" + hit.name + "'");
+            hit.definition->setValue(val);
         }
     }
 

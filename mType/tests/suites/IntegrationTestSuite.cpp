@@ -657,6 +657,16 @@ namespace tests::testSuite
                                   benchmarkPath + "reflection_array_getset_hot.mt");
         addOutputVerificationTest("Benchmark: reflection_discovery_scan",
                                   benchmarkPath + "reflection_discovery_scan.mt");
+        addOutputVerificationTest("Benchmark: json_deserialize_hot",
+                                  benchmarkPath + "json_deserialize_hot.mt");
+        addOutputVerificationTest("Benchmark: reflection_handle_direct_hot",
+                                  benchmarkPath + "reflection_handle_direct_hot.mt");
+        addOutputVerificationTest("Benchmark: reflection_handle_invoke_hot",
+                                  benchmarkPath + "reflection_handle_invoke_hot.mt");
+        addOutputVerificationTest("Benchmark: reflection_handle_bound_hot",
+                                  benchmarkPath + "reflection_handle_bound_hot.mt");
+        addOutputVerificationTest("Benchmark: reflection_handle_lambda_hot",
+                                  benchmarkPath + "reflection_handle_lambda_hot.mt");
         addOutputVerificationTest("Benchmark: reflection_field_getset_hot",
                                   benchmarkPath + "reflection_field_getset_hot.mt");
         addOutputVerificationTest("Benchmark: reflection_getclass_hot",

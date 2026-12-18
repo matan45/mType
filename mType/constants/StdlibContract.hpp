@@ -293,6 +293,17 @@ namespace constants::stdlib {
         // older engine (an undefined native) before the stamp is read.
         constexpr int ABI_VERSION = 1;
         constexpr const char* CLASS_ABI_FIELD = "REFLECT_ABI";
+
+        // MYT-561 (experimental): what ProxySynthesisPass writes into the
+        // class it generates for a @Proxyable interface (reflect/Proxy.mt).
+        constexpr const char* PROXY = "Proxy";
+        constexpr const char* PROXY_CLASS_PREFIX = "$Proxy$";
+        constexpr const char* PROXY_METHODS_OF = "_methodsOf";
+        constexpr const char* PROXY_CHECK_RETURN = "_checkReturn";
+        constexpr const char* INVOCATION_HANDLER = "InvocationHandler";
+        constexpr const char* INVOCATION_HANDLER_INVOKE = "invoke";
+        constexpr ContractMethod PROXY_METHODS[] = { { PROXY_METHODS_OF, 3 }, { PROXY_CHECK_RETURN, 2 } };
+        constexpr ContractMethod INVOCATION_HANDLER_METHODS[] = { { INVOCATION_HANDLER_INVOKE, 3 } };
     }
 
     constexpr ContractType CLASSES[] = {
@@ -319,11 +330,14 @@ namespace constants::stdlib {
         // MYT-556: and Library (Class.getLibrary() names it).
         { reflect::LIBRARY, "reflect/Class.mt", reflect::LIBRARY_FIELDS },
         { reflect::ACCESSIBLE_OBJECT, "reflect/AccessibleObject.mt", reflect::ACCESSIBLE_OBJECT_FIELDS },
+        // MYT-561: the helpers a generated proxy class calls.
+        { reflect::PROXY, "reflect/Proxy.mt", {}, {}, reflect::PROXY_METHODS },
     };
 
     constexpr ContractType INTERFACES[] = {
         { iterable::NAME, "Iterable.mt", {}, {}, iterable::METHODS },
         { iterator::NAME, "Iterator.mt", {}, {}, iterator::METHODS },
+        { reflect::INVOCATION_HANDLER, "reflect/Proxy.mt", {}, {}, reflect::INVOCATION_HANDLER_METHODS },
     };
 
     constexpr ContractType BOX_CLASSES[] = {

@@ -57,6 +57,17 @@ namespace reflection
         static std::vector<ClassPtr> classesWithAnnotation(const EnvPtr& env, const std::optional<std::string>& library,
                                                            const std::string& annotationName);
 
+        /// MYT-559: the names of classes(env, library), each class's own name
+        /// (an import alias is not a second entry). The plugin ABI's
+        /// listClasses.
+        static std::vector<std::string> classNames(const EnvPtr& env, const std::optional<std::string>& library);
+
+        /// MYT-559: the class registered under `name` (an import alias
+        /// resolves, as in Class.forName), or null when there is none or when
+        /// the name, or the class's own name, is compiler-internal. A direct
+        /// registry lookup, not a scan. The plugin ABI's hasClass.
+        static ClassPtr findClass(const EnvPtr& env, const std::string& name);
+
         /// The library a definition belongs to (MAIN for the main program's).
         static std::string libraryOf(const runtimeTypes::klass::ClassDefinition& classDef);
         static std::string libraryOf(const runtimeTypes::klass::InterfaceDefinition& iface);

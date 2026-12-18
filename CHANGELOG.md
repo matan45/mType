@@ -2,6 +2,18 @@
 
 This file summarizes user-visible changes for mType releases.
 
+## Unreleased — host convergence, method handles and interface proxies (MYT-559 to MYT-561)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| Plugin ABI `listClasses` | every registered name: import aliases (`MyInt` beside `Int`) and compiler-internal names (`$Lambda$…` with an address in it, `__…`) included | the classes `Library.getClasses` lists, from the reflection core (`ProgramCatalog`): one name per class, the class's own name, in byte order, with no import alias and no compiler-internal name. ABI version unchanged (2) | MYT-559 |
+| Plugin ABI `hasClass` | 1 for any registered name | an import alias still answers 1; a compiler-internal name (`$` or `__` in front, `<` anywhere) answers 0. `makeObject` is unchanged | MYT-559 |
+| `Json` deserialization | walked the class chain itself | takes its fields from the reflection core (`MemberLookup::forEachInstanceField`); behaviour unchanged and not slower (new fixtures pin private and protected inherited fields, three levels, statics, generics, value classes, no constructor run, and a name a subclass declares again) | MYT-559 |
+| Embedding inventory | — | `docs/embedding-inventory.md`: every host-facing reflection function and plugin ABI entry, and whether it goes through the reflection core (the first sections of the MYT-485 inventory) | MYT-559 |
+| Method handles | — | spike, no new API: a pre-bound handle saves about 1%, while `Method.invoke`'s own `.mt` wrapper frame is about 35% of its cost; decision and follow-up in `docs/spikes/MYT-560-method-handles.md`; new benchmarks `reflection_handle_{direct,invoke,bound,lambda}_hot` | MYT-560 |
+| Interface proxies | — | experimental: `@Proxyable` on an interface generates its proxy class at compile time (`ProxySynthesisPass`); new `lib/reflect/Proxy.mt` with `InvocationHandler` and `Proxy::newProxyInstance(iface, handler)`. Version 1 rules and the spike verdict in `docs/spikes/MYT-561-interface-proxies.md` | MYT-561 |
+| Docs | `json.md`'s serialize sample showed `{"name":"Alice","age":30}` | the real output (indented, `__type`, sorted keys) | MYT-559 |
+
 ## Unreleased — discovery, reflective arrays, closed-generic member views (MYT-556 to MYT-558)
 
 | Area | Before | Now | Story |

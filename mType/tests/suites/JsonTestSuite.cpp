@@ -86,6 +86,29 @@ namespace tests::testSuite
         addOutputVerificationTest("Unicode And Escapes Round Trip",
                                   passPath + "jsonUnicodeRoundTrip.mt");
 
+        // === MYT-559: FIELD TABLES FROM reflection::MemberLookup ===
+        // Written green against the deserializer's own parent walk; they pin
+        // the behaviour MYT-559 keeps (access ignored, every level of the
+        // chain, statics of the class itself, a redeclared name written twice).
+        addOutputVerificationTest("MYT-559 Private And Protected Inherited Fields",
+                                  passPath + "deserializePrivateInherited.mt");
+        addOutputVerificationTest("MYT-559 Three Levels Of Fields",
+                                  passPath + "deserializeMultiLevel.mt");
+        addOutputVerificationTest("MYT-559 Redeclared Field Name",
+                                  passPath + "deserializeShadowedField.mt");
+        addOutputVerificationTest("MYT-559 Static Fields Of The Class Itself",
+                                  passPath + "deserializeStatic.mt");
+        addOutputVerificationTest("MYT-559 Generic Field Binding",
+                                  passPath + "deserializeGenericField.mt");
+        addOutputVerificationTest("MYT-559 Value Class Nested And Top Level",
+                                  passPath + "deserializeValueClass.mt");
+        addOutputVerificationTest("MYT-559 No Constructor Runs",
+                                  passPath + "deserializeNoConstructor.mt");
+        addTestFromFile("MYT-559 Redeclared Field Converted With The Superclass Type",
+                        errorPath + "shadowedFieldTypeMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "JSON deserialization type mismatch for field 'x': expected int, got string");
+
         // === CANARIES (MYT-388: DESERIALIZATION IGNORES FIELD TYPES) ===
         // JsonDeserializer sets fields directly from the parsed value without
         // checking the declared type — a JSON string lands intact in an

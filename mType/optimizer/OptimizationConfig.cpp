@@ -9,6 +9,7 @@ namespace optimizer
         , enableEscapeAnalysis(true)
         , enableStructuralEqualitySynthesis(true)
         , enableLombokSynthesis(true)
+        , enableProxySynthesis(true)
         , maxPassIterations(50)
         , timeoutPerPass(std::chrono::milliseconds(5000))
     {
@@ -27,6 +28,7 @@ namespace optimizer
         config.enableEscapeAnalysis = false;
         config.enableStructuralEqualitySynthesis = false;
         config.enableLombokSynthesis = false;
+        config.enableProxySynthesis = false;
         return config;
     }
 
@@ -57,6 +59,12 @@ namespace optimizer
     OptimizationConfig& OptimizationConfig::setLombokSynthesis(bool enable)
     {
         enableLombokSynthesis = enable;
+        return *this;
+    }
+
+    OptimizationConfig& OptimizationConfig::setProxySynthesis(bool enable)
+    {
+        enableProxySynthesis = enable;
         return *this;
     }
 

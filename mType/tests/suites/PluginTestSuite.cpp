@@ -22,7 +22,9 @@
 #include "../../plugin/PluginHost.hpp"
 #include "../../plugin/PluginLoader.hpp"
 #include "../../plugin/PluginNatives.hpp"
+#include "../../reflection/core/ProgramCatalog.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -97,6 +99,50 @@ namespace tests::testSuite
             env->getNativeRegistry()->registerNativeFunction(name, d);
             return binding;
         }
+
+        /* MYT-559: what the host's listClasses and hasClass report, collected
+         * by a synthetic plugin native (the real trampoline and context). */
+        struct CatalogProbe
+        {
+            std::vector<std::string> listed;
+            std::vector<std::string> queried;  // names hasClass is asked about
+            std::vector<int> answers;          // hasClass per queried name
+        };
+
+        std::unique_ptr<::plugin::PluginNativeBinding>
+        installCatalogProbe(std::shared_ptr<::environment::Environment> env,
+                            const std::string& name, CatalogProbe& probe)
+        {
+            auto fn = +[](void* ud, ::MTypeContext* ctx,
+                          const ::MTypeValue* const*, int) -> ::MTypeValue* {
+                const ::MTypePluginHost* host = ::plugin::getHostVTable();
+                auto* p = static_cast<CatalogProbe*>(ud);
+                p->listed.clear();
+                p->answers.clear();
+                host->listClasses(ctx, +[](void* u, const char* className) {
+                    static_cast<CatalogProbe*>(u)->listed.emplace_back(className);
+                }, p);
+                for (const auto& queried : p->queried)
+                {
+                    p->answers.push_back(host->hasClass(ctx, queried.c_str()));
+                }
+                return host->makeNull(ctx);
+            };
+            return installSyntheticPlugin(std::move(env), name, fn, &probe);
+        }
+
+        size_t countOf(const std::vector<std::string>& names, const std::string& name)
+        {
+            return static_cast<size_t>(std::count(names.begin(), names.end(), name));
+        }
+
+        /* Byte order with no name twice. */
+        bool strictlyAscending(const std::vector<std::string>& names)
+        {
+            return std::adjacent_find(names.begin(), names.end(),
+                                      [](const std::string& a, const std::string& b) { return !(a < b); })
+                   == names.end();
+        }
     }
 
     void PluginTestSuite::setupTests()
@@ -108,6 +154,7 @@ namespace tests::testSuite
         setupReentrancyTests();
         setupLoaderValidationTests();
         setupIntegrationTests();
+        setupCatalogTests();
     }
 
     /* ============================================================
@@ -1151,6 +1198,76 @@ namespace tests::testSuite
                 require(env->getNativeRegistry()->hasNativeFunction(
                             "__pt_fixture_plus_seven"),
                         "fixture native should be registered");
+            });
+    }
+
+    /* ============================================================
+     * MYT-559: hasClass / listClasses answered by reflection::ProgramCatalog
+     * ============================================================ */
+
+    void PluginTestSuite::setupCatalogTests()
+    {
+        addCallbackTest("MYT-559 listClasses: one name per class, no alias or internal name, byte order",
+            "",
+            [](services::ScriptAPI&) {
+                auto env = ::environment::EnvironmentBuilder().build();
+                auto vm = std::make_shared<::vm::runtime::VirtualMachine>(env);
+
+                auto hostClass = std::make_shared<::runtimeTypes::klass::ClassDefinition>("PtHost");
+                env->registerClass("PtHost", hostClass);
+                env->registerClass("PtAlias", hostClass);  // what an import alias does
+                env->registerClass("__pt_hidden",
+                                   std::make_shared<::runtimeTypes::klass::ClassDefinition>("__pt_hidden"));
+                env->registerClass("$PtSynth",
+                                   std::make_shared<::runtimeTypes::klass::ClassDefinition>("$PtSynth"));
+
+                CatalogProbe probe;
+                probe.queried = { "PtHost", "PtAlias", "__pt_hidden", "$PtSynth", "PtMissing" };
+                auto binding = installCatalogProbe(env, "__pt_catalog_probe", probe);
+                invokeNative(env->getNativeRegistry()->findNativeFunction("__pt_catalog_probe"), env, vm, {});
+
+                require(countOf(probe.listed, "PtHost") == 1, "PtHost should be listed once");
+                require(countOf(probe.listed, "PtAlias") == 0, "an alias name should not be listed");
+                require(countOf(probe.listed, "__pt_hidden") == 0, "a '__' name should not be listed");
+                require(countOf(probe.listed, "$PtSynth") == 0, "a '$' name should not be listed");
+                require(strictlyAscending(probe.listed), "listClasses should be in byte order, no duplicates");
+                require(probe.listed == ::reflection::ProgramCatalog::classNames(env, std::nullopt),
+                        "listClasses should list exactly ProgramCatalog::classNames");
+                require(probe.answers == std::vector<int>{ 1, 1, 0, 0, 0 },
+                        "hasClass should be 1 for a class and its alias, 0 for internal and missing names");
+            });
+
+        addCallbackTest("MYT-559 listClasses agrees with script discovery; every listed name has hasClass 1",
+            "mType/tests/testFiles/plugin/catalogProbe_bootstrap.mt",
+            [](services::ScriptAPI& api) {
+                auto env = api.getEnvironment();
+                CatalogProbe probe;
+                probe.queried = { "Int", "MyInt", "CatalogProbeBox" };
+                auto binding = installCatalogProbe(env, "__native__pt_catalog_agree", probe);
+                api.callFunction("__native__pt_catalog_agree", {});
+
+                require(countOf(probe.listed, "Int") == 1, "Int should be listed once");
+                require(countOf(probe.listed, "MyInt") == 0, "the alias MyInt should not be listed");
+                require(countOf(probe.listed, "CatalogProbeBox") == 1, "CatalogProbeBox should be listed");
+                require(probe.answers == std::vector<int>{ 1, 1, 1 },
+                        "hasClass should be 1 for Int, its alias MyInt and CatalogProbeBox");
+                require(probe.listed == ::reflection::ProgramCatalog::classNames(env, std::nullopt),
+                        "listClasses should list what Library.getClasses lists (ProgramCatalog)");
+
+                const std::vector<std::string> listed = probe.listed;
+                probe.queried = listed;
+                api.callFunction("__native__pt_catalog_agree", {});
+                for (size_t i = 0; i < listed.size(); ++i)
+                {
+                    require(probe.answers[i] == 1, "hasClass should be 1 for listed class " + listed[i]);
+                }
+            });
+
+        addCallbackTest("MYT-559 plugin ABI version stays 2 (no host-table change)",
+            "",
+            [](services::ScriptAPI&) {
+                require(MTYPE_PLUGIN_ABI_VERSION == 2u, "MTYPE_PLUGIN_ABI_VERSION should stay 2");
+                require(::plugin::getHostVTable()->abiVersion == 2u, "the host table should report ABI 2");
             });
     }
 }

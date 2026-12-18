@@ -1175,6 +1175,9 @@
     <ClCompile Include="tests\suites\ReflectionTestSuite_Parity.cpp">
       <Filter>suites</Filter>
     </ClCompile>
+    <ClCompile Include="tests\suites\ReflectionTestSuite_Proxies.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
     <ClCompile Include="tests\suites\ReflectionTestSuite_Views.cpp">
       <Filter>suites</Filter>
     </ClCompile>
@@ -3787,6 +3790,12 @@
     <None Include="tests\testFiles\benchmarks\interface_dispatch_collections_hot.mt">
       <Filter>testFiles\benchmarks</Filter>
     </None>
+    <None Include="tests\testFiles\benchmarks\json_deserialize_hot.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\json_deserialize_hot.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
     <None Include="tests\testFiles\benchmarks\lambda_call_hot.expected">
       <Filter>testFiles\benchmarks</Filter>
     </None>
@@ -3965,6 +3974,30 @@
       <Filter>testFiles\benchmarks</Filter>
     </None>
     <None Include="tests\testFiles\benchmarks\reflection_getclass_hot.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\reflection_handle_bound_hot.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\reflection_handle_bound_hot.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\reflection_handle_direct_hot.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\reflection_handle_direct_hot.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\reflection_handle_invoke_hot.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\reflection_handle_invoke_hot.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\reflection_handle_lambda_hot.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\reflection_handle_lambda_hot.mt">
       <Filter>testFiles\benchmarks</Filter>
     </None>
     <None Include="tests\testFiles\benchmarks\reflection_invoke_hot.expected">
@@ -8534,6 +8567,12 @@
       <Filter>testFiles\docExamples\reflect</Filter>
     </None>
     <None Include="tests\testFiles\docExamples\reflect\parameters.mt">
+      <Filter>testFiles\docExamples\reflect</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\reflect\proxies.expected">
+      <Filter>testFiles\docExamples\reflect</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\reflect\proxies.mt">
       <Filter>testFiles\docExamples\reflect</Filter>
     </None>
     <None Include="tests\testFiles\docExamples\reflect\readAnnotations.expected">
@@ -14587,6 +14626,9 @@
     <None Include="tests\testFiles\json\error\invalidJson.mt">
       <Filter>testFiles\json\error</Filter>
     </None>
+    <None Include="tests\testFiles\json\error\shadowedFieldTypeMismatch.mt">
+      <Filter>testFiles\json\error</Filter>
+    </None>
     <None Include="tests\testFiles\json\error\truncatedJson.mt">
       <Filter>testFiles\json\error</Filter>
     </None>
@@ -14602,16 +14644,58 @@
     <None Include="tests\testFiles\json\pass\deserializeArray.mt">
       <Filter>testFiles\json\pass</Filter>
     </None>
+    <None Include="tests\testFiles\json\pass\deserializeGenericField.expected">
+      <Filter>testFiles\json\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\json\pass\deserializeGenericField.mt">
+      <Filter>testFiles\json\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\json\pass\deserializeMultiLevel.expected">
+      <Filter>testFiles\json\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\json\pass\deserializeMultiLevel.mt">
+      <Filter>testFiles\json\pass</Filter>
+    </None>
     <None Include="tests\testFiles\json\pass\deserializeNested.expected">
       <Filter>testFiles\json\pass</Filter>
     </None>
     <None Include="tests\testFiles\json\pass\deserializeNested.mt">
       <Filter>testFiles\json\pass</Filter>
     </None>
+    <None Include="tests\testFiles\json\pass\deserializeNoConstructor.expected">
+      <Filter>testFiles\json\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\json\pass\deserializeNoConstructor.mt">
+      <Filter>testFiles\json\pass</Filter>
+    </None>
     <None Include="tests\testFiles\json\pass\deserializeObject.expected">
       <Filter>testFiles\json\pass</Filter>
     </None>
     <None Include="tests\testFiles\json\pass\deserializeObject.mt">
+      <Filter>testFiles\json\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\json\pass\deserializePrivateInherited.expected">
+      <Filter>testFiles\json\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\json\pass\deserializePrivateInherited.mt">
+      <Filter>testFiles\json\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\json\pass\deserializeShadowedField.expected">
+      <Filter>testFiles\json\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\json\pass\deserializeShadowedField.mt">
+      <Filter>testFiles\json\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\json\pass\deserializeStatic.expected">
+      <Filter>testFiles\json\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\json\pass\deserializeStatic.mt">
+      <Filter>testFiles\json\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\json\pass\deserializeValueClass.expected">
+      <Filter>testFiles\json\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\json\pass\deserializeValueClass.mt">
       <Filter>testFiles\json\pass</Filter>
     </None>
     <None Include="tests\testFiles\json\pass\fileIO.expected">
@@ -15683,6 +15767,9 @@
       <Filter>testFiles\lib\reflect</Filter>
     </None>
     <None Include="tests\testFiles\lib\reflect\Parameter.mt">
+      <Filter>testFiles\lib\reflect</Filter>
+    </None>
+    <None Include="tests\testFiles\lib\reflect\Proxy.mt">
       <Filter>testFiles\lib\reflect</Filter>
     </None>
     <None Include="tests\testFiles\lib\stream\Collector.mt">
@@ -17563,6 +17650,9 @@
     <None Include="tests\testFiles\parity\pass\parityStreamPipelineCollect.mt">
       <Filter>testFiles\parity\pass</Filter>
     </None>
+    <None Include="tests\testFiles\plugin\catalogProbe_bootstrap.mt">
+      <Filter>testFiles\plugin</Filter>
+    </None>
     <None Include="tests\testFiles\plugin\pluginProbe_bootstrap.mt">
       <Filter>testFiles\plugin</Filter>
     </None>
@@ -17702,6 +17792,24 @@
       <Filter>testFiles\reflection\error</Filter>
     </None>
     <None Include="tests\testFiles\reflection\error\privateMethodAccess.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\error\proxyAsyncMethod.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\error\proxyGenericInterface.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\error\proxyNotInterface.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\error\proxyNotProxyable.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\error\proxyNullReturnForPrimitive.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\error\proxySameNameAndArity.mt">
       <Filter>testFiles\reflection\error</Filter>
     </None>
     <None Include="tests\testFiles\reflection\error\reflectForNameNull.mt">
@@ -18776,6 +18884,48 @@
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\protectedFieldModifiers.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\proxyDelegate.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\proxyDelegate.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\proxyExtendsInterface.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\proxyExtendsInterface.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\proxyForwarding.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\proxyForwarding.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\proxyHiddenFromDiscovery.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\proxyHiddenFromDiscovery.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\proxyHotLoop.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\proxyHotLoop.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\proxyMatchesHandWritten.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\proxyMatchesHandWritten.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\proxyValueClassArg.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\proxyValueClassArg.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\reflectAbiStamp.expected">

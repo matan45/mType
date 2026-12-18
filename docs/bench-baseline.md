@@ -289,6 +289,32 @@ A/B of a control built from HEAD `358d7b3b` (`build.bat --src` of a `git archive
 - **New:** `reflection_array_getset_hot` (MYT-557; `Array::set` on an `int[64]` and an `Animal[64]`, `Array::get`, `Array::getLength`, 400000 rounds): 1132.95 ms JIT, 986.58 ms `--no-jit` (median of the default iterations, candidate only).
 - **Changed:** `reflection_discovery_scan` now finds its six suites each round with `Library::findClassesWithAnnotation` (a registry scan) instead of a fixed list of names (MYT-556); its output gains `suites=22500`. Candidate 1331.14 ms JIT, 1945.58 ms `--no-jit`; the old workload on the control 1343.50 / 1925.38 ms. The rows of earlier sections measured the old workload.
 
+### MYT-559..561: Json on the reflection core, method-handle and proxy spikes (2026-12-18, branch MYT-559-561)
+
+A/B as for MYT-556..558:
+- **Control:** built from HEAD `ed6dc9ef` with `build.bat --src` of a `git archive` export, compiling the same translation units the branch changes, run from the export with HEAD's `lib`.
+- **Candidate:** the branch's scratch build, run from the working tree.
+- Both exes in the same directory, alternating, 5 rounds, pinned to the P-cores.
+- Median of the run medians in ms. p is an exact two-sided permutation test on the run medians (the smallest possible p with 5 + 5 runs is 0.008).
+
+| Benchmark | JIT ctl | JIT new | ratio | p | `--no-jit` ctl | `--no-jit` new | ratio | p |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `json_deserialize_hot` | 1069.24 | 1077.52 | 1.008 | 0.873 | 1189.41 | 1204.07 | 1.012 | 0.016 |
+| `reflection_invoke_hot` | 1665.53 | 1657.12 | 0.995 | 0.286 | 1972.70 | 1932.21 | 0.979 | 0.008 |
+| `reflection_lookup_hot` | 867.99 | 801.82 | 0.924 | 0.008 | 1230.61 | 1210.38 | 0.984 | 0.016 |
+
+- **No regression of 3 % or more.**
+  - `json_deserialize_hot` is new (MYT-559). It deserializes a `Team` of 40 `Person` objects (private and protected inherited fields, a nested `Address`, an `int[]`, a value class) 4000 times, then a single `Address` 250,000 times.
+  - It reads +0.8 % with the JIT (not significant) and +1.2 % with `--no-jit` (p 0.016). That is within the code-placement noise: the two reflection rows run no changed code and moved −0.5 % to −7.6 %.
+- **A first design was slower and was dropped.**
+  - A per-call field table (`MemberLookup::instanceFields`, a vector of hits built per class per call) made the one-small-object-per-call phase 17 % slower with the JIT and 23 % slower with `--no-jit`.
+  - The allocation-free visitor that landed (`MemberLookup::forEachInstanceField`) measured equal or faster than the old parent walk in both phases and both tiers, before the final A/B above.
+- **New, MYT-560:** `reflection_handle_{direct,invoke,bound,lambda}_hot`. The numbers and the decision are in `docs/spikes/MYT-560-method-handles.md`. Spike medians, JIT / `--no-jit`:
+  - direct: 557.9 / 1228.1
+  - invoke: 1602.9 / 1928.6
+  - bound: 1699.8 / 2818.0
+  - lambda: 961.3 / 1623.5
+
 ### `list_sort_hot`: sorted and reversed input
 
 `SortUtils::quicksort` (`mType/tests/testFiles/lib/utils/SortUtils.mt:24-49`)

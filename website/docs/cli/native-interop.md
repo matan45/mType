@@ -128,8 +128,8 @@ The `MTypePluginHost` struct is a function-pointer table (no C++ types cross the
 | **Objects (read+write)** | `objGet(obj, fieldName)`, `objSet(obj, fieldName, v)` — class must already be registered in the engine's `ClassRegistry` |
 | **Registration** | `registerFunction(ctx, name, fn, userData)` — call from `mtype_plugin_register` only |
 | **Errors** | `raiseError(ctx, type, message)` — non-throwing; the host trampoline rethrows after the plugin returns |
-| **Existence checks** *(ABI v2)* | `hasClass(ctx, name)`, `hasFunction(ctx, name)` — `hasFunction` covers both global mType functions and registered natives |
-| **Enumeration** *(ABI v2)* | `listClasses(ctx, cb, userData)`, `listFunctions(ctx, cb, userData)` — invoke `cb(userData, name)` once per registered name in alphabetical order |
+| **Existence checks** *(ABI v2)* | `hasClass(ctx, name)`, `hasFunction(ctx, name)` — `hasClass` answers as script reflection does: an import alias counts, a compiler-internal name (`$` or `__` in front, `<` anywhere) does not; `hasFunction` covers both global mType functions and registered natives |
+| **Enumeration** *(ABI v2)* | `listClasses(ctx, cb, userData)`, `listFunctions(ctx, cb, userData)` — invoke `cb(userData, name)` once per name. `listClasses` lists the classes `Library.getClasses` lists: one name per class, in byte order, no import alias and no compiler-internal name. `listFunctions` lists the mType functions, then the registered natives, each in alphabetical order |
 | **Reentrancy** *(ABI v2)* | `callFunction(ctx, name, args, argc)`, `callMethod(ctx, receiver, name, args, argc)` — call back into mType from a plugin native; runs on the VM thread, saves/restores VM IP and call stack across the inner execution |
 
 ### Lifetime, errors, and ABI versioning
@@ -246,4 +246,5 @@ Use the second one as a smoke test when adding `@Script` classes.
 - [Annotations — `@Script`](../language/annotations.md)
 - [Async / Await](../language/async-await.md) — async methods called from C++ are scheduled on the VM event loop
 - [Reflection](../stdlib/reflect.md) — for discovering classes and methods at runtime from inside mType
+- [`docs/embedding-inventory.md`](https://github.com/matan45/mType/blob/dev/docs/embedding-inventory.md) — every host-facing reflection function, and whether it goes through the reflection core
 - [`languageserver/README.md`](https://github.com/matan45/mType/blob/dev/languageserver/README.md) — the LSP server's embedding pattern is a working example of `ScriptAPI` use

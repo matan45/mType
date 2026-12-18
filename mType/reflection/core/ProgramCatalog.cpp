@@ -123,6 +123,21 @@ namespace reflection
         return result;
     }
 
+    std::vector<std::string> ProgramCatalog::classNames(const EnvPtr& env, const std::optional<std::string>& library)
+    {
+        std::vector<std::string> names;
+        for (const auto& classDef : classes(env, library)) names.push_back(classDef->getName());
+        return names;
+    }
+
+    ProgramCatalog::ClassPtr ProgramCatalog::findClass(const EnvPtr& env, const std::string& name)
+    {
+        auto registry = env ? env->getClassRegistry() : nullptr;
+        if (!registry || isInternal(name)) return nullptr;
+        auto classDef = registry->findClass(name);
+        return classDef && !isInternal(classDef->getName()) ? classDef : nullptr;
+    }
+
     std::string ProgramCatalog::libraryOf(const runtimeTypes::klass::ClassDefinition& classDef)
     {
         const std::string& library = classDef.getOrigin().library;

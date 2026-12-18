@@ -57,6 +57,26 @@ namespace reflection
         static std::optional<FieldHit> findField(const ClassPtr& cls, const std::string& name, bool declaredOnly);
         static std::vector<FieldHit> fields(const ClassPtr& cls, bool declaredOnly);
 
+        /// MYT-559: calls visit(owner, field, name) for every instance field
+        /// an object of `cls` holds, whatever its access: the class's own
+        /// fields, then each ancestor's, nearest first (within a class, in its
+        /// field map's order). Nothing is hidden: a name a subclass declares
+        /// again is visited at both levels, because each declaration has its
+        /// own slot (MYT-212). Static fields are not visited. Allocates
+        /// nothing: Json's deserializer walks it once per object.
+        template<typename Visit>
+        static void forEachInstanceField(const ClassPtr& cls, Visit&& visit)
+        {
+            size_t depth = 0;
+            for (auto level = cls; level && depth < MAX_CHAIN; level = level->getParentClass(), ++depth)
+            {
+                for (const auto& [name, field] : level->getInstanceFields())
+                {
+                    visit(level, field, name);
+                }
+            }
+        }
+
         static std::optional<MethodHit> findMethod(const ClassPtr& cls, const std::string& name,
                                                    size_t paramCount, bool declaredOnly);
         static std::vector<MethodHit> methods(const ClassPtr& cls, bool declaredOnly);
@@ -70,6 +90,9 @@ namespace reflection
         static bool isSameOrSubclass(const ClassPtr& cls, const runtimeTypes::klass::ClassDefinition* ancestor);
 
     private:
+        // The class plus ClassDefinition's 20 ancestors.
+        static constexpr size_t MAX_CHAIN = 21;
+
         // The class and its ancestors, nearest first (bounded depth).
         static std::vector<ClassPtr> chainOf(const ClassPtr& cls);
 

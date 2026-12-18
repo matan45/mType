@@ -135,14 +135,21 @@ typedef struct MTypePluginHost {
 
     /* ---- ABI v2: enumeration and reentrancy ---- */
 
-    /* Existence checks. Return 1 if present, 0 otherwise. hasFunction looks at
-     * both global mType functions and registered natives (in that order). */
+    /* Existence checks. Return 1 if present, 0 otherwise. hasClass answers as
+     * script reflection does (MYT-559): an import alias of a class counts, a
+     * compiler-internal name ('$' or "__" in front, '<' anywhere) does not.
+     * hasFunction looks at both global mType functions and registered natives
+     * (in that order). */
     int         (*hasClass)   (MTypeContext* ctx, const char* className);
     int         (*hasFunction)(MTypeContext* ctx, const char* funcName);
 
-    /* Enumerate every registered class / function name in alphabetical order.
-     * The callback is invoked once per name. Each `name` is owned by the host
-     * registry and is valid only for the duration of that callback invocation. */
+    /* listClasses: one name per class (the class's own name), in byte order,
+     * leaving out import aliases and compiler-internal names: the classes
+     * script-side discovery (Library.getClasses) lists (MYT-559).
+     * listFunctions: the global mType function names in alphabetical order,
+     * then the registered native names in alphabetical order.
+     * The callback is invoked once per name. Each `name` is valid only for the
+     * duration of that callback invocation. */
     void        (*listClasses)  (MTypeContext* ctx, MTypeNameCallback cb, void* userData);
     void        (*listFunctions)(MTypeContext* ctx, MTypeNameCallback cb, void* userData);
 

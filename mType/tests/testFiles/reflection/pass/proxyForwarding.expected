@@ -1,0 +1,15 @@
+call greet args=1
+hi bob
+true
+call count args=0
+43
+call reset args=0
+call flag args=2
+true
+call ratio args=1
+2.5
+call next args=0
+true
+6
+true
+$Proxy$Greeter

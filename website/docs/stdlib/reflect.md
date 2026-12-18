@@ -743,6 +743,54 @@ print(helper.getSourceFile().endsWith("discovery.mt"));  // true: where it is de
 
 `Library::load(path)` loads a `.mtcLib` at run time (its classes become visible to `Class::forName`), and `Library::unload(name)` unloads it: the classes and interfaces it registered go, with their reflection objects (a class the program had registered first, such as a copy of `Class` the library bundles, stays), and a `Library` kept from before throws `IllegalStateException`; loading the library again makes a new one. The main program cannot be unloaded. A rebuild (`ScriptInterpreter::resetForRebuild`) releases the loaded libraries too.
 
+## Interface proxies (experimental)
+
+`lib/reflect/Proxy.mt` (MYT-561) makes an object that implements an interface and passes every call to an `InvocationHandler`, as Java's `java.lang.reflect.Proxy` does. mType generates no code at run time, so the proxy class is generated when the script is compiled, for an interface marked `@Proxyable`. It is named `$Proxy$` followed by the interface name: user code cannot write that name and discovery leaves it out, but `getClass()` and `Class::forName` see it.
+
+`Proxy::newProxyInstance(iface, handler)` returns the proxy as an `Object`; cast it to the interface.
+
+**What the handler receives:** the proxy, the interface's `Method` (the same object `getMethod` returns) and the arguments as they were passed.
+
+**What the handler returns:**
+- a box for a primitive return type (an `Int` for `int`);
+- an object for a class or interface type;
+- anything for a `void` method (it is ignored).
+
+Returning `null` where the return type is not nullable throws `NullPointerException`. What the handler throws reaches the caller unchanged. A handler that passes the call on with `method.invoke(target, args)` lets the target's exceptions arrive as `InvocationTargetException`.
+
+This first version is experimental. It covers an interface that:
+- is declared in the script being compiled (not an imported one);
+- is not generic, and has no async or generic methods;
+- extends only interfaces declared in the same script.
+
+`toString`, `equals` and `hashCode` are not forwarded. For an interface outside these rules there is no proxy class, and `newProxyInstance` throws `IllegalArgumentException`. A script that uses `@Proxyable` must import `lib/reflect/Proxy.mt`.
+
+```mtype fixture=reflect/proxies.mt
+import * from "lib/reflect/Proxy.mt";
+import * from "lib/primitives/Int.mt";
+
+@Proxyable
+interface Calculator {
+    function add(int a, int b): int;
+    function reset(): void;
+}
+
+class Tracing implements InvocationHandler {
+    public function invoke(Object proxy, Method method, Object[] args): Object? {
+        print("called " + method.getName() + " with " + args.length + " argument(s)");
+        if (method.getName() == "add") {
+            return new Int((int) args[0] + (int) args[1]);
+        }
+        return null;                                   // a void method's result is ignored
+    }
+}
+
+Calculator calc = (Calculator) Proxy::newProxyInstance(Class::forName("Calculator"), new Tracing());
+print(calc.add(2, 3));                                 // called add with 2 argument(s), then 5
+calc.reset();                                          // called reset with 0 argument(s)
+print(calc.getClass().getName());                      // $Proxy$Calculator
+```
+
 ## The reflection ABI and removed APIs
 
 `lib/reflect` and the engine share a private interface, the `__reflect_*` natives. `Class.mt` checks before the program's main code runs that the engine provides the reflection ABI it was written against (`Class::REFLECT_ABI`); a mismatch stops the program with "lib/reflect expects reflection ABI N, engine provides M; use the mTypeLib release that matches this mType". Use the `lib/reflect` that comes with your mType.

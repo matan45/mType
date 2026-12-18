@@ -69,6 +69,9 @@ namespace tests::testSuite
         // MYT-558: closed-generic member views (ReflectionTestSuite_Views.cpp).
         void setupMyt558Tests();
 
+        // MYT-561: interface proxies, experimental (ReflectionTestSuite_Proxies.cpp).
+        void setupMyt561Tests();
+
         // MYT-538: a canary is a fixture holding the desired output of a
         // known defect. It is skipped, with today's behaviour as the reason,
         // until the story named in `name` fixes the defect and sets `fixed`.

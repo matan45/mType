@@ -136,6 +136,11 @@ namespace validation::builtins
         registerMarker(registry, "EqualsAndHashCode", {"CLASS"});
         registerMarker(registry, "Data", {"CLASS"});
         registerMarker(registry, "Builder", {"CLASS"});
+
+        // MYT-561 (experimental): @Proxyable on an interface makes the
+        // optimizer's ProxySynthesisPass generate its proxy class
+        // (reflect/Proxy.mt). The CLASS target covers interfaces too.
+        registerMarker(registry, "Proxyable", {"CLASS"});
     }
 
     void BuiltInAnnotations::registerMarker(

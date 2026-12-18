@@ -22,6 +22,9 @@
     <Filter Include="optimizer\passes\lombok">
       <UniqueIdentifier>{992E2B35-0566-73CC-0E70-D7EF7A269AC5}</UniqueIdentifier>
     </Filter>
+    <Filter Include="optimizer\passes\proxy">
+      <UniqueIdentifier>{F73291AC-E32C-BAFE-CC99-500FB832206B}</UniqueIdentifier>
+    </Filter>
     <Filter Include="optimizer\passes\shared">
       <UniqueIdentifier>{AC4DFA44-1885-42DC-218F-A6FF8D4569D5}</UniqueIdentifier>
     </Filter>
@@ -90,6 +93,9 @@
     <ClInclude Include="optimizer\passes\LombokSynthesisPass.hpp">
       <Filter>optimizer\passes</Filter>
     </ClInclude>
+    <ClInclude Include="optimizer\passes\ProxySynthesisPass.hpp">
+      <Filter>optimizer\passes</Filter>
+    </ClInclude>
     <ClInclude Include="optimizer\passes\StructuralEqualitySynthesisPass.hpp">
       <Filter>optimizer\passes</Filter>
     </ClInclude>
@@ -113,6 +119,15 @@
     </ClInclude>
     <ClInclude Include="optimizer\passes\lombok\LombokPolicy.hpp">
       <Filter>optimizer\passes\lombok</Filter>
+    </ClInclude>
+    <ClInclude Include="optimizer\passes\proxy\ProxyAstBuilders.hpp">
+      <Filter>optimizer\passes\proxy</Filter>
+    </ClInclude>
+    <ClInclude Include="optimizer\passes\proxy\ProxyCodegen.hpp">
+      <Filter>optimizer\passes\proxy</Filter>
+    </ClInclude>
+    <ClInclude Include="optimizer\passes\proxy\ProxyPolicy.hpp">
+      <Filter>optimizer\passes\proxy</Filter>
     </ClInclude>
     <ClInclude Include="optimizer\passes\shared\AccessorNaming.hpp">
       <Filter>optimizer\passes\shared</Filter>
@@ -269,6 +284,9 @@
     <ClCompile Include="optimizer\passes\LombokSynthesisPass.cpp">
       <Filter>optimizer\passes</Filter>
     </ClCompile>
+    <ClCompile Include="optimizer\passes\ProxySynthesisPass.cpp">
+      <Filter>optimizer\passes</Filter>
+    </ClCompile>
     <ClCompile Include="optimizer\passes\StructuralEqualitySynthesisPass.cpp">
       <Filter>optimizer\passes</Filter>
     </ClCompile>
@@ -289,6 +307,12 @@
     </ClCompile>
     <ClCompile Include="optimizer\passes\lombok\LombokPolicy.cpp">
       <Filter>optimizer\passes\lombok</Filter>
+    </ClCompile>
+    <ClCompile Include="optimizer\passes\proxy\ProxyCodegen.cpp">
+      <Filter>optimizer\passes\proxy</Filter>
+    </ClCompile>
+    <ClCompile Include="optimizer\passes\proxy\ProxyPolicy.cpp">
+      <Filter>optimizer\passes\proxy</Filter>
     </ClCompile>
     <ClCompile Include="optimizer\passes\structural_equality\StructuralEqualityCodegen.cpp">
       <Filter>optimizer\passes\structural_equality</Filter>

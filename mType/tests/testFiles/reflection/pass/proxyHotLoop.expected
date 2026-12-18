@@ -1,0 +1,7 @@
+only 199780040
+warm 199990000
+after warm 199780040
+mixed 100010000
+labels proxy;proxy;proxy;proxy;
+reflective 40000
+calls 20000 20000

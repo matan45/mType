@@ -23,6 +23,7 @@ Annotations attach metadata to declarations. mType ships several built-in annota
 | `@EqualsAndHashCode` | Request structural `equals()` / `hashCode()`. |
 | `@Data` | Bundle of `@Getter` + `@Setter` + `@ToString` + `@EqualsAndHashCode` + a required-args constructor. |
 | `@Builder` | Generate a fluent companion builder and a static `builder()` factory. |
+| `@Proxyable` | On an interface (experimental): generate its proxy class, for [`Proxy::newProxyInstance`](../stdlib/reflect.md#interface-proxies-experimental). |
 | `@Test`, `@BeforeAll`, `@AfterAll`, `@BeforeEach`, `@AfterEach` | Lifecycle annotations from the [`mtest`](../stdlib/mtest.md) framework. |
 
 ## `@Throw`
