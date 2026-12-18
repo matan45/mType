@@ -230,6 +230,26 @@ A/B of two scratch builds compiled the same way: the control is the same ~355 tr
 - **Open (MYT-549 acceptance not met with the JIT):** `reflection_newinstance_hot`, `reflection_field_getset_hot` and `reflection_lookup_hot` are about 4 % slower with the JIT (p < 0.01) and 0-1 % faster with `--no-jit`. Field get/set and lookup run no changed code. `--jit-stats` is identical for both builds (same hot functions, compiles, OSR). Swapping two functions' order in `VirtualMachineInteropConstruct.cpp` moved `reflection_newinstance_hot` by 1.1 % (control) and 0.4 % (candidate), so the gap is not that kind of placement effect. Not yet tested: the layout change of `MethodDefinition` and `ConstructorDefinition`, whose call-target cache fields sit in the middle of the objects. The common path of the three is the JIT's mini-interpreter running a `lib/reflect` method and calling a native.
 - The control `reflection_lookup_hot` read 1139 ms in the first pass and 871 ms in the second; within a pass the alternating runs keep the comparison fair, but this benchmark varies a lot from one session to the next.
 
+### MYT-550..552: exact invocation, exact constructors, InvocationTargetException (2026-12-16, branch MYT-550-552)
+
+Informational: optimizing these paths is deferred to the end of epic MYT-536 (decision of 2026-12-16). A/B of two scratch builds compiled the same way: the control is the same 364 translation units built from HEAD `8431511a` (`build.bat --src ... --git-base`), the candidate those units from the branch (with the two cheap fast paths below). Both exes in the same directory, alternating, 5 rounds, pinned to the P-cores; the control runs from a tree with HEAD's `lib`, the candidate from the new one. Median of the run medians in ms; p is an exact two-sided permutation test on the run medians (0.008 is the smallest possible with 5 + 5 runs). `reflection_static_invoke_hot` was still the raw-native script in both columns; it calls `Method.invoke(null, ...)` since, so its later figures are not comparable.
+
+| Benchmark | JIT ctl | JIT new | ratio | p | `--no-jit` ctl | `--no-jit` new | ratio | p |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `reflection_invoke_hot` | 1751.11 | 1739.28 | 0.993 | 0.548 | 1952.26 | 2024.90 | **1.037** | 0.008 |
+| `reflection_static_invoke_hot` | 1216.81 | 1381.09 | **1.135** | 0.008 | 1922.23 | 2075.67 | **1.080** | 0.008 |
+| `reflection_newinstance_hot` | 1268.65 | 1356.09 | **1.069** | 0.008 | 1677.71 | 1866.12 | 1.112 | 0.087 |
+| `reflection_lookup_hot` | 855.77 | 863.36 | 1.009 | 0.341 | 1217.55 | 1225.55 | 1.007 | 0.008 |
+| `object_alloc` | 315.73 | 317.47 | 1.006 | 0.754 | 1399.46 | 1475.27 | **1.054** | 0.008 |
+| `object_alloc_nested` | 707.89 | 733.19 | **1.036** | 0.008 | — | — | | |
+| `map_hashmap_int_hot` | 371.92 | 383.67 | **1.032** | 0.024 | — | — | | |
+| `box_unbox_hot` | 653.19 | 670.39 | 1.026 | 0.008 | — | — | | |
+
+- **Reflective calls pay for the checks**: every `invoke` / `newInstance` now checks the receiver, the argument count and each argument (and converts it) before the call, and wraps the call for `InvocationTargetException`. Instance invoke with the JIT is unchanged because the exact-target cache saves the old name lookup; static invoke (two `int` arguments) and `newInstance` (one object argument) are 7-14 % slower.
+- Fast paths already in: an argument of exactly the parameter's class skips the `instanceof` walk, and a constructor's class and type bindings are read once into its plan.
+- `createObject` (the JIT's allocation fallback) was split into the constructor choice and a shared `constructNew` for `constructWith`. `object_alloc_nested` and `map_hashmap_int_hot` read +3 % with the JIT. `object_alloc --no-jit` reads +5 %, but that path never reaches `createObject` (the interpreter allocates in `NEW_OBJECT`), so code placement is the likely cause (see the 2026-12-04 note on placement noise). A same-size control was not built.
+- An A/A of one exe from the two trees (`src_ctl` vs `shadow`, `object_alloc --no-jit`) differed by 0.5 %.
+
 ### `list_sort_hot`: sorted and reversed input
 
 `SortUtils::quicksort` (`mType/tests/testFiles/lib/utils/SortUtils.mt:24-49`)
