@@ -260,6 +260,12 @@ namespace constants::stdlib {
         constexpr const char* CONSTRUCTOR = "Constructor";
         constexpr const char* ANNOTATION = "Annotation";
         constexpr const char* ACCESSIBLE_OBJECT = "AccessibleObject";
+        // MYT-556: one canonical Library object per library name (not an id).
+        constexpr const char* LIBRARY = "Library";
+        constexpr const char* LIBRARY_NAME = "_name";
+        // The pseudo-library of the main program (Library.MAIN).
+        constexpr const char* MAIN_LIBRARY = "<main>";
+        constexpr const char* LIBRARY_MAIN_FIELD = "MAIN";
 
         constexpr const char* NATIVE_HANDLE = "_nativeHandle";
         constexpr const char* CLASS_NAME = "_className";
@@ -271,6 +277,7 @@ namespace constants::stdlib {
         constexpr const char* NAMED_MEMBER_FIELDS[] = { NATIVE_HANDLE, CLASS_HANDLE, MEMBER_NAME };
         constexpr const char* CONSTRUCTOR_FIELDS[] = { NATIVE_HANDLE, CLASS_HANDLE };
         constexpr const char* ANNOTATION_FIELDS[] = { NATIVE_HANDLE };
+        constexpr const char* LIBRARY_FIELDS[] = { LIBRARY_NAME };
         // Field, Method and Constructor inherit _accessible from AccessibleObject.
         constexpr const char* ACCESSIBLE_OBJECT_FIELDS[] = { ACCESSIBLE };
 
@@ -279,7 +286,11 @@ namespace constants::stdlib {
         // returns it and Class.mt's static initializer requires it to equal
         // its own REFLECT_ABI (CLASS_ABI_FIELD), so an engine and a lib/reflect
         // from different releases fail before main with a message naming both.
-        // Bump both together on any breaking change of that contract.
+        // Bump both together on any breaking change of that contract. A change
+        // that only adds (new natives, a new class such as MYT-556's Library
+        // or MYT-557's Array) is not breaking: an older lib/reflect never
+        // calls the new natives, and a newer one fails to compile against an
+        // older engine (an undefined native) before the stamp is read.
         constexpr int ABI_VERSION = 1;
         constexpr const char* CLASS_ABI_FIELD = "REFLECT_ABI";
     }
@@ -305,6 +316,8 @@ namespace constants::stdlib {
         { reflect::CONSTRUCTOR, "reflect/Class.mt", reflect::CONSTRUCTOR_FIELDS },
         // MYT-554: Annotation lives in Class.mt too.
         { reflect::ANNOTATION, "reflect/Class.mt", reflect::ANNOTATION_FIELDS },
+        // MYT-556: and Library (Class.getLibrary() names it).
+        { reflect::LIBRARY, "reflect/Class.mt", reflect::LIBRARY_FIELDS },
         { reflect::ACCESSIBLE_OBJECT, "reflect/AccessibleObject.mt", reflect::ACCESSIBLE_OBJECT_FIELDS },
     };
 

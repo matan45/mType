@@ -14,6 +14,7 @@
 #include "registry/FunctionDefinition.hpp"
 #include "registry/VariableDefinition.hpp"
 #include "../circularDependency/CircularDependencyDetector.hpp"
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <string>
@@ -130,6 +131,13 @@ namespace environment
         bool isLibraryLoaded(const std::string& name) const { return loadedLibraryNames.count(name) > 0; }
         void markLibraryLoaded(const std::string& name) { loadedLibraryNames.insert(name); }
         [[nodiscard]] bool unmarkLibraryLoaded(const std::string& name) { return loadedLibraryNames.erase(name) > 0; }
+        // MYT-556: the loaded libraries' names, sorted (Library.getLoaded()).
+        std::vector<std::string> getLoadedLibraryNames() const
+        {
+            std::vector<std::string> names(loadedLibraryNames.begin(), loadedLibraryNames.end());
+            std::sort(names.begin(), names.end());
+            return names;
+        }
 
         void registerClass(const std::string& name, std::shared_ptr<ClassDefinition> classDefinition);
         void registerFunction(const std::string& name, std::shared_ptr<FunctionDefinition> functionDefinition);

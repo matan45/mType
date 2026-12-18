@@ -267,6 +267,28 @@ A/B of the control (the Release build at HEAD `92f240a6`, run from a `git archiv
 - The small gains elsewhere are within the code-placement noise noted on 2026-12-04; they are not claimed as speedups.
 - `reflect_import_hello` is a scratch probe (not committed): import `lib/reflect`, then 1000 `Class::forName` lookups. It shows that the ABI check in `Class`'s static initializer costs nothing measurable. The candidate also registers 43 fewer natives.
 
+### MYT-556..558: discovery, reflective arrays, closed-generic member views (2026-12-18, branch MYT-556-558)
+
+A/B of a control built from HEAD `358d7b3b` (`build.bat --src` of a `git archive` export, so both builds are linked the same way; run from the export with HEAD's `lib`) against the candidate (the branch's scratch build, run from the working tree with the new `lib`). Both exes in the same directory, alternating, 5 rounds, pinned to the P-cores. Median of the run medians in ms; p is an exact two-sided permutation test on the run medians (the smallest possible p with 5 + 5 runs is 0.008).
+
+| Benchmark | JIT ctl | JIT new | ratio | p | `--no-jit` ctl | `--no-jit` new | ratio | p |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `array_literal_alloc_hot` | 107.92 | 105.56 | 0.978 | 0.024 | 405.76 | 398.26 | 0.982 | 0.008 |
+| `array_multi_get` | 1119.34 | 1112.06 | 0.993 | 0.968 | 2140.06 | 2052.99 | 0.959 | 0.008 |
+| `value_class_array_field_write` | 176.15 | 173.77 | 0.986 | 0.008 | 552.63 | 525.53 | 0.951 | 0.008 |
+| `list_sort_hot` | 194.87 | 192.39 | 0.987 | 0.206 | 381.15 | 375.80 | 0.986 | 0.532 |
+| `collection_foreach_lambda_hot` | 893.72 | 889.06 | 0.995 | 0.230 | 2066.11 | 2070.61 | 1.002 | 0.556 |
+| `reflection_lookup_hot` | 871.99 | 806.98 | 0.925 | 0.008 | 1233.55 | 1226.37 | 0.994 | 0.659 |
+| `reflection_invoke_hot` | 1644.55 | 1628.57 | 0.990 | 0.008 | 1941.81 | 1926.11 | 0.992 | 0.008 |
+| `reflection_field_getset_hot` | 1268.01 | 1284.98 | 1.013 | 0.008 | 1831.96 | 1833.49 | 1.001 | 0.579 |
+| `reflection_getclass_hot` | 103.15 | 102.87 | 0.997 | 0.794 | 248.38 | 244.86 | 0.986 | 0.040 |
+| `reflection_newinstance_hot` | 1240.02 | 1210.82 | 0.976 | 0.016 | 1693.03 | 1670.08 | 0.986 | 0.103 |
+
+- **No regression of 3 % or more.** The array rows cover the shared multi-array row read (`NativeArrayAccess::multiArrayElement`, now used by the JIT and `Array.get`); the store path itself is unchanged (reflection calls the same `checkStore`). `collection_foreach_lambda_hot` covers the larger `ClassDefinition` (its origin is the last member, so no hot field moved). The reflection rows cover the member views of MYT-558: a lookup through an open or non-generic class takes the fast path (no projection), and a view is memoized per (queried class, declaring class).
+- `reflection_field_getset_hot` is 1.3 % slower with the JIT (p 0.008) and unchanged with `--no-jit`; within the code-placement noise noted on 2026-12-04. The gains elsewhere are not claimed as speedups.
+- **New:** `reflection_array_getset_hot` (MYT-557; `Array::set` on an `int[64]` and an `Animal[64]`, `Array::get`, `Array::getLength`, 400000 rounds): 1132.95 ms JIT, 986.58 ms `--no-jit` (median of the default iterations, candidate only).
+- **Changed:** `reflection_discovery_scan` now finds its six suites each round with `Library::findClassesWithAnnotation` (a registry scan) instead of a fixed list of names (MYT-556); its output gains `suites=22500`. Candidate 1331.14 ms JIT, 1945.58 ms `--no-jit`; the old workload on the control 1343.50 / 1925.38 ms. The rows of earlier sections measured the old workload.
+
 ### `list_sort_hot`: sorted and reversed input
 
 `SortUtils::quicksort` (`mType/tests/testFiles/lib/utils/SortUtils.mt:24-49`)

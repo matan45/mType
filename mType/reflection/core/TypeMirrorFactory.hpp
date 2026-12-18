@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include "../../types/UnifiedType.hpp"
 
@@ -25,12 +26,20 @@ namespace reflection
      * can be told from a type parameter (the type bridge tags every bare name
      * GenericParameter: `T`, but also `Person`). A method's own type
      * parameters shadow its class's.
+     *
+     * MYT-558: `arguments` are the type arguments of the member's declaring
+     * view by the owner's type-parameter names (Box<Int>: T -> Int); null or
+     * empty for an open view. MemberTypes::handleOf substitutes them; a
+     * method's own type parameters are never substituted.
      */
     struct TypeScope
     {
+        using Arguments = std::unordered_map<std::string, ::types::UnifiedTypePtr>;
+
         const runtimeTypes::klass::MethodDefinition* method = nullptr;
-        int64_t methodHandle = 0;
-        int64_t ownerHandle = 0;  // the open class or interface handle that declares the member
+        int64_t methodHandle = 0;  // the open (canonical) method id: its type parameters' declarer
+        int64_t ownerHandle = 0;   // the open class or interface handle that declares the member
+        const Arguments* arguments = nullptr;
     };
 
     /**

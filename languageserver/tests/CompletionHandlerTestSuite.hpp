@@ -22,4 +22,9 @@ void registerMyt535CompletionTests(LspTestHarness& harness);
 // obj.getClass(), and the members they lead to (CompletionHandlerTestSuite_Myt555.cpp).
 void registerMyt555CompletionTests(LspTestHarness& harness);
 
+// MYT-556 / MYT-557: completion on Library (statics and members), on the
+// Class members leading to it, and on Array's statics
+// (CompletionHandlerTestSuite_Myt556.cpp).
+void registerMyt556CompletionTests(LspTestHarness& harness);
+
 } // namespace mtype::lsp::test

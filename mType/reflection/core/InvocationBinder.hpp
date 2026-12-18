@@ -80,13 +80,13 @@ namespace reflection
         static std::optional<value::Value> convert(environment::NativeContext& ctx, const ParameterCheck& parameter,
                                                    const value::Value& arg);
 
-        /// The plan of `ctor` instantiated as its `instantiatedClass`, built on first use.
+        /// The plan of `ctor` instantiated as its declaring view (Box<Int>), built on first use.
         static const InvocationPlan& constructorPlan(environment::NativeContext& ctx, ReflectionContext& context,
                                                      const ConstructorMirror& ctor);
 
     private:
         static const InvocationPlan& methodPlan(environment::NativeContext& ctx, ReflectionContext& context,
-                                                const MethodMirror& method, int64_t methodId);
+                                                const MethodMirror& method);
         static value::Value bindReceiver(environment::NativeContext& ctx, ReflectionContext& context,
                                          const MethodMirror& method, const value::Value& receiver,
                                          const runtimeTypes::klass::ClassDefinition*& receiverClass);

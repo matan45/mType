@@ -1,8 +1,11 @@
-// MYT-539: annotation-driven discovery over a fixed list of classes, the scan
-// lib/mtest/TestRunner.mt does for every suite. Medians are recorded in
-// docs/bench-baseline.md. TARGET: ~1-5s JIT-on and --no-jit.
-// Path: Class.forName, getDeclaredMethods (one Method wrapper per method),
-// Method.hasAnnotation / getAnnotation and Annotation.getString / getInt.
+// MYT-539: annotation-driven discovery, the scan lib/mtest/TestRunner.mt does
+// for every suite. MYT-556: each round first finds the suites by their
+// class-level @Suite (Library::findClassesWithAnnotation, a registry scan)
+// instead of naming them. Medians are recorded in docs/bench-baseline.md.
+// TARGET: ~1-5s JIT-on and --no-jit.
+// Path: Library::findClassesWithAnnotation, getDeclaredMethods (one Method
+// wrapper per method), Method.hasAnnotation / getAnnotation and
+// Annotation.getString / getInt.
 // collectAnnotated copies TestRunner._collect; the per-test lookups copy
 // TestRunner._runOneTest (Disabled reason, Test expected, Timeout millis).
 
@@ -12,6 +15,10 @@ import * from "../lib/reflect/Annotation.mt";
 import * from "../lib/mtest/annotations/Test.mt";
 import * from "../lib/mtest/annotations/Lifecycle.mt";
 
+annotation Suite {
+}
+
+@Suite
 class SuiteA {
     @BeforeEach
     public function setUp(): void { }
@@ -31,6 +38,7 @@ class SuiteA {
     public function helper(): void { }
 }
 
+@Suite
 class SuiteB {
     @BeforeAll
     public static function init(): void { }
@@ -49,6 +57,7 @@ class SuiteB {
     public function helper(): void { }
 }
 
+@Suite
 class SuiteC {
     @BeforeEach
     public function reset(): void { }
@@ -70,6 +79,7 @@ class SuiteC {
     public static function done(): void { }
 }
 
+@Suite
 class SuiteD {
     @Test
     public function opens(): void { }
@@ -89,6 +99,7 @@ class SuiteD {
     public function helperTwo(): void { }
 }
 
+@Suite
 class SuiteE {
     @BeforeAll
     public static function startServer(): void { }
@@ -113,6 +124,7 @@ class SuiteE {
     public function retries(): void { }
 }
 
+@Suite
 class SuiteF {
     @Test
     public function alpha(): void { }
@@ -141,14 +153,6 @@ function collectAnnotated(Method[] methods, string annName): Method[] {
     return out;
 }
 
-string[] names = new string[6];
-names[0] = "SuiteA";
-names[1] = "SuiteB";
-names[2] = "SuiteC";
-names[3] = "SuiteD";
-names[4] = "SuiteE";
-names[5] = "SuiteF";
-
 int ROUNDS = 3750;
 int methodCount = 0;
 int testCount = 0;
@@ -156,10 +160,13 @@ int hookCount = 0;
 int disabledCount = 0;
 int timeoutMillis = 0;
 int strLen = 0;
+int suiteCount = 0;
 
 for (int round = 0; round < ROUNDS; round = round + 1) {
-    for (int k = 0; k < names.length; k = k + 1) {
-        Class cls = Class::forName(names[k]);
+    Class[] suites = Library::findClassesWithAnnotation("Suite");
+    suiteCount = suiteCount + suites.length;
+    for (int k = 0; k < suites.length; k = k + 1) {
+        Class cls = suites[k];
         Method[] methods = cls.getDeclaredMethods();
         methodCount = methodCount + methods.length;
 
@@ -195,6 +202,6 @@ for (int round = 0; round < ROUNDS; round = round + 1) {
     }
 }
 
-print("reflection_discovery_scan rounds=" + ROUNDS + " methods=" + methodCount + " tests=" + testCount +
+print("reflection_discovery_scan rounds=" + ROUNDS + " suites=" + suiteCount + " methods=" + methodCount + " tests=" + testCount +
       " hooks=" + hookCount + " disabled=" + disabledCount + " timeoutMillis=" + timeoutMillis +
       " strLen=" + strLen);

@@ -1,4 +1,6 @@
 #include "TransitiveDependencyLoader.hpp"
+#include "../../environment/registry/ClassDefinition.hpp"
+#include "../../environment/registry/InterfaceDefinition.hpp"
 #include <cstddef>
 #include "MtcLibSerializer.hpp"
 #include <fstream>
@@ -54,16 +56,23 @@ namespace project::mtclib
         // Remove exported symbols from registries
         auto functionRegistry = env->getFunctionRegistry();
 
+        // MYT-556: a library exports everything its program holds, the stdlib
+        // classes it bundled included; a class another program registered
+        // first (the main program's Class, Object, ...) is not this
+        // library's and stays.
+        auto isOwn = [&](const auto& definition) {
+            return definition && definition->getOrigin().library == libraryName;
+        };
         for (const auto& exp : targetLib->exports) {
             switch (exp.kind) {
                 case SymbolKind::CLASS:
                     // MYT-540: through the Environment, so services (the
                     // reflection context) drop what they hold for the class.
-                    (void)env->removeClass(exp.name);
+                    if (isOwn(env->findClass(exp.name))) (void)env->removeClass(exp.name);
                     break;
                 case SymbolKind::INTERFACE:
                     // MYT-544: as for classes, so reflection drops its mirrors.
-                    (void)env->removeInterface(exp.name);
+                    if (isOwn(env->findInterface(exp.name))) (void)env->removeInterface(exp.name);
                     break;
                 case SymbolKind::FUNCTION:
                     (void)functionRegistry->removeFunction(exp.name);
@@ -87,6 +96,16 @@ namespace project::mtclib
 
         // Release ownership (destroys the MtcLibProgram)
         ownedPrograms.erase(ownedPrograms.begin() + static_cast<std::ptrdiff_t>(targetIndex));
+    }
+
+    void TransitiveDependencyLoader::releaseAll(vm::runtime::VirtualMachine& vm, environment::Environment& env)
+    {
+        for (const auto& [name, program] : vmProgramPointers) {
+            (void)vm.removeLoadedProgram(program);
+            (void)env.unmarkLibraryLoaded(name);
+        }
+        vmProgramPointers.clear();
+        ownedPrograms.clear();
     }
 
     void TransitiveDependencyLoader::loadLibraryWithDependencies(

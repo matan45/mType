@@ -136,7 +136,7 @@ namespace services
         std::cout << "\nExecuting bytecode...\n\n";
 
         registerAnnotationsFromMetadata(program.getAnnotationDeclarations());
-        registerClassesFromMetadata(program.getClasses());
+        registerClassesFromMetadata(program.getClasses(), &program);
         registerInterfacesFromMetadata(program.getInterfaces());
 
         if (scriptAPI)
@@ -191,7 +191,7 @@ namespace services
         inFile.close();
 
         registerAnnotationsFromMetadata(program->getAnnotationDeclarations());
-        registerClassesFromMetadata(program->getClasses());
+        registerClassesFromMetadata(program->getClasses(), program.get());
         registerInterfacesFromMetadata(program->getInterfaces());
 
         if (vm)
@@ -213,7 +213,7 @@ namespace services
         auto result = std::make_unique<vm::bytecode::BytecodeProgram>(std::move(program));
 
         registerAnnotationsFromMetadata(result->getAnnotationDeclarations());
-        registerClassesFromMetadata(result->getClasses());
+        registerClassesFromMetadata(result->getClasses(), result.get());
         registerInterfacesFromMetadata(result->getInterfaces());
 
         if (vm)
@@ -237,7 +237,7 @@ namespace services
         auto result = std::make_unique<vm::bytecode::BytecodeProgram>(std::move(program));
 
         registerAnnotationsFromMetadata(result->getAnnotationDeclarations());
-        registerClassesFromMetadata(result->getClasses());
+        registerClassesFromMetadata(result->getClasses(), result.get());
         registerInterfacesFromMetadata(result->getInterfaces());
 
         if (vm)

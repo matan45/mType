@@ -63,6 +63,19 @@ namespace reflection
         return result;
     }
 
+    bool ClassAnnotations::carries(const std::shared_ptr<environment::Environment>& env,
+                                   const runtimeTypes::klass::ClassDefinition& classDef, const std::string& name)
+    {
+        if (classDef.hasAnnotation(name)) return true;
+        if (!isInherited(env, name)) return false;
+        auto ancestor = classDef.getParentClass();
+        for (int depth = 0; ancestor && depth < MAX_CHAIN; ++depth, ancestor = ancestor->getParentClass())
+        {
+            if (ancestor->hasAnnotation(name)) return true;
+        }
+        return false;
+    }
+
     std::optional<OwnedAnnotation> ClassAnnotations::find(ReflectionContext& context,
                                                           const std::shared_ptr<environment::Environment>& env,
                                                           int64_t classHandle, const std::string& name,

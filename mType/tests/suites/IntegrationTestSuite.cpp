@@ -653,6 +653,8 @@ namespace tests::testSuite
                                   benchmarkPath + "recursive.mt");
         // MYT-539: reflection invoke, construction, field access, getClass and
         // discovery (the static-invoke and newInstance entries follow lookup_hot).
+        addOutputVerificationTest("Benchmark: reflection_array_getset_hot",
+                                  benchmarkPath + "reflection_array_getset_hot.mt");
         addOutputVerificationTest("Benchmark: reflection_discovery_scan",
                                   benchmarkPath + "reflection_discovery_scan.mt");
         addOutputVerificationTest("Benchmark: reflection_field_getset_hot",

@@ -90,21 +90,16 @@ namespace vm::jit
             return static_cast<uint64_t>(index) < size;
         }
 
-        // Element (or sub-array view) of a multi-dim array at an in-bounds
-        // index, as the interpreter's get{Flat,Sparse}MultiArrayElement read it.
+        // MYT-557: rows and elements of multi-dim arrays are read by the one
+        // helper reflection's Array.get shares (NativeArrayAccess).
         value::Value multiArrayElement(const std::shared_ptr<value::FlatMultiArray>& multi, int64_t index)
         {
-            if (multi->getRank() > 1)
-                return value::Value(multi->getSubArray(static_cast<size_t>(index)));
-            return multi->get(static_cast<size_t>(index));
+            return NativeArrayAccess::multiArrayElement(multi, static_cast<size_t>(index));
         }
 
         value::Value multiArrayElement(const std::shared_ptr<value::SparseMultiArray>& multi, int64_t index)
         {
-            if (multi->getRank() > 1)
-                return value::Value(multi->getSubArray(static_cast<size_t>(index)));
-            std::vector<size_t> indices = {static_cast<size_t>(index)};
-            return multi->get(indices);
+            return NativeArrayAccess::multiArrayElement(multi, static_cast<size_t>(index));
         }
     }
 

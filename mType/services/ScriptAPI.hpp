@@ -152,6 +152,19 @@ namespace services
         std::vector<api::Class> getGenericArguments(const value::Value& object);
 
         /**
+         * @brief MYT-556 (MYT-488's first query): the classes of the running
+         * program that carry the annotation `annotationName`, by name, from
+         * every library and the main program, as the language-side
+         * Library::findClassesWithAnnotation lists them (an @Inherited
+         * annotation of a superclass counts). Read from the loaded metadata:
+         * a .mtcLib with no sources on disk answers too. Requires lib/reflect
+         * (the Class mirrors).
+         *
+         *   for (auto& cls : api.findClassesWithAnnotation("Script")) { ... }
+         */
+        std::vector<api::Class> findClassesWithAnnotation(const std::string& annotationName);
+
+        /**
          * String-typed parameterized instance-of check. Mirrors
          * language-level `obj isClassOf X` including parameterized type
          * matching. For non-object values returns false.

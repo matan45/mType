@@ -7,6 +7,7 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
+#include "../../constants/StdlibContract.hpp"
 #include "../../environment/Environment.hpp"
 #include "../../environment/NativeContext.hpp"
 #include "../../errors/RuntimeException.hpp"
@@ -118,6 +119,7 @@ namespace reflection
     void ReflectionContext::reset()
     {
         dropAll();
+        libraryMirrors.clear();  // MYT-556
         // MYT-543: the rebuilt environment has new reflect-library classes.
         mirrorFactory.invalidate();
         pastEpochs.push_back(epoch);
@@ -238,6 +240,16 @@ namespace reflection
         {
             dropMirrors();
             mirrorFactory.invalidate();
+        }
+        // MYT-556: a Library of the class's library is from an earlier load
+        // once the library goes (a reload makes a new one).
+        if (!classDef.getOrigin().library.empty())
+        {
+            libraryMirrors.erase(classDef.getOrigin().library);
+        }
+        if (classDef.getName() == constants::stdlib::reflect::LIBRARY)
+        {
+            libraryMirrors.clear();
         }
         std::unordered_set<int64_t> owned;
         for (const auto& [handle, definition] : classHandles)

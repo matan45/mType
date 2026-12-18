@@ -59,6 +59,9 @@ namespace vm::compiler::registration
         classDef->setAbstract(classNode->isAbstract());
         classDef->setValueClass(classNode->isValueClass());
         classDef->setVisibility(classNode->getVisibility());  // MYT-545
+        // MYT-556: the main program's, declared in the class name's file.
+        classDef->setOrigin(runtimeTypes::klass::DefinitionOrigin{
+            std::string(), runtimeTypes::klass::DefinitionOrigin::normalizePath(classNode->getLocation().getFilename())});
 
         for (const auto& annotation : classNode->getAnnotations()) {
             if (!annotation) continue;

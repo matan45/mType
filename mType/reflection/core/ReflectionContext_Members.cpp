@@ -38,30 +38,40 @@ namespace reflection
         throw errors::RuntimeException("Invalid class handle");
     }
 
-    int64_t ReflectionContext::internField(const FieldHit& hit)
+    int64_t ReflectionContext::internField(const std::shared_ptr<environment::Environment>& env, const FieldHit& hit,
+                                           int64_t queriedClass)
     {
-        const int64_t declaring = getOrCreateClassHandle(hit.owner);
-        const int64_t existing = members.find(MemberKey{declaring, hit.definition.get()});
+        const int64_t open = getOrCreateClassHandle(hit.owner);
+        const int64_t view = memberView(env, queriedClass, open, hit.definition->isStatic());
+        const int64_t existing = members.find(MemberKey{view, hit.definition.get()});
         if (existing != -1)
         {
             return existing;
         }
         const int64_t id = nextId();
-        members.addField(id, FieldMirror{hit.definition, declaring, hit.name});
+        FieldMirror record;
+        record.field = hit.definition;
+        record.declaringClass = view;
+        record.openDeclaringClass = open;
+        record.fieldName = hit.name;
+        members.addField(id, std::move(record));
         handleTypeMap[id] = HandleType::FIELD;
         return id;
     }
 
-    int64_t ReflectionContext::internMethod(const MethodHit& hit)
+    int64_t ReflectionContext::internMethod(const std::shared_ptr<environment::Environment>& env, const MethodHit& hit,
+                                            int64_t queriedClass)
     {
-        return internMethodOf(getOrCreateClassHandle(hit.owner), hit.definition, hit.name);
+        const int64_t open = getOrCreateClassHandle(hit.owner);
+        const int64_t view = memberView(env, queriedClass, open, hit.definition->isStatic());
+        return internMethodOf(view, open, hit.definition, hit.name);
     }
 
-    int64_t ReflectionContext::internMethodOf(int64_t declaring,
+    int64_t ReflectionContext::internMethodOf(int64_t view, int64_t open,
                                               const std::shared_ptr<runtimeTypes::klass::MethodDefinition>& method,
                                               const std::string& name)
     {
-        const int64_t existing = members.find(MemberKey{declaring, method.get()});
+        const int64_t existing = members.find(MemberKey{view, method.get()});
         if (existing != -1)
         {
             return existing;
@@ -72,23 +82,31 @@ namespace reflection
             --userParamCount;
         }
         const int64_t id = nextId();
-        members.addMethod(id, MethodMirror{method, declaring, name, userParamCount});
+        MethodMirror record;
+        record.method = method;
+        record.declaringClass = view;
+        record.openDeclaringClass = open;
+        record.methodName = name;
+        record.userParamCount = userParamCount;
+        members.addMethod(id, std::move(record));
         handleTypeMap[id] = HandleType::METHOD;
         return id;
     }
 
-    int64_t ReflectionContext::internConstructor(const ConstructorHit& hit, int64_t instantiatedClass)
+    int64_t ReflectionContext::internConstructor(const ConstructorHit& hit, int64_t viewClass)
     {
-        const int64_t declaring = getOrCreateClassHandle(hit.owner);
-        const int64_t view = instantiatedClass > 0 ? instantiatedClass : declaring;
+        const int64_t open = getOrCreateClassHandle(hit.owner);
+        const int64_t view = viewClass > 0 ? viewClass : open;
         const int64_t existing = members.find(MemberKey{view, hit.definition.get()});
         if (existing != -1)
         {
             return existing;
         }
         const int64_t id = nextId();
-        ConstructorMirror record{hit.definition, declaring};
-        record.instantiatedClass = view;
+        ConstructorMirror record;
+        record.constructor = hit.definition;
+        record.declaringClass = view;
+        record.openDeclaringClass = open;
         members.addConstructor(id, std::move(record));
         handleTypeMap[id] = HandleType::CONSTRUCTOR;
         return id;
@@ -117,17 +135,18 @@ namespace reflection
             ReflectionErrors::raise(env, Kind::NoSuchField,
                                     "Field " + name + " is not public. Use getDeclaredField() instead.");
         }
-        const int64_t id = internField(*hit);
+        const int64_t id = internField(env, *hit, classHandle);
         members.cacheField(classHandle, name, declaredOnly, id);
         return id;
     }
 
-    std::vector<int64_t> ReflectionContext::fieldMirrors(int64_t classHandle, bool declaredOnly)
+    std::vector<int64_t> ReflectionContext::fieldMirrors(const std::shared_ptr<environment::Environment>& env,
+                                                         int64_t classHandle, bool declaredOnly)
     {
         std::vector<int64_t> ids;
         for (const auto& hit : MemberLookup::fields(classForLookup(classHandle), declaredOnly))
         {
-            ids.push_back(internField(hit));
+            ids.push_back(internField(env, hit, classHandle));
         }
         return ids;
     }
@@ -161,14 +180,15 @@ namespace reflection
             {
                 for (const auto& [declaring, method] : interfaceMethodHits(env, open, declaredOnly))
                 {
-                    ids.push_back(internMethodOf(declaring, method, method->getName()));
+                    const int64_t view = memberView(env, classHandle, declaring, method->isStatic());
+                    ids.push_back(internMethodOf(view, declaring, method, method->getName()));
                 }
             }
             return ids;
         }
         for (const auto& hit : MemberLookup::methods(classDef, declaredOnly))
         {
-            ids.push_back(internMethod(hit));
+            ids.push_back(internMethod(env, hit, classHandle));
         }
         return ids;
     }

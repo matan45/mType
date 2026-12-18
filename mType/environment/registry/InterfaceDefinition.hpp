@@ -1,6 +1,8 @@
 #pragma once
 #include <cstddef>
 #include <string>
+#include <utility>
+#include "DefinitionOrigin.hpp"
 #include "../../ast/GenericTypeParameter.hpp"
 #include "../../ast/nodes/annotations/AnnotationNode.hpp"
 #include "../../types/UnifiedType.hpp"
@@ -159,7 +161,13 @@ namespace runtimeTypes::klass {
         }
         bool hasAnnotation(const std::string& annotationName) const { return getAnnotation(annotationName) != nullptr; }
 
+        // MYT-556: the library and source file the interface came from.
+        const DefinitionOrigin& getOrigin() const { return origin; }
+        void setOrigin(DefinitionOrigin value) { origin = std::move(value); }
+
     private:
+        DefinitionOrigin origin;
+
         // Helper method to convert UnifiedType to ValueType
         value::ValueType convertUnifiedTypeToValueType(const ::types::UnifiedTypePtr& type) const;
 

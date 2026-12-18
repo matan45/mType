@@ -1,7 +1,8 @@
 // MYT-551 (D2): a constructor looked up through a closed generic (Pair<String,
-// Int>) is its own mirror and makes that type; its declaring class stays the
-// open Pair. Found by types, the type arguments match a parameter declared
-// with a type parameter; Class.newInstance() keeps them too.
+// Int>) is its own mirror and makes that type; MYT-558: its declaring class is
+// that closed view (Pair<String,Int>), as for every member of a closed type.
+// Found by types, the type arguments match a parameter declared with a type
+// parameter; Class.newInstance() keeps them too.
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/primitives/String.mt";
@@ -42,7 +43,7 @@ print("open ctor makes open: " + openCtor.newInstance(args).getClass().getName()
 
 // Expected output:
 // views differ: true
-// declared by: Pair
+// declared by: Pair<String,Int>
 // made class: Pair<String,Int>
 // same mirror: true
 // fields: a 1

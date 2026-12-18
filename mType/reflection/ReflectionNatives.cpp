@@ -102,6 +102,10 @@ namespace reflection
         registerTypeKindNatives(*nativeRegistry, context);
         // MYT-546: member types as Class handles, nullability.
         registerMemberTypeNatives(*nativeRegistry, context);
+        // MYT-557: reflective arrays (lib/reflect/Array.mt).
+        registerArrayNatives(*nativeRegistry, context);
+        // MYT-556: discovery (lib/reflect's Library).
+        registerDiscoveryNatives(*nativeRegistry, context);
 
         // MYT-543: canonical-mirror natives. MYT-555: the int natives above are
         // the plumbing lib/reflect calls with a mirror's own handle; the old

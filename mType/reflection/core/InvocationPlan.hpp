@@ -41,8 +41,8 @@ namespace reflection
      * built on its first invoke and kept on the mirror record
      *
      * The parameter checks are read once from the definition's declared
-     * types (MemberTypes, erased per D2; a closed constructor view of
-     * `Box<Int>` substitutes `T` by `Int`, MYT-551). The record owns the
+     * types (MemberTypes, erased per D2; a closed view of `Box<Int>`
+     * substitutes `T` by `Int`, MYT-551 / MYT-558). The record owns the
      * plan, so a rebuild or an unload drops it with the record.
      *
      * The call target is cached for one receiver class (the common case: a
@@ -55,15 +55,26 @@ namespace reflection
     public:
         using Substitution = std::unordered_map<std::string, ::types::UnifiedTypePtr>;
 
+        /// MYT-558: checked against the declaring view's type arguments
+        /// (Box<Int>.set(T) takes an Int); displayName names the view.
         static std::shared_ptr<InvocationPlan> forMethod(ReflectionContext& context, const MethodMirror& method,
-                                                         int64_t methodId,
                                                          const std::shared_ptr<environment::Environment>& env);
 
-        /// `substitution`: the closed view's type arguments by parameter name (empty for an open class).
+        /// MYT-551: the closed view's type arguments substitute its class's
+        /// type parameters (empty for an open class).
         static std::shared_ptr<InvocationPlan> forConstructor(ReflectionContext& context,
                                                               const ConstructorMirror& ctor,
-                                                              const Substitution& substitution,
                                                               const std::shared_ptr<environment::Environment>& env);
+
+        /// MYT-557: Array.set's check of an element of type `elementName` (an
+        /// array's element type name: "int", "Int", "Animal", "Box<Int>",
+        /// "int[]"). A parameterized class is checked by its raw class (the
+        /// store's checkStore checks the arguments); a name that is no type
+        /// (a type parameter of the generic code that made the array) takes
+        /// anything, as the code that made it did. Anything but a primitive
+        /// takes null.
+        static ParameterCheck forArrayElement(const std::string& elementName,
+                                              const std::shared_ptr<environment::Environment>& env);
 
         /// MYT-553: Field.set's one check, the field's declared type (erased,
         /// as a parameter's); displayName "Box.n".
@@ -71,8 +82,8 @@ namespace reflection
                                                         const std::shared_ptr<environment::Environment>& env);
 
         std::vector<ParameterCheck> parameters;
-        std::string displayName;    // "Printer.show(int, Label)" or a field's "Box.n", for messages
-        std::string declaringName;  // the declaring class or interface ("Printer")
+        std::string displayName;    // "Printer.show(int, Label)", "Box<Int>.set(Int)" or a field's "Box.n"
+        std::string declaringName;  // the open declaring class or interface ("Printer", "Box")
 
         // A constructor's: the class it instantiates and that class's type
         // bindings (T -> "Int" for a Box<Int> view; empty for an open class).

@@ -35,7 +35,7 @@ namespace reflection
 
         for (const auto& annotation : annotations)
         {
-            int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName(), methodInfo.declaringClass);
+            int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName(), methodInfo.openDeclaringClass);
             annotationHandles.push_back(static_cast<int64_t>(handle));
         }
 
@@ -65,7 +65,7 @@ namespace reflection
         for (const auto& annotation : fieldInfo->field->getAnnotations())
         {
             handles.push_back(handleRegistry.registerAnnotation(annotation, annotation->getName(),
-                                                                fieldInfo->declaringClass));
+                                                                fieldInfo->openDeclaringClass));
         }
         return toHandleArray(handles);
     }
@@ -211,7 +211,7 @@ namespace reflection
         {
             if (annotation->getName() == annotationName)
             {
-                int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName(), methodInfo.declaringClass);
+                int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName(), methodInfo.openDeclaringClass);
                 return static_cast<int64_t>(handle);
             }
         }
@@ -255,7 +255,7 @@ namespace reflection
         {
             if (annotation->getName() == annotationName)
             {
-                int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName(), fieldInfo.declaringClass);
+                int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName(), fieldInfo.openDeclaringClass);
                 return static_cast<int64_t>(handle);
             }
         }
@@ -298,7 +298,7 @@ namespace reflection
         auto result = std::make_shared<NativeArray>(annotations.size(), ValueType::INT);
         for (size_t i = 0; i < annotations.size(); ++i)
         {
-            int64_t handle = handleRegistry.registerAnnotation(annotations[i], annotations[i]->getName(), ctorInfo.declaringClass);
+            int64_t handle = handleRegistry.registerAnnotation(annotations[i], annotations[i]->getName(), ctorInfo.openDeclaringClass);
             result->set(static_cast<int>(i), static_cast<int64_t>(handle));
         }
         return result;
@@ -321,7 +321,7 @@ namespace reflection
         {
             if (annotation->getName() == annotationName)
             {
-                int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName(), ctorInfo.declaringClass);
+                int64_t handle = handleRegistry.registerAnnotation(annotation, annotation->getName(), ctorInfo.openDeclaringClass);
                 return static_cast<int64_t>(handle);
             }
         }

@@ -17,6 +17,8 @@
 // mirrors), their nullability, a method's own type parameters, and the
 // interfaces of a class as Class handles. Each type is read in its member's
 // scope (TypeScope), so `T` is the type parameter, not a class named T.
+// MYT-558: a member of a closed view reports its type arguments (Box<Int>'s
+// `T` field is Int).
 namespace reflection
 {
     using namespace value;
@@ -47,18 +49,23 @@ namespace reflection
             return *record;
         }
 
-        TypeScope ownerScope(int64_t declaringClass)
+        TypeScope ownerScope(int64_t openDeclaring, const TypeScope::Arguments* arguments = nullptr)
         {
             TypeScope scope;
-            scope.ownerHandle = declaringClass;
+            scope.ownerHandle = openDeclaring;
+            scope.arguments = arguments;
             return scope;
         }
 
-        TypeScope methodScope(const MethodMirror& method, int64_t handle)
+        // MYT-558: a member's types are read in its open declarer's scope
+        // with its declaring view's type arguments (T of Box<Int> is Int);
+        // a method's own type parameters are declared by its open mirror.
+        TypeScope methodScope(ReflectionContext& registry, const MethodMirror& method,
+                              const TypeScope::Arguments* arguments)
         {
-            TypeScope scope = ownerScope(method.declaringClass);
+            TypeScope scope = ownerScope(method.openDeclaringClass, arguments);
             scope.method = method.method.get();
-            scope.methodHandle = handle;
+            scope.methodHandle = registry.canonicalMethodId(method);
             return scope;
         }
 
@@ -115,8 +122,9 @@ namespace reflection
         const int64_t handle = extractInt(args[0], "__reflect_getFieldTypeHandle", "fieldHandle");
         auto& registry = ReflectionContext::of(userData, ctx);
         const FieldMirror& field = fieldOf(registry, handle);
+        const TypeScope::Arguments arguments = registry.typeArgumentsOf(field.declaringClass);
         return MemberTypes::handleOf(registry, MemberTypes::fieldType(*field.field), ctx.env,
-                                     ownerScope(field.declaringClass));
+                                     ownerScope(field.openDeclaringClass, &arguments));
     }
 
     Value ReflectionNatives::__reflect_isFieldNullable(void* userData, environment::NativeContext& ctx, std::span<const Value> args)
@@ -132,8 +140,9 @@ namespace reflection
         const int64_t handle = extractInt(args[0], "__reflect_getMethodReturnTypeHandle", "methodHandle");
         auto& registry = ReflectionContext::of(userData, ctx);
         const MethodMirror& method = methodOf(registry, handle);
+        const TypeScope::Arguments arguments = registry.typeArgumentsOf(method.declaringClass);
         return MemberTypes::handleOf(registry, MemberTypes::returnType(*method.method), ctx.env,
-                                     methodScope(method, handle));
+                                     methodScope(registry, method, &arguments));
     }
 
     Value ReflectionNatives::__reflect_isMethodReturnNullable(void* userData, environment::NativeContext& ctx, std::span<const Value> args)
@@ -150,7 +159,8 @@ namespace reflection
         auto& registry = ReflectionContext::of(userData, ctx);
         const MethodMirror& method = methodOf(registry, handle);
         const auto types = MemberTypes::parameterTypes(*method.method);
-        return toHandleArray(handlesOf(registry, types, ctx.env, methodScope(method, handle)));
+        const TypeScope::Arguments arguments = registry.typeArgumentsOf(method.declaringClass);
+        return toHandleArray(handlesOf(registry, types, ctx.env, methodScope(registry, method, &arguments)));
     }
 
     Value ReflectionNatives::__reflect_getMethodParamNullability(void* userData, environment::NativeContext& ctx, std::span<const Value> args)
@@ -167,7 +177,8 @@ namespace reflection
         auto& registry = ReflectionContext::of(userData, ctx);
         const ConstructorMirror& ctor = constructorOf(registry, handle);
         const auto types = MemberTypes::parameterTypes(*ctor.constructor);
-        return toHandleArray(handlesOf(registry, types, ctx.env, ownerScope(ctor.declaringClass)));
+        const TypeScope::Arguments arguments = registry.typeArgumentsOf(ctor.declaringClass);
+        return toHandleArray(handlesOf(registry, types, ctx.env, ownerScope(ctor.openDeclaringClass, &arguments)));
     }
 
     Value ReflectionNatives::__reflect_getConstructorParamNullability(void* userData, environment::NativeContext& ctx, std::span<const Value> args)
@@ -184,7 +195,7 @@ namespace reflection
         const int64_t handle = extractInt(args[0], "__reflect_getMethodTypeParameterHandles", "methodHandle");
         auto& registry = ReflectionContext::of(userData, ctx);
         const MethodMirror& method = methodOf(registry, handle);
-        const TypeScope scope = methodScope(method, handle);
+        const TypeScope scope = methodScope(registry, method, nullptr);
         std::vector<int64_t> handles;
         for (const auto& param : method.method->getGenericTypeParameters())
         {

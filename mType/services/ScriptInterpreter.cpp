@@ -254,6 +254,14 @@ namespace services
 
     void ScriptInterpreter::resetForRebuild()
     {
+        // MYT-556: the rebuild clears every definition, the loaded libraries'
+        // too; release them (their programs leave the VM, their names are no
+        // longer loaded) so a rebuilt program can load them again.
+        if (environment && vm)
+        {
+            if (transitiveDependencyLoader) transitiveDependencyLoader->releaseAll(*vm, *environment);
+            if (libraryLoader) libraryLoader->releaseAll(*vm, *environment);
+        }
         if (environment)
         {
             // MYT-540: resetting the Environment resets its ReflectionContext

@@ -50,8 +50,17 @@ namespace reflection
         static std::string nameOf(const TypePtr& type);
 
         /// The Class handle of a declared type read in `scope` (erasure above).
+        /// MYT-558: in a closed view (scope.arguments), a class type parameter
+        /// is its type argument and a composite is substituted (`T[]` of
+        /// Box<Int> is Int[], `List<T>` the closed List<Int>); a method's own
+        /// type parameters stay type variables (and erase a composite).
         static int64_t handleOf(ReflectionContext& context, const TypePtr& type,
                                 const std::shared_ptr<environment::Environment>& env, const TypeScope& scope);
+
+        /// MYT-558: the type argument the view binds a bare class type
+        /// parameter `type` to (T -> Int); nullptr for anything else, a
+        /// method's own type parameter included.
+        static TypePtr argumentOf(const TypePtr& type, const TypeScope& scope);
 
         /// MYT-550: `type` is a bare type parameter of `scope` (`T`; not `Box<T>`, not `T[]`).
         static bool isTypeParameter(ReflectionContext& context, const TypePtr& type, const TypeScope& scope);

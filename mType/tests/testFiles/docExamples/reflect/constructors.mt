@@ -14,4 +14,4 @@ Object[] args = new Object[1];
 args[0] = new Int(7);
 Object made = ctor.newInstance(args);
 print(made.getClass().getName());            // Pair<Int>
-print(ctor.getDeclaringClass().getName());   // Pair
+print(ctor.getDeclaringClass().getName());   // Pair<Int>: the closed type

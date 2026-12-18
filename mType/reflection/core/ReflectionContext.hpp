@@ -102,6 +102,11 @@ namespace reflection
         std::unordered_map<int64_t, value::Value> classMirrors;
         MirrorFactory mirrorFactory;
 
+        // MYT-556 (ReflectionContext_Libraries.cpp): the canonical Library
+        // object of each library name, built on first use; dropped with its
+        // library (unload, rebuild).
+        std::unordered_map<std::string, value::Value> libraryMirrors;
+
         // ========== Private Helper Methods ==========
         int64_t nextId();
         // Throws the defined stale / foreign error when `id` was issued but no
@@ -124,20 +129,27 @@ namespace reflection
         // runs on; nullptr for an array mirror (which has no members);
         // throws "Invalid class handle" for anything else.
         std::shared_ptr<runtimeTypes::klass::ClassDefinition> classForLookup(int64_t classHandle) const;
-        // The id of the mirror of a hit, created on first use.
-        int64_t internField(const FieldHit& hit);
-        int64_t internMethod(const MethodHit& hit);
-        int64_t internMethodOf(int64_t declaringHandle,
+        // The id of the mirror of a hit reached through `queriedClass`,
+        // created on first use (MYT-558: one per declaring view).
+        int64_t internField(const std::shared_ptr<environment::Environment>& env, const FieldHit& hit,
+                            int64_t queriedClass);
+        int64_t internMethod(const std::shared_ptr<environment::Environment>& env, const MethodHit& hit,
+                             int64_t queriedClass);
+        // `view`: the declaring view (memberView); `open`: the open handle
+        // of the class or interface that declares `method`.
+        int64_t internMethodOf(int64_t view, int64_t open,
                                const std::shared_ptr<runtimeTypes::klass::MethodDefinition>& method,
                                const std::string& name);
-        // MYT-551: `instantiatedClass` is the (open or closed) class handle the
-        // constructor was looked up through; one mirror per (it, definition).
-        int64_t internConstructor(const ConstructorHit& hit, int64_t instantiatedClass);
+        // MYT-551: `viewClass` is the (open or closed) class handle the
+        // constructor was looked up through, the class it instantiates and
+        // (MYT-558) its declaring view; one mirror per (it, definition).
+        int64_t internConstructor(const ConstructorHit& hit, int64_t viewClass);
 
         // ========== MYT-550 / MYT-551: lookups (ReflectionContext_Signatures.cpp) ==========
         struct MethodCandidate
         {
-            int64_t declaring;  // the open class or interface handle that declares it
+            int64_t declaring;  // MYT-558: its declaring view through the queried class
+            int64_t open;       // the open class or interface handle that declares it
             std::shared_ptr<runtimeTypes::klass::MethodDefinition> method;
         };
         // The methods named `name` (with `arity` parameters, when given) a
@@ -161,6 +173,18 @@ namespace reflection
         bool parametersMatch(const std::shared_ptr<environment::Environment>& env, const TypeScope& scope,
                              const std::vector<::types::UnifiedTypePtr>& declared, std::span<const int64_t> types,
                              bool exact, int64_t viewHandle);
+
+        // MYT-558 (ReflectionContext_Views.cpp): the declaring view of a
+        // member of `openDeclaring` (an open class or interface handle)
+        // reached through `queriedClass`: the open handle for a static
+        // member, a non-generic declarer or an open queried type; the queried
+        // handle when it is a view of the declarer itself; else the queried
+        // type projected onto the declarer (Sub extends Base<String> -> the
+        // closed Base<String>), the open handle when that fails (a raw step).
+        int64_t memberView(const std::shared_ptr<environment::Environment>& env, int64_t queriedClass,
+                           int64_t openDeclaring, bool isStatic);
+        int64_t projectedView(const std::shared_ptr<environment::Environment>& env, int64_t queriedClass,
+                              int64_t openDeclaring);
 
         // MYT-544 (ReflectionContext_Interfaces.cpp): the open interface
         // handle behind an interface handle (open or closed), or 0.
@@ -262,6 +286,17 @@ namespace reflection
         /// bindings (T -> "Int", "Map<String, Int>"; UnifiedType::toString).
         std::unordered_map<std::string, std::string> typeBindingsOf(int64_t classHandle) const;
 
+        /// MYT-558 (ReflectionContext_Views.cpp): the type arguments of a
+        /// member's declaring view by its declarer's type-parameter names, for
+        /// a closed class (as typeSubstitutionOf) or a closed interface
+        /// (List<Int>: E -> Int); empty for an open view.
+        std::unordered_map<std::string, ::types::UnifiedTypePtr> typeArgumentsOf(int64_t viewHandle);
+
+        /// MYT-558: the id of the method's mirror under its open declaring
+        /// class, the declarer of its own type parameters (so a view that
+        /// goes away cannot strand them).
+        int64_t canonicalMethodId(const MethodMirror& method);
+
         /**
          * @brief MYT-600: Class handle of an array type ("Num[]"). Array
          * handles have no ClassDefinition: getClass() returns nullptr for them.
@@ -304,12 +339,14 @@ namespace reflection
         //
         // Lookups on the class behind `classHandle` (open, closed or array).
         // A member reached through any class is one mirror per (declaring
-        // class, definition); see MemberLookup for the scope rules. Failures
-        // raise the MYT-541 typed exceptions through `env`.
+        // view, definition), MYT-558: Box<Int> and Box have their own, Sub
+        // and Base<String> share Base's; see MemberLookup for the scope
+        // rules. Failures raise the MYT-541 typed exceptions through `env`.
 
         int64_t fieldMirror(const std::shared_ptr<environment::Environment>& env, int64_t classHandle,
                             const std::string& name, bool declaredOnly);
-        std::vector<int64_t> fieldMirrors(int64_t classHandle, bool declaredOnly);
+        std::vector<int64_t> fieldMirrors(const std::shared_ptr<environment::Environment>& env, int64_t classHandle,
+                                          bool declaredOnly);
 
         int64_t methodMirror(const std::shared_ptr<environment::Environment>& env, int64_t classHandle,
                              const std::string& name, size_t paramCount, bool declaredOnly);
@@ -332,6 +369,18 @@ namespace reflection
         int64_t constructorMirrorBySignature(const std::shared_ptr<environment::Environment>& env,
                                              int64_t classHandle, std::span<const int64_t> parameterTypes,
                                              bool declaredOnly);
+
+        // ========== MYT-556: libraries (ReflectionContext_Libraries.cpp) ==========
+
+        /// The canonical Library object of `name` (ProgramCatalog::MAIN or a
+        /// loaded library); lib/reflect's Library class must be loaded.
+        value::Value libraryMirror(const std::shared_ptr<environment::Environment>& env, const std::string& name);
+
+        /// The library name of a Library object this context handed out.
+        /// IllegalStateException when that library was unloaded since (a
+        /// reload makes a new Library), IllegalArgumentException for any other
+        /// value.
+        std::string resolveLibrary(const std::shared_ptr<environment::Environment>& env, const value::Value& object);
 
         // ========== Canonical Script Mirrors (MYT-543, ReflectionContext_Mirrors.cpp) ==========
         //

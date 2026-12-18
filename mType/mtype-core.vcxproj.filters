@@ -90,6 +90,9 @@
     <ClInclude Include="environment\registry\ConstructorDefinition.hpp">
       <Filter>environment\registry</Filter>
     </ClInclude>
+    <ClInclude Include="environment\registry\DefinitionOrigin.hpp">
+      <Filter>environment\registry</Filter>
+    </ClInclude>
     <ClInclude Include="environment\registry\ExportRegistry.hpp">
       <Filter>environment\registry</Filter>
     </ClInclude>

@@ -2,6 +2,23 @@
 
 This file summarizes user-visible changes for mType releases.
 
+## Unreleased — discovery, reflective arrays, closed-generic member views (MYT-556 to MYT-558)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| Discovery | `Library` could only `load` and `unload`; a script could not list classes | `Library::getLoaded()` (the main program, `Library::MAIN`, first), a `Library`'s `getClasses()` / `getInterfaces()` / `getClassesWithAnnotation(name)`, and `Library::findClassesWithAnnotation(name)` program-wide, sorted by name, from the loaded metadata (a `.mtcLib` without sources answers too) | MYT-556 |
+| `Class.getLibrary()` / `getSourceFile()` | — | the library of a class or interface, and the file that declares it (from a `.mtc` or `.mtcLib` too, through the debug locations of its code; `""` when unknown) | MYT-556 |
+| `Library` class | in `Library.mt` | in `Class.mt` (it names `Class` and `Class` names it); `Library.mt` imports `Class.mt` | MYT-556 |
+| `Library.unload` | removed every class the library exported, the stdlib classes it bundled included: unloading a library that bundles `lib/reflect` removed the program's own `Class` | removes only what the library registered; `Library.unload(Library::MAIN)` throws `IllegalArgumentException`; a `Library` kept from before throws `IllegalStateException` | MYT-556 |
+| `Library.load` inside a function | the program ended silently when the function returned (the library took the main program's slot in the VM) | works | MYT-556 |
+| `ScriptInterpreter::resetForRebuild` | left loaded libraries half-loaded (classes cleared, still marked loaded: loading again did nothing) | releases them; they can be loaded again | MYT-556 |
+| `lib/mtest` | suites named with `addClass` only | `TestRunner.discover()` adds every class with a `@Test` method | MYT-556 |
+| Host API | — | `ScriptAPI::findClassesWithAnnotation(name)` (the rest of MYT-488 stays open) | MYT-556 |
+| Reflective arrays | — | new `lib/reflect/Array.mt`: `Array::newInstance(componentType, length)`, `getLength`, `get`, `set` (conversions of `Field.set`, checks of a compiled store, `IndexOutOfBoundsException` for an index out of range); multi-dimensional creation throws `UnsupportedOperationException` | MYT-557 |
+| Members of a closed generic type | the open class's member: a field `T v` of `Box<Int>` reported `T`, declared by `Box`, the same object as `Box`'s | **breaking:** a view of its own: types substituted (`Int`, `Int[]`, `List<Int>`; a method's own type parameters stay), declared by `Box<Int>`; through `Sub extends Base<String>` an inherited member is declared by `Base<String>`; static members stay the open class's | MYT-558 |
+| `invoke` / `Field.set` through a closed type | a `T` parameter took anything (its erasure, `Object`) | takes the type argument (`Box<Int>.set` rejects a `string` with `IllegalArgumentException`) | MYT-558 |
+| Constructor of a closed type | `getDeclaringClass()` was the open class (MYT-551), parameter types unsubstituted | `getDeclaringClass()` is the closed type; `getParameterTypes()` substituted | MYT-558 |
+
 ## Unreleased — field access, annotation surface, reflection docs and ABI stamp (MYT-553 to MYT-555)
 
 | Area | Before | Now | Story |
@@ -22,7 +39,7 @@ This file summarizes user-visible changes for mType releases.
 | Reflection docs | samples that did not run, wrong method names | `website/docs/stdlib/reflect.md` rewritten; every sample on it (and the runtime samples of `annotations.md`) is a fixture of the new `docExamples` test suite, which also fails when a page and its fixtures drift apart | MYT-555 |
 | Language server and VS Code grammar | — | completion after `Class::forName("X").` and on `Method` / `Field` mirrors is tested; the grammar highlights `Parameter`, `Modifier`, `AccessibleObject`, `Library` and the exception classes | MYT-555 |
 
-## Reflection migration (MYT-543 to MYT-555)
+## Reflection migration (MYT-543 to MYT-558)
 
 One table for every breaking or deprecating change of the reflection stories above and below. Old libraries built against the removed natives fail to compile with an undefined-function error; recompile them against this release's `lib/reflect`.
 
@@ -53,6 +70,11 @@ One table for every breaking or deprecating change of the reflection stories abo
 | `Annotation.getName()` returning `""` | it returns the name | MYT-554 |
 | `getAnnotations()` / `getAnnotation()` on a class whose superclass carries an `@Inherited` annotation now include it | `getDeclaredAnnotations()` / `getDeclaredAnnotation()` for the class's own | MYT-554 |
 | `Class::forName(a.getClassName(k))` | `a.getClassValue(k)` | MYT-554 |
+| a class of your own named `Library` in a program that imports `lib/reflect/Class.mt` | rename it: `Class.mt` declares `Library` | MYT-556 |
+| `Box<Int>`'s member `.getDeclaringClass()` expected to be `Box` | it is `Box<Int>`; `getDeclaringClass().getRawName()` gives `Box` | MYT-558 |
+| `closed.getField("v") == open.getField("v")` | `false` now: compare the declarations' names, or look both up through one type | MYT-558 |
+| `Box<Int>`'s field or method types read as `T` | they are the type arguments (`Int`); `getTypeName()` still gives `"T"` | MYT-558 |
+| passing an argument of another type for a `T` parameter through a closed type | pass the type argument (`IllegalArgumentException` otherwise) | MYT-558 |
 
 ## Unreleased — exact invocation, exact constructors, InvocationTargetException (MYT-550 to MYT-552)
 

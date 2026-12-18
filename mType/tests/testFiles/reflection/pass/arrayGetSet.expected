@@ -1,0 +1,10 @@
+Int -> int: 41 get=41
+int -> float: true
+int -> Int: 5
+int -> Object: 5
+lambda -> IntOp: 12
+null -> Animal: true
+string[40]: w0 w39 get=w39
+grid: length=2 row int[] length=3 [2]=7
+through the row: 9
+new row: length=3 [2]=8

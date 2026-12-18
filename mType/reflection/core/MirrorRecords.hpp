@@ -17,12 +17,22 @@ namespace reflection
     /**
      * @brief MYT-542: the records behind member mirrors
      *
-     * A member mirror is identified by (declaring class, definition): the
-     * same field, method or constructor reached through a subclass, through
-     * its declaring class or through a listing is one record with one id.
-     * `declaringClass` is the open-form class handle of the class that
-     * declares the member (for a member reached through a closed Box<Int>
-     * it is the open Box handle; closed-generic member views are MYT-558).
+     * A member mirror is identified by (declaring view, definition): the same
+     * field, method or constructor reached through a subclass, through its
+     * declaring class or through a listing is one record with one id.
+     *
+     * MYT-558: `declaringClass` is the member's declaring *view*, the class
+     * handle getDeclaringClass() reports and part of its identity (MemberKey):
+     *  - a member reached through a closed generic type is viewed through it
+     *    (Box<Int>'s `v` is declared by Box<Int>, and reports Int for T);
+     *  - an inherited member is viewed through the projection of the queried
+     *    type onto its declaring class (through `Sub extends Base<String>`,
+     *    Base's members are declared by Base<String>);
+     *  - a static member, a member of a non-generic class, and anything
+     *    reached through an open class keep the open handle.
+     * `openDeclaringClass` is always the open handle of the class or
+     * interface that declares the member: type scopes, annotation owners and
+     * dispatch read it. For an open view both fields are equal.
      *
      * Records are stored by value in node-based maps (MirrorRegistry), so
      * their addresses stay stable while they live.
@@ -38,16 +48,15 @@ namespace reflection
      * because records are handed out const. MYT-553: a field's holds the one
      * check Field.set converts its value with, built on the first get or set.
      *
-     * MYT-551 (D2): a constructor is not inherited, but it is reached through
-     * an open or a closed class: `instantiatedClass` is the class handle it
-     * was looked up through (Box<Int>), which is the class it instantiates
-     * and part of its identity (MemberKey); `declaringClass` stays the open
-     * handle (getDeclaringClass() is Box).
+     * MYT-551: a constructor is not inherited; its view is the (open or
+     * closed) class it was looked up through, which is the class it
+     * instantiates (MYT-558: and the class getDeclaringClass() reports).
      */
     struct FieldMirror
     {
         std::shared_ptr<runtimeTypes::klass::FieldDefinition> field;
         int64_t declaringClass = -1;
+        int64_t openDeclaringClass = -1;
         std::string fieldName;
         value::Value mirror;
         mutable std::shared_ptr<InvocationPlan> invocation;
@@ -57,6 +66,7 @@ namespace reflection
     {
         std::shared_ptr<runtimeTypes::klass::MethodDefinition> method;
         int64_t declaringClass = -1;
+        int64_t openDeclaringClass = -1;
         std::string methodName;
         size_t userParamCount = 0;
         value::Value mirror;
@@ -67,8 +77,8 @@ namespace reflection
     {
         std::shared_ptr<runtimeTypes::klass::ConstructorDefinition> constructor;
         int64_t declaringClass = -1;
+        int64_t openDeclaringClass = -1;
         value::Value mirror;
-        int64_t instantiatedClass = -1;
         mutable std::shared_ptr<InvocationPlan> invocation;
     };
 

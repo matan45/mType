@@ -1,0 +1,8 @@
+lambda runs: 8
+first: <main> main=true MAIN=true
+classes: Alpha Box Point Shape Unused Zeta
+interfaces: Drawable IntOp
+sorted: true true, internal: 0
+same Library: true true
+Object: in main=true file=[]
+Class listed: true

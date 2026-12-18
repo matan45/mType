@@ -20,6 +20,7 @@ namespace tests::testSuite
 
     namespace
     {
+        // reflectionDump.mt runs "ReflectionDumper.mt" over "corpus/src/ReflectionCorpus.mt".
         const std::string kParity = "mType/tests/testFiles/reflection/parity/";
         const std::string kDump = kParity + "reflectionDump.mt";
 

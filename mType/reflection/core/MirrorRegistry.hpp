@@ -51,8 +51,9 @@ namespace reflection
         /// Removes the record of `id` (if any) and drops the query cache.
         void erase(int64_t id);
 
-        /// Appends the ids of the records declared by any class in `classes`
-        /// (MYT-551: and of the constructors that instantiate one of them).
+        /// Appends the ids of the records whose declaring view or open
+        /// declaring class is in `classes` (MYT-558: a view of Box<Foo> goes
+        /// with Foo, every view of Box with Box).
         void collectDeclaredBy(const std::unordered_set<int64_t>& classes, std::vector<int64_t>& out) const;
 
         /// MYT-550: drops every record's cached call target (a class went away).
@@ -78,9 +79,31 @@ namespace reflection
         void cacheConstructor(int64_t queriedClass, const std::string& key, size_t paramCount, bool declaredOnly,
                               int64_t id);
 
+        // MYT-558: the declaring view of a member of `openDeclaring` (an open
+        // class or interface handle) reached through `queriedClass`; -1 when
+        // not computed yet. Dropped with the query cache.
+        int64_t cachedView(int64_t queriedClass, int64_t openDeclaring) const;
+        void cacheView(int64_t queriedClass, int64_t openDeclaring, int64_t view);
+
         void dropQueryCache();
 
     private:
+        struct ViewKey
+        {
+            int64_t queriedClass;
+            int64_t openDeclaring;
+
+            bool operator==(const ViewKey& other) const
+            {
+                return queriedClass == other.queriedClass && openDeclaring == other.openDeclaring;
+            }
+        };
+
+        struct ViewKeyHash
+        {
+            size_t operator()(const ViewKey& key) const;
+        };
+
         struct Query
         {
             int64_t queriedClass;
@@ -110,6 +133,7 @@ namespace reflection
         std::unordered_map<Query, int64_t, QueryHash> fieldQueries;
         std::unordered_map<Query, int64_t, QueryHash> methodQueries;
         std::unordered_map<Query, int64_t, QueryHash> constructorQueries;
+        std::unordered_map<ViewKey, int64_t, ViewKeyHash> views;
 
         static int64_t lookup(const std::unordered_map<Query, int64_t, QueryHash>& cache, const Query& query);
     };

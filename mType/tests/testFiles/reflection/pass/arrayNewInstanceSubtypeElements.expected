@@ -1,0 +1,8 @@
+newInstance 4: dog=true breed=lab name=d2, animal=false name=a3
+compiled 4: dog=true breed=lab name=d2, animal=false name=a3
+newInstance 16: dog=true breed=lab name=d14, animal=false name=a15
+compiled 16: dog=true breed=lab name=d14, animal=false name=a15
+newInstance 40: dog=true breed=lab name=d38, animal=false name=a39
+compiled 40: dog=true breed=lab name=d38, animal=false name=a39
+same object: true
+interface component: cat

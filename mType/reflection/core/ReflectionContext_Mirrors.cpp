@@ -74,7 +74,7 @@ namespace reflection
             case HandleType::CONSTRUCTOR:
                 // MYT-551: the class it instantiates (Box<Int> for a closed view).
                 return mirrorFactory.create(env, kind, handle, std::string(),
-                                            members.constructor(handle)->instantiatedClass);
+                                            members.constructor(handle)->declaringClass);
             case HandleType::ANNOTATION:
                 return mirrorFactory.create(env, kind, handle, std::string(), 0);
         }
@@ -174,6 +174,7 @@ namespace reflection
     void ReflectionContext::dropMirrors()
     {
         classMirrors.clear();
+        libraryMirrors.clear();  // MYT-556
         members.clearMirrors();
         for (auto& [handle, info] : annotationHandles)
         {

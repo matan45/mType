@@ -160,11 +160,11 @@ namespace reflection
     }
 
     const InvocationPlan& InvocationBinder::methodPlan(environment::NativeContext& ctx, ReflectionContext& context,
-                                                       const MethodMirror& method, int64_t methodId)
+                                                       const MethodMirror& method)
     {
         if (!method.invocation)
         {
-            method.invocation = InvocationPlan::forMethod(context, method, methodId, ctx.env);
+            method.invocation = InvocationPlan::forMethod(context, method, ctx.env);
         }
         return *method.invocation;
     }
@@ -174,8 +174,7 @@ namespace reflection
     {
         if (!ctor.invocation)
         {
-            ctor.invocation = InvocationPlan::forConstructor(context, ctor,
-                                                             context.typeSubstitutionOf(ctor.instantiatedClass), ctx.env);
+            ctor.invocation = InvocationPlan::forConstructor(context, ctor, ctx.env);
         }
         return *ctor.invocation;
     }
@@ -248,7 +247,7 @@ namespace reflection
                                                                           : "Cannot invoke non-public method '") +
                                     method.methodName + "' without setting accessible to true");
         }
-        const InvocationPlan& plan = methodPlan(ctx, context, method, methodId);
+        const InvocationPlan& plan = methodPlan(ctx, context, method);
         const ClassDefinition* receiverClass = nullptr;
         BoundInvocation bound;
         bound.receiver = bindReceiver(ctx, context, method, receiver, receiverClass);

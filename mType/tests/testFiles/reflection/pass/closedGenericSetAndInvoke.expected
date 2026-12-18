@@ -1,0 +1,8 @@
+raw int: 5
+Int: 6
+invoke rejected: Argument 1 of Box<Int>.set(Int): expected Int, got string
+set Int: 8
+set rejected: Cannot set field Box<Int>.value of type Int to string
+spare null: true
+null rejected: Cannot set field Box<Int>.value of type Int to null
+open view: 9

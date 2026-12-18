@@ -1,5 +1,6 @@
 #include "MemberTypes.hpp"
 #include <cstddef>
+#include <utility>
 #include "ReflectionContext.hpp"
 #include "../../types/RecordedType.hpp"
 #include "../../types/TypeConversionUtils.hpp"
@@ -76,6 +77,33 @@ namespace reflection
         bool isBareName(const TypePtr& type)
         {
             return type && !type->isParameterized() && (type->isGenericParameter() || type->isClass());
+        }
+
+        bool isMethodParameter(const std::string& name, const TypeScope& scope)
+        {
+            if (!scope.method) return false;
+            for (const auto& param : scope.method->getGenericTypeParameters())
+            {
+                if (param.name == name) return true;
+            }
+            return false;
+        }
+
+        // MYT-558: `type` with the view's type arguments put in for the
+        // class's type parameters, in one pass (an argument is never
+        // substituted again, so {T: T} and {T: List<T>} are safe).
+        TypePtr substitute(const TypePtr& type, const TypeScope& scope)
+        {
+            if (!type) return type;
+            if (type->isArray()) return UnifiedType::arrayOf(substitute(type->getElementType(), scope));
+            if (auto bound = MemberTypes::argumentOf(type, scope)) return bound;
+            if (!type->isParameterized()) return type;
+            std::vector<TypePtr> arguments;
+            for (const auto& argument : type->getTypeArguments())
+            {
+                arguments.push_back(substitute(argument, scope));
+            }
+            return UnifiedType::classType(type->getName(), std::move(arguments));
         }
 
         bool mentionsParameter(ReflectionContext& context, const TypePtr& type, const TypeScope& scope)
@@ -185,14 +213,28 @@ namespace reflection
         return ::types::TypeConversionUtils::stripNullable(type->toCanonicalString());
     }
 
+    TypePtr MemberTypes::argumentOf(const TypePtr& type, const TypeScope& scope)
+    {
+        if (!scope.arguments || !isBareName(type) || isMethodParameter(type->getName(), scope)) return nullptr;
+        auto it = scope.arguments->find(type->getName());
+        return it != scope.arguments->end() ? it->second : nullptr;
+    }
+
     int64_t MemberTypes::handleOf(ReflectionContext& context, const TypePtr& type,
                                   const std::shared_ptr<environment::Environment>& env, const TypeScope& scope)
     {
+        // MYT-558: a class type parameter bound by the declaring view (T of
+        // Box<Int>) is its argument; a composite is substituted first.
+        if (auto bound = argumentOf(type, scope))
+        {
+            return TypeMirrorFactory::handleFor(context, bound, env);
+        }
         if (isBareName(type) && findParameter(context, type->getName(), scope))
         {
             return TypeMirrorFactory::typeParameterIn(context, type->getName(), scope);
         }
-        const TypePtr resolved = mentionsParameter(context, type, scope) ? erase(context, type, scope, 0) : type;
+        const TypePtr viewed = scope.arguments ? substitute(type, scope) : type;
+        const TypePtr resolved = mentionsParameter(context, viewed, scope) ? erase(context, viewed, scope, 0) : viewed;
         return TypeMirrorFactory::handleFor(context, resolved, env);
     }
 

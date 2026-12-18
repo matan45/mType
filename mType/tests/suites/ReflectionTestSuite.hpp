@@ -60,6 +60,15 @@ namespace tests::testSuite
         // program without lib/reflect (ReflectionTestSuite_Myt555.cpp).
         void setupMyt555Tests();
 
+        // MYT-556: script-side discovery (ReflectionTestSuite_Discovery.cpp).
+        void setupMyt556Tests();
+
+        // MYT-557: reflective arrays (ReflectionTestSuite_Arrays.cpp).
+        void setupMyt557Tests();
+
+        // MYT-558: closed-generic member views (ReflectionTestSuite_Views.cpp).
+        void setupMyt558Tests();
+
         // MYT-538: a canary is a fixture holding the desired output of a
         // known defect. It is skipped, with today's behaviour as the reason,
         // until the story named in `name` fixes the defect and sets `fixed`.

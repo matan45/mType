@@ -22,18 +22,18 @@ RpBase|probe|equals/1 missing, hashCode/0 missing
 RpBase|super|Object
 RpBase|typeParameters|[] arguments=[]
 RpBox<RpSquare>|annotations|count=0 declared=0[]
-RpBox<RpSquare>|ctor|(item:T@0 count=0) types=[T] mods=1 by=RpBox ann=count=0[]
+RpBox<RpSquare>|ctor|(item:T@0 count=0) types=[RpSquare] mods=1 by=RpBox<RpSquare> ann=count=0[]
 RpBox<RpSquare>|fields|declared=3 all=3
-RpBox<RpSquare>|field|counts:int[] class=int[] nullable=false mods=1 by=RpBox ann=[]
-RpBox<RpSquare>|field|item:T class=T nullable=false mods=1 by=RpBox ann=[]
-RpBox<RpSquare>|field|spare:T class=T nullable=true mods=1 by=RpBox ann=[]
+RpBox<RpSquare>|field|counts:int[] class=int[] nullable=false mods=1 by=RpBox<RpSquare> ann=[]
+RpBox<RpSquare>|field|item:T class=RpSquare nullable=false mods=1 by=RpBox<RpSquare> ann=[]
+RpBox<RpSquare>|field|spare:T class=RpSquare nullable=true mods=1 by=RpBox<RpSquare> ann=[]
 RpBox<RpSquare>|head|interface=false abstract=false final=false value=false generic=true closed=true mods=1
 RpBox<RpSquare>|interfaces|RpContainer<T> as [RpContainer]
 RpBox<RpSquare>|methods|declared=4 all=8
-RpBox<RpSquare>|method|first():T mods=1 async=false synthetic=false generic=false by=RpBox ann=[] returns=T types=[] typeParameters=[]
-RpBox<RpSquare>|method|name():string mods=1 async=false synthetic=false generic=false by=RpBox ann=[] returns=string types=[] typeParameters=[]
-RpBox<RpSquare>|method|size():int mods=1 async=false synthetic=false generic=false by=RpBox ann=[] returns=int types=[] typeParameters=[]
-RpBox<RpSquare>|method|swap(other:U@0 count=0, times:int@1 count=1 RpTag{enabled=false,label=times,names=,note=null,ratio=0.500000,weight=1}):RpBox<U> mods=1 async=false synthetic=false generic=true by=RpBox ann=[] returns=RpBox types=[U,int] typeParameters=[U:RpShape]
+RpBox<RpSquare>|method|first():T mods=1 async=false synthetic=false generic=false by=RpBox<RpSquare> ann=[] returns=RpSquare types=[] typeParameters=[]
+RpBox<RpSquare>|method|name():string mods=1 async=false synthetic=false generic=false by=RpBox<RpSquare> ann=[] returns=string types=[] typeParameters=[]
+RpBox<RpSquare>|method|size():int mods=1 async=false synthetic=false generic=false by=RpBox<RpSquare> ann=[] returns=int types=[] typeParameters=[]
+RpBox<RpSquare>|method|swap(other:U@0 count=0, times:int@1 count=1 RpTag{enabled=false,label=times,names=,note=null,ratio=0.500000,weight=1}):RpBox<U> mods=1 async=false synthetic=false generic=true by=RpBox<RpSquare> ann=[] returns=RpBox types=[U,int] typeParameters=[U:RpShape]
 RpBox<RpSquare>|probe|equals/1 missing, hashCode/0 missing
 RpBox<RpSquare>|super|Object
 RpBox<RpSquare>|typeParameters|[T:RpShape] arguments=[RpSquare]

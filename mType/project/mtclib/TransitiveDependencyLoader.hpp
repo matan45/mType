@@ -44,6 +44,11 @@ namespace project::mtclib
             vm::runtime::VirtualMachine& vm,
             std::shared_ptr<environment::Environment> env);
 
+        // MYT-556: forgets every library it loaded (an Environment rebuild
+        // clears their definitions): their programs leave the VM and their
+        // names are no longer loaded, so they can be loaded again.
+        void releaseAll(vm::runtime::VirtualMachine& vm, environment::Environment& env);
+
         // Add additional search path for transitive dependency resolution
         void addSearchPath(const std::string& path);
 

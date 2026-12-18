@@ -19,7 +19,9 @@ namespace reflection
         bool isReflective(ReflectionErrors::Kind kind)
         {
             return kind != ReflectionErrors::Kind::IllegalArgument &&
-                   kind != ReflectionErrors::Kind::UnsupportedOperation;
+                   kind != ReflectionErrors::Kind::UnsupportedOperation &&
+                   kind != ReflectionErrors::Kind::IndexOutOfBounds &&
+                   kind != ReflectionErrors::Kind::IllegalState;
         }
 
         // The classes to try, most specific first; unused entries are null.
@@ -53,6 +55,8 @@ namespace reflection
             case Kind::Instantiation: return "InstantiationException";
             case Kind::IllegalArgument: return "IllegalArgumentException";
             case Kind::UnsupportedOperation: return "UnsupportedOperationException";
+            case Kind::IndexOutOfBounds: return "IndexOutOfBoundsException";
+            case Kind::IllegalState: return "IllegalStateException";
         }
         return REFLECTIVE_BASE;
     }

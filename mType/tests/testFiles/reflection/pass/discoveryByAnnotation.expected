@@ -1,0 +1,6 @@
+Plugin: [ BasePlugin DerivedPlugin Zipper ]
+Plugin program-wide: [ BasePlugin DerivedPlugin Zipper ]
+Local: [ LocalBase ]
+unknown: [ ]
+SOURCE: [ ]
+as hasAnnotation: true true

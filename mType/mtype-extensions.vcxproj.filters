@@ -279,6 +279,9 @@
     <ClInclude Include="reflection\ReflectionTypeMirror.hpp">
       <Filter>reflection</Filter>
     </ClInclude>
+    <ClInclude Include="reflection\core\ArrayAccessor.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
     <ClInclude Include="reflection\core\Assignability.hpp">
       <Filter>reflection\core</Filter>
     </ClInclude>
@@ -319,6 +322,9 @@
       <Filter>reflection\core</Filter>
     </ClInclude>
     <ClInclude Include="reflection\core\MirrorRegistry.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\ProgramCatalog.hpp">
       <Filter>reflection\core</Filter>
     </ClInclude>
     <ClInclude Include="reflection\core\ReflectedValues.hpp">
@@ -373,6 +379,9 @@
       <Filter>services</Filter>
     </ClInclude>
     <ClInclude Include="services\LoadedDefinitionFacts.hpp">
+      <Filter>services</Filter>
+    </ClInclude>
+    <ClInclude Include="services\LoadedSourceFiles.hpp">
       <Filter>services</Filter>
     </ClInclude>
     <ClInclude Include="services\NativeFunctionRegistry.hpp">
@@ -623,6 +632,9 @@
     <ClCompile Include="reflection\ReflectionNatives_Access.cpp">
       <Filter>reflection</Filter>
     </ClCompile>
+    <ClCompile Include="reflection\ReflectionNatives_Array.cpp">
+      <Filter>reflection</Filter>
+    </ClCompile>
     <ClCompile Include="reflection\ReflectionNatives_Class.cpp">
       <Filter>reflection</Filter>
     </ClCompile>
@@ -633,6 +645,9 @@
       <Filter>reflection</Filter>
     </ClCompile>
     <ClCompile Include="reflection\ReflectionNatives_CtorAnnotation_Bind.cpp">
+      <Filter>reflection</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\ReflectionNatives_Discovery.cpp">
       <Filter>reflection</Filter>
     </ClCompile>
     <ClCompile Include="reflection\ReflectionNatives_Field.cpp">
@@ -658,6 +673,9 @@
     </ClCompile>
     <ClCompile Include="reflection\ReflectionTypeMirror.cpp">
       <Filter>reflection</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\ArrayAccessor.cpp">
+      <Filter>reflection\core</Filter>
     </ClCompile>
     <ClCompile Include="reflection\core\Assignability.cpp">
       <Filter>reflection\core</Filter>
@@ -698,6 +716,9 @@
     <ClCompile Include="reflection\core\MirrorRegistry.cpp">
       <Filter>reflection\core</Filter>
     </ClCompile>
+    <ClCompile Include="reflection\core\ProgramCatalog.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
     <ClCompile Include="reflection\core\ReflectedValues.cpp">
       <Filter>reflection\core</Filter>
     </ClCompile>
@@ -708,6 +729,9 @@
       <Filter>reflection\core</Filter>
     </ClCompile>
     <ClCompile Include="reflection\core\ReflectionContext_Interfaces.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\ReflectionContext_Libraries.cpp">
       <Filter>reflection\core</Filter>
     </ClCompile>
     <ClCompile Include="reflection\core\ReflectionContext_Lifecycle.cpp">
@@ -723,6 +747,9 @@
       <Filter>reflection\core</Filter>
     </ClCompile>
     <ClCompile Include="reflection\core\ReflectionContext_Types.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\ReflectionContext_Views.cpp">
       <Filter>reflection\core</Filter>
     </ClCompile>
     <ClCompile Include="reflection\core\ReflectionErrors.cpp">
@@ -765,6 +792,9 @@
       <Filter>services</Filter>
     </ClCompile>
     <ClCompile Include="services\LoadedDefinitionFacts.cpp">
+      <Filter>services</Filter>
+    </ClCompile>
+    <ClCompile Include="services\LoadedSourceFiles.cpp">
       <Filter>services</Filter>
     </ClCompile>
     <ClCompile Include="services\NativeFunctionRegistry.cpp">

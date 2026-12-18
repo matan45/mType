@@ -24,8 +24,8 @@ namespace reflection
      * the kind's chain:
      *   reflective kinds: specific -> ReflectiveOperationException
      *                     -> RuntimeException -> Exception
-     *   IllegalArgument / UnsupportedOperation: specific -> RuntimeException
-     *                     -> Exception
+     *   IllegalArgument / UnsupportedOperation / (MYT-557) IndexOutOfBounds /
+     *   (MYT-556) IllegalState: specific -> RuntimeException -> Exception
      * and finally a plain C++ errors::RuntimeException. The message is
      * unchanged when the specific class resolves; at every fallback level it
      * is prefixed with the intended class name ("NoSuchFieldException: ...")
@@ -45,7 +45,9 @@ namespace reflection
             IllegalAccess,
             Instantiation,
             IllegalArgument,
-            UnsupportedOperation
+            UnsupportedOperation,
+            IndexOutOfBounds,  // MYT-557: Array.get / Array.set
+            IllegalState       // MYT-556: a Library whose library was unloaded
         };
 
         [[noreturn]] static void raise(const std::shared_ptr<environment::Environment>& env,

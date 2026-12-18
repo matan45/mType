@@ -113,6 +113,10 @@ namespace vm::compiler::registration
         }
 
         auto interfaceDef = describeInterface(interfaceNode);
+        // MYT-556: the main program's, declared in the interface name's file.
+        interfaceDef->setOrigin(runtimeTypes::klass::DefinitionOrigin{
+            std::string(),
+            runtimeTypes::klass::DefinitionOrigin::normalizePath(interfaceNode->getLocation().getFilename())});
         rejectSameArityOverloads(interfaceNode, *interfaceDef);
         ::validation::AnnotationValidator::validateInterfaceAnnotations(*interfaceDef, environment);  // MYT-545
 

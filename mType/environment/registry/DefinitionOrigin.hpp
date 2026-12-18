@@ -1,0 +1,41 @@
+#pragma once
+
+#include <string>
+
+namespace runtimeTypes::klass
+{
+    /**
+     * @brief MYT-556: where a class or interface definition came from
+     *
+     * `library` is the name of the loaded .mtcLib that registered the
+     * definition (the name Library.unload takes); empty for the main program:
+     * everything compiled from source or loaded from a .mtc, the stdlib
+     * classes the program imports, Object and host classes.
+     *
+     * `sourceFile` is the file that declares it: the class name's location
+     * when compiled from source; for a .mtc or .mtcLib, the debug location of
+     * its first code (no format records a class's file, MYT-58); empty when
+     * unknown. Paths use '/' separators.
+     */
+    struct DefinitionOrigin
+    {
+        std::string library;
+        std::string sourceFile;
+
+        /// A recorded file name as a source file: '\\' to '/', the parser's
+        /// "<unknown>" placeholder to empty.
+        static std::string normalizePath(const std::string& path)
+        {
+            if (path.empty() || path == "<unknown>")
+            {
+                return std::string();
+            }
+            std::string normalized = path;
+            for (char& c : normalized)
+            {
+                if (c == '\\') c = '/';
+            }
+            return normalized;
+        }
+    };
+}

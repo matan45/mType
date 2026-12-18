@@ -13,5 +13,6 @@ Class closed = Class::forName("Holder<Int>");
 print(closed == new Holder<Int>(new Int(7)).getClass());   // true
 print(closed == Class::forName("Holder< Int >"));          // true: the same type
 print(closed != Class::forName("Holder"));                 // true: open and closed differ
-Field item = Class::forName("Holder").getField("item");
-print(item == closed.getField("item"));                    // true: one Field per field
+Field item = closed.getField("item");
+print(item == closed.getField("item"));                    // true: one Field per field and type
+print(item != Class::forName("Holder").getField("item"));  // true: the closed type's own (MYT-558)

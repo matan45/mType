@@ -1,0 +1,9 @@
+getFirst: String
+swap: [Int, String] -> Pair<Int,String>
+swap parameters: newFirst:Int newSecond:String
+withFirst: [U] -> Pair
+keep: [U, Int] -> U U is type parameter=true
+names: U, B
+by types: true
+constructor: [String, Int] declared by Pair<String,Int>
+bounded: Square, open: T

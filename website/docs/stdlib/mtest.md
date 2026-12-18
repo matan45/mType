@@ -63,6 +63,8 @@ runner.addClass("CalculatorTest");
 await runner.run();
 ```
 
+Instead of naming each suite, `runner.discover()` adds every class of the program that declares a `@Test` method (MYT-556); a suite already added with `addClass` is not added twice.
+
 Run it as a script:
 
 ```bash
@@ -73,7 +75,7 @@ mType runCalculatorTest.mt
 
 - The class **must extend `TestSuite`**.
 - Constructor body should not initialize fields — use `@BeforeEach` for per-test state. The runner constructs a fresh instance for each `@Test`.
-- Discovery is explicit via `runner.addClass("Name")`. There is no auto-scan in v1.
+- Suites are named with `runner.addClass("Name")`, or found with `runner.discover()`: every concrete class of the program with a `@Test` method, by name (MYT-556). `run()` runs only the suites added.
 
 ## Assertions
 

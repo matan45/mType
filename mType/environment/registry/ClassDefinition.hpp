@@ -8,7 +8,9 @@
 #include <string>
 #include <vector>
 
+#include <utility>
 #include "ConstructorDefinition.hpp"
+#include "DefinitionOrigin.hpp"
 #include "FieldDefinition.hpp"
 #include "MethodDefinition.hpp"
 #include "../../ast/GenericTypeParameter.hpp"
@@ -493,6 +495,10 @@ namespace runtimeTypes::klass
             initTriviallySkippableCached = false;
         }
 
+        // MYT-556: the library and source file the class came from.
+        const DefinitionOrigin& getOrigin() const { return origin; }
+        void setOrigin(DefinitionOrigin value) { origin = std::move(value); }
+
     private:
         // PERFORMANCE: Method resolution cache - avoids repeated hierarchy traversals
         // Key: "methodName/argCount", Value: cached lookup result
@@ -521,6 +527,9 @@ namespace runtimeTypes::klass
         // Drives the alloc fast-path in ObjectInstanceHelper::initializeObjectFields.
         mutable bool initTriviallySkippable = false;
         mutable bool initTriviallySkippableCached = false;
+
+        // MYT-556: last, so the hot fields above keep their offsets.
+        DefinitionOrigin origin;
 
         // Depth protection for interface and class inheritance chains
         static constexpr int MAX_INTERFACE_DEPTH = 20;

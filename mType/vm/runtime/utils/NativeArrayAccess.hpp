@@ -1,8 +1,12 @@
 #pragma once
 #include <cstddef>
+#include <memory>
 #include <string>
+#include <vector>
+#include "../../../value/FlatMultiArray.hpp"
 #include "../../../value/NativeArray.hpp"
 #include "../../../value/ObjectInstance.hpp"
+#include "../../../value/SparseMultiArray.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ValueShim.hpp"
 
@@ -35,6 +39,22 @@ namespace vm::runtime::utils
         static value::Value loadElement(const value::NativeArray& array, size_t index)
         {
             return array.getUnchecked(index);
+        }
+
+        // Element (or sub-array view) of a multi-dim array at an in-bounds
+        // index, as the interpreter's get{Flat,Sparse}MultiArrayElement read
+        // it (MYT-557: shared by the JIT and reflection's Array.get).
+        static value::Value multiArrayElement(const std::shared_ptr<value::FlatMultiArray>& multi, size_t index)
+        {
+            if (multi->getRank() > 1) return value::Value(multi->getSubArray(index));
+            return multi->get(index);
+        }
+
+        static value::Value multiArrayElement(const std::shared_ptr<value::SparseMultiArray>& multi, size_t index)
+        {
+            if (multi->getRank() > 1) return value::Value(multi->getSubArray(index));
+            std::vector<size_t> indices = {index};
+            return multi->get(indices);
         }
 
         // The type checks of storing `value` at `index` of an object array

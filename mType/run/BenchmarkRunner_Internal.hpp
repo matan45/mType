@@ -17,7 +17,7 @@ namespace detail
 {
     constexpr const char* BENCHMARKS_REL = "mType/tests/testFiles/benchmarks";
 
-    inline constexpr std::array<const char*, 80> CANONICAL_SCRIPTS = {
+    inline constexpr std::array<const char*, 81> CANONICAL_SCRIPTS = {
         "arithmetic_tight_loop.mt",
         "method_dispatch.mt",
         "object_alloc.mt",
@@ -208,6 +208,8 @@ namespace detail
         "reflection_field_getset_hot.mt",
         "reflection_getclass_hot.mt",
         "reflection_discovery_scan.mt",
+        // MYT-557: reflective array access (core/ArrayAccessor).
+        "reflection_array_getset_hot.mt",
     };
 
     struct JitFailedLoop

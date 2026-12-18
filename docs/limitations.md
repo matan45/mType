@@ -29,7 +29,7 @@ The 1.0.0 release is a stable-core release. The following advanced gaps are docu
 
 ## Reflection
 
-- A method or field reached through a closed generic type (`Class::forName("Box<Int>").getMethod(...)`) is the open class's member: its declaring class is `Box`, and its parameter types are the open ones (closed-generic member views, MYT-558). Constructors are the exception: one looked up through `Box<Int>` makes a `Box<Int>` (MYT-551).
+- Through a closed generic type (`Class::forName("Box<Int>")`), a member's types are substituted and its declaring class is the closed type (MYT-558), but `getSuperclass()` and `getInterfaces()` of a class still give the raw parent and the declared interfaces (`Base`, not `Base<String>`).
 - `getMethod(name, n)` throws `IllegalArgumentException` when more than one visible signature has `n` parameters; a generic override spelled with the type argument (`Base<T>.f(T)` and `Sub extends Base<Int>`'s `f(Int)`) counts as a second signature there, as it is listed twice by `getMethods()`. Use `getMethod(name, Class[])` (MYT-550).
 - `setAccessible(true)` changes the member's one reflection object, so it applies to every holder of that member in the interpreter (MYT-543).
 - MYT-555 removed the public int-handle natives (`__reflect_getFieldValue`, `__reflect_invokeMethod`, `__reflect_forName`, ...); the `__reflect_*` natives that remain are the private interface `lib/reflect` calls, and `Class.mt` checks the engine's reflection ABI before main. Field access (static fields included) goes through `Field.get` / `Field.set` with access, final and type checks (MYT-553).

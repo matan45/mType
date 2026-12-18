@@ -35,10 +35,13 @@ namespace services
         ScriptAPI* scriptAPI;  // For updating bytecode program reference
 
         // Register classes from bytecode metadata into environment
-        void registerClassesFromMetadata(const std::vector<vm::bytecode::BytecodeProgram::ClassMetadata>& classes);
+        // MYT-556: `program` (the classes' own) gives each its source file.
+        void registerClassesFromMetadata(const std::vector<vm::bytecode::BytecodeProgram::ClassMetadata>& classes,
+                                         const vm::bytecode::BytecodeProgram* program = nullptr);
 
         // Register interfaces from bytecode metadata into environment
         void registerInterfacesFromMetadata(const std::vector<vm::bytecode::BytecodeProgram::InterfaceMetadata>& interfaces);
+
 
         // Register annotation type declarations from bytecode metadata
         // (MYT-108; MYT-548: LoadedAnnotations, shared with library loading)
@@ -48,7 +51,8 @@ namespace services
         // Helper functions for class registration
         void createClassDefinitionsFirstPass(
             const std::vector<vm::bytecode::BytecodeProgram::ClassMetadata>& classes,
-            std::unordered_map<std::string, std::shared_ptr<runtimeTypes::klass::ClassDefinition>>& classMap);
+            std::unordered_map<std::string, std::shared_ptr<runtimeTypes::klass::ClassDefinition>>& classMap,
+            const vm::bytecode::BytecodeProgram* program);
 
         void populateClassFromMetadata(
             const vm::bytecode::BytecodeProgram::ClassMetadata& classMeta,

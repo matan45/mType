@@ -9,8 +9,8 @@
 #include "../../environment/Environment.hpp"
 
 // MYT-544: the methods an interface mirror lists. A closed interface handle
-// ("Comparable<Int>") lists the open interface's methods, declared by the
-// open handle, as a closed class does (closed member views are MYT-558).
+// ("Comparable<Int>") lists the open interface's methods; MYT-558 views
+// them through it (declared by Comparable<Int>, T reported as Int).
 namespace reflection
 {
     namespace

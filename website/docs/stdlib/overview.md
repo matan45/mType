@@ -26,7 +26,7 @@ import * from "lib/exceptions/Exception.mt";
 | **Exceptions** | `Exception`, `RuntimeException`, `IllegalArgumentException`, `IllegalStateException`, `IndexOutOfBoundsException`, `NoSuchElementException`, `UnsupportedOperationException`, `NullPointerException`, `ClassCastException`, `ClassNotFoundException` |
 | **Math** | `Vec2f`, `Vec3f`, `Vec4f`, `Matrix3f`, `Matrix4f`, `Quaternion`, `Random` |
 | **Network** | `Http`, `HttpRequest`, `HttpResponse`, `TcpSocket`, `TcpServer`, `JsonApi` |
-| **Reflection** | `Class`, `Method`, `Field`, `Constructor`, `Annotation` |
+| **Reflection** | `Class`, `Method`, `Field`, `Constructor`, `Parameter`, `Annotation`, `Modifier`, `Library`, `Array` |
 | **JSON** | `Json` |
 | **Testing — `mtest`** | `TestSuite`, `TestRunner`, `Assertions`, lifecycle annotations (`@Test`, `@BeforeEach`, …) |
 

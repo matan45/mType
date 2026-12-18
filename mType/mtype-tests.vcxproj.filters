@@ -739,6 +739,27 @@
     <Filter Include="testFiles\reflection">
       <UniqueIdentifier>{52CF9BD4-3E5E-259E-E77C-3999D3EA3544}</UniqueIdentifier>
     </Filter>
+    <Filter Include="testFiles\reflection\discovery">
+      <UniqueIdentifier>{F9C99CE9-E5EF-6650-CE35-EC1BBAFA8B1C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\reflection\discovery\bundle">
+      <UniqueIdentifier>{42A9560D-AE6D-55FD-77D3-85C7E356F132}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\reflection\discovery\bundle\src">
+      <UniqueIdentifier>{593849BF-C552-AC60-0E75-BCF47ACED367}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\reflection\discovery\consumer">
+      <UniqueIdentifier>{94F81EDD-0088-E0C7-0984-C1DF75921BD4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\reflection\discovery\consumer\src">
+      <UniqueIdentifier>{ABE06CCE-1746-0055-A01E-A22D0C83F5C3}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\reflection\discovery\shapes">
+      <UniqueIdentifier>{AC2E0C34-18F3-0A24-E158-3BEE4DDCA659}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\reflection\discovery\shapes\src">
+      <UniqueIdentifier>{C362B7A6-2F7D-1A48-789F-2ADCE4F8414F}</UniqueIdentifier>
+    </Filter>
     <Filter Include="testFiles\reflection\error">
       <UniqueIdentifier>{2B1C2911-172C-D5E1-80E5-39006C14C47A}</UniqueIdentifier>
     </Filter>
@@ -1136,6 +1157,12 @@
     <ClCompile Include="tests\suites\ReflectionTestSuite_Annotations.cpp">
       <Filter>suites</Filter>
     </ClCompile>
+    <ClCompile Include="tests\suites\ReflectionTestSuite_Arrays.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\suites\ReflectionTestSuite_Discovery.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
     <ClCompile Include="tests\suites\ReflectionTestSuite_Fields.cpp">
       <Filter>suites</Filter>
     </ClCompile>
@@ -1146,6 +1173,9 @@
       <Filter>suites</Filter>
     </ClCompile>
     <ClCompile Include="tests\suites\ReflectionTestSuite_Parity.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\suites\ReflectionTestSuite_Views.cpp">
       <Filter>suites</Filter>
     </ClCompile>
     <ClCompile Include="tests\suites\ScriptApiNativeTestSuite.cpp">
@@ -3911,6 +3941,12 @@
       <Filter>testFiles\benchmarks</Filter>
     </None>
     <None Include="tests\testFiles\benchmarks\recursive.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\reflection_array_getset_hot.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\reflection_array_getset_hot.mt">
       <Filter>testFiles\benchmarks</Filter>
     </None>
     <None Include="tests\testFiles\benchmarks\reflection_discovery_scan.expected">
@@ -8386,16 +8422,34 @@
     <None Include="tests\testFiles\docExamples\reflect\annotationToObject.mt">
       <Filter>testFiles\docExamples\reflect</Filter>
     </None>
+    <None Include="tests\testFiles\docExamples\reflect\arrays.expected">
+      <Filter>testFiles\docExamples\reflect</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\reflect\arrays.mt">
+      <Filter>testFiles\docExamples\reflect</Filter>
+    </None>
     <None Include="tests\testFiles\docExamples\reflect\assignability.expected">
       <Filter>testFiles\docExamples\reflect</Filter>
     </None>
     <None Include="tests\testFiles\docExamples\reflect\assignability.mt">
       <Filter>testFiles\docExamples\reflect</Filter>
     </None>
+    <None Include="tests\testFiles\docExamples\reflect\closedViews.expected">
+      <Filter>testFiles\docExamples\reflect</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\reflect\closedViews.mt">
+      <Filter>testFiles\docExamples\reflect</Filter>
+    </None>
     <None Include="tests\testFiles\docExamples\reflect\constructors.expected">
       <Filter>testFiles\docExamples\reflect</Filter>
     </None>
     <None Include="tests\testFiles\docExamples\reflect\constructors.mt">
+      <Filter>testFiles\docExamples\reflect</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\reflect\discovery.expected">
+      <Filter>testFiles\docExamples\reflect</Filter>
+    </None>
+    <None Include="tests\testFiles\docExamples\reflect\discovery.mt">
       <Filter>testFiles\docExamples\reflect</Filter>
     </None>
     <None Include="tests\testFiles\docExamples\reflect\errors.expected">
@@ -15607,6 +15661,9 @@
     <None Include="tests\testFiles\lib\reflect\Annotation.mt">
       <Filter>testFiles\lib\reflect</Filter>
     </None>
+    <None Include="tests\testFiles\lib\reflect\Array.mt">
+      <Filter>testFiles\lib\reflect</Filter>
+    </None>
     <None Include="tests\testFiles\lib\reflect\Class.mt">
       <Filter>testFiles\lib\reflect</Filter>
     </None>
@@ -17527,13 +17584,37 @@
     <None Include="tests\testFiles\projectManifest\src\utils\TestHelper.mt">
       <Filter>testFiles\projectManifest\src\utils</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\discovery\bundle\src\Bundle.mt">
+      <Filter>testFiles\reflection\discovery\bundle\src</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\discovery\consumer\src\Main.mt">
+      <Filter>testFiles\reflection\discovery\consumer\src</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\discovery\shapes\src\Shapes.mt">
+      <Filter>testFiles\reflection\discovery\shapes\src</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\error\annotationGetClassValueMissingKey.mt">
       <Filter>testFiles\reflection\error</Filter>
     </None>
     <None Include="tests\testFiles\reflection\error\annotationGetClassValueWrongType.mt">
       <Filter>testFiles\reflection\error</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\error\arrayApiOnNonArray.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\error\arrayIndexOutOfBounds.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\error\arraySetWrongType.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\error\classNotFound.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\error\closedGenericInvokeTypeCheck.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\error\discoveryUnloadMain.mt">
       <Filter>testFiles\reflection\error</Filter>
     </None>
     <None Include="tests\testFiles\reflection\error\fieldGetNullReceiver.mt">
@@ -17635,6 +17716,15 @@
     <None Include="tests\testFiles\reflection\host\abiStamp.mt">
       <Filter>testFiles\reflection\host</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\host\closedViewUnload.mt">
+      <Filter>testFiles\reflection\host</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\host\discoveryRebuild.mt">
+      <Filter>testFiles\reflection\host</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\host\discoveryUnloadBundled.mt">
+      <Filter>testFiles\reflection\host</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\host\fallbackNoExceptions.mt">
       <Filter>testFiles\reflection\host</Filter>
     </None>
@@ -17726,6 +17816,36 @@
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\annotationTypedParamsAllVariants.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\arrayErrorsCatchable.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\arrayErrorsCatchable.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\arrayGetSet.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\arrayGetSet.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\arrayGetSetHotLoop.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\arrayGetSetHotLoop.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\arrayNewInstance.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\arrayNewInstance.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\arrayNewInstanceSubtypeElements.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\arrayNewInstanceSubtypeElements.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\basicReflection.expected">
@@ -17848,6 +17968,48 @@
     <None Include="tests\testFiles\reflection\pass\classNewInstanceNoArg.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\pass\closedGenericFieldType.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\closedGenericFieldType.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\closedGenericInheritedMember.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\closedGenericInheritedMember.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\closedGenericMethodTypes.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\closedGenericMethodTypes.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\closedGenericSetAndInvoke.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\closedGenericSetAndInvoke.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\closedGenericViewsHotLoop.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\closedGenericViewsHotLoop.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\closedInterfaceView.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\closedInterfaceView.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\closedVsOpenMembersDistinct.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\closedVsOpenMembersDistinct.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\pass\constructorDiscovery.expected">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
@@ -17894,6 +18056,24 @@
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\declaringClassOverride.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\discoveryAllClasses.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\discoveryAllClasses.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\discoveryByAnnotation.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\discoveryByAnnotation.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\discoveryClassLibrary.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\discoveryClassLibrary.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\fieldDiscovery.expected">
@@ -18344,6 +18524,12 @@
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\mtestClassifiesThrownCause.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\mtestDiscover.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\mtestDiscover.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\mtestExceptionName.expected">

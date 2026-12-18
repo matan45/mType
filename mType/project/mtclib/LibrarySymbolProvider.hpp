@@ -39,25 +39,30 @@ namespace project::mtclib
 
         // MYT-645: the same for a bare program (a loaded library's), so the
         // caller does not copy it into an MtcLibProgram first. The overloads
-        // above forward here.
+        // above forward here. MYT-556: `libraryName` is the library the
+        // registered classes and interfaces come from (their DefinitionOrigin;
+        // what unload removes); empty registers them as the main program's.
         static void registerLibrarySymbols(
             const vm::bytecode::BytecodeProgram& program,
             std::shared_ptr<environment::Environment> environment,
             const std::vector<std::string>& selectedSymbols = {},
-            const std::unordered_map<std::string, std::string>& aliases = {});
+            const std::unordered_map<std::string, std::string>& aliases = {},
+            const std::string& libraryName = {});
 
     private:
         static void registerClassStubs(
             const vm::bytecode::BytecodeProgram& program,
             std::shared_ptr<environment::Environment> environment,
             const std::unordered_set<std::string>& filter,
-            const std::unordered_map<std::string, std::string>& aliases);
+            const std::unordered_map<std::string, std::string>& aliases,
+            const std::string& libraryName);
 
         static void registerInterfaceStubs(
             const vm::bytecode::BytecodeProgram& program,
             std::shared_ptr<environment::Environment> environment,
             const std::unordered_set<std::string>& filter,
-            const std::unordered_map<std::string, std::string>& aliases);
+            const std::unordered_map<std::string, std::string>& aliases,
+            const std::string& libraryName);
 
         static void registerFunctionStubs(
             const vm::bytecode::BytecodeProgram& program,

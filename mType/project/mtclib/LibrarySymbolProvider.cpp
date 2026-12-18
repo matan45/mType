@@ -2,6 +2,7 @@
 #include <cstddef>
 #include "../../services/LoadedAnnotations.hpp"
 #include "../../services/LoadedDefinitionFacts.hpp"
+#include "../../services/LoadedSourceFiles.hpp"
 #include "../../validation/AnnotationValidator.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../environment/registry/InterfaceDefinition.hpp"
@@ -64,14 +65,16 @@ namespace project::mtclib
         const std::vector<std::string>& selectedSymbols,
         const std::unordered_map<std::string, std::string>& aliases)
     {
-        registerLibrarySymbols(library.bytecodeProgram, environment, selectedSymbols, aliases);
+        // MYT-556: the definitions come from this library.
+        registerLibrarySymbols(library.bytecodeProgram, environment, selectedSymbols, aliases, library.metadata.name);
     }
 
     void LibrarySymbolProvider::registerLibrarySymbols(
         const vm::bytecode::BytecodeProgram& program,
         std::shared_ptr<environment::Environment> environment,
         const std::vector<std::string>& selectedSymbols,
-        const std::unordered_map<std::string, std::string>& aliases)
+        const std::unordered_map<std::string, std::string>& aliases,
+        const std::string& libraryName)
     {
         // Build filter set (empty = allow all)
         std::unordered_set<std::string> filter(selectedSymbols.begin(), selectedSymbols.end());
@@ -81,8 +84,8 @@ namespace project::mtclib
         services::LoadedAnnotations::registerDeclarations(*environment, program.getAnnotationDeclarations());
 
         // Register in order: interfaces first (classes may implement them)
-        registerInterfaceStubs(program, environment, filter, aliases);
-        registerClassStubs(program, environment, filter, aliases);
+        registerInterfaceStubs(program, environment, filter, aliases, libraryName);
+        registerClassStubs(program, environment, filter, aliases, libraryName);
         registerFunctionStubs(program, environment, filter, aliases);
     }
 
@@ -90,7 +93,8 @@ namespace project::mtclib
         const vm::bytecode::BytecodeProgram& program,
         std::shared_ptr<environment::Environment> environment,
         const std::unordered_set<std::string>& filter,
-        const std::unordered_map<std::string, std::string>& aliases)
+        const std::unordered_map<std::string, std::string>& aliases,
+        const std::string& libraryName)
     {
         using namespace runtimeTypes::klass;
 
@@ -126,6 +130,10 @@ namespace project::mtclib
                 services::LoadedDefinitionFacts::typeParameters(classMeta.genericParameters,
                                                                 classMeta.genericParameterBounds));
             services::LoadedDefinitionFacts::applyClass(*classDef, classMeta);
+            // MYT-556: only the definitions this load creates are the library's
+            // (a class another program registered first is skipped above).
+            classDef->setOrigin(runtimeTypes::klass::DefinitionOrigin{
+                libraryName, services::LoadedSourceFiles::ofClass(program, classMeta)});
 
             if (!classMeta.parentClassName.empty()) {
                 classDef->setParentClassName(classMeta.parentClassName);
@@ -254,7 +262,8 @@ namespace project::mtclib
         const vm::bytecode::BytecodeProgram& program,
         std::shared_ptr<environment::Environment> environment,
         const std::unordered_set<std::string>& filter,
-        const std::unordered_map<std::string, std::string>& aliases)
+        const std::unordered_map<std::string, std::string>& aliases,
+        const std::string& libraryName)
     {
         auto interfaceRegistry = environment->getInterfaceRegistry();
         if (!interfaceRegistry) return;
@@ -269,6 +278,8 @@ namespace project::mtclib
                                                                 ifaceMeta.genericParameterBounds),  // MYT-545
                 ifaceMeta.extendsInterfaces);
             interfaceDef->setFinal(ifaceMeta.isFinal);
+            interfaceDef->setOrigin(runtimeTypes::klass::DefinitionOrigin{
+                libraryName, services::LoadedSourceFiles::ofInterface(ifaceMeta)});  // MYT-556
 
             for (const auto& methodMeta : ifaceMeta.methods) {
                 interfaceDef->addMethodSignature(services::LoadedDefinitionFacts::interfaceMethod(methodMeta));  // MYT-612

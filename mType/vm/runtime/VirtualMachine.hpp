@@ -387,6 +387,14 @@ namespace vm::runtime
         // Multi-program support (library loading)
         void addLoadedProgram(const bytecode::BytecodeProgram* prog) {
             if (prog) { prog->markTakenByVm(); }  // MYT-645
+            // MYT-556: index 0 is the main program (setProgram keeps it there).
+            // A script that runs without setProgram has an empty list; a
+            // library it loads (Library.load) must not take slot 0, or every
+            // frame of the main program (programIndex 0) would return into
+            // the library's code and end the run.
+            if (loadedPrograms.empty() && program && program != prog) {
+                loadedPrograms.push_back(program);
+            }
             loadedPrograms.push_back(prog);
             bumpProgramTag();  // MYT-549
         }

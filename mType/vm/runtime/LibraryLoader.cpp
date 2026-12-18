@@ -28,7 +28,7 @@ namespace vm::runtime
         }
 
         // Register symbols
-        registerSymbolsFromLibrary(lib->bytecodeProgram, env);
+        registerSymbolsFromLibrary(lib->bytecodeProgram, env, libName);
 
         // Add to VM's loaded programs
         vm.addLoadedProgram(&lib->bytecodeProgram);
@@ -53,7 +53,7 @@ namespace vm::runtime
         }
 
         // Register symbols
-        registerSymbolsFromLibrary(lib.bytecodeProgram, env);
+        registerSymbolsFromLibrary(lib.bytecodeProgram, env, libName);
 
         // Add to VM's loaded programs
         vm.addLoadedProgram(&lib.bytecodeProgram);
@@ -65,12 +65,23 @@ namespace vm::runtime
         return programIndex;
     }
 
+    void LibraryLoader::releaseAll(VirtualMachine& vm, environment::Environment& env)
+    {
+        for (const auto& lib : loadedLibraries)
+        {
+            (void)vm.removeLoadedProgram(&lib->bytecodeProgram);
+            (void)env.unmarkLibraryLoaded(lib->metadata.name);
+        }
+        loadedLibraries.clear();
+    }
+
     void LibraryLoader::registerSymbolsFromLibrary(
         const vm::bytecode::BytecodeProgram& program,
-        std::shared_ptr<environment::Environment> env)
+        std::shared_ptr<environment::Environment> env,
+        const std::string& libraryName)
     {
         // MYT-645: straight from the program. This used to copy the whole
         // program into an MtcLibProgram wrapper on every library load.
-        project::mtclib::LibrarySymbolProvider::registerLibrarySymbols(program, env);
+        project::mtclib::LibrarySymbolProvider::registerLibrarySymbols(program, env, {}, {}, libraryName);
     }
 }

@@ -1951,6 +1951,7 @@ function topLevelFn(): void {}
     registerMyt580StdlibMemberTests(harness);
     registerMyt547GetClassTests(harness);
     registerMyt555CompletionTests(harness);
+    registerMyt556CompletionTests(harness);
 }
 
 } // namespace mtype::lsp::test

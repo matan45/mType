@@ -1,6 +1,7 @@
 #include "BytecodeService.hpp"
 #include "LoadedAnnotations.hpp"
 #include "LoadedDefinitionFacts.hpp"
+#include "LoadedSourceFiles.hpp"
 #include "../types/RecordedType.hpp"
 #include <cstddef>
 #include "../validation/AnnotationValidator.hpp"
@@ -31,7 +32,8 @@ namespace
 namespace services
 {
     void BytecodeService::registerClassesFromMetadata(
-        const std::vector<vm::bytecode::BytecodeProgram::ClassMetadata>& classes)
+        const std::vector<vm::bytecode::BytecodeProgram::ClassMetadata>& classes,
+        const vm::bytecode::BytecodeProgram* program)
     {
         using namespace runtimeTypes::klass;
 
@@ -39,7 +41,7 @@ namespace services
 
         // First pass: create all ClassDefinitions (skip already registered classes).
         std::unordered_map<std::string, std::shared_ptr<ClassDefinition>> classMap;
-        createClassDefinitionsFirstPass(classes, classMap);
+        createClassDefinitionsFirstPass(classes, classMap, program);
 
         // Second pass: link parent classes and populate members.
         for (const auto& classMeta : classes)
@@ -85,6 +87,9 @@ namespace services
                 ifaceMeta.extendsInterfaces);
 
             interfaceDef->setFinal(ifaceMeta.isFinal);
+            // MYT-556: the main program's (a .mtc's); no code records its file.
+            interfaceDef->setOrigin(runtimeTypes::klass::DefinitionOrigin{
+                std::string(), LoadedSourceFiles::ofInterface(ifaceMeta)});
 
             for (const auto& methodMeta : ifaceMeta.methods) {
                 interfaceDef->addMethodSignature(LoadedDefinitionFacts::interfaceMethod(methodMeta));  // MYT-612
@@ -97,7 +102,8 @@ namespace services
 
     void BytecodeService::createClassDefinitionsFirstPass(
         const std::vector<vm::bytecode::BytecodeProgram::ClassMetadata>& classes,
-        std::unordered_map<std::string, std::shared_ptr<runtimeTypes::klass::ClassDefinition>>& classMap)
+        std::unordered_map<std::string, std::shared_ptr<runtimeTypes::klass::ClassDefinition>>& classMap,
+        const vm::bytecode::BytecodeProgram* program)
     {
         using namespace runtimeTypes::klass;
 
@@ -108,6 +114,9 @@ namespace services
                 classMeta.name,
                 LoadedDefinitionFacts::typeParameters(classMeta.genericParameters, classMeta.genericParameterBounds));
             LoadedDefinitionFacts::applyClass(*classDef, classMeta);
+            // MYT-556: the main program's, declared where its code says.
+            classDef->setOrigin(runtimeTypes::klass::DefinitionOrigin{
+                std::string(), program ? LoadedSourceFiles::ofClass(*program, classMeta) : std::string()});
 
             if (!classMeta.parentClassName.empty())
             {

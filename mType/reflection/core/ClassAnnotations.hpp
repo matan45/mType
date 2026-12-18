@@ -16,6 +16,11 @@ namespace environment
     class Environment;
 }
 
+namespace runtimeTypes::klass
+{
+    class ClassDefinition;
+}
+
 namespace reflection
 {
     class ReflectionContext;
@@ -51,5 +56,11 @@ namespace reflection
         static std::optional<OwnedAnnotation> find(ReflectionContext& context,
                                                    const std::shared_ptr<environment::Environment>& env,
                                                    int64_t classHandle, const std::string& name, bool declaredOnly);
+
+        /// MYT-556: Class.hasAnnotation(name) of a class definition, without
+        /// minting handles (ProgramCatalog's filter): its own annotation, or
+        /// an @Inherited one a superclass carries.
+        static bool carries(const std::shared_ptr<environment::Environment>& env,
+                            const runtimeTypes::klass::ClassDefinition& classDef, const std::string& name);
     };
 }

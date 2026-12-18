@@ -33,7 +33,7 @@ namespace reflection
         bool declaredOnly = extractBool(args[1], "__reflect_getFields", "declaredOnly");
 
         // MYT-542: the public listing includes inherited public fields.
-        return toHandleArray(ReflectionContext::of(userData, ctx).fieldMirrors(classHandle, declaredOnly));
+        return toHandleArray(ReflectionContext::of(userData, ctx).fieldMirrors(ctx.env, classHandle, declaredOnly));
     }
 
     Value ReflectionNatives::__reflect_getFieldType(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)

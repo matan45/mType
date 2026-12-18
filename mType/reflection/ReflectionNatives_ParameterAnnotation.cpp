@@ -70,7 +70,7 @@ namespace reflection
         for (const auto& ann : list)
         {
             if (!ann) continue;
-            handles.push_back(reg.registerAnnotation(ann, ann->getName(), info.declaringClass));
+            handles.push_back(reg.registerAnnotation(ann, ann->getName(), info.openDeclaringClass));
         }
         auto result = std::make_shared<NativeArray>(handles.size(), ValueType::INT);
         for (size_t i = 0; i < handles.size(); ++i) result->set(static_cast<int>(i), handles[i]);
@@ -96,7 +96,7 @@ namespace reflection
         auto annotation = info.method->getParameterAnnotation(pi, name);
         // Return int 0 on not-found so mType `int handle = ...` receives a real int.
         if (!annotation) return static_cast<int64_t>(0);
-        return reg.registerAnnotation(annotation, name, info.declaringClass);
+        return reg.registerAnnotation(annotation, name, info.openDeclaringClass);
     }
 
     Value ReflectionNatives::__reflect_hasMethodParameterAnnotation(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
@@ -136,7 +136,7 @@ namespace reflection
         for (const auto& ann : list)
         {
             if (!ann) continue;
-            handles.push_back(reg.registerAnnotation(ann, ann->getName(), info.declaringClass));
+            handles.push_back(reg.registerAnnotation(ann, ann->getName(), info.openDeclaringClass));
         }
         auto result = std::make_shared<NativeArray>(handles.size(), ValueType::INT);
         for (size_t i = 0; i < handles.size(); ++i) result->set(static_cast<int>(i), handles[i]);
@@ -158,7 +158,7 @@ namespace reflection
 
         auto annotation = info.constructor->getParameterAnnotation(pi, name);
         if (!annotation) return static_cast<int64_t>(0);
-        return reg.registerAnnotation(annotation, name, info.declaringClass);
+        return reg.registerAnnotation(annotation, name, info.openDeclaringClass);
     }
 
     Value ReflectionNatives::__reflect_hasConstructorParameterAnnotation(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)

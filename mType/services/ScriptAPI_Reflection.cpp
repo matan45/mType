@@ -9,6 +9,7 @@
 #include "../vm/runtime/executors/TypeExecutor.hpp"
 #include "../reflection/core/Assignability.hpp"
 #include "../reflection/core/ClassMirrors.hpp"
+#include "../reflection/core/ProgramCatalog.hpp"
 #include "../reflection/core/ReflectionContext.hpp"
 #include "../reflection/core/TypeMirrorFactory.hpp"
 #include "../types/UnifiedType.hpp"
@@ -63,6 +64,18 @@ namespace services
             // its own closed handle, as Class.getTypeArguments() does.
             const int64_t argumentHandle = reflection::TypeMirrorFactory::handleFor(context, argument, environment);
             result.emplace_back(context.mirrorOf(environment, argumentHandle));
+        }
+        return result;
+    }
+
+    std::vector<api::Class> ScriptAPI::findClassesWithAnnotation(const std::string& annotationName)
+    {
+        auto& context = reflection::ReflectionContext::of(*environment);
+        std::vector<api::Class> result;
+        for (const auto& classDef :
+             reflection::ProgramCatalog::classesWithAnnotation(environment, std::nullopt, annotationName))
+        {
+            result.emplace_back(context.mirrorOf(environment, context.getOrCreateClassHandle(classDef)));
         }
         return result;
     }

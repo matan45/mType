@@ -27,12 +27,19 @@ namespace vm::runtime
                           VirtualMachine& vm,
                           std::shared_ptr<environment::Environment> env);
 
+        // MYT-556: forgets every library this loader loaded (an Environment
+        // rebuild clears their definitions): their programs leave the VM and
+        // their names are no longer loaded, so they can be loaded again.
+        void releaseAll(VirtualMachine& vm, environment::Environment& env);
+
     private:
         // Owns the loaded library programs to keep BytecodePrograms alive
         std::vector<std::unique_ptr<project::mtclib::MtcLibProgram>> loadedLibraries;
 
+        // MYT-556: `libraryName` is the origin of what it registers.
         void registerSymbolsFromLibrary(
             const vm::bytecode::BytecodeProgram& program,
-            std::shared_ptr<environment::Environment> env);
+            std::shared_ptr<environment::Environment> env,
+            const std::string& libraryName);
     };
 }

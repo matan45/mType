@@ -2,11 +2,11 @@
 //
 // Usage:
 //   TestRunner r = new TestRunner();
-//   r.addClass("CalculatorTest");
+//   r.addClass("CalculatorTest");   // or r.discover();
 //   await r.run();   // returns ArrayList<TestSuiteResult>
 //
-// Discovery is explicit: callers enumerate suite class names. mType lacks a
-// "scan all loaded classes" native, so auto-discovery is a separate concern.
+// Suites are named with addClass(), or found with discover() (MYT-556): every
+// concrete class of the program that declares a @Test method, by name.
 //
 // Within a suite the runner partitions declared methods by annotation, then
 // executes @BeforeAll, each @Test (with @BeforeEach / @AfterEach around it),
@@ -41,6 +41,33 @@ public class TestRunner {
     public function addClass(string className): TestRunner {
         this._classNames.add(new String(className));
         return this;
+    }
+
+    // MYT-556: adds every concrete class of the program (the main program,
+    // then each loaded library) that declares a @Test method, by name; a
+    // class already added with addClass() is not added again. Opt-in: run()
+    // runs only the classes added.
+    public function discover(): TestRunner {
+        Library[] libraries = Library::getLoaded();
+        for (Library library : libraries) {
+            Class[] classes = library.getClasses();
+            for (Class cls : classes) {
+                if (!cls.isAbstract() && !this._hasClass(cls.getName()) &&
+                    this._collect(cls.getDeclaredMethods(), "Test").length > 0) {
+                    this.addClass(cls.getName());
+                }
+            }
+        }
+        return this;
+    }
+
+    function _hasClass(string className): bool {
+        for (int i = 0; i < this._classNames.size(); i = i + 1) {
+            if (this._classNames.get(i).getValue() == className) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public function setVerbose(bool v): TestRunner {

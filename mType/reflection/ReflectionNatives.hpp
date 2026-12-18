@@ -598,6 +598,40 @@ namespace reflection
         /// The type-parameter handles a class or interface declares (int[])
         static value::Value __reflect_getTypeParameterHandles(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
+        // ========== MYT-556: discovery (ReflectionNatives_Discovery.cpp) ==========
+        // lib/reflect's Library and Class.getLibrary/getSourceFile; the catalog
+        // is core/ProgramCatalog. A Library argument is resolved through
+        // ReflectionContext::resolveLibrary, a Class through resolveMirror.
+        static void registerDiscoveryNatives(environment::registry::NativeRegistry& registry, void* context);
+
+        /// (): Library[], the main program first, then the loaded libraries by name
+        static value::Value __reflect_getLoadedLibraries(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        /// (Library): Class[] of its classes, by name
+        static value::Value __reflect_getLibraryClasses(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        /// (Library): Class[] of its interfaces, by name
+        static value::Value __reflect_getLibraryInterfaces(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        /// (Library, string): Class[] of its classes carrying the annotation
+        static value::Value __reflect_getLibraryClassesWithAnnotation(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        /// (string): Class[] of every class carrying the annotation, program-wide
+        static value::Value __reflect_findClassesWithAnnotation(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        /// (Class): Library? of a class or interface; null for any other kind
+        static value::Value __reflect_getClassLibrary(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        /// (Class): string, the file declaring a class or interface; "" when unknown
+        static value::Value __reflect_getClassSourceFile(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+
+        // ========== MYT-557: reflective arrays (ReflectionNatives_Array.cpp) ==========
+        // lib/reflect/Array.mt; every check in core/ArrayAccessor.
+        static void registerArrayNatives(environment::registry::NativeRegistry& registry, void* context);
+
+        /// (Class componentType, int length): a new componentType[length]
+        static value::Value __reflect_arrayNewInstance(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        /// (Object? array): its length (a multi-dimensional array's first dimension)
+        static value::Value __reflect_arrayGetLength(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        /// (Object? array, int index): the element (a row view of a multi-dimensional array)
+        static value::Value __reflect_arrayGet(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        /// (Object? array, int index, Object? value): stores the converted value
+        static value::Value __reflect_arraySet(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+
         // ========== MYT-546: member types (ReflectionNatives_MemberTypes.cpp) ==========
         // Class handles of declared types (Mirror twins in registerMirrorNatives)
         // and nullability; args[0] is a member (or class) handle.

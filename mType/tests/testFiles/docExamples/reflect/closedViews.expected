@@ -1,0 +1,6 @@
+Int
+Holder<Int>
+true
+Int
+String Holder<String>
+Argument 1 of Holder<Int>.swap(Int): expected Int, got string

@@ -65,7 +65,9 @@ namespace reflection
         {
             for (const auto& hit : MemberLookup::methodsNamed(classDef, name, arity, declaredOnly))
             {
-                out.push_back(MethodCandidate{getOrCreateClassHandle(hit.owner), hit.definition});
+                const int64_t open = getOrCreateClassHandle(hit.owner);
+                const int64_t view = memberView(env, classHandle, open, hit.definition->isStatic());
+                out.push_back(MethodCandidate{view, open, hit.definition});
             }
             return out;
         }
@@ -76,7 +78,8 @@ namespace reflection
             {
                 if (method->getName() == name && (!arity || userArity(*method) == *arity))
                 {
-                    out.push_back(MethodCandidate{declaring, method});
+                    const int64_t view = memberView(env, classHandle, declaring, method->isStatic());
+                    out.push_back(MethodCandidate{view, declaring, method});
                 }
             }
         }
@@ -111,7 +114,8 @@ namespace reflection
             ReflectionErrors::raise(env, Kind::IllegalArgument, "Method " + what + " is ambiguous: " + list + ". " +
                                     scopeHint("Method", "name, Class[]", declaredOnly));
         }
-        return internMethodOf(candidates.front().declaring, candidates.front().method, name);
+        const MethodCandidate& chosen = candidates.front();
+        return internMethodOf(chosen.declaring, chosen.open, chosen.method, name);
     }
 
     int64_t ReflectionContext::selectConstructor(const std::shared_ptr<environment::Environment>& env,
@@ -151,8 +155,14 @@ namespace reflection
                                             std::span<const int64_t> types, bool exact, int64_t viewHandle)
     {
         if (declared.size() != types.size()) return false;
+        // MYT-558: the arguments of the member's own declaring view (an
+        // inherited member is matched with its declarer's, not the queried
+        // class's). The exact tier never substitutes: Sub.f(Int) and an
+        // inherited Base<Int>.f(T) must not both match Int exactly.
         std::unordered_map<std::string, ::types::UnifiedTypePtr> substitution;
-        if (!exact) substitution = typeSubstitutionOf(viewHandle);
+        if (!exact) substitution = typeArgumentsOf(viewHandle);
+        TypeScope viewScope = scope;
+        viewScope.arguments = &substitution;
         for (size_t i = 0; i < declared.size(); ++i)
         {
             if (exact)
@@ -161,10 +171,8 @@ namespace reflection
                 continue;
             }
             if (MemberTypes::erasedHandleOf(*this, declared[i], env, scope) == types[i]) continue;
-            auto bound = MemberTypes::isTypeParameter(*this, declared[i], scope)
-                ? substitution.find(declared[i]->getName()) : substitution.end();
-            if (bound == substitution.end() || !bound->second ||
-                TypeMirrorFactory::handleFor(*this, bound->second, env) != types[i])
+            auto bound = MemberTypes::argumentOf(declared[i], viewScope);
+            if (!bound || TypeMirrorFactory::handleFor(*this, bound, env) != types[i])
             {
                 return false;
             }
@@ -187,11 +195,11 @@ namespace reflection
             for (const auto& c : candidates)
             {
                 TypeScope scope;
-                scope.ownerHandle = c.declaring;
+                scope.ownerHandle = c.open;
                 scope.method = c.method.get();
-                scope.methodHandle = internMethodOf(c.declaring, c.method, name);
+                scope.methodHandle = internMethodOf(c.open, c.open, c.method, name);
                 if (parametersMatch(env, scope, MemberTypes::parameterTypes(*c.method), parameterTypes, exact,
-                                    classHandle))
+                                    c.declaring))
                 {
                     matches.push_back(c);
                 }

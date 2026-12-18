@@ -1,5 +1,5 @@
 views differ: true
-declared by: Pair
+declared by: Pair<String,Int>
 made class: Pair<String,Int>
 same mirror: true
 fields: a 1

@@ -1,8 +1,8 @@
 // Class.mt - the mType reflection API: Class, Field, Method, Constructor,
-// Parameter and Annotation (MYT-546 / MYT-554: one file, so members can name
-// Class and Class can name them; an import cycle is an error). Field.mt,
-// Method.mt, Constructor.mt, Parameter.mt and Annotation.mt import this file,
-// so importing any of them still works.
+// Parameter, Annotation and Library (MYT-546 / MYT-554 / MYT-556: one file, so
+// members can name Class and Class can name them; an import cycle is an
+// error). Field.mt, Method.mt, Constructor.mt, Parameter.mt, Annotation.mt and
+// Library.mt import this file, so importing any of them still works.
 //
 // NAMES THE RUNTIME READS (MYT-569): pinned in mType/constants/StdlibContract.hpp
 // (constants::stdlib::reflect). MYT-543: the engine builds the canonical
@@ -14,6 +14,7 @@
 //   class: Method        fields: _nativeHandle, _classHandle, _name (+ _accessible, AccessibleObject.mt)
 //   class: Constructor   fields: _nativeHandle, _classHandle (+ _accessible, AccessibleObject.mt)
 //   class: Annotation    fields: _nativeHandle
+//   class: Library       fields: _name (MYT-556: one canonical object per library name)
 
 import * from "AccessibleObject.mt";
 import * from "Modifier.mt";
@@ -212,6 +213,22 @@ class Class {
     }
 
     // MYT-600: the element type of an array ("Num[][]" -> "Num[]", "int[]" -> int), or null.
+    // MYT-556: the library the class or interface comes from (the main
+    // program's is Library.MAIN); null for an array, a primitive or a type
+    // parameter.
+    public function getLibrary(): Library? {
+        return __reflect_getClassLibrary(this);
+    }
+
+    // MYT-556: the file that declares the class or interface ('/'
+    // separators): where it was compiled from, or for a .mtc or .mtcLib where
+    // the debug locations of its code say. "" when unknown (an interface
+    // without annotations from a .mtc, an array, a primitive, a type
+    // parameter). A string, not string?: primitives are not nullable.
+    public function getSourceFile(): string {
+        return __reflect_getClassSourceFile(this);
+    }
+
     public function getComponentType(): Class? {
         return __reflect_getComponentTypeMirror(this._nativeHandle);
     }
@@ -847,5 +864,82 @@ class Annotation {
     public function hasMeta(string metaName): bool {
         int handle = __reflect_getAnnotationMeta(this._nativeHandle, metaName);
         return handle != 0;
+    }
+}
+
+// MYT-556: moved here from Library.mt (see the header). A loaded library, or
+// the main program (MAIN): the unit classes are discovered by, as an assembly
+// is in C#. The engine builds the one Library of each library (the
+// constructor does not run), so == compares libraries. A Library kept after
+// its library is unloaded (or the program rebuilt) throws
+// IllegalStateException when asked for its classes; loading the library
+// again gives a new Library.
+class Library {
+    // The pseudo-library of the main program: what was compiled from source
+    // or run from a .mtc, with the stdlib classes it imports and Object.
+    public static final string MAIN = "<main>";
+
+    private string _name;
+
+    private constructor(string name) {
+        this._name = name;
+    }
+
+    // Load a .mtcLib library at runtime by file path.
+    // Resolves and loads all transitive dependencies automatically.
+    // Throws if the file does not exist, is not a valid .mtcLib, or a dependency is missing.
+    public static function load(string path): void {
+        loadLibrary(path);
+    }
+
+    // Unload a previously loaded library by name: removes the classes,
+    // interfaces and functions it registered (MYT-556: not the bundled ones
+    // another program registered first). Throws if the library is not loaded
+    // or another loaded library depends on it; MAIN cannot be unloaded
+    // (IllegalArgumentException).
+    public static function unload(string name): void {
+        if (name == Library::MAIN) {
+            throw new IllegalArgumentException("Library.unload: the main program cannot be unloaded");
+        }
+        unloadLibrary(name);
+    }
+
+    // The main program first, then every loaded library by name.
+    public static function getLoaded(): Library[] {
+        return __reflect_getLoadedLibraries();
+    }
+
+    // Every class of the program that carries the annotation `name`, by
+    // name (as hasAnnotation: an @Inherited one of a superclass counts).
+    public static function findClassesWithAnnotation(string name): Class[] {
+        return __reflect_findClassesWithAnnotation(name);
+    }
+
+    // The library's name (MAIN for the main program).
+    public function getName(): string {
+        return this._name;
+    }
+
+    public function isMainProgram(): bool {
+        return this._name == Library::MAIN;
+    }
+
+    // Its classes, by name; compiler-internal classes are left out.
+    public function getClasses(): Class[] {
+        return __reflect_getLibraryClasses(this);
+    }
+
+    // Its interfaces, by name.
+    public function getInterfaces(): Class[] {
+        return __reflect_getLibraryInterfaces(this);
+    }
+
+    // Its classes that carry the annotation `name`, by name.
+    public function getClassesWithAnnotation(string name): Class[] {
+        return __reflect_getLibraryClassesWithAnnotation(this, name);
+    }
+
+    public function toString(): string {
+        return this._name;
     }
 }

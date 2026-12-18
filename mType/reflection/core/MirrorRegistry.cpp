@@ -12,18 +12,19 @@ namespace reflection
             return seed ^ (value + 0x9e3779b97f4a7c15ull + (seed << 6) + (seed >> 2));
         }
 
+        // MYT-558: keyed by the declaring view (a constructor's is the class
+        // it instantiates, MYT-551): Box, Box<Int> and Box<String> each have
+        // their own mirror of one definition.
         template<typename Record, typename Definition>
         MemberKey keyOf(const Record& record, const Definition& definition)
         {
             return MemberKey{record.declaringClass, definition.get()};
         }
 
-        // MYT-551 (D2): a constructor is one mirror per class it instantiates
-        // (Box and Box<Int> each have their own).
-        MemberKey keyOf(const ConstructorMirror& record,
-                        const std::shared_ptr<runtimeTypes::klass::ConstructorDefinition>& definition)
+        template<typename Record>
+        bool declaredBy(const Record& record, const std::unordered_set<int64_t>& classes)
         {
-            return MemberKey{record.instantiatedClass, definition.get()};
+            return classes.count(record.declaringClass) || classes.count(record.openDeclaringClass);
         }
     }
 
@@ -121,15 +122,15 @@ namespace reflection
     {
         for (const auto& [id, record] : fields)
         {
-            if (classes.count(record.declaringClass)) out.push_back(id);
+            if (declaredBy(record, classes)) out.push_back(id);
         }
         for (const auto& [id, record] : methods)
         {
-            if (classes.count(record.declaringClass)) out.push_back(id);
+            if (declaredBy(record, classes)) out.push_back(id);
         }
         for (const auto& [id, record] : constructors)
         {
-            if (classes.count(record.declaringClass) || classes.count(record.instantiatedClass)) out.push_back(id);
+            if (declaredBy(record, classes)) out.push_back(id);
         }
     }
 
@@ -199,10 +200,27 @@ namespace reflection
         constructorQueries[Query{queriedClass, paramCount, declaredOnly, key}] = id;
     }
 
+    int64_t MirrorRegistry::cachedView(int64_t queriedClass, int64_t openDeclaring) const
+    {
+        auto it = views.find(ViewKey{queriedClass, openDeclaring});
+        return it != views.end() ? it->second : -1;
+    }
+
+    void MirrorRegistry::cacheView(int64_t queriedClass, int64_t openDeclaring, int64_t view)
+    {
+        views[ViewKey{queriedClass, openDeclaring}] = view;
+    }
+
+    size_t MirrorRegistry::ViewKeyHash::operator()(const ViewKey& key) const
+    {
+        return hashCombine(std::hash<int64_t>{}(key.queriedClass), std::hash<int64_t>{}(key.openDeclaring));
+    }
+
     void MirrorRegistry::dropQueryCache()
     {
         fieldQueries.clear();
         methodQueries.clear();
         constructorQueries.clear();
+        views.clear();
     }
 }
