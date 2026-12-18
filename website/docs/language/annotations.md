@@ -14,7 +14,8 @@ Annotations attach metadata to declarations. mType ships several built-in annota
 | `@Override` | Declares the method overrides a parent method (compile-time check). |
 | `@Throw(exceptions = [...])` | Declares the checked exceptions a method may throw. |
 | `@Script` | Marks a class for embedding from C++ (FFN / native interop). |
-| `@Retention(...)` | Sets the lifetime of a user-defined annotation: `SOURCE`, `CLASS`, or `RUNTIME`. |
+| `@Retention(...)` | Sets the lifetime of a user-defined annotation: `SOURCE` (stripped at compile time) or `RUNTIME` (kept for reflection). Without it, an annotation is kept. |
+| `@Inherited` | On an annotation declaration: a class annotation of that type is also seen on subclasses through reflection. |
 | `@Target([...])` | Restricts where a user-defined annotation can be applied: `CLASS`, `METHOD`, `FIELD`, `PARAMETER`, etc. |
 | `@Getter` / `@Setter` | Generate `getX()` / `setX(value)` accessors for every field. |
 | `@ToString` | Generate a structural `toString()`. |
@@ -232,9 +233,10 @@ Config c = Config::builder()
 field plus `build()`, and a static `Config::builder()` factory. It also ensures
 an all-args constructor exists for `build()` to call.
 
-> These markers are compile-time only (no `@Retention`); they are not visible to
-> runtime reflection. Synthesis is implemented in the compiler, not in mType
-> source — the language has no runtime metaprogramming.
+> These markers drive compile-time synthesis, implemented in the compiler, not in
+> mType source: the language has no runtime metaprogramming. They carry no
+> `@Retention`, so like any annotation without one they stay on the class and
+> reflection sees them (`Class::forName("Config").hasAnnotation("Builder")`).
 
 ## User-Defined Annotations
 
@@ -301,34 +303,58 @@ compile-time-representable values such as primitives, strings, `Class`, and
 
 ## Reading Annotations at Runtime
 
-`@Retention(RUNTIME)` annotations can be inspected via reflection:
+Reflection sees every annotation except those declared `@Retention(SOURCE)`, which the compiler strips. An annotation declared without `@Retention` is kept, like `@Retention(RUNTIME)`. The samples below are test fixtures (`mType/tests/testFiles/docExamples/annotations/`); the `//` comments are their output.
 
-```mtype
+```mtype fixture=annotations/retention.mt
 import * from "lib/reflect/Class.mt";
-import * from "lib/reflect/Method.mt";
-import * from "lib/reflect/Annotation.mt";
 
-Class c = Class::forName("Service");
-Method m = c.getDeclaredMethod("ping", 0);
-Annotation? t = m.getAnnotation("Timeout");
-if (t != null) {
-    print(t.getInt("ms"));
-}
+@Retention(SOURCE)
+annotation Draft { }
+
+@Retention(RUNTIME)
+annotation Ready { }
+
+annotation Plain { }
+
+@Draft
+@Ready
+@Plain
+class Doc { }
+
+Class c = Class::forName("Doc");
+print(c.hasAnnotation("Draft"));   // false: SOURCE is stripped at compile time
+print(c.hasAnnotation("Ready"));   // true
+print(c.hasAnnotation("Plain"));   // true: no @Retention is kept too
 ```
 
-Array parameters can be read through typed accessors on `Annotation`:
+Parameters are read through typed accessors on `Annotation` (`getInt`, `getStringArray`, `getClassValues`, ...; see [Reflection](../stdlib/reflect.md#annotations)). An omitted parameter reads as its default:
 
-```mtype
+```mtype fixture=annotations/arrayParameters.mt
+import * from "lib/reflect/Class.mt";
+
+annotation Uses {
+    Class[] types;
+    int[] weights;
+    float[] ratios = [1, 2.5];
+    string[] names;
+    string? optional = null;
+}
+
+class A { }
+
+class B { }
+
+@Uses(types = [A, B], weights = [3, 5], names = ["left", "right"])
+class Target { }
+
 Annotation? uses = Class::forName("Target").getAnnotation("Uses");
 if (uses != null) {
-    string[] typeNames = uses.getClassNames("types");
-    int[] weights = uses.getIntArray("weights");
-    float[] ratios = uses.getFloatArray("ratios");
-    bool[] flags = uses.getBoolArray("flags");
-    string[] names = uses.getStringArray("names");
-
-    print(typeNames[0]);              // A
-    print(uses.isNull("optional"));   // true
+    Class[] types = uses.getClassValues("types");
+    print(types[0].getName() + " " + uses.getClassNames("types")[1]);   // A B
+    print(uses.getIntArray("weights")[1]);                              // 5
+    print(uses.getFloatArray("ratios")[1]);                             // 2.5: the default
+    print(uses.getStringArray("names")[0]);                             // left
+    print(uses.isNull("optional"));                                     // true
 }
 ```
 

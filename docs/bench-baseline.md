@@ -250,6 +250,23 @@ Informational: optimizing these paths is deferred to the end of epic MYT-536 (de
 - `createObject` (the JIT's allocation fallback) was split into the constructor choice and a shared `constructNew` for `constructWith`. `object_alloc_nested` and `map_hashmap_int_hot` read +3 % with the JIT. `object_alloc --no-jit` reads +5 %, but that path never reaches `createObject` (the interpreter allocates in `NEW_OBJECT`), so code placement is the likely cause (see the 2026-12-04 note on placement noise). A same-size control was not built.
 - An A/A of one exe from the two trees (`src_ctl` vs `shadow`, `object_alloc --no-jit`) differed by 0.5 %.
 
+### MYT-553..555: field access, annotation surface, ABI stamp and old-native removal (2026-12-18, branch MYT-553-555)
+
+A/B of the control (the Release build at HEAD `92f240a6`, run from a `git archive` export of HEAD with HEAD's `lib`) against the candidate (the branch's scratch build, run from the working tree with the new `lib`). Both exes in the same directory, alternating, 5 rounds (7 for `reflect_import_hello`), pinned to the P-cores. Median of the run medians in ms; p is an exact two-sided permutation test on the run medians.
+
+| Benchmark | JIT ctl | JIT new | ratio | p | `--no-jit` ctl | `--no-jit` new | ratio | p |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `reflection_field_getset_hot` | 1476.57 | 1450.78 | 0.983 | 0.238 | 2185.07 | 2097.04 | 0.960 | 0.532 |
+| `reflection_getclass_hot` | 120.33 | 116.98 | 0.972 | 0.008 | 262.11 | 261.13 | 0.996 | 0.175 |
+| `reflection_invoke_hot` | 1908.45 | 1825.30 | 0.956 | 0.024 | 2166.16 | 2132.64 | 0.985 | 0.008 |
+| `reflection_lookup_hot` | 971.12 | 938.24 | 0.966 | 0.016 | 1344.63 | 1315.50 | 0.978 | 0.159 |
+| `reflection_newinstance_hot` | 1374.26 | 1346.89 | 0.980 | 0.270 | 1871.60 | 1853.56 | 0.990 | 0.619 |
+| `reflect_import_hello` (scratch probe) | 15.33 | 14.23 | 0.928 | 0.001 | 15.36 | 14.03 | 0.913 | 0.001 |
+
+- **No regression.** `Field.set` now checks access, the final rule, the receiver's class and the value's type (MYT-553), yet `reflection_field_getset_hot` is not slower: the plan with the field's one check is built once per `Field`, and the read and write go to the declaring class's slot by index instead of a lookup by name.
+- The small gains elsewhere are within the code-placement noise noted on 2026-12-04; they are not claimed as speedups.
+- `reflect_import_hello` is a scratch probe (not committed): import `lib/reflect`, then 1000 `Class::forName` lookups. It shows that the ABI check in `Class`'s static initializer costs nothing measurable. The candidate also registers 43 fewer natives.
+
 ### `list_sort_hot`: sorted and reversed input
 
 `SortUtils::quicksort` (`mType/tests/testFiles/lib/utils/SortUtils.mt:24-49`)

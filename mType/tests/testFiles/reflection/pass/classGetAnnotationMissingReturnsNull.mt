@@ -1,11 +1,9 @@
 // Pins the present-vs-absent branches for class-level annotation reflection.
 //
-// hasAnnotation(name) is the reliable presence check. getAnnotation(name) is
-// safe to call only after hasAnnotation has returned true — the missing-case
-// null-return path in Class.mt::getAnnotation does not currently surface a
-// null reference when the native returns monostate (likely wrapper bug
-// where `int handle = nativeReturn` doesn't coerce a non-int to 0). This
-// test pins the working path; callers should guard with hasAnnotation.
+// hasAnnotation(name) checks presence; getAnnotation(name) returns null on a
+// miss (the native returns 0 and the wrapper turns it into null; MYT-554
+// annotationMissingReturnsNull.mt pins the miss on every target). This test
+// pins the present path.
 
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/reflect/Annotation.mt";

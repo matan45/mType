@@ -8,11 +8,8 @@ import * from "../../lib/primitives/Box.mt";
 Class boxOpen = Class::forName("Box");
 Class boxInt = Class::forName("Box<Int>");
 
-int openHandle = boxOpen.getNativeHandle();
-int closedHandle = boxInt.getNativeHandle();
-
-print("Open handle positive: " + (openHandle > 0));
-print("Closed handle positive: " + (closedHandle > 0));
+print("Open is closed: " + boxOpen.isClosed());
+print("Closed is closed: " + boxInt.isClosed());
 print("Classes differ: " + (boxOpen != boxInt));
 
 print("Test passed");

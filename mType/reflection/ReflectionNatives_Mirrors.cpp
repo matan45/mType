@@ -1,5 +1,6 @@
 #include "ReflectionNatives.hpp"
 #include "core/ClassMirrors.hpp"
+#include "core/FieldAccessor.hpp"
 #include "core/ReflectionContext.hpp"
 #include "../environment/registry/NativeRegistry.hpp"
 #include "../errors/NullPointerException.hpp"
@@ -75,6 +76,14 @@ namespace reflection
         add("__reflect_getConstructorAnnotationsMirror",
             mirrorMany<&__reflect_getConstructorAnnotations, HT::ANNOTATION>);
         add("__reflect_getAnnotationMetaMirror", mirrorOne<&__reflect_getAnnotationMeta>);
+        // MYT-554: the annotation surface on every target, @Inherited, class values.
+        add("__reflect_getFieldAnnotationsMirror", mirrorMany<&__reflect_getFieldAnnotations, HT::ANNOTATION>);
+        add("__reflect_getMethodAnnotationsMirror", mirrorMany<&__reflect_getMethodAnnotations, HT::ANNOTATION>);
+        add("__reflect_getDeclaredClassAnnotationMirror", mirrorOne<&__reflect_getDeclaredClassAnnotation>);
+        add("__reflect_getDeclaredClassAnnotationsMirror",
+            mirrorMany<&__reflect_getDeclaredClassAnnotations, HT::ANNOTATION>);
+        add("__reflect_getAnnotationClassValueMirror", mirrorOne<&__reflect_getAnnotationClassValue>);
+        add("__reflect_getAnnotationClassValuesMirror", mirrorMany<&__reflect_getAnnotationClassArray, HT::CLASS>);
         add("__reflect_getMethodParameterAnnotationMirror", mirrorOne<&__reflect_getMethodParameterAnnotation>);
         add("__reflect_getMethodParameterAnnotationsMirror",
             mirrorMany<&__reflect_getMethodParameterAnnotations, HT::ANNOTATION>);
@@ -109,8 +118,8 @@ namespace reflection
         validateArgCount(args, 2, "__reflect_fieldGet");
         auto& registry = ReflectionContext::of(userData, ctx);
         const auto field = registry.resolveMirror(ctx.env, args[0], HandleType::FIELD);
-        auto instance = extractReceiver(ctx, args[1], "__reflect_fieldGet");
-        return readFieldChecked(ctx, *registry.getFieldInfo(field.handle), *instance, field.accessible);
+        // MYT-553: null receiver for a static field; every check in FieldAccessor.
+        return FieldAccessor::read(ctx, registry, *registry.getFieldInfo(field.handle), args[1], field.accessible);
     }
 
     Value ReflectionNatives::__reflect_fieldSet(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
@@ -118,8 +127,7 @@ namespace reflection
         validateArgCount(args, 3, "__reflect_fieldSet");
         auto& registry = ReflectionContext::of(userData, ctx);
         const auto field = registry.resolveMirror(ctx.env, args[0], HandleType::FIELD);
-        auto instance = extractReceiver(ctx, args[1], "__reflect_fieldSet");
-        writeFieldChecked(ctx, *registry.getFieldInfo(field.handle), *instance, args[2], field.accessible);
+        FieldAccessor::write(ctx, registry, *registry.getFieldInfo(field.handle), args[1], args[2], field.accessible);
         return std::monostate{};
     }
 

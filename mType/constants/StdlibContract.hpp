@@ -12,7 +12,8 @@
 // CollectionsTestSuite (stdlibContractNames, stdlibContractNativeStoreAttached)
 // fails with a named message when the loaded library no longer matches.
 //
-// This header is a list of names only. No behaviour belongs here.
+// This header is a list of names (and, MYT-555, the reflection ABI stamp)
+// only. No behaviour belongs here.
 //
 // Out of scope (separate contracts): exception class and field names
 // (constants/ExceptionConstants.hpp and the VM throw sites), the box class
@@ -272,6 +273,15 @@ namespace constants::stdlib {
         constexpr const char* ANNOTATION_FIELDS[] = { NATIVE_HANDLE };
         // Field, Method and Constructor inherit _accessible from AccessibleObject.
         constexpr const char* ACCESSIBLE_OBJECT_FIELDS[] = { ACCESSIBLE };
+
+        // MYT-555: the reflection ABI: the __reflect_* natives lib/reflect
+        // calls, their arguments and the mirror layouts above. __reflect_abiVersion()
+        // returns it and Class.mt's static initializer requires it to equal
+        // its own REFLECT_ABI (CLASS_ABI_FIELD), so an engine and a lib/reflect
+        // from different releases fail before main with a message naming both.
+        // Bump both together on any breaking change of that contract.
+        constexpr int ABI_VERSION = 1;
+        constexpr const char* CLASS_ABI_FIELD = "REFLECT_ABI";
     }
 
     constexpr ContractType CLASSES[] = {
@@ -293,7 +303,8 @@ namespace constants::stdlib {
         { reflect::FIELD, "reflect/Class.mt", reflect::NAMED_MEMBER_FIELDS },
         { reflect::METHOD, "reflect/Class.mt", reflect::NAMED_MEMBER_FIELDS },
         { reflect::CONSTRUCTOR, "reflect/Class.mt", reflect::CONSTRUCTOR_FIELDS },
-        { reflect::ANNOTATION, "reflect/Annotation.mt", reflect::ANNOTATION_FIELDS },
+        // MYT-554: Annotation lives in Class.mt too.
+        { reflect::ANNOTATION, "reflect/Class.mt", reflect::ANNOTATION_FIELDS },
         { reflect::ACCESSIBLE_OBJECT, "reflect/AccessibleObject.mt", reflect::ACCESSIBLE_OBJECT_FIELDS },
     };
 

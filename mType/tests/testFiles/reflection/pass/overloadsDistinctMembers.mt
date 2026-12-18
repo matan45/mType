@@ -2,7 +2,8 @@
 // does not collapse them. MYT-550 (D5, a deliberate change): getMethod(name,
 // n) is ambiguous for them (IllegalArgumentException, it used to answer the
 // first declared overload); each is found by its parameter types, before
-// and after the overloads are listed.
+// and after the overloads are listed. Mirrors are compared with == (one
+// canonical mirror per member, MYT-543).
 import * from "../../lib/reflect/Class.mt";
 
 class Printer {
@@ -25,15 +26,15 @@ class Printer {
 Class cls = Class::forName("Printer");
 Class[] intType = [Class::forName("int")];
 Class[] stringType = [Class::forName("string")];
-int byInt = cls.getMethod("show", intType).getNativeHandle();
-int byString = cls.getMethod("show", stringType).getNativeHandle();
+Method byInt = cls.getMethod("show", intType);
+Method byString = cls.getMethod("show", stringType);
 
 Method[] declared = cls.getDeclaredMethods();
-int[] oneArg = new int[2];
+Method[] oneArg = new Method[2];
 int count = 0;
 for (int i = 0; i < declared.length; i = i + 1) {
     if (declared[i].getName() == "show" && declared[i].getParameterCount() == 1) {
-        oneArg[count] = declared[i].getNativeHandle();
+        oneArg[count] = declared[i];
         count = count + 1;
     }
 }
@@ -48,8 +49,8 @@ try {
     print("arity lookup: " + e.getMessage());
 }
 print("the only two-parameter overload: " + cls.getMethod("show", 2).getParameterCount());
-print("lookup is stable after listing: " + (cls.getMethod("show", intType).getNativeHandle() == byInt));
-print("listing is stable: " + (cls.getDeclaredMethods()[1].getNativeHandle() == oneArg[1]));
+print("lookup is stable after listing: " + (cls.getMethod("show", intType) == byInt));
+print("listing is stable: " + (cls.getDeclaredMethods()[1] == oneArg[1]));
 
 // Expected output:
 // one-parameter overloads listed: 2

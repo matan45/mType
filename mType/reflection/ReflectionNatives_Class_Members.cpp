@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "ReflectionTypeMirror.hpp"
+#include "core/ClassAnnotations.hpp"
 #include "core/ReflectionContext.hpp"
 #include "core/TypeMirrorFactory.hpp"
 #include "../errors/RuntimeException.hpp"
@@ -17,27 +18,35 @@ namespace reflection
 
     namespace
     {
-        using AnnotationList = std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>;
-
-        // MYT-544: the annotations of a class or interface handle.
-        AnnotationList annotationsOf(ReflectionContext& registry, int64_t classHandle)
+        // MYT-554: the handles of a class's annotations (ClassAnnotations:
+        // own first, then @Inherited ones unless `declaredOnly`).
+        Value annotationHandles(ReflectionContext& registry, const std::shared_ptr<environment::Environment>& env,
+                                int64_t classHandle, bool declaredOnly)
         {
-            if (auto classDef = registry.getClass(classHandle))
+            std::vector<int64_t> handles;
+            for (const auto& owned : ClassAnnotations::collect(registry, env, classHandle, declaredOnly))
             {
-                return classDef->getAnnotations();
+                handles.push_back(registry.registerAnnotation(owned.annotation, owned.annotation->getName(),
+                                                              owned.owner));
             }
-            return type_mirror::annotations(registry, classHandle);
+            auto result = std::make_shared<NativeArray>(handles.size(), ValueType::INT);
+            for (size_t i = 0; i < handles.size(); ++i)
+            {
+                result->set(static_cast<int>(i), handles[i]);
+            }
+            return result;
         }
 
-        std::shared_ptr<ast::nodes::annotations::AnnotationNode> annotationOf(ReflectionContext& registry,
-                                                                              int64_t classHandle,
-                                                                              const std::string& name)
+        // The handle of the named annotation; 0 (null in the wrapper) on a miss.
+        Value annotationHandle(ReflectionContext& registry, const std::shared_ptr<environment::Environment>& env,
+                               int64_t classHandle, const std::string& name, bool declaredOnly)
         {
-            for (const auto& annotation : annotationsOf(registry, classHandle))
+            auto owned = ClassAnnotations::find(registry, env, classHandle, name, declaredOnly);
+            if (!owned)
             {
-                if (annotation && annotation->getName() == name) return annotation;
+                return static_cast<int>(0);
             }
-            return nullptr;
+            return registry.registerAnnotation(owned->annotation, name, owned->owner);
         }
     }
 
@@ -187,14 +196,8 @@ namespace reflection
     {
         validateArgCount(args, 1, "__reflect_getClassAnnotations");
         int64_t classHandle = extractInt(args[0], "__reflect_getClassAnnotations", "classHandle");
-
-        auto& handleRegistry = ReflectionContext::of(userData, ctx);
-        std::vector<int64_t> annotationHandles;
-        for (const auto& annotation : annotationsOf(handleRegistry, classHandle))
-        {
-            annotationHandles.push_back(handleRegistry.registerAnnotation(annotation, annotation->getName(), classHandle));
-        }
-        return toHandleArray(annotationHandles);
+        // MYT-554: own annotations, then @Inherited ones from superclasses.
+        return annotationHandles(ReflectionContext::of(userData, ctx), ctx.env, classHandle, false);
     }
 
     Value ReflectionNatives::__reflect_getClassAnnotation(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
@@ -202,16 +205,7 @@ namespace reflection
         validateArgCount(args, 2, "__reflect_getClassAnnotation");
         int64_t classHandle = extractInt(args[0], "__reflect_getClassAnnotation", "classHandle");
         std::string annotationName = extractString(args[1], "__reflect_getClassAnnotation", "annotationName");
-
-        auto& handleRegistry = ReflectionContext::of(userData, ctx);
-        auto annotation = annotationOf(handleRegistry, classHandle, annotationName);
-        if (!annotation)
-        {
-            return static_cast<int>(0);
-        }
-
-        int64_t handle = handleRegistry.registerAnnotation(annotation, annotationName, classHandle);
-        return static_cast<int64_t>(handle);
+        return annotationHandle(ReflectionContext::of(userData, ctx), ctx.env, classHandle, annotationName, false);
     }
 
     Value ReflectionNatives::__reflect_hasClassAnnotation(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
@@ -220,7 +214,24 @@ namespace reflection
         int64_t classHandle = extractInt(args[0], "__reflect_hasClassAnnotation", "classHandle");
         std::string annotationName = extractString(args[1], "__reflect_hasClassAnnotation", "annotationName");
 
-        return annotationOf(ReflectionContext::of(userData, ctx), classHandle, annotationName) != nullptr;
+        return ClassAnnotations::find(ReflectionContext::of(userData, ctx), ctx.env, classHandle, annotationName,
+                                      false).has_value();
+    }
+
+    Value ReflectionNatives::__reflect_getDeclaredClassAnnotations(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
+    {
+        validateArgCount(args, 1, "__reflect_getDeclaredClassAnnotations");
+        int64_t classHandle = extractInt(args[0], "__reflect_getDeclaredClassAnnotations", "classHandle");
+        // MYT-554: the class's own annotations only.
+        return annotationHandles(ReflectionContext::of(userData, ctx), ctx.env, classHandle, true);
+    }
+
+    Value ReflectionNatives::__reflect_getDeclaredClassAnnotation(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
+    {
+        validateArgCount(args, 2, "__reflect_getDeclaredClassAnnotation");
+        int64_t classHandle = extractInt(args[0], "__reflect_getDeclaredClassAnnotation", "classHandle");
+        std::string annotationName = extractString(args[1], "__reflect_getDeclaredClassAnnotation", "annotationName");
+        return annotationHandle(ReflectionContext::of(userData, ctx), ctx.env, classHandle, annotationName, true);
     }
 
     Value ReflectionNatives::__reflect_isArray(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)

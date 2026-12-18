@@ -1,0 +1,7 @@
+class has Marker: false
+class has Shared (interface): false
+class annotations: 0
+getAnnotation is null: true
+override annotations: 0
+base method annotations: 2
+interface keeps its own: 2

@@ -25,6 +25,7 @@
 #include "../../environment/EnvironmentBuilder.hpp"
 #include "../../environment/NativeContext.hpp"
 #include "../../environment/registry/NativeRegistry.hpp"
+#include "../../reflection/core/TypeMirrorFactory.hpp"
 #include "../../reflection/core/ReflectionContext.hpp"
 #include "../../version/Version.hpp"
 #include <sstream>
@@ -3116,9 +3117,14 @@ namespace tests::testSuite
                 loader.loadLibraryWithDependencies(libPath, *vm, env);
 
                 auto natives = env->getNativeRegistry();
-                const auto forName = natives->findNativeFunction("__reflect_forName");
                 const auto simpleName = natives->findNativeFunction("__reflect_getSimpleName");
-                const value::Value handle = invokeNative(forName, env, vm, { std::string("Vector2") });
+                // MYT-555: __reflect_forName is no longer registered (lib/reflect
+                // calls its Mirror twin); the id comes from the lookup it wraps.
+                auto forName = [&](const std::string& typeName) {
+                    return value::Value(reflection::TypeMirrorFactory::forName(
+                        reflection::ReflectionContext::of(*env), env, typeName));
+                };
+                const value::Value handle = forName("Vector2");
                 require(value::isInt(handle), "forName(Vector2) should give a handle");
                 const value::Value name = invokeNative(simpleName, env, vm, { handle });
                 require(value::isAnyString(name) && std::string(value::asStringView(name)) == "Vector2",
@@ -3137,7 +3143,7 @@ namespace tests::testSuite
                         "MYT-540: a handle to an unloaded class should fail as unloaded, got: " + staleError());
 
                 loader.loadLibraryWithDependencies(libPath, *vm, env);
-                const value::Value again = invokeNative(forName, env, vm, { std::string("Vector2") });
+                const value::Value again = forName("Vector2");
                 require(value::asInt(again) != value::asInt(handle), "the reloaded Vector2 should get a new handle");
                 require(staleError().find("Stale reflection handle: its class was unloaded") != std::string::npos,
                         "MYT-540: the old handle must stay rejected after the reload, got: " + staleError());

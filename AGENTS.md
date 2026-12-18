@@ -33,11 +33,13 @@ mtype/
 │   ├── errors/                  # Error definitions
 │   │   └── [Various exception types]
 │   ├── optimizer/               # AST optimization passes
-│   │   ├── OptimizationService.cpp/.hpp
+│   │   ├── Optimizer.cpp/.hpp, OptimizationPassManager.cpp/.hpp
 │   │   └── passes/              # Individual optimization passes
+│   │       ├── LombokSynthesisPass.cpp/.hpp
+│   │       ├── StructuralEqualitySynthesisPass.cpp/.hpp
 │   │       ├── ConstantFoldingPass.cpp/.hpp
 │   │       ├── DeadCodeEliminationPass.cpp/.hpp
-│   │       └── UnusedDeclarationEliminationPass.cpp/.hpp
+│   │       └── EscapeAnalysisPass.cpp/.hpp
 │   ├── vm/                      # Virtual Machine components
 │   │   ├── bytecode/            # Bytecode definitions and serialization
 │   │   │   ├── BytecodeProgram.cpp/.hpp
@@ -169,9 +171,11 @@ Lexer (Tokenization)
 Parser (AST Construction)
     ↓
 AST Optimizer (Optional - based on optimization level)
+    ├─ Lombok Synthesis Pass
+    ├─ Structural Equality Synthesis Pass
     ├─ Constant Folding Pass
     ├─ Dead Code Elimination Pass
-    └─ Unused Declaration Elimination Pass
+    └─ Escape Analysis Pass
     ↓
 Bytecode Compiler
     ↓
@@ -214,7 +218,7 @@ Result
 - Debugger integration support
 - Async/await support via event loop
 
-#### Optimization Service (`optimizer/OptimizationService`)
+#### Optimizer (`optimizer/Optimizer`, `optimizer/OptimizationPassManager`)
 - Configurable optimization levels (Debug, Release)
 - AST-level optimizations before bytecode generation
 - Preserves annotations through optimization passes
@@ -266,7 +270,7 @@ VirtualMachine vm(environment, maxStackDepth);
 - **BytecodeCompiler**: Focused exclusively on translating AST to bytecode
 - **VirtualMachine**: Dedicated to bytecode execution
 - **Instruction Executors**: Each executor handles one category of instructions
-- **OptimizationService**: Manages AST optimization passes
+- **OptimizationPassManager**: Registers and runs the AST optimization passes
 - **ErrorReporter**: Handles all error reporting and formatting
 - **Environment**: Manages variable scoping and symbol tables
 - **TypeRegistry**: Maintains type definitions and relationships

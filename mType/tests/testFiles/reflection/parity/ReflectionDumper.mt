@@ -7,10 +7,9 @@
 // suite runs it from source, from a .mtc and from a .mtcLib and compares the
 // three outputs byte for byte.
 //
-// Gaps in the reflection API (MYT-554), shown rather than skipped: an
-// Annotation has no name and Field / Method have no getAnnotations(), so
-// annotations are found by probing the corpus's annotation names; counts are
-// printed where the API has them.
+// MYT-554: annotations are listed through getAnnotations() and getName() on
+// every target, in declaration order; a class line also gives its declared
+// count, so an @Inherited annotation shows on the subclass.
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/reflect/Annotation.mt";
 
@@ -139,80 +138,44 @@ class ReflectionDumper {
         return names;
     }
 
-    public static function annotationNames(): string[] {
-        string[] names = new string[5];
-        names[0] = "RpTag";
-        names[1] = "RpMarker";
-        names[2] = "RpKind";
-        names[3] = "Data";
-        names[4] = "Builder";
-        return names;
+    // "Name{key=value,...};" for each annotation, in the order listed.
+    public static function listed(Annotation[] found): string {
+        string result = "";
+        for (int i = 0; i < found.length; i = i + 1) {
+            result = result + found[i].getName() + DumpText::annotationValues(found[i]) + ";";
+        }
+        return "[" + result + "]";
     }
 
     public static function classAnnotations(Class type): string {
-        string result = "";
-        string[] names = ReflectionDumper::annotationNames();
-        for (int i = 0; i < names.length; i = i + 1) {
-            Annotation? found = type.getAnnotation(names[i]);
-            if (found != null) {
-                result = result + names[i] + DumpText::annotationValues(found) + ";";
-            }
-        }
-        return "[" + result + "]";
+        return " declared=" + type.getDeclaredAnnotations().length + ReflectionDumper::listed(type.getAnnotations());
     }
 
     public static function fieldAnnotations(Field field): string {
-        string result = "";
-        string[] names = ReflectionDumper::annotationNames();
-        for (int i = 0; i < names.length; i = i + 1) {
-            Annotation? found = field.getAnnotation(names[i]);
-            if (found != null) {
-                result = result + names[i] + DumpText::annotationValues(found) + ";";
-            }
-        }
-        return "[" + result + "]";
+        return ReflectionDumper::listed(field.getAnnotations());
     }
 
     public static function methodAnnotations(Method method): string {
-        string result = "";
-        string[] names = ReflectionDumper::annotationNames();
-        for (int i = 0; i < names.length; i = i + 1) {
-            Annotation? found = method.getAnnotation(names[i]);
-            if (found != null) {
-                result = result + names[i] + DumpText::annotationValues(found) + ";";
-            }
-        }
-        return "[" + result + "]";
+        return ReflectionDumper::listed(method.getAnnotations());
     }
 
     public static function constructorAnnotations(Constructor ctor): string {
-        string result = "";
-        string[] names = ReflectionDumper::annotationNames();
-        for (int i = 0; i < names.length; i = i + 1) {
-            Annotation? found = ctor.getAnnotation(names[i]);
-            if (found != null) {
-                result = result + names[i] + DumpText::annotationValues(found) + ";";
-            }
-        }
-        return "count=" + ctor.getAnnotations().length + "[" + result + "]";
+        return "count=" + ctor.getAnnotations().length + ReflectionDumper::listed(ctor.getAnnotations());
     }
 
     // "name:type?|annotations" for each parameter, declaration order.
     public static function parameters(Parameter[] parameters): string {
         string[] parts = new string[parameters.length];
-        string[] names = ReflectionDumper::annotationNames();
         for (int i = 0; i < parameters.length; i = i + 1) {
             Parameter p = parameters[i];
             string text = p.getName() + ":" + p.getTypeName();
             if (p.isNullable()) {
                 text = text + "?";
             }
-            text = text + "@" + p.getIndex() + " count=" + p.getAnnotations().length;
-            for (int k = 0; k < names.length; k = k + 1) {
-                Annotation? found = p.getAnnotation(names[k]);
-                if (found != null) {
-                    text = text + " " + names[k] + DumpText::annotationValues(found);
-                }
+            Annotation[] found = p.getAnnotations();
+            text = text + "@" + p.getIndex() + " count=" + found.length;
+            for (int k = 0; k < found.length; k = k + 1) {
+                text = text + " " + found[k].getName() + DumpText::annotationValues(found[k]);
             }
             parts[i] = text;
         }

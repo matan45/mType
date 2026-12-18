@@ -103,11 +103,15 @@ namespace services
         // Generic type metadata / Class FFI (MYT-42)
         //
         // MYT-543: all methods below work on the reflection core directly
-        // (no script call): a Class is the canonical mirror of its class
-        // handle, so identity holds across the FFI boundary — the Class
-        // returned by classOf("Box<Int>") is the same interned instance
-        // as language-side Class::forName("Box<Int>") and
-        // `new Box<Int>(..).getClass()`.
+        // (no script call): a Class is the canonical mirror of its type
+        // handle, so identity holds across the FFI boundary — while the type
+        // is loaded, the Class returned by classOf("Box<Int>") is the same
+        // object as language-side Class::forName("Box<Int>") and
+        // `new Box<Int>(..).getClass()`. A rebuild (resetForRebuild) or the
+        // unload of the library that declares the type retires that mirror
+        // (using it then fails with "Stale reflection handle"); the next
+        // lookup builds a new one. Classes, interfaces, arrays and primitives
+        // all have mirrors (MYT-544).
         // ================================================================
 
         /**

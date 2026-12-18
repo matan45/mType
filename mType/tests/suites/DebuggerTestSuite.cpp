@@ -350,8 +350,9 @@ namespace tests::testSuite
 
         // MYT-549: the same through a reflective invoke. runReflective is
         // called through the interop static entry and invokes step through
-        // __reflect_invokeMethod, so the breakpoint sits two interop calls
-        // deep, in a frame pushed by the resolved-target runner.
+        // Method.invoke (MYT-555: the raw __reflect_invokeMethod is gone), so
+        // the breakpoint sits two interop calls deep, in a frame pushed by the
+        // resolved-target runner.
         const std::string reflectiveFixture =
             "mType/tests/testFiles/debugger/reflectiveBreakpoint.mt";
 

@@ -13,6 +13,8 @@
 #include "../../environment/registry/NativeRegistry.hpp"
 #include "../../reflection/ReflectionNatives.hpp"
 #include "../../reflection/core/ReflectionContext.hpp"
+#include "../../constants/StdlibContract.hpp"
+#include "../../value/ObjectInstance.hpp"
 
 #include <cmath>
 #include <filesystem>
@@ -111,6 +113,21 @@ namespace tests::testSuite
             return program;
         }
 
+        // MYT-555: the raw reflection id a mirror carries (its _nativeHandle):
+        // lib/reflect has no getNativeHandle(), so a host reads the field.
+        value::Value mirrorIdOf(const value::Value& mirror)
+        {
+            require(value::isAnyObject(mirror), "expected a reflection mirror");
+            return value::asObjectInstanceRaw(mirror)->getFieldValue(constants::stdlib::reflect::NATIVE_HANDLE);
+        }
+
+        // The raw id of Foo's mirror, for the host to keep across a rebuild
+        // or to pass to another interpreter.
+        value::Value fooHandleOf(services::ScriptInterpreter& interp)
+        {
+            return mirrorIdOf(interp.callFunction("fooClass"));
+        }
+
         std::string stringOf(const value::Value& value)
         {
             require(value::isAnyString(value), "expected a string result");
@@ -141,7 +158,7 @@ namespace tests::testSuite
             alpha.parseAndRegisterClasses(kMyt538FooFirst);
             services::ScriptInterpreter beta;
             beta.parseAndRegisterClasses(kMyt538FooSecond);
-            const value::Value alphaHandle = alpha.callFunction("fooHandle");
+            const value::Value alphaHandle = fooHandleOf(alpha);
             std::string resolved;
             const std::string error = errorOf([&] {
                 resolved = stringOf(beta.callFunction("firstFieldOfHandle", {alphaHandle}));
@@ -168,9 +185,9 @@ namespace tests::testSuite
             alpha.parseAndRegisterClasses(kMyt538FooFirst);
             services::ScriptInterpreter beta;
             beta.parseAndRegisterClasses(kMyt538FooSecond);
-            const int64_t alphaHandle = value::asInt(alpha.callFunction("fooHandle"));
+            const int64_t alphaHandle = value::asInt(fooHandleOf(alpha));
             const size_t alphaLive = contextOf(alpha).liveHandleCount();
-            const int64_t betaHandle = value::asInt(beta.callFunction("fooHandle"));
+            const int64_t betaHandle = value::asInt(fooHandleOf(beta));
 
             require(&contextOf(alpha) != &contextOf(beta),
                     "MYT-540: each interpreter's Environment must own its own ReflectionContext");
@@ -588,13 +605,13 @@ namespace tests::testSuite
             "",
             [](services::ScriptInterpreter& interp) {
                 interp.parseAndRegisterClasses(kMyt538FooFirst);
-                const value::Value stale = interp.callFunction("fooHandle");
+                const value::Value stale = fooHandleOf(interp);
 
                 vm::bytecode::BytecodeProgram rebuilt = compileAfresh(kMyt538FooSecond);
                 interp.resetForRebuild();
                 interp.loadFromProgram(std::move(rebuilt), /*runStaticInitializers=*/true);
 
-                const value::Value fresh = interp.callFunction("fooHandle");
+                const value::Value fresh = fooHandleOf(interp);
                 require(value::asInt(fresh) != value::asInt(stale),
                         "the rebuilt Foo should get a handle of its own");
                 std::string resolved;
@@ -675,7 +692,7 @@ namespace tests::testSuite
             "",
             [](services::ScriptInterpreter& interp) {
                 interp.parseAndRegisterClasses(kMyt538FooFirst);
-                const int64_t before = value::asInt(interp.callFunction("fooHandle"));
+                const int64_t before = value::asInt(fooHandleOf(interp));
                 auto env = interp.getEnvironment();
                 reflection::ReflectionContext* context = &reflection::ReflectionContext::of(*env);
                 const size_t live = context->liveHandleCount();
@@ -684,11 +701,11 @@ namespace tests::testSuite
 
                 require(&reflection::ReflectionContext::of(*env) == context,
                         "MYT-540: a second registerAll must keep the installed context");
-                require(env->getNativeRegistry()->findNativeFunction("__reflect_forName").userData == context,
+                require(env->getNativeRegistry()->findNativeFunction("__reflect_forNameMirror").userData == context,
                         "MYT-540: every reflection native gets the Environment's context as userData");
                 require(context->liveHandleCount() == live,
                         "MYT-540: a second registerAll must keep the context's entries");
-                require(value::asInt(interp.callFunction("fooHandle")) == before,
+                require(value::asInt(fooHandleOf(interp)) == before,
                         "MYT-540: Foo must keep its id across a second registerAll");
             });
 
@@ -696,7 +713,7 @@ namespace tests::testSuite
             "",
             [](services::ScriptInterpreter& interp) {
                 interp.parseAndRegisterClasses(kMyt538FooFirst);
-                const int64_t handle = value::asInt(interp.callFunction("fooHandle"));
+                const int64_t handle = value::asInt(fooHandleOf(interp));
                 reflection::ReflectionContext& context = contextOf(interp);
                 const uint32_t epoch = context.currentEpoch();
                 require(reflection::ReflectionId::epochOf(handle) == epoch, "an id carries its context's epoch");
@@ -711,7 +728,7 @@ namespace tests::testSuite
                 require(context.currentEpoch() != epoch, "MYT-540: resetForRebuild must move to a new epoch");
 
                 interp.loadFromProgram(std::move(rebuilt), /*runStaticInitializers=*/true);
-                const int64_t fresh = value::asInt(interp.callFunction("fooHandle"));
+                const int64_t fresh = value::asInt(fooHandleOf(interp));
                 require(reflection::ReflectionId::epochOf(fresh) == context.currentEpoch(),
                         "MYT-540: ids issued after the rebuild carry the new epoch");
             });
@@ -760,7 +777,7 @@ namespace tests::testSuite
             "",
             [](services::ScriptInterpreter& interp) {
                 interp.parseAndRegisterClasses(kMyt544Interface);
-                const int64_t handle = value::asInt(interp.callFunction("drawableHandle"));
+                const int64_t handle = value::asInt(mirrorIdOf(interp.callFunction("drawableClass")));
                 reflection::ReflectionContext& context = contextOf(interp);
                 const size_t live = context.liveHandleCount();
                 auto env = interp.getEnvironment();
@@ -777,7 +794,7 @@ namespace tests::testSuite
             "",
             [](services::ScriptInterpreter& interp) {
                 interp.parseAndRegisterClasses(kMyt544Interface);
-                const int64_t handle = value::asInt(interp.callFunction("goneHandle"));
+                const int64_t handle = value::asInt(mirrorIdOf(interp.callFunction("goneClass")));
                 reflection::ReflectionContext& context = contextOf(interp);
                 auto env = interp.getEnvironment();
                 // The mirror holds the interface weakly: it does not keep it registered.

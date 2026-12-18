@@ -9,6 +9,7 @@
 #include "core/ReflectionContext.hpp"
 #include "core/ReflectionErrors.hpp"
 #include "core/TypeMirrorFactory.hpp"
+#include "../constants/StdlibContract.hpp"
 #include "../environment/registry/ClassRegistry.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../value/InternedString.hpp"
@@ -20,6 +21,13 @@ namespace reflection
 {
     using namespace value;
     using namespace runtimeTypes::klass;
+
+    Value ReflectionNatives::__reflect_abiVersion(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
+    {
+        validateArgCount(args, 0, "__reflect_abiVersion");
+        // MYT-555: lib/reflect's Class.mt compares this with its REFLECT_ABI.
+        return static_cast<int64_t>(constants::stdlib::reflect::ABI_VERSION);
+    }
 
     Value ReflectionNatives::__reflect_forName(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
     {

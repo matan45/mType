@@ -1,8 +1,8 @@
 // MYT-539: reflective invoke of an instance method, from a shallow frame and
 // from 64 frames deep. Medians are recorded in docs/bench-baseline.md.
 // TARGET: ~1-5s JIT-on and --no-jit.
-// Path: Method.invoke -> __reflect_invokeMethod -> VirtualMachine::invokeMethod,
-// one nested interpreter loop per call. The same loop runs in invokeShallow
+// Path (MYT-550): Method.invoke -> __reflect_methodInvoke -> InvocationBinder ->
+// VirtualMachine::invokeResolved, one nested interpreter loop per call. The same loop runs in invokeShallow
 // (about 3 frames deep) and in invokeDeep (reached through descend, 64 frames
 // deeper), interleaved over 5 rounds so warm-up does not favour either half.
 // Before MYT-643 every call copied the whole call stack, so the deep half cost

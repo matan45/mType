@@ -2,6 +2,58 @@
 
 This file summarizes user-visible changes for mType releases.
 
+## Unreleased — field access, annotation surface, reflection docs and ABI stamp (MYT-553 to MYT-555)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| `Field.get` / `Field.set` on a static field | only `getInt(0)` / `setInt(0, v)`, for `int` fields, with no access, final or type check | `get(null)` / `set(null, v)` for a static field of any type (any receiver is ignored, as in Java), with every check below | MYT-553 |
+| `Field.set` value | stored unchecked: an `int` field could end up holding a `Tag` | converted as an `invoke` argument is (`int` widens to `float`, `int` / `Int` box and unbox, a lambda fits a functional interface, `null` only into a `?` field); anything else **throws `IllegalArgumentException`** and the field keeps its value | MYT-553 |
+| `Field.get` / `set` receiver | an object only; an object of another class silently got a new dynamic field; a shadowed `Base.tag` mirror wrote the subclass's `tag` | an instance of the declaring class (a value object can be read; writing one throws `UnsupportedOperationException`); null or another class throws `IllegalArgumentException`; the declaring class's own slot | MYT-553 |
+| Final fields | an instance final was writable **without** `setAccessible`; a static final through `setInt` | Java's rule: an instance final needs `setAccessible(true)`; a static final is never written (`IllegalAccessException`) | MYT-553 |
+| `Annotation.getName()` | `""` | the annotation's name | MYT-554 |
+| `getAnnotations()` | on `Class`, `Constructor` and `Parameter` | also on `Field` and `Method` | MYT-554 |
+| `@Inherited` | registered, ignored | a class annotation whose type is `@Inherited` is seen on subclasses through `getAnnotations` / `getAnnotation` / `hasAnnotation` (nearest first; the class's own wins); new `Class.getDeclaredAnnotations()` / `getDeclaredAnnotation(name)` see the class's own only. `@Inherited` itself may only be applied to an annotation declaration | MYT-554 |
+| Class-valued annotation parameters | names only (`getClassName` / `getClassNames`) | also `getClassValue(key): Class` and `getClassValues(key): Class[]` (resolved like `Class::forName`, interfaces included) | MYT-554 |
+| `Annotation.toObject()` | — | the annotation as an object: one public final field per parameter, defaults filled in, class values as `Class`; one object per annotation | MYT-554 |
+| `Annotation` class | in `Annotation.mt` | in `Class.mt` (it names `Class`); `Annotation.mt` imports `Class.mt` | MYT-554 |
+| Retention | documented as "only `@Retention(RUNTIME)` survives" | unchanged behaviour, now documented: only `@Retention(SOURCE)` is stripped; an annotation without `@Retention` is kept (pinned by a fixture) | MYT-554 |
+| Raw reflection natives and handle accessors | the int-handle natives (`__reflect_forName`, `__reflect_getField(s)`, `__reflect_getMethod*`, `__reflect_getConstructor*`, `__reflect_*Annotation(s)`, `__reflect_invokeMethod`, `__reflect_invokeStaticMethod`, `__reflect_newInstanceWithArgs`, `__reflect_get/setFieldValue`, `__reflect_get/setStaticFieldValue`, ...) were registered, and `getNativeHandle()`, `getDeclaringClassHandle()`, `getClassHandle()` and `Field.getInt` / `setInt` existed | **breaking:** removed. The natives that stay are the private interface `lib/reflect` calls with a mirror's own id | MYT-555 |
+| Reflection ABI | — | `Class.mt` carries `REFLECT_ABI` and checks it against the engine's (`__reflect_abiVersion()`) before the program's main code: a mismatched engine and `lib/reflect` stop with "lib/reflect expects reflection ABI 1, engine provides N; use the mTypeLib release that matches this mType" | MYT-555 |
+| Reflection docs | samples that did not run, wrong method names | `website/docs/stdlib/reflect.md` rewritten; every sample on it (and the runtime samples of `annotations.md`) is a fixture of the new `docExamples` test suite, which also fails when a page and its fixtures drift apart | MYT-555 |
+| Language server and VS Code grammar | — | completion after `Class::forName("X").` and on `Method` / `Field` mirrors is tested; the grammar highlights `Parameter`, `Modifier`, `AccessibleObject`, `Library` and the exception classes | MYT-555 |
+
+## Reflection migration (MYT-543 to MYT-555)
+
+One table for every breaking or deprecating change of the reflection stories above and below. Old libraries built against the removed natives fail to compile with an undefined-function error; recompile them against this release's `lib/reflect`.
+
+| Old | New | Story |
+|---|---|---|
+| `x.getNativeHandle() == y.getNativeHandle()` | `x == y` (one mirror per type and member) | MYT-543, removed in MYT-555 |
+| `new Field(...)`, `new Method(...)`, ... | the lookups (`getField`, `getMethod`, ...): the constructors are private | MYT-543 |
+| `f.getType()` (string) | `f.getTypeName()`; `getType()` is a `Class` | MYT-546 |
+| `m.getReturnType()` (string) | `m.getReturnTypeName()` | MYT-546 |
+| `getParameterTypes()` on `Method` / `Constructor` (`string[]`) | `getParameterTypeNames()` | MYT-546 |
+| `cls.getInterfaces()` / `cls.getTypeParameters()` (`string[]`) | `getInterfaceNames()` / `getTypeParameterNames()` | MYT-546 |
+| `f.getType() == "int"` (now MT-E2007) | `f.getTypeName() == "int"` | MYT-546 |
+| `x.getDeclaringClassHandle()` | `x.getDeclaringClass()` | MYT-546, removed in MYT-555 |
+| `(mods & 64) != 0` for a value class | `Modifier::isValue(mods)` | MYT-546 |
+| `string name = arr.getClass();` (an array) | `arr.getClass().getName()` | MYT-547 |
+| a class declaring `getClass()` | rename it: `Object.getClass()` is final | MYT-547 |
+| `obj.getClass()` without importing `lib/reflect/Class.mt` | add the import | MYT-547 |
+| `getMethod("show", 1)` with two one-parameter `show`s | `getMethod("show", [Class::forName("Label")])` | MYT-550 |
+| `__reflect_invokeStaticMethod(...)` | `m.invoke(null, args)` | MYT-550, removed in MYT-555 |
+| `__reflect_invokeMethod(obj, m.getNativeHandle(), args, ...)` | `m.invoke(obj, args)` | MYT-555 |
+| `__reflect_newInstanceWithArgs(...)` | `ctor.newInstance(args)` | MYT-555 |
+| `__reflect_forName("X")` and the other int-handle natives | `Class::forName("X")` and the `lib/reflect` API | MYT-555 |
+| a non-static `@BeforeAll` / `@AfterAll` | make it `static` | MYT-550 |
+| `catch (SomeException e)` around `invoke` / `newInstance` for the target's exception | `catch (InvocationTargetException e)` and `e.getCause()` | MYT-552 |
+| `f.getInt(0)` / `f.setInt(0, v)` on a static field | `f.get(null)` / `f.set(null, new Int(v))` | MYT-553, removed in MYT-555 |
+| `f.set(obj, v)` with a value of the wrong type (stored silently) | pass a value of the field's type (`IllegalArgumentException` otherwise) | MYT-553 |
+| writing an instance `final` field without `setAccessible(true)` | call `setAccessible(true)` first; a `static final` cannot be written | MYT-553 |
+| `Annotation.getName()` returning `""` | it returns the name | MYT-554 |
+| `getAnnotations()` / `getAnnotation()` on a class whose superclass carries an `@Inherited` annotation now include it | `getDeclaredAnnotations()` / `getDeclaredAnnotation()` for the class's own | MYT-554 |
+| `Class::forName(a.getClassName(k))` | `a.getClassValue(k)` | MYT-554 |
+
 ## Unreleased — exact invocation, exact constructors, InvocationTargetException (MYT-550 to MYT-552)
 
 | Area | Before | Now | Story |
@@ -19,14 +71,7 @@ This file summarizes user-visible changes for mType releases.
 | `Exception` | `message`, `stackTrace`; two zero-argument constructors | a nullable `cause` with `getCause()`, and `(string msg, Exception? cause)` constructors on `Exception`, `RuntimeException` and `ReflectiveOperationException`; one zero-argument constructor (message "An exception occurred", the one that ran before) | MYT-552 |
 | `lib/mtest` | `@BeforeAll` / `@AfterAll` ran on a shared bootstrap instance | they must be static and run with no instance (a non-static one fails the suite's tests); test results classify what the test threw, not the wrapper | MYT-550, MYT-552 |
 
-Migration:
-
-| Old | New |
-|---|---|
-| `catch (IllegalStateException e)` around `m.invoke(...)` / `ctor.newInstance(...)` for the target's exception | `catch (InvocationTargetException e)` and `e.getCause()`; a `catch (Exception e)` still matches, but `e` is the wrapper |
-| `getMethod("show", 1)` on a class with two one-parameter `show`s | `getMethod("show", [Class::forName("Label")])` |
-| a non-static `@BeforeAll` / `@AfterAll` | make it `static` |
-| `m.invoke(obj, args)` with an argument of the wrong type that the method used to tolerate | pass a value of the parameter's type |
+Migration: see [Reflection migration](#reflection-migration-myt-543-to-myt-555).
 
 For hosts: `VirtualMachine` gains `resolveDeclaredTarget(method, definingClass)` (no dispatch), `resolveOverrideTarget(receiverClass, method, declaringClass)` (dispatch by the exact signature) and `constructWith(classDef, typeBindings, constructor, args)` (a given constructor, nothing selected by the arguments). `ScriptAPI::callMethod` / `callStaticMethod` / `createObject` are unchanged and receive the script's own exception. Bytecode compiled against the old `Exception` keeps its own copy of the class; recompile to get `getCause()`.
 
@@ -45,13 +90,7 @@ For hosts: `VirtualMachine` gains `resolveDeclaredTarget(method, definingClass)`
 | `.mtc` and `.mtcLib` classes without `extends` | no superclass: `getSuperclass()` null, `Object`'s methods not inherited, and a `.mtcLib` class did not convert to `Object` in a consumer's compile ("cannot assign LibGreeter to Object", MYT-648) | `Object` is their superclass, as from source | MYT-548 |
 | Annotations on `.mtcLib` classes | none at all (class, field, method, constructor, parameter); the library's annotation declarations were not registered | restored as from a `.mtc`, with the defaults of omitted parameters | MYT-548 |
 
-Migration (MYT-547):
-
-| Old | New |
-|---|---|
-| `string name = arr.getClass();` (an array) | `arr.getClass().getName()` |
-| a class declaring `getClass()` (0 parameters) | rename it: `Object.getClass()` is final |
-| `obj.getClass()` without importing `lib/reflect/Class.mt` | add the import |
+Migration (MYT-547): see [Reflection migration](#reflection-migration-myt-543-to-myt-555).
 
 For hosts: `ScriptAPI::getClass` answers every value (a raw `1` gives the `Int` class; null still throws `ObjectException`). `VirtualMachine` gains `resolveInstanceTarget` / `resolveStaticTarget` / `resolveConstructorTarget`, `invokeResolved`, `constructResolved`, `isCurrent` and `getProgramTag` (`vm/runtime/utils/ResolvedCallTarget.hpp`): a resolved target is rejected ("Stale call target") once the VM's programs change (a library loaded or unloaded, `setProgram`, `resetForRebuild`). `ConstructorDefinition::getCallSiteCache()` is replaced by `getCallTargetCache()`, also on `MethodDefinition`. `reflection::ClassMirrors::mirrorFor(type)` gives the mirror of a static type (for `T::class`, MYT-43).
 
@@ -78,17 +117,7 @@ Tests: the reflection parity suite (`reflection/parity/`) dumps the reflective s
 | `Class.toString()` | `Object`'s | `getName()`, so `"type: " + f.getType()` prints the name | MYT-546 |
 | `lib/reflect` layout | `Field.mt`, `Method.mt`, `Constructor.mt`, `Parameter.mt` held their classes | `Class.mt` holds `Class`, `Field`, `Method`, `Constructor` and `Parameter` (an import cycle is an error); the four files import it, so `import * from` any of them still works (a selective `import { Field } from "Field.mt"` does not) | MYT-546 |
 
-Migration (MYT-546):
-
-| Old call | Same output, new name | `Class` form |
-|---|---|---|
-| `f.getType()` (string) | `f.getTypeName()` | `f.getType(): Class` |
-| `m.getReturnType()` (string) | `m.getReturnTypeName()` | `m.getReturnType(): Class` |
-| `m.getParameterTypes()` / `ctor.getParameterTypes()` (`string[]`) | `getParameterTypeNames()` | `getParameterTypes(): Class[]` |
-| `cls.getInterfaces()` (`string[]`) | `cls.getInterfaceNames()` | `cls.getInterfaces(): Class[]` |
-| `cls.getTypeParameters()` (`string[]`) | `cls.getTypeParameterNames()` | `cls.getTypeParameters(): Class[]` |
-| `__reflect_getName(x.getDeclaringClassHandle())` | — | `x.getDeclaringClass().getName()` |
-| `(mods & 64) != 0` for a value class | `Modifier::isValue(mods)` | — |
+Migration (MYT-546): see [Reflection migration](#reflection-migration-myt-543-to-myt-555).
 
 Names in the string forms are canonical now: a method's `string` return printed `String`, its class-typed parameters `Object`; they print `string` and the class's name. `new Parameter(...)` takes the parameter's `Class`, type name and nullability.
 
@@ -114,7 +143,7 @@ For hosts: `ScriptAPI::classOf` resolves every kind; `ScriptAPI::isInstanceOf(va
 | `setAccessible(true)` | per lookup (each lookup was a new object) | on the member's one mirror, so it applies to every holder of that member | MYT-543 |
 | `ScriptAPI::getClass`, `classOf`, `isInstanceOf(value, Class)`, `getGenericArguments` | went through the script's `Class.forName` and read the `_nativeHandle` field by name | use the reflection core directly; return the canonical `Class` | MYT-543 |
 
-For hosts and library authors (MYT-543): the reflect classes (`Class`, `Field`, `Method`, `Constructor`, `Annotation`, `AccessibleObject`) are part of the stdlib contract (`constants/StdlibContract.hpp`); the engine writes their fields by slot. The int-handle natives stay for one release. A `lib/reflect` from this release needs this engine (it calls the `__reflect_*Mirror` natives); an older `lib/reflect` still runs on it.
+For hosts and library authors (MYT-543): the reflect classes (`Class`, `Field`, `Method`, `Constructor`, `Annotation`, `AccessibleObject`) are part of the stdlib contract (`constants/StdlibContract.hpp`); the engine writes their fields by slot. A `lib/reflect` from this release needs this engine (it calls the `__reflect_*Mirror` natives). The int-handle natives were to stay for one release; MYT-555 removed them in this same release, so an older `lib/reflect` no longer runs on it (it fails to compile with an undefined-function error), and `Class.mt` now checks a reflection ABI stamp.
 
 ## Unreleased — reflection foundation, first stories (MYT-538 to MYT-540)
 

@@ -17,7 +17,7 @@ Class simpleClass = Class::forName("SimpleClass");
 print("Class name: " + simpleClass.getName());
 print("Simple name: " + simpleClass.getSimpleName());
 
-// Verify class was found
-print("Handle valid: " + (simpleClass.getNativeHandle() > 0));
+// One canonical mirror per type (MYT-543): a second lookup is the same object
+print("Same mirror: " + (simpleClass == Class::forName("SimpleClass")));
 
 print("Test passed");

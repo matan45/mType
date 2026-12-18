@@ -77,6 +77,20 @@ namespace reflection
         return plan;
     }
 
+    std::shared_ptr<InvocationPlan> InvocationPlan::forField(ReflectionContext& context, const FieldMirror& field,
+                                                             const EnvPtr& env)
+    {
+        auto plan = std::make_shared<InvocationPlan>();
+        TypeScope scope;
+        scope.ownerHandle = field.declaringClass;
+        const Substitution none;
+        plan->parameters.push_back(checkFor(context, MemberTypes::fieldType(*field.field), scope,
+                                            MemberTypes::fieldNullable(*field.field), none, env));
+        plan->declaringName = ownerName(context, field.declaringClass);
+        plan->displayName = plan->declaringName + "." + field.fieldName;
+        return plan;
+    }
+
     std::shared_ptr<InvocationPlan> InvocationPlan::forConstructor(ReflectionContext& context,
                                                                    const ConstructorMirror& ctor,
                                                                    const Substitution& substitution,

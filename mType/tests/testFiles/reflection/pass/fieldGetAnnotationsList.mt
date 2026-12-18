@@ -1,6 +1,6 @@
-// MYT-538 canary for MYT-554: Field.getAnnotations() lists a field's
-// annotations. Today Field.mt has no getAnnotations() and the native
-// __reflect_getFieldAnnotations returns an empty array.
+// MYT-538 canary for MYT-554 (fixed): Field.getAnnotations() lists a field's
+// annotations (Field had no getAnnotations() and the native
+// __reflect_getFieldAnnotations returned an empty array).
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/reflect/Field.mt";
 import * from "../../lib/reflect/Annotation.mt";

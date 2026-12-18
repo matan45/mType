@@ -1,9 +1,10 @@
 // MYT-539: reflective field access. Medians are recorded in
 // docs/bench-baseline.md. TARGET: ~1-5s JIT-on and --no-jit.
-// Path: Field.set / Field.get -> __reflect_setFieldValue /
-// __reflect_getFieldValue on an instance field of a reference type (an int
-// is not an Object, so Field.get/set take references). One set and one get
-// per iteration, no allocation.
+// Path (MYT-553): Field.set / Field.get -> __reflect_fieldSet /
+// __reflect_fieldGet -> FieldAccessor (access, receiver and value checks) on
+// an instance field of a reference type. One set and one get per iteration,
+// no allocation. Since MYT-553 a set checks the value's type, so medians
+// before it are not comparable.
 
 import * from "../lib/reflect/Class.mt";
 import * from "../lib/reflect/Field.mt";

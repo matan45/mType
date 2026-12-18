@@ -57,12 +57,21 @@ namespace reflection
     private:
         using NativeContext = environment::NativeContext;
 
+        // MYT-555: the natives below that take or return a raw int id are the
+        // plumbing lib/reflect calls with a mirror's own id (Class.mt passes
+        // this._nativeHandle); the public surface is lib/reflect. Each
+        // "...Mirror" native (registerMirrorNatives) wraps one of them and
+        // returns the canonical mirror(s) instead of ids. The old public
+        // int-handle lookups and invokes (__reflect_forName, __reflect_getField,
+        // __reflect_invokeMethod, ...) are no longer registered; the functions
+        // that remain are the Mirror natives' bases.
+
         // ========== Class Reflection Natives ==========
 
         /**
          * @brief Get Class object from class name
          * args[0]: className (String)
-         * Returns: Class object (ObjectInstance with handle)
+         * Returns: the class handle (int; the Mirror twin returns the Class)
          */
         static value::Value __reflect_forName(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
@@ -76,14 +85,14 @@ namespace reflection
         /**
          * @brief Get superclass Class object
          * args[0]: classHandle (int)
-         * Returns: Class object or null
+         * Returns: the superclass handle (int), 0 for none
          */
         static value::Value __reflect_getSuperclass(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
         /**
          * @brief Get implemented interfaces as Class array
          * args[0]: classHandle (int)
-         * Returns: Class[] array
+         * Returns: String[] of the interface names
          */
         static value::Value __reflect_getInterfaces(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
@@ -218,7 +227,7 @@ namespace reflection
          * args[0]: classHandle (int)
          * args[1]: fieldName (String)
          * args[2]: declaredOnly (bool)
-         * Returns: Field object
+         * Returns: the field id (int; the Mirror twin returns the Field)
          */
         static value::Value __reflect_getField(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
@@ -226,14 +235,14 @@ namespace reflection
          * @brief Get all fields
          * args[0]: classHandle (int)
          * args[1]: declaredOnly (bool)
-         * Returns: Field[] array
+         * Returns: int[] of field ids
          */
         static value::Value __reflect_getFields(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
         /**
          * @brief Get field type as Class
          * args[0]: fieldHandle (int)
-         * Returns: Class object
+         * Returns: the declared type's canonical name (String; Field.getTypeName())
          */
         static value::Value __reflect_getFieldType(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
@@ -250,49 +259,6 @@ namespace reflection
          * Returns: int (modifier flags)
          */
         static value::Value __reflect_getFieldModifiers(void* userData, NativeContext& ctx, std::span<const value::Value> args);
-
-        /**
-         * @brief Get field value from instance
-         * args[0]: instance (ObjectInstance)
-         * args[1]: fieldHandle (int)
-         * args[2]: accessible (bool) - bypass access control
-         * Returns: field value
-         */
-        static value::Value __reflect_getFieldValue(void* userData, NativeContext& ctx, std::span<const value::Value> args);
-
-        /**
-         * @brief Set field value on instance
-         * args[0]: instance (ObjectInstance)
-         * args[1]: fieldHandle (int)
-         * args[2]: value (any)
-         * args[3]: accessible (bool) - bypass access control
-         * Returns: void
-         */
-        static value::Value __reflect_setFieldValue(void* userData, NativeContext& ctx, std::span<const value::Value> args);
-
-        /**
-         * @brief Get static field value
-         * args[0]: classHandle (int)
-         * args[1]: fieldHandle (int)
-         * Returns: field value
-         */
-        static value::Value __reflect_getStaticFieldValue(void* userData, NativeContext& ctx, std::span<const value::Value> args);
-
-        /**
-         * @brief Set static field value
-         * args[0]: classHandle (int)
-         * args[1]: fieldHandle (int)
-         * args[2]: value (any)
-         * Returns: void
-         */
-        static value::Value __reflect_setStaticFieldValue(void* userData, NativeContext& ctx, std::span<const value::Value> args);
-
-        /**
-         * @brief Get field name
-         * args[0]: fieldHandle (int)
-         * Returns: String
-         */
-        static value::Value __reflect_getFieldName(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
         // ========== Method Reflection Natives ==========
 
@@ -320,21 +286,21 @@ namespace reflection
          * @brief Get all methods
          * args[0]: classHandle (int)
          * args[1]: declaredOnly (bool)
-         * Returns: Method[] array
+         * Returns: int[] of method ids
          */
         static value::Value __reflect_getMethods(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
         /**
          * @brief Get method return type as Class
          * args[0]: methodHandle (int)
-         * Returns: Class object
+         * Returns: the return type's canonical name (String)
          */
         static value::Value __reflect_getMethodReturnType(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
         /**
          * @brief Get method parameter types as Class array
          * args[0]: methodHandle (int)
-         * Returns: Class[] array
+         * Returns: String[] of the parameter types' canonical names
          */
         static value::Value __reflect_getMethodParamTypes(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
@@ -373,33 +339,6 @@ namespace reflection
          */
         static value::Value __reflect_isMethodGeneric(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
-        /**
-         * @brief Invoke instance method
-         * args[0]: instance (ObjectInstance)
-         * args[1]: methodHandle (int)
-         * args[2]: arguments (array)
-         * args[3]: accessible (bool) - bypass access control
-         * Returns: method return value
-         */
-        static value::Value __reflect_invokeMethod(void* userData, NativeContext& ctx, std::span<const value::Value> args);
-
-        /**
-         * @brief Invoke static method
-         * args[0]: classHandle (int)
-         * args[1]: methodHandle (int)
-         * args[2]: arguments (array)
-         * args[3]: accessible (bool) - bypass access control
-         * Returns: method return value
-         */
-        static value::Value __reflect_invokeStaticMethod(void* userData, NativeContext& ctx, std::span<const value::Value> args);
-
-        /**
-         * @brief Get method name
-         * args[0]: methodHandle (int)
-         * Returns: String
-         */
-        static value::Value __reflect_getMethodName(void* userData, NativeContext& ctx, std::span<const value::Value> args);
-
         // ========== Constructor Reflection Natives ==========
 
         /**
@@ -424,14 +363,14 @@ namespace reflection
          * @brief Get all constructors
          * args[0]: classHandle (int)
          * args[1]: declaredOnly (bool)
-         * Returns: Constructor[] array
+         * Returns: int[] of constructor ids
          */
         static value::Value __reflect_getConstructors(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
         /**
          * @brief Get constructor parameter types as Class array
          * args[0]: ctorHandle (int)
-         * Returns: Class[] array
+         * Returns: String[] of the parameter types' canonical names
          */
         static value::Value __reflect_getConstructorParamTypes(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
@@ -450,16 +389,6 @@ namespace reflection
         static value::Value __reflect_getConstructorModifiers(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
         /**
-         * @brief Create new instance with constructor arguments
-         * args[0]: classHandle (int)
-         * args[1]: ctorHandle (int)
-         * args[2]: arguments (array)
-         * args[3]: accessible (bool) - bypass access control
-         * Returns: new ObjectInstance
-         */
-        static value::Value __reflect_newInstanceWithArgs(void* userData, NativeContext& ctx, std::span<const value::Value> args);
-
-        /**
          * @brief Get constructor declaring class (MYT-542)
          * args[0]: ctorHandle (int)
          * Returns: the open-form handle of the class that declares the member
@@ -471,7 +400,7 @@ namespace reflection
         /**
          * @brief Get class annotations
          * args[0]: classHandle (int)
-         * Returns: Annotation[] array
+         * Returns: int[] of annotation ids (own, then @Inherited ones, MYT-554)
          */
         static value::Value __reflect_getClassAnnotations(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
@@ -479,7 +408,7 @@ namespace reflection
          * @brief Get specific class annotation by name
          * args[0]: classHandle (int)
          * args[1]: annotationName (String)
-         * Returns: Annotation object or null
+         * Returns: the annotation id, 0 when absent (own or @Inherited, MYT-554)
          */
         static value::Value __reflect_getClassAnnotation(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
@@ -490,6 +419,12 @@ namespace reflection
          * Returns: bool
          */
         static value::Value __reflect_hasClassAnnotation(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+
+        /// MYT-554: (classHandle:int) -> int[] of the class's own annotation
+        /// handles (no @Inherited ones); base of __reflect_getDeclaredClassAnnotationsMirror.
+        static value::Value __reflect_getDeclaredClassAnnotations(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        /// MYT-554: (classHandle:int, annotationName:string) -> the class's own annotation handle, 0 on a miss.
+        static value::Value __reflect_getDeclaredClassAnnotation(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
         /**
          * @brief Get method annotations
@@ -594,9 +529,21 @@ namespace reflection
         /// args: (ctorHandle:int, paramIndex:int, annotationName:string) -> bool
         static value::Value __reflect_hasConstructorParameterAnnotation(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
-        // Object-style annotation access (MYT-108 M6)
-        /// args: (target:int, annotationClassHandle:int) -> ObjectInstance or null
-        static value::Value __reflect_getAnnotationObject(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        // MYT-554: Annotation.toObject(). args: (annotationHandle:int) -> the
+        // annotation as an object of a synthetic class whose public final
+        // fields are its parameters (defaults filled in, Class values as
+        // Class mirrors); one object per annotation.
+        static value::Value __reflect_annotationToObject(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        /// MYT-555: () -> int, the reflection ABI this engine provides
+        /// (constants::stdlib::reflect::ABI_VERSION). Never removed: an older
+        /// lib/reflect must always be able to ask.
+        static value::Value __reflect_abiVersion(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        /// MYT-554: (annotationHandle:int) -> string, the annotation's name.
+        static value::Value __reflect_getAnnotationName(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        /// MYT-554: (annotationHandle:int, key:string) -> the handle of the
+        /// class a Class parameter names (as Class::forName resolves it);
+        /// base of __reflect_getAnnotationClassValueMirror.
+        static value::Value __reflect_getAnnotationClassValue(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
         // ========== Parameter Reflection Natives ==========
 
@@ -671,11 +618,7 @@ namespace reflection
         // ========== MYT-543: access-checked operations (ReflectionNatives_Access.cpp) ==========
         // Shared by the int-handle natives and the mirror natives, so the two
         // cannot drift apart. `accessible` is the member's setAccessible flag.
-        static value::Value readFieldChecked(NativeContext& ctx, const FieldMirror& field,
-                                             const runtimeTypes::klass::ObjectInstance& instance, bool accessible);
-        static void writeFieldChecked(NativeContext& ctx, const FieldMirror& field,
-                                      runtimeTypes::klass::ObjectInstance& instance, const value::Value& newValue,
-                                      bool accessible);
+        // MYT-553: field reads and writes are core/FieldAccessor.
         // MYT-550: binds the call to exactly `method` (InvocationBinder) and
         // runs it; `receiver` is ignored for a static method.
         static value::Value invokeChecked(NativeContext& ctx, ReflectionContext& context, const MethodMirror& method,
@@ -704,11 +647,6 @@ namespace reflection
         static bool extractBool(const value::Value& arg, const std::string& funcName, const std::string& paramName);
         static std::shared_ptr<runtimeTypes::klass::ObjectInstance> extractObject(
             const value::Value& arg, const std::string& funcName, const std::string& paramName);
-        // MYT-541: the receiver of a field read/write or method invoke; a
-        // non-object (null included) raises IllegalArgumentException with
-        // extractObject's message.
-        static std::shared_ptr<runtimeTypes::klass::ObjectInstance> extractReceiver(
-            NativeContext& ctx, const value::Value& arg, const std::string& funcName);
         static std::string valueTypeToTypeName(value::ValueType type);
         // An int[] of reflection handles, in order.
         static value::Value toHandleArray(const std::vector<int64_t>& handles);

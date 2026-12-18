@@ -1,0 +1,10 @@
+Mid has Entity: true
+Mid sees table: base
+same mirror as Base's: true
+Mid has Audited: false
+Mid annotations: 1
+Mid declared annotations: 0
+Mid declared Entity is null: true
+Leaf's own wins: leaf
+Leaf annotations: 1 Entity
+Base annotations: 2, declared: 2

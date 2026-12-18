@@ -18,4 +18,8 @@ void registerMyt533CompletionTests(LspTestHarness& harness);
 // (CompletionHandlerTestSuite_Myt535.cpp).
 void registerMyt535CompletionTests(LspTestHarness& harness);
 
+// MYT-555 — member completion on reflection values: Class::forName(...),
+// obj.getClass(), and the members they lead to (CompletionHandlerTestSuite_Myt555.cpp).
+void registerMyt555CompletionTests(LspTestHarness& harness);
+
 } // namespace mtype::lsp::test

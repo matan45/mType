@@ -18,43 +18,6 @@ namespace reflection
     using namespace runtimeTypes::klass;
     using Kind = ReflectionErrors::Kind;
 
-    Value ReflectionNatives::__reflect_newInstanceWithArgs(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
-    {
-        validateArgCount(args, 4, "__reflect_newInstanceWithArgs");
-
-        if (!ctx.vm) {
-            throw errors::RuntimeException("VM not initialized for reflection constructor invocation");
-        }
-
-        int64_t classHandle = extractInt(args[0], "__reflect_newInstanceWithArgs", "classHandle");
-        int64_t ctorHandle = extractInt(args[1], "__reflect_newInstanceWithArgs", "ctorHandle");
-        bool accessible = extractBool(args[3], "__reflect_newInstanceWithArgs", "accessible");
-
-        auto& registry = ReflectionContext::of(userData, ctx);
-        auto classDef = registry.getClass(classHandle);
-        if (!classDef)
-        {
-            // MYT-544: an array, interface, primitive or type parameter.
-            type_mirror::rejectInstantiation(registry, classHandle, ctx.env);
-        }
-
-        const ConstructorHandleInfo* ctorInfo = registry.getConstructorInfo(ctorHandle);
-        if (!ctorInfo)
-        {
-            throw errors::RuntimeException("Invalid constructor handle");
-        }
-
-        // MYT-542: compare definitions: the constructor's declaring class is
-        // the open handle, the caller may pass a closed one (Box<Int>).
-        if (ctorInfo->declaringClass != classHandle &&
-            registry.getClass(ctorInfo->declaringClass).get() != classDef.get())
-        {
-            ReflectionErrors::raise(ctx.env, Kind::IllegalArgument, "Constructor does not belong to class '" + classDef->getName() + "'");
-        }
-
-        return constructChecked(ctx, registry, *ctorInfo, args[2], accessible, "__reflect_newInstanceWithArgs");
-    }
-
     Value ReflectionNatives::__reflect_getMethodAnnotations(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
     {
         validateArgCount(args, 1, "__reflect_getMethodAnnotations");
@@ -87,9 +50,24 @@ namespace reflection
 
     Value ReflectionNatives::__reflect_getFieldAnnotations(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
     {
-        // Fields don't have annotations in the current implementation.
-        auto result = std::make_shared<NativeArray>(0, ValueType::INT);
-        return result;
+        validateArgCount(args, 1, "__reflect_getFieldAnnotations");
+        int64_t fieldHandle = extractInt(args[0], "__reflect_getFieldAnnotations", "fieldHandle");
+
+        // MYT-554: a field's annotations (restored from bytecode for .mtc too).
+        auto& handleRegistry = ReflectionContext::of(userData, ctx);
+        const FieldHandleInfo* fieldInfo = handleRegistry.getFieldInfo(fieldHandle);
+        if (!fieldInfo || !fieldInfo->field)
+        {
+            throw errors::RuntimeException("Invalid field handle");
+        }
+
+        std::vector<int64_t> handles;
+        for (const auto& annotation : fieldInfo->field->getAnnotations())
+        {
+            handles.push_back(handleRegistry.registerAnnotation(annotation, annotation->getName(),
+                                                                fieldInfo->declaringClass));
+        }
+        return toHandleArray(handles);
     }
 
     Value ReflectionNatives::__reflect_getAnnotationParam(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)

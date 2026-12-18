@@ -5,274 +5,637 @@ sidebar_position: 8
 
 # Reflection
 
-`lib/reflect/` provides first-class reflection over classes, methods, fields, constructors, and annotations.
+`lib/reflect/` provides reflection over every type, and the fields, methods, constructors, parameters and annotations of classes and interfaces, in the style of Java's `java.lang.reflect`. Every sample on this page is a test fixture (`mType/tests/testFiles/docExamples/reflect/`): it runs as shown, and the `//` comments are its output.
 
-## Types
+## Types and imports
 
-| Type | File | Role |
-|---|---|---|
-| `Class` | `lib/reflect/Class.mt` | Any type: a class, interface, array, primitive, value class or type parameter. |
-| `Method` | `lib/reflect/Class.mt` | A reflected method on a class or interface. |
-| `Field` | `lib/reflect/Class.mt` | A reflected field. |
-| `Constructor` | `lib/reflect/Class.mt` | A reflected constructor. |
-| `Parameter` | `lib/reflect/Class.mt` | A method's or constructor's parameter. |
-| `Annotation` | `lib/reflect/Annotation.mt` | A reflected annotation instance. |
-| `Library` | `lib/reflect/Library.mt` | Loaded `.mtcLib` introspection. |
-| `Modifier` | `lib/reflect/Modifier.mt` | Modifier flags. |
+| Type | Role |
+|---|---|
+| `Class` | Any type: a class, interface, array, primitive, value class or type parameter. |
+| `Field` | A field of a class. |
+| `Method` | A method of a class or interface. |
+| `Constructor` | A constructor of a class. |
+| `Parameter` | A parameter of a method or constructor. |
+| `Annotation` | An annotation on a class, interface, field, method, constructor or parameter. |
+| `AccessibleObject` | The base of `Field`, `Method` and `Constructor`: `setAccessible`, `isAccessible`. |
+| `Modifier` | The modifier bits and their `is*` tests. |
+| `Library` | `Library::load(path)` and `unload(name)`: load and unload a `.mtcLib` at run time. |
 
-`Field`, `Method`, `Constructor` and `Parameter` live in `Class.mt` (their types name `Class`, and an import cycle is an error); `Field.mt`, `Method.mt`, `Constructor.mt` and `Parameter.mt` import it, so importing any of them works.
+`import * from "lib/reflect/Class.mt";` is enough: `Class.mt` holds `Class`, `Field`, `Method`, `Constructor`, `Parameter` and `Annotation` (they name each other, and an import cycle is an error), and it imports `AccessibleObject`, `Modifier` and the exceptions reflection throws. `Field.mt`, `Method.mt`, `Constructor.mt`, `Parameter.mt` and `Annotation.mt` import it, so importing any of them works too. A primitive literal is not an `Object` in mType: pass a box (`new Int(5)`) or an `Object[]` element where a reflection method takes an `Object`.
 
-## Looking up a Class
+## Getting a Class
 
-```mtype
+`Class::forName` accepts every kind of type: a class (`"Holder"`), a closed generic (`"Holder<Int>"`), an interface, a primitive (`"int"`, `"void"`), an array (`"int[]"`, `"Holder<Int>[]"`). An unknown name throws `ClassNotFoundException`.
+
+```mtype fixture=reflect/forNameKinds.mt
 import * from "lib/reflect/Class.mt";
+import * from "lib/primitives/Int.mt";
 
-Class c = Class::forName("Service");
-print(c.getName());
+interface Drawable {
+    function draw(): int;
+}
+
+class Holder<T> {
+    public T item;
+
+    public constructor(T item) {
+        this.item = item;
+    }
+}
+
+Class open = Class::forName("Holder");
+Class closed = Class::forName("Holder<Int>");
+print(open.getName() + " generic=" + open.isGeneric() + " closed=" + open.isClosed());  // Holder generic=true closed=false
+print(closed.getName() + " closed=" + closed.isClosed());                               // Holder<Int> closed=true
+print(Class::forName("Drawable").isInterface());                                        // true
+print(Class::forName("int").isPrimitive());                                             // true
+Class? element = Class::forName("int[]").getComponentType();                          // null for a non-array
+if (element != null) {
+    print(element.getName());                                                           // int
+}
 ```
 
-`forName` accepts every kind of type: `"Service"`, `"Box<Int>"`, `"Drawable"` (an interface), `"Comparable<Int>"`, `"int"`, `"void"`, `"int[]"`, `"Box<Int>[]"`. One `Class` type covers them all; the predicates tell them apart:
+Every value answers `getClass()` with its runtime class, whatever its static type: an object or value object its class (closed for a generic instance), a raw `int`, `float`, `bool` or `string` its box class, an array its array `Class`, a lambda the one `lambda` class. `getClass()` is built in (it compiles to one native call; `Object.getClass()` is final) and needs the `Class.mt` import.
+
+```mtype fixture=reflect/getClassOfValues.mt
+import * from "lib/reflect/Class.mt";
+import * from "lib/primitives/Int.mt";
+
+interface Shape {
+    function area(): int;
+}
+
+class Square implements Shape {
+    public function area(): int {
+        return 4;
+    }
+}
+
+Shape s = new Square();
+int[] counts = new int[3];
+int n = 5;
+print(s.getClass().getName());                          // Square: the runtime class
+print(s.getClass() == Class::forName("Square"));        // true: one Class per type
+print(counts.getClass().getName());                     // int[]
+print(n.getClass().getName());                          // Int: a raw int's box class
+```
+
+## Kinds and assignability
 
 | Method | True for |
 |---|---|
 | `isInterface()` | an interface, open or closed |
 | `isArray()` | an array; `getComponentType()` is its element type |
-| `isPrimitive()` | `int`, `float`, `bool`, `string`, `void` (not the `lambda` mirror) |
+| `isPrimitive()` | `int`, `float`, `bool`, `string`, `void` |
 | `isValueClass()` | a `value class` (`Int`, `String`, or your own) |
-| `isTypeParameter()` | a type parameter such as `T` of `Box` (from `getTypeParameters()`, or a member type) |
-| `isClosed()` | a closed generic (`Box<Int>`), class or interface |
+| `isTypeParameter()` | a type parameter such as `T` of `Holder` |
+| `isGeneric()` / `isClosed()` | a generic class or interface / a closed one (`Holder<Int>`) |
+| `isAbstract()`, `isFinal()` | an abstract class / a final class (value classes are final) |
 
-`getBoxedType()` gives `Int` for `int` (and `Float`, `Bool`, `String`); `getUnboxedType()` the way back; they stay different types. `getBounds()` gives a type parameter's bounds (`[Object]` when none is declared; `T extends Comparable<T>` gives the raw `Comparable`). `T` of `Box` and `T` of `List` are different mirrors.
+`isAssignableFrom(other)` follows superclasses and interfaces transitively and compares closed generics by their arguments. Arrays are invariant, `Object` accepts every array and interface, and a primitive accepts only itself (`int` and `Int` differ; `getBoxedType()` and `getUnboxedType()` go between them). `isInstance(x)` is `x isClassOf` the type; `null` is never an instance. `getBounds()` gives a type parameter's bounds (`[Object]` when none is declared). `newInstance()` runs the no-argument constructor.
 
-`isAssignableFrom(other)` follows superclasses and interfaces transitively and compares closed generics by their arguments. Arrays are invariant (`Animal[]` does not accept `Dog[]`, as `isClassOf` says), `Object` accepts every array and interface, and a primitive accepts only itself (`int` and `Int` differ). `isInstance(obj)` is `obj isClassOf` the type, value objects included; `null` is never an instance. `newInstance()` calls the public no-argument constructor; an interface, array, primitive or type parameter throws `InstantiationException`.
-
-An interface's `Class` lists its methods: `getDeclaredMethods()` its own, `getMethods()` its own and inherited ones. Each is public and abstract, declared by its interface, and `invoke` runs the receiver's implementation. An interface has no fields, constructors or superclass; `getInterfaces()` gives the interfaces it extends, and `getAnnotations()` the annotations on `@X interface I`.
-
-## getClass()
-
-Every value answers `getClass()` with its runtime `Class`:
-
-| Value | `getClass()` |
-|---|---|
-| an object or a value object | its class, closed with its type arguments for a generic instance (`new Box<Int>(1)` gives `Box<Int>`) |
-| a raw `int`, `float`, `bool` or `string` | its box class: `Int`, `Float`, `Bool`, `String` (a method call on the value dispatches there) |
-| an array | its array `Class` (`isArray()`), the same as `Class::forName("int[]")` |
-| a lambda | the one `lambda` `Class` (a lambda does not record the interface it implements) |
-
-```mtype
+```mtype fixture=reflect/assignability.mt
 import * from "lib/reflect/Class.mt";
+import * from "lib/primitives/Int.mt";
 
-int[] counts = new int[3];
-print(counts.getClass().getName());            // int[]
-Shape s = new Square(2);
-print(s.getClass().getName());                 // Square: the runtime class, whatever the static type
-```
+interface Animal { }
 
-The receiver's static type does not matter (an interface, a type parameter, an array, `Object`), `super.getClass()` is the object's runtime class as in Java, and `x?.getClass()` is null when `x` is. `getClass()` is built in: it compiles to one native call, `Object.getClass()` is final (a class cannot declare its own), and it needs `lib/reflect/Class.mt` — without that import the call does not compile, and where the compiler cannot see it (a reflective call, older bytecode) it throws an `UnsupportedOperationException` naming the import.
+class Dog implements Animal { }
 
-## Listing Methods
+class Puppy extends Dog { }
 
-```mtype
-import * from "lib/reflect/Class.mt";
-import * from "lib/reflect/Method.mt";
-
-Class c = Class::forName("Service");
-Method[] methods = c.getDeclaredMethods();
-for (Method m : methods) {
-    print(m.getName() + " : " + m.getReturnType());   // a Class, printed by name
+Class animal = Class::forName("Animal");
+Class dog = Class::forName("Dog");
+print(animal.isAssignableFrom(Class::forName("Puppy")));               // true: through Dog
+print(dog.isAssignableFrom(animal));                                   // false
+print(dog.isInstance(new Puppy()));                                    // true
+print(Class::forName("Dog[]").isAssignableFrom(Class::forName("Puppy[]")));  // false: arrays are invariant
+Class? boxed = Class::forName("int").getBoxedType();                    // null for a non-primitive
+if (boxed != null) {
+    print(boxed.getName());                                            // Int
 }
 ```
 
-`getMethods()` and `getFields()` list public members including inherited ones; `getDeclaredMethods()` and `getDeclaredFields()` list the class's own members at every access level. In `getFields()` the class's own fields come first (instance, then static, in declaration order), then each ancestor's; a field name declared closer to the class hides the same name farther up. An override hides the ancestor's method in `getMethods()`.
+## Listing and looking up members
 
-`getMethod(name, Class[])` returns the method with exactly these parameter types (`int` and `Int` differ); failing that, one whose parameters these are the erasure of (`Object` for a parameter `T`, `Box` for `Box<Int>`). `getMethod(name, n)` returns the one method with `n` parameters; when more than one visible signature has that many — the class's overloads, inherited methods, `Object`'s `equals(Object)` next to a class's `equals(Point)` — it throws `IllegalArgumentException`: pick one by its types. Same-arity overloads are distinct `Method` objects in the listings. `getDeclaredMethod` and `getConstructor` / `getDeclaredConstructor` follow the same two forms (MYT-550, MYT-551).
+`getDeclaredFields()`, `getDeclaredMethods()` and `getDeclaredConstructors()` list the class's own members at every access level. `getFields()` and `getMethods()` list the public ones including inherited ones (a field declared closer to the class hides one of the same name farther up; an override hides the method it overrides). `getField(name)` / `getDeclaredField(name)` find one field.
 
-```mtype
-Class[] types = [Class::forName("Label")];
-Method m = c.getMethod("show", types);              // show(Label), not show(int)
-print(c.getMethod(m.getName(), m.getParameterTypes()) == m);   // true
+```mtype fixture=reflect/listMethods.mt
+import * from "lib/reflect/Class.mt";
+
+class Base {
+    public function hello(): string {
+        return "base";
+    }
+}
+
+class Service extends Base {
+    private int calls;
+
+    public function ping(): int {
+        return 1;
+    }
+
+    private function reset(): void {
+        this.calls = 0;
+    }
+}
+
+Class c = Class::forName("Service");
+Method[] own = c.getDeclaredMethods();
+for (Method m : own) {
+    print(m.getName() + " public=" + m.isPublic());   // ping public=true, then reset public=false
+}
+Method hello = c.getMethod("hello", 0);
+print(hello.getDeclaringClass().getName());          // Base: an inherited public method
 ```
 
-`getDeclaringClass()` on a `Field`, `Method` or `Constructor` is the class that declares the member, also when the member was reached through a subclass. For a member reached through a closed generic type (`Box<Int>`) it is the open class (`Box`). A constructor looked up through a closed generic type is still its own `Constructor`, which makes that type (see Invocation). (`getDeclaringClassHandle()` is deprecated.)
+`getMethod(name, Class[])` returns the method with exactly these parameter types (`int` and `Int` differ); failing that, the one whose parameters these are the erasure of (`Object` for `T`, `Holder` for `Holder<Int>`). `getMethod(name, n)` returns the one method with `n` parameters, and throws `IllegalArgumentException` when more than one visible signature has that many. `getDeclaredMethod`, `getConstructor` and `getDeclaredConstructor` have the same two forms. `getDeclaringClass()` of a member is the class that declares it, also when the member was reached through a subclass.
 
-## Member Types
+```mtype fixture=reflect/lookupByTypes.mt
+import * from "lib/reflect/Class.mt";
 
-Member types are `Class` objects; the declared spelling is under `*Name()`:
+class Label { }
 
-| `Class` form | String form | Notes |
+class Printer {
+    public function show(int x): string {
+        return "int";
+    }
+
+    public function show(Label l): string {
+        return "label";
+    }
+}
+
+Class c = Class::forName("Printer");
+Class[] labelOnly = [Class::forName("Label")];
+Method show = c.getMethod("show", labelOnly);
+print(show.getParameterTypeNames()[0]);                                   // Label
+print(c.getMethod(show.getName(), show.getParameterTypes()) == show);     // true
+try {
+    Method _either = c.getMethod("show", 1);
+} catch (IllegalArgumentException e) {
+    print(e.getMessage());   // Method show is ambiguous: show(int), show(Label). Use getMethod(name, Class[]) to pick one.
+}
+```
+
+An interface's `Class` lists its methods (`getDeclaredMethods()` its own, `getMethods()` inherited ones too): each is public and abstract, and `invoke` runs the receiver's implementation. An interface has no fields, constructors or superclass; `getInterfaces()` gives the interfaces it extends.
+
+## Member types
+
+Member types are `Class` objects; the declared spelling is under a `*Name()` method:
+
+| `Class` form | String form | Also |
 |---|---|---|
 | `Field.getType()` | `getTypeName()` | `isNullable()`: declared `?` |
-| `Method.getReturnType()` | `getReturnTypeName()` | `void` is a primitive `Class`; `isReturnNullable()` |
+| `Method.getReturnType()` | `getReturnTypeName()` | `isReturnNullable()`; `void` is a primitive `Class` |
 | `Method.getParameterTypes()`, `Constructor.getParameterTypes()` | `getParameterTypeNames()` | |
 | `Parameter.getType()` | `getTypeName()` | `isNullable()` |
 | `Class.getInterfaces()` | `getInterfaceNames()` | |
 | `Class.getTypeParameters()`, `Method.getTypeParameters()` | `getTypeParameterNames()` | `Method.isGeneric()`: declares type parameters |
 
-```mtype
+A bare type parameter is its own mirror. A type that mentions one is erased in the `Class` form, as Java's `getReturnType` does: `Holder<T>` gives the raw `Holder`, `T[]` the erasure of `T` plus `[]`. Names are canonical (`"Holder<Int>"`, `"int[]"`), and `Class.toString()` is `getName()`.
+
+```mtype fixture=reflect/memberTypes.mt
+import * from "lib/reflect/Class.mt";
+
 class Holder<T> {
     public T item;
     public Holder<T>? next;
     public int[] counts;
+
+    public constructor(T item) {
+        this.item = item;
+        this.next = null;
+        this.counts = new int[0];
+    }
 }
 
 Class h = Class::forName("Holder");
-Field item = h.getDeclaredField("item");
-print(item.getType().isTypeParameter());           // true: Holder's T
-print(h.getDeclaredField("next").getType());       // Holder (erased)
-print(h.getDeclaredField("next").getTypeName());   // Holder<T>
-print(h.getDeclaredField("counts").getType());     // int[]
+print(h.getDeclaredField("item").getType().isTypeParameter());   // true: Holder's T
+Field next = h.getDeclaredField("next");
+print(next.getType().getName());                                  // Holder: erased
+print(next.getTypeName());                                        // Holder<T>: as declared
+print(next.isNullable());                                         // true
+print(h.getDeclaredField("counts").getType().getName());          // int[]
 ```
 
-A bare type parameter is its own mirror. A type that mentions one is erased in the `Class` form, as Java's `getReturnType` does: `Holder<T>` gives the raw `Holder`, `T[]` gives the erasure of `T` (its first bound, else `Object`) plus `[]`. Names are canonical: `"Box<Int>"`, `"Map<String,Int>"`, `"int[]"`, `"string"`. `Class.toString()` is `getName()`, so concatenation and `print` show the name.
+## Modifiers
 
-Modifier bits of a class: `PUBLIC` (1) or `PRIVATE` (2, a `private class`), `FINAL` (16; value classes are final), `ABSTRACT` (32), `VALUE` (256), `INTERFACE` (512). Methods also use `STATIC` (8), `ASYNC` (64) and `SYNTHETIC` (128, the compiler's `equals`/`hashCode`).
+`getModifiers()` on a `Class`, `Field`, `Method` or `Constructor` returns bits that `Modifier` tests: `PUBLIC` (1), `PRIVATE` (2), `PROTECTED` (4), `STATIC` (8), `FINAL` (16), `ABSTRACT` (32), `ASYNC` (64), `SYNTHETIC` (128, the compiler's `equals`/`hashCode`), `VALUE` (256), `INTERFACE` (512). Members also have `isPublic()`, `isPrivate()`, `isProtected()`, `isStatic()`, `isFinal()`.
 
-A class or interface loaded from a `.mtc` or `.mtcLib` (format version 19) reports the same facts as from source: async and synthetic methods, type parameters with their bounds, visibility, interface annotations.
-
-## Reading Annotations
-
-Only `@Retention(RUNTIME)` annotations survive into runtime metadata.
-
-```mtype
+```mtype fixture=reflect/modifiers.mt
 import * from "lib/reflect/Class.mt";
-import * from "lib/reflect/Method.mt";
-import * from "lib/reflect/Annotation.mt";
 
-Class c = Class::forName("Service");
-Method m = c.getDeclaredMethod("ping", 0);
-Annotation? t = m.getAnnotation("Timeout");
-if (t != null) {
-    print(t.getInt("ms"));
+abstract class Shape {
+    protected static final int SIDES = 0;
+
+    public abstract function area(): int;
+}
+
+Class c = Class::forName("Shape");
+int mods = c.getDeclaredField("SIDES").getModifiers();
+print(Modifier::isProtected(mods));            // true
+print(Modifier::isStatic(mods));               // true
+print(Modifier::isFinal(mods));                // true
+print(c.isAbstract());                         // true
+print(Modifier::isAbstract(c.getModifiers()));  // true
+```
+
+## Parameters
+
+`Method.getParameters()` and `Constructor.getParameters()` return a `Parameter` per declared parameter (not `this`): its index, name, type, nullability and annotations.
+
+```mtype fixture=reflect/parameters.mt
+import * from "lib/reflect/Class.mt";
+
+annotation NotEmpty { }
+
+class Label { }
+
+class Greeter {
+    public function greet(@NotEmpty string name, Label? label): string {
+        return name;
+    }
+}
+
+Method greet = Class::forName("Greeter").getMethod("greet", 2);
+for (Parameter p : greet.getParameters()) {
+    print(p.getIndex() + " " + p.getName() + ": " + p.getTypeName() + " nullable=" + p.isNullable() +
+          " annotations=" + p.getAnnotations().length);
+}
+// 0 name: string nullable=false annotations=1
+// 1 label: Label nullable=true annotations=0
+```
+
+## Field access
+
+`Field.get(instance)` reads a field and `Field.set(instance, value)` writes it, for fields of any type:
+
+- **Static fields** take `null` as the receiver (any receiver is ignored, as in Java).
+- **Instance fields** need an instance of the declaring class; `null` or an object of another class throws `IllegalArgumentException`. The slot is the declaring class's own, so the `Field` of a shadowed `Base.tag` reads and writes `Base`'s slot. A field of a value-class instance can be read; writing one throws `UnsupportedOperationException` (value objects are copied, so the write would be lost).
+- **Values** are converted as an `invoke` argument is: `int` widens to `float`, `int` and `Int` box and unbox, a lambda fits a functional-interface field, `null` only goes into a field declared `?`. Anything else throws `IllegalArgumentException` and the field keeps its value.
+- **Access**: a private or protected field needs `setAccessible(true)` first (reflection has no caller context, so protected is treated like private), otherwise `IllegalAccessException`.
+- **Final fields**: an instance final can be written only after `setAccessible(true)`; a static final is never written (`IllegalAccessException`), because its class initializer owns it and annotation arguments fold its value at compile time.
+
+```mtype fixture=reflect/fieldGetSet.mt
+import * from "lib/reflect/Class.mt";
+import * from "lib/primitives/Int.mt";
+
+class Account {
+    private int balance;
+    public final int id;
+
+    public constructor(int id) {
+        this.id = id;
+        this.balance = 10;
+    }
+}
+
+Account account = new Account(1);
+Class c = Class::forName("Account");
+Field balance = c.getDeclaredField("balance");
+balance.setAccessible(true);          // private: setAccessible(true) first
+balance.set(account, new Int(25));    // the Int unboxes into the int field
+print(balance.get(account));          // 25
+
+Field id = c.getField("id");
+id.setAccessible(true);               // an instance final needs it too
+id.set(account, new Int(2));
+print(id.get(account));               // 2
+```
+
+```mtype fixture=reflect/staticFields.mt
+import * from "lib/reflect/Class.mt";
+import * from "lib/primitives/Int.mt";
+
+class Config {
+    public static int retries = 3;
+    public static final int MAX = 10;
+}
+
+Field retries = Class::forName("Config").getField("retries");
+retries.set(null, new Int(5));                     // a static field: null receiver
+print(retries.get(null) + " " + Config::retries);  // 5 5
+Field max = Class::forName("Config").getField("MAX");
+max.setAccessible(true);
+try {
+    max.set(null, new Int(11));
+} catch (IllegalAccessException e) {
+    print(e.getMessage());   // Cannot modify static final field Config.MAX
 }
 ```
 
-`Annotation` exposes typed getters for scalar and array parameters:
+```mtype fixture=reflect/fieldSetTypeChecked.mt
+import * from "lib/reflect/Class.mt";
 
-| Method | Returns |
-|---|---|
-| `getInt(key)` | `int` |
-| `getFloat(key)` | `float` |
-| `getBool(key)` | `bool` |
-| `getString(key)` | `string` |
-| `getClass(key)` | reflected `Class` handle |
-| `getClassArray(key)` | reflected `Class[]` handles |
-| `getClassNames(key)` | `string[]` of class names |
-| `getIntArray(key)` | `int[]` |
-| `getFloatArray(key)` | `float[]` |
-| `getBoolArray(key)` | `bool[]` |
-| `getStringArray(key)` | `string[]` |
-| `isNull(key)` | `true` when the annotation value is `null` |
+class Tag { }
 
-```mtype
-@Retention(RUNTIME)
-annotation Uses {
-    Class[] types;
-    string[] names;
+class Box {
+    public int n;
+
+    public constructor() {
+        this.n = 0;
+    }
 }
 
-class A { }
-class B { }
-
-@Uses(types = [A, B], names = ["left", "right"])
-class Target { }
-
-Annotation? uses = Class::forName("Target").getAnnotation("Uses");
-if (uses != null) {
-    string[] typeNames = uses.getClassNames("types");
-    string[] names = uses.getStringArray("names");
-    print(typeNames[0] + ":" + names[0]);   // A:left
+Box box = new Box();
+try {
+    Class::forName("Box").getField("n").set(box, new Tag());
+} catch (IllegalArgumentException e) {
+    print(e.getMessage());   // Cannot set field Box.n of type int to Tag
 }
+print(box.n);                // 0: unchanged
 ```
-
-## Identity
-
-Each class, field, method, constructor and annotation has exactly one reflection object per interpreter, so `==` compares them:
-
-```mtype
-Class a = Class::forName("Box<Int>");
-print(a == new Box<Int>(7).getClass());                 // true
-print(a == Class::forName("Box< Int >"));               // true: same type
-print(a != Class::forName("Box"));                      // true: open and closed differ
-print(c.getMethod("greet", 0) == c.getMethod("greet", 0)); // true
-```
-
-A member reached through a subclass is the same object as the one reached through the class that declares it. `getNativeHandle()` is deprecated: compare the objects instead.
-
-Script code cannot create a `Field`, `Method`, `Constructor` or `Annotation`: their constructors are private (a compile error), and the reflection natives accept only the object reflection created. `setAccessible(true)` is a bypass of the member's access rules, as in Java; because the member has one reflection object, the flag applies to every holder of that member in the interpreter.
-
-A rebuild of the environment (`ScriptInterpreter::resetForRebuild`) and the unload of a library retire the reflection objects of the classes they replace or remove; using one afterwards fails with "Stale reflection handle".
 
 ## Invocation
 
-```mtype
-Constructor ctor = c.getConstructor(0);
-Object[] args = new Object[0];
-Object instance = ctor.newInstance(args);
+`Method.invoke(instance, args)` runs exactly the method its `Method` denotes, with the arguments in an `Object[]`:
 
-Method m = c.getDeclaredMethod("greet", 0);
-m.invoke(instance, args);
-```
-
-`newInstance` and `invoke` are **instance** methods — call them with `.` on a `Constructor` or `Method` value returned from reflection. Both take a `Object[]` of arguments.
-
-`invoke` runs exactly the method its `Method` denotes (MYT-550):
-
-- An instance method dispatches on the receiver's class, so a `Method` of a base class runs a subclass's override, as in Java and C#; a private or final method does not dispatch. A `Method` looked up on an interface runs the receiver's implementation.
+- An instance method dispatches on the receiver's class, so a `Method` of a base class runs a subclass's override, as in Java and C#; a private or final method does not dispatch. A `Method` of an interface runs the receiver's implementation.
 - A static method runs with `invoke(null, args)`; a receiver passed anyway is ignored.
-- Value-class receivers work (`Int`, `String`, any `value class`); a method that changes `this` changes a copy.
-- The arguments are converted as a compiled call converts them: an `int` widens to a `float` parameter, an `int` boxes to an `Int` one and an `Int` unboxes to an `int` one (an `Int` to a `float` parameter: unboxed, then widened), a lambda passes to a functional-interface parameter. `null` passes only to a parameter declared `?`. A parameter declared with a type parameter takes any value of its erasure.
-- A null receiver for an instance method, a receiver of another class, a wrong number of arguments or an argument that does not fit throws `IllegalArgumentException` before the method runs.
+- Value-class receivers work (`Int`, `String`, your own); a method that changes `this` changes a copy.
+- The arguments are converted as a compiled call converts them (as for `Field.set` above). A null receiver for an instance method, a receiver of another class, a wrong number of arguments or an argument that does not fit throws `IllegalArgumentException` before the method runs.
 - An async method returns its `Promise`.
 
-`Constructor.newInstance` runs exactly its constructor, with the same argument checks (MYT-551). A constructor looked up through a closed generic type makes that type and checks its arguments against the type arguments:
+```mtype fixture=reflect/invokeMethods.mt
+import * from "lib/reflect/Class.mt";
 
-```mtype
-Constructor ctor = Class::forName("Box<Int>").getConstructor(1);
-Object box = ctor.newInstance(args);
-print(box.getClass().getName());   // Box<Int>
+class Calc {
+    public function add(int a, int b): int {
+        return a + b;
+    }
+
+    public static function twice(int x): int {
+        return x * 2;
+    }
+}
+
+Class c = Class::forName("Calc");
+Object[] args = new Object[2];
+args[0] = 2;
+args[1] = 3;
+print(c.getMethod("add", 2).invoke(new Calc(), args));   // 5
+Object[] one = new Object[1];
+one[0] = 21;
+print(c.getMethod("twice", 1).invoke(null, one));        // 42: static, null receiver
 ```
 
-`Class.newInstance()` runs the no-argument constructor, as in Java: a non-public one throws `IllegalAccessException` (unless made accessible on the `Constructor`), a class without one `InstantiationException`. A value class comes back as a value object, as `new` makes it.
+`Constructor.newInstance(args)` runs exactly its constructor, with the same checks. A constructor looked up through a closed generic type makes that type, and checks its arguments against the type arguments. `Class.newInstance()` runs the no-argument constructor: a non-public one throws `IllegalAccessException`, a class without one `InstantiationException`. A value class comes back as a value object, as `new` makes it.
 
-An exception thrown by the invoked method or constructor arrives wrapped in an `InvocationTargetException` (MYT-552, as in Java and C#): `getCause()` is the object the target threw, with its own message and stack trace. The wrapper's message is the cause's type and message (`IllegalStateException: bad state`), and its stack trace is the cause's. Errors of the reflective call itself (`IllegalArgumentException`, `NoSuchMethodException`, `IllegalAccessException`, `InstantiationException`) are not wrapped, and an async method's rejected `Promise` carries the original exception.
+```mtype fixture=reflect/constructors.mt
+import * from "lib/reflect/Class.mt";
+import * from "lib/primitives/Int.mt";
 
-```mtype
+class Pair<T> {
+    public T first;
+
+    public constructor(T first) {
+        this.first = first;
+    }
+}
+
+Constructor ctor = Class::forName("Pair<Int>").getConstructor(1);
+Object[] args = new Object[1];
+args[0] = new Int(7);
+Object made = ctor.newInstance(args);
+print(made.getClass().getName());            // Pair<Int>
+print(ctor.getDeclaringClass().getName());   // Pair
+```
+
+An exception thrown by the invoked method or constructor arrives wrapped in an `InvocationTargetException`, as in Java and C#: `getCause()` is what the target threw, the message is its type and message, and the stack trace is the cause's. Errors of the reflective call itself (`IllegalArgumentException`, `IllegalAccessException`, `NoSuchMethodException`, `InstantiationException`) are not wrapped, and an async method's rejected `Promise` carries the original exception.
+
+```mtype fixture=reflect/invocationTargetException.mt
+import * from "lib/reflect/Class.mt";
+
+class Worker {
+    public function run(): void {
+        throw new IllegalStateException("bad state");
+    }
+}
+
+Method run = Class::forName("Worker").getMethod("run", 0);
 try {
-    m.invoke(instance, args);
+    run.invoke(new Worker(), new Object[0]);
 } catch (InvocationTargetException e) {
-    Exception? cause = e.getCause();   // what the method threw
+    print(e.getMessage());           // IllegalStateException: bad state
+    Exception? cause = e.getCause();
+    if (cause != null) {
+        print(cause.getMessage());   // bad state
+    }
 }
 ```
 
-The target runs in the program that holds it, so reflection works across a `.mtcLib` boundary both ways (a library's code invoking a method of your program, your program constructing or invoking a library's class). `invoke` of `toString`, `equals`, `hashCode` or `getClass` on a class that does not declare it gives `Object`'s answer, as a direct call does.
+The target runs in the program that holds it, so reflection works across a `.mtcLib` boundary both ways. `invoke` of `toString`, `equals`, `hashCode` or `getClass` on a class that does not declare it gives `Object`'s answer, as a direct call does.
+
+## Annotations
+
+An annotation is visible to reflection unless it is declared `@Retention(SOURCE)` (see [Annotations](../language/annotations.md#reading-annotations-at-runtime)). Every target has the same lookups: `getAnnotations()`, `getAnnotation(name)` (`null` when absent) and `hasAnnotation(name)`, on `Class`, `Field`, `Method`, `Constructor` and `Parameter`. An `Annotation` has `getName()` and typed getters for its parameters:
+
+| Method | Returns |
+|---|---|
+| `getInt(key)`, `getFloat(key)`, `getBool(key)`, `getString(key)` | the scalar value (`getFloat` also accepts an `int` parameter) |
+| `getIntArray(key)`, `getFloatArray(key)`, `getBoolArray(key)`, `getStringArray(key)` | the array value |
+| `getClassValue(key)`, `getClassValues(key)` | the `Class` / `Class[]` a class-valued parameter names |
+| `getClassName(key)`, `getClassNames(key)` | the class names as written |
+| `isNull(key)`, `hasParameter(key)`, `getParameterKeys()` | a `null` value / a parameter's presence / the keys |
+| `getMeta(name)`, `hasMeta(name)` | a meta-annotation on the annotation's declaration (`@Retention`, `@Target`) |
+| `toObject()` | the annotation as an object (below) |
+
+A missing key, or a key of another type, throws `IllegalArgumentException`.
+
+```mtype fixture=reflect/readAnnotations.mt
+import * from "lib/reflect/Class.mt";
+
+annotation Timeout {
+    int ms = 1000;
+}
+
+annotation Column {
+    string name;
+}
+
+class Service {
+    @Column(name = "id")
+    public int id;
+
+    public constructor() {
+        this.id = 0;
+    }
+
+    @Timeout(ms = 50)
+    public function ping(): int {
+        return this.id;
+    }
+}
+
+Class c = Class::forName("Service");
+Annotation? timeout = c.getMethod("ping", 0).getAnnotation("Timeout");
+if (timeout != null) {
+    print(timeout.getName() + " " + timeout.getInt("ms"));   // Timeout 50
+}
+Annotation[] onId = c.getField("id").getAnnotations();
+print(onId[0].getString("name"));                            // id
+print(c.getAnnotation("Timeout") == null);                   // true: absent is null
+```
+
+```mtype fixture=reflect/annotationClassValues.mt
+import * from "lib/reflect/Class.mt";
+
+interface Plugin { }
+
+class Engine { }
+
+class Helper { }
+
+annotation Uses {
+    Class main;
+    Class[] helpers;
+}
+
+@Uses(main = Engine, helpers = [Helper, Plugin])
+class App { }
+
+Annotation? uses = Class::forName("App").getAnnotation("Uses");
+if (uses != null) {
+    print(uses.getClassValue("main") == Class::forName("Engine"));   // true
+    Class[] helpers = uses.getClassValues("helpers");
+    print(helpers[1].getName() + " " + helpers[1].isInterface());    // Plugin true
+    print(uses.getClassName("main"));                                // Engine: the name as written
+}
+```
+
+A class annotation whose type is declared `@Inherited` is also seen on subclasses, as in Java: `getAnnotations()`, `getAnnotation(name)` and `hasAnnotation(name)` include it (nearest superclass first; a class's own annotation of the same type wins), while `getDeclaredAnnotations()` and `getDeclaredAnnotation(name)` see only the class's own. Interfaces and members never inherit annotations. `@Inherited` can only be applied to an annotation declaration.
+
+```mtype fixture=reflect/inheritedAnnotations.mt
+import * from "lib/reflect/Class.mt";
+
+@Inherited
+annotation Entity {
+    string table = "default";
+}
+
+annotation Audited { }
+
+@Entity(table = "base")
+@Audited
+class Base { }
+
+class Child extends Base { }
+
+Class child = Class::forName("Child");
+print(child.hasAnnotation("Entity"));                // true: Entity is @Inherited
+print(child.hasAnnotation("Audited"));               // false
+print(child.getDeclaredAnnotations().length);        // 0: Child declares none
+Annotation? entity = child.getAnnotation("Entity");
+if (entity != null) {
+    print(entity.getString("table"));                // base
+}
+```
+
+`toObject()` returns the annotation as an object with one public final field per parameter, default values filled in and class values as `Class`. Its class is named after the annotation but is not a registered class, so read its fields through reflection. The same object comes back on every call.
+
+```mtype fixture=reflect/annotationToObject.mt
+import * from "lib/reflect/Class.mt";
+
+class Home { }
+
+annotation Route {
+    string path;
+    int weight = 5;
+    Class handler;
+}
+
+@Route(path = "/home", handler = Home)
+class Page { }
+
+Annotation? route = Class::forName("Page").getAnnotation("Route");
+if (route != null) {
+    Object o = route.toObject();
+    Class type = o.getClass();
+    print(type.getName());                                          // Route
+    print(type.getField("path").get(o));                            // /home
+    print(type.getField("weight").get(o));                          // 5: the default
+    print(type.getField("handler").get(o) == Class::forName("Home"));  // true: a Class
+    print(route.toObject() == o);                                   // true: one object
+}
+```
+
+## Identity and lifetime
+
+Each type, field, method, constructor and annotation has exactly one reflection object per interpreter, so `==` compares them; a member reached through a subclass is the same object as the one reached through its declaring class. Script code cannot create a `Class`, `Field`, `Method`, `Constructor` or `Annotation` (their constructors are private), and the reflection natives refuse one that reflection did not create. Because a member has one object, `setAccessible(true)` applies to every holder of it.
+
+```mtype fixture=reflect/identity.mt
+import * from "lib/reflect/Class.mt";
+import * from "lib/primitives/Int.mt";
+
+class Holder<T> {
+    public T item;
+
+    public constructor(T item) {
+        this.item = item;
+    }
+}
+
+Class closed = Class::forName("Holder<Int>");
+print(closed == new Holder<Int>(new Int(7)).getClass());   // true
+print(closed == Class::forName("Holder< Int >"));          // true: the same type
+print(closed != Class::forName("Holder"));                 // true: open and closed differ
+Field item = Class::forName("Holder").getField("item");
+print(item == closed.getField("item"));                    // true: one Field per field
+```
+
+A rebuild of the environment (`ScriptInterpreter::resetForRebuild`) and the unload of a library retire the reflection objects of the types they replace or remove; using one afterwards fails with "Stale reflection handle".
 
 ## Errors
 
-A failed reflective operation throws a typed exception from `lib/exceptions/` that a script can catch. `lib/reflect` imports these classes, so no import of your own is needed.
+A failed reflective operation throws a typed exception from `lib/exceptions/` that a script can catch; `Class.mt` imports them.
 
 | Failure | Exception |
 |---|---|
 | `Class::forName` of an unknown or malformed name | `ClassNotFoundException` |
 | a missing field, or a non-public one through `getField` | `NoSuchFieldException` |
 | a missing method or constructor, or a non-public one through `getMethod` / `getConstructor` | `NoSuchMethodException` |
-| reading, writing or invoking a private or protected member, or writing a final field, without `setAccessible(true)` | `IllegalAccessException` |
-| `newInstance` of an abstract class, or `Class.newInstance()` of an interface, array, primitive, type parameter or a class without a no-argument constructor | `InstantiationException` |
-| the invoked method or constructor threw (the cause is what it threw) | `InvocationTargetException` |
-| a bad argument (a negative parameter count, a `null` class name, an annotation parameter that is missing or of another type, a reflection object not created by reflection), an ambiguous lookup by parameter count, or an `invoke` / `newInstance` whose receiver or arguments do not fit | `IllegalArgumentException` |
+| reading, writing or invoking a private or protected member without `setAccessible(true)`; writing a final field (a static final always) | `IllegalAccessException` |
+| `newInstance` of an abstract class; `Class.newInstance()` of an interface, array, primitive, type parameter or a class without a no-argument constructor | `InstantiationException` |
+| the invoked method or constructor threw (`getCause()` is what it threw) | `InvocationTargetException` |
+| a bad argument: an ambiguous lookup by parameter count, an annotation key that is missing or of another type, a receiver, argument or field value that does not fit, `null` where it is not allowed, a reflection object not created by reflection | `IllegalArgumentException` |
+| `Field.set` on a field of a value-class instance | `UnsupportedOperationException` |
 
-All but `IllegalArgumentException` extend `ReflectiveOperationException`, which extends `RuntimeException`:
+All but `IllegalArgumentException` and `UnsupportedOperationException` extend `ReflectiveOperationException`, which extends `RuntimeException` (as those two do).
 
-```mtype
+```mtype fixture=reflect/errors.mt
+import * from "lib/reflect/Class.mt";
+
+class Service { }
+
 try {
-    Method m = c.getMethod("absent", 0);
+    Method _m = Class::forName("Service").getMethod("absent", 0);
 } catch (NoSuchMethodException e) {
     print(e.getMessage());   // Method not found: absent
 }
+try {
+    Class _c = Class::forName("Nope");
+} catch (ClassNotFoundException e) {
+    print(e.getMessage());   // Class not found: Nope
+}
+try {
+    Field _f = Class::forName("Service").getField("missing");
+} catch (ReflectiveOperationException e) {
+    print(e.getMessage());   // Field not found: missing
+}
 ```
 
-A script that calls the `__reflect_*` natives directly without loading `InvocationTargetException` gets the target's exception unwrapped. One that calls them without loading the exception classes gets the nearest loaded ancestor (`ReflectiveOperationException`, then `RuntimeException`, then `Exception`) with the intended class name in front of the message ("NoSuchFieldException: Field not found: x"), or a runtime error when none is loaded.
+## Libraries and removed APIs
 
-## See Also
+`Library::load(path)` loads a `.mtcLib` at run time (its classes become visible to `Class::forName`), and `Library::unload(name)` unloads it, retiring the reflection objects of its classes.
+
+`lib/reflect` and the engine share a private interface, the `__reflect_*` natives. `Class.mt` checks before the program's main code runs that the engine provides the reflection ABI it was written against (`Class::REFLECT_ABI`); a mismatch stops the program with "lib/reflect expects reflection ABI N, engine provides M; use the mTypeLib release that matches this mType". Use the `lib/reflect` that comes with your mType.
+
+Removed (MYT-555): `getNativeHandle()`, `getDeclaringClassHandle()` and `getClassHandle()` (compare reflection objects with `==`, use `getDeclaringClass()`), `Field.getInt` / `setInt` (use `get` / `set`, with `null` for a static field), and the raw int-handle natives a script could call directly (`__reflect_forName`, `__reflect_getField`, `__reflect_invokeMethod`, `__reflect_invokeStaticMethod`, `__reflect_newInstanceWithArgs` and the others): use `lib/reflect`. The migration table is in `CHANGELOG.md` at the repository root.
+
+## See also
 
 - [Annotations](../language/annotations.md)
-- [Architecture / VM](../architecture/vm.md) — class metadata in bytecode.
+- [Exceptions](exceptions.md)
+- [Architecture / VM](../architecture/vm.md): class metadata in bytecode.

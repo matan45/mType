@@ -1124,13 +1124,7 @@ void registerMyt428MembersOfTypeTests(LspTestHarness& harness) {
 // repository's fixture tree, so its imports resolve against the real
 // library in mType/tests/testFiles/lib.
 // =====================================================================
-std::vector<CompletionItem> completeAgainstStdlib(const std::string& source, Position at) {
-    const auto root = findRepoRoot();
-    require(root.has_value(), "cannot find mType/tests/testFiles/lib above the working directory");
-    const auto probe = *root / "mType" / "tests" / "testFiles" / "collections" / "pass"
-        / "__myt580_completion_probe__.mt";
-    return completeAt(UriUtils::filePathToUri(probe.string()), source, at);
-}
+// completeAgainstStdlib lives in CompletionTestHelpers.hpp (MYT-555 shares it).
 
 void registerMyt580StdlibMemberTests(LspTestHarness& harness) {
     harness.addTest("MYT-580 List<Int> receiver offers isEmpty, forEach, stream and sort", []() {
@@ -1956,6 +1950,7 @@ function topLevelFn(): void {}
     // MYT-580 — new standard-library members on interface receivers.
     registerMyt580StdlibMemberTests(harness);
     registerMyt547GetClassTests(harness);
+    registerMyt555CompletionTests(harness);
 }
 
 } // namespace mtype::lsp::test

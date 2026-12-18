@@ -1,5 +1,6 @@
 // MYT-542: a member reached through a subclass, through its declaring class
-// or through a listing is the same mirror (one handle per definition).
+// or through a listing is the same mirror (one handle per definition, so
+// one canonical object: compared with ==).
 import * from "../../lib/reflect/Class.mt";
 
 class Animal {
@@ -23,38 +24,38 @@ class Dog extends Animal {
     }
 }
 
-function methodNamed(Method[] methods, string name): int {
+function methodNamed(Method[] methods, string name): Method? {
     for (int i = 0; i < methods.length; i = i + 1) {
         if (methods[i].getName() == name) {
-            return methods[i].getNativeHandle();
+            return methods[i];
         }
     }
-    return -1;
+    return null;
 }
 
-function fieldNamed(Field[] fields, string name): int {
+function fieldNamed(Field[] fields, string name): Field? {
     for (int i = 0; i < fields.length; i = i + 1) {
         if (fields[i].getName() == name) {
-            return fields[i].getNativeHandle();
+            return fields[i];
         }
     }
-    return -1;
+    return null;
 }
 
 Class animal = Class::forName("Animal");
 Class dog = Class::forName("Dog");
 
-int speakViaDog = dog.getMethod("speak", 0).getNativeHandle();
-int speakViaAnimal = animal.getMethod("speak", 0).getNativeHandle();
+Method speakViaDog = dog.getMethod("speak", 0);
+Method speakViaAnimal = animal.getMethod("speak", 0);
 print("method via subclass == via parent: " + (speakViaDog == speakViaAnimal));
-print("method via declared lookup: " + (animal.getDeclaredMethod("speak", 0).getNativeHandle() == speakViaDog));
+print("method via declared lookup: " + (animal.getDeclaredMethod("speak", 0) == speakViaDog));
 print("method via listing: " + (methodNamed(dog.getMethods(), "speak") == speakViaDog));
 
-int nameViaDog = dog.getField("name").getNativeHandle();
-print("field via subclass == via parent: " + (nameViaDog == animal.getField("name").getNativeHandle()));
+Field nameViaDog = dog.getField("name");
+print("field via subclass == via parent: " + (nameViaDog == animal.getField("name")));
 print("field via listing: " + (fieldNamed(dog.getFields(), "name") == nameViaDog));
 
-print("own and inherited differ: " + (dog.getMethod("fetch", 0).getNativeHandle() != speakViaDog));
+print("own and inherited differ: " + (dog.getMethod("fetch", 0) != speakViaDog));
 
 // Expected output:
 // method via subclass == via parent: true

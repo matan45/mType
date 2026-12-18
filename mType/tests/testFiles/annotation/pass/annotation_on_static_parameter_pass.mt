@@ -1,7 +1,6 @@
 // MYT-110: annotations on STATIC method parameters. Static methods have no
 // implicit `this` slot, so params[0] is the first user parameter. Also
-// exercises Parameter.getAnnotations() (plural) against the
-// __reflect_getMethodParameterAnnotations native.
+// exercises Parameter.getAnnotations() (plural; __reflect_getMethodParameterAnnotationsMirror).
 
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/reflect/Method.mt";

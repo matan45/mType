@@ -6,7 +6,9 @@
 #include "../src/handlers/CompletionHandler.hpp"
 #include "../src/DocumentManager.hpp"
 #include "../src/utils/LSPTypes.hpp"
+#include "../src/utils/UriUtils.hpp"
 #include "LspTestHarness.hpp"
+#include "RepoRoot.hpp"
 #include "TestFixtures.hpp"
 
 #include <algorithm>
@@ -101,6 +103,32 @@ inline std::vector<CompletionItem> completeAfterEdit(const std::string& uri,
         "the broken edit should apply");
     CompletionHandler handler(docMgr.get());
     return handler.handleCompletion(uri, broken.caret);
+}
+
+// MYT-580 / MYT-555: a document that sits (unsaved) in the repository's
+// fixture tree, so its imports ("../../lib/...") resolve against the real
+// standard library in mType/tests/testFiles/lib.
+inline std::string stdlibProbeUri() {
+    const auto root = findRepoRoot();
+    require(root.has_value(), "cannot find mType/tests/testFiles/lib above the working directory");
+    const auto probe = *root / "mType" / "tests" / "testFiles" / "collections" / "pass"
+        / "__myt580_completion_probe__.mt";
+    return UriUtils::filePathToUri(probe.string());
+}
+
+inline std::vector<CompletionItem> completeAgainstStdlib(const std::string& source, Position at) {
+    return completeAt(stdlibProbeUri(), source, at);
+}
+
+// The same with a '|' caret marker (see withCaret).
+inline std::vector<CompletionItem> completeAgainstStdlibMarked(const std::string& marked) {
+    return completeMarked(stdlibProbeUri(), marked);
+}
+
+// completeAfterEdit against the real standard library.
+inline std::vector<CompletionItem> completeAgainstStdlibAfterEdit(const std::string& goodSource,
+                                                                  const std::string& brokenMarked) {
+    return completeAfterEdit(stdlibProbeUri(), goodSource, brokenMarked);
 }
 
 } // namespace mtype::lsp::test

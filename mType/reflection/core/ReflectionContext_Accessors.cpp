@@ -111,6 +111,17 @@ namespace reflection
         return handle;
     }
 
+    value::Value* ReflectionContext::annotationObjectSlot(int64_t handle)
+    {
+        auto it = annotationHandles.find(handle);
+        if (it != annotationHandles.end())
+        {
+            return &it->second.object;
+        }
+        throwIfStale(handle);
+        return nullptr;
+    }
+
     AnnotationHandleInfo ReflectionContext::getAnnotation(int64_t handle) const
     {
         auto it = annotationHandles.find(handle);

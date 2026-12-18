@@ -1,8 +1,7 @@
 // MYT-542: an inherited static method reached through a subclass is invoked
-// on the class that declares it. The static-invoke native accepts the class
-// the method was looked up on (the subclass) because it is a subclass of the
-// declaring class. There is no library API for static invoke yet (MYT-550), so
-// the native is called directly with the Method's handles.
+// on the class that declares it: the Method looked up through the subclass is
+// the declaring class's (MYT-550: Method.invoke(null, args); MYT-555 removed
+// the raw static-invoke native this used to call).
 import * from "../../lib/reflect/Class.mt";
 
 class Base {
@@ -25,11 +24,11 @@ print("declared by: " + twice.getDeclaringClass().getName());
 
 Object[] args = new Object[1];
 args[0] = 21;
-int viaChild = __reflect_invokeStaticMethod(child.getNativeHandle(), twice.getNativeHandle(), args, false);
+int viaChild = (int) twice.invoke(null, args);
 print("via subclass: " + viaChild);
 
 Class base = Class::forName("Base");
-int viaBase = __reflect_invokeStaticMethod(base.getNativeHandle(), twice.getNativeHandle(), args, false);
+int viaBase = (int) base.getMethod("twice", 1).invoke(null, args);
 print("via declaring class: " + viaBase);
 
 // Expected output:

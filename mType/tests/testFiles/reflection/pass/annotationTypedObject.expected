@@ -1,0 +1,9 @@
+class: Route
+path: /home
+weight (default): 5
+secure (default): false
+handler is Home: true
+note is null: true
+handler field type: Class
+weight field final: true
+same object: true

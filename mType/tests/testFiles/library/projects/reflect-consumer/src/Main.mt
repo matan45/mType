@@ -37,10 +37,9 @@ class App {
     // MYT-549: a library class's constructor runs its bytecode.
     public static function mainConstructsLib(): void {
         Constructor ctor = Class::forName("LibCounter").getConstructor(1);
-        int[] ctorArgs = new int[1];
+        Object[] ctorArgs = new Object[1];
         ctorArgs[0] = 41;
-        Object counter = __reflect_newInstanceWithArgs(ctor.getClassHandle(), ctor.getNativeHandle(), ctorArgs,
-                                                       ctor.isAccessible());
+        Object counter = ctor.newInstance(ctorArgs);
         Object[] noArgs = new Object[0];
         print("e: " + Class::forName("LibCounter").getMethod("value", 0).invoke(counter, noArgs));
     }
@@ -48,25 +47,22 @@ class App {
     // MYT-549: a static method of the library.
     public static function mainCallsLibStatic(): void {
         Method shout = Class::forName("LibGreeter").getMethod("shout", 1);
-        string[] shoutArgs = new string[1];
+        Object[] shoutArgs = new Object[1];
         shoutArgs[0] = "hey";
-        string loud = __reflect_invokeStaticMethod(shout.getClassHandle(), shout.getNativeHandle(), shoutArgs,
-                                                   shout.isAccessible());
+        Object loud = shout.invoke(null, shoutArgs);
         print("f: " + loud);
     }
 
     // MYT-549: an exception thrown and caught inside the library target.
     public static function libTargetCatches(): void {
         Method divide = Class::forName("LibThrower").getMethod("safeDivide", 2);
-        Object thrower = __reflect_newInstanceWithArgs(Class::forName("LibThrower").getConstructor(0).getClassHandle(),
-                                                       Class::forName("LibThrower").getConstructor(0).getNativeHandle(),
-                                                       new int[0], true);
-        int[] divArgs = new int[2];
+        Object thrower = Class::forName("LibThrower").getConstructor(0).newInstance(new Object[0]);
+        Object[] divArgs = new Object[2];
         divArgs[0] = 7;
         divArgs[1] = 0;
-        string caught = __reflect_invokeMethod(thrower, divide.getNativeHandle(), divArgs, divide.isAccessible());
+        Object caught = divide.invoke(thrower, divArgs);
         divArgs[1] = 7;
-        string ok = __reflect_invokeMethod(thrower, divide.getNativeHandle(), divArgs, divide.isAccessible());
+        Object ok = divide.invoke(thrower, divArgs);
         print("g: " + caught + " / " + ok);
     }
 

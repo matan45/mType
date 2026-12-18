@@ -1,0 +1,9 @@
+before: 1 0.5 false none 2 first 1 11
+after: 7 1.25 true reflected 7 second 3 20
+direct: 7 reflected second
+get count: 7
+get name: reflected
+get label: second
+get maybe present: true
+maybe cleared: true
+loop total: 3998000

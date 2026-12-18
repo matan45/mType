@@ -1112,6 +1112,12 @@
     <ClCompile Include="tests\suites\ReflectionTestSuite.cpp">
       <Filter>suites</Filter>
     </ClCompile>
+    <ClCompile Include="tests\suites\ReflectionTestSuite_Annotations.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\suites\ReflectionTestSuite_Fields.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
     <ClCompile Include="tests\suites\ReflectionTestSuite_Invocation.cpp">
       <Filter>suites</Filter>
     </ClCompile>
@@ -17365,10 +17371,37 @@
     <None Include="tests\testFiles\projectManifest\src\utils\TestHelper.mt">
       <Filter>testFiles\projectManifest\src\utils</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\error\annotationGetClassValueMissingKey.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\error\annotationGetClassValueWrongType.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\error\classNotFound.mt">
       <Filter>testFiles\reflection\error</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\error\fieldGetNullReceiver.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\error\fieldGetPrivateWithoutAccessible.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\error\fieldNotFound.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\error\fieldSetFinalRejected.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\error\fieldSetNullToNonNullable.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\error\fieldSetOnValueClass.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\error\fieldSetTypeChecked.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\error\fieldWrongReceiver.mt">
       <Filter>testFiles\reflection\error</Filter>
     </None>
     <None Include="tests\testFiles\reflection\error\forNameInvalidParameterized.mt">
@@ -17378,6 +17411,9 @@
       <Filter>testFiles\reflection\error</Filter>
     </None>
     <None Include="tests\testFiles\reflection\error\getMethodAmbiguousArity.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\error\inheritedOnClass.mt">
       <Filter>testFiles\reflection\error</Filter>
     </None>
     <None Include="tests\testFiles\reflection\error\invokeNullReceiverInstance.mt">
@@ -17440,6 +17476,9 @@
     <None Include="tests\testFiles\reflection\error\reflectInvokeUncaughtKeepsThrowSite.mt">
       <Filter>testFiles\reflection\error</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\error\staticFieldSetFinalRejected.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\parity\ReflectionDumper.mt">
       <Filter>testFiles\reflection\parity</Filter>
     </None>
@@ -17461,16 +17500,64 @@
     <None Include="tests\testFiles\reflection\parity\reflectionDump.mt">
       <Filter>testFiles\reflection\parity</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\pass\annotationApiHotLoop.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\annotationApiHotLoop.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\annotationClassValueAccessors.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\annotationClassValueAccessors.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\pass\annotationGetName.expected">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\annotationGetName.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\pass\annotationGetNameAllTargets.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\annotationGetNameAllTargets.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\annotationInheritedHonored.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\annotationInheritedHonored.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\annotationMissingReturnsNull.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\annotationMissingReturnsNull.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\annotationNotInheritedWithoutMeta.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\annotationNotInheritedWithoutMeta.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\pass\annotationReflection.expected">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\annotationReflection.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\annotationRetentionVisibility.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\annotationRetentionVisibility.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\annotationTypedObject.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\annotationTypedObject.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\annotationTypedParamsAllVariants.expected">
@@ -17665,6 +17752,18 @@
     <None Include="tests\testFiles\reflection\pass\fieldGetAnnotationsList.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\pass\fieldGetOnValueClass.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\fieldGetOnValueClass.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\fieldGetSetHotLoop.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\fieldGetSetHotLoop.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\pass\fieldGetSetInstance.expected">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
@@ -17675,6 +17774,18 @@
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\fieldModifiers.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\fieldSetCoercion.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\fieldSetCoercion.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\fieldSetFinalWithAccessible.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\fieldSetFinalWithAccessible.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\fieldTypes.expected">
@@ -18019,6 +18130,12 @@
     <None Include="tests\testFiles\reflection\pass\methodGetAnnotationsArray.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\pass\methodGetAnnotationsList.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\methodGetAnnotationsList.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\pass\methodIsGenericOnlyWhenTypeParams.expected">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
@@ -18319,6 +18436,12 @@
     <None Include="tests\testFiles\reflection\pass\privateCtorAccessible.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\pass\protectedFieldModifiers.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\protectedFieldModifiers.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\pass\reflectInheritedMethods.expected">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
@@ -18373,16 +18496,16 @@
     <None Include="tests\testFiles\reflection\pass\setAccessibleRoundTrip.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
-    <None Include="tests\testFiles\reflection\pass\setFieldWrongTypeSilent.expected">
-      <Filter>testFiles\reflection\pass</Filter>
-    </None>
-    <None Include="tests\testFiles\reflection\pass\setFieldWrongTypeSilent.mt">
-      <Filter>testFiles\reflection\pass</Filter>
-    </None>
     <None Include="tests\testFiles\reflection\pass\staticFieldAccess.expected">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\staticFieldAccess.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\staticFieldGetSetAllTypes.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\staticFieldGetSetAllTypes.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\staticFieldSet.expected">

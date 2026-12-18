@@ -15,9 +15,11 @@ class AccessibleObject {
         this._accessible = false;
     }
 
-    // Enable or disable access control bypass
-    // When set to true, allows access to private/protected members
-    // Also bypasses final field restrictions
+    // Enable or disable access control bypass.
+    // When set to true, allows access to private and protected members
+    // (protected members always need it: reflection has no caller context).
+    // MYT-553: it also allows Field.set on an instance final field; a static
+    // final field is never writable.
     public function setAccessible(bool flag): void {
         this._accessible = flag;
     }

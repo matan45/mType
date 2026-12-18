@@ -15,11 +15,10 @@ class Adder {
 
 Class cls = Class::forName("Adder");
 Constructor ctor = cls.getDeclaredConstructor(0);
-int[] noArgs = new int[0];
-Adder inst = __reflect_newInstanceWithArgs(ctor.getClassHandle(), ctor.getNativeHandle(), noArgs, ctor.isAccessible());
+Adder inst = (Adder) ctor.newInstance(new Object[0]);
 
 Method add = cls.getDeclaredMethod("add", 2);
-int[] onlyOne = new int[1];
+Object[] onlyOne = new Object[1];
 onlyOne[0] = 5;
-int result = __reflect_invokeMethod(inst, add.getNativeHandle(), onlyOne, add.isAccessible());
+Object result = add.invoke(inst, onlyOne);
 print("FAIL: invoke with 1 arg of 2-arg method returned " + result);

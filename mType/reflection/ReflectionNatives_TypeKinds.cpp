@@ -132,9 +132,5 @@ namespace reflection
         add("__reflect_isPrimitive", __reflect_isPrimitive);
         add("__reflect_isValueClass", __reflect_isValueClass);
         add("__reflect_isTypeParameter", __reflect_isTypeParameter);
-        add("__reflect_getBoxedType", __reflect_getBoxedType);
-        add("__reflect_getUnboxedType", __reflect_getUnboxedType);
-        add("__reflect_getBounds", __reflect_getBounds);
-        add("__reflect_getTypeParameterHandles", __reflect_getTypeParameterHandles);
     }
 }

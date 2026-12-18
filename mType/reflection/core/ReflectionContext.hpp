@@ -394,6 +394,9 @@ namespace reflection
         int64_t registerAnnotation(const std::shared_ptr<ast::nodes::annotations::AnnotationNode>& annotation,
                                    const std::string& annotationName, int64_t ownerClassHandle);
         AnnotationHandleInfo getAnnotation(int64_t handle) const;
+        /// MYT-554: where the annotation's toObject() instance is kept (void
+        /// until built); null for an unknown handle.
+        value::Value* annotationObjectSlot(int64_t handle);
 
         // ========== Utility Methods ==========
 

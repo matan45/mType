@@ -12,13 +12,14 @@ class Pen implements Drawable {
     public function draw(): int { return 1; }
 }
 
-function drawableHandle(): int {
+// MYT-555: the mirrors; the host reads their raw ids.
+function drawableClass(): Class {
     Class drawable = Class::forName("Drawable");
     // The method mirror too: it is declared by the interface.
     Method draw = drawable.getMethod("draw", 0);
-    return drawable.getNativeHandle();
+    return drawable;
 }
 
-function goneHandle(): int {
-    return Class::forName("Gone").getNativeHandle();
+function goneClass(): Class {
+    return Class::forName("Gone");
 }

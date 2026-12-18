@@ -94,8 +94,8 @@ namespace tests::testSuite
         // === MYT-552: not wrapped ===
         addOutputVerificationTest("MYT-552 Reflection Errors Not Wrapped", passPath + "reflectionErrorsNotWrapped.mt");
         addOutputVerificationTest("MYT-552 Async Rejection Unwrapped", passPath + "invokeAsyncRejectionUnwrapped.mt");
-        addOutputVerificationTest("MYT-552 Without lib/reflect The Original Propagates",
-                                  passPath + "invokeWrappedWithoutReflectImport.mt");
+        // "Without lib/reflect the original propagates" is host-driven since
+        // MYT-555 (setupMyt555Tests).
 
         // === MYT-552: lib/mtest classifies the cause ===
         addOutputVerificationTest("MYT-552 mtest Classifies Thrown Cause", passPath + "mtestClassifiesThrownCause.mt");

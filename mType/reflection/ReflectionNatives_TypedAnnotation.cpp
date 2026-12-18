@@ -3,6 +3,7 @@
 #include <cstdint>
 #include "core/ReflectionContext.hpp"
 #include "core/ReflectionErrors.hpp"
+#include "core/TypeMirrorFactory.hpp"
 #include "AnnotationInstanceFactory.hpp"
 #include "../value/NativeArray.hpp"
 #include "../value/InternedString.hpp"
@@ -115,16 +116,23 @@ namespace reflection
         else if (v->getType() == AnnotationValueType::CLASS_REF) names.push_back(v->asClassRef());
         else badParam(ctx, "__reflect_getAnnotationClassArray: parameter is not Class[]");
 
-        if (!ctx.env) throw errors::RuntimeException("ReflectionNatives: environment not initialized");
-        auto reg = ctx.env->getClassRegistry();
+        // MYT-554: resolved as Class::forName resolves a name (classes,
+        // interfaces, primitives, arrays); an unknown one is ClassNotFound.
+        auto& context = ReflectionContext::of(userData, ctx);
         auto result = std::make_shared<NativeArray>(names.size(), ValueType::INT);
         for (size_t i = 0; i < names.size(); ++i)
         {
-            auto def = reg->findClass(names[i]);
-            if (!def) ReflectionErrors::raise(ctx.env, ReflectionErrors::Kind::ClassNotFound, "Annotation Class[] contains unknown class: " + names[i]);
-            result->set(static_cast<int>(i), ReflectionContext::of(userData, ctx).getOrCreateClassHandle(def));
+            result->set(static_cast<int>(i), TypeMirrorFactory::forName(context, ctx.env, names[i]));
         }
         return result;
+    }
+
+    Value ReflectionNatives::__reflect_getAnnotationClassValue(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
+    {
+        const auto* v = fetchTypedParam(userData, ctx, args, "__reflect_getAnnotationClassValue");
+        requireType(ctx, v, AnnotationValueType::CLASS_REF, "__reflect_getAnnotationClassValue", "Class");
+        // MYT-554: the class the parameter names, as Class::forName finds it.
+        return TypeMirrorFactory::forName(ReflectionContext::of(userData, ctx), ctx.env, v->asClassRef());
     }
 
     Value ReflectionNatives::__reflect_getAnnotationClassNames(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
@@ -183,36 +191,53 @@ namespace reflection
         return v == nullptr || v->getType() == AnnotationValueType::NULL_VALUE;
     }
 
-    Value ReflectionNatives::__reflect_getAnnotationObject(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
+    Value ReflectionNatives::__reflect_annotationToObject(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
     {
-        validateArgCount(args, 2, "__reflect_getAnnotationObject");
-        int64_t targetHandle = extractInt(args[0], "__reflect_getAnnotationObject", "targetHandle");
-        int64_t classHandle = extractInt(args[1], "__reflect_getAnnotationObject", "annotationClassHandle");
+        validateArgCount(args, 1, "__reflect_annotationToObject");
+        int64_t annotationHandle = extractInt(args[0], "__reflect_annotationToObject", "annotationHandle");
 
-        auto& registry = ReflectionContext::of(userData, ctx);
-        auto target = registry.getAnnotation(targetHandle);
-        auto classDef = registry.getClass(classHandle);
-
-        if (!target.annotation || !classDef)
+        auto& context = ReflectionContext::of(userData, ctx);
+        value::Value* slot = context.annotationObjectSlot(annotationHandle);
+        if (!slot)
         {
-            throw errors::RuntimeException("Invalid handles for __reflect_getAnnotationObject");
+            throw errors::RuntimeException("Invalid annotation handle");
         }
-
-        if (!ctx.env) throw errors::RuntimeException("ReflectionNatives: environment not initialized");
-
-        // Find the AnnotationDefinition matching the target annotation's name
-        auto annDef = ctx.env->getAnnotationRegistry()->findAnnotation(target.annotationName);
-        if (!annDef)
+        if (!isVoid(*slot))
         {
-            ReflectionErrors::raise(ctx.env, ReflectionErrors::Kind::ClassNotFound, "Annotation definition not found: " + target.annotationName);
+            return *slot;  // one object per annotation, as for its mirror
         }
-
-        auto inst = AnnotationInstanceFactory::buildInstance(annDef, target.annotation);
-        if (!inst)
+        const auto info = context.getAnnotation(annotationHandle);
+        auto registry = ctx.env ? ctx.env->getAnnotationRegistry() : nullptr;
+        auto definition = registry ? registry->findAnnotation(info.annotation->getName()) : nullptr;
+        if (!definition)
+        {
+            ReflectionErrors::raise(ctx.env, ReflectionErrors::Kind::ClassNotFound,
+                                    "Annotation definition not found: " + info.annotation->getName());
+        }
+        // MYT-554: Class-valued parameters as Class mirrors.
+        auto classOf = [&](const std::string& name) {
+            return context.mirrorOf(ctx.env, TypeMirrorFactory::forName(context, ctx.env, name));
+        };
+        auto made = AnnotationInstanceFactory::buildInstance(definition, info.annotation, classOf);
+        if (!made)
         {
             return std::monostate{};
         }
-        return inst;
+        *slot = Value(made);
+        return *slot;
+    }
+
+    Value ReflectionNatives::__reflect_getAnnotationName(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
+    {
+        validateArgCount(args, 1, "__reflect_getAnnotationName");
+        int64_t annotationHandle = extractInt(args[0], "__reflect_getAnnotationName", "annotationHandle");
+
+        auto info = ReflectionContext::of(userData, ctx).getAnnotation(annotationHandle);
+        if (!info.annotation)
+        {
+            throw errors::RuntimeException("Invalid annotation handle");
+        }
+        // MYT-554: the annotation's own name (one identifier, as declared).
+        return info.annotation->getName();
     }
 }
-

@@ -1,0 +1,7 @@
+isProtected: true
+isPublic: false
+isPrivate: false
+modifier bit: true
+get: Cannot access protected field. Call setAccessible(true) first.
+set: Cannot access protected field. Call setAccessible(true) first.
+after setAccessible: 20 20

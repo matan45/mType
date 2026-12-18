@@ -35,7 +35,8 @@ namespace reflection
      *
      * MYT-550: `invocation` is the record's InvocationPlan (parameter checks
      * and the cached call target), built on the first invoke; mutable
-     * because records are handed out const.
+     * because records are handed out const. MYT-553: a field's holds the one
+     * check Field.set converts its value with, built on the first get or set.
      *
      * MYT-551 (D2): a constructor is not inherited, but it is reached through
      * an open or a closed class: `instantiatedClass` is the class handle it
@@ -49,6 +50,7 @@ namespace reflection
         int64_t declaringClass = -1;
         std::string fieldName;
         value::Value mirror;
+        mutable std::shared_ptr<InvocationPlan> invocation;
     };
 
     struct MethodMirror

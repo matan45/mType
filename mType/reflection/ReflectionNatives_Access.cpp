@@ -20,27 +20,6 @@ namespace reflection
     using namespace value;
     using Kind = ReflectionErrors::Kind;
 
-    namespace
-    {
-        // Without caller context protected access cannot be verified, so both
-        // private and protected require setAccessible(true).
-        void requireFieldAccess(environment::NativeContext& ctx, const FieldMirror& field, bool accessible)
-        {
-            if (accessible) return;
-            const auto access = field.field->getAccessModifier();
-            if (access == ast::AccessModifier::PRIVATE)
-            {
-                ReflectionErrors::raise(ctx.env, Kind::IllegalAccess,
-                                        "Cannot access private field. Call setAccessible(true) first.");
-            }
-            if (access == ast::AccessModifier::PROTECTED)
-            {
-                ReflectionErrors::raise(ctx.env, Kind::IllegalAccess,
-                                        "Cannot access protected field. Call setAccessible(true) first.");
-            }
-        }
-    }
-
     std::vector<int64_t> ReflectionNatives::classHandles(NativeContext& ctx, ReflectionContext& context,
                                                          const Value& types, const std::string& funcName)
     {
@@ -68,27 +47,6 @@ namespace reflection
             handles.push_back(context.resolveMirror(ctx.env, element, HandleType::CLASS).handle);
         }
         return handles;
-    }
-
-    Value ReflectionNatives::readFieldChecked(NativeContext& ctx, const FieldMirror& field,
-                                              const runtimeTypes::klass::ObjectInstance& instance, bool accessible)
-    {
-        requireFieldAccess(ctx, field, accessible);
-        return instance.getFieldValue(field.fieldName);
-    }
-
-    void ReflectionNatives::writeFieldChecked(NativeContext& ctx, const FieldMirror& field,
-                                              runtimeTypes::klass::ObjectInstance& instance, const Value& newValue,
-                                              bool accessible)
-    {
-        requireFieldAccess(ctx, field, accessible);
-        // accessible also bypasses the final check.
-        if (field.field->isFinal() && field.field->isInitialized() && !accessible)
-        {
-            ReflectionErrors::raise(ctx.env, Kind::IllegalAccess,
-                                    "Cannot modify final field. Call setAccessible(true) first.");
-        }
-        instance.setField(field.fieldName, newValue);
     }
 
     Value ReflectionNatives::invokeChecked(NativeContext& ctx, ReflectionContext& context, const MethodMirror& method,

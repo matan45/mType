@@ -1,0 +1,65 @@
+#pragma once
+
+#include "../../value/ValueType.hpp"
+
+namespace environment
+{
+    struct NativeContext;
+}
+
+namespace reflection
+{
+    class ReflectionContext;
+    class InvocationPlan;
+    struct FieldMirror;
+
+    /**
+     * @brief MYT-553: Field.get and Field.set, every check before the access
+     *
+     * Order: access first (a private or protected field needs
+     * setAccessible(true); without caller context protected access cannot be
+     * verified). A write then applies the final rule (Java): an instance
+     * final needs setAccessible(true); a static final is never written,
+     * because its class initializer owns it and annotation arguments fold
+     * its value at compile time. Then the receiver, then the value.
+     *
+     * Static field: the receiver is ignored (Java). The value lives on the
+     * FieldDefinition, where GET_STATIC, SET_STATIC and the JIT read it.
+     *
+     * Instance field: a null receiver is an IllegalArgumentException; the
+     * receiver must be an instance of the declaring class (a raw primitive is
+     * boxed first, as a compiled call boxes it). The slot is the declaring
+     * class's own, so the mirror of a shadowed `Base.tag` reads and writes
+     * Base's slot, as `super.tag` does. A value object can be read; writing
+     * one raises UnsupportedOperationException (value objects are copied, so
+     * the write would be lost).
+     *
+     * The value is converted as an invoke argument is (InvocationBinder::
+     * convert against the field's erased declared type, InvocationPlan::
+     * forField): `int` widens to `float`, `int` and `Int` box and unbox,
+     * a lambda fits a functional interface, null only for a field declared
+     * `?`. Anything else is an IllegalArgumentException and the field keeps
+     * its value.
+     */
+    class FieldAccessor
+    {
+    public:
+        static value::Value read(environment::NativeContext& ctx, ReflectionContext& context,
+                                 const FieldMirror& field, const value::Value& receiver, bool accessible);
+
+        static void write(environment::NativeContext& ctx, ReflectionContext& context, const FieldMirror& field,
+                          const value::Value& receiver, const value::Value& newValue, bool accessible);
+
+    private:
+        static const InvocationPlan& planOf(environment::NativeContext& ctx, ReflectionContext& context,
+                                            const FieldMirror& field);
+        static void requireAccess(environment::NativeContext& ctx, const FieldMirror& field, bool accessible);
+        static void requireWritable(environment::NativeContext& ctx, const InvocationPlan& plan,
+                                    const FieldMirror& field, bool accessible);
+        static value::Value receiverOf(environment::NativeContext& ctx, ReflectionContext& context,
+                                       const FieldMirror& field, const InvocationPlan& plan,
+                                       const value::Value& receiver, const char* verb);
+        static value::Value converted(environment::NativeContext& ctx, const InvocationPlan& plan,
+                                      const value::Value& newValue);
+    };
+}

@@ -50,6 +50,16 @@ namespace tests::testSuite
         // MYT-552: target exceptions wrapped in InvocationTargetException.
         void setupMyt552Tests();
 
+        // MYT-553: field access completeness (ReflectionTestSuite_Fields.cpp).
+        void setupMyt553Tests();
+
+        // MYT-554: annotation surface completion (ReflectionTestSuite_Annotations.cpp).
+        void setupMyt554Tests();
+
+        // MYT-555: the reflection ABI stamp and the host-driven fallbacks of a
+        // program without lib/reflect (ReflectionTestSuite_Myt555.cpp).
+        void setupMyt555Tests();
+
         // MYT-538: a canary is a fixture holding the desired output of a
         // known defect. It is skipped, with today's behaviour as the reason,
         // until the story named in `name` fixes the defect and sets `fixed`.

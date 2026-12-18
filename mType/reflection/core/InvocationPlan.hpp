@@ -22,6 +22,7 @@ namespace runtimeTypes::klass
 namespace reflection
 {
     class ReflectionContext;
+    struct FieldMirror;
     struct MethodMirror;
     struct ConstructorMirror;
 
@@ -64,8 +65,13 @@ namespace reflection
                                                               const Substitution& substitution,
                                                               const std::shared_ptr<environment::Environment>& env);
 
+        /// MYT-553: Field.set's one check, the field's declared type (erased,
+        /// as a parameter's); displayName "Box.n".
+        static std::shared_ptr<InvocationPlan> forField(ReflectionContext& context, const FieldMirror& field,
+                                                        const std::shared_ptr<environment::Environment>& env);
+
         std::vector<ParameterCheck> parameters;
-        std::string displayName;    // "Printer.show(int, Label)", for messages
+        std::string displayName;    // "Printer.show(int, Label)" or a field's "Box.n", for messages
         std::string declaringName;  // the declaring class or interface ("Printer")
 
         // A constructor's: the class it instantiates and that class's type

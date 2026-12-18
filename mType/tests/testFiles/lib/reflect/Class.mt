@@ -1,7 +1,8 @@
-// Class.mt - the mType reflection API: Class, Field, Method, Constructor and
-// Parameter (MYT-546: one file, so members can name Class and Class can name
-// them; an import cycle is an error). Field.mt, Method.mt, Constructor.mt and
-// Parameter.mt import this file, so importing any of them still works.
+// Class.mt - the mType reflection API: Class, Field, Method, Constructor,
+// Parameter and Annotation (MYT-546 / MYT-554: one file, so members can name
+// Class and Class can name them; an import cycle is an error). Field.mt,
+// Method.mt, Constructor.mt, Parameter.mt and Annotation.mt import this file,
+// so importing any of them still works.
 //
 // NAMES THE RUNTIME READS (MYT-569): pinned in mType/constants/StdlibContract.hpp
 // (constants::stdlib::reflect). MYT-543: the engine builds the canonical
@@ -12,13 +13,14 @@
 //   class: Field         fields: _nativeHandle, _classHandle, _name (+ _accessible, AccessibleObject.mt)
 //   class: Method        fields: _nativeHandle, _classHandle, _name (+ _accessible, AccessibleObject.mt)
 //   class: Constructor   fields: _nativeHandle, _classHandle (+ _accessible, AccessibleObject.mt)
+//   class: Annotation    fields: _nativeHandle
 
 import * from "AccessibleObject.mt";
 import * from "Modifier.mt";
-import * from "Annotation.mt";
 import * from "../exceptions/ClassNotFoundException.mt";
 import * from "../exceptions/IllegalAccessException.mt";
 import * from "../exceptions/IllegalArgumentException.mt";
+import * from "../exceptions/IllegalStateException.mt";
 import * from "../exceptions/InstantiationException.mt";
 import * from "../exceptions/InvocationTargetException.mt";
 import * from "../exceptions/NoSuchFieldException.mt";
@@ -29,6 +31,13 @@ import * from "../exceptions/UnsupportedOperationException.mt";
 // primitives (int, float, bool, string, void, lambda), value classes and
 // type parameters; the is* predicates tell them apart.
 class Class {
+    // MYT-555: the reflection ABI this lib/reflect is written against
+    // (constants::stdlib::reflect::ABI_VERSION in the engine). The static
+    // initializer asks the engine for its own: an engine and a lib/reflect
+    // from different releases stop before main with a message naming both.
+    public static final int REFLECT_ABI = 1;
+    private static int _engineAbi = Class::requireAbi(REFLECT_ABI, __reflect_abiVersion());
+
     // Native handle to the type
     private int _nativeHandle;
     private string _className;
@@ -46,6 +55,17 @@ class Class {
     // "int[]", "Comparable<Int>", "void".
     public static function forName(string className): Class {
         return __reflect_forNameMirror(className);
+    }
+
+    // MYT-555: the ABI check behind REFLECT_ABI: `actual` when it equals
+    // `expected`, otherwise an IllegalStateException naming both.
+    public static function requireAbi(int expected, int actual): int {
+        if (expected != actual) {
+            throw new IllegalStateException("lib/reflect expects reflection ABI " + expected +
+                                            ", engine provides " + actual +
+                                            "; use the mTypeLib release that matches this mType");
+        }
+        return actual;
     }
 
     // The canonical name: "Box<Int>" for a closed generic, "Num[]" for an
@@ -285,11 +305,15 @@ class Class {
         return __reflect_getConstructorsMirror(this._nativeHandle, true);
     }
 
-    // The annotations on the class or interface declaration
+    // The annotations on the class or interface declaration. MYT-554: for a
+    // class, also those a superclass carries whose annotation type is
+    // declared @Inherited (nearest first; a class's own annotation of the
+    // same type wins). Interfaces do not inherit.
     public function getAnnotations(): Annotation[] {
         return __reflect_getClassAnnotationsMirror(this._nativeHandle);
     }
 
+    // The named annotation, own or @Inherited (as getAnnotations()); null when absent.
     public function getAnnotation(string name): Annotation? {
         return __reflect_getClassAnnotationMirror(this._nativeHandle, name);
     }
@@ -298,10 +322,14 @@ class Class {
         return __reflect_hasClassAnnotation(this._nativeHandle, name);
     }
 
-    // Deprecated (MYT-543): compare mirrors with == instead; the raw handle
-    // stays for code that still calls the int-handle natives directly.
-    public function getNativeHandle(): int {
-        return this._nativeHandle;
+    // MYT-554: only the annotations on this declaration (no inherited ones).
+    public function getDeclaredAnnotations(): Annotation[] {
+        return __reflect_getDeclaredClassAnnotationsMirror(this._nativeHandle);
+    }
+
+    // MYT-554: the named annotation on this declaration; null when absent.
+    public function getDeclaredAnnotation(string name): Annotation? {
+        return __reflect_getDeclaredClassAnnotationMirror(this._nativeHandle, name);
     }
 }
 
@@ -345,11 +373,6 @@ class Field extends AccessibleObject {
         return __reflect_getFieldDeclaringClassMirror(this._nativeHandle);
     }
 
-    // Deprecated (MYT-546): getDeclaringClass().
-    public function getDeclaringClassHandle(): int {
-        return __reflect_getFieldDeclaringClass(this._nativeHandle);
-    }
-
     public function getModifiers(): int {
         return __reflect_getFieldModifiers(this._nativeHandle);
     }
@@ -374,34 +397,25 @@ class Field extends AccessibleObject {
         return Modifier::isProtected(this.getModifiers());
     }
 
-    // The field's value in `instance` (any type)
-    public function get(Object instance): Object {
+    // MYT-553: the field's value, of any type. For a static field the
+    // receiver is ignored (pass null); for an instance field `instance` must
+    // be an instance of the declaring class (null: IllegalArgumentException).
+    // A private or protected field needs setAccessible(true) first
+    // (IllegalAccessException). A value-class instance can be read.
+    public function get(Object? instance): Object {
         return __reflect_fieldGet(this, instance);
     }
 
-    public function set(Object instance, Object value): void {
+    // MYT-553: stores `value`, converted as an invoke argument is (int widens
+    // to float, int and Int box and unbox, a lambda fits a functional
+    // interface, null only for a field declared `?`); anything else is an
+    // IllegalArgumentException. Receiver rules as get(). Final fields: an
+    // instance final needs setAccessible(true); a static final is never
+    // written (IllegalAccessException). Writing a field of a value-class
+    // instance raises UnsupportedOperationException (value objects are
+    // copied, so the write would be lost).
+    public function set(Object? instance, Object? value): void {
         __reflect_fieldSet(this, instance, value);
-    }
-
-    // The value as int (pass the instance's native handle, or 0 for a static field)
-    public function getInt(int instanceHandle): int {
-        if (this.isStatic()) {
-            return __reflect_getStaticFieldValue(this._classHandle, this._nativeHandle);
-        }
-        return __reflect_getFieldValue(instanceHandle, this._nativeHandle, this._accessible);
-    }
-
-    public function setInt(int instanceHandle, int value): void {
-        if (this.isStatic()) {
-            __reflect_setStaticFieldValue(this._classHandle, this._nativeHandle, value);
-            return;
-        }
-        __reflect_setFieldValue(instanceHandle, this._nativeHandle, value, this._accessible);
-    }
-
-    // Deprecated (MYT-543): compare mirrors with == instead.
-    public function getNativeHandle(): int {
-        return this._nativeHandle;
     }
 
     // ===== MYT-108: per-field annotation reflection =====
@@ -411,6 +425,11 @@ class Field extends AccessibleObject {
 
     public function getAnnotation(string name): Annotation? {
         return __reflect_getFieldAnnotationMirror(this._nativeHandle, name);
+    }
+
+    // MYT-554: every annotation on the field, in declaration order.
+    public function getAnnotations(): Annotation[] {
+        return __reflect_getFieldAnnotationsMirror(this._nativeHandle);
     }
 }
 
@@ -468,11 +487,6 @@ class Method extends AccessibleObject {
     // the ancestor, for an inherited method reached through a subclass).
     public function getDeclaringClass(): Class {
         return __reflect_getMethodDeclaringClassMirror(this._nativeHandle);
-    }
-
-    // Deprecated (MYT-546): getDeclaringClass().
-    public function getDeclaringClassHandle(): int {
-        return __reflect_getMethodDeclaringClass(this._nativeHandle);
     }
 
     public function getModifiers(): int {
@@ -538,16 +552,6 @@ class Method extends AccessibleObject {
         return __reflect_methodInvoke(this, instance, args);
     }
 
-    // The class handle (for direct native invocation calls)
-    public function getClassHandle(): int {
-        return this._classHandle;
-    }
-
-    // Deprecated (MYT-543): compare mirrors with == instead.
-    public function getNativeHandle(): int {
-        return this._nativeHandle;
-    }
-
     // ===== MYT-108: per-method annotation reflection =====
     public function hasAnnotation(string name): bool {
         return __reflect_hasMethodAnnotation(this._nativeHandle, name);
@@ -555,6 +559,12 @@ class Method extends AccessibleObject {
 
     public function getAnnotation(string name): Annotation? {
         return __reflect_getMethodAnnotationMirror(this._nativeHandle, name);
+    }
+
+    // MYT-554: every annotation on the method, in declaration order (an
+    // overriding method does not inherit the overridden one's).
+    public function getAnnotations(): Annotation[] {
+        return __reflect_getMethodAnnotationsMirror(this._nativeHandle);
     }
 
     // MYT-110 / MYT-546: the parameters, with their types and annotations.
@@ -585,11 +595,6 @@ class Constructor extends AccessibleObject {
     // MYT-546: the class that declares the constructor
     public function getDeclaringClass(): Class {
         return __reflect_getConstructorDeclaringClassMirror(this._nativeHandle);
-    }
-
-    // Deprecated (MYT-546): getDeclaringClass().
-    public function getDeclaringClassHandle(): int {
-        return __reflect_getConstructorDeclaringClass(this._nativeHandle);
     }
 
     // MYT-546: the declared parameter types
@@ -630,16 +635,6 @@ class Constructor extends AccessibleObject {
     // closed generic (Box<Int>) makes that type. The result as Object.
     public function newInstance(Object[] args): Object {
         return __reflect_constructorNewInstance(this, args);
-    }
-
-    // The class handle (for direct native invocation calls)
-    public function getClassHandle(): int {
-        return this._classHandle;
-    }
-
-    // Deprecated (MYT-543): compare mirrors with == instead.
-    public function getNativeHandle(): int {
-        return this._nativeHandle;
     }
 
     // MYT-109: annotation reflection on constructors.
@@ -738,5 +733,119 @@ class Parameter {
             return __reflect_getConstructorParameterAnnotationsMirror(this._parentHandle, this._index);
         }
         return __reflect_getMethodParameterAnnotationsMirror(this._parentHandle, this._index);
+    }
+}
+
+// MYT-554: moved here from Annotation.mt (see the header).
+class Annotation {
+    private int _nativeHandle;
+
+    // MYT-543: private. The engine builds the one canonical Annotation of
+    // each annotation natively (this constructor does not run).
+    private constructor(int handle) {
+        this._nativeHandle = handle;
+    }
+
+    // MYT-554: the annotation's name, as declared ("Tagged" for @Tagged).
+    public function getName(): string {
+        return __reflect_getAnnotationName(this._nativeHandle);
+    }
+
+    // Get a parameter value by key (legacy string-only accessor; preserved for back-compat)
+    public function getParameter(string key): string {
+        return __reflect_getAnnotationParam(this._nativeHandle, key);
+    }
+
+    // Check if annotation has a parameter
+    public function hasParameter(string key): bool {
+        return __reflect_hasAnnotationParam(this._nativeHandle, key);
+    }
+
+    // Get all parameter keys
+    public function getParameterKeys(): string[] {
+        return __reflect_getAnnotationParams(this._nativeHandle);
+    }
+
+    // ===== MYT-108: typed parameter accessors =====
+    // Each typed getter throws at the native layer if the underlying value's
+    // declared type does not match. Use isNull(key) to probe nullable params.
+
+    public function getInt(string key): int {
+        return __reflect_getAnnotationInt(this._nativeHandle, key);
+    }
+
+    public function getFloat(string key): float {
+        return __reflect_getAnnotationFloat(this._nativeHandle, key);
+    }
+
+    public function getBool(string key): bool {
+        return __reflect_getAnnotationBool(this._nativeHandle, key);
+    }
+
+    public function getString(string key): string {
+        return __reflect_getAnnotationString(this._nativeHandle, key);
+    }
+
+    // MYT-554: the Class a Class-valued parameter names, resolved as
+    // Class::forName resolves a name (a class, an interface, ...). An unknown
+    // name raises ClassNotFoundException; a parameter that is missing or not
+    // a Class raises IllegalArgumentException.
+    public function getClassValue(string key): Class {
+        return __reflect_getAnnotationClassValueMirror(this._nativeHandle, key);
+    }
+
+    // MYT-554: the Classes a Class[] parameter names, in order.
+    public function getClassValues(string key): Class[] {
+        return __reflect_getAnnotationClassValuesMirror(this._nativeHandle, key);
+    }
+
+    // The name of the class a Class-valued parameter names (as written).
+    public function getClassName(string key): string {
+        return __reflect_getAnnotationClass(this._nativeHandle, key);
+    }
+
+    public function getClassNames(string key): string[] {
+        return __reflect_getAnnotationClassNames(this._nativeHandle, key);
+    }
+
+    // MYT-554: the annotation as an object: one public final field per
+    // parameter, default values filled in, Class values as Class. Its class
+    // is named after the annotation (getClass().getName()), but it is not a
+    // registered class: read its fields through reflection
+    // (getClass().getField(name).get(o)). The same object on every call.
+    public function toObject(): Object {
+        return __reflect_annotationToObject(this._nativeHandle);
+    }
+
+    public function getIntArray(string key): int[] {
+        return __reflect_getAnnotationIntArray(this._nativeHandle, key);
+    }
+
+    public function getFloatArray(string key): float[] {
+        return __reflect_getAnnotationFloatArray(this._nativeHandle, key);
+    }
+
+    public function getBoolArray(string key): bool[] {
+        return __reflect_getAnnotationBoolArray(this._nativeHandle, key);
+    }
+
+    public function getStringArray(string key): string[] {
+        return __reflect_getAnnotationStringArray(this._nativeHandle, key);
+    }
+
+    public function isNull(string key): bool {
+        return __reflect_isAnnotationParamNull(this._nativeHandle, key);
+    }
+
+    // MYT-109: meta-annotations on the annotation's declaration.
+    // Returns the Annotation for meta-annotation `metaName` applied to this
+    // annotation's declaration (e.g. @Retention, @Target). Null when absent.
+    public function getMeta(string metaName): Annotation? {
+        return __reflect_getAnnotationMetaMirror(this._nativeHandle, metaName);
+    }
+
+    public function hasMeta(string metaName): bool {
+        int handle = __reflect_getAnnotationMeta(this._nativeHandle, metaName);
+        return handle != 0;
     }
 }

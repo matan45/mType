@@ -6,6 +6,8 @@
 // value, async, structural-equality, Lombok, annotated, overloaded and
 // private-constructor classes. Interface methods carry no annotations here:
 // the bytecode format does not record them yet (canary interfaceMethodFacts).
+// MYT-554: RpFamily is @Inherited (RpSquare sees RpBase's), RpDraft is
+// SOURCE-only (stripped on every load path).
 
 @Retention(RUNTIME)
 annotation RpTag {
@@ -26,6 +28,16 @@ annotation RpKind {
     Class kind;
 }
 
+@Inherited
+@Retention(RUNTIME)
+annotation RpFamily {
+    string family = "rp";
+}
+
+@Retention(SOURCE)
+annotation RpDraft {
+}
+
 interface RpNamed {
     function name(): string;
 }
@@ -41,6 +53,8 @@ interface RpContainer<T extends RpShape> extends RpNamed {
 
 @RpTag(label = "base", weight = 2, names = ["a", "b"])
 @RpKind(kind = RpSquare)
+@RpFamily(family = "shapes")
+@RpDraft
 abstract class RpBase implements RpShape {
     protected int id;
 

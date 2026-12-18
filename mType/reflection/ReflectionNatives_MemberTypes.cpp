@@ -215,16 +215,10 @@ namespace reflection
     void ReflectionNatives::registerMemberTypeNatives(environment::registry::NativeRegistry& registry, void* context)
     {
         auto add = [&](const char* name, NativeFn fn) { registry.registerNativeFunction(name, { context, fn }); };
-        add("__reflect_getFieldTypeHandle", __reflect_getFieldTypeHandle);
         add("__reflect_isFieldNullable", __reflect_isFieldNullable);
-        add("__reflect_getMethodReturnTypeHandle", __reflect_getMethodReturnTypeHandle);
         add("__reflect_isMethodReturnNullable", __reflect_isMethodReturnNullable);
-        add("__reflect_getMethodParamTypeHandles", __reflect_getMethodParamTypeHandles);
         add("__reflect_getMethodParamNullability", __reflect_getMethodParamNullability);
-        add("__reflect_getConstructorParamTypeHandles", __reflect_getConstructorParamTypeHandles);
         add("__reflect_getConstructorParamNullability", __reflect_getConstructorParamNullability);
-        add("__reflect_getMethodTypeParameterHandles", __reflect_getMethodTypeParameterHandles);
         add("__reflect_getMethodTypeParameterNames", __reflect_getMethodTypeParameterNames);
-        add("__reflect_getInterfaceHandles", __reflect_getInterfaceHandles);
     }
 }

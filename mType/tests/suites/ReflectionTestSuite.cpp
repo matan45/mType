@@ -145,13 +145,13 @@ namespace tests::testSuite
                         "reflectInvokeUncaughtKeepsThrowSite.mt:12:9");
 
         // === FIELD GET/SET TESTS ===
-        // Round-trip and static-write paths (Field.get/set, setStaticFieldValue)
+        // Round-trip and static-write paths (Field.get/set; MYT-553: statics
+        // through a null receiver). The wrong-type write that used to succeed
+        // silently is now the error fixture fieldSetTypeChecked.mt.
         addOutputVerificationTest("Field Get Set Instance",
                         passPath + "fieldGetSetInstance.mt");
         addOutputVerificationTest("Static Field Set",
                         passPath + "staticFieldSet.mt");
-        addOutputVerificationTest("Set Field Wrong Type Silent (doc pin)",
-                        passPath + "setFieldWrongTypeSilent.mt");
 
         // === ACCESSIBLE OBJECT TESTS ===
         addOutputVerificationTest("Set Accessible Round Trip",
@@ -269,6 +269,9 @@ namespace tests::testSuite
         setupMyt550Tests();
         setupMyt551Tests();
         setupMyt552Tests();
+        setupMyt553Tests();
+        setupMyt554Tests();
+        setupMyt555Tests();
     }
 
     void ReflectionTestSuite::setupMyt544Tests()
@@ -383,7 +386,7 @@ namespace tests::testSuite
         constexpr bool kMyt547Fixed = true;   // getClass everywhere
         constexpr bool kMyt550Fixed = true;   // exact invocation
         constexpr bool kMyt551Fixed = true;   // closed generic construction
-        constexpr bool kMyt554Fixed = false;  // annotation API completeness
+        constexpr bool kMyt554Fixed = true;   // annotation API completeness
         constexpr bool kMyt647Fixed = false;  // async invoke result is a Promise of a Promise
 
         addCanary(kMyt543Fixed, "MYT-543 Mirror Identity getClass", "mirrorIdentityGetClass.mt",
@@ -444,12 +447,8 @@ namespace tests::testSuite
                                   passPath + "catchNoSuchMethodHotLoop.mt");
 
         // === MYT-541: fallback chain when the exception classes are not loaded ===
-        addOutputVerificationTest("MYT-541 Fallback To Loaded Ancestor",
-                                  passPath + "catchReflectFallbackRuntime.mt");
-        addTestFromFile("MYT-541 Fallback Without Exception Library",
-                        errorPath + "reflectErrorWithoutExceptionLib.mt",
-                        TestType::ERROR_EXPECTED,
-                        "NoSuchFieldException: Field not found: nope");
+        // MYT-555: host-driven (setupMyt555Tests): a script can no longer call
+        // reflection without importing lib/reflect, which loads them.
     }
 
     void ReflectionTestSuite::setupMyt542Tests()

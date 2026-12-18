@@ -48,8 +48,9 @@ namespace services::api
 
         /**
          * Access the underlying value::Value for passing back through
-         * ScriptAPI. Identity is preserved — two api::Class values constructed
-         * from the same interned Class ObjectInstance share the same shared_ptr.
+         * ScriptAPI. ScriptAPI hands out the canonical mirror of a type
+         * (MYT-543), so two api::Class for one type share the same object,
+         * until a rebuild or an unload retires it.
          */
         const value::Value& asValue() const { return value_; }
 
@@ -65,8 +66,9 @@ namespace services::api
          * is rejected at the wrapper boundary instead of silently
          * sailing through with undefined behavior.
          *
-         * The field-existence check is what gives the guarantee teeth.
-         * A plain name check would accept any user-defined shadow.
+         * This is a cheap pre-filter, not the guarantee: a forged Class
+         * (built by reflection on Class's private constructor) has the field
+         * too, and ReflectionContext::resolveMirror is what refuses it.
          */
         static bool isClassValue(const value::Value& v)
         {

@@ -1,8 +1,6 @@
-// Drive __reflect_getMethodAnnotations (the array-form native).
-// Existing tests only call Method.getAnnotation(name) (singular). This pins
-// the bulk enumeration path: native returns int[] of annotation handles
-// which the caller wraps in Annotation. Method.mt has no getAnnotations()
-// wrapper yet, so this test exercises the native directly.
+// The bulk enumeration path, Method.getAnnotations() (MYT-554; it used to
+// call the int-handle native __reflect_getMethodAnnotations directly, which
+// MYT-555 removed), next to the singular Method.getAnnotation(name).
 
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/reflect/Method.mt";
@@ -27,12 +25,12 @@ class Service {
 Class svc = Class::forName("Service");
 
 Method hot = svc.getDeclaredMethod("hot", 0);
-int[] hotHandles = __reflect_getMethodAnnotations(hot.getNativeHandle());
-print("hot annotation handle count=" + hotHandles.length);
+Annotation[] hotAnnotations = hot.getAnnotations();
+print("hot annotation count=" + hotAnnotations.length);
 
 Method plain = svc.getDeclaredMethod("plain", 0);
-int[] plainHandles = __reflect_getMethodAnnotations(plain.getNativeHandle());
-print("plain annotation handle count=" + plainHandles.length);
+Annotation[] plainAnnotations = plain.getAnnotations();
+print("plain annotation count=" + plainAnnotations.length);
 
 print("hot.hasAnnotation(Logged)=" + hot.hasAnnotation("Logged"));
 print("hot.hasAnnotation(Cached)=" + hot.hasAnnotation("Cached"));

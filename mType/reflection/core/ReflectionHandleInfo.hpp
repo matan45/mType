@@ -34,6 +34,8 @@ namespace reflection
      * carries the annotation, so unloading that class drops the handle;
      * 0 for an annotation on an annotation definition.
      * MYT-543: `mirror` is the canonical Annotation object (see FieldMirror).
+     * MYT-554: `object` is its Annotation.toObject() instance, built on first
+     * use and kept, so repeated calls return the same object.
      */
     struct AnnotationHandleInfo
     {
@@ -41,5 +43,6 @@ namespace reflection
         std::string annotationName;
         int64_t ownerClassHandle = 0;
         value::Value mirror;
+        value::Value object;
     };
 }

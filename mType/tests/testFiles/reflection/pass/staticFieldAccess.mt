@@ -29,12 +29,12 @@ Class counterClass = Class::forName("Counter");
 Field countField = counterClass.getDeclaredField("count");
 print("countField is static: " + countField.isStatic());
 
-// Get static field value (pass 0 for static fields)
-int countValue = countField.getInt(0);
+// MYT-553: a static field is read with a null receiver
+int countValue = (int) countField.get(null);
 print("Reflection access - count: " + countValue);
 
 Field maxField = counterClass.getDeclaredField("max");
-int maxValue = maxField.getInt(0);
+int maxValue = (int) maxField.get(null);
 print("Reflection access - max: " + maxValue);
 
 print("Test passed");

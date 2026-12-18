@@ -1,7 +1,7 @@
 // MYT-538 canary for MYT-551: an object made through the constructor of a
-// closed generic mirror (Box<Int>) keeps its type arguments. Today
-// __reflect_newInstanceWithArgs creates the object by its raw class name, so
-// it reports Box and is not closed.
+// closed generic mirror (Box<Int>) keeps its type arguments (fixed by MYT-551;
+// the old __reflect_newInstanceWithArgs created the object by its raw class
+// name, so it reported Box and was not closed).
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/primitives/Box.mt";

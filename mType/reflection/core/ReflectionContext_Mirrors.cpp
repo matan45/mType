@@ -178,6 +178,7 @@ namespace reflection
         for (auto& [handle, info] : annotationHandles)
         {
             info.mirror = value::Value();
+            info.object = value::Value();
         }
     }
 }

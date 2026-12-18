@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -22,6 +23,7 @@ namespace reflection
 {
     class ReflectionContext;
     class InvocationPlan;
+    struct ParameterCheck;
     struct MethodMirror;
     struct ConstructorMirror;
 
@@ -71,6 +73,12 @@ namespace reflection
         /// (count first, then each argument).
         static void bindArguments(environment::NativeContext& ctx, const InvocationPlan& plan,
                                   std::vector<value::Value>& args);
+
+        /// MYT-553: a non-null `arg` converted to `parameter` as a compiled call
+        /// converts it (the rules above); nullopt when it does not convert.
+        /// Field.set (FieldAccessor) checks its value with it too.
+        static std::optional<value::Value> convert(environment::NativeContext& ctx, const ParameterCheck& parameter,
+                                                   const value::Value& arg);
 
         /// The plan of `ctor` instantiated as its `instantiatedClass`, built on first use.
         static const InvocationPlan& constructorPlan(environment::NativeContext& ctx, ReflectionContext& context,

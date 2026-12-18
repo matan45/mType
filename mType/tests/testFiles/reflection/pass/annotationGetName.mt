@@ -1,5 +1,5 @@
-// MYT-538 canary for MYT-554: Annotation.getName() returns the annotation's
-// name. Today Annotation.mt returns "".
+// MYT-538 canary for MYT-554 (fixed): Annotation.getName() returns the
+// annotation's name (it used to return "").
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/reflect/Annotation.mt";
 

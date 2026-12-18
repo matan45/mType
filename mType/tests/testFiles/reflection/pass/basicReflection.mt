@@ -59,7 +59,7 @@ for (Method m : methods) {
 
 // Test static field access
 Field countField = personClass.getDeclaredField("count");
-print("Static count: " + countField.getInt(0));
+print("Static count: " + countField.get(null));
 
 // Test modifier constants
 int publicStaticMod = Modifier::combine(Modifier::PUBLIC, Modifier::STATIC);

@@ -3,7 +3,8 @@
 // Covers the interop entry's dispatch (an override runs for a subclass
 // receiver), a static invoke, construction through a constructor that runs
 // bytecode, a target that throws now and then (caught in the loop, with a
-// finally), and an invoke from inside a lambda.
+// finally), and an invoke from inside a lambda. MYT-555: through Method.invoke
+// and Constructor.newInstance (the raw int-handle natives it used are gone).
 import * from "../../lib/reflect/Class.mt";
 
 class Shape {
@@ -55,12 +56,12 @@ Method check = Class::forName("Risky").getMethod("check", 1);
 Shape base = new Shape(3);
 Shape square = new Square(3);
 Risky risky = new Risky();
-int[] none = new int[0];
+Object[] none = new Object[0];
 
 IntFn viaLambda = x -> {
-    int[] lambdaArgs = new int[1];
+    Object[] lambdaArgs = new Object[1];
     lambdaArgs[0] = x;
-    int doubled = __reflect_invokeStaticMethod(twice.getClassHandle(), twice.getNativeHandle(), lambdaArgs, true);
+    int doubled = (int) twice.invoke(null, lambdaArgs);
     return doubled;
 };
 
@@ -76,27 +77,26 @@ for (int i = 0; i < 20000; i = i + 1) {
     if (i % 2 == 1) {
         receiver = square;
     }
-    int a = __reflect_invokeMethod(receiver, area.getNativeHandle(), none, true);
+    int a = (int) area.invoke(receiver, none);
     areaSum = areaSum + a;
 
-    int[] one = new int[1];
+    Object[] one = new Object[1];
     one[0] = i % 50;
-    int t = __reflect_invokeStaticMethod(twice.getClassHandle(), twice.getNativeHandle(), one, true);
+    int t = (int) twice.invoke(null, one);
     staticSum = staticSum + t;
 
     if (i % 100 == 0) {
-        int[] sideArg = new int[1];
+        Object[] sideArg = new Object[1];
         sideArg[0] = (i / 100) % 10 + 1;
-        Object made = __reflect_newInstanceWithArgs(squareCtor.getClassHandle(), squareCtor.getNativeHandle(),
-                                                    sideArg, true);
-        int builtArea = __reflect_invokeMethod(made, area.getNativeHandle(), none, true);
+        Object made = squareCtor.newInstance(sideArg);
+        int builtArea = (int) area.invoke(made, none);
         builtSum = builtSum + builtArea;
     }
 
     try {
-        int[] checkArg = new int[1];
+        Object[] checkArg = new Object[1];
         checkArg[0] = i;
-        int c = __reflect_invokeMethod(risky, check.getNativeHandle(), checkArg, true);
+        int c = (int) check.invoke(risky, checkArg);
         checkSum = checkSum + c;
     } catch (InvocationTargetException e) {  // MYT-552: the target's exception, wrapped
         caught = caught + 1;

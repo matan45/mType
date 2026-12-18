@@ -3,9 +3,9 @@
 // also confirms hasMeta on present meta-annotations and walks the
 // Class -> Method -> Annotation -> meta-Annotation chain end-to-end.
 //
-// Note: hasMeta / getMeta with absent meta-names exhibit the same
-// monostate-handle quirk seen in getAnnotation, so the assertions below
-// only pin the present-meta path.
+// An absent meta-name gives getMeta() == null and hasMeta() == false (the
+// native returns 0; MYT-554 annotationMissingReturnsNull.mt pins it); the
+// assertions below pin the present-meta path.
 
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/reflect/Method.mt";

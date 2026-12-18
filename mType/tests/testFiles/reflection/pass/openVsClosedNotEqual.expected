@@ -1,4 +1,4 @@
-Open handle positive: true
-Closed handle positive: true
+Open is closed: false
+Closed is closed: true
 Classes differ: true
 Test passed

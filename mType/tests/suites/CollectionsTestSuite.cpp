@@ -234,6 +234,26 @@ namespace tests::testSuite
             }
         }
 
+        // MYT-555: lib/reflect's Class.REFLECT_ABI is the engine's reflection ABI.
+        void checkReflectAbi(const environment::Environment& env, Failures& failures)
+        {
+            auto classDef = env.findClass(contract::reflect::CLASS);
+            auto field = classDef ? classDef->getField(contract::reflect::CLASS_ABI_FIELD) : nullptr;
+            if (!field || !field->isStatic())
+            {
+                failures.push_back("Class (lib/reflect/Class.mt) has no static field " +
+                                   std::string(contract::reflect::CLASS_ABI_FIELD));
+                return;
+            }
+            const value::Value& abi = field->getValue();
+            if (!value::isInt(abi) || value::asInt(abi) != contract::reflect::ABI_VERSION)
+            {
+                failures.push_back("Class." + std::string(contract::reflect::CLASS_ABI_FIELD) +
+                                   " (lib/reflect/Class.mt) is not the engine's reflection ABI " +
+                                   std::to_string(contract::reflect::ABI_VERSION));
+            }
+        }
+
         void checkStdlibContractNames(services::ScriptAPI& api)
         {
             const environment::Environment& env = *api.getEnvironment();
@@ -244,6 +264,7 @@ namespace tests::testSuite
                 checkContractInterface(env, type, failures);
             for (const auto& type : contract::BOX_CLASSES)
                 checkContractBoxClass(env, type, failures);
+            checkReflectAbi(env, failures);
 
             // GET_ITERATOR builds an ArrayIteratorHelper from one argument.
             auto helper = env.findClass(contract::arrayIteratorHelper::NAME);

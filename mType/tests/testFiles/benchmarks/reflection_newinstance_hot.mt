@@ -1,7 +1,7 @@
 // MYT-539: reflective construction. Medians are recorded in
 // docs/bench-baseline.md. TARGET: ~1-5s JIT-on and --no-jit.
-// Path: Constructor.newInstance -> __reflect_newInstanceWithArgs ->
-// VirtualMachine::createObject. Made's constructor computes its field, so the
+// Path (MYT-551): Constructor.newInstance -> __reflect_constructorNewInstance ->
+// InvocationBinder -> VirtualMachine::constructWith. Made's constructor computes its field, so the
 // trivial-constructor shortcut (fields copied without a frame) is not taken
 // and every call runs the constructor in a nested interpreter loop. One Made
 // is allocated per call, so the time includes collecting short-lived objects.

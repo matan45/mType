@@ -17,13 +17,8 @@ function fooFieldName(): string {
     return fields[0].getName();
 }
 
-// The raw handle of Foo's mirror, for the host to keep across a rebuild or to
-// pass to another interpreter.
-function fooHandle(): int {
-    return Class::forName("Foo").getNativeHandle();
-}
-
-// The mirror itself, for a host to keep as an api::Class (MYT-540).
+// The mirror itself, for a host to keep as an api::Class (MYT-540) or to read
+// its raw id from (MYT-555: lib/reflect has no getNativeHandle()).
 function fooClass(): Class {
     return Class::forName("Foo");
 }
@@ -32,8 +27,9 @@ function newFoo(): Foo {
     return new Foo();
 }
 
-// Reflects on whatever class `handle` names in this interpreter.
+// Reflects on whatever class the raw id `handle` names in this interpreter
+// (through the id-taking native lib/reflect uses).
 function firstFieldOfHandle(int handle): string {
-    int[] fields = __reflect_getFields(handle, true);
-    return __reflect_getFieldName(fields[0]);
+    Field[] fields = __reflect_getFieldsMirror(handle, true);
+    return fields[0].getName();
 }

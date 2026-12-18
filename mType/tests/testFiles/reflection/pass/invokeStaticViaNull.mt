@@ -1,7 +1,6 @@
-// MYT-538 canary for MYT-550: Method.invoke(null, args) runs a static method,
-// like Java. Today it does not compile (invoke's instance parameter is not
-// nullable), the native rejects a null receiver, and invokeMethod searches
-// instance methods only. Only the raw __reflect_invokeStaticMethod works.
+// MYT-538 canary for MYT-550 (fixed): Method.invoke(null, args) runs a static
+// method, like Java. (It did not compile before MYT-550, and only the raw
+// __reflect_invokeStaticMethod worked; MYT-555 removed that native.)
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/primitives/Int.mt";
 

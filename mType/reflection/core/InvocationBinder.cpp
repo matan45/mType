@@ -3,6 +3,7 @@
 #include <optional>
 #include "InvocationPlan.hpp"
 #include "MirrorRecords.hpp"
+#include "ReflectedValues.hpp"
 #include "ReflectionContext.hpp"
 #include "ReflectionErrors.hpp"
 #include "../../environment/Environment.hpp"
@@ -27,76 +28,6 @@ namespace reflection
 
     namespace
     {
-        // Bounded walks over a superclass chain.
-        constexpr int MAX_CHAIN = 64;
-
-        const char* boxClassOf(PrimitiveTypeTag tag)
-        {
-            switch (tag)
-            {
-            case PrimitiveTypeTag::INT: return "Int";
-            case PrimitiveTypeTag::FLOAT: return "Float";
-            case PrimitiveTypeTag::BOOL: return "Bool";
-            case PrimitiveTypeTag::STRING: return "String";
-            case PrimitiveTypeTag::NONE: break;
-            }
-            return nullptr;
-        }
-
-        // A raw primitive as its box (a ValueObject, as compiled boxing makes
-        // it); nullopt when it is not one or its box class is not loaded.
-        std::optional<Value> boxed(const Value& v, const std::shared_ptr<environment::Environment>& env)
-        {
-            const char* boxClass = boxClassOf(CallBoundary::rawTag(v));
-            if (!boxClass || !env || !env->findClass(boxClass)) return std::nullopt;
-            return vm::runtime::utils::autoBoxPrimitive(v, env);
-        }
-
-        const ClassDefinition* classOf(const Value& v)
-        {
-            if (isObject(v) || isStackObject(v))
-            {
-                auto* instance = asObjectInstanceRaw(v);
-                return instance ? instance->getClassDefinitionRaw() : nullptr;
-            }
-            if (isValueObject(v))
-            {
-                const auto& object = asValueObject(v);
-                return object ? object->getClassDefinition().get() : nullptr;
-            }
-            return nullptr;
-        }
-
-        // What a message calls the runtime type of `v`.
-        std::string typeNameOf(const Value& v)
-        {
-            if (isNullType(v) || isVoid(v)) return "null";
-            if (isInt(v)) return "int";
-            if (isFloat(v)) return "float";
-            if (isBool(v)) return "bool";
-            if (isAnyString(v)) return "string";
-            if (isLambda(v)) return "lambda";
-            if (const ClassDefinition* classDef = classOf(v)) return classDef->getName();
-            if (isNativeArray(v) || isFlatMultiArray(v) || isSparseMultiArray(v) || isFlatMultiObjectArray(v))
-            {
-                return "array";
-            }
-            return "value";
-        }
-
-        bool isSameOrSubclass(const ClassDefinition& cls, const ClassDefinition& ancestor)
-        {
-            std::shared_ptr<ClassDefinition> parent;
-            const ClassDefinition* level = &cls;
-            for (int depth = 0; level && depth < MAX_CHAIN; ++depth)
-            {
-                if (level == &ancestor) return true;
-                parent = level->getParentClass();
-                level = parent.get();
-            }
-            return false;
-        }
-
         // Whether `cls` may receive a call of a method `method` declares.
         bool acceptsReceiver(ReflectionContext& context, const MethodMirror& method, const ClassDefinition& cls,
                              const std::shared_ptr<environment::Environment>& env)
@@ -104,7 +35,7 @@ namespace reflection
             if (auto declaring = context.getClass(method.declaringClass))
             {
                 // Object's methods take any object, value objects included.
-                return declaring->getName() == "Object" || isSameOrSubclass(cls, *declaring);
+                return declaring->getName() == "Object" || ReflectedValues::isSameOrSubclass(cls, *declaring);
             }
             if (auto iface = context.getInterface(method.declaringClass))
             {
@@ -125,7 +56,7 @@ namespace reflection
                                         " that is not nullable");
             }
             ReflectionErrors::raise(ctx.env, Kind::IllegalArgument,
-                                    where + ": expected " + parameter.typeName + ", got " + typeNameOf(arg));
+                                    where + ": expected " + parameter.typeName + ", got " + ReflectedValues::typeNameOf(arg));
         }
 
         // A class, interface or array parameter: an instance of it; a lambda
@@ -140,7 +71,7 @@ namespace reflection
             }
             if (CallBoundary::rawTag(arg) != PrimitiveTypeTag::NONE)
             {
-                auto box = boxed(arg, ctx.env);
+                auto box = ReflectedValues::boxed(arg, ctx.env);
                 if (!box || !vm::runtime::TypeExecutor::checkInstanceOfByName(*box, parameter.typeName, ctx.env))
                 {
                     return std::nullopt;
@@ -148,7 +79,10 @@ namespace reflection
                 return parameter.generic ? arg : *box;
             }
             // The common case first: an object of exactly the parameter's class.
-            if (const ClassDefinition* own = classOf(arg); own && own->getName() == parameter.typeName) return arg;
+            if (const ClassDefinition* own = ReflectedValues::classOf(arg); own && own->getName() == parameter.typeName)
+            {
+                return arg;
+            }
             if (vm::runtime::TypeExecutor::checkInstanceOfByName(arg, parameter.typeName, ctx.env)) return arg;
             return std::nullopt;
         }
@@ -184,29 +118,30 @@ namespace reflection
             if (parameter.nullable) return arg;
             raiseArgument(ctx, plan, index, arg);
         }
-        std::optional<Value> bound;
+        std::optional<Value> bound = convert(ctx, parameter, arg);
+        if (!bound) raiseArgument(ctx, plan, index, arg);
+        return *bound;
+    }
+
+    std::optional<Value> InvocationBinder::convert(environment::NativeContext& ctx, const ParameterCheck& parameter,
+                                                   const Value& arg)
+    {
         switch (parameter.slot.kind)
         {
         case CallBoundary::Kind::Primitive:
-            bound = CallBoundary::toPrimitive(arg, parameter.slot.tag);
-            break;
+            return CallBoundary::toPrimitive(arg, parameter.slot.tag);
         case CallBoundary::Kind::Box:
-            bound = parameter.generic && CallBoundary::rawTag(arg) == parameter.slot.tag
+            return parameter.generic && CallBoundary::rawTag(arg) == parameter.slot.tag
                 ? std::optional<Value>(arg)
                 : CallBoundary::toBox(arg, parameter.slot.tag, ctx.env);
-            break;
         case CallBoundary::Kind::Any:
-            bound = arg;
-            break;
+            return arg;
         case CallBoundary::Kind::Lambda:
-            if (isLambda(arg)) bound = arg;
-            break;
+            return isLambda(arg) ? std::optional<Value>(arg) : std::nullopt;
         case CallBoundary::Kind::Reference:
-            bound = bindReference(ctx, parameter, arg);
-            break;
+            return bindReference(ctx, parameter, arg);
         }
-        if (!bound) raiseArgument(ctx, plan, index, arg);
-        return *bound;
+        return std::nullopt;
     }
 
     void InvocationBinder::bindArguments(environment::NativeContext& ctx, const InvocationPlan& plan,
@@ -261,15 +196,15 @@ namespace reflection
                                     "Cannot invoke instance method " + plan.displayName + " on null");
         }
         Value self = receiver;
-        if (auto box = boxed(receiver, ctx.env))
+        if (auto box = ReflectedValues::boxed(receiver, ctx.env))
         {
             self = *box;  // as a compiled call on a raw int boxes its receiver
         }
-        receiverClass = classOf(self);
+        receiverClass = ReflectedValues::classOf(self);
         if (!receiverClass || !acceptsReceiver(context, method, *receiverClass, ctx.env))
         {
             ReflectionErrors::raise(ctx.env, Kind::IllegalArgument,
-                                    "Receiver of type " + typeNameOf(self) + " is not an instance of " +
+                                    "Receiver of type " + ReflectedValues::typeNameOf(self) + " is not an instance of " +
                                     plan.declaringName + " (" + plan.displayName + ")");
         }
         return self;

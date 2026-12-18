@@ -282,7 +282,7 @@
         },
         {
           "name": "storage.type.standard.mtype",
-          "match": "\\b(Int|Float|Bool|String|Box|Promise|Class|Method|Field|Constructor|Annotation|Exception|RuntimeException)\\b"
+          "match": "\\b(Int|Float|Bool|String|Box|Promise|Class|Method|Field|Constructor|Annotation|Exception|RuntimeException|Parameter|Modifier|AccessibleObject|Library|ClassCastException|ClassNotFoundException|IllegalAccessException|IllegalArgumentException|IllegalStateException|IndexOutOfBoundsException|InstantiationException|InvocationTargetException|NoSuchElementException|NoSuchFieldException|NoSuchMethodException|NullPointerException|ReflectiveOperationException|UnsupportedOperationException)\\b"
         },
         {
           "name": "storage.type.collection.mtype",

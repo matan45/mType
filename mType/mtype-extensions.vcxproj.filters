@@ -282,10 +282,16 @@
     <ClInclude Include="reflection\core\Assignability.hpp">
       <Filter>reflection\core</Filter>
     </ClInclude>
+    <ClInclude Include="reflection\core\ClassAnnotations.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
     <ClInclude Include="reflection\core\ClassMirrors.hpp">
       <Filter>reflection\core</Filter>
     </ClInclude>
     <ClInclude Include="reflection\core\DefaultedInstance.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\FieldAccessor.hpp">
       <Filter>reflection\core</Filter>
     </ClInclude>
     <ClInclude Include="reflection\core\InterfaceMemberLookup.hpp">
@@ -313,6 +319,9 @@
       <Filter>reflection\core</Filter>
     </ClInclude>
     <ClInclude Include="reflection\core\MirrorRegistry.hpp">
+      <Filter>reflection\core</Filter>
+    </ClInclude>
+    <ClInclude Include="reflection\core\ReflectedValues.hpp">
       <Filter>reflection\core</Filter>
     </ClInclude>
     <ClInclude Include="reflection\core\ReflectionContext.hpp">
@@ -653,10 +662,16 @@
     <ClCompile Include="reflection\core\Assignability.cpp">
       <Filter>reflection\core</Filter>
     </ClCompile>
+    <ClCompile Include="reflection\core\ClassAnnotations.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
     <ClCompile Include="reflection\core\ClassMirrors.cpp">
       <Filter>reflection\core</Filter>
     </ClCompile>
     <ClCompile Include="reflection\core\DefaultedInstance.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\FieldAccessor.cpp">
       <Filter>reflection\core</Filter>
     </ClCompile>
     <ClCompile Include="reflection\core\InterfaceMemberLookup.cpp">
@@ -681,6 +696,9 @@
       <Filter>reflection\core</Filter>
     </ClCompile>
     <ClCompile Include="reflection\core\MirrorRegistry.cpp">
+      <Filter>reflection\core</Filter>
+    </ClCompile>
+    <ClCompile Include="reflection\core\ReflectedValues.cpp">
       <Filter>reflection\core</Filter>
     </ClCompile>
     <ClCompile Include="reflection\core\ReflectionContext.cpp">
