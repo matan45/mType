@@ -938,5 +938,7 @@ namespace tests::testSuite
         // benchmark suite.
         addOutputVerificationTest("MYT-322 JIT direct function dispatch",
                         passPath + "jitDirectFunctionDispatch_pass.mt");
+
+        setupMyt646Tests();
     }
 }

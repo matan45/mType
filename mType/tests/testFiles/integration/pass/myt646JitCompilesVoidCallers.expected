@@ -1,0 +1,3 @@
+void caller ok
+self direct reps=40
+osr loop=1999000

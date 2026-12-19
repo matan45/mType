@@ -1,0 +1,3 @@
+raw int value: 42
+boxed value: 43
+same as a direct call: true

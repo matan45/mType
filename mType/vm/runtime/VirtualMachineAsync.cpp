@@ -12,6 +12,64 @@
 
 namespace vm::runtime
 {
+    namespace
+    {
+        // MYT-647: an async body's RETURN leaves its own Promise on the stack
+        // (CREATE_PROMISE wraps the returned value), and outerPromise stands
+        // for that same call, so outerPromise takes that promise's outcome.
+        // One level only: a body declared Promise<Promise<X>> still gives a
+        // Promise<X>. Resolving outerPromise with the body's promise itself
+        // made `await m.invoke(...)` give a Promise instead of the value.
+        void adoptBodyPromise(const std::shared_ptr<value::AsyncPromiseValue>& outer,
+                              const value::Value& body)
+        {
+            if (value::isPromiseInt(body))
+            {
+                outer->resolve(value::Value(value::asPromiseIntValue(body)));
+                return;
+            }
+            if (!value::isPromise(body) || !value::asPromise(body))
+            {
+                outer->resolve(body);  // not a promise (MYT-636: ran off the end)
+                return;
+            }
+            const auto& inner = value::asPromise(body);
+            if (inner->isFulfilled())
+            {
+                outer->resolve(inner->getValue());
+                return;
+            }
+            if (inner->isRejected())
+            {
+                outer->rejectWithException(inner->getExceptionValue(),
+                                           inner->getExceptionTypeName(), inner->getError());
+                return;
+            }
+            // Pending: CREATE_PROMISE only builds settled promises, so this is
+            // not reached today. Follow the promise when it settles.
+            auto pending = std::dynamic_pointer_cast<value::AsyncPromiseValue>(inner);
+            if (!pending)
+            {
+                outer->resolve(body);
+                return;
+            }
+            std::weak_ptr<value::AsyncPromiseValue> weakPending = pending;
+            pending->then([outer](value::Value v) { outer->resolve(v); });
+            pending->catch_([outer, weakPending](std::string error)
+            {
+                if (auto settled = weakPending.lock())
+                {
+                    outer->rejectWithException(settled->getExceptionValue(),
+                                               settled->getExceptionTypeName(), error);
+                }
+                else
+                {
+                    outer->reject(error);
+                }
+            });
+        }
+    }
+
     ::runtime::EventLoop* VirtualMachine::ensureEventLoop()
     {
         if (!eventLoop)
@@ -182,7 +240,8 @@ namespace vm::runtime
     // before this method returns (whether body completes, throws, or
     // suspends). `frameBase` marks where the outer caller's stack ends.
     //
-    // On normal completion, the body's return value resolves `outerPromise`.
+    // On normal completion, `outerPromise` takes the outcome of the body's
+    // own Promise (MYT-647: adopted one level, see adoptBodyPromise).
     // On unhandled UserException, `outerPromise` is rejected with it.
     // On AWAIT (in interop mode), the awaited promise's then/catch_ get a
     // continuation that snapshots the inner state, restores the outer state
@@ -353,7 +412,7 @@ namespace vm::runtime
                 finalResult = stackManager->pop();
             }
             restoreOuter();
-            outerPromise->resolve(finalResult);
+            adoptBodyPromise(outerPromise, finalResult);  // MYT-647
         }
         catch (errors::UserException& e)
         {

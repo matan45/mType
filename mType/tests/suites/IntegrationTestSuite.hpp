@@ -16,5 +16,7 @@ namespace tests::testSuite
     public:
         explicit IntegrationTestSuite() : TestSuite("Integration Test Suite") {}
         void setupTests() override;
+    private:
+        void setupMyt646Tests();  // IntegrationTestSuite_Myt646.cpp
     };
 }

@@ -1,0 +1,3 @@
+fn loop=1999000
+branch loop=1000
+top loop=1999000

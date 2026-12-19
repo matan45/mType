@@ -217,6 +217,7 @@ namespace vm::jit
              ip < callee.startOffset + callee.instructionCount && !s.compileFailed;
              ++ip)
         {
+            if (!checkOpStackFloor(s)) break;  // MYT-646
             auto& topFrame = s.inlineStack.back();
             auto lit = topFrame.localJumpLabels.find(ip);
             if (lit != topFrame.localJumpLabels.end())

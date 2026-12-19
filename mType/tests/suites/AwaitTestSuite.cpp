@@ -255,6 +255,10 @@ namespace tests::testSuite
                         passPath + "asyncPendingAwaitRejectionJitWarmed.mt");
         addOutputVerificationTest("Async Pending Await In Loop (JIT-warmed)",
                         passPath + "asyncPendingAwaitInLoopJitWarmed.mt");
+        // MYT-647: compiled code calls an async lambda through invokeLambda;
+        // one await on its result must give the value, as with --no-jit.
+        addOutputVerificationTest("MYT-647 Async Lambda From JIT Caller Gives Value",
+                        passPath + "myt647AsyncLambdaFromJitCaller.mt");
 
         // === CROSS-FEATURE EDGE CASES ===
         addOutputVerificationTest("Async Final Capture Lambda",

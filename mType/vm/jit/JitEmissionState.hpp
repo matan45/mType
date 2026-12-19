@@ -276,6 +276,22 @@ namespace vm::jit
         return true;
     }
 
+    // MYT-646: the underflow side of checkOpStackHeadroom. A stack model below
+    // its base emits writes outside the frame, and slotAt would index
+    // slotHints[-1] (a heap write while compiling). Every codegen loop checks
+    // it before each instruction, so a future imbalance bails to the
+    // interpreter instead of corrupting memory. Returns false (and sets
+    // compileFailed) on underflow.
+    inline bool checkOpStackFloor(JitEmissionState& s)
+    {
+        if (s.stackDepth < 0)
+        {
+            s.compileFailed = true;
+            return false;
+        }
+        return true;
+    }
+
     // MYT-211: virtual-register operand-stack helpers. See SlotHint for the
     // model. All functions are no-ops in boxed mode (s.usesBoxedTypes == true)
     // so the boxed pipeline keeps its memory-only behavior unchanged.
@@ -316,6 +332,11 @@ namespace vm::jit
     // comparison was false (found by MYT-572, LimitingIterator.hasNext).
     void reconcileShortCircuitMerge(JitEmissionState& s, size_t ip);
     void clearSlotHint(JitEmissionState& s, int stackIdx);
+    // MYT-646: PUSH_NULL's emission (boxed mode: a boxed null; unboxed: int 0).
+    // Also the result of a call to a void function: the bytecode contract is
+    // that every call leaves one value (a void body ends PUSH_NULL;
+    // RETURN_VALUE, and a call statement is followed by POP).
+    void emitPushNull(JitEmissionState& s);
     void emitBox(JitEmissionState& s, asmjit::x86::Gp destAddr,
                  int stackOff, SlotType type);
     void emitUnbox(JitEmissionState& s, asmjit::x86::Gp srcAddr,

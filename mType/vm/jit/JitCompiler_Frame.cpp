@@ -227,6 +227,7 @@ namespace vm::jit
         {
             for (size_t ip = startOffset; ip < startOffset + instrCount && !s.compileFailed; ++ip)
             {
+                if (!checkOpStackFloor(s)) break;  // MYT-646
                 auto labelIt = s.labels.find(ip);
                 if (labelIt != s.labels.end())
                 {
