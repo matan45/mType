@@ -278,6 +278,7 @@ namespace tests::testSuite
         setupMyt561Tests();
         setupMyt651Tests();
         setupMyt656Tests();
+        setupMyt659Tests();
     }
 
     void ReflectionTestSuite::setupMyt544Tests()
@@ -394,6 +395,7 @@ namespace tests::testSuite
         constexpr bool kMyt551Fixed = true;   // closed generic construction
         constexpr bool kMyt554Fixed = true;   // annotation API completeness
         constexpr bool kMyt647Fixed = false;  // async invoke result is a Promise of a Promise
+        constexpr bool kMyt716Fixed = false;  // async invoke that suspends on a pending await
 
         addCanary(kMyt543Fixed, "MYT-543 Mirror Identity getClass", "mirrorIdentityGetClass.mt",
                   "every forName/getClass call builds a new Class wrapper, so == is false");
@@ -432,6 +434,8 @@ namespace tests::testSuite
         addCanary(kMyt647Fixed, "MYT-647 Invoke Async Await Gives Value",
                   "invokeAsyncAwaitGivesValue.mt",
                   "one await gives the method's own Promise: Cannot cast primitive type to Payload");
+        addCanary(kMyt716Fixed, "MYT-716 Invoke Async Suspends And Resumes", "invokeAsyncSuspendsResumes.mt",
+                  "the body never resumes (HEAD) or resumes with a wrong local: the resumed stack tail is not rebased");
     }
 
     void ReflectionTestSuite::setupMyt541Tests()

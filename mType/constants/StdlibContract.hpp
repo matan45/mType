@@ -294,6 +294,29 @@ namespace constants::stdlib {
         constexpr int ABI_VERSION = 1;
         constexpr const char* CLASS_ABI_FIELD = "REFLECT_ABI";
 
+        // MYT-659: the one-line wrappers the compiler bypasses. A call of one
+        // of them on a receiver whose static type is its class compiles to
+        // CALL <native> with the receiver as the first argument
+        // (vm/compiler/types/ReflectForwarderIntrinsic): the wrapper's frame
+        // is gone. Each wrapper is final and its body only forwards `this`
+        // and its parameters, in order, to the native; ReflectionTestSuite
+        // (myt659ForwarderContract) checks both. Compiled programs name these
+        // natives (as they name __reflect_getClassMirror, MYT-547), so their
+        // arguments are part of the reflection ABI above.
+        struct NativeForwarder {
+            const char* className;
+            const char* method;
+            std::size_t arity;  // parameter count, excluding `this`
+            const char* native;
+        };
+        // inline: one array for the program (its entries are returned by address).
+        inline constexpr NativeForwarder FORWARDERS[] = {
+            { METHOD, "invoke", 2, "__reflect_methodInvoke" },
+            { FIELD, "get", 1, "__reflect_fieldGet" },
+            { FIELD, "set", 2, "__reflect_fieldSet" },
+            { CONSTRUCTOR, "newInstance", 1, "__reflect_constructorNewInstance" },
+        };
+
         // MYT-561 (experimental): what ProxySynthesisPass writes into the
         // class it generates for a @Proxyable interface (reflect/Proxy.mt).
         constexpr const char* PROXY = "Proxy";

@@ -37,6 +37,22 @@ namespace vm::runtime
             }
         }
 
+        // MYT-659: a resolved frame's return address. A reflective call from
+        // script code (a caller frame below, the frame run by the nested
+        // loop, which stops on the call depth and puts the instruction
+        // pointer back) returns to the caller's instruction, as executeFunction
+        // does, so a stack trace shows the line of the call (Method.invoke has
+        // no frame of its own any more). Anything else keeps the address past
+        // the end of the main program: a host call made before the program
+        // runs is driven by interpretLoop, which stops only at the end of the
+        // code, and an async body may be resumed by the event loop after the
+        // call returned, so its return must not land in the caller's code.
+        size_t resolvedReturnAddress(size_t callerIp, size_t callerDepth, bool nestedLoop, bool isAsync,
+                                     size_t pastEnd)
+        {
+            return nestedLoop && callerDepth > 0 && !isAsync ? callerIp : pastEnd;
+        }
+
         // MYT-570: a store-backed HashMap / HashSet answers its intercepted
         // methods from the native store, as every CALL_METHOD path does.
         bool tryNativeStoreCall(const value::Value& receiver, const std::string& methodName,
@@ -50,7 +66,8 @@ namespace vm::runtime
 
     size_t VirtualMachine::enterResolvedFrame(const utils::ResolvedCallTarget& target,
                                               const value::Value* receiver,
-                                              std::span<const value::Value> args)
+                                              std::span<const value::Value> args,
+                                              size_t returnAddress)
     {
         currentFinallyOffset = SIZE_MAX;
         const size_t frameBase = stackManager->size();
@@ -71,9 +88,11 @@ namespace vm::runtime
         }
 
         CallFrame frame;
-        // Past the end of the main program, as before: the nested loop ends
-        // when this frame returns, whatever the address.
-        frame.returnAddress = program->getInstructionCount();
+        // The nested loop ends when this frame returns, whatever the address
+        // (it stops on the call depth, and restoreNestedEntry puts the
+        // instruction pointer back), so the address only shows in stack
+        // traces: see the callers.
+        frame.returnAddress = returnAddress;
         frame.frameBase = frameBase;
         frame.localBase = frameBase;
         frame.functionName = target.frameName;
@@ -168,7 +187,9 @@ namespace vm::runtime
         {
             throw errors::RuntimeException("Invalid call target '" + targetName(target) + "'");
         }
-        const size_t frameBase = enterResolvedFrame(target, receiver, args);
+        const size_t returnAddress = resolvedReturnAddress(entry.ip, entry.depth, controlFlowExecutor != nullptr,
+                                                           target.isAsync, program->getInstructionCount());
+        const size_t frameBase = enterResolvedFrame(target, receiver, args, returnAddress);
         return runInteropFrame(entry, frameBase, target.isAsync, /*stopOnAwait=*/true, escaped);
     }
 
@@ -182,7 +203,9 @@ namespace vm::runtime
         {
             throw errors::RuntimeException("Invalid call target '" + targetName(target) + "'");
         }
-        const size_t frameBase = enterResolvedFrame(target, &instance, args);
+        const size_t returnAddress = resolvedReturnAddress(entry.ip, entry.depth, controlFlowExecutor != nullptr,
+                                                           /*isAsync=*/false, program->getInstructionCount());
+        const size_t frameBase = enterResolvedFrame(target, &instance, args, returnAddress);
         runInteropFrame(entry, frameBase, /*isAsync=*/false, /*stopOnAwait=*/false, escaped);
     }
 

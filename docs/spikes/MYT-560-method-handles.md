@@ -39,8 +39,13 @@ checksum line.
 - `--benchmark` (1 warm-up + 3 measured runs per launch), 5 alternating rounds per tier.
 - Median of the run medians. `p` is an exact two-sided permutation test on the 5 + 5 run
   medians; 0.008 is its smallest possible value.
-- Every figure includes about 350 ms of startup (compiling the `lib/reflect` import), the same for
-  all variants. "Per call" is (T_variant − T_direct) / 1.2 M.
+- Every figure includes the startup of compiling the `lib/reflect` import, the same for all
+  variants. "Per call" is (T_variant − T_direct) / 1.2 M.
+  - **Correction (MYT-562, 2026-12-19):** this line said "about 350 ms". Measured, the import costs
+    13–17 ms: `reflection_handle_direct_hot` with and without its import line differs by 16.8 ms
+    with the JIT and 13.0 ms with `--no-jit` (5 rounds, p 0.008), and the import alone costs about
+    15 ms per process start (`docs/spikes/MYT-562-import-free-reflection.md`). The per-call figures
+    are differences, so they do not change.
 
 ## Results
 
@@ -194,3 +199,42 @@ skip the one-line `.mt` wrapper, so that a reflective call costs about what a la
 
 **Size:** S–M. **Relates to:** MYT-560, MYT-408 (the `resolveMethodTarget` extraction belongs
 there).
+
+## Outcome (MYT-659, 2026-12-19)
+
+The follow-up landed on branch `MYT-659-560-562` as a table-driven compiler intrinsic, not as
+inlining: a call of `Method.invoke`, `Constructor.newInstance`, `Field.get` or `Field.set` on a
+receiver typed `Method`, `Constructor` or `Field` compiles to `CALL <native>` with the receiver as
+its first argument (`StdlibContract.hpp` `reflect::FORWARDERS`,
+`vm/compiler/types/ReflectForwarderIntrinsic`). The four wrappers are `final`.
+
+- **Why not the other routes.** A bytecode pass rewriting `CALL_METHOD` emits the same instruction,
+  so it measures the same. Eliding the frame at run time in the inline cache misses on the first call
+  at a site, so a stack trace would differ between a cold and a warm site, and it touches every
+  dispatch point in both tiers.
+- **Also landed:** JIT code caches a native callee per call site (`jit_call_function_ic`, as
+  `CALL_STATIC` did), the interpreter no longer copies a native's name on every call, and
+  `BoundInvocation` holds the plan's target by reference (Deliverable 4).
+- **Stack traces:** the frame of the invoked method now names the line of the reflective call (a
+  resolved frame entered from script code returns to the caller's instruction), where the
+  `Method::invoke` frame used to.
+
+A/B of the HEAD Release build (`01194ba2`) against the branch, 5 alternating rounds, P-cores
+pinned, median of the run medians in ms (p 0.008 for every row except the lambda and V1 with
+`--no-jit`, which did not move):
+
+| Variant | JIT before | JIT after | `--no-jit` before | `--no-jit` after |
+|---|---:|---:|---:|---:|
+| V1 direct | 583.3 | 551.5 | 1228.4 | 1233.0 |
+| V2 invoke | 1797.2 | **950.7** | 2011.6 | **1229.8** |
+| V3 bound (`.mt`) | 1905.6 | 1673.8 | 2824.1 | 2098.6 |
+| V5 lambda | 968.8 | 969.0 | 1642.2 | 1637.3 |
+
+- **Per call over V1:** `invoke` went from 1012 ns to 333 ns with the JIT (the lambda: 348 ns), and
+  from 653 ns to about 0 with `--no-jit` (the lambda: 337 ns). Against V2n's 0.634 / 0.656, the
+  intrinsic reached 0.529 / 0.611 of the old time; the per-site native cache gives the extra.
+- **Not covered:** an async method invoked this way that suspends on a pending await never resumes,
+  or resumes with a wrong local, before and after this change (MYT-716, canary
+  `reflection/pass/invokeAsyncSuspendsResumes.mt`). Its frame keeps the old return address.
+- **The decision stands:** no handle API is needed. A reflective call now costs what a lambda call
+  does with the JIT, and less with `--no-jit`.

@@ -30,7 +30,13 @@ namespace reflection
     /// MYT-550: a reflective call ready to run (VirtualMachine::invokeResolved).
     struct BoundInvocation
     {
-        vm::runtime::utils::ResolvedCallTarget target;
+        // MYT-659: the plan's cached target itself, not a copy (a copy took
+        // two strings per call). A call the target makes may re-resolve that
+        // cache (the same Method on a receiver of another class), so it must
+        // be read only before the target runs: invokeResolved reads
+        // everything it needs (the frame's program, function and name, and
+        // isAsync) before it enters the callee, and nothing after.
+        const vm::runtime::utils::ResolvedCallTarget* target = nullptr;
         value::Value receiver;  // std::monostate for a static method
         std::vector<value::Value> arguments;
     };

@@ -1,0 +1,10 @@
+invoke arity: Target.add(int, int) takes 2 argument(s), got 3
+invoke receiver: Receiver of type Other is not an instance of Target (Target.add(int, int))
+invoke access: Cannot invoke non-public method 'hidden' without setting accessible to true
+invoke wrapped: IllegalStateException: boom
+get receiver: Receiver of type Other is not an instance of Target (Target.count)
+get access: Cannot access private field. Call setAccessible(true) first.
+set value: Cannot set field Target.count of type int to string
+set static final: Cannot modify static final field Target.LIMIT
+newInstance wrapped: IllegalStateException: bad constructor
+newInstance arity: new Other() takes 0 argument(s), got 3

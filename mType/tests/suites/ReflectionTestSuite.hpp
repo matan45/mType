@@ -79,6 +79,10 @@ namespace tests::testSuite
         // MYT-656: closed supertypes (ReflectionTestSuite_Views.cpp).
         void setupMyt656Tests();
 
+        // MYT-659: Method.invoke, Field.get / set, Constructor.newInstance
+        // without their wrapper frame (ReflectionTestSuite_Myt659.cpp).
+        void setupMyt659Tests();
+
         // MYT-538: a canary is a fixture holding the desired output of a
         // known defect. It is skipped, with today's behaviour as the reason,
         // until the story named in `name` fixes the defect and sets `fixed`.

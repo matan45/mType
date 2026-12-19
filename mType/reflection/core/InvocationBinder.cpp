@@ -253,7 +253,7 @@ namespace reflection
         bound.receiver = bindReceiver(ctx, context, method, receiver, receiverClass);
         bound.arguments = argumentValues(ctx, args, funcName);
         bindArguments(ctx, plan, bound.arguments);
-        bound.target = targetFor(ctx, context, method, receiverClass);
+        bound.target = &targetFor(ctx, context, method, receiverClass);
         return bound;
     }
 }

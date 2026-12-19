@@ -850,9 +850,13 @@ namespace vm::runtime
         // callee's remaining local slots, then the call frame (with the
         // callee's program index), and switches execution to the callee's
         // program at its first instruction. Returns the frame base.
+        // `returnAddress` is the frame's (MYT-659: the caller's instruction
+        // for a synchronous call from script code, so a stack trace names the
+        // call site; resolvedReturnAddress in VirtualMachineInteropResolved.cpp).
         size_t enterResolvedFrame(const utils::ResolvedCallTarget& target,
                                   const value::Value* receiver,
-                                  std::span<const value::Value> args);
+                                  std::span<const value::Value> args,
+                                  size_t returnAddress);
         // Runs the frame enterResolvedFrame pushed until it returns (an async
         // body: until its first await, returning the Promise), then puts the
         // entry state back. The body of every interop entry point.

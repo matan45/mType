@@ -1,0 +1,5 @@
+no Method::invoke frame: true
+run frame at the invoke line: true
+caller frame kept: true
+no Constructor::newInstance frame: true
+constructor frame at the newInstance line: true

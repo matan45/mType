@@ -201,6 +201,9 @@
     <ClInclude Include="vm\compiler\types\NullNarrowingTracker.hpp">
       <Filter>vm\compiler\types</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\types\ReflectForwarderIntrinsic.hpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\types\SupertypeProjector.hpp">
       <Filter>vm\compiler\types</Filter>
     </ClInclude>
@@ -741,6 +744,9 @@
       <Filter>vm\compiler\types</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\types\NullNarrowingTracker.cpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\types\ReflectForwarderIntrinsic.cpp">
       <Filter>vm\compiler\types</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\types\SupertypeProjector.cpp">

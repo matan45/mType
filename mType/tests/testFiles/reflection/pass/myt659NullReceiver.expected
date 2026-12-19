@@ -1,0 +1,5 @@
+invoke: Cannot call method 'invoke' on null object
+get: Cannot call method 'get' on null object
+set: Cannot call method 'set' on null object
+newInstance: Cannot call method 'newInstance' on null object
+cast null invoke: Cannot call method 'invoke' on null object

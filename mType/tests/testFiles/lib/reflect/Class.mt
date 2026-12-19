@@ -437,7 +437,10 @@ class Field extends AccessibleObject {
     // be an instance of the declaring class (null: IllegalArgumentException).
     // A private or protected field needs setAccessible(true) first
     // (IllegalAccessException). A value-class instance can be read.
-    public function get(Object? instance): Object {
+    // MYT-659: final, and the body only forwards to the native: a call on a
+    // receiver typed Field compiles to the native itself (no frame for this
+    // method; constants/StdlibContract.hpp reflect::FORWARDERS).
+    public final function get(Object? instance): Object {
         return __reflect_fieldGet(this, instance);
     }
 
@@ -449,7 +452,10 @@ class Field extends AccessibleObject {
     // written (IllegalAccessException). Writing a field of a value-class
     // instance raises UnsupportedOperationException (value objects are
     // copied, so the write would be lost).
-    public function set(Object? instance, Object? value): void {
+    // MYT-659: final, and the body only forwards to the native: a call on a
+    // receiver typed Field compiles to the native itself (no frame for this
+    // method; constants/StdlibContract.hpp reflect::FORWARDERS).
+    public final function set(Object? instance, Object? value): void {
         __reflect_fieldSet(this, instance, value);
     }
 
@@ -583,7 +589,10 @@ class Method extends AccessibleObject {
     // functional interface; null only for a `?` parameter). A null or wrong
     // receiver, a wrong argument count or an argument that does not fit
     // throws IllegalArgumentException before the method runs.
-    public function invoke(Object? instance, Object[] args): Object {
+    // MYT-659: final, and the body only forwards to the native: a call on a
+    // receiver typed Method compiles to the native itself (no frame for this
+    // method; constants/StdlibContract.hpp reflect::FORWARDERS).
+    public final function invoke(Object? instance, Object[] args): Object {
         return __reflect_methodInvoke(this, instance, args);
     }
 
@@ -668,7 +677,10 @@ class Constructor extends AccessibleObject {
     // A new instance through exactly this constructor (MYT-551), its
     // arguments checked and converted as Method.invoke's; one looked up on a
     // closed generic (Box<Int>) makes that type. The result as Object.
-    public function newInstance(Object[] args): Object {
+    // MYT-659: final, and the body only forwards to the native: a call on a
+    // receiver typed Constructor compiles to the native itself (no frame for this
+    // method; constants/StdlibContract.hpp reflect::FORWARDERS).
+    public final function newInstance(Object[] args): Object {
         return __reflect_constructorNewInstance(this, args);
     }
 

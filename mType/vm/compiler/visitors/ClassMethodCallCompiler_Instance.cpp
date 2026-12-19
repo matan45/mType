@@ -8,6 +8,7 @@
 #include "../../bytecode/OpCode.hpp"
 #include "../optimization/PrimitiveMethodOptimizer.hpp"
 #include "../types/SupertypeProjector.hpp"
+#include "../types/ReflectForwarderIntrinsic.hpp"
 #include "../../../errors/TypeException.hpp"
 
 namespace vm::compiler::visitors
@@ -366,6 +367,12 @@ namespace vm::compiler::visitors
                                                                   node->getLocation());
             }
 
+            // MYT-659: lib/reflect's one-line wrappers (Method.invoke, ...)
+            // compile to their native, the receiver as its first argument.
+            const auto* forwarder = interfaceReceiver ? nullptr
+                : types::ReflectForwarderIntrinsic::match(*ctx.env, baseClassName, methodName, resolvedMethodName,
+                                                          arguments.size(), node->hasGenericTypeArguments());
+
             // First, compile the object expression
             bool nonNullReceiver = isReceiverNonNullable(node->getObject());
             bool safe = node->getIsSafe();
@@ -558,6 +565,15 @@ namespace vm::compiler::visitors
             if (isPrimitiveOptimized) {
                 opcodeToEmit = vm::compiler::PrimitiveMethodOptimizer::getOptimizedOpCode(baseClassName, methodName);
                 ctx.emitter.emitWithLocation(opcodeToEmit, node);
+            } else if (forwarder) {
+                // [receiver, args...] is already the native's argument list.
+                // CALL always pushes the native's result, as CALL_METHOD
+                // pushes a method's (a void one's null), so a statement's POP
+                // stays balanced.
+                size_t nativeNameIndex = ctx.program.getConstantPool().addString(forwarder->native);
+                ctx.emitter.emitWithLocation(bytecode::OpCode::CALL,
+                                 static_cast<uint64_t>(nativeNameIndex),
+                                 static_cast<uint64_t>(arguments.size() + 1), node);
             } else {
                 size_t methodNameIndex = ctx.program.getConstantPool().addString(resolvedMethodName);
                 ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD,

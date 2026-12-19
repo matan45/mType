@@ -6,6 +6,8 @@
 #include "../errors/NullPointerException.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../value/ObjectInstance.hpp"
+#include "../vm/runtime/utils/ErrorLocationHelper.hpp"
+#include "../vm/runtime/utils/NullCheckUtils.hpp"
 
 namespace reflection
 {
@@ -29,6 +31,20 @@ namespace reflection
         {
             const Value ids = Base(userData, ctx, args);
             return ReflectionContext::of(userData, ctx).mirrorArray(ctx.env, ids, Kind);
+        }
+
+        // MYT-659: a compiled `m.invoke(...)` (Field.get / set,
+        // Constructor.newInstance) calls the native with the receiver as its
+        // mirror argument and no method dispatch, so a null receiver arrives
+        // here. It raises what the method call raised: the script's
+        // NullPointerException with the same text.
+        void requireReceiver(environment::NativeContext& ctx, const Value& mirror, const char* method)
+        {
+            if (vm::runtime::utils::isNullValue(mirror))
+            {
+                vm::runtime::utils::ErrorLocationHelper::throwUserException(
+                    ctx.env, "NullPointerException", vm::runtime::utils::nullReceiverCallMessage(method));
+            }
         }
     }
 
@@ -119,6 +135,7 @@ namespace reflection
     Value ReflectionNatives::__reflect_fieldGet(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
     {
         validateArgCount(args, 2, "__reflect_fieldGet");
+        requireReceiver(ctx, args[0], "get");
         auto& registry = ReflectionContext::of(userData, ctx);
         const auto field = registry.resolveMirror(ctx.env, args[0], HandleType::FIELD);
         // MYT-553: null receiver for a static field; every check in FieldAccessor.
@@ -128,6 +145,7 @@ namespace reflection
     Value ReflectionNatives::__reflect_fieldSet(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
     {
         validateArgCount(args, 3, "__reflect_fieldSet");
+        requireReceiver(ctx, args[0], "set");
         auto& registry = ReflectionContext::of(userData, ctx);
         const auto field = registry.resolveMirror(ctx.env, args[0], HandleType::FIELD);
         FieldAccessor::write(ctx, registry, *registry.getFieldInfo(field.handle), args[1], args[2], field.accessible);
@@ -137,6 +155,7 @@ namespace reflection
     Value ReflectionNatives::__reflect_methodInvoke(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
     {
         validateArgCount(args, 3, "__reflect_methodInvoke");
+        requireReceiver(ctx, args[0], "invoke");
         auto& registry = ReflectionContext::of(userData, ctx);
         const auto method = registry.resolveMirror(ctx.env, args[0], HandleType::METHOD);
         // MYT-550: the binder checks the receiver (null runs a static method).
@@ -147,6 +166,7 @@ namespace reflection
     Value ReflectionNatives::__reflect_constructorNewInstance(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)
     {
         validateArgCount(args, 2, "__reflect_constructorNewInstance");
+        requireReceiver(ctx, args[0], "newInstance");
         auto& registry = ReflectionContext::of(userData, ctx);
         const auto ctor = registry.resolveMirror(ctx.env, args[0], HandleType::CONSTRUCTOR);
         return constructChecked(ctx, registry, *registry.getConstructorInfo(ctor.handle), args[1], ctor.accessible,

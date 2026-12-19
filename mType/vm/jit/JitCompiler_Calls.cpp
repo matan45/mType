@@ -359,10 +359,11 @@ namespace vm::jit
         // MYT-207 Phase 2: non-tail self-recursive direct invoke against
         // the function's own FuncNode->label() — same rationale, targets
         // fib's residual ~2.76M non-tail recursive calls in recursive.mt.
+        const bytecode::BytecodeProgram::FunctionMetadata* calleeMeta = nullptr;
         if (nameIndex < s.program.getConstantPool().strings.size())
         {
             const std::string& funcName = s.program.getConstantPool().getString(nameIndex);
-            const auto* calleeMeta = s.program.getFunction(funcName);
+            calleeMeta = s.program.getFunction(funcName);
             if (tryEmitSelfTailCall(s, argCount, calleeMeta))
                 return true;
             if (tryEmitSelfDirectCall(s, argCount, calleeMeta,
@@ -404,11 +405,29 @@ namespace vm::jit
         cc.mov(acReg, static_cast<int64_t>(argCount));
 
         InvokeNode* callInv;
-        cc.invoke(Out(callInv), reinterpret_cast<uint64_t>(jit_call_function),
-                  FuncSignature::build<void, JitContext*, uint32_t, size_t>());
-        callInv->set_arg(0, s.ctxPtr);
-        callInv->set_arg(1, niReg);
-        callInv->set_arg(2, acReg);
+        if (calleeMeta && calleeMeta->isNative)
+        {
+            // MYT-659: a native callee (Method.invoke and the other lib/reflect
+            // forwarders compile to one) is cached per call site, as
+            // CALL_STATIC does: jit_call_function looks the name up in the JIT
+            // code cache and twice in the native registry on every call.
+            Gp ipReg = cc.new_gp64();
+            cc.mov(ipReg, static_cast<int64_t>(s.currentIP));
+            cc.invoke(Out(callInv), reinterpret_cast<uint64_t>(jit_call_function_ic),
+                      FuncSignature::build<void, JitContext*, size_t, uint32_t, size_t>());
+            callInv->set_arg(0, s.ctxPtr);
+            callInv->set_arg(1, ipReg);
+            callInv->set_arg(2, niReg);
+            callInv->set_arg(3, acReg);
+        }
+        else
+        {
+            cc.invoke(Out(callInv), reinterpret_cast<uint64_t>(jit_call_function),
+                      FuncSignature::build<void, JitContext*, uint32_t, size_t>());
+            callInv->set_arg(0, s.ctxPtr);
+            callInv->set_arg(1, niReg);
+            callInv->set_arg(2, acReg);
+        }
         // MYT-601: a failed callee leaves no result; stop here.
         emitPendingExceptionExit(s);
 

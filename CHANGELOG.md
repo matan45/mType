@@ -2,6 +2,19 @@
 
 This file summarizes user-visible changes for mType releases.
 
+## Unreleased — Method.invoke without its wrapper frame, method-handle close-out, import-free reflection spike (MYT-659, MYT-560, MYT-562)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| `Method.invoke`, `Constructor.newInstance`, `Field.get`, `Field.set` | each call ran a one-line `.mt` wrapper that called the engine | on a receiver typed `Method`, `Constructor` or `Field` the compiler calls the engine function directly (no frame for the wrapper): `reflection_handle_invoke_hot` 47 % faster with the JIT and 39 % faster with `--no-jit`, `reflection_field_getset_hot` 68 % / 54 %, `reflection_newinstance_hot` 40 % / 29 %; with the JIT a reflective call now costs what a lambda call does. Same exceptions and messages, a null receiver included | MYT-659 |
+| The four wrappers | ordinary methods | **breaking:** `final`; a class that extends `Method`, `Field` or `Constructor` cannot override them ("Cannot override final method 'invoke'"). Such a subclass could not be used anyway: reflection accepts only the engine's own mirrors | MYT-659 |
+| Stack traces through reflection | a `Method::invoke` (or `Constructor::newInstance`) line carried the call's line, and the invoked method's own line showed a meaningless location | no wrapper line; the invoked method's line names the line of the reflective call (a call from a script; a host call keeps the old form) | MYT-659 |
+| Native calls | the interpreter copied the native's name on every call; JIT code looked a native up by name three times per call | the name is read in place, and JIT code caches the native per call site (as `CALL_STATIC` did): `reflection_getclass_hot` 18 % faster with the JIT | MYT-659 |
+| Method handles | — | spike closed: the follow-up (MYT-659) made a handle unnecessary; outcome and a corrected startup figure in `docs/spikes/MYT-560-method-handles.md` | MYT-560 |
+| Import-free reflection | — | spike, no engine change: options, measured startup cost and the recommendation (a lazy implicit import from a standard-library root) in `docs/spikes/MYT-562-import-free-reflection.md` | MYT-562 |
+
+Tests: `ReflectionTestSuite_Myt659.cpp` checks that the four calls compile to the native (and that an interface receiver or `Class.newInstance` does not) and that each wrapper in `StdlibContract.hpp` `reflect::FORWARDERS` is final and only forwards its parameters; fixtures pin the exceptions, the null receiver, `?.`, the stack-trace line, a user class named `Method`, and a reflective call that re-resolves its own cached target. New canary `invokeAsyncSuspendsResumes.mt` (skipped): an async method invoked reflectively that suspends on a pending await never resumes, or resumes with a wrong local (MYT-716, found here). Filed: MYT-717 (`getClass()` on a null receiver cannot be caught), MYT-718 (the MYT-562 follow-up).
+
 ## Unreleased — interface method facts, closed supertypes, plugin function catalog (MYT-651, MYT-656, MYT-657)
 
 | Area | Before | Now | Story |

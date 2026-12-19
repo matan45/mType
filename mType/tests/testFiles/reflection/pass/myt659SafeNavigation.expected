@@ -1,0 +1,4 @@
+null receiver: true
+real receiver: 42
+null field: true
+real field: 4

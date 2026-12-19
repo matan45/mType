@@ -315,6 +315,35 @@ A/B as for MYT-556..558:
   - bound: 1699.8 / 2818.0
   - lambda: 961.3 / 1623.5
 
+### MYT-659: Method.invoke without its wrapper frame (2026-12-19, branch MYT-659-560-562)
+
+A/B of the control (the Release build at HEAD `01194ba2`, run from a `git archive` export with HEAD's `lib`) against the candidate (the branch's scratch build, run from the working tree with the new `lib`). Both exes in `bin\`, alternating, 5 rounds, pinned to the P-cores. Median of the run medians in ms; p is an exact two-sided permutation test on the run medians (the smallest possible p with 5 + 5 runs is 0.008).
+
+| Benchmark | JIT ctl | JIT new | ratio | p | `--no-jit` ctl | `--no-jit` new | ratio | p |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `reflection_handle_invoke_hot` | 1797.20 | 950.73 | 0.529 | 0.008 | 2011.57 | 1229.80 | 0.611 | 0.008 |
+| `reflection_invoke_hot` | 1840.01 | 977.91 | 0.531 | 0.008 | 1952.19 | 1200.46 | 0.615 | 0.008 |
+| `reflection_static_invoke_hot` | 2739.92 | 1159.16 | 0.423 | 0.008 | 3336.95 | 1876.25 | 0.562 | 0.008 |
+| `reflection_field_getset_hot` | 1352.40 | 428.78 | 0.317 | 0.008 | 1866.11 | 852.93 | 0.457 | 0.008 |
+| `reflection_newinstance_hot` | 1251.31 | 746.18 | 0.596 | 0.008 | 1708.70 | 1206.33 | 0.706 | 0.008 |
+| `reflection_handle_bound_hot` | 1905.55 | 1673.80 | 0.878 | 0.008 | 2824.11 | 2098.55 | 0.743 | 0.008 |
+| `reflection_getclass_hot` | 101.60 | 83.37 | 0.821 | 0.008 | 247.52 | 225.37 | 0.911 | 0.008 |
+| `reflection_array_getset_hot` | 1155.36 | 1084.47 | 0.939 | 0.008 | 1014.24 | 935.91 | 0.923 | 0.008 |
+| `reflection_discovery_scan` | 1400.90 | 1316.96 | 0.940 | 0.008 | 1940.77 | 1833.29 | 0.945 | 0.008 |
+| `reflection_lookup_hot` | 853.38 | 797.13 | 0.934 | 0.008 | 1238.11 | 1202.58 | 0.971 | 0.008 |
+| `reflection_handle_direct_hot` | 583.31 | 551.45 | 0.945 | 0.008 | 1228.35 | 1232.99 | 1.004 | 0.302 |
+| `reflection_handle_lambda_hot` | 968.76 | 969.00 | 1.000 | 0.921 | 1642.23 | 1637.25 | 0.997 | 0.984 |
+
+- **Where the gain comes from.**
+  - `Method.invoke`, `Constructor.newInstance`, `Field.get` and `Field.set` compile to their natives on a receiver typed by their class: the `.mt` wrapper frame is gone.
+  - JIT code caches a native callee per call site (`jit_call_function_ic`). Measured alone, step against step, it gave 0.920 on `reflection_handle_invoke_hot`, 0.841 on `reflection_getclass_hot`, 0.894 on `reflection_field_getset_hot` and 0.889 on `reflection_static_invoke_hot` (JIT, p 0.008).
+  - The interpreter no longer copies a native's name on every call, and a reflective call no longer copies its target.
+- **The ticket's gate is met:** `reflection_handle_invoke_hot` is 47 % faster with the JIT and 39 % faster with `--no-jit` (at least 30 % was required). With the JIT it now runs level with the lambda ceiling (950.7 vs 969.0 ms).
+- **No regression of 3 % or more.**
+  - A one-round screen of all 93 benchmarks in both tiers flagged eight rows at +3 % or more. Rechecked with 5 rounds, seven were under 3 % (`collections_hash_user_class_hot` +0.6 %, `map_iteration_hot` +0.6 %, `map_linkedhashmap_int_hot` +1.0 %, `megamorphic_dispatch` +1.6 %, `value_class_array_field_write` +1.8 %, `list_iface_iteration_hot --no-jit` +0.4 %, `for_each_loop` −3.1 %). The +65 % of `collections_hash_user_class_hot` in the screen was one bad run: three repeats of each exe all read about 340 ms.
+  - `field_compare_hot` (JIT) read +4.8 % (p 0.008) against the Release control. Against a control built from HEAD the same way as the candidate (`build.bat --src` of a `git archive` export, same translation units, same link), it reads +2.9 % (p 0.008). Its hot loop is an OSR-compiled top-level loop of field compares that runs no changed code (the one changed instruction is the `print` after it). Step against step, the JIT call-site cache moved it +1.9 % (p 0.024), with identical JIT statistics. That is within the code-placement noise noted on 2026-12-04 for tight loops.
+- **New, MYT-562:** the `lib/reflect` import costs about 15 ms per process start (13 ms inside `--benchmark`). The probes and numbers are in `docs/spikes/MYT-562-import-free-reflection.md`. They correct the MYT-560 note that each figure included about 350 ms of startup.
+
 ### `list_sort_hot`: sorted and reversed input
 
 `SortUtils::quicksort` (`mType/tests/testFiles/lib/utils/SortUtils.mt:24-49`)

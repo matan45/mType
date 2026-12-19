@@ -58,7 +58,7 @@ namespace reflection
                                                              accessible, funcName);
         // MYT-552: what the target throws arrives as an InvocationTargetException.
         return InvocationTargetWrapper::call(ctx.env, [&] {
-            return ctx.vm->invokeResolved(bound.target, bound.receiver, bound.arguments);
+            return ctx.vm->invokeResolved(*bound.target, bound.receiver, bound.arguments);
         });
     }
 

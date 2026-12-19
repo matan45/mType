@@ -477,6 +477,11 @@ try {
 
 The target runs in the program that holds it, so reflection works across a `.mtcLib` boundary both ways. `invoke` of `toString`, `equals`, `hashCode` or `getClass` on a class that does not declare it gives `Object`'s answer, as a direct call does.
 
+`Method.invoke`, `Constructor.newInstance`, `Field.get` and `Field.set` are `final`. When the receiver's static type is `Method`, `Constructor` or `Field`, the compiler calls the engine function behind each one directly, so the call pushes no frame of its own and costs about a third less. The behaviour is the same, including a null receiver (`NullPointerException`: "Cannot call method 'invoke' on null object"). It shows in two places:
+
+- A stack trace has no `Method::invoke` or `Constructor::newInstance` line. The invoked method's own line names the line of the reflective call instead, where it used to show a meaningless location. Under the JIT a frame's line is approximate, as for any call from compiled code.
+- A debugger does not step into `Class.mt` for these calls.
+
 ## Arrays
 
 `Array` (`lib/reflect/Array.mt`, which imports `Class.mt`) makes and accesses arrays whose type is known only at run time, as Java's `java.lang.reflect.Array`. `Array::newInstance(componentType, length)` makes a `componentType[length]`: its `getClass()` is `Class::forName(componentType.getName() + "[]")`, object elements start as `null` and primitive ones as `0`, `0.0`, `false` or `""`. `getLength(array)`, `get(array, index)` and `set(array, index, value)` work on any array; `get` returns a primitive unboxed, as `Field.get` does. `set` converts the value as `Field.set` does and makes the checks of a compiled store, so an element of a subclass fits an array of its base class. A null or non-array argument, a value that does not fit, a negative length or a `void`, lambda or type-parameter component throws `IllegalArgumentException`, and an index out of range `IndexOutOfBoundsException`. Multi-dimensional creation (an array component) is not supported yet (`UnsupportedOperationException`); `get` on a multi-dimensional array returns a row, which is a view of the array, and `set` cannot replace one.
