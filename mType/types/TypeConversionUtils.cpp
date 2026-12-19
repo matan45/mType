@@ -167,6 +167,13 @@ namespace types {
         return false;
     }
 
+    bool TypeConversionUtils::isBoxClassFor(value::ValueType primitive, const std::string& className) {
+        return (primitive == value::ValueType::INT && className == "Int") ||
+               (primitive == value::ValueType::FLOAT && className == "Float") ||
+               (primitive == value::ValueType::BOOL && className == "Bool") ||
+               (primitive == value::ValueType::STRING && className == "String");
+    }
+
     std::vector<std::string> TypeConversionUtils::getTypeSuggestions(
         const std::string& unknownType,
         environment::registry::TypeCatalog& catalog) {

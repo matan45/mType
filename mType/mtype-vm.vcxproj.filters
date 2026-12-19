@@ -249,6 +249,9 @@
     <ClInclude Include="vm\compiler\visitors\AssignmentTarget.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\visitors\BoxUnboxing.hpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\visitors\ClassCompiler.hpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClInclude>
@@ -605,6 +608,9 @@
     <ClCompile Include="vm\bytecode\BytecodeProgram_FunctionRanges.cpp">
       <Filter>vm\bytecode</Filter>
     </ClCompile>
+    <ClCompile Include="vm\bytecode\BytecodeProgram_MethodKeyIndex.cpp">
+      <Filter>vm\bytecode</Filter>
+    </ClCompile>
     <ClCompile Include="vm\bytecode\BytecodeProgram_SerializeRead.cpp">
       <Filter>vm\bytecode</Filter>
     </ClCompile>
@@ -822,6 +828,9 @@
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\ArrayLiteralRetype.cpp">
+      <Filter>vm\compiler\visitors</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\compiler\visitors\BoxUnboxing.cpp">
       <Filter>vm\compiler\visitors</Filter>
     </ClCompile>
     <ClCompile Include="vm\compiler\visitors\ClassCompiler.cpp">

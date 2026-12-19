@@ -225,7 +225,12 @@ namespace vm::compiler::visitors
             // Methods used to require an exact match.
             const value::ValueType expectedPrimitive =
                 ::types::TypeConversionUtils::stringToValueType(resolvedExpectedType);
-            if (argType != value::ValueType::OBJECT &&
+            // MYT-649: an object argument must be the parameter's box (the
+            // call site unboxes it: BoxUnboxing); any object used to pass.
+            const bool boxArgument = argType == value::ValueType::OBJECT &&
+                ::types::TypeConversionUtils::isBoxClassFor(
+                    expectedPrimitive, ctx.typeInference.inferExpressionClassName(argument));
+            if (!boxArgument &&
                 !::types::TypeConversionUtils::canImplicitlyConvert(argType, expectedPrimitive))
             {
                 if (!dynamic_cast<ast::NullNode*>(argument))

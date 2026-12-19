@@ -94,7 +94,7 @@ RpDone|genericSuper|Object
 RpDone|head|interface=false abstract=false final=false value=false generic=false closed=false mods=1
 RpDone|interfaces| as []
 RpDone|methods|declared=0 all=4
-RpDone|probe|equals/1 missing, hashCode/0 missing
+RpDone|probe|equals/1 synthetic=true, hashCode/0 synthetic=true
 RpDone|super|Object
 RpDone|typeParameters|[] arguments=[]
 RpHolder|annotations|count=1 declared=1[RpTag{enabled=true,label=holder,names=h,note=null,ratio=0.500000,weight=1};]
@@ -150,9 +150,25 @@ RpOverloads|method|pick(s:string@0 count=0):string mods=1 async=false synthetic=
 RpOverloads|probe|equals/1 missing, hashCode/0 missing
 RpOverloads|super|Object
 RpOverloads|typeParameters|[] arguments=[]
-RpPersonBuilder|threw|Class not found: RpPersonBuilder
+RpPersonBuilder|annotations|count=0 declared=0[]
+RpPersonBuilder|ctor|() types=[] mods=1 by=RpPersonBuilder ann=count=0[]
+RpPersonBuilder|fields|declared=2 all=0
+RpPersonBuilder|field|age:int class=int nullable=false mods=2 by=RpPersonBuilder ann=[]
+RpPersonBuilder|field|name:string class=string nullable=false mods=2 by=RpPersonBuilder ann=[]
+RpPersonBuilder|genericInterfaces|[]
+RpPersonBuilder|genericSuper|Object
+RpPersonBuilder|head|interface=false abstract=false final=false value=false generic=false closed=false mods=1
+RpPersonBuilder|interfaces| as []
+RpPersonBuilder|methods|declared=3 all=7
+RpPersonBuilder|method|age(age:int@0 count=0):RpPersonBuilder mods=1 async=false synthetic=false generic=false by=RpPersonBuilder ann=[] returns=RpPersonBuilder types=[int] typeParameters=[]
+RpPersonBuilder|method|build():RpPerson mods=1 async=false synthetic=false generic=false by=RpPersonBuilder ann=[] returns=RpPerson types=[] typeParameters=[]
+RpPersonBuilder|method|name(name:string@0 count=0):RpPersonBuilder mods=1 async=false synthetic=false generic=false by=RpPersonBuilder ann=[] returns=RpPersonBuilder types=[string] typeParameters=[]
+RpPersonBuilder|probe|equals/1 missing, hashCode/0 missing
+RpPersonBuilder|super|Object
+RpPersonBuilder|typeParameters|[] arguments=[]
 RpPerson|annotations|count=2 declared=2[Data{};Builder{};]
 RpPerson|ctor|() types=[] mods=1 by=RpPerson ann=count=0[]
+RpPerson|ctor|(name:string@0 count=0, age:int@1 count=0) types=[string,int] mods=1 by=RpPerson ann=count=0[]
 RpPerson|fields|declared=2 all=0
 RpPerson|field|age:int class=int nullable=false mods=2 by=RpPerson ann=[]
 RpPerson|field|name:string class=string nullable=false mods=2 by=RpPerson ann=[]
@@ -160,8 +176,14 @@ RpPerson|genericInterfaces|[]
 RpPerson|genericSuper|Object
 RpPerson|head|interface=false abstract=false final=false value=false generic=false closed=false mods=1
 RpPerson|interfaces| as []
-RpPerson|methods|declared=0 all=4
-RpPerson|probe|equals/1 missing, hashCode/0 missing
+RpPerson|methods|declared=6 all=9
+RpPerson|method|builder():RpPersonBuilder mods=9 async=false synthetic=false generic=false by=RpPerson ann=[] returns=RpPersonBuilder types=[] typeParameters=[]
+RpPerson|method|getAge():int mods=1 async=false synthetic=false generic=false by=RpPerson ann=[] returns=int types=[] typeParameters=[]
+RpPerson|method|getName():string mods=1 async=false synthetic=false generic=false by=RpPerson ann=[] returns=string types=[] typeParameters=[]
+RpPerson|method|setAge(value:int@0 count=0):void mods=1 async=false synthetic=false generic=false by=RpPerson ann=[] returns=void types=[int] typeParameters=[]
+RpPerson|method|setName(value:string@0 count=0):void mods=1 async=false synthetic=false generic=false by=RpPerson ann=[] returns=void types=[string] typeParameters=[]
+RpPerson|method|toString():string mods=1 async=false synthetic=false generic=false by=RpPerson ann=[] returns=string types=[] typeParameters=[]
+RpPerson|probe|equals/1 synthetic=true, hashCode/0 synthetic=true
 RpPerson|super|Object
 RpPerson|typeParameters|[] arguments=[]
 RpPoint|annotations|count=0 declared=0[]
@@ -174,7 +196,7 @@ RpPoint|genericSuper|Object
 RpPoint|head|interface=false abstract=false final=false value=false generic=false closed=false mods=1
 RpPoint|interfaces| as []
 RpPoint|methods|declared=0 all=4
-RpPoint|probe|equals/1 missing, hashCode/0 missing
+RpPoint|probe|equals/1 synthetic=true, hashCode/0 synthetic=true
 RpPoint|super|Object
 RpPoint|typeParameters|[] arguments=[]
 RpShape|annotations|count=0 declared=0[]

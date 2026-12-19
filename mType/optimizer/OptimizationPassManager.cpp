@@ -157,7 +157,12 @@ namespace optimizer
                         "Pass '" + pass->getName() + "' failed: " + e.what()
                     );
                     lastResult.setSuccessful(false);
-                    return ast; // Exit on error
+                    // The pass owned the AST (it was moved into the call), so
+                    // there is nothing to return: rethrow, and the user sees
+                    // the pass's own error, e.g. StructuralEquality's
+                    // InheritanceException. It used to return the empty AST,
+                    // and compilation failed with "Cannot compile null AST root".
+                    throw;
                 }
             }
         }

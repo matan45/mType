@@ -13,6 +13,7 @@
 #include "../../../types/TypeDescriptors.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "ArrayLiteralElementType.hpp"
+#include "BoxUnboxing.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "GenericScopeHelper.hpp"
 #include "NumericWidening.hpp"
@@ -232,6 +233,8 @@ namespace vm::compiler::visitors
                 ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArrayLiteral(node->getValue(), elementType));
                 node->getValue()->accept(ctx.visitor);
             }
+            // MYT-649: `a[i] = boxed` on a string[] stores the string.
+            BoxUnboxing::unboxTo(ctx, elementType, node->getValue());
             // MYT-606: `a[i] = 3` on a float[] stores a float.
             NumericWidening::widenTo(ctx, elementType, node->getValue());
         }
@@ -299,6 +302,18 @@ namespace vm::compiler::visitors
         value::ValueType valueType = ctx.typeInference.inferExpressionType(node->getValue());
         bool isPrimitiveArray = (elementType == "int" || elementType == "float" ||
                                 elementType == "bool" || elementType == "string");
+        if (isPrimitiveArray)
+        {
+            // MYT-649: a primitive element takes the assignment rule of a
+            // variable of its type (`string[]` took any value: an object, an
+            // int, another array). int -> float widens, a box is unboxed by
+            // compileIndexAssignment, null goes only into a string.
+            ctx.typeValidator.validateAssignment(
+                ::types::TypeConversionUtils::stringToValueType(elementType), "",
+                valueType, ctx.typeInference.inferExpressionClassName(node->getValue()),
+                ctx.typeInference.isEffectivelyNullLiteral(node->getValue()), node->getLocation());
+            return;
+        }
         // MYT-600: a row of `Num[][]` is an array; rows are
         // validated too (`grid[0] = new Num(1)` used to compile).
         value::ValueType elementValueType = ::types::TypeConversionUtils::hasArraySuffix(elementType)

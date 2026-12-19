@@ -1,6 +1,7 @@
 #include "ClassCompiler.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "NumericWidening.hpp"
+#include "BoxUnboxing.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../validation/CompileTimeValidator.hpp"
@@ -516,6 +517,11 @@ namespace vm::compiler::visitors
                         ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArgument(
                             arguments[i].get(), hasExpectedType ? expectedType : ""));
                         arguments[i]->accept(ctx.visitor);
+                    }
+                    // MYT-649: a box argument to a primitive parameter arrives unboxed.
+                    if (hasExpectedType)
+                    {
+                        BoxUnboxing::unboxTo(ctx, expectedType, arguments[i].get());
                     }
                     // MYT-606: an int argument to a float parameter is a float.
                     if (hasExpectedType && !baseClassName.empty() && !(methodMetadata && methodMetadata->isNative))

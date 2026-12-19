@@ -12,6 +12,7 @@
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../ast/nodes/functions/ReturnNode.hpp"
 #include "ArrayLiteralRetype.hpp"
+#include "BoxUnboxing.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "NumericWidening.hpp"
 
@@ -50,14 +51,6 @@ namespace vm::compiler::visitors
                 return value::ValueType::ARRAY;
             }
             return value::ValueType::OBJECT;
-        }
-
-        bool isPrimitiveWrapperForValueType(const std::string& className, value::ValueType type)
-        {
-            return (className == "Int" && type == value::ValueType::INT) ||
-                   (className == "Float" && type == value::ValueType::FLOAT) ||
-                   (className == "Bool" && type == value::ValueType::BOOL) ||
-                   (className == "String" && type == value::ValueType::STRING);
         }
     }
 
@@ -142,7 +135,7 @@ namespace vm::compiler::visitors
                             bool canAutoBox = false;
                             if (expectedType == value::ValueType::OBJECT)
                             {
-                                if (isPrimitiveWrapperForValueType(validationReturnType, actualType))
+                                if (::types::TypeConversionUtils::isBoxClassFor(actualType, validationReturnType))
                                 {
                                     canAutoBox = true;
                                 }
@@ -160,7 +153,7 @@ namespace vm::compiler::visitors
                                 actualType == value::ValueType::OBJECT)
                             {
                                 std::string actualClassName = ctx.typeInference.inferExpressionClassName(returnValue);
-                                if (isPrimitiveWrapperForValueType(actualClassName, expectedType))
+                                if (::types::TypeConversionUtils::isBoxClassFor(expectedType, actualClassName))
                                 {
                                     canAutoBox = true;
                                 }
@@ -383,20 +376,15 @@ namespace vm::compiler::visitors
         }
 
         std::string actualClassName = ctx.typeInference.inferExpressionClassName(returnValue);
-        if (!isPrimitiveWrapperForValueType(actualClassName, expectedType))
+        if (!::types::TypeConversionUtils::isBoxClassFor(expectedType, actualClassName))
         {
             return false;
         }
 
-        // Push the wrapper, then unbox via Box.getValue() — mirrors the assignment
-        // path in StatementCompiler_Assignment.cpp:169-187 and the argument path
-        // in FunctionCallHelper_Emit.cpp.
+        // Push the wrapper, then unbox via Box.getValue(), like every other
+        // store into a primitive slot (BoxUnboxing).
         returnValue->accept(ctx.visitor);
-        size_t methodNameIndex = ctx.program.getConstantPool().addString("getValue");
-        ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD,
-                                     static_cast<uint64_t>(methodNameIndex),
-                                     0u,
-                                     returnValue);
+        BoxUnboxing::emitGetValue(ctx, returnValue);
         return true;
     }
 

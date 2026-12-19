@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <unordered_map>
 #include "ArrayLiteralRetype.hpp"
+#include "BoxUnboxing.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "GenericScopeHelper.hpp"
 #include "NumericWidening.hpp"
@@ -29,6 +30,7 @@ namespace vm::compiler::visitors
     {
         VoidValueCheck::requireValue(ctx, value);  // MYT-612
         validateStore(receiverType, fieldName, value, location);
+        emitUnboxing(receiverType, fieldName, value);  // MYT-649
         emitWidening(receiverType, fieldName, value);
     }
 
@@ -68,6 +70,20 @@ namespace vm::compiler::visitors
     {
         const auto* variable = dynamic_cast<const ast::nodes::expressions::VariableNode*>(receiver);
         return variable && variable->getName() == "this";
+    }
+
+    void FieldStoreCheck::emitUnboxing(const std::string& receiverType,
+                                       const std::string& fieldName,
+                                       ast::ASTNode* value) const
+    {
+        if (!value || receiverType.empty())
+        {
+            return;
+        }
+        if (auto target = resolveField(receiverType, fieldName))
+        {
+            BoxUnboxing::unboxTo(ctx, target->type, value);
+        }
     }
 
     void FieldStoreCheck::emitWidening(const std::string& receiverType,
@@ -155,7 +171,12 @@ namespace vm::compiler::visitors
             return; // unknown value type
         }
         std::string valueClassName = ctx.typeInference.inferExpressionClassName(value);
-        if (mentionsTypeParameter(valueClassName, target.owner))
+        // MYT-649: a type-parameter value is unchecked only for a class or
+        // array field; into a primitive field (`string s = this.t`) it is an
+        // object that is not a box, and is rejected.
+        const bool referenceTarget = target.type == value::ValueType::OBJECT ||
+                                     target.type == value::ValueType::ARRAY;
+        if (referenceTarget && mentionsTypeParameter(valueClassName, target.owner))
         {
             return;
         }

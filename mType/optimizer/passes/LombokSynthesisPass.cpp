@@ -12,6 +12,7 @@
 #include "../../ast/nodes/classes/MethodNode.hpp"
 #include "../../ast/nodes/classes/ConstructorNode.hpp"
 #include "../../ast/nodes/statements/ProgramNode.hpp"
+#include "shared/ImportClosure.hpp"
 
 namespace optimizer::passes
 {
@@ -24,14 +25,19 @@ namespace optimizer::passes
 
     namespace
     {
-        ClassRegistry buildClassRegistry(const ProgramNode* program)
+        // MYT-652: every class of the program and of the modules it imports, so
+        // a class extending an imported class sees its parent's fields.
+        ClassRegistry buildClassRegistry(const std::vector<ProgramNode*>& programs)
         {
             ClassRegistry registry;
-            for (const auto& stmt : program->getStatements())
+            for (const auto* program : programs)
             {
-                if (auto* classNode = dynamic_cast<ClassNode*>(stmt.get()))
+                for (const auto& stmt : program->getStatements())
                 {
-                    registry[classNode->getClassName()] = classNode;
+                    if (auto* classNode = dynamic_cast<ClassNode*>(stmt.get()))
+                    {
+                        registry.emplace(classNode->getClassName(), classNode);
+                    }
                 }
             }
             return registry;
@@ -230,22 +236,29 @@ namespace optimizer::passes
             return node;
         }
 
-        ClassRegistry registry = buildClassRegistry(program);
-
-        std::vector<std::unique_ptr<ASTNode>> newClasses;
+        // MYT-652: the classes of imported modules too (they were never
+        // synthesized: an imported @Data class had no getters).
+        const auto programs = shared::collectProgramClosure(program);
+        ClassRegistry registry = buildClassRegistry(programs);
         std::unordered_set<std::string> queuedBuilders;
 
-        for (const auto& stmt : program->getStatements())
+        for (auto* module : programs)
         {
-            auto* classNode = dynamic_cast<ClassNode*>(stmt.get());
-            if (!classNode) continue;
-            processClass(classNode, registry, newClasses, queuedBuilders);
-        }
+            std::vector<std::unique_ptr<ASTNode>> newClasses;
+            for (const auto& stmt : module->getStatements())
+            {
+                auto* classNode = dynamic_cast<ClassNode*>(stmt.get());
+                if (!classNode) continue;
+                processClass(classNode, registry, newClasses, queuedBuilders);
+            }
 
-        // Append companion builder classes after the walk (iterator safety).
-        for (auto& cls : newClasses)
-        {
-            program->addStatement(std::move(cls));
+            // Append companion builder classes after the walk (iterator
+            // safety), to the module that declares their class: it is compiled
+            // and registered with that module.
+            for (auto& cls : newClasses)
+            {
+                module->addStatement(std::move(cls));
+            }
         }
 
         auto endTime = std::chrono::high_resolution_clock::now();

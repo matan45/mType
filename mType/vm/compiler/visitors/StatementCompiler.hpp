@@ -68,8 +68,6 @@ namespace vm::compiler::visitors
         // against the declared type and emits the auto-unbox call when a Box value
         // initializes a primitive variable.
         void validateDeclarationValue(ast::AssignmentNode* node, ast::ASTNode* value, bool autoBoxed);
-        void emitDeclarationAutoUnbox(ast::ASTNode* value, value::ValueType varType,
-                                      value::ValueType valueType, const std::string& valueClassName);
         void emitVariableDeclaration(ast::AssignmentNode* node);
         void emitVariableReassignment(ast::AssignmentNode* node, const AssignmentTarget& target);
         void emitStaticFieldStore(ast::AssignmentNode* node);

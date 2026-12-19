@@ -276,6 +276,13 @@ class RpUse {
         if (a.equals(new RpPoint(1, 2))) {
             total = total + 1;
         }
+        // MYT-652: Lombok members of RpPerson (declared in this imported file)
+        // exist on every load path; the corpus could not call them before.
+        RpPerson person = RpPerson::builder().name("rp").age(1).build();
+        person.setAge(person.getAge() + 1);
+        if (person.getName() == "rp") {
+            total = total + person.getAge();
+        }
         return total + RpSingleton::get().hashCode() * 0 + new RpVec(1, 2).sum();
     }
 }

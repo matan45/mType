@@ -3,6 +3,7 @@
 #include "../../../types/TypeConversionUtils.hpp"
 #include "VoidValueCheck.hpp"
 #include "ArrayLiteralRetype.hpp"
+#include "BoxUnboxing.hpp"
 #include "FieldStoreCheck.hpp"
 #include "InferredLocalType.hpp"
 #include "NumericWidening.hpp"
@@ -56,7 +57,7 @@ namespace vm::compiler::visitors
         }
         if (targetType != value::ValueType::OBJECT)
         {
-            emitDeclarationAutoUnbox(value, targetType, valueType, valueClassName);
+            BoxUnboxing::unboxTo(ctx, targetType, value, valueType, valueClassName);
         }
     }
 

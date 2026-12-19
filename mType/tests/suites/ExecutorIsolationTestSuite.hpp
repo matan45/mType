@@ -18,5 +18,10 @@ namespace tests::testSuite
         ExecutorIsolationTestSuite() : TestSuite("Executor Isolation Test Suite") {}
 
         void setupTests() override;
+
+    private:
+        // MYT-650: MethodResolver's prefix fallback through the method-key
+        // index (ExecutorIsolationTestSuite_MethodResolver.cpp).
+        void setupMethodResolverTests();
     };
 }

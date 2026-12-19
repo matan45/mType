@@ -52,6 +52,13 @@ namespace types {
         static bool canImplicitlyConvert(value::ValueType from, value::ValueType to);
 
         /**
+         * PHASE 4 / MYT-649: `className` is the box class of `primitive`
+         * (Int/int, Float/float, Bool/bool, String/string). An object reaches a
+         * primitive slot only as its box, and is unboxed there.
+         */
+        static bool isBoxClassFor(value::ValueType primitive, const std::string& className);
+
+        /**
          * Get type suggestions for unknown type names
          */
         static std::vector<std::string> getTypeSuggestions(

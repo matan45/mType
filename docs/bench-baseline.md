@@ -344,6 +344,24 @@ A/B of the control (the Release build at HEAD `01194ba2`, run from a `git archiv
   - `field_compare_hot` (JIT) read +4.8 % (p 0.008) against the Release control. Against a control built from HEAD the same way as the candidate (`build.bat --src` of a `git archive` export, same translation units, same link), it reads +2.9 % (p 0.008). Its hot loop is an OSR-compiled top-level loop of field compares that runs no changed code (the one changed instruction is the `print` after it). Step against step, the JIT call-site cache moved it +1.9 % (p 0.024), with identical JIT statistics. That is within the code-placement noise noted on 2026-12-04 for tight loops.
 - **New, MYT-562:** the `lib/reflect` import costs about 15 ms per process start (13 ms inside `--benchmark`). The probes and numbers are in `docs/spikes/MYT-562-import-free-reflection.md`. They correct the MYT-560 note that each figure included about 350 ms of startup.
 
+### MYT-650: native Object methods without a scan (2026-12-19, branch MYT-649-650-652)
+
+A/B of a control built from HEAD `626dd3fc` (a `git archive` export compiled with the Release flags of every translation unit, same link) against the candidate built the same way from the working tree, which also holds MYT-649 and MYT-652. Alternating, 3 rounds of `--benchmark=<file> --benchmark-iterations=5`, pinned to the P-cores, no build running. Median of the run medians in ms (`collections_hash_user_class_hot` with the JIT: 9 rounds).
+
+| Benchmark | JIT ctl | JIT new | ratio | `--no-jit` ctl | `--no-jit` new | ratio |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `object_native_methods_hot` | 1258.10 | 488.76 | 0.388 | 1405.24 | 636.49 | 0.453 |
+| `object_native_methods_filler_hot` | 2225.72 | 503.19 | 0.226 | 2359.31 | 646.26 | 0.274 |
+| `reflection_getclass_hot` | 84.02 | 81.47 | 0.970 | 232.21 | 233.23 | 1.004 |
+| `collections_hash_user_class_hot` | 338.51 | 341.54 | 1.009 | 752.52 | 757.13 | 1.006 |
+| `map_hashmap_int_hot` | 390.71 | 391.63 | 1.002 | 648.40 | 647.32 | 0.998 |
+| `object_alloc` | 322.76 | 318.96 | 0.988 | 1426.13 | 1419.98 | 0.996 |
+
+- **Cause.** A call of `hashCode`, `toString` or `equals` on a class that declares none misses the exact bytecode lookup, and `MethodResolver`'s prefix fallback then scanned every function of the program and of each loaded program, on every call (the interpreter's IC path resolves twice). The new per-program index (`BytecodeProgram::findFunctionByMethodKey`) answers the fallback with one hash lookup per program and picks the function the scan picked.
+- **The cost no longer grows with the program.** `object_native_methods_filler_hot` is `object_native_methods_hot` plus a class of 300 one-line methods. The filler made the loop 1.77× as slow with the JIT and 1.68× with `--no-jit` on the control; on the candidate 1.03× and 1.02× (about 14 ms, the compile of the 300 methods, is in the wall time). Run ranges do not overlap (e.g. JIT, filler: control 2187–2227, candidate 497–504).
+- **`reflection_getclass_hot`** no longer takes this path (MYT-547 compiles `getClass()` to `__reflect_getClassMirror`): −3.0 % with the JIT, +0.4 % with `--no-jit`, within noise. The ticket's 14 % regression was measured before MYT-547.
+- **Sentinels** (`collections_hash_user_class_hot`, `map_hashmap_int_hot`, `object_alloc`) move under 1 %. The 3-round JIT median of `collections_hash_user_class_hot` read +3.3 % with one slow control run; 9 rounds read +0.9 %.
+
 ### `list_sort_hot`: sorted and reversed input
 
 `SortUtils::quicksort` (`mType/tests/testFiles/lib/utils/SortUtils.mt:24-49`)

@@ -91,6 +91,38 @@ namespace tests::testSuite
         addOutputVerificationTest("Synthesized getter/setter in a hot loop (JIT/OSR)",
                                   passPath + "getter_setter_hotloop_pass.mt");
 
+        // --- MYT-652: a class declared in an imported file ---
+        // (synthesis walked the root file only: an imported class had no Lombok
+        // members, no builder and no structural equals/hashCode). The helper
+        // modules live in pass/imported/ and are not tests themselves.
+
+        addOutputVerificationTest("MYT-652 Imported @Data class has accessors, toString and equals",
+                                  passPath + "import_data_accessors_pass.mt");
+
+        addOutputVerificationTest("MYT-652 Imported @Builder class has builder() and its companion",
+                                  passPath + "import_builder_pass.mt");
+
+        addOutputVerificationTest("MYT-652 Builder through a selective import",
+                                  passPath + "import_selective_builder_pass.mt");
+
+        addOutputVerificationTest("MYT-652 Imported @ToString and constructor annotations",
+                                  passPath + "import_tostring_ctors_pass.mt");
+
+        addOutputVerificationTest("MYT-652 @Data class two imports away, imported twice",
+                                  passPath + "import_transitive_data_pass.mt");
+
+        addOutputVerificationTest("MYT-652 Local @Builder class extends an imported class",
+                                  passPath + "import_parent_local_builder_pass.mt");
+
+        addOutputVerificationTest("MYT-652 Imported int-only class has structural equals/hashCode",
+                                  passPath + "import_structural_equality_pass.mt");
+
+        addMtcRoundTripTest("MYT-652 Imported @Builder class (.mtc)",
+                            passPath + "import_builder_pass.mt");
+
+        addMtcRoundTripTest("MYT-652 Imported @Data class (.mtc)",
+                            passPath + "import_data_accessors_pass.mt");
+
         // ===== ERROR TESTS =====
 
         addTestFromFile("@Getter on function rejected (@Target)",
@@ -136,5 +168,18 @@ namespace tests::testSuite
                         errorPath + "setter_on_function_error.mt",
                         TestType::ERROR_EXPECTED,
                         "cannot be applied to");
+
+        // The structural-equality parent conflict reports its own error (the
+        // optimizer used to lose it: "Cannot compile null AST root"). MYT-652:
+        // the rule sees an imported parent too.
+        addTestFromFile("Child of a parent with its own equals/hashCode must override both",
+                        errorPath + "parent_equals_conflict_error.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class 'Child' inherits from 'EqualsParent' which declares its own hashCode/equals");
+
+        addTestFromFile("MYT-652 Child of an imported parent with its own equals/hashCode",
+                        errorPath + "import_parent_equals_conflict_error.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class 'Child' inherits from 'ImpEqualsParent' which declares its own hashCode/equals");
     }
 }

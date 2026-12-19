@@ -671,6 +671,12 @@ namespace tests::testSuite
                                   benchmarkPath + "reflection_field_getset_hot.mt");
         addOutputVerificationTest("Benchmark: reflection_getclass_hot",
                                   benchmarkPath + "reflection_getclass_hot.mt");
+        // MYT-650: the same native Object methods with and without a class of
+        // 300 methods (the cost no longer grows with the program).
+        addOutputVerificationTest("Benchmark: object_native_methods_hot",
+                                  benchmarkPath + "object_native_methods_hot.mt");
+        addOutputVerificationTest("Benchmark: object_native_methods_filler_hot",
+                                  benchmarkPath + "object_native_methods_filler_hot.mt");
         addOutputVerificationTest("Benchmark: reflection_invoke_hot",
                                   benchmarkPath + "reflection_invoke_hot.mt");
         addOutputVerificationTest("Benchmark: reflection_lookup_hot",

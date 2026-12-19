@@ -781,5 +781,15 @@ namespace tests::testSuite
                         errorPath + "myt632FinalFieldSecondStoreHot.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot assign to final field 'c'");
+
+        // === MYT-650: native Object methods behind the method-key index ===
+        // hashCode/toString/equals of a class without them run natively once
+        // the bytecode lookup misses; that lookup no longer scans every
+        // function. The answers (and lib/Object.mt's bodies when imported)
+        // are unchanged in both tiers.
+        addOutputVerificationTest("MYT-650 Native Object Methods Answer As Before",
+                        passPath + "myt650NativeObjectMethods.mt");
+        addOutputVerificationTest("MYT-650 lib/Object.mt Bodies Still Win When Imported",
+                        passPath + "myt650ObjectLibImported.mt");
     }
 }

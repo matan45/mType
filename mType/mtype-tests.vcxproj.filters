@@ -256,6 +256,12 @@
     <Filter Include="testFiles\exe\lambda\src">
       <UniqueIdentifier>{F0BCABC3-DCE1-FA43-052D-E0D3F1B0F961}</UniqueIdentifier>
     </Filter>
+    <Filter Include="testFiles\exe\lombok">
+      <UniqueIdentifier>{DCD29512-C861-1FDC-7180-33D75DEE2F82}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\exe\lombok\src">
+      <UniqueIdentifier>{F39ED73C-DFC3-26BD-080F-0C4DF49225DB}</UniqueIdentifier>
+    </Filter>
     <Filter Include="testFiles\exe\nullsafety">
       <UniqueIdentifier>{FF8C191E-EBB1-689E-14FD-4D2E008167BC}</UniqueIdentifier>
     </Filter>
@@ -580,8 +586,17 @@
     <Filter Include="testFiles\lombok\error">
       <UniqueIdentifier>{44044F0B-30FE-775D-196B-0E6E0504DEC9}</UniqueIdentifier>
     </Filter>
+    <Filter Include="testFiles\lombok\error\imported">
+      <UniqueIdentifier>{D7E2018F-43C6-10CF-4CC9-3E0BB82BD71F}</UniqueIdentifier>
+    </Filter>
     <Filter Include="testFiles\lombok\pass">
       <UniqueIdentifier>{9191BA74-FDFD-756F-C6F1-0DCD321D98D7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\lombok\pass\imported">
+      <UniqueIdentifier>{C4B6E9C9-B0DC-B330-9922-39FC85E7D8FC}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\lombok\pass\imported\chain">
+      <UniqueIdentifier>{365B4D20-2242-0F18-CB92-7535B758887E}</UniqueIdentifier>
     </Filter>
     <Filter Include="testFiles\modifiers">
       <UniqueIdentifier>{E9CE7042-5530-4E50-DE9D-94024AFE840F}</UniqueIdentifier>
@@ -783,6 +798,9 @@
     </Filter>
     <Filter Include="testFiles\reflection\pass">
       <UniqueIdentifier>{98C82D8C-048B-6116-4D3B-F0A2B93C3AF4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="testFiles\reflection\pass\proxyImported">
+      <UniqueIdentifier>{ADC377F7-1953-39E2-224F-1AFA8E5D74EE}</UniqueIdentifier>
     </Filter>
     <Filter Include="testFiles\scriptapi">
       <UniqueIdentifier>{D6B8AF20-421A-8D2E-CB87-D3E037E8C3ED}</UniqueIdentifier>
@@ -1086,6 +1104,9 @@
       <Filter>suites</Filter>
     </ClCompile>
     <ClCompile Include="tests\suites\ExecutorIsolationTestSuite.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\suites\ExecutorIsolationTestSuite_MethodResolver.cpp">
       <Filter>suites</Filter>
     </ClCompile>
     <ClCompile Include="tests\suites\GCTestSuite.cpp">
@@ -3976,6 +3997,18 @@
     <None Include="tests\testFiles\benchmarks\object_alloc_nested.mt">
       <Filter>testFiles\benchmarks</Filter>
     </None>
+    <None Include="tests\testFiles\benchmarks\object_native_methods_filler_hot.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\object_native_methods_filler_hot.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\object_native_methods_hot.expected">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
+    <None Include="tests\testFiles\benchmarks\object_native_methods_hot.mt">
+      <Filter>testFiles\benchmarks</Filter>
+    </None>
     <None Include="tests\testFiles\benchmarks\overload_dispatch_hot.expected">
       <Filter>testFiles\benchmarks</Filter>
     </None>
@@ -6029,6 +6062,18 @@
       <Filter>testFiles\class\pass</Filter>
     </None>
     <None Include="tests\testFiles\class\pass\myt632FinalFieldsAssignedInConstructor.mt">
+      <Filter>testFiles\class\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\class\pass\myt650NativeObjectMethods.expected">
+      <Filter>testFiles\class\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\class\pass\myt650NativeObjectMethods.mt">
+      <Filter>testFiles\class\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\class\pass\myt650ObjectLibImported.expected">
+      <Filter>testFiles\class\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\class\pass\myt650ObjectLibImported.mt">
       <Filter>testFiles\class\pass</Filter>
     </None>
     <None Include="tests\testFiles\class\pass\nullHandling.expected">
@@ -10206,6 +10251,15 @@
     </None>
     <None Include="tests\testFiles\exe\lambda\src\Main.mt">
       <Filter>testFiles\exe\lambda\src</Filter>
+    </None>
+    <None Include="tests\testFiles\exe\lombok\LombokExe.expected">
+      <Filter>testFiles\exe\lombok</Filter>
+    </None>
+    <None Include="tests\testFiles\exe\lombok\src\Main.mt">
+      <Filter>testFiles\exe\lombok\src</Filter>
+    </None>
+    <None Include="tests\testFiles\exe\lombok\src\Person.mt">
+      <Filter>testFiles\exe\lombok\src</Filter>
     </None>
     <None Include="tests\testFiles\exe\nullsafety\NullSafetyExe.expected">
       <Filter>testFiles\exe\nullsafety</Filter>
@@ -16207,6 +16261,15 @@
     <None Include="tests\testFiles\lombok\error\getter_on_function_error.mt">
       <Filter>testFiles\lombok\error</Filter>
     </None>
+    <None Include="tests\testFiles\lombok\error\import_parent_equals_conflict_error.mt">
+      <Filter>testFiles\lombok\error</Filter>
+    </None>
+    <None Include="tests\testFiles\lombok\error\imported\ImpEqualsParent.mt">
+      <Filter>testFiles\lombok\error\imported</Filter>
+    </None>
+    <None Include="tests\testFiles\lombok\error\parent_equals_conflict_error.mt">
+      <Filter>testFiles\lombok\error</Filter>
+    </None>
     <None Include="tests\testFiles\lombok\error\setter_final_skip_error.mt">
       <Filter>testFiles\lombok\error</Filter>
     </None>
@@ -16317,6 +16380,69 @@
     </None>
     <None Include="tests\testFiles\lombok\pass\getter_setter_only_pass.mt">
       <Filter>testFiles\lombok\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\lombok\pass\import_builder_pass.expected">
+      <Filter>testFiles\lombok\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\lombok\pass\import_builder_pass.mt">
+      <Filter>testFiles\lombok\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\lombok\pass\import_data_accessors_pass.expected">
+      <Filter>testFiles\lombok\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\lombok\pass\import_data_accessors_pass.mt">
+      <Filter>testFiles\lombok\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\lombok\pass\import_parent_local_builder_pass.expected">
+      <Filter>testFiles\lombok\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\lombok\pass\import_parent_local_builder_pass.mt">
+      <Filter>testFiles\lombok\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\lombok\pass\import_selective_builder_pass.expected">
+      <Filter>testFiles\lombok\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\lombok\pass\import_selective_builder_pass.mt">
+      <Filter>testFiles\lombok\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\lombok\pass\import_structural_equality_pass.expected">
+      <Filter>testFiles\lombok\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\lombok\pass\import_structural_equality_pass.mt">
+      <Filter>testFiles\lombok\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\lombok\pass\import_tostring_ctors_pass.expected">
+      <Filter>testFiles\lombok\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\lombok\pass\import_tostring_ctors_pass.mt">
+      <Filter>testFiles\lombok\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\lombok\pass\import_transitive_data_pass.expected">
+      <Filter>testFiles\lombok\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\lombok\pass\import_transitive_data_pass.mt">
+      <Filter>testFiles\lombok\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\lombok\pass\imported\ImpBase.mt">
+      <Filter>testFiles\lombok\pass\imported</Filter>
+    </None>
+    <None Include="tests\testFiles\lombok\pass\imported\ImpCtorBox.mt">
+      <Filter>testFiles\lombok\pass\imported</Filter>
+    </None>
+    <None Include="tests\testFiles\lombok\pass\imported\ImpPerson.mt">
+      <Filter>testFiles\lombok\pass\imported</Filter>
+    </None>
+    <None Include="tests\testFiles\lombok\pass\imported\ImpPoint.mt">
+      <Filter>testFiles\lombok\pass\imported</Filter>
+    </None>
+    <None Include="tests\testFiles\lombok\pass\imported\chain\ChainA.mt">
+      <Filter>testFiles\lombok\pass\imported\chain</Filter>
+    </None>
+    <None Include="tests\testFiles\lombok\pass\imported\chain\ChainB.mt">
+      <Filter>testFiles\lombok\pass\imported\chain</Filter>
+    </None>
+    <None Include="tests\testFiles\lombok\pass\imported\chain\ChainC.mt">
+      <Filter>testFiles\lombok\pass\imported\chain</Filter>
     </None>
     <None Include="tests\testFiles\lombok\pass\noargs_data_combo_pass.expected">
       <Filter>testFiles\lombok\pass</Filter>
@@ -19171,6 +19297,15 @@
     <None Include="tests\testFiles\reflection\pass\proxyHotLoop.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\pass\proxyImported\ImpGreeter.mt">
+      <Filter>testFiles\reflection\pass\proxyImported</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\proxyImportedInterface.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\proxyImportedInterface.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\pass\proxyMatchesHandWritten.expected">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
@@ -20248,6 +20383,63 @@
     <None Include="tests\testFiles\typeChecking\error\myt613ReturnValueFromVoidMethod.mt">
       <Filter>testFiles\typeChecking\error</Filter>
     </None>
+    <None Include="tests\testFiles\typeChecking\error\myt649ArrayToStringArrayElement.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt649ClassHandleToString.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt649FloatToIntArrayElement.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt649IntToStringArrayElement.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt649ObjectToIntArrayElement.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt649ObjectToIntMethodParam.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt649ObjectToStringArrayElement.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt649ObjectToStringField.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt649ObjectToStringFieldInit.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt649ObjectToStringLocal.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt649ObjectToStringMethodParam.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt649ObjectToStringReassign.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt649ObjectToStringStaticMethodParam.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt649ObjectToStringTopLevel.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt649ObjectTypedToString.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt649TypeParamToString.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt649TypeParamToStringField.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt649WrongBoxToString.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\error\myt649WrongBoxToStringMethodParam.mt">
+      <Filter>testFiles\typeChecking\error</Filter>
+    </None>
     <None Include="tests\testFiles\typeChecking\error\namespaceReturnTypesMismatch.mt">
       <Filter>testFiles\typeChecking\error</Filter>
     </None>
@@ -20594,6 +20786,24 @@
       <Filter>testFiles\typeChecking\pass</Filter>
     </None>
     <None Include="tests\testFiles\typeChecking\pass\myt613BareReturnsCompile.mt">
+      <Filter>testFiles\typeChecking\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\pass\myt649NullLiteralIntoString.expected">
+      <Filter>testFiles\typeChecking\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\pass\myt649NullLiteralIntoString.mt">
+      <Filter>testFiles\typeChecking\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\pass\myt649PrimitiveBoxesToSlots.expected">
+      <Filter>testFiles\typeChecking\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\pass\myt649PrimitiveBoxesToSlots.mt">
+      <Filter>testFiles\typeChecking\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\pass\myt649StringBoxToString.expected">
+      <Filter>testFiles\typeChecking\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\typeChecking\pass\myt649StringBoxToString.mt">
       <Filter>testFiles\typeChecking\pass</Filter>
     </None>
     <None Include="tests\testFiles\typeChecking\pass\nullAssignment.expected">

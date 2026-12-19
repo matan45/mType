@@ -9,6 +9,7 @@
 #include "../../ast/nodes/classes/ClassNode.hpp"
 #include "../../ast/nodes/classes/MethodNode.hpp"
 #include "../../ast/nodes/statements/ProgramNode.hpp"
+#include "shared/ImportClosure.hpp"
 
 namespace optimizer::passes
 {
@@ -19,17 +20,21 @@ namespace optimizer::passes
 
     namespace
     {
-        // Build a "ClassName -> ClassNode*" map for in-program parent walks.
-        // Imported classes from other modules are NOT included; the policy
-        // soft-skips synthesis for cross-module inheritance.
-        ClassRegistry buildClassRegistry(const ProgramNode* program)
+        // Build a "ClassName -> ClassNode*" map for parent walks. MYT-652: it
+        // holds the classes of every imported module too, so a class extending
+        // an imported class composes with (or, when the parent has no
+        // equals/hashCode, defers to) that parent, as in one file.
+        ClassRegistry buildClassRegistry(const std::vector<ast::nodes::statements::ProgramNode*>& programs)
         {
             ClassRegistry registry;
-            for (const auto& stmt : program->getStatements())
+            for (const auto* program : programs)
             {
-                if (auto* classNode = dynamic_cast<ClassNode*>(stmt.get()))
+                for (const auto& stmt : program->getStatements())
                 {
-                    registry[classNode->getClassName()] = classNode;
+                    if (auto* classNode = dynamic_cast<ClassNode*>(stmt.get()))
+                    {
+                        registry.emplace(classNode->getClassName(), classNode);
+                    }
                 }
             }
             return registry;
@@ -154,17 +159,22 @@ namespace optimizer::passes
             return node;
         }
 
-        ClassRegistry registry = buildClassRegistry(program);
+        // MYT-652: the classes of imported modules too.
+        const auto programs = shared::collectProgramClosure(program);
+        ClassRegistry registry = buildClassRegistry(programs);
 
-        for (const auto& stmt : program->getStatements())
+        for (auto* module : programs)
         {
-            auto* classNode = dynamic_cast<ClassNode*>(stmt.get());
-            if (!classNode) continue;
+            for (const auto& stmt : module->getStatements())
+            {
+                auto* classNode = dynamic_cast<ClassNode*>(stmt.get());
+                if (!classNode) continue;
 
-            auto [synthHash, synthEq] = synthesizeForClass(classNode, registry);
-            if (synthHash) ++hashCodeSynthesized;
-            if (synthEq) ++equalsSynthesized;
-            if (synthHash || synthEq) ++classesSynthesized;
+                auto [synthHash, synthEq] = synthesizeForClass(classNode, registry);
+                if (synthHash) ++hashCodeSynthesized;
+                if (synthEq) ++equalsSynthesized;
+                if (synthHash || synthEq) ++classesSynthesized;
+            }
         }
 
         auto endTime = std::chrono::high_resolution_clock::now();
