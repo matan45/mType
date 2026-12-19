@@ -43,6 +43,10 @@ namespace validation
          * Java's TYPE target); duplicates are rejected; `@Script` and
          * `@EntryPoint`, which need a class body, are rejected.
          *
+         * MYT-651: each method's annotations are checked as METHOD uses and
+         * its parameters' as PARAMETER uses (duplicates, @Target, defaults);
+         * `@Override` must redeclare a method of an extended interface.
+         *
          * @throws TypeException on an invalid annotation
          */
         static void validateInterfaceAnnotations(
@@ -145,6 +149,19 @@ namespace validation
             const char* hostKindLabel);
 
     private:
+        // One parameter's annotations: duplicates, then each as a PARAMETER use.
+        static void validateParameterAnnotations(
+            const std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>& annotations,
+            const std::shared_ptr<Environment>& environment);
+
+        // MYT-651: `@Override` on an interface method needs a method of the
+        // same name and parameter count in an extended interface.
+        static void validateInterfaceOverride(
+            const MethodSignature& signature,
+            const InterfaceDefinition& interfaceDefinition,
+            const std::shared_ptr<Environment>& environment,
+            const SourceLocation& location);
+
         /**
          * @brief Find a matching method in the parent class hierarchy
          *

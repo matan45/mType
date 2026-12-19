@@ -61,4 +61,31 @@ namespace vm::compiler::registration
         }
         return true;
     }
+
+    std::vector<bytecode::BytecodeProgram::AnnotationData> retainedAnnotationData(
+        const AnnotationNodeList& nodes,
+        const std::shared_ptr<environment::Environment>& environment)
+    {
+        std::vector<bytecode::BytecodeProgram::AnnotationData> retained;
+        for (const auto& annotationNode : nodes)
+        {
+            if (!annotationNode || !shouldRetainAnnotation(*annotationNode, environment)) continue;
+            bytecode::BytecodeProgram::AnnotationData data;
+            populateAnnotationData(data, *annotationNode);
+            retained.push_back(std::move(data));
+        }
+        return retained;
+    }
+
+    std::vector<std::vector<bytecode::BytecodeProgram::AnnotationData>> retainedParameterAnnotationData(
+        const std::vector<AnnotationNodeList>& perParameter, size_t parameterCount,
+        const std::shared_ptr<environment::Environment>& environment)
+    {
+        std::vector<std::vector<bytecode::BytecodeProgram::AnnotationData>> result(parameterCount);
+        for (size_t i = 0; i < parameterCount && i < perParameter.size(); ++i)
+        {
+            result[i] = retainedAnnotationData(perParameter[i], environment);
+        }
+        return result;
+    }
 }

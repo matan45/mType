@@ -202,6 +202,16 @@ namespace vm::bytecode
         BytecodeIOHelper::writePrimitive(out, sig.returnNullable);  // v16
         BytecodeIOHelper::writePrimitiveVector(out, sig.parameterNullable);  // v17
         BytecodeIOHelper::writeStringVectorList(out, sig.genericTypeParameterBounds);  // v19
+        // v20 (MYT-651): async, the method's annotations, then one list per
+        // parameter (parallel to parameterNames, padded with empty lists).
+        BytecodeIOHelper::writePrimitive(out, sig.isAsync);
+        writeAnnotationList(out, sig.annotations);
+        size_t paramCount = sig.parameterNames.size();
+        out.write(reinterpret_cast<const char*>(&paramCount), sizeof(paramCount));
+        static const std::vector<AnnotationData> none;
+        for (size_t i = 0; i < paramCount; ++i) {
+            writeAnnotationList(out, i < sig.parameterAnnotations.size() ? sig.parameterAnnotations[i] : none);
+        }
     }
 
     void BytecodeProgram::writeInterfaceMetadata(std::ostream& out, const InterfaceMetadata& meta) const {

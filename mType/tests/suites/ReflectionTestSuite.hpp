@@ -72,6 +72,13 @@ namespace tests::testSuite
         // MYT-561: interface proxies, experimental (ReflectionTestSuite_Proxies.cpp).
         void setupMyt561Tests();
 
+        // MYT-651: interface method facts, async and annotations
+        // (ReflectionTestSuite_Annotations.cpp).
+        void setupMyt651Tests();
+
+        // MYT-656: closed supertypes (ReflectionTestSuite_Views.cpp).
+        void setupMyt656Tests();
+
         // MYT-538: a canary is a fixture holding the desired output of a
         // known defect. It is skipped, with today's behaviour as the reason,
         // until the story named in `name` fixes the defect and sets `fixed`.

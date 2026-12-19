@@ -4,8 +4,10 @@
 // nothing, so the library holds these types only, and every name starts
 // with Rp. The kinds the story asks for: generic, interface, abstract,
 // value, async, structural-equality, Lombok, annotated, overloaded and
-// private-constructor classes. Interface methods carry no annotations here:
-// the bytecode format does not record them yet (canary interfaceMethodFacts).
+// private-constructor classes. MYT-651: RpWorker's methods carry
+// annotations (one leaving its defaults out), an annotated parameter,
+// @Override and an async method (bytecode format v20). MYT-656:
+// RpSquareCell extends the closed RpCell<RpSquare> (getGenericSuperclass).
 // MYT-554: RpFamily is @Inherited (RpSquare sees RpBase's), RpDraft is
 // SOURCE-only (stripped on every load path).
 
@@ -136,6 +138,32 @@ class RpDone {
     public constructor(int code) {
         this.code = code;
     }
+}
+
+// MYT-656: a closed generic superclass on every load path.
+class RpCell<T extends RpShape> {
+    public T content;
+
+    public constructor(T content) {
+        this.content = content;
+    }
+}
+
+class RpSquareCell extends RpCell<RpSquare> {
+    public constructor(RpSquare square) : super(square) {
+    }
+}
+
+// MYT-651: the facts of interface methods on every load path.
+interface RpWorker extends RpNamed {
+    @RpTag(label = "work", names = [])
+    function work(@RpTag(label = "count", names = []) int n, string plain): int;
+
+    @RpMarker
+    function async later(): Promise<RpDone>;
+
+    @Override
+    function name(): string;
 }
 
 class RpJob {

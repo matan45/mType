@@ -276,6 +276,8 @@ namespace tests::testSuite
         setupMyt557Tests();
         setupMyt558Tests();
         setupMyt561Tests();
+        setupMyt651Tests();
+        setupMyt656Tests();
     }
 
     void ReflectionTestSuite::setupMyt544Tests()

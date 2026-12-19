@@ -135,6 +135,7 @@ namespace tests::testSuite
         setupSerializationTests();
         setupFormatV16Tests();
         setupFormatV19Tests();
+        setupFormatV20Tests();
         setupProcessStateTests();
         setupWorkerThreadTests();
         setupNetErrorTests();

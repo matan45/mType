@@ -389,19 +389,21 @@ namespace tests::testSuite
                 const std::string bytes = ss.str();
                 uint32_t written = 0;
                 std::memcpy(&written, bytes.data() + 4, sizeof(written));
-                require(written == vm::bytecode::BYTECODE_FORMAT_VERSION && written == 19,
-                        "the writer records version 19, got " + std::to_string(written));
+                // MYT-651: format v20 (MYT-482 moves to v21).
+                require(written == vm::bytecode::BYTECODE_FORMAT_VERSION && written == 20,
+                        "the writer records version 20, got " + std::to_string(written));
 
                 auto load = [](std::istream& in) { BytecodeProgram::deserialize(in); };
-                for (uint32_t old : {uint32_t{14}, uint32_t{18}})
+                for (uint32_t old : {uint32_t{14}, uint32_t{18}, uint32_t{19}})
                 {
                     const std::string error = loadError(withVersion(bytes, 4, old), load);
                     require(error.find("recompile from source") != std::string::npos,
                             "version " + std::to_string(old) + ": expected the recompile message, got '" + error + "'");
                 }
-                const std::string newer = loadError(withVersion(bytes, 4, 20), load);
+                const uint32_t next = vm::bytecode::BYTECODE_FORMAT_VERSION + 1;
+                const std::string newer = loadError(withVersion(bytes, 4, next), load);
                 require(newer.find("upgrade the interpreter") != std::string::npos,
-                        "version 20: expected the upgrade message, got '" + newer + "'");
+                        "version " + std::to_string(next) + ": expected the upgrade message, got '" + newer + "'");
                 require(loadError(bytes, load).empty(), "the current version loads");
             });
 
@@ -419,7 +421,7 @@ namespace tests::testSuite
                 require(payload != std::string::npos, "embedded bytecode magic not found");
 
                 auto load = [](std::istream& in) { project::mtclib::MtcLibSerializer::deserialize(in); };
-                const std::string error = loadError(withVersion(bytes, payload + 4, 18), load);
+                const std::string error = loadError(withVersion(bytes, payload + 4, 19), load);
                 require(error.find("recompile from source") != std::string::npos,
                         "expected the recompile message, got '" + error + "'");
                 require(loadError(bytes, load).empty(), "the current version loads");

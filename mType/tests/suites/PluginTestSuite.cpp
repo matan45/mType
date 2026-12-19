@@ -5,6 +5,7 @@
 #include "../../environment/NativeContext.hpp"
 #include "../../environment/registry/NativeRegistry.hpp"
 #include "../../environment/registry/ClassRegistry.hpp"
+#include "../../environment/registry/FunctionDefinition.hpp"
 #include "../../environment/registry/FunctionRegistry.hpp"
 #include "../../vm/runtime/VirtualMachine.hpp"
 #include "../../vm/bytecode/BytecodeProgram.hpp"
@@ -101,12 +102,14 @@ namespace tests::testSuite
         }
 
         /* MYT-559: what the host's listClasses and hasClass report, collected
-         * by a synthetic plugin native (the real trampoline and context). */
+         * by a synthetic plugin native (the real trampoline and context).
+         * MYT-657: with `functions`, listFunctions and hasFunction instead. */
         struct CatalogProbe
         {
             std::vector<std::string> listed;
-            std::vector<std::string> queried;  // names hasClass is asked about
-            std::vector<int> answers;          // hasClass per queried name
+            std::vector<std::string> queried;  // names hasClass (hasFunction) is asked about
+            std::vector<int> answers;          // hasClass (hasFunction) per queried name
+            bool functions = false;
         };
 
         std::unique_ptr<::plugin::PluginNativeBinding>
@@ -119,12 +122,14 @@ namespace tests::testSuite
                 auto* p = static_cast<CatalogProbe*>(ud);
                 p->listed.clear();
                 p->answers.clear();
-                host->listClasses(ctx, +[](void* u, const char* className) {
-                    static_cast<CatalogProbe*>(u)->listed.emplace_back(className);
+                const auto list = p->functions ? host->listFunctions : host->listClasses;
+                const auto has = p->functions ? host->hasFunction : host->hasClass;
+                list(ctx, +[](void* u, const char* name) {
+                    static_cast<CatalogProbe*>(u)->listed.emplace_back(name);
                 }, p);
                 for (const auto& queried : p->queried)
                 {
-                    p->answers.push_back(host->hasClass(ctx, queried.c_str()));
+                    p->answers.push_back(has(ctx, queried.c_str()));
                 }
                 return host->makeNull(ctx);
             };
@@ -134,6 +139,22 @@ namespace tests::testSuite
         size_t countOf(const std::vector<std::string>& names, const std::string& name)
         {
             return static_cast<size_t>(std::count(names.begin(), names.end(), name));
+        }
+
+        /* MYT-657: no internal name ('$' or "__" in front, '<' anywhere) is
+         * listed, except the plugin namespace "__native__". */
+        bool onlyVisibleFunctions(const std::vector<std::string>& names)
+        {
+            return std::none_of(names.begin(), names.end(), [](const std::string& name) {
+                if (name.rfind("__native__", 0) == 0) return false;
+                return name.empty() || name.front() == '$' || name.rfind("__", 0) == 0 ||
+                       name.find('<') != std::string::npos;
+            });
+        }
+
+        ::MTypeValue* returnNull(void*, ::MTypeContext* ctx, const ::MTypeValue* const*, int)
+        {
+            return ::plugin::getHostVTable()->makeNull(ctx);
         }
 
         /* Byte order with no name twice. */
@@ -1260,6 +1281,71 @@ namespace tests::testSuite
                 for (size_t i = 0; i < listed.size(); ++i)
                 {
                     require(probe.answers[i] == 1, "hasClass should be 1 for listed class " + listed[i]);
+                }
+            });
+
+        addCallbackTest("MYT-657 listFunctions: one byte-order list, internal names left out but __native__ ones",
+            "",
+            [](services::ScriptAPI&) {
+                auto env = ::environment::EnvironmentBuilder().build();
+                auto vm = std::make_shared<::vm::runtime::VirtualMachine>(env);
+
+                using ::runtimeTypes::global::FunctionDefinition;
+                for (const char* name : { "ptFn", "ptDup", "__ptHiddenFn", "$ptSynth" })
+                {
+                    env->registerFunction(name, std::make_shared<FunctionDefinition>(name));
+                }
+                auto native = installSyntheticPlugin(env, "ptNative", &returnNull);
+                auto visible = installSyntheticPlugin(env, "__native__pt_pub", &returnNull);
+                auto hidden = installSyntheticPlugin(env, "__pt_hidden_native", &returnNull);
+                auto twice = installSyntheticPlugin(env, "ptDup", &returnNull);  // a function and a native
+
+                CatalogProbe probe;
+                probe.functions = true;
+                probe.queried = { "ptFn", "ptNative", "ptDup", "__native__pt_pub", "sqrt",
+                                  "__ptHiddenFn", "$ptSynth", "__pt_hidden_native", "ptMissing" };
+                auto binding = installCatalogProbe(env, "__native__pt_function_probe", probe);
+                invokeNative(env->getNativeRegistry()->findNativeFunction("__native__pt_function_probe"), env, vm, {});
+
+                for (const char* name : { "ptFn", "ptNative", "ptDup", "__native__pt_pub", "sqrt" })
+                {
+                    require(countOf(probe.listed, name) == 1, std::string(name) + " should be listed once");
+                }
+                for (const char* name : { "__ptHiddenFn", "$ptSynth", "__pt_hidden_native" })
+                {
+                    require(countOf(probe.listed, name) == 0, std::string(name) + " should not be listed");
+                }
+                require(onlyVisibleFunctions(probe.listed), "listFunctions should leave out internal names");
+                require(strictlyAscending(probe.listed), "listFunctions should be in byte order, no duplicates");
+                require(probe.listed == ::reflection::ProgramCatalog::functionNames(env),
+                        "listFunctions should list exactly ProgramCatalog::functionNames");
+                require(probe.answers == std::vector<int>{ 1, 1, 1, 1, 1, 0, 0, 0, 0 },
+                        "hasFunction should be 1 for listed names, 0 for internal and missing ones");
+            });
+
+        addCallbackTest("MYT-657 listFunctions over a script; every listed name has hasFunction 1",
+            "mType/tests/testFiles/plugin/reentrancy_bootstrap.mt",
+            [](services::ScriptAPI& api) {
+                auto env = api.getEnvironment();
+                CatalogProbe probe;
+                probe.functions = true;
+                probe.queried = { "double", "__plugin_load" };
+                auto binding = installCatalogProbe(env, "__native__pt_function_agree", probe);
+                api.callFunction("__native__pt_function_agree", {});
+
+                require(countOf(probe.listed, "double") == 1, "the script's double should be listed once");
+                require(countOf(probe.listed, "__native__pt_function_agree") == 1, "a __native__ name is listed");
+                require(onlyVisibleFunctions(probe.listed), "no engine-internal native should be listed");
+                require(strictlyAscending(probe.listed), "listFunctions should be in byte order, no duplicates");
+                require(probe.answers == std::vector<int>{ 1, 0 },
+                        "hasFunction should be 1 for double and 0 for the internal __plugin_load");
+
+                const std::vector<std::string> listed = probe.listed;
+                probe.queried = listed;
+                api.callFunction("__native__pt_function_agree", {});
+                for (size_t i = 0; i < listed.size(); ++i)
+                {
+                    require(probe.answers[i] == 1, "hasFunction should be 1 for listed name " + listed[i]);
                 }
             });
 

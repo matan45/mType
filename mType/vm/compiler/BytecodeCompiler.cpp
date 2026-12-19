@@ -159,6 +159,7 @@ namespace vm::compiler
 
         // Sixth, validate @Throw annotations now that all classes are registered
         functionRegistrar.validateThrowAnnotations(root);
+        interfaceRegistrar.validateThrowAnnotations(root);  // MYT-651
 
         // Create implicit "main" function frame for global scope so global-scope
         // variables can be tracked and captured by lambdas.

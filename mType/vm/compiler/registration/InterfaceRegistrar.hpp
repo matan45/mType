@@ -37,6 +37,11 @@ namespace vm::compiler::registration
         // Traverse AST and register all interfaces
         void registerInterfaces(ast::ASTNode* node);
 
+        // MYT-651: `@Throw` on an interface method names exception classes,
+        // which register after interfaces: checked once classes are in, as
+        // FunctionRegistrar::validateThrowAnnotations does for functions.
+        void validateThrowAnnotations(ast::ASTNode* node) const;
+
         // Interface implementation validation (InterfaceRegistrar_Implements.cpp).
         // Needs the class's parent chain linked: methods inherited from base
         // classes satisfy the interface (MYT-594), and every interface reached

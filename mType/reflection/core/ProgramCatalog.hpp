@@ -31,6 +31,8 @@ namespace reflection
      * Listings are sorted by name (byte order), de-duplicated by definition
      * (an import alias registers one definition twice) and leave out
      * compiler-internal names ('$' or "__" in front, '<' anywhere).
+     * MYT-657: functions too, by name, except the plugin namespace
+     * ("__native__" in front), which a plugin's own natives use.
      * classesWithAnnotation applies Class.hasAnnotation's rule (MYT-554:
      * an @Inherited annotation of a superclass counts).
      */
@@ -67,6 +69,18 @@ namespace reflection
         /// the name, or the class's own name, is compiler-internal. A direct
         /// registry lookup, not a scan. The plugin ABI's hasClass.
         static ClassPtr findClass(const EnvPtr& env, const std::string& name);
+
+        /// MYT-657: the global mType functions and the registered natives, one
+        /// list in byte order without duplicates, leaving out internal names
+        /// except "__native__" ones. Static methods appear as "Class::method"
+        /// and import aliases as names of their own (a script calls by them).
+        /// Functions record no library, so there is no per-library form. The
+        /// plugin ABI's listFunctions.
+        static std::vector<std::string> functionNames(const EnvPtr& env);
+
+        /// MYT-657: whether functionNames(env) lists `name` (a direct
+        /// registry lookup, not a scan). The plugin ABI's hasFunction.
+        static bool hasFunction(const EnvPtr& env, const std::string& name);
 
         /// The library a definition belongs to (MAIN for the main program's).
         static std::string libraryOf(const runtimeTypes::klass::ClassDefinition& classDef);

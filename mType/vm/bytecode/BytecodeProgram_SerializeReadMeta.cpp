@@ -368,6 +368,18 @@ namespace vm::bytecode
         sig.parameterNullable = BytecodeIOHelper::readPrimitiveVector<bool>(in);  // v17
         sig.genericTypeParameterBounds = BytecodeIOHelper::readStringVectorList(  // v19
             in, constants::security::MAX_PARAMETERS_PER_FUNCTION);
+        // v20 (MYT-651): async, the method's annotations, per-parameter annotations.
+        sig.isAsync = BytecodeIOHelper::readPrimitive<bool>(in);
+        readAnnotationList(in, sig.annotations);
+        size_t paramCount = 0;
+        in.read(reinterpret_cast<char*>(&paramCount), sizeof(paramCount));
+        if (!in) throw std::runtime_error("Malformed bytecode: failed to read interface method parameter-annotation count");
+        readv::validateCount(paramCount, constants::security::MAX_PARAMETERS_PER_FUNCTION,
+                             "interface method parameter-annotation count");
+        sig.parameterAnnotations.assign(paramCount, {});
+        for (size_t i = 0; i < paramCount; ++i) {
+            readAnnotationList(in, sig.parameterAnnotations[i]);
+        }
     }
 
     void BytecodeProgram::readInterfaceMetadata(std::istream& in, InterfaceMetadata& meta) {

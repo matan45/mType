@@ -128,6 +128,19 @@ namespace services
         }
     }
 
+    void LoadedAnnotations::applyInterfaceMethod(runtimeTypes::klass::MethodSignature& signature,
+                                                 const Program::InterfaceMethodSignature& metadata)
+    {
+        signature.annotations = nodes(metadata.annotations);
+        signature.parameterAnnotations.clear();
+        signature.parameterAnnotations.reserve(signature.parameters.size());
+        for (size_t i = 0; i < signature.parameters.size(); ++i)
+        {
+            signature.parameterAnnotations.push_back(
+                i < metadata.parameterAnnotations.size() ? nodes(metadata.parameterAnnotations[i]) : NodeList{});
+        }
+    }
+
     void LoadedAnnotations::applyField(runtimeTypes::klass::FieldDefinition& field, const Program::FieldMetadata& metadata)
     {
         for (auto& annotation : nodes(metadata.annotations))  // MYT-108

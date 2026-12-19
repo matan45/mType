@@ -46,4 +46,14 @@ namespace tests::testSuite
         addTestFromFile("MYT-554 @Inherited On A Class", errorPath + "inheritedOnClass.mt",
                         TestType::ERROR_EXPECTED, "Annotation '@Inherited' cannot be applied to a CLASS");
     }
+
+    void ReflectionTestSuite::setupMyt651Tests()
+    {
+        // === MYT-651: interface method facts (the canary and the corpus are in setupMyt548Tests) ===
+        addOutputVerificationTest("MYT-651 Interface Method Retention", passPath + "myt651InterfaceMethodRetention.mt");
+        addMtcRoundTripTest("MYT-651 Interface Method Retention (.mtc)",
+                            passPath + "myt651InterfaceMethodRetention.mt");
+        addOutputVerificationTest("MYT-651 Interface Method Views", passPath + "myt651InterfaceMethodViews.mt");
+        addMtcRoundTripTest("MYT-651 Interface Method Views (.mtc)", passPath + "myt651InterfaceMethodViews.mt");
+    }
 }

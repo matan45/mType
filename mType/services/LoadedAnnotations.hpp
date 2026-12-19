@@ -20,6 +20,7 @@ namespace runtimeTypes::klass
     class FieldDefinition;
     class InterfaceDefinition;
     class MethodDefinition;
+    struct MethodSignature;
 }
 
 namespace services
@@ -49,6 +50,11 @@ namespace services
         static void applyClass(runtimeTypes::klass::ClassDefinition& classDef, const Program::ClassMetadata& metadata);
         static void applyInterface(runtimeTypes::klass::InterfaceDefinition& interfaceDef,
                                    const Program::InterfaceMetadata& metadata);
+        // MYT-651 (format v20): an interface method's own annotations and its
+        // parameters' (1:1: a signature has no `this` parameter). Applied
+        // before the signature is added to its InterfaceDefinition.
+        static void applyInterfaceMethod(runtimeTypes::klass::MethodSignature& signature,
+                                         const Program::InterfaceMethodSignature& metadata);
         static void applyField(runtimeTypes::klass::FieldDefinition& field, const Program::FieldMetadata& metadata);
         // The method's own annotations and its parameters'. An instance
         // method's parameter list starts with `this`, which the metadata does

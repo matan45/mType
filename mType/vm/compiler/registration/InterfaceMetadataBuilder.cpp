@@ -19,7 +19,8 @@ namespace vm::compiler::registration
             return uType->isGenericParameter() ? value::ValueType::OBJECT : uType->toValueType();
         }
 
-        Metadata::InterfaceMethodSignature methodSignature(const ast::nodes::functions::FunctionNode& funcNode)
+        Metadata::InterfaceMethodSignature methodSignature(const ast::nodes::functions::FunctionNode& funcNode,
+                                                           const std::shared_ptr<environment::Environment>& environment)
         {
             Metadata::InterfaceMethodSignature sig;
             sig.name = funcNode.getName();
@@ -40,6 +41,13 @@ namespace vm::compiler::registration
                 sig.genericTypeParameters.push_back(param.name);
                 sig.genericTypeParameterBounds.push_back(param.constraints);
             }
+
+            // MYT-651 (.mtc v20): async, the retained method annotations and
+            // each parameter's (SOURCE retention dropped, as for class methods).
+            sig.isAsync = funcNode.getIsAsync();
+            sig.annotations = retainedAnnotationData(funcNode.getAnnotations(), environment);
+            sig.parameterAnnotations = retainedParameterAnnotationData(
+                funcNode.getParameterAnnotations(), sig.parameterNames.size(), environment);
             return sig;
         }
     }
@@ -58,17 +66,12 @@ namespace vm::compiler::registration
 
         for (const auto& method : interfaceNode.getMethods()) {
             if (auto* funcNode = dynamic_cast<ast::nodes::functions::FunctionNode*>(method.get())) {
-                meta.methods.push_back(methodSignature(*funcNode));
+                meta.methods.push_back(methodSignature(*funcNode, environment));
             }
         }
 
         // MYT-545 (.mtc v19): retained annotations, SOURCE retention dropped.
-        for (const auto& annotation : interfaceNode.getAnnotations()) {
-            if (!annotation || !shouldRetainAnnotation(*annotation, environment)) continue;
-            Metadata::AnnotationData data;
-            populateAnnotationData(data, *annotation);
-            meta.annotations.push_back(std::move(data));
-        }
+        meta.annotations = retainedAnnotationData(interfaceNode.getAnnotations(), environment);
         return meta;
     }
 }

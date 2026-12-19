@@ -18,34 +18,6 @@ namespace vm::compiler::registration
     namespace
     {
         using Metadata = bytecode::BytecodeProgram;
-        using AnnotationNodes = std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>;
-
-        // MYT-108 / MYT-109: typed-arg annotations, SOURCE-retention stripped
-        // so they don't reach the bytecode/runtime layers.
-        std::vector<Metadata::AnnotationData> retainedAnnotations(
-            const AnnotationNodes& nodes, const std::shared_ptr<environment::Environment>& environment)
-        {
-            std::vector<Metadata::AnnotationData> retained;
-            for (const auto& annotationNode : nodes) {
-                if (!annotationNode || !shouldRetainAnnotation(*annotationNode, environment)) continue;
-                Metadata::AnnotationData annot;
-                populateAnnotationData(annot, *annotationNode);
-                retained.push_back(std::move(annot));
-            }
-            return retained;
-        }
-
-        // MYT-110: per-parameter annotations, parallel to the parameters.
-        std::vector<std::vector<Metadata::AnnotationData>> parameterAnnotations(
-            const std::vector<AnnotationNodes>& perParameter, size_t parameterCount,
-            const std::shared_ptr<environment::Environment>& environment)
-        {
-            std::vector<std::vector<Metadata::AnnotationData>> result(parameterCount);
-            for (size_t pi = 0; pi < parameterCount && pi < perParameter.size(); ++pi) {
-                result[pi] = retainedAnnotations(perParameter[pi], environment);
-            }
-            return result;
-        }
 
         // The value type recorded for a parameter without a named type.
         value::ValueType parameterValueType(const std::shared_ptr<ast::GenericType>& genType)
@@ -72,7 +44,7 @@ namespace vm::compiler::registration
                     ? runtimeTypes::klass::FieldNullability::Nullable
                     : runtimeTypes::klass::FieldNullability::NonNull);
             }
-            fieldMeta.annotations = retainedAnnotations(field.getAnnotations(), environment);
+            fieldMeta.annotations = retainedAnnotationData(field.getAnnotations(), environment);
             return fieldMeta;
         }
 
@@ -115,9 +87,9 @@ namespace vm::compiler::registration
                 // MYT-596 (.mtc v17): the declared `?` (the recorded type drops it).
                 methodMeta.parameterNullable.push_back(genType && genType->isNullable());
             }
-            methodMeta.annotations = retainedAnnotations(method.getAnnotations(), environment);
+            methodMeta.annotations = retainedAnnotationData(method.getAnnotations(), environment);
             methodMeta.parameterAnnotations =
-                parameterAnnotations(method.getParameterAnnotations(), genericParams.size(), environment);
+                retainedParameterAnnotationData(method.getParameterAnnotations(), genericParams.size(), environment);
             return methodMeta;
         }
 
@@ -168,9 +140,9 @@ namespace vm::compiler::registration
                 ctorMeta.parameterNames.push_back(param.first);
                 ctorMeta.parameterTypes.push_back(param.second.toString());
             }
-            ctorMeta.annotations = retainedAnnotations(ctor.getAnnotations(), environment);
+            ctorMeta.annotations = retainedAnnotationData(ctor.getAnnotations(), environment);
             ctorMeta.parameterAnnotations =
-                parameterAnnotations(ctor.getParameterAnnotations(), params.size(), environment);
+                retainedParameterAnnotationData(ctor.getParameterAnnotations(), params.size(), environment);
             return ctorMeta;
         }
 
@@ -189,7 +161,7 @@ namespace vm::compiler::registration
             typeParameterFacts(classNode.getGenericParameters(), metadata.genericParameters,
                                metadata.genericParameterBounds);
             metadata.visibility = static_cast<uint8_t>(classNode.getVisibility());
-            metadata.annotations = retainedAnnotations(classNode.getAnnotations(), environment);
+            metadata.annotations = retainedAnnotationData(classNode.getAnnotations(), environment);
             return metadata;
         }
     }

@@ -28,6 +28,10 @@ print(item != Class::forName("Holder").getField("item"));       // true: the clo
 print(closed.getMethod("swap", 1).getReturnType().getName());   // Int
 Field inherited = Class::forName("Names").getField("item");
 print(inherited.getType().getName() + " " + inherited.getDeclaringClass().getName());   // String Holder<String>
+Class? declared = Class::forName("Names").getGenericSuperclass();
+if (declared != null) {
+    print(declared.getName() + " " + (declared == inherited.getDeclaringClass()));     // Holder<String> true
+}
 Object[] args = new Object[1];
 args[0] = "text";
 try {

@@ -1121,6 +1121,9 @@
     <ClCompile Include="tests\suites\LibraryTestSuite_FormatV19.cpp">
       <Filter>suites</Filter>
     </ClCompile>
+    <ClCompile Include="tests\suites\LibraryTestSuite_FormatV20.cpp">
+      <Filter>suites</Filter>
+    </ClCompile>
     <ClCompile Include="tests\suites\LibraryTestSuite_NetErrors.cpp">
       <Filter>suites</Filter>
     </ClCompile>
@@ -1304,6 +1307,33 @@
       <Filter>testFiles\annotation\error</Filter>
     </None>
     <None Include="tests\testFiles\annotation\error\myt545InterfaceUnknownAnnotation.mt">
+      <Filter>testFiles\annotation\error</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\error\myt651InterfaceDanglingAnnotation.mt">
+      <Filter>testFiles\annotation\error</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\error\myt651InterfaceMethodDuplicateAnnotation.mt">
+      <Filter>testFiles\annotation\error</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\error\myt651InterfaceMethodMissingRequired.mt">
+      <Filter>testFiles\annotation\error</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\error\myt651InterfaceMethodTargetMismatch.mt">
+      <Filter>testFiles\annotation\error</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\error\myt651InterfaceMethodUnknownAnnotation.mt">
+      <Filter>testFiles\annotation\error</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\error\myt651InterfaceOverrideWithoutParent.mt">
+      <Filter>testFiles\annotation\error</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\error\myt651InterfaceParameterDuplicateAnnotation.mt">
+      <Filter>testFiles\annotation\error</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\error\myt651InterfaceParameterTargetMismatch.mt">
+      <Filter>testFiles\annotation\error</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\error\myt651InterfaceThrowUnknownClass.mt">
       <Filter>testFiles\annotation\error</Filter>
     </None>
     <None Include="tests\testFiles\annotation\error\non_exception_class_error.mt">
@@ -1694,6 +1724,30 @@
       <Filter>testFiles\annotation\pass</Filter>
     </None>
     <None Include="tests\testFiles\annotation\pass\myt545InterfaceAnnotationParses.mt">
+      <Filter>testFiles\annotation\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\pass\myt651InterfaceMethodAnnotationsParse.expected">
+      <Filter>testFiles\annotation\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\pass\myt651InterfaceMethodAnnotationsParse.mt">
+      <Filter>testFiles\annotation\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\pass\myt651InterfaceMethodConstantArgument.expected">
+      <Filter>testFiles\annotation\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\pass\myt651InterfaceMethodConstantArgument.mt">
+      <Filter>testFiles\annotation\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\pass\myt651InterfaceMethodOverride.expected">
+      <Filter>testFiles\annotation\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\pass\myt651InterfaceMethodOverride.mt">
+      <Filter>testFiles\annotation\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\pass\myt651InterfaceMethodThrow.expected">
+      <Filter>testFiles\annotation\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\annotation\pass\myt651InterfaceMethodThrow.mt">
       <Filter>testFiles\annotation\pass</Filter>
     </None>
     <None Include="tests\testFiles\annotation\pass\override_grandparent_pass.expected">
@@ -2891,6 +2945,9 @@
       <Filter>testFiles\await\error</Filter>
     </None>
     <None Include="tests\testFiles\await\error\asyncInfiniteRecursion.mt">
+      <Filter>testFiles\await\error</Filter>
+    </None>
+    <None Include="tests\testFiles\await\error\asyncInterfaceMethodWithoutPromise.mt">
       <Filter>testFiles\await\error</Filter>
     </None>
     <None Include="tests\testFiles\await\error\asyncMethodWithoutPromise.mt">
@@ -17779,6 +17836,9 @@
     <None Include="tests\testFiles\reflection\error\myt600ArrayGetField.mt">
       <Filter>testFiles\reflection\error</Filter>
     </None>
+    <None Include="tests\testFiles\reflection\error\myt656GenericSuperclassNullable.mt">
+      <Filter>testFiles\reflection\error</Filter>
+    </None>
     <None Include="tests\testFiles\reflection\error\newInstanceAbstract.mt">
       <Filter>testFiles\reflection\error</Filter>
     </None>
@@ -18806,6 +18866,42 @@
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\myt600ArrayClassMembers.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt651InterfaceMethodRetention.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt651InterfaceMethodRetention.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt651InterfaceMethodViews.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt651InterfaceMethodViews.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt656GenericInterfaces.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt656GenericInterfaces.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt656GenericSuperclass.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt656GenericSuperclass.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt656GenericSupertypeKinds.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt656GenericSupertypeKinds.mt">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt656OpenReceiverConcreteSuper.expected">
+      <Filter>testFiles\reflection\pass</Filter>
+    </None>
+    <None Include="tests\testFiles\reflection\pass\myt656OpenReceiverConcreteSuper.mt">
       <Filter>testFiles\reflection\pass</Filter>
     </None>
     <None Include="tests\testFiles\reflection\pass\nestedInvokeMessageFlat.expected">

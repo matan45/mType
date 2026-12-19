@@ -3,4 +3,5 @@ Holder<Int>
 true
 Int
 String Holder<String>
+Holder<String> true
 Argument 1 of Holder<Int>.swap(Int): expected Int, got string

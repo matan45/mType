@@ -60,7 +60,7 @@ so no bump). Implementations are in `mType/plugin/PluginHost.cpp`.
 |---|---|---|
 | `hasClass` | `:143` | core since MYT-559 (`ProgramCatalog::findClass`): an import alias counts, a compiler-internal name does not |
 | `listClasses` | `:153` | core since MYT-559 (`ProgramCatalog::classNames`): what `Library.getClasses` lists |
-| `hasFunction` / `listFunctions` | `:144,154` | direct (function and native registries; internal natives are listed: MYT-657) |
+| `hasFunction` / `listFunctions` | `:144,154` | core since MYT-657 (`ProgramCatalog::hasFunction` / `functionNames`): one byte-order list of functions and natives, internal names left out except `__native__` ones |
 | `makeObject` | `:105` | VM (`VirtualMachine::createObject`, no constructor arguments); with no program loaded, a bare instance with no constructor run |
 | `objGet` / `objSet` | `:122-123` | direct (by name on the instance; `objSet` skips the final-field check of `VirtualMachine::setField` and the type check of `Field.set`: MYT-658) |
 | `callFunction` / `callMethod` | `:166,170` | VM (by name) |

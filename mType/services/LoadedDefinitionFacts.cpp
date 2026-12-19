@@ -186,6 +186,7 @@ namespace services
         }
         signature.genericParameters =
             typeParameters(metadata.genericTypeParameters, metadata.genericTypeParameterBounds);  // MYT-545
+        signature.isAsync = metadata.isAsync;  // MYT-651 (format v20)
         return signature;
     }
 

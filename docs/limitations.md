@@ -29,7 +29,7 @@ The 1.0.0 release is a stable-core release. The following advanced gaps are docu
 
 ## Reflection
 
-- Through a closed generic type (`Class::forName("Box<Int>")`), a member's types are substituted and its declaring class is the closed type (MYT-558), but `getSuperclass()` and `getInterfaces()` of a class still give the raw parent and the declared interfaces (`Base`, not `Base<String>`).
+- `getGenericSuperclass()` / `getGenericInterfaces()` (MYT-656) give a supertype that names a type parameter of the type they are asked on as the raw type (the open `Sub<T> extends Base<T>` gives `Base`), where Java gives a parameterized type over the type variable: mType has no `Class` for one. `getSuperclass()` stays raw and `getInterfaces()` does not apply a closed type's arguments; use the generic forms for `Base<String>`.
 - `getMethod(name, n)` throws `IllegalArgumentException` when more than one visible signature has `n` parameters; a generic override spelled with the type argument (`Base<T>.f(T)` and `Sub extends Base<Int>`'s `f(Int)`) counts as a second signature there, as it is listed twice by `getMethods()`. Use `getMethod(name, Class[])` (MYT-550).
 - `setAccessible(true)` changes the member's one reflection object, so it applies to every holder of that member in the interpreter (MYT-543).
 - MYT-555 removed the public int-handle natives (`__reflect_getFieldValue`, `__reflect_invokeMethod`, `__reflect_forName`, ...); the `__reflect_*` natives that remain are the private interface `lib/reflect` calls, and `Class.mt` checks the engine's reflection ABI before main. Field access (static fields included) goes through `Field.get` / `Field.set` with access, final and type checks (MYT-553).

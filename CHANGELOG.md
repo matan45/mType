@@ -2,6 +2,21 @@
 
 This file summarizes user-visible changes for mType releases.
 
+## Unreleased — interface method facts, closed supertypes, plugin function catalog (MYT-651, MYT-656, MYT-657)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| Bytecode format | version 19 | **version 20**: an interface method's async flag, its own annotations and each parameter's annotations; recompile older `.mtc` and `.mtcLib` files | MYT-651 |
+| Annotations on interface methods | `@X function m();` in an interface did not parse (MT-E0005); annotations on its parameters parsed and were dropped | both allowed and checked as on a class method: `@Target` (`METHOD`, `PARAMETER`), duplicates, unknown names, defaults filled, constant-expression arguments folded; `@Override` must redeclare a method of an interface it extends (same name and parameter count); `@Throw` must name existing exception classes | MYT-651 |
+| Reflection on interface methods | `isAsync()` false and no ASYNC modifier bit for `function async`; no method or parameter annotations | the async flag (`getModifiers()` 97 for a public async method), the method's and its parameters' annotations, from source, a `.mtc` and a `.mtcLib` (the MYT-548 canary is fixed) | MYT-651 |
+| Async interface methods | `function async f(): int;` compiled in an interface | **breaking:** an async interface method returns `Promise<T>`, as an async class method does ("Async functions must return Promise<T> type") | MYT-651 |
+| Generic supertypes | only `getSuperclass()` (raw) and `getInterfaces()` (a type argument naming a type parameter erased) | new `Class.getGenericSuperclass()` / `getGenericInterfaces()`, Java's: the supertypes read through the type's own arguments (`Sub extends Base<String>` gives `Base<String>`, `ArrayList<String>` gives `AbstractList<String>` / `[List<String>]`); one that still names a type parameter is raw. `getSuperclass()` / `getInterfaces()` unchanged | MYT-656 |
+| Members of an open generic type | through `Sub2<T> extends Base<String>`, Base's members were declared by the open `Base` (`B` unsubstituted) | declared by `Base<String>`, types substituted: the rule of `getGenericSuperclass`. `Sub<T> extends Base<T>` is unchanged (the open `Base`) | MYT-656 |
+| Plugin ABI `listFunctions` | the function names sorted, then the native names sorted; engine-internal natives (`__reflect_*`, `__json_*`, `__plugin_load`, ...) included | one list in byte order with no name twice, from the reflection core (`ProgramCatalog::functionNames`); internal names (`$` or `__` in front, `<` anywhere) left out, except `__native__` names. ABI version unchanged (2) | MYT-657 |
+| Plugin ABI `hasFunction` | 1 for any registered function or native | 1 exactly for the names `listFunctions` lists: an internal native answers 0 | MYT-657 |
+
+Tests: the reflection parity corpus gains an interface with annotated, `@Override` and async methods (`RpWorker`) and a class extending a closed generic (`RpSquareCell extends RpCell<RpSquare>`); the dumper prints the generic supertypes of every type, byte-identical from source, `.mtc` and `.mtcLib`.
+
 ## Unreleased — host convergence, method handles and interface proxies (MYT-559 to MYT-561)
 
 | Area | Before | Now | Story |

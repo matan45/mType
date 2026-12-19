@@ -40,6 +40,21 @@ namespace reflection
             method->setParameterNullable(signature.parameterNullable);
             method->setGenericTypeParameters(signature.genericParameters);
             method->setDeclaringClassName(ifaceName);
+            // MYT-651: async (the ASYNC modifier bit), the method's annotations
+            // and its parameters', after the `this` slot.
+            method->setIsAsync(signature.isAsync);
+            for (const auto& annotation : signature.annotations)
+            {
+                method->addAnnotation(annotation);
+            }
+            std::vector<std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>> parameterAnnotations;
+            parameterAnnotations.reserve(signature.parameters.size() + 1);
+            parameterAnnotations.emplace_back();
+            for (size_t i = 0; i < signature.parameters.size(); ++i)
+            {
+                parameterAnnotations.push_back(signature.getParameterAnnotations(i));
+            }
+            method->setParameterAnnotations(std::move(parameterAnnotations));
             return method;
         }
     }

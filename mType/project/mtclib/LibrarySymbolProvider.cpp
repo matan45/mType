@@ -282,7 +282,9 @@ namespace project::mtclib
                 libraryName, services::LoadedSourceFiles::ofInterface(ifaceMeta)});  // MYT-556
 
             for (const auto& methodMeta : ifaceMeta.methods) {
-                interfaceDef->addMethodSignature(services::LoadedDefinitionFacts::interfaceMethod(methodMeta));  // MYT-612
+                auto signature = services::LoadedDefinitionFacts::interfaceMethod(methodMeta);  // MYT-612
+                services::LoadedAnnotations::applyInterfaceMethod(signature, methodMeta);  // MYT-651
+                interfaceDef->addMethodSignature(signature);
             }
             services::LoadedAnnotations::applyInterface(*interfaceDef, ifaceMeta);  // MYT-548
 

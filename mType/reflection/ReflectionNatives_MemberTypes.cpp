@@ -90,8 +90,11 @@ namespace reflection
             return result;
         }
 
-        // The declared supertypes ("List<E>") of a class or interface handle, as handles.
-        std::vector<int64_t> interfaceHandles(ReflectionContext& registry, int64_t classHandle, const EnvPtr& env)
+        // The declared interfaces ("List<E>") of a class or interface handle, as
+        // handles. MYT-656: read with `arguments`, the receiver's type
+        // arguments (getGenericInterfaces); null erases (getInterfaces).
+        std::vector<int64_t> interfaceHandles(ReflectionContext& registry, int64_t classHandle, const EnvPtr& env,
+                                              const TypeScope::Arguments* arguments = nullptr)
         {
             std::vector<std::string> spellings;
             int64_t owner = classHandle;
@@ -108,9 +111,7 @@ namespace reflection
             std::vector<int64_t> handles;
             for (const auto& spelling : spellings)
             {
-                auto type = ::types::RecordedType::unifiedType(spelling);
-                if (!type) throw errors::RuntimeException("Unreadable interface type: " + spelling);
-                handles.push_back(MemberTypes::handleOf(registry, type, env, ownerScope(owner)));
+                handles.push_back(MemberTypes::supertypeHandle(registry, spelling, owner, env, arguments));
             }
             return handles;
         }
@@ -221,6 +222,45 @@ namespace reflection
         validateArgCount(args, 1, "__reflect_getInterfaceHandles");
         const int64_t classHandle = extractInt(args[0], "__reflect_getInterfaceHandles", "classHandle");
         return toHandleArray(interfaceHandles(ReflectionContext::of(userData, ctx), classHandle, ctx.env));
+    }
+
+    // MYT-656: Java's getGenericSuperclass. The declared superclass read
+    // through the receiver's type arguments: `Sub extends Base<String>` gives
+    // the closed Base<String>, ArrayList<String> gives AbstractList<String>;
+    // one that still names a type parameter is erased to the raw class.
+    Value ReflectionNatives::__reflect_getGenericSuperclass(void* userData, environment::NativeContext& ctx, std::span<const Value> args)
+    {
+        validateArgCount(args, 1, "__reflect_getGenericSuperclass");
+        const int64_t classHandle = extractInt(args[0], "__reflect_getGenericSuperclass", "classHandle");
+        auto& registry = ReflectionContext::of(userData, ctx);
+        auto classDef = registry.getClass(classHandle);
+        if (!classDef)
+        {
+            return static_cast<int64_t>(type_mirror::superclass(registry, classHandle, ctx.env));
+        }
+        auto parent = classDef->getParentClass();
+        if (!parent)
+        {
+            return static_cast<int64_t>(0);
+        }
+        const std::string& spelling = classDef->getParentClassName();
+        if (spelling.find('<') == std::string::npos)
+        {
+            return registry.getOrCreateClassHandle(parent);  // the same object as getSuperclass()
+        }
+        const TypeScope::Arguments arguments = registry.typeArgumentsOf(classHandle);
+        return MemberTypes::supertypeHandle(registry, spelling, registry.getOrCreateClassHandle(classDef), ctx.env,
+                                            &arguments);
+    }
+
+    // MYT-656: Java's getGenericInterfaces (List<String> for ArrayList<String>).
+    Value ReflectionNatives::__reflect_getGenericInterfaceHandles(void* userData, environment::NativeContext& ctx, std::span<const Value> args)
+    {
+        validateArgCount(args, 1, "__reflect_getGenericInterfaceHandles");
+        const int64_t classHandle = extractInt(args[0], "__reflect_getGenericInterfaceHandles", "classHandle");
+        auto& registry = ReflectionContext::of(userData, ctx);
+        const TypeScope::Arguments arguments = registry.typeArgumentsOf(classHandle);
+        return toHandleArray(interfaceHandles(registry, classHandle, ctx.env, &arguments));
     }
 
     void ReflectionNatives::registerMemberTypeNatives(environment::registry::NativeRegistry& registry, void* context)

@@ -180,7 +180,7 @@ try {
 }
 ```
 
-An interface's `Class` lists its methods (`getDeclaredMethods()` its own, `getMethods()` inherited ones too): each is public and abstract, and `invoke` runs the receiver's implementation. An interface has no fields, constructors or superclass; `getInterfaces()` gives the interfaces it extends.
+An interface's `Class` lists its methods (`getDeclaredMethods()` its own, `getMethods()` inherited ones too): each is public and abstract, and `invoke` runs the receiver's implementation. An interface method reports `isAsync()` (with the ASYNC modifier bit) and its own and its parameters' annotations, as a class method does, also from a `.mtc` or a `.mtcLib`. An interface has no fields, constructors or superclass; `getInterfaces()` gives the interfaces it extends.
 
 ## Member types
 
@@ -223,7 +223,7 @@ print(h.getDeclaredField("counts").getType().getName());          // int[]
 
 ### Closed generic types
 
-Through a closed generic type, members report the type arguments where the declaration names a type parameter of the class: a field `T item` of `Holder<Int>` has type `Int`, a `T[]` is `Int[]` and a `Holder<T>` the closed `Holder<Int>`; a method's own type parameters stay type variables. Such a member is declared by the closed type (`getDeclaringClass()` is `Holder<Int>`), so `Holder<Int>`, `Holder<String>` and `Holder` each have their own `Field` of one field. A member inherited from a generic superclass is seen as the subclass extends it: through `class Names extends Holder<String>`, `item` is a `String` declared by `Holder<String>`. A static member is one member of the class, declared by the open class. `invoke` and `Field.set` check a value for a type parameter against the type argument (a `T` parameter of `Holder<Int>` takes an `Int`). The `*Name()` accessors keep the declared spelling (`"T"`).
+Through a closed generic type, members report the type arguments where the declaration names a type parameter of the class: a field `T item` of `Holder<Int>` has type `Int`, a `T[]` is `Int[]` and a `Holder<T>` the closed `Holder<Int>`; a method's own type parameters stay type variables. Such a member is declared by the closed type (`getDeclaringClass()` is `Holder<Int>`), so `Holder<Int>`, `Holder<String>` and `Holder` each have their own `Field` of one field. A member inherited from a generic superclass is seen as the subclass extends it: through `class Names extends Holder<String>`, `item` is a `String` declared by `Holder<String>` (also through an open generic subclass that extends `Holder<String>`). `getGenericSuperclass()` and `getGenericInterfaces()` give that view of the supertypes, as Java's do: `Names` gives `Holder<String>` and `ArrayList<String>` gives `AbstractList<String>` and `[List<String>]`; one that still names a type parameter is raw (the open `Sub<T> extends Holder<T>` gives `Holder`). `getSuperclass()` stays raw (`Holder`), and `getInterfaces()` does not apply the type's arguments. A static member is one member of the class, declared by the open class. `invoke` and `Field.set` check a value for a type parameter against the type argument (a `T` parameter of `Holder<Int>` takes an `Int`). The `*Name()` accessors keep the declared spelling (`"T"`).
 
 ```mtype fixture=reflect/closedViews.mt
 import * from "lib/reflect/Class.mt";
@@ -256,6 +256,10 @@ print(item != Class::forName("Holder").getField("item"));       // true: the clo
 print(closed.getMethod("swap", 1).getReturnType().getName());   // Int
 Field inherited = Class::forName("Names").getField("item");
 print(inherited.getType().getName() + " " + inherited.getDeclaringClass().getName());   // String Holder<String>
+Class? declared = Class::forName("Names").getGenericSuperclass();
+if (declared != null) {
+    print(declared.getName() + " " + (declared == inherited.getDeclaringClass()));     // Holder<String> true
+}
 Object[] args = new Object[1];
 args[0] = "text";
 try {

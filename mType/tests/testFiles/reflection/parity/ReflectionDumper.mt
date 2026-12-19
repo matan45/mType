@@ -1,7 +1,8 @@
 // MYT-548: prints the whole reflective surface of the parity corpus
 // (corpus/src/ReflectionCorpus.mt): kinds, modifiers, superclass, interfaces,
 // type parameters with bounds, fields with types, constructors and methods
-// with their parameters, annotations with values, async and synthetic flags.
+// with their parameters, annotations with values, async and synthetic flags,
+// and (MYT-656) the generic superclass and interfaces.
 // One line per fact, each starting with the type's name, printed sorted, so
 // the output does not depend on the order a registry hands members back. The
 // suite runs it from source, from a .mtc and from a .mtcLib and compares the
@@ -116,7 +117,7 @@ class DumpText {
 
 class ReflectionDumper {
     public static function typeNames(): string[] {
-        string[] names = new string[18];
+        string[] names = new string[21];
         names[0] = "RpNamed";
         names[1] = "RpShape";
         names[2] = "RpContainer";
@@ -135,6 +136,9 @@ class ReflectionDumper {
         names[15] = "RpUse";
         names[16] = "RpBox<RpSquare>";
         names[17] = "RpBag";
+        names[18] = "RpWorker";
+        names[19] = "RpCell";
+        names[20] = "RpSquareCell";
         return names;
     }
 
@@ -194,6 +198,14 @@ class ReflectionDumper {
         lines.add(name + "|super|" + superName);
         lines.add(name + "|interfaces|" + DumpText::join(type.getInterfaceNames(), ",") + " as " +
                   DumpText::classNames(type.getInterfaces()));
+        // MYT-656: the supertypes through the type's own arguments.
+        string genericSuperName = "-";
+        Class? genericParent = type.getGenericSuperclass();
+        if (genericParent != null) {
+            genericSuperName = genericParent.getName();
+        }
+        lines.add(name + "|genericSuper|" + genericSuperName);
+        lines.add(name + "|genericInterfaces|" + DumpText::classNames(type.getGenericInterfaces()));
         lines.add(name + "|typeParameters|" + DumpText::typeParameters(type.getTypeParameters()) +
                   " arguments=" + DumpText::classNames(type.getTypeArguments()));
         lines.add(name + "|annotations|count=" + type.getAnnotations().length + ReflectionDumper::classAnnotations(type));

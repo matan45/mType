@@ -90,16 +90,34 @@ class Class {
         return __reflect_getSimpleName(this._nativeHandle);
     }
 
-    // The superclass, or null (an interface, primitive or type parameter has none; an array's is Object)
+    // The superclass, or null (an interface, primitive or type parameter has none; an array's is Object).
+    // Raw: `Sub extends Base<String>` gives Base (MYT-656: getGenericSuperclass gives Base<String>).
     public function getSuperclass(): Class? {
         return __reflect_getSuperclassMirror(this._nativeHandle);
     }
 
+    // MYT-656: the superclass as declared, read through this type's type
+    // arguments (Java's getGenericSuperclass): `Sub extends Base<String>`
+    // gives Base<String>, ArrayList<String> gives AbstractList<String>. One
+    // that still names a type parameter is raw (the open `Sub<T> extends
+    // Base<T>` gives Base). The other kinds answer as getSuperclass().
+    public function getGenericSuperclass(): Class? {
+        return __reflect_getGenericSuperclassMirror(this._nativeHandle);
+    }
+
     // MYT-546: the interfaces a class implements (an interface: those it
     // extends). A type argument that names a type parameter is erased:
-    // `implements Comparable<T>` gives Comparable.
+    // `implements Comparable<T>` gives Comparable, also through a closed
+    // type (MYT-656: getGenericInterfaces reads those through its arguments).
     public function getInterfaces(): Class[] {
         return __reflect_getInterfacesMirror(this._nativeHandle);
+    }
+
+    // MYT-656: the interfaces as declared, read through this type's type
+    // arguments (Java's getGenericInterfaces): ArrayList<String> gives
+    // [List<String>]; the open ArrayList gives [List], as getInterfaces().
+    public function getGenericInterfaces(): Class[] {
+        return __reflect_getGenericInterfacesMirror(this._nativeHandle);
     }
 
     // The same as declared ("Comparable<T>").

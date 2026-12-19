@@ -648,6 +648,9 @@ namespace reflection
         static value::Value __reflect_getMethodTypeParameterHandles(void* userData, NativeContext& ctx, std::span<const value::Value> args);
         static value::Value __reflect_getMethodTypeParameterNames(void* userData, NativeContext& ctx, std::span<const value::Value> args);
         static value::Value __reflect_getInterfaceHandles(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        // MYT-656: the supertypes through the receiver's type arguments (Mirror twins only).
+        static value::Value __reflect_getGenericSuperclass(void* userData, NativeContext& ctx, std::span<const value::Value> args);
+        static value::Value __reflect_getGenericInterfaceHandles(void* userData, NativeContext& ctx, std::span<const value::Value> args);
 
         // ========== MYT-543: access-checked operations (ReflectionNatives_Access.cpp) ==========
         // Shared by the int-handle natives and the mirror natives, so the two

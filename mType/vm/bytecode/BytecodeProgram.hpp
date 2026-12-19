@@ -419,6 +419,11 @@ namespace vm::bytecode
             // MYT-545 (.mtc v19): bound strings of each method type parameter,
             // parallel to genericTypeParameters.
             std::vector<std::vector<std::string>> genericTypeParameterBounds;
+            // MYT-651 (.mtc v20): `function async m()`, the method's retained
+            // annotations, and each parameter's (parallel to parameterNames).
+            bool isAsync = false;
+            std::vector<AnnotationData> annotations;
+            std::vector<std::vector<AnnotationData>> parameterAnnotations;
         };
 
         struct InterfaceMetadata

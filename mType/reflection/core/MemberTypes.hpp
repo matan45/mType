@@ -57,6 +57,15 @@ namespace reflection
         static int64_t handleOf(ReflectionContext& context, const TypePtr& type,
                                 const std::shared_ptr<environment::Environment>& env, const TypeScope& scope);
 
+        /// MYT-656: a declared supertype ("Base<T>", "List<E>") read in its
+        /// declarer's scope (`ownerHandle`, the open class or interface) with
+        /// a view's type arguments (null: none): substituted, then erased where
+        /// it still names a type parameter (D2). `Base<String>` stays closed;
+        /// `Base<T>` of an open receiver is the open Base.
+        static int64_t supertypeHandle(ReflectionContext& context, const std::string& spelling, int64_t ownerHandle,
+                                       const std::shared_ptr<environment::Environment>& env,
+                                       const TypeScope::Arguments* arguments);
+
         /// MYT-558: the type argument the view binds a bare class type
         /// parameter `type` to (T -> Int); nullptr for anything else, a
         /// method's own type parameter included.

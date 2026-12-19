@@ -32,9 +32,21 @@ namespace runtimeTypes::klass {
         // (their unified types drop it).
         std::vector<bool> parameterNullable;
         std::vector<ast::GenericTypeParameter> genericParameters;
+        // MYT-651: `function async m()`, the method's retained annotations, and
+        // each parameter's retained annotations, parallel to `parameters`
+        // (no `this` slot).
+        bool isAsync = false;
+        std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>> annotations;
+        std::vector<std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>> parameterAnnotations;
 
         bool isParameterNullable(size_t index) const {
             return index < parameterNullable.size() && parameterNullable[index];
+        }
+
+        const std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>&
+        getParameterAnnotations(size_t index) const {
+            static const std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>> none;
+            return index < parameterAnnotations.size() ? parameterAnnotations[index] : none;
         }
     };
     

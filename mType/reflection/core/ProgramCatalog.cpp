@@ -1,10 +1,13 @@
 #include "ProgramCatalog.hpp"
 #include <algorithm>
 #include <set>
+#include <string_view>
 #include <unordered_set>
 #include "ClassAnnotations.hpp"
 #include "../../environment/Environment.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
+#include "../../environment/registry/FunctionRegistry.hpp"
+#include "../../environment/registry/NativeRegistry.hpp"
 #include "../../environment/registry/InterfaceDefinition.hpp"
 #include "../../environment/registry/InterfaceRegistry.hpp"
 
@@ -19,6 +22,19 @@ namespace reflection
         {
             return name.empty() || name.front() == '$' || name.rfind("__", 0) == 0 ||
                    name.find('<') != std::string::npos;
+        }
+
+        // MYT-657: a function name a plugin can use: not internal, or in the
+        // plugin namespace ("__native__name", which CompileTimeValidator
+        // lets a script call without a declaration).
+        bool isVisibleFunction(const std::string& name)
+        {
+            constexpr std::string_view pluginNamespace = "__native__";
+            if (name.size() > pluginNamespace.size() && name.rfind(pluginNamespace, 0) == 0)
+            {
+                return name.find('<') == std::string::npos;
+            }
+            return !isInternal(name);
         }
 
         bool inLibrary(const std::string& origin, const std::optional<std::string>& library)
@@ -136,6 +152,38 @@ namespace reflection
         if (!registry || isInternal(name)) return nullptr;
         auto classDef = registry->findClass(name);
         return classDef && !isInternal(classDef->getName()) ? classDef : nullptr;
+    }
+
+    std::vector<std::string> ProgramCatalog::functionNames(const EnvPtr& env)
+    {
+        std::vector<std::string> names;
+        if (!env) return names;
+        if (auto functions = env->getFunctionRegistry())
+        {
+            for (auto& name : functions->getAllFunctionNames())
+            {
+                if (isVisibleFunction(name)) names.push_back(std::move(name));
+            }
+        }
+        if (auto natives = env->getNativeRegistry())
+        {
+            for (auto& name : natives->getAllNativeFunctionNames())
+            {
+                if (isVisibleFunction(name)) names.push_back(std::move(name));
+            }
+        }
+        std::sort(names.begin(), names.end());
+        names.erase(std::unique(names.begin(), names.end()), names.end());
+        return names;
+    }
+
+    bool ProgramCatalog::hasFunction(const EnvPtr& env, const std::string& name)
+    {
+        if (!env || !isVisibleFunction(name)) return false;
+        auto functions = env->getFunctionRegistry();
+        if (functions && functions->hasFunction(name)) return true;
+        auto natives = env->getNativeRegistry();
+        return natives && natives->hasNativeFunction(name);
     }
 
     std::string ProgramCatalog::libraryOf(const runtimeTypes::klass::ClassDefinition& classDef)

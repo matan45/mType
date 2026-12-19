@@ -204,6 +204,11 @@ namespace tests::testSuite
         addTestFromFile("Await In Sync Lambda",
                         errorPath + "awaitInSyncLambda.mt",
                         TestType::ERROR_EXPECTED);
+        // MYT-651: an async interface method is checked as an async class method is.
+        addTestFromFile("MYT-651 Async Interface Method Without Promise",
+                        errorPath + "asyncInterfaceMethodWithoutPromise.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Async functions must return Promise<T> type. Found: int");
 
         // Edge Context Tests (2 more pass tests)
         addOutputVerificationTest("Async Main Function",

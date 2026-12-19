@@ -15,7 +15,8 @@
  *
  *   __hello_count_natives(): int
  *       Demo of host->listFunctions enumeration. Counts how many functions
- *       (mType + native) are currently registered with the engine.
+ *       (mType + native) are currently registered with the engine, leaving
+ *       out its internal ones (MYT-657: "__" names other than "__native__").
  */
 
 #include "PluginHostApi.h"

@@ -509,5 +509,53 @@ namespace tests::testSuite
                         errorPath + "myt545InterfaceUnknownAnnotation.mt",
                         TestType::ERROR_EXPECTED,
                         "Unknown annotation '@Nope'");
+
+        // ===== MYT-651: ANNOTATIONS ON AN INTERFACE METHOD AND ITS PARAMETERS =====
+
+        addOutputVerificationTest("MYT-651 Interface Method Annotations Parse",
+                                  passPath + "myt651InterfaceMethodAnnotationsParse.mt");
+        addOutputVerificationTest("MYT-651 Interface Method Constant Argument",
+                                  passPath + "myt651InterfaceMethodConstantArgument.mt");
+        addOutputVerificationTest("MYT-651 Interface Method @Override",
+                                  passPath + "myt651InterfaceMethodOverride.mt");
+        addOutputVerificationTest("MYT-651 Interface Method @Throw",
+                                  passPath + "myt651InterfaceMethodThrow.mt");
+
+        addTestFromFile("MYT-651 Interface Method Unknown Annotation",
+                        errorPath + "myt651InterfaceMethodUnknownAnnotation.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Unknown annotation '@Nope'");
+        addTestFromFile("MYT-651 Interface Method Target Mismatch",
+                        errorPath + "myt651InterfaceMethodTargetMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Annotation '@FieldOnly' cannot be applied to a METHOD");
+        addTestFromFile("MYT-651 Interface Parameter Target Mismatch",
+                        errorPath + "myt651InterfaceParameterTargetMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Annotation '@MethodOnly' cannot be applied to a PARAMETER");
+        addTestFromFile("MYT-651 Interface Method Duplicate Annotation",
+                        errorPath + "myt651InterfaceMethodDuplicateAnnotation.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Duplicate annotation '@Tagged' on method");
+        addTestFromFile("MYT-651 Interface Parameter Duplicate Annotation",
+                        errorPath + "myt651InterfaceParameterDuplicateAnnotation.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Duplicate annotation '@Tagged' on parameter");
+        addTestFromFile("MYT-651 Interface Method Missing Required Parameter",
+                        errorPath + "myt651InterfaceMethodMissingRequired.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Annotation '@Named' is missing required parameter 'label'");
+        addTestFromFile("MYT-651 Interface Dangling Annotation",
+                        errorPath + "myt651InterfaceDanglingAnnotation.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Annotations must precede an interface method signature");
+        addTestFromFile("MYT-651 Interface @Override Without Parent Method",
+                        errorPath + "myt651InterfaceOverrideWithoutParent.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'run' in interface 'Derived' is marked with @Override but no interface it extends declares 'run' with 1 parameter(s)");
+        addTestFromFile("MYT-651 Interface @Throw Unknown Class",
+                        errorPath + "myt651InterfaceThrowUnknownClass.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Exception class 'NoSuchFailure' in @Throw annotation does not exist");
     }
 }

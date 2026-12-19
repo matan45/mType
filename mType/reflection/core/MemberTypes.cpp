@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <utility>
 #include "ReflectionContext.hpp"
+#include "../../errors/RuntimeException.hpp"
 #include "../../types/RecordedType.hpp"
 #include "../../types/TypeConversionUtils.hpp"
 
@@ -236,6 +237,18 @@ namespace reflection
         const TypePtr viewed = scope.arguments ? substitute(type, scope) : type;
         const TypePtr resolved = mentionsParameter(context, viewed, scope) ? erase(context, viewed, scope, 0) : viewed;
         return TypeMirrorFactory::handleFor(context, resolved, env);
+    }
+
+    int64_t MemberTypes::supertypeHandle(ReflectionContext& context, const std::string& spelling, int64_t ownerHandle,
+                                         const std::shared_ptr<environment::Environment>& env,
+                                         const TypeScope::Arguments* arguments)
+    {
+        auto type = ::types::RecordedType::unifiedType(spelling);
+        if (!type) throw errors::RuntimeException("Unreadable supertype: " + spelling);
+        TypeScope scope;
+        scope.ownerHandle = ownerHandle;
+        scope.arguments = (arguments && !arguments->empty()) ? arguments : nullptr;
+        return handleOf(context, type, env, scope);
     }
 
     bool MemberTypes::isTypeParameter(ReflectionContext& context, const TypePtr& type, const TypeScope& scope)

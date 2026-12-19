@@ -107,4 +107,21 @@ namespace tests::testSuite
         addTestFromFile("MYT-558 Closed Generic Invoke Type Check", errorPath + "closedGenericInvokeTypeCheck.mt",
                         TestType::ERROR_EXPECTED, "Argument 1 of Box<Int>.set(Int): expected Int, got string");
     }
+
+    void ReflectionTestSuite::setupMyt656Tests()
+    {
+        // === MYT-656: getGenericSuperclass / getGenericInterfaces (the parity corpus covers .mtcLib) ===
+        addOutputVerificationTest("MYT-656 Generic Superclass", passPath + "myt656GenericSuperclass.mt");
+        addMtcRoundTripTest("MYT-656 Generic Superclass (.mtc)", passPath + "myt656GenericSuperclass.mt");
+        addOutputVerificationTest("MYT-656 Generic Interfaces", passPath + "myt656GenericInterfaces.mt");
+        addMtcRoundTripTest("MYT-656 Generic Interfaces (.mtc)", passPath + "myt656GenericInterfaces.mt");
+        addOutputVerificationTest("MYT-656 Generic Supertype Kinds", passPath + "myt656GenericSupertypeKinds.mt");
+
+        // === MYT-656: MYT-558's views of an open generic receiver follow the same rule ===
+        addOutputVerificationTest("MYT-656 Open Receiver Concrete Super", passPath + "myt656OpenReceiverConcreteSuper.mt");
+        addMtcRoundTripTest("MYT-656 Open Receiver Concrete Super (.mtc)",
+                            passPath + "myt656OpenReceiverConcreteSuper.mt");
+        addTestFromFile("MYT-656 Generic Superclass Is Nullable", errorPath + "myt656GenericSuperclassNullable.mt",
+                        TestType::ERROR_EXPECTED, "Cannot assign nullable value to non-nullable type 'Class'");
+    }
 }

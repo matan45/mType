@@ -445,8 +445,9 @@ namespace optimizer::passes::annotation_folding
                 if (auto* interfaceNode = dynamic_cast<cls::InterfaceNode*>(node))
                 {
                     foldAll(interfaceNode->getAnnotations());  // MYT-545
+                    // MYT-651: interface methods are FunctionNodes (InterfaceParser).
                     for (const auto& m : interfaceNode->getMethods())
-                        if (auto* method = dynamic_cast<cls::MethodNode*>(m.get()))
+                        if (auto* method = dynamic_cast<ast::nodes::functions::FunctionNode*>(m.get()))
                         {
                             foldAll(method->getAnnotations());
                             foldParamAnnotations(method->getParameterAnnotations());

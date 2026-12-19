@@ -92,7 +92,9 @@ namespace services
                 std::string(), LoadedSourceFiles::ofInterface(ifaceMeta)});
 
             for (const auto& methodMeta : ifaceMeta.methods) {
-                interfaceDef->addMethodSignature(LoadedDefinitionFacts::interfaceMethod(methodMeta));  // MYT-612
+                auto signature = LoadedDefinitionFacts::interfaceMethod(methodMeta);  // MYT-612
+                LoadedAnnotations::applyInterfaceMethod(signature, methodMeta);  // MYT-651
+                interfaceDef->addMethodSignature(signature);
             }
             LoadedAnnotations::applyInterface(*interfaceDef, ifaceMeta);  // MYT-545
 

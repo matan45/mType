@@ -191,6 +191,24 @@ namespace vm::compiler::registration
                 // Add generic parameters if any
                 signature.genericParameters = functionNode->getGenericTypeParameters();
 
+                // MYT-651: async, and the retained method and parameter
+                // annotations (the AST's nodes, shared, so the defaults that
+                // validation fills in reach the metadata), as for class methods.
+                signature.isAsync = functionNode->getIsAsync();
+                for (const auto& annotation : functionNode->getAnnotations()) {
+                    if (annotation && shouldRetainAnnotation(*annotation, environment)) {
+                        signature.annotations.push_back(annotation);
+                    }
+                }
+                signature.parameterAnnotations.resize(signature.parameters.size());
+                for (size_t i = 0; i < signature.parameters.size(); ++i) {
+                    for (const auto& annotation : functionNode->getParameterAnnotations(i)) {
+                        if (annotation && shouldRetainAnnotation(*annotation, environment)) {
+                            signature.parameterAnnotations[i].push_back(annotation);
+                        }
+                    }
+                }
+
                 interfaceDef->addMethodSignature(signature);
             }
         }
@@ -265,7 +283,7 @@ namespace vm::compiler::registration
         for (const auto& mine : first.getMethodSignatures()) {
             const auto* theirs = second.findMethod(mine.name, mine.parameters.size());
             if (!theirs || theirs->genericParameters.size() != mine.genericParameters.size() ||
-                theirs->returnNullable != mine.returnNullable) {
+                theirs->returnNullable != mine.returnNullable || theirs->isAsync != mine.isAsync) {
                 return false;
             }
             SubstitutionMap methodRenamed;
@@ -335,6 +353,48 @@ namespace vm::compiler::registration
             if (importNode->isResolved() && importNode->getImportedAST())
             {
                 registerInterfaces(importNode->getImportedAST());
+            }
+        }
+    }
+
+    void InterfaceRegistrar::validateThrowAnnotations(ast::ASTNode* node) const
+    {
+        if (!node) return;
+
+        if (auto interfaceNode = dynamic_cast<ast::nodes::classes::InterfaceNode*>(node))
+        {
+            for (const auto& method : interfaceNode->getMethods())
+            {
+                auto* functionNode = dynamic_cast<ast::FunctionNode*>(method.get());
+                if (!functionNode) continue;
+                if (auto throwAnnotation = functionNode->getAnnotation("Throw"))
+                {
+                    ::validation::AnnotationValidator::validateThrowAnnotation(
+                        throwAnnotation, environment, functionNode->getLocation());
+                }
+            }
+            return;
+        }
+
+        if (auto programNode = dynamic_cast<ast::ProgramNode*>(node))
+        {
+            for (const auto& statement : programNode->getStatements())
+            {
+                validateThrowAnnotations(statement.get());
+            }
+        }
+        else if (auto blockNode = dynamic_cast<ast::BlockNode*>(node))
+        {
+            for (const auto& statement : blockNode->getStatements())
+            {
+                validateThrowAnnotations(statement.get());
+            }
+        }
+        else if (auto importNode = dynamic_cast<ast::nodes::statements::ImportNode*>(node))
+        {
+            if (importNode->isResolved() && importNode->getImportedAST())
+            {
+                validateThrowAnnotations(importNode->getImportedAST());
             }
         }
     }

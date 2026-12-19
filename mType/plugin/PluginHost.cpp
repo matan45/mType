@@ -298,9 +298,9 @@ namespace plugin
         int hostHasFunction(::MTypeContext* ctx, const char* funcName)
         {
             if (!ctx || !ctx->env || !funcName) return 0;
-            if (ctx->env->getFunctionRegistry()->hasFunction(funcName)) return 1;
-            if (ctx->env->getNativeRegistry()->hasNativeFunction(funcName)) return 1;
-            return 0;
+            // MYT-657: answered by the reflection core: 1 exactly for the
+            // names listFunctions lists.
+            return ::reflection::ProgramCatalog::hasFunction(ctx->env, funcName) ? 1 : 0;
         }
 
         void hostListClasses(::MTypeContext* ctx, ::MTypeNameCallback cb, void* userData)
@@ -318,17 +318,11 @@ namespace plugin
         void hostListFunctions(::MTypeContext* ctx, ::MTypeNameCallback cb, void* userData)
         {
             if (!ctx || !ctx->env || !cb) return;
-            /* Bind to const& so the returned vector lives until end-of-loop and
-             * isn't copied. The registries still allocate+sort once per call
-             * (ABI promises alphabetical order); making the iteration itself
-             * allocation-free would require a forEach-style registry API. */
-            const auto& fnNames = ctx->env->getFunctionRegistry()->getAllFunctionNames();
-            for (const auto& name : fnNames)
-            {
-                cb(userData, name.c_str());
-            }
-            const auto& natNames = ctx->env->getNativeRegistry()->getAllNativeFunctionNames();
-            for (const auto& name : natNames)
+            // MYT-657: the functions and natives in one list, in byte order,
+            // without duplicates, leaving out internal names except the plugin
+            // namespace ("__native__").
+            const auto names = ::reflection::ProgramCatalog::functionNames(ctx->env);
+            for (const auto& name : names)
             {
                 cb(userData, name.c_str());
             }

@@ -110,6 +110,19 @@ class Child extends Parent {
 
 If the method does **not** override anything, the compiler raises an error.
 
+On an interface method, `@Override` says the method redeclares one of an interface it extends (directly or not): one with the same name and parameter count must exist there.
+
+```mtype
+interface Shape {
+    function area(): int;
+}
+
+interface Square extends Shape {
+    @Override
+    function area(): int;
+}
+```
+
 ## Boilerplate Synthesis (Lombok-style)
 
 These compile-time markers tell the compiler to generate common boilerplate —
@@ -297,6 +310,19 @@ Array literals must be homogeneous. `int` values can be widened to `float`
 values, including for `float[]` parameters. A single `Class` value can be used
 where a `Class[]` parameter is expected. Empty array literals are accepted and
 typed from the declared annotation parameter.
+
+An interface method and its parameters take annotations as a class method and
+its parameters do (MYT-651): they are checked against `@Target` (`METHOD` and
+`PARAMETER`), the defaults are filled in, and reflection lists them
+(`Method.getAnnotations()`, `Parameter.getAnnotations()`), also from a `.mtc`
+or a `.mtcLib`.
+
+```mtype
+interface Repository {
+    @Timeout(ms = 100)
+    function find(@Logged int id): string;
+}
+```
 
 Arbitrary object instances are not valid annotation parameter values. Use
 compile-time-representable values such as primitives, strings, `Class`, and

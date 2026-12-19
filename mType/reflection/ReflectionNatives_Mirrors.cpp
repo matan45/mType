@@ -48,6 +48,9 @@ namespace reflection
         add("__reflect_getTypeParametersMirror", mirrorMany<&__reflect_getTypeParameterHandles, HT::CLASS>);
         // MYT-546: member types and declaring classes as Class.
         add("__reflect_getInterfacesMirror", mirrorMany<&__reflect_getInterfaceHandles, HT::CLASS>);
+        // MYT-656: the supertypes through the receiver's type arguments.
+        add("__reflect_getGenericSuperclassMirror", mirrorOne<&__reflect_getGenericSuperclass>);
+        add("__reflect_getGenericInterfacesMirror", mirrorMany<&__reflect_getGenericInterfaceHandles, HT::CLASS>);
         add("__reflect_getFieldTypeMirror", mirrorOne<&__reflect_getFieldTypeHandle>);
         add("__reflect_getMethodReturnTypeMirror", mirrorOne<&__reflect_getMethodReturnTypeHandle>);
         add("__reflect_getMethodParamTypesMirror", mirrorMany<&__reflect_getMethodParamTypeHandles, HT::CLASS>);

@@ -53,11 +53,11 @@ namespace tests::testSuite
         addInterpreterCallbackTest("MYT-548 parity: source vs .mtc", "", checkSourceVsMtc);
         addInterpreterCallbackTest("MYT-548 parity: source vs .mtcLib", "", checkSourceVsMtcLib);
 
-        // === MYT-548: canary (interface method facts are not reflected yet, MYT-651) ===
-        // Not a load-path divergence today (source reports them neither), but
-        // the format does not record them: when reflection reports them, a
-        // .mtc must give the same answers.
-        constexpr bool kInterfaceMethodFactsFixed = false;
+        // === MYT-548: canary, fixed by MYT-651 (interface method facts) ===
+        // An interface method's async flag and annotations, its parameters'
+        // annotations: reflected from source, and recorded by format v20 so a
+        // .mtc gives the same answers (the corpus's RpWorker covers .mtcLib).
+        constexpr bool kInterfaceMethodFactsFixed = true;
         const std::string interfaceFacts = kParity + "interfaceMethodFacts.mt";
         if (kInterfaceMethodFactsFixed)
         {

@@ -138,16 +138,21 @@ typedef struct MTypePluginHost {
     /* Existence checks. Return 1 if present, 0 otherwise. hasClass answers as
      * script reflection does (MYT-559): an import alias of a class counts, a
      * compiler-internal name ('$' or "__" in front, '<' anywhere) does not.
-     * hasFunction looks at both global mType functions and registered natives
-     * (in that order). */
+     * hasFunction answers 1 exactly for the names listFunctions lists
+     * (MYT-657): global mType functions and registered natives, internal names
+     * excluded except "__native__" ones. A 1 for a native does not mean
+     * callFunction can call it: callFunction runs compiled mType functions. */
     int         (*hasClass)   (MTypeContext* ctx, const char* className);
     int         (*hasFunction)(MTypeContext* ctx, const char* funcName);
 
     /* listClasses: one name per class (the class's own name), in byte order,
      * leaving out import aliases and compiler-internal names: the classes
      * script-side discovery (Library.getClasses) lists (MYT-559).
-     * listFunctions: the global mType function names in alphabetical order,
-     * then the registered native names in alphabetical order.
+     * listFunctions: the global mType function names and the registered
+     * native names in one list, in byte order, with no name twice, leaving out
+     * compiler- and engine-internal names ('$' or "__" in front, '<' anywhere)
+     * except the plugin namespace ("__native__name") (MYT-657). Static methods
+     * appear as "Class::method"; an import alias is listed as its own name.
      * The callback is invoked once per name. Each `name` is valid only for the
      * duration of that callback invocation. */
     void        (*listClasses)  (MTypeContext* ctx, MTypeNameCallback cb, void* userData);

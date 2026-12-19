@@ -6,6 +6,11 @@
 #include "../ast/nodes/classes/InterfaceNode.hpp"
 #include <memory>
 
+namespace ast::nodes::functions
+{
+    class FunctionNode;
+}
+
 namespace parser
 {
     class InterfaceParser : public core::BaseParser
@@ -32,7 +37,8 @@ namespace parser
             const std::string& interfaceName);
         void parseInterfaceBody(nodes::classes::InterfaceNode* interfaceNode);
 
-        // Absorbed from InterfaceMethodSignatureParser
-        std::unique_ptr<ASTNode> parseMethodSignature();
+        // Absorbed from InterfaceMethodSignatureParser. MYT-651: a FunctionNode,
+        // so the body loop can attach the annotations that precede it.
+        std::unique_ptr<::ast::nodes::functions::FunctionNode> parseMethodSignature();
     };
 }

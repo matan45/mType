@@ -5,8 +5,10 @@
 #include "../errors/TypeException.hpp"
 #include "../environment/registry/InterfaceDefinition.hpp"
 #include "../environment/registry/InterfaceRegistry.hpp"
+#include "../types/TypeConversionUtils.hpp"
 #include <sstream>
 #include <unordered_set>
+#include <vector>
 
 namespace validation
 {
@@ -93,14 +95,7 @@ namespace validation
         // Parameter-level annotations: the usage validator checks @Target against HostKind::PARAMETER.
         auto validateParamAnnotations = [&](const auto& perParam)
         {
-            checkNoDuplicateAnnotations(perParam, "parameter");
-            for (const auto& ann : perParam)
-            {
-                if (!ann) continue;
-                AnnotationUsageValidator::validate(
-                    ann, environment, ann->getLocation(),
-                    AnnotationHostKind::PARAMETER);
-            }
+            validateParameterAnnotations(perParam, environment);
         };
         for (const auto& [methodName, methodOverloads] : classDefinition->getInstanceMethods())
         {
@@ -400,6 +395,78 @@ namespace validation
             AnnotationUsageValidator::validate(annotation, environment, annotation->getLocation(),
                                                AnnotationHostKind::CLASS);
         }
+
+        // MYT-651: each method's annotations as METHOD uses and its
+        // parameters' as PARAMETER uses, as a class method's are. @Throw
+        // needs the classes, which register after interfaces: it is checked
+        // later (InterfaceRegistrar::validateThrowAnnotations).
+        for (const auto& signature : interfaceDefinition.getMethodSignatures())
+        {
+            checkNoDuplicateAnnotations(signature.annotations, "method");
+            for (const auto& annotation : signature.annotations)
+            {
+                if (!annotation) continue;
+                AnnotationUsageValidator::validate(annotation, environment, annotation->getLocation(),
+                                                   AnnotationHostKind::METHOD);
+                if (annotation->getName() == "Override")
+                {
+                    validateInterfaceOverride(signature, interfaceDefinition, environment,
+                                              annotation->getLocation());
+                }
+            }
+            for (const auto& perParam : signature.parameterAnnotations)
+            {
+                validateParameterAnnotations(perParam, environment);
+            }
+        }
+    }
+
+    void AnnotationValidator::validateParameterAnnotations(
+        const std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>& annotations,
+        const std::shared_ptr<Environment>& environment)
+    {
+        checkNoDuplicateAnnotations(annotations, "parameter");
+        for (const auto& annotation : annotations)
+        {
+            if (!annotation) continue;
+            AnnotationUsageValidator::validate(annotation, environment, annotation->getLocation(),
+                                               AnnotationHostKind::PARAMETER);
+        }
+    }
+
+    // MYT-651: an interface method marked @Override redeclares a method of an
+    // interface it extends, directly or not: the same name and parameter
+    // count (MYT-581: an interface's overloads differ in count). The parents
+    // are registered before the interface (InterfaceRegistrar).
+    void AnnotationValidator::validateInterfaceOverride(
+        const MethodSignature& signature,
+        const InterfaceDefinition& interfaceDefinition,
+        const std::shared_ptr<Environment>& environment,
+        const SourceLocation& location)
+    {
+        std::unordered_set<const InterfaceDefinition*> seen{&interfaceDefinition};
+        std::vector<const InterfaceDefinition*> pending{&interfaceDefinition};
+        while (!pending.empty())
+        {
+            const InterfaceDefinition* current = pending.back();
+            pending.pop_back();
+            for (const auto& extended : current->getExtendedInterfaces())
+            {
+                auto parent = environment->findInterface(
+                    ::types::TypeConversionUtils::extractBaseTypeName(extended));
+                if (!parent || !seen.insert(parent.get()).second) continue;
+                if (parent->findMethod(signature.name, signature.parameters.size()))
+                {
+                    return;
+                }
+                pending.push_back(parent.get());
+            }
+        }
+        std::ostringstream oss;
+        oss << "Method '" << signature.name << "' in interface '" << interfaceDefinition.getName()
+            << "' is marked with @Override but no interface it extends declares '" << signature.name
+            << "' with " << signature.parameters.size() << " parameter(s).";
+        throw InheritanceException(oss.str(), location);
     }
 
     void AnnotationValidator::checkNoDuplicateAnnotations(

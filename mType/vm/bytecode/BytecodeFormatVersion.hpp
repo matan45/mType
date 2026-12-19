@@ -35,5 +35,7 @@ namespace vm::bytecode
     //       type parameters with bounds and link name; constructor link name;
     //       class visibility and type-parameter bounds; interface annotations
     //       and type-parameter bounds (on the interface and its methods).
-    inline constexpr uint32_t BYTECODE_FORMAT_VERSION = 19;
+    //   20: MYT-651 an interface method's async flag, its own annotations and
+    //       each parameter's annotations.
+    inline constexpr uint32_t BYTECODE_FORMAT_VERSION = 20;
 }

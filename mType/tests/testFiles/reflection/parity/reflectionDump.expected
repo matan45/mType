@@ -3,6 +3,8 @@ RpBag|ctor|(first:T@0 count=0, items:T[]@1 count=0, counts:int[]@2 count=0, mark
 RpBag|fields|declared=2 all=2
 RpBag|field|items:T[] class=RpShape[] nullable=false mods=1 by=RpBag ann=[]
 RpBag|field|marker:RpDone class=RpDone nullable=true mods=1 by=RpBag ann=[]
+RpBag|genericInterfaces|[]
+RpBag|genericSuper|Object
 RpBag|head|interface=false abstract=false final=false value=false generic=true closed=false mods=1
 RpBag|interfaces| as []
 RpBag|methods|declared=0 all=4
@@ -13,6 +15,8 @@ RpBase|annotations|count=3 declared=3[RpTag{enabled=true,label=base,names=a,b,no
 RpBase|ctor|(id:int@0 count=0) types=[int] mods=1 by=RpBase ann=count=0[]
 RpBase|fields|declared=1 all=0
 RpBase|field|id:int class=int nullable=false mods=4 by=RpBase ann=[]
+RpBase|genericInterfaces|[RpShape]
+RpBase|genericSuper|Object
 RpBase|head|interface=false abstract=true final=false value=false generic=false closed=false mods=33
 RpBase|interfaces|RpShape as [RpShape]
 RpBase|methods|declared=2 all=6
@@ -27,6 +31,8 @@ RpBox<RpSquare>|fields|declared=3 all=3
 RpBox<RpSquare>|field|counts:int[] class=int[] nullable=false mods=1 by=RpBox<RpSquare> ann=[]
 RpBox<RpSquare>|field|item:T class=RpSquare nullable=false mods=1 by=RpBox<RpSquare> ann=[]
 RpBox<RpSquare>|field|spare:T class=RpSquare nullable=true mods=1 by=RpBox<RpSquare> ann=[]
+RpBox<RpSquare>|genericInterfaces|[RpContainer<RpSquare>]
+RpBox<RpSquare>|genericSuper|Object
 RpBox<RpSquare>|head|interface=false abstract=false final=false value=false generic=true closed=true mods=1
 RpBox<RpSquare>|interfaces|RpContainer<T> as [RpContainer]
 RpBox<RpSquare>|methods|declared=4 all=8
@@ -43,6 +49,8 @@ RpBox|fields|declared=3 all=3
 RpBox|field|counts:int[] class=int[] nullable=false mods=1 by=RpBox ann=[]
 RpBox|field|item:T class=T nullable=false mods=1 by=RpBox ann=[]
 RpBox|field|spare:T class=T nullable=true mods=1 by=RpBox ann=[]
+RpBox|genericInterfaces|[RpContainer]
+RpBox|genericSuper|Object
 RpBox|head|interface=false abstract=false final=false value=false generic=true closed=false mods=1
 RpBox|interfaces|RpContainer<T> as [RpContainer]
 RpBox|methods|declared=4 all=8
@@ -53,8 +61,22 @@ RpBox|method|swap(other:U@0 count=0, times:int@1 count=1 RpTag{enabled=false,lab
 RpBox|probe|equals/1 missing, hashCode/0 missing
 RpBox|super|Object
 RpBox|typeParameters|[T:RpShape] arguments=[]
+RpCell|annotations|count=0 declared=0[]
+RpCell|ctor|(content:T@0 count=0) types=[T] mods=1 by=RpCell ann=count=0[]
+RpCell|fields|declared=1 all=1
+RpCell|field|content:T class=T nullable=false mods=1 by=RpCell ann=[]
+RpCell|genericInterfaces|[]
+RpCell|genericSuper|Object
+RpCell|head|interface=false abstract=false final=false value=false generic=true closed=false mods=1
+RpCell|interfaces| as []
+RpCell|methods|declared=0 all=4
+RpCell|probe|equals/1 missing, hashCode/0 missing
+RpCell|super|Object
+RpCell|typeParameters|[T:RpShape] arguments=[]
 RpContainer|annotations|count=0 declared=0[]
 RpContainer|fields|declared=0 all=0
+RpContainer|genericInterfaces|[RpNamed]
+RpContainer|genericSuper|-
 RpContainer|head|interface=true abstract=true final=false value=false generic=true closed=false mods=545
 RpContainer|interfaces|RpNamed as [RpNamed]
 RpContainer|methods|declared=2 all=3
@@ -67,6 +89,8 @@ RpDone|annotations|count=0 declared=0[]
 RpDone|ctor|(code:int@0 count=0) types=[int] mods=1 by=RpDone ann=count=0[]
 RpDone|fields|declared=1 all=1
 RpDone|field|code:int class=int nullable=false mods=1 by=RpDone ann=[]
+RpDone|genericInterfaces|[]
+RpDone|genericSuper|Object
 RpDone|head|interface=false abstract=false final=false value=false generic=false closed=false mods=1
 RpDone|interfaces| as []
 RpDone|methods|declared=0 all=4
@@ -77,6 +101,8 @@ RpHolder|annotations|count=1 declared=1[RpTag{enabled=true,label=holder,names=h,
 RpHolder|ctor|() types=[] mods=1 by=RpHolder ann=count=0[]
 RpHolder|fields|declared=1 all=1
 RpHolder|field|payload:Object class=Object nullable=true mods=1 by=RpHolder ann=[]
+RpHolder|genericInterfaces|[]
+RpHolder|genericSuper|Object
 RpHolder|head|interface=false abstract=false final=false value=false generic=false closed=false mods=1
 RpHolder|interfaces| as []
 RpHolder|methods|declared=1 all=5
@@ -87,6 +113,8 @@ RpHolder|typeParameters|[] arguments=[]
 RpJob|annotations|count=0 declared=0[]
 RpJob|ctor|() types=[] mods=1 by=RpJob ann=count=0[]
 RpJob|fields|declared=0 all=0
+RpJob|genericInterfaces|[]
+RpJob|genericSuper|Object
 RpJob|head|interface=false abstract=false final=false value=false generic=false closed=false mods=1
 RpJob|interfaces| as []
 RpJob|methods|declared=2 all=6
@@ -97,6 +125,8 @@ RpJob|super|Object
 RpJob|typeParameters|[] arguments=[]
 RpNamed|annotations|count=0 declared=0[]
 RpNamed|fields|declared=0 all=0
+RpNamed|genericInterfaces|[]
+RpNamed|genericSuper|-
 RpNamed|head|interface=true abstract=true final=false value=false generic=false closed=false mods=545
 RpNamed|interfaces| as []
 RpNamed|methods|declared=1 all=1
@@ -107,6 +137,8 @@ RpNamed|typeParameters|[] arguments=[]
 RpOverloads|annotations|count=0 declared=0[]
 RpOverloads|ctor|() types=[] mods=1 by=RpOverloads ann=count=0[]
 RpOverloads|fields|declared=0 all=0
+RpOverloads|genericInterfaces|[]
+RpOverloads|genericSuper|Object
 RpOverloads|head|interface=false abstract=false final=false value=false generic=false closed=false mods=1
 RpOverloads|interfaces| as []
 RpOverloads|methods|declared=5 all=9
@@ -124,6 +156,8 @@ RpPerson|ctor|() types=[] mods=1 by=RpPerson ann=count=0[]
 RpPerson|fields|declared=2 all=0
 RpPerson|field|age:int class=int nullable=false mods=2 by=RpPerson ann=[]
 RpPerson|field|name:string class=string nullable=false mods=2 by=RpPerson ann=[]
+RpPerson|genericInterfaces|[]
+RpPerson|genericSuper|Object
 RpPerson|head|interface=false abstract=false final=false value=false generic=false closed=false mods=1
 RpPerson|interfaces| as []
 RpPerson|methods|declared=0 all=4
@@ -135,6 +169,8 @@ RpPoint|ctor|(x:int@0 count=0, y:int@1 count=0) types=[int,int] mods=1 by=RpPoin
 RpPoint|fields|declared=2 all=2
 RpPoint|field|x:int class=int nullable=false mods=1 by=RpPoint ann=[]
 RpPoint|field|y:int class=int nullable=false mods=1 by=RpPoint ann=[]
+RpPoint|genericInterfaces|[]
+RpPoint|genericSuper|Object
 RpPoint|head|interface=false abstract=false final=false value=false generic=false closed=false mods=1
 RpPoint|interfaces| as []
 RpPoint|methods|declared=0 all=4
@@ -143,6 +179,8 @@ RpPoint|super|Object
 RpPoint|typeParameters|[] arguments=[]
 RpShape|annotations|count=0 declared=0[]
 RpShape|fields|declared=0 all=0
+RpShape|genericInterfaces|[RpNamed]
+RpShape|genericSuper|-
 RpShape|head|interface=true abstract=true final=false value=false generic=false closed=false mods=545
 RpShape|interfaces|RpNamed as [RpNamed]
 RpShape|methods|declared=1 all=2
@@ -154,6 +192,8 @@ RpSingleton|annotations|count=0 declared=0[]
 RpSingleton|ctor|() types=[] mods=2 by=RpSingleton ann=count=0[]
 RpSingleton|fields|declared=1 all=0
 RpSingleton|field|instance:RpSingleton class=RpSingleton nullable=true mods=10 by=RpSingleton ann=[]
+RpSingleton|genericInterfaces|[]
+RpSingleton|genericSuper|Object
 RpSingleton|head|interface=false abstract=false final=false value=false generic=false closed=false mods=1
 RpSingleton|interfaces| as []
 RpSingleton|methods|declared=1 all=5
@@ -161,10 +201,23 @@ RpSingleton|method|get():RpSingleton mods=9 async=false synthetic=false generic=
 RpSingleton|probe|equals/1 missing, hashCode/0 missing
 RpSingleton|super|Object
 RpSingleton|typeParameters|[] arguments=[]
+RpSquareCell|annotations|count=0 declared=0[]
+RpSquareCell|ctor|(square:RpSquare@0 count=0) types=[RpSquare] mods=1 by=RpSquareCell ann=count=0[]
+RpSquareCell|fields|declared=0 all=1
+RpSquareCell|genericInterfaces|[]
+RpSquareCell|genericSuper|RpCell<RpSquare>
+RpSquareCell|head|interface=false abstract=false final=false value=false generic=false closed=false mods=1
+RpSquareCell|interfaces| as []
+RpSquareCell|methods|declared=0 all=4
+RpSquareCell|probe|equals/1 missing, hashCode/0 missing
+RpSquareCell|super|RpCell
+RpSquareCell|typeParameters|[] arguments=[]
 RpSquare|annotations|count=1 declared=0[RpFamily{family=shapes};]
 RpSquare|ctor|(id:int@0 count=0, side:int@1 count=1 RpTag{enabled=true,label=len,names=,note=null,ratio=0.500000,weight=1}) types=[int,int] mods=1 by=RpSquare ann=count=1[RpMarker{};]
 RpSquare|fields|declared=1 all=1
 RpSquare|field|side:int class=int nullable=false mods=1 by=RpSquare ann=[RpTag{enabled=true,label=side,names=s,note=edge,ratio=1.500000,weight=1};]
+RpSquare|genericInterfaces|[]
+RpSquare|genericSuper|RpBase
 RpSquare|head|interface=false abstract=false final=false value=false generic=false closed=false mods=1
 RpSquare|interfaces| as []
 RpSquare|methods|declared=2 all=6
@@ -176,6 +229,8 @@ RpSquare|typeParameters|[] arguments=[]
 RpUse|annotations|count=0 declared=0[]
 RpUse|ctor|() types=[] mods=1 by=RpUse ann=count=0[]
 RpUse|fields|declared=0 all=0
+RpUse|genericInterfaces|[]
+RpUse|genericSuper|Object
 RpUse|head|interface=false abstract=false final=false value=false generic=false closed=false mods=1
 RpUse|interfaces| as []
 RpUse|methods|declared=1 all=5
@@ -188,6 +243,8 @@ RpVec|ctor|(x:int@0 count=0, y:int@1 count=0) types=[int,int] mods=1 by=RpVec an
 RpVec|fields|declared=2 all=2
 RpVec|field|x:int class=int nullable=false mods=1 by=RpVec ann=[]
 RpVec|field|y:int class=int nullable=false mods=1 by=RpVec ann=[]
+RpVec|genericInterfaces|[]
+RpVec|genericSuper|Object
 RpVec|head|interface=false abstract=false final=true value=true generic=false closed=false mods=273
 RpVec|interfaces| as []
 RpVec|methods|declared=1 all=5
@@ -195,6 +252,19 @@ RpVec|method|sum():int mods=1 async=false synthetic=false generic=false by=RpVec
 RpVec|probe|equals/1 missing, hashCode/0 missing
 RpVec|super|Object
 RpVec|typeParameters|[] arguments=[]
+RpWorker|annotations|count=0 declared=0[]
+RpWorker|fields|declared=0 all=0
+RpWorker|genericInterfaces|[RpNamed]
+RpWorker|genericSuper|-
+RpWorker|head|interface=true abstract=true final=false value=false generic=false closed=false mods=545
+RpWorker|interfaces|RpNamed as [RpNamed]
+RpWorker|methods|declared=3 all=3
+RpWorker|method|later():Promise<RpDone> mods=97 async=true synthetic=false generic=false by=RpWorker ann=[RpMarker{};] types threw: Class not found: Promise
+RpWorker|method|name():string mods=33 async=false synthetic=false generic=false by=RpWorker ann=[Override{};] returns=string types=[] typeParameters=[]
+RpWorker|method|work(n:int@0 count=1 RpTag{enabled=true,label=count,names=,note=null,ratio=0.500000,weight=1}, plain:string@1 count=0):int mods=33 async=false synthetic=false generic=false by=RpWorker ann=[RpTag{enabled=true,label=work,names=,note=null,ratio=0.500000,weight=1};] returns=int types=[int,string] typeParameters=[]
+RpWorker|probe|equals/1 missing, hashCode/0 missing
+RpWorker|super|-
+RpWorker|typeParameters|[] arguments=[]
 == cross-boundary ==
 newInstance: ok
 field set: true
