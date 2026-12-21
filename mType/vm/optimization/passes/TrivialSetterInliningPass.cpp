@@ -1,6 +1,7 @@
 #include "TrivialSetterInliningPass.hpp"
 #include "../base/BytecodeOptimizationContext.hpp"
 #include "../../bytecode/OpCode.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 
 #include <cstdint>
 #include <string>
@@ -58,7 +59,9 @@ namespace vm::optimization::passes
 
         for (const auto& cls : classes)
         {
-            classParent[cls.name] = cls.parentClassName;
+            // MYT-498: metadata keeps the extends clause ("Base<Tag>"); the
+            // walk below compares class names ("Base").
+            classParent[cls.name] = ::types::TypeConversionUtils::extractBaseTypeName(cls.parentClassName);
             for (const auto& method : cls.instanceMethods)
             {
                 classMethods[cls.name].insert(method.name);
@@ -76,7 +79,7 @@ namespace vm::optimization::passes
             {
                 if (cls.name == className) continue;
 
-                std::string parent = cls.parentClassName;
+                std::string parent = ::types::TypeConversionUtils::extractBaseTypeName(cls.parentClassName);
                 bool isSubclass = false;
                 while (!parent.empty())
                 {

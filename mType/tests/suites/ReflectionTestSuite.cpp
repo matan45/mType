@@ -279,6 +279,7 @@ namespace tests::testSuite
         setupMyt651Tests();
         setupMyt656Tests();
         setupMyt659Tests();
+        setupMyt653Tests();
     }
 
     void ReflectionTestSuite::setupMyt544Tests()
@@ -326,6 +327,16 @@ namespace tests::testSuite
         // === MYT-546: names, toString, the lib's file layout ===
         addOutputVerificationTest("MYT-546 Class toString", passPath + "myt546ClassToString.mt");
         addOutputVerificationTest("MYT-546 Import Only Field.mt", passPath + "myt546ImportOnlyFieldMt.mt");
+    }
+
+    void ReflectionTestSuite::setupMyt653Tests()
+    {
+        // === MYT-653: Promise<X> member types are the built-in Promise class ===
+        addOutputVerificationTest("MYT-653 Promise Member Types", passPath + "myt653PromiseMemberTypes.mt");
+        addMtcRoundTripTest("MYT-653 Promise Member Types (.mtc)", passPath + "myt653PromiseMemberTypes.mt");
+        addOutputVerificationTest("MYT-653 Promise isInstance", passPath + "myt653PromiseIsInstance.mt");
+        addOutputVerificationTest("MYT-653 A Declared Promise Class Wins",
+                                  passPath + "myt653UserPromiseClassWins.mt");
     }
 
     void ReflectionTestSuite::setupMyt547Tests()

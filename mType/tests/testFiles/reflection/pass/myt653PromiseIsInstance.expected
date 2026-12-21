@@ -1,0 +1,5 @@
+open: true
+closed: true
+other closed: true
+an object: false
+null: false

@@ -72,7 +72,10 @@ namespace optimizer::passes
         const bool wantBuilder = classNode->hasAnnotation("Builder");
 
         const auto own = LombokPolicy::collectOwnInstanceFields(classNode);
-        const auto inherited = LombokPolicy::collectInheritedInstanceFields(classNode, registry);
+        // MYT-498: inherited fields of a generic parent come back seen through
+        // the extends clause; their copies live here until synthesis ends.
+        std::vector<std::unique_ptr<ast::FieldNode>> substitutedFields;
+        const auto inherited = LombokPolicy::collectInheritedInstanceFields(classNode, registry, substitutedFields);
         const auto allFields = concatFields(inherited, own);
 
         // Field-level @Getter/@Setter: the @Target permits FIELD, so a single

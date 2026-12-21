@@ -4,6 +4,7 @@
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../environment/registry/ClassRegistry.hpp"
 #include "../../../errors/SourceLocation.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 #include "../../../value/NativeArray.hpp"
 #include "../../../value/ObjectInstance.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
@@ -339,14 +340,15 @@ namespace vm::runtime
                     auto currentClass = environment->getClassRegistry()->findClass(currentClassName);
                     while (currentClass && currentClass->hasParentClass())
                     {
-                        if (currentClass->getParentClassName() == className)
+                        // MYT-498: a generic parent ("Base<Tag>") is Base.
+                        const std::string parentName = ::types::TypeConversionUtils::extractBaseTypeName(
+                            currentClass->getParentClassName());
+                        if (parentName == className)
                         {
                             isSubclass = true;
                             break;
                         }
-                        auto parentClass = environment->getClassRegistry()->findClass(
-                            currentClass->getParentClassName());
-                        currentClass = parentClass;
+                        currentClass = environment->getClassRegistry()->findClass(parentName);
                     }
                 }
 

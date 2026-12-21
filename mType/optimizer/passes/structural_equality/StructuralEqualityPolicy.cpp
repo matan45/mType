@@ -7,6 +7,7 @@
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../errors/InheritanceException.hpp"
 #include "../../../value/ValueType.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 #include "../shared/ClassShapePolicy.hpp"
 
 namespace optimizer::passes::structural_equality
@@ -56,7 +57,9 @@ namespace optimizer::passes::structural_equality
             const ClassRegistry& registry)
         {
             if (!node->hasParentClass()) return nullptr;
-            const std::string& parentName = node->getParentClassName();
+            // MYT-498: a generic parent ("Base<Tag>") is registered as Base.
+            const std::string parentName =
+                ::types::TypeConversionUtils::extractBaseTypeName(node->getParentClassName());
             if (parentName == "Object") return nullptr;
             auto it = registry.find(parentName);
             if (it == registry.end()) return nullptr;
@@ -146,7 +149,9 @@ namespace optimizer::passes::structural_equality
         size_t depth = 0;
         while (current && current->hasParentClass())
         {
-            const std::string& parentName = current->getParentClassName();
+            // MYT-498: a generic parent ("Base<Tag>") is registered as Base.
+            const std::string parentName =
+                ::types::TypeConversionUtils::extractBaseTypeName(current->getParentClassName());
             if (parentName == "Object") return;
             auto it = registry.find(parentName);
             if (it == registry.end()) return;  // unresolved parent — handled elsewhere.

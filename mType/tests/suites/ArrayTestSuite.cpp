@@ -709,5 +709,14 @@ namespace tests::testSuite
                         errorPath + "myt627NullableReceiverLength.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot access field 'length' on nullable receiver");
+
+        // === MYT-654: Object methods on an array receiver in JIT code ===
+        // The JIT's method-call helpers had no array branch: toString,
+        // hashCode and equals on an array threw "JIT: cannot call method"
+        // once the calling function was compiled or its loop OSR-compiled.
+        addOutputVerificationTest("MYT-654 Array Object Methods In Hot Functions",
+                        passPath + "myt654ArrayObjectMethodsHotFunction.mt");
+        addOutputVerificationTest("MYT-654 Array Object Methods In OSR Loops And A Hot Method",
+                        passPath + "myt654ArrayObjectMethodsOsr.mt");
     }
 }

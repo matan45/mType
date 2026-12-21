@@ -17,6 +17,8 @@ namespace tests::testSuite
         void registerMyt602StaticTests();
         // MYT-630 (item 1): method type arguments bind by position.
         void registerMyt630Tests();
+        // MYT-498: members inherited from a generic parent, by bare name.
+        void registerMyt498Tests();
     public:
         explicit GenericsTestSuite() : TestSuite("Generics Test Suite") {}
         void setupTests() override;

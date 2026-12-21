@@ -6,7 +6,7 @@
 #include <utility>
 
 // MYT-544: Class handles of every kind but class — arrays (MYT-600),
-// interfaces, primitives and type parameters. Each is a HandleType::CLASS id
+// interfaces, primitives, type parameters and the built-in Promise (MYT-653). Each is a HandleType::CLASS id
 // with a TypeMirrorRecord in typeMirrors and a dedup key: the canonical string
 // (arrays, primitives), the definition (open interfaces), closedHandleKey
 // (closed interfaces) or (declarer, index) (type parameters).
@@ -121,6 +121,32 @@ namespace reflection
         return handle;
     }
 
+    int64_t ReflectionContext::getOrCreatePromiseHandle(const ::types::UnifiedTypePtr& promiseType)
+    {
+        if (!promiseType)
+        {
+            throw std::invalid_argument("getOrCreatePromiseHandle: a Promise type is required");
+        }
+        const std::string canonical = promiseType->toCanonicalString();
+        auto it = canonicalStringToHandle.find(canonical);
+        if (it != canonicalStringToHandle.end())
+        {
+            return it->second;
+        }
+        // A closed Promise points at the open one, made first.
+        const int64_t open = promiseType->isParameterized()
+                                 ? getOrCreatePromiseHandle(::types::UnifiedType::classType(promiseType->getName()))
+                                 : 0;
+        TypeMirrorRecord record;
+        record.kind = TypeMirrorKind::Promise;
+        record.type = promiseType;
+        record.name = promiseType->getName();
+        const int64_t handle = addTypeMirror(std::move(record));
+        typeMirrors.at(handle).openHandle = open != 0 ? open : handle;
+        canonicalStringToHandle[canonical] = handle;
+        return handle;
+    }
+
     int64_t ReflectionContext::getOrCreateTypeParameterHandle(const TypeParameterSpec& spec)
     {
         const auto key = std::make_pair(spec.declarer, spec.index);
@@ -195,6 +221,9 @@ namespace reflection
             break;
         case TypeMirrorKind::Primitive:
             eraseKey(record.name);
+            break;
+        case TypeMirrorKind::Promise:
+            if (record.type) eraseKey(record.type->toCanonicalString());
             break;
         case TypeMirrorKind::Interface:
             if (record.openHandle == handle)

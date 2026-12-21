@@ -3,6 +3,7 @@
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -106,7 +107,9 @@ namespace vm::compiler::visitors
                 // Check parent class
                 if (currentClass->hasParentClass())
                 {
-                    currentClass = classRegistry->findClass(currentClass->getParentClassName());
+                    // MYT-498: a generic parent ("Err<Tag>") is registered as Err.
+                    currentClass = classRegistry->findClass(
+                        ::types::TypeConversionUtils::extractBaseTypeName(currentClass->getParentClassName()));
                 }
                 else
                 {

@@ -325,6 +325,10 @@ namespace reflection
         /// A primitive type: int, float, bool, string, void or lambda.
         int64_t getOrCreatePrimitiveHandle(const ::types::UnifiedTypePtr& primitive, const std::string& name);
 
+        /// MYT-653: the built-in Promise, open ("Promise") or closed
+        /// ("Promise<Done>"), keyed by its canonical string.
+        int64_t getOrCreatePromiseHandle(const ::types::UnifiedTypePtr& promiseType);
+
         /// A type parameter, keyed by (declarer, index).
         int64_t getOrCreateTypeParameterHandle(const TypeParameterSpec& spec);
 

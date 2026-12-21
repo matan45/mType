@@ -2,6 +2,28 @@
 
 This file summarizes user-visible changes for mType releases.
 
+## Unreleased — fields of a generic parent by bare name, array Object methods in JIT code, Promise member types (MYT-498, MYT-654, MYT-653)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| Fields inherited from a generic parent (`class Car extends Holder<Engine>`) | a bare read (`engine.start()`) failed with MT-E1001 "Variable 'engine' is not defined"; a bare write (`engine = e`) silently declared a new local and left the field unchanged; only `this.engine` worked | bare reads and writes reach the field: `=`, `+=`, `++`/`--`, static fields, at any depth, inside lambdas. The type is read through the extends clause (`T` is `Engine`), as for `this.engine`, and a write is type-checked against it. Private and final fields follow the plain-parent rules | MYT-498 |
+| Other lookups of a generic parent | the parent was looked up by the clause as written ("Holder<Engine>") and never found. As a result: its no-arg constructor and field initializers never ran when a subclass constructor had no `super(...)` (the fields read 0); its static methods were "not found" (also through `Sub::m()`); a protected static was rejected at run time; an exception class with a generic parent could not be caught or listed in `@Throw`; `@AllArgsConstructor` left out the parent's fields; the equals/hashCode parent rule (MYT-274) was skipped | all of them find the parent. **Behaviour changes:** (1) `new Sub()` of `Sub extends Base<X>` runs Base's initializers and no-arg constructor. An implicit call to a parent constructor that does nothing (no initializers, empty body, an empty chain above it) is now skipped, for plain parents too, so `new ArrayList()` does not pay for its abstract bases. (2) A `@AllArgsConstructor` subclass of a generic parent takes the parent's fields first, typed through the clause (`T part` becomes `Engine part`, also at depth), and passes them to `super(...)`. (3) A generic parent that declares equals/hashCode requires the subclass to declare both. (4) A subclass of a generic parent no longer gets a structural equals over its own fields only | MYT-498 |
+| Field store in a lambda | `f = v` on a field inside a lambda with parameters wrote through the first parameter ("SET_FIELD requires an object instance"), own fields included | stores the field | MYT-498 |
+| `toString` / `hashCode` / `equals` on an array in JIT code | threw "JIT: cannot call method 'Object::hashCode'" once the calling function was JIT-compiled or its loop OSR-compiled (the interpreter answered) | the JIT gives the interpreter's answers: one implementation for both tiers (`vm/runtime/utils/ArrayObjectMethods`) | MYT-654 |
+| Reflection on a `Promise<X>` type | `Method.getReturnType()` of an async method, `getParameterTypes()`, `Parameter.getType()`, `Field.getType()` of a `Promise<X>`, and `Class::forName("Promise<X>")`, threw ClassNotFoundException "Class not found: Promise" (source, `.mtc`, `.mtcLib`) | the built-in `Promise` class. `Promise<Done>` is closed (`getTypeArguments()` `[Done]`); `Promise<T>` through an open class erases to the open `Promise`; it is final with superclass `Object`, no members and one type parameter `T`. `isInstance` accepts any promise; `newInstance()` and `Array.newInstance` refuse it. A class the program declares named `Promise` wins | MYT-653 |
+
+Tests:
+* `GenericsTestSuite` `registerMyt498Tests`: 22 tests.
+* The MYT-565 probes `probeInheritedFieldRead` and `probeInheritedFieldWriteBare` (tripwires flipped).
+* `myt654ArrayObjectMethodsHotFunction` / `Osr` in the arrays suite.
+* `setupMyt653Tests` in the reflection suite.
+* The parity corpus gains a Promise parameter; the golden `reflectionDump.expected` changes on the RpJob and RpWorker lines.
+
+Filed:
+* MYT-724: `getClass()` on a promise value, and `Object.isInstance(promise)`.
+* MYT-725: `Method.invoke` with a promise argument.
+* MYT-726: the default content equals/hashCode ignores inherited fields.
+
 ## Unreleased — Method.invoke without its wrapper frame, method-handle close-out, import-free reflection spike (MYT-659, MYT-560, MYT-562)
 
 | Area | Before | Now | Story |

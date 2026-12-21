@@ -386,7 +386,9 @@ namespace vm::compiler::types
             candidates.push_back(baseName);
         } else {
             candidates = classDef->getImplementedInterfaces();
-            const std::string parentClassName = classDef->getParentClassName();
+            // MYT-498: a generic parent ("Bag<Tag>") is registered as Bag.
+            const std::string parentClassName =
+                ::types::TypeConversionUtils::extractBaseTypeName(classDef->getParentClassName());
             auto parentClass = parentClassName.empty() ? nullptr : environment->findClass(parentClassName);
             if (parentClass) {
                 const auto& parentInterfaces = parentClass->getImplementedInterfaces();

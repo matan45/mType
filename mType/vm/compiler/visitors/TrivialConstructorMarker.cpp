@@ -5,6 +5,7 @@
 #include "../../../ast/nodes/classes/ConstructorNode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
+#include "../../../environment/registry/ConstructorDefinition.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::visitors
@@ -99,8 +100,12 @@ namespace vm::compiler::visitors
         // unknown (not marked yet, or loaded from .mtc) counts as not empty.
         const auto parent = classDef->getParentClass();
         const auto* parentDefault = parent ? parent->findConstructor(0) : nullptr;
-        return !parentDefault ||
-               (parentDefault->isTrivialConstructor() && parentDefault->getTrivialFieldIndexAssignments().empty());
+        return !parentDefault || constructorIsEmpty(parentDefault);
+    }
+
+    bool TrivialConstructorMarker::constructorIsEmpty(const runtimeTypes::klass::ConstructorDefinition* ctor)
+    {
+        return ctor && ctor->isTrivialConstructor() && ctor->getTrivialFieldIndexAssignments().empty();
     }
 
     std::optional<TrivialConstructorMarker::Assignments> TrivialConstructorMarker::fastPathAssignments(

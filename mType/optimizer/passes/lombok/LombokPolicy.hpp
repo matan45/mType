@@ -2,6 +2,7 @@
 
 #include "../../../ast/NodeClassesDeclaration.hpp"
 #include "../../../value/ParameterType.hpp"
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -46,8 +47,14 @@ namespace optimizer::passes::lombok
         // ancestor down to the immediate parent (so they precede own fields in
         // an all-args constructor). Stops at Object or the first cross-module
         // (unresolved) parent.
+        // MYT-498: a generic parent ("Base<Engine>") is found by its base name,
+        // and a field typed with the parent's type parameters comes back as a
+        // copy seen through the extends clause (`T part` of Base<T> is
+        // `Engine part` in `Car extends Base<Engine>`). The copies live in
+        // `substituted`, which must outlive the returned pointers.
         static std::vector<const ast::FieldNode*> collectInheritedInstanceFields(
-            const ast::ClassNode* node, const ClassRegistry& registry);
+            const ast::ClassNode* node, const ClassRegistry& registry,
+            std::vector<std::unique_ptr<ast::FieldNode>>& substituted);
 
         // Maps a field list to constructor parameter types via the field's
         // declared GenericType.

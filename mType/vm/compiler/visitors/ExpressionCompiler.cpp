@@ -3,6 +3,7 @@
 #include "NumericWidening.hpp"
 #include "../types/NullConditionFacts.hpp"
 #include "../overload/StaticMemberOwner.hpp"
+#include "../types/DeclaredParent.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "LiteralCompiler.hpp"
@@ -150,10 +151,10 @@ namespace vm::compiler::visitors
 
             // Check parent class hierarchy for inherited fields (recursive search)
             if (ctx.currentClassNode->hasParentClass()) {
-                std::string parentClassName = ctx.currentClassNode->getParentClassName();
-
-                // Walk up the entire inheritance chain
-                auto currentParentDef = ctx.env->getClassRegistry()->findClass(parentClassName);
+                // Walk up the entire inheritance chain. MYT-498: the extends
+                // clause keeps its type arguments ("Holder<Engine>"); the
+                // parent is registered as Holder.
+                auto currentParentDef = types::declaredParentClass(*ctx.env, *ctx.currentClassNode);
                 while (currentParentDef) {
                     auto parentField = currentParentDef->getField(name);
                     if (parentField) {

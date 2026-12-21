@@ -2,6 +2,7 @@
 #include "../errors/TypeException.hpp"
 #include "../value/ValueType.hpp"
 #include "../constants/ExceptionConstants.hpp"
+#include "../types/TypeConversionUtils.hpp"
 #include <sstream>
 #include <unordered_set>
 
@@ -302,7 +303,9 @@ namespace validation
                 break;
             }
 
-            std::string parentClassName = currentClass->getParentClassName();
+            // MYT-498: a generic parent ("Err<Tag>") is registered as Err.
+            std::string parentClassName =
+                ::types::TypeConversionUtils::extractBaseTypeName(currentClass->getParentClassName());
             if (parentClassName == constants::exception::BASE_EXCEPTION_CLASS)
             {
                 return true;

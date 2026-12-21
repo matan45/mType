@@ -40,6 +40,8 @@ namespace reflection::type_mirror
         }
         case TypeMirrorKind::TypeParameter:
             return 0;
+        case TypeMirrorKind::Promise:
+            return PUBLIC | FINAL;  // MYT-653
         }
         return 0;
     }
@@ -47,7 +49,8 @@ namespace reflection::type_mirror
     std::string rawName(ReflectionContext& context, int64_t handle)
     {
         const TypeMirrorRecord& record = recordOf(context, handle);
-        if (record.kind == TypeMirrorKind::Array || record.kind == TypeMirrorKind::Interface)
+        if (record.kind == TypeMirrorKind::Array || record.kind == TypeMirrorKind::Interface ||
+            record.kind == TypeMirrorKind::Promise)
         {
             return rawNameOf(record.type);
         }
@@ -56,8 +59,11 @@ namespace reflection::type_mirror
 
     int64_t superclass(ReflectionContext& context, int64_t handle, const std::shared_ptr<environment::Environment>& env)
     {
-        return recordOf(context, handle).kind == TypeMirrorKind::Array ? TypeMirrorFactory::objectHandle(context, env)
-                                                                         : 0;
+        // MYT-653: a Promise, like an array, is an Object.
+        const TypeMirrorKind kind = recordOf(context, handle).kind;
+        return kind == TypeMirrorKind::Array || kind == TypeMirrorKind::Promise
+                   ? TypeMirrorFactory::objectHandle(context, env)
+                   : 0;
     }
 
     std::vector<std::string> interfaceNames(ReflectionContext& context, int64_t handle)
@@ -69,7 +75,10 @@ namespace reflection::type_mirror
 
     std::vector<std::string> typeParameterNames(ReflectionContext& context, int64_t handle)
     {
-        recordOf(context, handle);
+        if (recordOf(context, handle).kind == TypeMirrorKind::Promise)
+        {
+            return {"T"};  // MYT-653: Promise<T>
+        }
         std::vector<std::string> names;
         if (auto iface = context.getInterface(handle))
         {
@@ -80,7 +89,10 @@ namespace reflection::type_mirror
 
     bool isGeneric(ReflectionContext& context, int64_t handle)
     {
-        recordOf(context, handle);
+        if (recordOf(context, handle).kind == TypeMirrorKind::Promise)
+        {
+            return true;  // MYT-653: Promise<T>
+        }
         auto iface = context.getInterface(handle);
         return iface && iface->isGeneric();
     }
@@ -90,7 +102,7 @@ namespace reflection::type_mirror
     {
         std::vector<int64_t> handles;
         const TypeMirrorRecord& record = recordOf(context, handle);
-        if (record.kind != TypeMirrorKind::Interface) return handles;
+        if (record.kind != TypeMirrorKind::Interface && record.kind != TypeMirrorKind::Promise) return handles;
         const std::vector<::types::UnifiedTypePtr> arguments = record.type->getTypeArguments();  // record may move
         for (const auto& argument : arguments)
         {
@@ -102,7 +114,8 @@ namespace reflection::type_mirror
     bool isClosed(ReflectionContext& context, int64_t handle)
     {
         const TypeMirrorRecord& record = recordOf(context, handle);
-        return record.kind == TypeMirrorKind::Interface && record.type->isParameterized();
+        return (record.kind == TypeMirrorKind::Interface || record.kind == TypeMirrorKind::Promise) &&
+               record.type->isParameterized();
     }
 
     std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>> annotations(ReflectionContext& context,
@@ -135,6 +148,7 @@ namespace reflection::type_mirror
         case TypeMirrorKind::Interface: return "interface";
         case TypeMirrorKind::Primitive: return isLambda(record) ? "lambda type" : "primitive type";
         case TypeMirrorKind::TypeParameter: return "type parameter";
+        case TypeMirrorKind::Promise: return "promise type";
         }
         return "type";
     }

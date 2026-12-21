@@ -180,6 +180,9 @@
     <ClInclude Include="vm\compiler\types\BoxOperatorPlan.hpp">
       <Filter>vm\compiler\types</Filter>
     </ClInclude>
+    <ClInclude Include="vm\compiler\types\DeclaredParent.hpp">
+      <Filter>vm\compiler\types</Filter>
+    </ClInclude>
     <ClInclude Include="vm\compiler\types\ExpectedTypeContext.hpp">
       <Filter>vm\compiler\types</Filter>
     </ClInclude>
@@ -499,6 +502,9 @@
       <Filter>vm\runtime\stack</Filter>
     </ClInclude>
     <ClInclude Include="vm\runtime\utils\ArrayBoundsChecker.hpp">
+      <Filter>vm\runtime\utils</Filter>
+    </ClInclude>
+    <ClInclude Include="vm\runtime\utils\ArrayObjectMethods.hpp">
       <Filter>vm\runtime\utils</Filter>
     </ClInclude>
     <ClInclude Include="vm\runtime\utils\BoxingUtils.hpp">
@@ -1237,6 +1243,9 @@
     </ClCompile>
     <ClCompile Include="vm\runtime\stack\StackManager.cpp">
       <Filter>vm\runtime\stack</Filter>
+    </ClCompile>
+    <ClCompile Include="vm\runtime\utils\ArrayObjectMethods.cpp">
+      <Filter>vm\runtime\utils</Filter>
     </ClCompile>
     <ClCompile Include="vm\runtime\utils\CallBoundary.cpp">
       <Filter>vm\runtime\utils</Filter>

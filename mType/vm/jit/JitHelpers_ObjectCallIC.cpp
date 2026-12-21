@@ -239,6 +239,8 @@ namespace vm::jit
             }
             else
             {
+                // MYT-654: an ARRAY receiver lands here too; jit_call_method
+                // answers its Object methods.
                 jit_call_method(ctx, methodNameIndex, argCount);
                 return;
             }

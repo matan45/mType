@@ -1,6 +1,7 @@
 #include "ObjectExecutor.hpp"
 #include "../VirtualMachine.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
+#include "../utils/ArrayObjectMethods.hpp"
 #include "../utils/LambdaProgram.hpp"
 #include "../context/SharedStackFramePool.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
@@ -11,7 +12,6 @@
 #include "../../../errors/SourceLocation.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../constants/StdlibContract.hpp"
-#include "../../../reflection/core/ClassMirrors.hpp"
 
 namespace vm::runtime
 {
@@ -212,70 +212,17 @@ namespace vm::runtime
         const std::string& methodName,
         std::span<const value::Value> args)
     {
-        // The compiler emits CALL_METHOD with a class-qualified name like
-        // "Object::toString" when the receiver's static type is Object.
-        // Strip the qualifier so the matching below is on the simple name —
-        // mirrors trySpecializedCollectionCall at this same site.
-        const std::string simpleName =
-            runtimeTypes::klass::SignatureUtils::extractSimpleName(methodName);
-
-        // Element-type display name + dimensional shape, used for
-        // toString. NativeArray exposes elementTypeName directly;
-        // FlatMultiArray / SparseMultiArray / FlatMultiObjectArray fall back
-        // to "array" until they grow an accessor.
-        std::string elementName = "array";
-        size_t arrSize = 0;
-        if (value::isNativeArray(arr)) {
-            auto na = value::asNativeArray(arr);
-            elementName = na->getElementTypeName();
-            arrSize = na->size();
-        } else if (value::isFlatMultiArray(arr)) {
-            auto fa = value::asFlatMultiArray(arr);
-            arrSize = fa->size();
-        } else if (value::isSparseMultiArray(arr)) {
-            auto sa = value::asSparseMultiArray(arr);
-            arrSize = sa->size();
+        // MYT-654: the four Object methods on an array are answered by
+        // ArrayObjectMethods, which the JIT shares (jit_call_method), so both
+        // tiers give the same result. The name may be class-qualified
+        // ("Object::toString") when the receiver's static type is Object.
+        value::Value result;
+        if (!utils::ArrayObjectMethods::tryInvoke(arr, methodName, args, environment, result))
+        {
+            utils::ErrorLocationHelper::throwUserException(context, environment, "RuntimeException",
+                utils::ArrayObjectMethods::notFoundMessage(methodName));
         }
-
-        if (simpleName == "toString") {
-            std::string repr = elementName + "[" + std::to_string(arrSize) + "]";
-            context.stackManager->push(value::Value(std::move(repr)));
-            return;
-        }
-        if (simpleName == "getClass") {
-            // MYT-547: the array's Class mirror (isArray()), as
-            // __reflect_getClassMirror answers; it used to be the name string.
-            context.stackManager->push(reflection::ClassMirrors::mirrorOfValue(environment, arr));
-            return;
-        }
-        if (simpleName == "hashCode") {
-            // Identity hash based on bridge pointer — matches Java array
-            // semantics (default Object.hashCode is identity-based). Mask the
-            // high bit so the conversion to int64_t is well-defined even when
-            // the address sits above INT64_MAX.
-            constexpr uintptr_t kSignMask = static_cast<uintptr_t>(0x7FFFFFFFFFFFFFFFULL);
-            uintptr_t addr = reinterpret_cast<uintptr_t>(arr.rawBridge());
-            int64_t h = static_cast<int64_t>(addr & kSignMask);
-            context.stackManager->push(value::Value(h));
-            return;
-        }
-        if (simpleName == "equals") {
-            // Reference equality — two arrays are equal iff they share the
-            // same backing bridge. Element-wise comparison is a separate
-            // helper (Arrays.equals in Java terms) and not part of Object.
-            bool eq = false;
-            if (args.size() >= 1) {
-                const value::Value& other = args[0];
-                eq = (other.tag() == value::ValueType::ARRAY) &&
-                     (other.rawBridge() == arr.rawBridge());
-            }
-            context.stackManager->push(value::Value(eq));
-            return;
-        }
-
-        utils::ErrorLocationHelper::throwUserException(context, environment,
-            "RuntimeException",
-            "method '" + simpleName + "' not found on array");
+        context.stackManager->push(std::move(result));
     }
 
     bool ObjectExecutor::tryDispatchSpecializedCollectionCall(

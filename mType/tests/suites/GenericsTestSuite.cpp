@@ -863,6 +863,7 @@ namespace tests::testSuite
 
         registerMyt603Tests();
         registerMyt630Tests();
+        registerMyt498Tests();
     }
 
     // === MYT-603: generic type resolution gaps ===
@@ -1042,5 +1043,73 @@ namespace tests::testSuite
         // class (non-null fresh slots), in one and two dimensions.
         addOutputVerificationTest("MYT-635 Type Parameter Array Ignores A Class Of The Same Name",
                         passPath + "myt635TypeParameterArrayIgnoresClassName.mt");
+    }
+
+    // === MYT-498: members inherited from a generic parent ===
+    // `class Car extends Holder<Engine>`: the extends clause keeps its type
+    // arguments, and every lookup of the parent by that spelling missed
+    // (classes are registered as Holder).
+    void GenericsTestSuite::registerMyt498Tests()
+    {
+        // === MYT-498: bare reads and writes of inherited fields ===
+        addOutputVerificationTest("MYT-498 Bare Read Of A Generic Parent's Field",
+                        passPath + "myt498BareReadGenericParent.mt");
+        addMtcRoundTripTest("MYT-498 Bare Read Of A Generic Parent's Field (.mtc)",
+                        passPath + "myt498BareReadGenericParent.mt");
+        addOutputVerificationTest("MYT-498 Bare Read Through A Plain Parent (Control)",
+                        passPath + "myt498PlainParentControl.mt");
+        addOutputVerificationTest("MYT-498 Bare Write Stores The Inherited Field",
+                        passPath + "myt498BareWrite.mt");
+        addOutputVerificationTest("MYT-498 Compound Assignment And Increments",
+                        passPath + "myt498CompoundAndIncDec.mt");
+        addOutputVerificationTest("MYT-498 Inherited Static Field",
+                        passPath + "myt498StaticField.mt");
+        addOutputVerificationTest("MYT-498 Depth 2 And 3",
+                        passPath + "myt498Depth.mt");
+        addOutputVerificationTest("MYT-498 Multi-Letter Type Parameter",
+                        passPath + "myt498MultiLetterParam.mt");
+        addOutputVerificationTest("MYT-498 Array, Nullable And List Field Shapes",
+                        passPath + "myt498FieldShapes.mt");
+        addOutputVerificationTest("MYT-498 Bare Fields Inside Lambdas",
+                        passPath + "myt498LambdaBody.mt");
+        addOutputVerificationTest("MYT-498 Locals And Parameters Still Shadow",
+                        passPath + "myt498Shadowing.mt");
+        addTestFromFile("MYT-498 Bare Write Is Type-Checked Through The Clause",
+                        errorPath + "myt498BareWriteTypeMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign Tag to Num");
+        addTestFromFile("MYT-498 Private Parent Field Stays Private",
+                        errorPath + "myt498PrivateParentFieldRead.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access private field 'secret' of class 'Base' from class 'Kid'");
+        addTestFromFile("MYT-498 Final Inherited Field Is Not Assignable",
+                        errorPath + "myt498FinalInheritedWrite.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot modify final field 'fixed' inherited from class 'Base'");
+        addTestFromFile("MYT-498 Instance Field Not Visible In A Static Method",
+                        errorPath + "myt498InstanceFieldInStaticMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Variable 'count' is not defined");
+
+        // === MYT-498: other lookups of a generic parent by its spelling ===
+        addOutputVerificationTest("MYT-498 Inherited Static Methods, Protected Too",
+                        passPath + "myt498InheritedStaticMethod.mt");
+        addOutputVerificationTest("MYT-498 Implicit Parent Constructor And Initializers",
+                        passPath + "myt498ImplicitSuperConstructor.mt");
+        addOutputVerificationTest("MYT-498 Exception With A Generic Parent: catch And @Throw",
+                        passPath + "myt498GenericExceptionParent.mt");
+        addOutputVerificationTest("MYT-498 @AllArgsConstructor Takes A Generic Parent's Fields",
+                        passPath + "myt498LombokGenericParent.mt");
+        addOutputVerificationTest("MYT-498 for-each Over A Generic Iterable Parent",
+                        passPath + "myt498IterableGenericParent.mt");
+        addOutputVerificationTest("MYT-498 No Structural equals Over A Generic Parent's Subclass",
+                        passPath + "myt498StructuralEqualityGenericParent.mt");
+        // The parent-conflict rule (MYT-274) now sees a generic parent's
+        // equals/hashCode. Not pinned: on this branch the pass manager still
+        // reports a pass's exception as "Cannot compile null AST root" (fixed
+        // by MYT-652).
+        addTestFromFile("MYT-498 equals/hashCode Of A Generic Parent Must Be Overridden Together",
+                        errorPath + "myt498EqualsConflictGenericParent.mt",
+                        TestType::ERROR_EXPECTED);
     }
 }

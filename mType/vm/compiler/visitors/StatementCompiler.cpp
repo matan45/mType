@@ -8,6 +8,7 @@
 #include "../../../errors/UndefinedException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../validation/CompileTimeValidator.hpp"
+#include "../types/DeclaredParent.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -77,12 +78,10 @@ namespace vm::compiler::visitors
             }
         }
 
-        auto classRegistry = ctx.env->getClassRegistry();
-        if (!ctx.currentClassNode->hasParentClass() || !classRegistry)
-        {
-            return found;
-        }
-        auto parentClass = classRegistry->findClass(ctx.currentClassNode->getParentClassName());
+        // MYT-498: the extends clause keeps its type arguments
+        // ("CounterBase<T>"); the parent is registered as CounterBase. A miss
+        // here made the store declare a local instead.
+        auto parentClass = types::declaredParentClass(*ctx.env, *ctx.currentClassNode);
         while (parentClass)
         {
             if (auto field = parentClass->getField(name))

@@ -49,6 +49,9 @@ namespace reflection
      *  - int, float, bool, string, void, lambda: a primitive handle;
      *  - a class: its open handle, or a closed one when parameterized;
      *  - an interface: likewise;
+     *  - the built-in Promise (MYT-653): its open handle, or a closed one when
+     *    parameterized ("Promise<Done>"); a class or interface the program
+     *    declares named Promise wins;
      *  - in a scope (MYT-546), a type parameter of the method or the declaring
      *    class/interface: its type-parameter handle.
      * A class wins over an interface of the same name. Anything else raises

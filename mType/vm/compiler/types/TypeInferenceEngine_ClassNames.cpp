@@ -1,6 +1,7 @@
 #include "TypeInferenceEngine.hpp"
 #include <cstddef>
 #include "../../../types/TypeConversionUtils.hpp"
+#include "DeclaredParent.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/CastExpression.hpp"
@@ -71,24 +72,30 @@ namespace vm::compiler::types
                 }
             }
 
-            if (currentClassNode->hasParentClass()) {
-                std::string parentClassName = currentClassNode->getParentClassName();
-                auto parentDef = environment->getClassRegistry()->findClass(parentClassName);
-                while (parentDef) {
-                    auto parentField = parentDef->getField(varName);
-                    if (parentField && !parentField->isStatic()) {
-                        auto accessMod = parentField->getAccessModifier();
-                        if (accessMod != ast::AccessModifier::PRIVATE) {
-                            auto uType = parentField->getUnifiedType();
-                            if (uType) {
-                                return ::types::TypeConversionUtils::stripNullable(uType->toString());
-                            }
-                        }
-                    }
-                    parentClassName = parentDef->getParentClassName();
-                    if (parentClassName.empty()) break;
-                    parentDef = environment->getClassRegistry()->findClass(parentClassName);
+            // MYT-498: the extends clause keeps its type arguments
+            // ("Holder<Engine>"); walk the linked parents from its base name.
+            for (auto parentDef = declaredParentClass(*environment, *currentClassNode); parentDef;
+                 parentDef = parentDef->getParentClass()) {
+                auto parentField = parentDef->getField(varName);
+                if (!parentField || parentField->isStatic() ||
+                    parentField->getAccessModifier() == ast::AccessModifier::PRIVATE) {
+                    continue;
                 }
+                auto uType = parentField->getUnifiedType();
+                if (!uType) {
+                    continue;
+                }
+                const std::string declared = ::types::TypeConversionUtils::stripNullable(uType->toString());
+                if (parentDef->getGenericParameters().empty()) {
+                    return declared;
+                }
+                // A generic parent's field is seen through this class, as
+                // `this.f` sees it (receiverFieldTypeName): T of Holder<T> is
+                // Engine in `Car extends Holder<Engine>`. A type that still
+                // names a type parameter is unknown, as for `this.f`.
+                const std::string seen = ::types::TypeConversionUtils::stripNullable(
+                    applyReceiverTypeArguments(declared, currentClassNode->getClassName(), parentDef->getName()));
+                return namesOnlyKnownTypes(seen) ? seen : "";
             }
         }
 

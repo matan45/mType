@@ -117,9 +117,10 @@ RpJob|genericInterfaces|[]
 RpJob|genericSuper|Object
 RpJob|head|interface=false abstract=false final=false value=false generic=false closed=false mods=1
 RpJob|interfaces| as []
-RpJob|methods|declared=2 all=6
+RpJob|methods|declared=3 all=7
+RpJob|method|chain(first:Promise<RpDone>@0 count=0):Promise<RpDone> mods=65 async=true synthetic=false generic=false by=RpJob ann=[] returns=Promise<RpDone> types=[Promise<RpDone>] typeParameters=[]
 RpJob|method|label():string mods=1 async=false synthetic=false generic=false by=RpJob ann=[] returns=string types=[] typeParameters=[]
-RpJob|method|run():Promise<RpDone> mods=65 async=true synthetic=false generic=false by=RpJob ann=[] types threw: Class not found: Promise
+RpJob|method|run():Promise<RpDone> mods=65 async=true synthetic=false generic=false by=RpJob ann=[] returns=Promise<RpDone> types=[] typeParameters=[]
 RpJob|probe|equals/1 missing, hashCode/0 missing
 RpJob|super|Object
 RpJob|typeParameters|[] arguments=[]
@@ -259,7 +260,7 @@ RpWorker|genericSuper|-
 RpWorker|head|interface=true abstract=true final=false value=false generic=false closed=false mods=545
 RpWorker|interfaces|RpNamed as [RpNamed]
 RpWorker|methods|declared=3 all=3
-RpWorker|method|later():Promise<RpDone> mods=97 async=true synthetic=false generic=false by=RpWorker ann=[RpMarker{};] types threw: Class not found: Promise
+RpWorker|method|later():Promise<RpDone> mods=97 async=true synthetic=false generic=false by=RpWorker ann=[RpMarker{};] returns=Promise<RpDone> types=[] typeParameters=[]
 RpWorker|method|name():string mods=33 async=false synthetic=false generic=false by=RpWorker ann=[Override{};] returns=string types=[] typeParameters=[]
 RpWorker|method|work(n:int@0 count=1 RpTag{enabled=true,label=count,names=,note=null,ratio=0.500000,weight=1}, plain:string@1 count=0):int mods=33 async=false synthetic=false generic=false by=RpWorker ann=[RpTag{enabled=true,label=work,names=,note=null,ratio=0.500000,weight=1};] returns=int types=[int,string] typeParameters=[]
 RpWorker|probe|equals/1 missing, hashCode/0 missing

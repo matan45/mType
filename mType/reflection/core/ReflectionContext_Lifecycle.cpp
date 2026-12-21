@@ -184,6 +184,16 @@ namespace reflection
         // another type (a class and an interface may share a name).
         for (const auto& [handle, record] : typeMirrors)
         {
+            // MYT-653: a closed Promise goes with a class its arguments name;
+            // a dropped class that is itself named Promise is another type.
+            if (record.kind == TypeMirrorKind::Promise && record.type)
+            {
+                for (const auto& argument : record.type->getTypeArguments())
+                {
+                    if (typeNamesClass(argument, name)) owned.insert(handle);
+                }
+                continue;
+            }
             const bool mentions = record.kind == TypeMirrorKind::Array ||
                                   (record.kind == TypeMirrorKind::Interface && record.type &&
                                    record.type->isParameterized());

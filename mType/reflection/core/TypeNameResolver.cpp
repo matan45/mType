@@ -4,6 +4,7 @@
 #include <utility>
 #include <vector>
 #include "ReflectionErrors.hpp"
+#include "TypeMirrorRecord.hpp"
 #include "../../environment/Environment.hpp"
 #include "../../environment/registry/ClassRegistry.hpp"
 #include "../../types/ReifiedTypeRegistry.hpp"
@@ -98,15 +99,25 @@ namespace reflection
                 return resolveArray(trim(elementExpr), dimensions, env);
             }
             auto [baseName, argStrings] = parseTypeNameArgs(typeExpr, env);
-            if (!env->findClass(baseName) && !env->findInterface(baseName))
+            const bool declared = env->findClass(baseName) || env->findInterface(baseName);
+            // MYT-653: the built-in Promise<T> has no class or interface
+            // behind it; one the program declares wins. Its one argument may
+            // be void (an async method with no result).
+            const bool promise = !declared && baseName == BUILTIN_PROMISE_NAME;
+            if (!declared && !promise)
             {
                 ReflectionErrors::raise(env, ReflectionErrors::Kind::ClassNotFound, "Class not found: " + baseName);
+            }
+            if (promise && argStrings.size() > 1)
+            {
+                invalidTypeName(env, "Promise takes one type argument in '" + trim(typeExpr) + "'");
             }
             std::vector<::types::UnifiedTypePtr> argTypes;
             argTypes.reserve(argStrings.size());
             for (const auto& argStr : argStrings)
             {
-                argTypes.push_back(resolveNamed(argStr, env));
+                argTypes.push_back(promise && trim(argStr) == "void" ? ::types::UnifiedType::voidType()
+                                                                     : resolveNamed(argStr, env));
             }
             return intern(::types::UnifiedType::classType(baseName, std::move(argTypes)), env);
         }

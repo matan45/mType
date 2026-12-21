@@ -58,6 +58,17 @@ namespace reflection
                 spec.iface = iface;
                 return &iface->getGenericParameters();
             }
+            // MYT-653: the built-in Promise declares one T, unbounded; open and
+            // closed Promises share it.
+            if (const TypeMirrorRecord* record = context.typeMirror(ownerHandle);
+                record && record->kind == TypeMirrorKind::Promise)
+            {
+                static const std::vector<ast::GenericTypeParameter> promiseParameters{ast::GenericTypeParameter("T")};
+                spec.declarer = &promiseParameters;
+                spec.declarerHandle = record->openHandle;
+                spec.ownerHandle = record->openHandle;
+                return &promiseParameters;
+            }
             return nullptr;
         }
     }
@@ -95,6 +106,15 @@ namespace reflection
         {
             return type->isParameterized() ? context.getOrCreateClosedInterfaceHandle(iface, intern(type, env))
                                            : context.getOrCreateInterfaceHandle(iface);
+        }
+        // MYT-653: the built-in Promise<T> of an async method has no class or
+        // interface behind it (one the program declares wins above). Rebuilt
+        // from the name and arguments, so a nullable spelling maps to the same
+        // mirror.
+        if (name == BUILTIN_PROMISE_NAME)
+        {
+            return context.getOrCreatePromiseHandle(
+                intern(::types::UnifiedType::classType(name, type->getTypeArguments()), env));
         }
         ReflectionErrors::raise(env, ReflectionErrors::Kind::ClassNotFound, "Class not found: " + name);
     }

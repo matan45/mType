@@ -52,6 +52,15 @@ namespace reflection
                 return false;
             }
             if (targetKind == TypeMirrorKind::Primitive || sourceKind == TypeMirrorKind::Primitive) return false;
+            // MYT-653: the built-in Promise is a final Object subtype. The
+            // open Promise accepts every closed one; closed ones are invariant.
+            if (sourceKind == TypeMirrorKind::Promise)
+            {
+                if (isObjectClass(context, target)) return true;
+                return targetKind == TypeMirrorKind::Promise && context.typeMirror(target)->openHandle == target &&
+                       context.typeMirror(source)->openHandle == target;
+            }
+            if (targetKind == TypeMirrorKind::Promise) return false;
             if (sourceKind == TypeMirrorKind::Array) return isObjectClass(context, target);
             if (targetKind == TypeMirrorKind::Array) return false;
             if (sourceKind == TypeMirrorKind::Interface && isObjectClass(context, target)) return true;
@@ -63,7 +72,14 @@ namespace reflection
                       const std::shared_ptr<environment::Environment>& env, int depth)
         {
             if (value::isVoid(value) || value::isNullType(value) || depth > MAX_BOUND_DEPTH) return false;
-            if (kindOf(context, target) == TypeMirrorKind::TypeParameter)
+            const auto targetKind = kindOf(context, target);
+            // MYT-653: a promise records no T at run time, so every Promise
+            // mirror, open or closed, accepts one.
+            if (targetKind == TypeMirrorKind::Promise)
+            {
+                return value::isPromise(value) || value::isPromiseInt(value);
+            }
+            if (targetKind == TypeMirrorKind::TypeParameter)
             {
                 for (int64_t bound : TypeMirrorFactory::boundsOf(context, target, env))
                 {

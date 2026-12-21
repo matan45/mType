@@ -9,6 +9,7 @@
 #include "../../ast/nodes/classes/ClassNode.hpp"
 #include "../../ast/nodes/classes/MethodNode.hpp"
 #include "../../ast/nodes/statements/ProgramNode.hpp"
+#include "../../types/TypeConversionUtils.hpp"
 
 namespace optimizer::passes
 {
@@ -82,9 +83,12 @@ namespace optimizer::passes
             // fields, and two child instances with same own-fields but
             // different parent-fields would wrongly compare equal. Better
             // to fall back to the slow-but-correct Object native on both.
+            // MYT-498: a generic parent ("Base<Tag>") is registered as Base.
+            const std::string parentName =
+                ::types::TypeConversionUtils::extractBaseTypeName(classNode->getParentClassName());
             const bool hasInProgramParent = classNode->hasParentClass() &&
-                classNode->getParentClassName() != "Object" &&
-                registry.find(classNode->getParentClassName()) != registry.end();
+                parentName != "Object" &&
+                registry.find(parentName) != registry.end();
             if (hasInProgramParent && (!composeHashWithSuper || !composeEqWithSuper))
             {
                 return {false, false};

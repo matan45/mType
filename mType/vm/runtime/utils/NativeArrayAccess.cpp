@@ -4,6 +4,7 @@
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../environment/registry/ClassRegistry.hpp"
 #include "../../../environment/registry/InterfaceDefinition.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::runtime::utils
 {
@@ -30,10 +31,12 @@ namespace vm::runtime::utils
             {
                 return false;
             }
+            // MYT-498: a generic parent ("Base<Tag>") is registered as Base.
             for (auto current = actualClass; current && current->hasParentClass();
-                 current = classRegistry->findClass(current->getParentClassName()))
+                 current = classRegistry->findClass(
+                     ::types::TypeConversionUtils::extractBaseTypeName(current->getParentClassName())))
             {
-                if (current->getParentClassName() == expected)
+                if (::types::TypeConversionUtils::extractBaseTypeName(current->getParentClassName()) == expected)
                 {
                     return true;
                 }

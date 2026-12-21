@@ -1,6 +1,7 @@
 #include "TypeInferenceEngine.hpp"
 #include <cstddef>
 #include "../../../types/TypeConversionUtils.hpp"
+#include "DeclaredParent.hpp"
 #include "../../../ast/nodes/expressions/IntegerNode.hpp"
 #include "../../../ast/nodes/expressions/FloatNode.hpp"
 #include "../../../ast/nodes/expressions/StringNode.hpp"
@@ -153,7 +154,7 @@ namespace vm::compiler::types
             }
 
             if (environment && currentClassNode->hasParentClass()) {
-                auto parentDef = environment->getClassRegistry()->findClass(currentClassNode->getParentClassName());
+                auto parentDef = declaredParentClass(*environment, *currentClassNode);  // MYT-498
                 while (parentDef) {
                     auto field = parentDef->getField(varName);
                     if (field && !field->isStatic() &&

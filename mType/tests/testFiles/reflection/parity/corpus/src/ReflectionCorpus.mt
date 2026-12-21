@@ -174,6 +174,11 @@ class RpJob {
         return new RpDone(0);
     }
 
+    // MYT-653: a Promise parameter, reflected from every load path.
+    public function async chain(Promise<RpDone> first): Promise<RpDone> {
+        return await first;
+    }
+
     public function label(): string {
         return "job";
     }

@@ -7,6 +7,7 @@
 #include "../../errors/RuntimeException.hpp"
 #include "../runtime/utils/BoxingUtils.hpp"
 #include "../runtime/utils/MethodResolver.hpp"
+#include "../runtime/utils/ArrayObjectMethods.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../runtime/VirtualMachine.hpp"
 #include "../../value/ObjectInstance.hpp"
@@ -50,6 +51,28 @@ namespace vm::jit
         return true;
     }
 
+    bool tryArrayObjectMethodCall(JitContext* ctx,
+                                  const std::string& rawMethodName,
+                                  size_t argCount)
+    {
+        const value::Value& receiver = ctx->callArgs[0];
+        if (receiver.tag() != value::ValueType::ARRAY) return false;
+
+        const auto env = ctx->vm ? ctx->vm->getEnvironment() : nullptr;
+        value::Value result;
+        if (!vm::runtime::utils::ArrayObjectMethods::tryInvoke(
+                receiver, rawMethodName, std::span<const value::Value>(ctx->callArgs + 1, argCount), env, result))
+        {
+            // Unreachable from compiled code today: the compiler resolves a
+            // call on an array against Object's methods.
+            vm::runtime::utils::ErrorLocationHelper::throwUserException(
+                env, "RuntimeException", vm::runtime::utils::ArrayObjectMethods::notFoundMessage(rawMethodName));
+        }
+        ctx->returnValue = std::move(result);
+        ctx->hasReturnValue = true;
+        return true;
+    }
+
     void jit_call_method(JitContext* ctx, uint32_t methodNameIndex, size_t argCount)
     {
         if (ctx->pendingException)
@@ -83,6 +106,14 @@ namespace vm::jit
             }
 
             const std::string& methodName = ctx->program->getConstantPool().getString(methodNameIndex);
+
+            // MYT-654: an array has no class to dispatch through; it answers
+            // the Object methods as the interpreter does
+            // (ObjectExecutor::invokeArrayObjectMethod).
+            if (tryArrayObjectMethodCall(ctx, methodName, argCount))
+            {
+                return;
+            }
 
             if (trySpecializedCollectionCall(ctx, methodName, argCount))
             {

@@ -301,8 +301,17 @@ namespace vm::compiler::visitors
                                          node);
             return;
         }
-        // Instance field: LOAD_LOCAL 0 (this), value, SET_FIELD
-        ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, 0u, node);
+        // Instance field: LOAD_LOCAL this, value, SET_FIELD. `this` is slot 0
+        // of a method, but a lambda body's parameters come first and `this`
+        // is a capture after them, so it is resolved as the read path does
+        // (ExpressionCompiler::compileVariable).
+        size_t thisSlot = ctx.variableTracker.resolveLocal("this",
+            ctx.functionFrameManager.currentFrame().localStartSlot);
+        if (thisSlot == SIZE_MAX)
+        {
+            thisSlot = 0;
+        }
+        ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(thisSlot), node);
         ctx.emitter.emitWithLocation(bytecode::OpCode::SWAP, node);
         size_t fieldNameIndex = ctx.program.getConstantPool().addString(name);
         ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD,

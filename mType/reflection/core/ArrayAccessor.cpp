@@ -155,6 +155,10 @@ namespace reflection
                 return;
             case TypeMirrorKind::Interface:
                 return;
+            case TypeMirrorKind::Promise:
+                // MYT-653: no array of the built-in Promise is created reflectively.
+                ReflectionErrors::raise(ctx.env, Kind::IllegalArgument,
+                                        "Array.newInstance: cannot create an array of " + component);
             }
         }
     }

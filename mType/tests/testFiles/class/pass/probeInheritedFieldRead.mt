@@ -1,11 +1,11 @@
-// MYT-565 probe 3 (tripwire, MYT-498): a subclass reads a field inherited from
-// a GENERIC parent by bare name. The compiler looks the parent up by its full
-// declared name ("CounterBase<T>"), finds nothing, and never walks the chain,
-// so the bare read fails. Reading it as `this.baseCount` works (already
-// covered by class/pass/genericInheritance.mt).
+// MYT-565 probe 3 (tripwire flipped by MYT-498): a subclass reads a field
+// inherited from a GENERIC parent by bare name. The compiler looked the parent
+// up by its full declared name ("CounterBase<T>"), found nothing, and never
+// walked the chain, so the bare read failed with "Variable 'baseCount' is not
+// defined". It now finds CounterBase. Reading it as `this.baseCount` always
+// worked (class/pass/genericInheritance.mt).
 // Design element: the MYT-573 rule "abstract bases declare no fields".
 // Wrapped in main() so no global variable can satisfy the bare name.
-// Tripwire: flips when MYT-498 lands.
 
 import * from "../../lib/primitives/Int.mt";
 
@@ -28,4 +28,5 @@ function main(): void {
 
 main();
 
-// Expected error: Variable 'baseCount' is not defined
+// Expected output:
+// 3

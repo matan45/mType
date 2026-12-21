@@ -7,7 +7,7 @@
 #include <vector>
 #include "../../../ast/NodeClassesDeclaration.hpp"
 
-namespace runtimeTypes::klass { class ClassDefinition; }
+namespace runtimeTypes::klass { class ClassDefinition; class ConstructorDefinition; }
 
 namespace vm::compiler::visitors
 {
@@ -38,6 +38,12 @@ namespace vm::compiler::visitors
         // empty. MYT-611: also asked when a class is loaded from bytecode
         // (services::LoadedDefinitionFacts).
         static bool superConstructorIsEmpty(const ClassPtr& classDef);
+
+        // `ctor` is flagged trivially empty: running it does nothing (no
+        // initializer, no body, an empty chain above it). Unknown (not marked
+        // yet, or no record) counts as not empty. MYT-498: the compiler skips
+        // an implicit super() to such a constructor.
+        static bool constructorIsEmpty(const runtimeTypes::klass::ConstructorDefinition* ctor);
 
     private:
         using Assignments = std::vector<std::pair<std::string, size_t>>;

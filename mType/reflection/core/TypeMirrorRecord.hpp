@@ -17,8 +17,13 @@ namespace reflection
         Array,
         Interface,
         Primitive,
-        TypeParameter
+        TypeParameter,
+        Promise
     };
+
+    /// MYT-653: the built-in async type. A class or interface the program
+    /// declares under this name wins (TypeMirrorFactory::handleFor).
+    inline constexpr const char* BUILTIN_PROMISE_NAME = "Promise";
 
     /**
      * @brief MYT-544: the record behind a Class handle that is not a class
@@ -35,6 +40,11 @@ namespace reflection
      *    own for the open one). `methods` are the abstract methods its mirror
      *    lists, built on first use (InterfaceMemberLookup).
      *  - Primitive: `type` is int, float, bool, string, void or lambda.
+     *  - Promise (MYT-653): the built-in type of an async method's result,
+     *    which has no class or interface behind it. `type` is "Promise"
+     *    (open) or the closed type ("Promise<Done>"); `openHandle` is the
+     *    open one's handle (its own for the open one). Final, generic in one
+     *    T, a subtype of Object, with no members.
      *  - TypeParameter: `name` and `bounds` as declared, `index` among the
      *    declarer's type parameters. `declarer` (a ClassDefinition,
      *    InterfaceDefinition or MethodDefinition) with `index` is the

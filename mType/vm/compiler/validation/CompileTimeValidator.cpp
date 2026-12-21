@@ -126,7 +126,9 @@ namespace vm::compiler::validation
         auto currentClass = classDef;
         while (currentClass && currentClass->hasParentClass())
         {
-            auto parentClass = classRegistry->findClass(currentClass->getParentClassName());
+            // MYT-498: a generic parent ("Base<Tag>") is registered as Base.
+            auto parentClass = classRegistry->findClass(
+                ::types::TypeConversionUtils::extractBaseTypeName(currentClass->getParentClassName()));
             if (parentClass)
             {
                 auto parentOverloads = parentClass->getAllStaticMethodOverloads(methodName);

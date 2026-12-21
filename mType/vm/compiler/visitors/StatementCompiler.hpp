@@ -39,8 +39,8 @@ namespace vm::compiler::visitors
 
         // MYT-604: the field an unqualified `name = value` inside a method
         // stores to: one declared by the current class (AST), else the
-        // nearest ancestor's (registry, looked up by the parent's raw name;
-        // MYT-498). Empty outside a class method or when no field matches.
+        // nearest ancestor's (registry, through the extends clause's base
+        // name, MYT-498). Empty outside a class method or when no field matches.
         struct AssignableField
         {
             ast::FieldNode* ownField = nullptr;

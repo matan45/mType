@@ -11,9 +11,33 @@
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../MethodSignature.hpp"
 #include "../registration/MemberLinkName.hpp"
+#include "../types/DeclaredParent.hpp"
+#include "TrivialConstructorMarker.hpp"
 
 namespace vm::compiler::visitors
 {
+    namespace
+    {
+        // The implicit super() of a constructor that does not call
+        // super(...): the parent's no-arg constructor, unless running it does
+        // nothing (TrivialConstructorMarker::constructorIsEmpty). MYT-498:
+        // finding a generic parent made `new ArrayList()` run AbstractList's
+        // and AbstractCollection's empty constructors.
+        void emitImplicitSuperConstructor(CompilerContext& ctx,
+                                          const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& parentClassDef,
+                                          const std::string& className, ast::ASTNode* node)
+        {
+            const auto* parentDefaultCtor = parentClassDef ? parentClassDef->findConstructor(0) : nullptr;
+            if (!parentDefaultCtor || TrivialConstructorMarker::constructorIsEmpty(parentDefaultCtor))
+            {
+                return;
+            }
+            size_t classNameIndex = ctx.program.getConstantPool().addString(className);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::SUPER_CONSTRUCTOR,
+                                         static_cast<uint64_t>(classNameIndex), static_cast<uint64_t>(0), node);
+        }
+    }
+
     MethodCompilerHelper::MethodCompilerHelper(CompilerContext& context)
         : ctx(context)
     {
@@ -58,20 +82,10 @@ namespace vm::compiler::visitors
 
         if (node->hasParentClass())
         {
-            std::string parentClassName = node->getParentClassName();
-            auto parentClassDef = ctx.env->getClassRegistry()->findClass(parentClassName);
-            if (parentClassDef)
-            {
-                auto parentDefaultCtor = parentClassDef->findConstructor(0);
-                if (parentDefaultCtor)
-                {
-                    std::string currentClassName = node->getClassName();
-                    size_t classNameIndex = ctx.program.getConstantPool().addString(currentClassName);
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::SUPER_CONSTRUCTOR,
-                                     static_cast<uint64_t>(classNameIndex),
-                                     static_cast<uint64_t>(0), node);
-                }
-            }
+            // MYT-498: a generic parent ("Base<Tag>") is registered as Base;
+            // its no-arg constructor and field initializers never ran.
+            emitImplicitSuperConstructor(ctx, types::declaredParentClass(*ctx.env, *node), node->getClassName(),
+                                         node);
         }
 
         initializeInstanceFields(node);
@@ -367,8 +381,9 @@ namespace vm::compiler::visitors
 
         if (ctx.currentClassNode && ctx.currentClassNode->hasParentClass())
         {
-            std::string parentClassName = ctx.currentClassNode->getParentClassName();
-            auto parentClassDef = ctx.env->getClassRegistry()->findClass(parentClassName);
+            // MYT-498: as in compileDefaultConstructor, a generic parent is
+            // found by its base name.
+            auto parentClassDef = types::declaredParentClass(*ctx.env, *ctx.currentClassNode);
 
             if (node->hasSuperInitializer())
             {
@@ -378,17 +393,9 @@ namespace vm::compiler::visitors
                     superInit->accept(ctx.visitor);
                 }
             }
-            else if (parentClassDef)
+            else
             {
-                auto parentDefaultCtor = parentClassDef->findConstructor(0);
-                if (parentDefaultCtor)
-                {
-                    std::string currentClassName = ctx.currentClassNode->getClassName();
-                    size_t classNameIndex = ctx.program.getConstantPool().addString(currentClassName);
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::SUPER_CONSTRUCTOR,
-                                     static_cast<uint64_t>(classNameIndex),
-                                     static_cast<uint64_t>(0), node);
-                }
+                emitImplicitSuperConstructor(ctx, parentClassDef, ctx.currentClassNode->getClassName(), node);
             }
         }
 
