@@ -64,17 +64,11 @@ namespace vm::runtime::utils
         static bool checkStore(const value::NativeArray& array, size_t index, const value::Value& value,
                                const environment::Environment* env, std::string& error);
 
-        // Field `fieldName` of the element at `index`: straight from SoA
-        // storage, else from the object or value object stored there. False
-        // when the element is neither (elementFieldError is the message).
+        // Field `fieldName` of the object or value object stored at `index`.
+        // False when the element is neither (elementFieldError is the message).
         static bool getElementField(const value::NativeArray& array, size_t index,
                                     const std::string& fieldName, value::Value& out)
         {
-            if (auto objectArray = array.getObjectArrayData())
-            {
-                out = objectArray->getFieldUnchecked(index, fieldName);
-                return true;
-            }
             value::Value element = array.getUnchecked(index);
             if (value::isObject(element))
             {
@@ -95,11 +89,6 @@ namespace vm::runtime::utils
         static bool setElementField(value::NativeArray& array, size_t index,
                                     const std::string& fieldName, const value::Value& newValue)
         {
-            if (auto objectArray = array.getObjectArrayData())
-            {
-                objectArray->setFieldUnchecked(index, fieldName, newValue);
-                return true;
-            }
             const value::ValueType tag = array.getUnchecked(index).tag();
             if (tag == value::ValueType::OBJECT)
             {
@@ -108,8 +97,8 @@ namespace vm::runtime::utils
             }
             if (tag == value::ValueType::VALUE_OBJECT)
             {
-                // Only heterogeneous storage holds value objects (SoA returned
-                // above), so this reference is the slot itself.
+                // Only heterogeneous storage holds value objects, so this
+                // reference is the slot itself.
                 value::Value& slot = array[index];
                 if (isSoleOwner(slot))
                 {

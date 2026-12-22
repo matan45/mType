@@ -1,9 +1,8 @@
-// Test Structure-of-Arrays (SoA) optimized object arrays
-// Arrays with size >= 16 automatically use SoA storage for 40-85% memory reduction
-// Each field is stored in a separate SIMD-optimized array (field-oriented)
+// Object arrays of 16 or more elements. They were stored by field
+// (structure-of-arrays) until MYT-655; they are plain arrays of objects now.
 
 // ============================================
-// Test Classes for SoA Optimization
+// Test Classes
 // ============================================
 
 class Person {

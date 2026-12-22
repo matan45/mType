@@ -54,9 +54,8 @@ namespace vm::optimization::passes
         }
 
         // Pattern 4 (MYT-303): ARRAY_GET, STORE_LOCAL → ARRAY_GET_ALIAS, STORE_LOCAL
-        // The element is being aliased into a named local. Tell the executor
-        // to demote SoA→heterogeneous so the local shares reference identity
-        // with the array slot. Runs over the entire program (not per-function)
+        // The element is being aliased into a named local. Both opcodes read
+        // the stored object itself since MYT-655. Runs over the entire program (not per-function)
         // so module-level declarations outside any function are also rewritten.
         for (size_t ip = 0; ip + 1 < totalInstructions; ++ip)
         {

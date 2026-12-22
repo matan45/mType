@@ -503,5 +503,9 @@ namespace tests::testSuite
                         errorPath + "forgedMirrorRejected.mt",
                         TestType::ERROR_EXPECTED,
                         "Forged reflection mirror: this Field was not created by reflection");
+
+        // === MYT-499: supertype mirrors carry no nullability ===
+        addOutputVerificationTest("MYT-499 Nullable Supertype Mirrors",
+                        passPath + "myt499NullableSupertypeMirrors.mt");
     }
 }

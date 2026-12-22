@@ -743,6 +743,9 @@ namespace tests::testSuite
         // MYT-612: value-class element-field writes.
         addOutputVerificationTest("Benchmark: value_class_array_field_write",
                                   benchmarkPath + "value_class_array_field_write.mt");
+        // MYT-655: element fields of an object array of 16+ elements.
+        addOutputVerificationTest("Benchmark: object_array_field_hot",
+                                  benchmarkPath + "object_array_field_hot.mt");
         // MYT-568: collection/stream baseline before the MYT-573 refactor.
         // list_sort_sorted_probe is intentionally unregistered: it sorts an
         // already-sorted list deeper than the VM call-depth limit and fails

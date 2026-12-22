@@ -1039,7 +1039,7 @@ namespace tests::testSuite
             });
 
         // === MYT-635: `new T[n]` for a type parameter is plain storage ===
-        // A class sharing the parameter's name made it a SoA array of that
+        // A class sharing the parameter's name made it an array of that
         // class (non-null fresh slots), in one and two dimensions.
         addOutputVerificationTest("MYT-635 Type Parameter Array Ignores A Class Of The Same Name",
                         passPath + "myt635TypeParameterArrayIgnoresClassName.mt");
@@ -1111,5 +1111,37 @@ namespace tests::testSuite
         addTestFromFile("MYT-498 equals/hashCode Of A Generic Parent Must Be Overridden Together",
                         errorPath + "myt498EqualsConflictGenericParent.mt",
                         TestType::ERROR_EXPECTED);
+
+        // === MYT-499: overrides seen through the whole extends clause ===
+        addOutputVerificationTest("MYT-499 Override Of A T[] Parameter",
+                        passPath + "myt499OverrideArrayParameter.mt");
+        addTestFromFile("MYT-499 Override Of A T[] Parameter With Another Element Type",
+                        errorPath + "myt499OverrideArrayParameterMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method parameter type invariance violation in class 'PearTray'");
+        addTestFromFile("MYT-499 Override Of A T? Parameter That Rejects Null",
+                        errorPath + "myt499OverrideNarrowsNullable.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method parameter type invariance violation in class 'PickyTray'");
+        addOutputVerificationTest("MYT-499 Parent With A Nullable Type Argument",
+                        passPath + "myt499ParentNullableArgument.mt");
+
+        addOutputVerificationTest("MYT-499 Override With A Nullable Parameter Is Dispatched",
+                        passPath + "myt499NullableParameterDispatch.mt");
+        addMtcRoundTripTest("MYT-499 Override With A Nullable Parameter Is Dispatched (.mtc)",
+                        passPath + "myt499NullableParameterDispatch.mt");
+        addOutputVerificationTest("MYT-499 Override Replaces The Inherited Overload",
+                        passPath + "myt499OverrideReplacesInheritedOverload.mt");
+
+        addOutputVerificationTest("MYT-499 Override Dispatch In A Deep Hierarchy",
+                        passPath + "myt499OverrideDispatchDeepHierarchy.mt");
+        addMtcRoundTripTest("MYT-499 Override Dispatch In A Deep Hierarchy (.mtc)",
+                        passPath + "myt499OverrideDispatchDeepHierarchy.mt");
+
+        addMtcRoundTripTest("MYT-499 Parent With A Nullable Type Argument (.mtc)",
+                        passPath + "myt499ParentNullableArgument.mt");
+
+        addOutputVerificationTest("MYT-499 Lombok Constructor With A Nullable Type Argument",
+                        passPath + "myt499LombokNullableArgument.mt");
     }
 }

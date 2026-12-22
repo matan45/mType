@@ -116,8 +116,6 @@ namespace reflection
     {
         auto source = value::isNativeArray(ids) ? value::asNativeArray(ids) : nullptr;
         const size_t count = source ? source->size() : 0;
-        // Heterogeneous storage (no ClassDefinition): an SoA object array
-        // would rebuild the elements on read and lose their identity.
         auto result = std::make_shared<value::NativeArray>(count, value::ValueType::OBJECT,
                                                            MirrorFactory::className(kind));
         for (size_t i = 0; i < count; ++i)

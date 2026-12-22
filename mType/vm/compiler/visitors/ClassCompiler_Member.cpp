@@ -41,8 +41,8 @@ namespace vm::compiler::visitors
             // failed with "ARRAY_LENGTH: Invalid array type"). An array, Object,
             // a type parameter or an untyped receiver keeps ARRAY_LENGTH, so
             // TypeInferenceEngine::inferMemberAccessType asks the same question.
-            // Checked BEFORE the SoA path because array[index].length must work
-            // for nested arrays and .length is not a field of an SoA structure.
+            // Checked BEFORE the element-field path because array[index].length
+            // must work for nested arrays, and .length is not a field.
             if (memberName == "length" &&
                 ctx.typeInference.staticArrayShape(node->getObject()) !=
                     types::TypeInferenceEngine::ArrayShape::NotArray)
@@ -66,7 +66,7 @@ namespace vm::compiler::visitors
                     ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_LENGTH, node);
                 }
             }
-            // array[index].field pattern — SoA optimization via ARRAY_GET_FIELD.
+            // array[index].field pattern — one instruction, ARRAY_GET_FIELD.
             // Safe-nav (arr[i]?.field) is excluded so it falls through to the
             // regular path, which materialises arr[i] and null-checks the element.
             else if (!node->getIsSafe() && dynamic_cast<ast::IndexAccessNode*>(node->getObject()))
@@ -75,7 +75,6 @@ namespace vm::compiler::visitors
                 indexAccessNode->getCollection()->accept(ctx.visitor);
                 indexAccessNode->getIndex()->accept(ctx.visitor);
 
-                // Fast path for SoA arrays (direct field access)
                 size_t fieldNameIndex = ctx.program.getConstantPool().addString(memberName);
                 ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_GET_FIELD, static_cast<uint64_t>(fieldNameIndex), node);
             }
@@ -186,7 +185,7 @@ namespace vm::compiler::visitors
         const std::string memberName = node->getMemberName();
         const bool safe = node->getIsSafe();
 
-        // array[index].field = value — SoA optimization via ARRAY_SET_FIELD.
+        // array[index].field = value — one instruction, ARRAY_SET_FIELD.
         // Safe-nav targets (arr[i]?.field = value) fall through to the regular
         // path so the element is materialised and null-checked first.
         if (!safe && dynamic_cast<ast::IndexAccessNode*>(node->getObject()))

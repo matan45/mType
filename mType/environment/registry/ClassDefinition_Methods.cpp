@@ -218,8 +218,12 @@ namespace runtimeTypes::klass
                 }
             }
 
-            if (!substitutions.empty() && !typeSignature.empty())
+            const auto addSubstitutedSignature = [&](const std::unordered_map<std::string, std::string>& substitutions)
             {
+                if (substitutions.empty() || typeSignature.empty())
+                {
+                    return;
+                }
                 ::types::TypeSubstitutionService substitutionService;
                 auto parts = SignatureUtils::parseTypeSignature(typeSignature);
                 bool changed = false;
@@ -240,6 +244,14 @@ namespace runtimeTypes::klass
                     addCandidateSignature(substitutedSignature);
                     addSignatureWithNullableErasure(substitutedSignature);
                 }
+            };
+            addSubstitutedSignature(substitutions);
+            // MYT-499: the call names the type parameters of the class that
+            // declares the method, which may be any ancestor. With the direct
+            // parent's only, an override two levels below `f(T)` never ran.
+            for (const auto& bindings : ancestorTypeBindings())
+            {
+                addSubstitutedSignature(bindings);
             }
 
             addSignatureWithNullableErasure(typeSignature);
@@ -277,6 +289,17 @@ namespace runtimeTypes::klass
                     }
                     current = current->parentClass.lock();
                     depth++;
+                }
+
+                // MYT-499: a call name carries no `?` ("wrap/Apple"), while an
+                // override declared `wrap(Apple? x)` is keyed "Apple?": without
+                // this the call ran the parent's method.
+                if (auto nullable = findOverloadIgnoringNullability(simpleMethodName, candidateSignature);
+                    nullable.method)
+                {
+                    assignResult(nullable.method, nullable.definingClassName);
+                    instanceMethodCache[cacheKey] = result;
+                    return result;
                 }
             }
 
@@ -441,6 +464,35 @@ namespace runtimeTypes::klass
             }
         }
         return nullptr;
+    }
+
+    ClassDefinition::MethodLookupResult ClassDefinition::findOverloadIgnoringNullability(
+        const std::string& methodName, const std::string& typeSignature) const
+    {
+        const std::string wanted = SignatureUtils::withoutNullability(typeSignature);
+        const ClassDefinition* current = this;
+        std::shared_ptr<ClassDefinition> parent;
+        for (int depth = 0; current && depth <= MAX_INHERITANCE_DEPTH; ++depth)
+        {
+            auto it = current->instanceMethods.find(methodName);
+            if (it != current->instanceMethods.end())
+            {
+                for (const auto& method : it->second)
+                {
+                    if (method && !method->isAbstract() &&
+                        SignatureUtils::withoutNullability(method->getTypeSignature()) == wanted)
+                    {
+                        MethodLookupResult found;
+                        found.method = method;
+                        found.definingClassName = current->getName();
+                        return found;
+                    }
+                }
+            }
+            parent = current->parentClass.lock();
+            current = parent.get();
+        }
+        return {};
     }
 
     std::shared_ptr<MethodDefinition> ClassDefinition::findStaticMethodByTypeSignature(

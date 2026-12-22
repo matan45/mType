@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <fstream>
 #include <initializer_list>
 #include <memory>
@@ -152,6 +153,86 @@ namespace tests::testSuite
             });
         }
 
+        /* MYT-658: a plugin body written inline in a test. */
+        using HostProbe = std::function<::MTypeValue*(const ::MTypePluginHost&, ::MTypeContext*,
+                                                      const ::MTypeValue* const*)>;
+
+        std::unique_ptr<::plugin::PluginNativeBinding>
+        installProbe(services::ScriptAPI& api, const std::string& name, HostProbe& probe)
+        {
+            auto fn = +[](void* userData, ::MTypeContext* ctx,
+                          const ::MTypeValue* const* args, int) -> ::MTypeValue* {
+                return (*static_cast<HostProbe*>(userData))(*::plugin::getHostVTable(), ctx, args);
+            };
+            return installSyntheticPlugin(api.getEnvironment(), name, fn, &probe);
+        }
+
+        ::value::Value runProbe(services::ScriptAPI& api, HostProbe probe, std::vector<::value::Value> args)
+        {
+            auto binding = installProbe(api, "__pt_probe", probe);
+            return api.callFunction("__pt_probe", args);
+        }
+
+        /* The message `action` throws, or "" when it throws nothing. */
+        std::string errorOf(const std::function<void()>& action)
+        {
+            try { action(); }
+            catch (const std::exception& e) { return std::string("!") + e.what(); }
+            return "";
+        }
+
+        void requireContains(const std::string& text, const std::string& part)
+        {
+            require(text.find(part) != std::string::npos, "expected '" + part + "' in '" + text + "'");
+        }
+
+        std::string stringOf(const ::value::Value& v)
+        {
+            if (::value::isString(v)) return ::value::asString(v);
+            if (::value::isInternedString(v)) return ::value::asInternedString(v).getString();
+            if (::value::isInlineString(v)) return std::string(v.rawInlineChars(), v.rawInlineLen());
+            return "<not a string>";
+        }
+
+        constexpr const char* FIELD_BOOTSTRAP = "mType/tests/testFiles/plugin/pluginFields_bootstrap.mt";
+
+        ::value::Value holder(services::ScriptAPI& api, int64_t id = 7)
+        {
+            return api.callFunction("newHolder", { ::value::Value(id) });
+        }
+
+        /* objSet(args[0], field, args[1]) with the status it returned. */
+        std::string storeError(services::ScriptAPI& api, const ::value::Value& object, const char* field,
+                               const ::value::Value& v, ::MTypeStatus& status)
+        {
+            return errorOf([&] {
+                runProbe(api, [&](const ::MTypePluginHost& host, ::MTypeContext* ctx,
+                                  const ::MTypeValue* const* args) {
+                    status = host.objSet(args[0], field, args[1]);
+                    return host.makeNull(ctx);
+                }, { object, v });
+            });
+        }
+
+        void requireStored(services::ScriptAPI& api, const ::value::Value& object, const char* field,
+                           const ::value::Value& v)
+        {
+            ::MTypeStatus status = MT_ERR_GENERIC;
+            const std::string error = storeError(api, object, field, v, status);
+            require(error.empty() && status == MT_OK, std::string("objSet ") + field + " failed: " + error);
+        }
+
+        /* A rejected store: MT_ERR_TYPE and a pending error, from the plugin
+         * and from ScriptAPI::setField alike. */
+        void requireRejected(services::ScriptAPI& api, const ::value::Value& object, const char* field,
+                             const ::value::Value& v, const std::string& message)
+        {
+            ::MTypeStatus status = MT_OK;
+            requireContains(storeError(api, object, field, v, status), message);
+            require(status == MT_ERR_TYPE, std::string("objSet ") + field + " should return MT_ERR_TYPE");
+            requireContains(errorOf([&] { api.setField(object, field, v); }), message);
+        }
+
         ::MTypeValue* returnNull(void*, ::MTypeContext* ctx, const ::MTypeValue* const*, int)
         {
             return ::plugin::getHostVTable()->makeNull(ctx);
@@ -176,6 +257,7 @@ namespace tests::testSuite
         setupLoaderValidationTests();
         setupIntegrationTests();
         setupCatalogTests();
+        setupFieldAccessTests();
     }
 
     /* ============================================================
@@ -748,8 +830,9 @@ namespace tests::testSuite
                 }
             });
 
-        /* objGet of a missing field: same null-or-pending-error contract. */
-        addCallbackTest("objGet of a missing field yields null or a pending error",
+        /* objGet of a missing field: null at the C ABI and (MYT-658) a pending
+         * error, so a misspelled name is not silent. */
+        addCallbackTest("objGet of a missing field yields null and a pending error",
             "mType/tests/testFiles/plugin/pluginProbe_bootstrap.mt",
             [](services::ScriptAPI& api) {
                 auto env = api.getEnvironment();
@@ -763,24 +846,15 @@ namespace tests::testSuite
                         return host->makeNull(ctx);
                     }
                     ::MTypeValue* v = host->objGet(ctx, obj, "noSuchField");
-                    /* ObjectInstance::getFieldValue returns std::monostate{}
-                     * (a VOID value) for a missing field, so the safe answers
-                     * at the C ABI are: nullptr, a NULL-tagged value, or a
-                     * VOID-tagged value. Anything else is a junk read. */
-                    int isNullish = (v == nullptr) ||
-                                    (host->getTag(v) == MT_TAG_NULL) ||
-                                    (host->getTag(v) == MT_TAG_VOID);
-                    return host->makeBool(ctx, isNullish);
+                    if (host->getTag(v) != MT_TAG_NULL) {
+                        host->raiseError(ctx, "TestError", "objGet returned a non-null value");
+                    }
+                    return host->makeNull(ctx);
                 };
                 auto binding = installSyntheticPlugin(env, "__pt_missing_field", missingField);
 
-                try {
-                    ::value::Value out = api.callFunction("__pt_missing_field", {});
-                    require(::value::isBool(out) && ::value::asBool(out),
-                            "objGet of a missing field returned a non-null value");
-                } catch (const ::errors::RuntimeException&) {
-                    /* pending-error contract also acceptable */
-                }
+                requireContains(errorOf([&] { api.callFunction("__pt_missing_field", {}); }),
+                                "Field 'noSuchField' not found on class 'ProbeBox'");
             });
     }
 
@@ -1354,6 +1428,207 @@ namespace tests::testSuite
             [](services::ScriptAPI&) {
                 require(MTYPE_PLUGIN_ABI_VERSION == 2u, "MTYPE_PLUGIN_ABI_VERSION should stay 2");
                 require(::plugin::getHostVTable()->abiVersion == 2u, "the host table should report ABI 2");
+            });
+    }
+
+    /* ============================================================
+     * MYT-658: field access from the host checks what a script's does
+     * ============================================================ */
+
+    void PluginTestSuite::setupFieldAccessTests()
+    {
+        using ::value::Value;
+
+        addCallbackTest("MYT-658 a set final field is not overwritten", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                const Value h = holder(api);
+                requireRejected(api, h, "id", Value(int64_t{99}), "Cannot assign to final field 'id'");
+                requireRejected(api, h, "id", Value(), "Cannot assign to final field 'id'");
+                require(::value::asInt(api.getField(h, "id")) == 7, "id must keep 7");
+            });
+
+        /* An instance made without a constructor call: the final field is
+         * unassigned, and takes one store as in a constructor. */
+        addCallbackTest("MYT-658 an unassigned final field takes one store", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                const Value h(std::make_shared<::runtimeTypes::klass::ObjectInstance>(
+                    api.getEnvironment()->findClass("FieldHolder")));
+                requireStored(api, h, "id", Value(int64_t{5}));
+                requireRejected(api, h, "id", Value(int64_t{6}), "Cannot assign to final field 'id'");
+                require(::value::asInt(api.getField(h, "id")) == 5, "id must keep 5");
+            });
+
+        addCallbackTest("MYT-658 a value of the wrong type is rejected", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                const Value h = holder(api);
+                const std::string cannot = "Cannot set field FieldHolder.";
+                requireRejected(api, h, "count", Value(std::string("x")), cannot + "count of type int to");
+                requireRejected(api, h, "count", Value(1.5), cannot + "count of type int to");
+                requireRejected(api, h, "pet", Value(int64_t{1}), cannot + "pet of type FieldPet to");
+                requireRejected(api, h, "pet", h, cannot + "pet of type FieldPet to");
+                requireRejected(api, h, "named", h, cannot + "named of type FieldNamed to");
+                require(::value::asInt(api.getField(h, "count")) == 1, "count must keep 1");
+                require(::value::isObject(api.getField(h, "pet")), "pet must keep its object");
+            });
+
+        addCallbackTest("MYT-658 null needs a nullable field", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                const Value h = holder(api);
+                requireRejected(api, h, "pet", Value(nullptr),
+                                "Cannot set field FieldHolder.pet of type FieldPet to null");
+                requireRejected(api, h, "count", Value(),
+                                "Cannot set field FieldHolder.count of type int to null");
+                requireStored(api, h, "maybe", api.callFunction("newDog", {}));
+                require(::value::isObject(api.getField(h, "maybe")), "maybe should hold the dog");
+                requireStored(api, h, "maybe", Value(nullptr));
+                require(::value::isNullType(api.getField(h, "maybe")), "maybe should be null");
+                requireStored(api, h, "maybe", Value());
+                require(::value::isNullType(api.getField(h, "maybe")), "a void value is stored as null");
+            });
+
+        addCallbackTest("MYT-658 a missing field is an error and creates nothing", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                const Value h = holder(api);
+                const std::string missing = "Field 'nope' not found on class 'FieldHolder'";
+                requireRejected(api, h, "nope", Value(int64_t{1}), missing);
+                requireContains(errorOf([&] { api.getField(h, "nope"); }), missing);
+                require(::value::isVoid(::value::asObject(h)->getFieldValue("nope")), "no dynamic field may appear");
+            });
+
+        addCallbackTest("MYT-658 values convert as an assignment converts them", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                const Value h = holder(api);
+                requireStored(api, h, "ratio", Value(int64_t{2}));
+                const Value ratio = api.getField(h, "ratio");
+                require(::value::isFloat(ratio) && ::value::asFloat(ratio) == 2.0, "int should widen to float");
+                requireStored(api, h, "boxed", Value(int64_t{4}));
+                const Value boxed = api.getField(h, "boxed");
+                require(::value::isObject(boxed) || ::value::isValueObject(boxed), "int should box to Int");
+                requireStored(api, h, "count", boxed);
+                require(::value::asInt(api.getField(h, "count")) == 4, "Int should unbox to int");
+                requireStored(api, h, "pet", api.callFunction("newDog", {}));
+                requireStored(api, h, "named", api.callFunction("newDog", {}));
+            });
+
+        addCallbackTest("MYT-658 a plugin-built int array fits an int[] field", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                const Value h = holder(api);
+                ::MTypeStatus ints = MT_ERR_GENERIC;
+                runProbe(api, [&](const ::MTypePluginHost& host, ::MTypeContext* ctx,
+                                  const ::MTypeValue* const* args) {
+                    ints = host.objSet(args[0], "numbers", host.makeArray(ctx, MT_TAG_INT, 3));
+                    return host.makeNull(ctx);
+                }, { h });
+                require(ints == MT_OK, "an int array should be stored");
+                require(::value::asNativeArray(api.getField(h, "numbers"))->size() == 3, "numbers should be the new array");
+                requireContains(errorOf([&] {
+                    runProbe(api, [&](const ::MTypePluginHost& host, ::MTypeContext* ctx,
+                                      const ::MTypeValue* const* args) {
+                        host.objSet(args[0], "numbers", host.makeArray(ctx, MT_TAG_STRING, 3));
+                        return host.makeNull(ctx);
+                    }, { h });
+                }), "Cannot set field FieldHolder.numbers of type int[] to");
+            });
+
+        /* Host access ignores access modifiers, as before. */
+        addCallbackTest("MYT-658 private, inherited, redeclared and static fields", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                const Value h = holder(api);
+                requireStored(api, h, "hidden", Value(int64_t{30}));
+                require(::value::asInt(api.callFunction("hiddenOf", { h })) == 30, "private field written");
+                requireRejected(api, h, "hidden", Value(true), "Cannot set field FieldHolder.hidden of type int to");
+                requireStored(api, h, "inherited", Value(std::string("new")));
+                require(stringOf(api.getField(h, "inherited")) == "new", "inherited field written");
+                requireStored(api, h, "tag", Value(std::string("changed")));
+                require(stringOf(api.getField(h, "tag")) == "changed", "own tag written");
+                require(stringOf(api.callFunction("baseTagOf", { h })) == "base tag", "the base's tag is untouched");
+                requireStored(api, h, "total", Value(int64_t{12}));
+                require(::value::asInt(api.getStaticField("FieldHolder", "total")) == 12, "static field written");
+                require(::value::asInt(api.getField(holder(api), "total")) == 12, "static field read");
+            });
+
+        addCallbackTest("MYT-658 a type-parameter field takes its type argument", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                const Value box = api.callFunction("newIntBox", {});
+                requireStored(api, box, "content", Value(int64_t{8}));
+                requireRejected(api, box, "content", Value(std::string("x")),
+                                "Cannot set field FieldBox<Int>.content of type Int to");
+            });
+
+        addCallbackTest("MYT-658 getField reads the instance, not the class default", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                const Value a = holder(api, 1);
+                const Value b = holder(api, 2);
+                api.setField(a, "count", Value(int64_t{10}));
+                api.setField(b, "count", Value(int64_t{20}));
+                require(::value::asInt(api.getField(a, "id")) == 1 && ::value::asInt(api.getField(b, "id")) == 2,
+                        "ids are per instance");
+                require(::value::asInt(api.getField(a, "count")) == 10 && ::value::asInt(api.getField(b, "count")) == 20,
+                        "counts are per instance");
+                require(::value::asInt(api.getField(holder(api, 3), "count")) == 1, "the default is untouched");
+
+                /* The same without a VM. */
+                services::ScriptAPI bare(api.getEnvironment(), nullptr);
+                bare.setField(a, "count", Value(int64_t{11}));
+                require(::value::asInt(bare.getField(a, "count")) == 11 && ::value::asInt(bare.getField(b, "count")) == 20,
+                        "no-VM access is per instance");
+                requireContains(errorOf([&] { bare.setField(a, "id", Value(int64_t{9})); }), "final");
+            });
+
+        addCallbackTest("MYT-658 the script catches the exception a script-side store raises", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                HostProbe store = [](const ::MTypePluginHost& host, ::MTypeContext* ctx,
+                                     const ::MTypeValue* const* args) {
+                    host.objSet(args[0], "count", host.makeString(ctx, "x", 1));
+                    return host.makeNull(ctx);
+                };
+                auto binding = installProbe(api, "__native__pt_store", store);
+                requireContains(stringOf(api.callFunction("storeCaught", { holder(api) })),
+                                "caught: Cannot set field FieldHolder.count of type int to");
+            });
+
+        addCallbackTest("MYT-658 the first field error stays pending, raiseError replaces it", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                const Value h = holder(api);
+                const std::string first = errorOf([&] {
+                    runProbe(api, [](const ::MTypePluginHost& host, ::MTypeContext* ctx,
+                                     const ::MTypeValue* const* args) {
+                        host.objSet(args[0], "id", host.makeInt(ctx, 1));
+                        host.objGet(ctx, args[0], "nope");
+                        host.objSet(args[0], "count", host.makeInt(ctx, 55));
+                        return host.makeNull(ctx);
+                    }, { h });
+                });
+                requireContains(first, "Cannot assign to final field 'id'");
+                require(::value::asInt(api.getField(h, "count")) == 55, "a later valid store still happens");
+                const std::string replaced = errorOf([&] {
+                    runProbe(api, [](const ::MTypePluginHost& host, ::MTypeContext* ctx,
+                                     const ::MTypeValue* const* args) {
+                        host.objSet(args[0], "id", host.makeInt(ctx, 1));
+                        host.raiseError(ctx, "MyError", "mine");
+                        return host.makeNull(ctx);
+                    }, { h });
+                });
+                requireContains(replaced, "MyError: mine");
+            });
+
+        addCallbackTest("MYT-658 a bad receiver keeps its status and raises nothing", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                ::MTypeStatus onNull = MT_OK, onInt = MT_OK, noField = MT_OK;
+                ::MTypeTag got = MT_TAG_INT;
+                runProbe(api, [&](const ::MTypePluginHost& host, ::MTypeContext* ctx,
+                                  const ::MTypeValue* const* args) {
+                    ::MTypeValue* one = host.makeInt(ctx, 1);
+                    onNull = host.objSet(nullptr, "count", one);
+                    onInt = host.objSet(one, "count", one);
+                    noField = host.objSet(args[0], nullptr, one);
+                    got = host.getTag(host.objGet(ctx, one, "count"));
+                    return host.makeNull(ctx);
+                }, { holder(api) });
+                require(onNull == MT_ERR_TYPE && onInt == MT_ERR_TYPE && noField == MT_ERR_TYPE,
+                        "bad arguments should return MT_ERR_TYPE");
+                require(got == MT_TAG_NULL, "objGet on an int should be null");
+                require(::plugin::getHostVTable()->abiVersion == 2u, "the ABI version stays 2");
             });
     }
 }

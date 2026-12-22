@@ -2,6 +2,27 @@
 
 This file summarizes user-visible changes for mType releases.
 
+## Unreleased — object arrays start null, host field access follows the script's rules, `?` in inheritance clauses (MYT-655, MYT-658, MYT-499)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| Object arrays of 16 or more elements | `new Animal[16][0]` was an object with default fields in the interpreter and `null` in JIT code, so a function changed its answer once it was compiled; storing one element made the others non-null, and changes to an object read back from the array could be lost | one storage for every size, the same in both tiers: fresh elements are `null`, and an element is the object that was stored. **Behaviour change:** code that read a field of a fresh element of a large array without storing one first now fails on `null`, as it always did with the JIT and for smaller arrays | MYT-655 |
+| `ScriptAPI::getField` / `setField` and `VirtualMachine::getField` / `setField` | the get returned the class's default value, not the object's; the set checked no types | the object's own value; a set converts as `Field.set` does (widening, boxing) and refuses what it refuses | MYT-658 |
+| Plugin `objGet` / `objSet` | `objSet` overwrote final fields, stored values of any type and created unknown fields | the same rules as above. A refused store returns `MT_ERR_TYPE`, keeps the old value and leaves a pending error that reaches the script; `objGet` of an unknown field gives null and a pending error. **Behaviour change:** a plugin that ignored the status of such a store now raises. The plugin ABI version is unchanged (2); an array from `makeArray` carries its element type | MYT-658 |
+| `?` in an `extends` / `implements` argument | dropped: `class S implements Source<Apple?>` could not declare `function last(): Apple?` | `T` is `Apple?`: parameters must accept null, results may be null, and a caller of `Source<Apple?>.last()` needs a null check. **Behaviour change:** a class that takes a non-null `Apple` for `Sink<Apple?>`, and an unchecked use of such a result, no longer compile. Type tests, casts and reflection do not tell `Sink<Apple?>` from `Sink<Apple>` | MYT-499 |
+| `<?>` and `Apple??` as type arguments | accepted: `new Box<?>()` was read as `new Box<>()` | a parse error | MYT-499 |
+| Overriding `take(T[])` or `wrap(T?)` of a generic parent | `take(Apple[])` in a subclass of `Tray<Apple>` was rejected as a failed override (MT-E4001) | accepted, and a call on the subclass picks the override | MYT-499 |
+| Calls through a parent type | an override with a nullable parameter (`wrap(Apple? x)`) never ran, and neither did an override of `f(T)` when the object's class was two or more levels below the generic parent: the parent's method ran instead. Plain classes were affected by the first | the override runs. **Behaviour change** for programs that relied on the parent's method | MYT-499 |
+
+The `[]` half of MYT-499 (`implements Sink<Bag<Apple[]>>`) was fixed by MYT-595 and MYT-599; it has its own fixtures now.
+
+Tests:
+* `ArrayTestSuite`: 8 `myt655` fixtures, one also as `.mtc`; the benchmark `object_array_field_hot`.
+* `PluginTestSuite` `setupFieldAccessTests`: 13 tests.
+* `myt499` fixtures in the interface, generics and reflection suites; three language-server tests parse the clause instead of registering it by hand, or are new.
+
+Filed: MYT-727 (class receivers bound to `Apple?`), MYT-728 (`@AllArgsConstructor` on generic classes and nullable fields), MYT-729 (leftover by-field array storage), MYT-730 (`setStaticField` type check), MYT-731 (constraints in `implements` clauses), MYT-732 (override check with type arguments).
+
 ## Unreleased — fields of a generic parent by bare name, array Object methods in JIT code, Promise member types (MYT-498, MYT-654, MYT-653)
 
 | Area | Before | Now | Story |

@@ -157,7 +157,6 @@ namespace vm::runtime
     value::Value VirtualMachine::createMultiArrayFromJit(uint32_t typeNameIndex,
                                                           const std::vector<int64_t>& dimensions,
                                                           size_t totalDimensions,
-                                                          bool plainStorage,
                                                           const bytecode::BytecodeProgram* sourceProgram)
     {
         // MYT-635: the name is read from the JIT function's own program, as
@@ -169,8 +168,6 @@ namespace vm::runtime
         }
         const std::string& elementTypeName =
             namesProgram->getConstantPool().getString(typeNameIndex);
-        auto classRegistry = environment ? environment->getClassRegistry().get() : nullptr;
-        return ArrayExecutor::buildMultiArray(classRegistry, elementTypeName, dimensions, totalDimensions,
-                                              plainStorage);
+        return ArrayExecutor::buildMultiArray(elementTypeName, dimensions, totalDimensions);
     }
 }

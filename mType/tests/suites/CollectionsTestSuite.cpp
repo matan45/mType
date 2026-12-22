@@ -1494,7 +1494,7 @@ namespace tests::testSuite
                         "Cannot access protected method 'newEmptyList' of class 'ArrayList' from global scope");
 
         // === MYT-635: A USER CLASS NAMED LIKE HASHMAP'S TYPE PARAMETERS ===
-        // `new K[capacity]` resolved K to a user class K by name: a SoA array
+        // `new K[capacity]` resolved K to a user class K by name: an array
         // with non-null fresh slots, so put() probed forever. Type parameter
         // arrays are plain storage now (ArrayCompiler).
         addOutputVerificationTest("MYT-635 HashMap With A Key Class Named K",

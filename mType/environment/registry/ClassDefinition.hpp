@@ -370,6 +370,18 @@ namespace runtimeTypes::klass
             const std::string& callName,
             size_t argCount) const;
 
+        // MYT-499: for each ancestor, nearest first, its type parameters as
+        // this class binds them (`Leaf extends Shelf<Apple>`, `Shelf<E> extends
+        // Tray<E>`: {E: Apple}, {T: Apple}).
+        std::vector<std::unordered_map<std::string, std::string>> ancestorTypeBindings() const;
+
+        // MYT-499: the nearest non-abstract method `methodName` whose parameter
+        // types match `typeSignature` with every `?` left out. Fills `method`
+        // and `definingClassName` only.
+        MethodLookupResult findOverloadIgnoringNullability(
+            const std::string& methodName,
+            const std::string& typeSignature) const;
+
         // MYT-550: the instance method this class runs for `declared` (an
         // instance method of this class, an ancestor or an interface it
         // implements): the nearest non-abstract method with the same name and

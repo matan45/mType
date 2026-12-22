@@ -14,9 +14,9 @@ namespace reflection
      *
      * newInstance makes a one-dimensional array of a component Class, named
      * by the component's canonical name ("int", "Animal", "Box<Int>"), so its
-     * getClass() is Class::forName(component + "[]"). It has the plain layout
-     * the JIT's NEW_ARRAY gives (null object elements; primitives compact
-     * from 16 elements, as every array), never the interpreter's SoA columns.
+     * getClass() is Class::forName(component + "[]"). It has the layout
+     * NEW_ARRAY gives (null object elements; primitives compact from 16
+     * elements).
      *
      * read and write take any array: a NativeArray, or a multi-dimensional
      * array (FlatMultiArray, SparseMultiArray), whose element at an index is a

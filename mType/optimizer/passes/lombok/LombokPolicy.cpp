@@ -130,7 +130,15 @@ namespace optimizer::passes::lombok
                 while (end < text.size() && isIdentifierChar(text[end])) ++end;
                 const std::string word = text.substr(i, end - i);
                 auto it = bindings.find(word);
-                out += it != bindings.end() ? it->second : word;
+                std::string bound = it != bindings.end() ? it->second : word;
+                // MYT-499: with T bound to `Apple?`, `T?` is `Apple?` and
+                // `T[]` is `Apple[]`.
+                if (!bound.empty() && bound.back() == '?' && end < text.size() &&
+                    (text[end] == '?' || text[end] == '['))
+                {
+                    bound.pop_back();
+                }
+                out += bound;
                 i = end;
             }
             return out;

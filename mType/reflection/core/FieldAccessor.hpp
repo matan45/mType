@@ -1,9 +1,12 @@
 #pragma once
 
+#include <memory>
+#include <string>
 #include "../../value/ValueType.hpp"
 
 namespace environment
 {
+    class Environment;
     struct NativeContext;
 }
 
@@ -49,6 +52,20 @@ namespace reflection
 
         static void write(environment::NativeContext& ctx, ReflectionContext& context, const FieldMirror& field,
                           const value::Value& receiver, const value::Value& newValue, bool accessible);
+
+        /**
+         * @brief MYT-658: `newValue` as the field `name` of the object `self`
+         * stores it, by the value rule above and nothing else
+         *
+         * For VirtualMachine::setField (ScriptAPI, plugin objSet), which is
+         * host access: it reaches fields of any access level and has its own
+         * final rule. A VOID value counts as null, so a store never leaves a
+         * final field looking unassigned. A field reflection does not know
+         * takes the value unchanged.
+         */
+        static value::Value convertForStore(const std::shared_ptr<environment::Environment>& env,
+                                            const value::Value& self, const std::string& name,
+                                            const value::Value& newValue);
 
     private:
         static const InvocationPlan& planOf(environment::NativeContext& ctx, ReflectionContext& context,

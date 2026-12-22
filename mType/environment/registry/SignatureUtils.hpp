@@ -183,6 +183,11 @@ namespace runtimeTypes::klass
         static bool hasSignature(const std::string& name);
 
         /**
+         * A type signature with every `?` removed ("Apple?,T[]" -> "Apple,T[]")
+         */
+        static std::string withoutNullability(std::string typeSignature);
+
+        /**
          * Get type name string from ParameterType
          * Handles primitives, classes, and interfaces
          *

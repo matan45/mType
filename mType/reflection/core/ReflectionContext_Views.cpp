@@ -9,6 +9,7 @@
 #include "TypeNameResolver.hpp"
 #include "../../environment/Environment.hpp"
 #include "../../environment/registry/InterfaceDefinition.hpp"
+#include "../../types/TypeConversionUtils.hpp"
 #include "../../vm/compiler/types/SupertypeProjector.hpp"
 
 // MYT-558: closed-generic member views. A member reached through Box<Int> is
@@ -103,11 +104,13 @@ namespace reflection
         {
             return openDeclaring;
         }
-        const auto projected = vm::compiler::types::SupertypeProjector(*env).project(source, declarer.name);
+        auto projected = vm::compiler::types::SupertypeProjector(*env).project(source, declarer.name);
         if (!projected)
         {
             return openDeclaring;
         }
+        // MYT-499: a Class carries no nullability: a view of Base<Apple?> is Base<Apple>.
+        projected = ::types::TypeConversionUtils::eraseNullableArguments(*projected);
         if (openReceiver != 0)
         {
             // MYT-656: a projection that still names the receiver's type

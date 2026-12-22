@@ -134,6 +134,14 @@ namespace types {
         static std::string stripNullable(const std::string& typeName);
 
         /**
+         * MYT-499: the type name without the `?` of its type arguments
+         * ("Sink<Apple?>?" -> "Sink<Apple>?"). A nested `?` is recorded and
+         * shown but never tells two types apart; the outer one is left to the
+         * caller (stripNullable).
+         */
+        static std::string eraseNullableArguments(const std::string& typeName);
+
+        /**
          * Check whether a type name ends with the nullable '?' suffix.
          */
         static bool isNullableType(const std::string& typeName);

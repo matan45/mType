@@ -352,6 +352,11 @@ namespace reflection
         std::vector<int64_t> fieldMirrors(const std::shared_ptr<environment::Environment>& env, int64_t classHandle,
                                           bool declaredOnly);
 
+        /// MYT-658: the field a store by name on an object of `classHandle`
+        /// reaches (the nearest declaration, whatever its access), or nullptr.
+        const FieldMirror* fieldForStore(const std::shared_ptr<environment::Environment>& env, int64_t classHandle,
+                                         const std::string& name);
+
         int64_t methodMirror(const std::shared_ptr<environment::Environment>& env, int64_t classHandle,
                              const std::string& name, size_t paramCount, bool declaredOnly);
         // MYT-544: `env` finds an interface's super-interfaces.

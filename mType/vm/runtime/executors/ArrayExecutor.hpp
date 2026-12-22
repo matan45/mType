@@ -19,8 +19,6 @@
 #include "../utils/ArrayBoundsChecker.hpp"
 #include "../utils/NativeArrayAccess.hpp"
 
-namespace environment::registry { class ClassRegistry; }
-
 namespace vm::runtime
 {
     /**
@@ -29,12 +27,11 @@ namespace vm::runtime
      * Manages single and multi-dimensional array creation, access, and manipulation
      *
      * MYT-319: hot dispatched handlers (GET / SET / LENGTH + their _LOCAL fused
-     * forms, plus SoA field GET/SET) are inlined in the header so MSVC v145
+     * forms, plus element field GET/SET) are inlined in the header so MSVC v145
      * (no /GL) can inline them through the dispatch switch. Array creation
      * (NEW_ARRAY / NEW_ARRAY_MULTI / buildMultiArray) and the heavy element
      * setter (setNativeArrayElement, with its full type-compat checking) stay
-     * in the .cpp — they pull in ArrayFactory + ClassRegistry + InterfaceRegistry
-     * and only fire once per array creation / object-array-write, not per
+     * in the .cpp — they only fire once per array creation / object-array-write, not per
      * loop iteration.
      */
     class ArrayExecutor
@@ -58,7 +55,7 @@ namespace vm::runtime
             value::Value arrayVal = context.stackManager->pop();
 
             if (value::isNativeArray(arrayVal)) {
-                getNativeArrayElement(value::asNativeArray(arrayVal), index, /*alias=*/false);
+                getNativeArrayElement(value::asNativeArray(arrayVal), index);
                 return;
             }
             if (value::isFlatMultiArray(arrayVal)) {
@@ -74,10 +71,9 @@ namespace vm::runtime
                 context, "ARRAY_GET: Invalid array type");
         }
 
-        // MYT-303: arr[i] result is about to be stored into a local (aliased).
-        // Demotes SoA→heterogeneous so the local's reference identity is
-        // shared with the array slot. Emitted by the peephole pass when an
-        // ARRAY_GET is followed by STORE_LOCAL.
+        // MYT-303: arr[i] stored straight into a local. Reads like ARRAY_GET:
+        // every load hands out the stored object itself (MYT-655). Emitted by
+        // the peephole pass when an ARRAY_GET is followed by STORE_LOCAL.
         inline void handleArrayGetAlias() {
             value::Value indexVal = context.stackManager->pop();
             int64_t index = value::asInt(indexVal);
@@ -85,7 +81,7 @@ namespace vm::runtime
             value::Value arrayVal = context.stackManager->pop();
 
             if (value::isNativeArray(arrayVal)) {
-                getNativeArrayElement(value::asNativeArray(arrayVal), index, /*alias=*/true);
+                getNativeArrayElement(value::asNativeArray(arrayVal), index);
                 return;
             }
             if (value::isFlatMultiArray(arrayVal)) {
@@ -153,22 +149,12 @@ namespace vm::runtime
         // MYT-146: shared multi-dim factory usable from the interpreter executor
         // and from JIT runtime helpers. Takes pre-popped dimension sizes so it is
         // independent of any ExecutionContext.
-        // MYT-635: `plainStorage` (NEW_ARRAY_MULTI operand 3, set for a type
-        // parameter element) keeps the innermost level out of SoA storage.
         static value::Value buildMultiArray(
-            environment::registry::ClassRegistry* classRegistry,
             const std::string& elementTypeName,
             const std::vector<int64_t>& dimensions,
-            size_t totalDimensions,
-            bool plainStorage = false);
+            size_t totalDimensions);
 
-        // MYT-635: NEW_ARRAY_MULTI's operand 3.
-        static bool multiArrayPlainStorage(const bytecode::BytecodeProgram::Instruction& instr)
-        {
-            return instr.numOperands() > 3 && instr.operandAt(3) == 1;
-        }
-
-        // SoA Field Access Optimization (avoids object materialization)
+        // array[index].field in one instruction
         inline void handleArrayGetField(const bytecode::BytecodeProgram::Instruction& instr) {
             // Get field name from constant pool
             const std::string& fieldName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
@@ -185,8 +171,7 @@ namespace vm::runtime
 
             size_t arrayIndex = static_cast<size_t>(index);
 
-            // MYT-611: SoA storage first, else the object or value object
-            // stored there; the rule the JIT shares.
+            // MYT-611: the rule the JIT shares.
             value::Value fieldValue;
             if (!utils::NativeArrayAccess::getElementField(*array, arrayIndex, fieldName, fieldValue)) {
                 utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
@@ -247,15 +232,8 @@ namespace vm::runtime
         std::shared_ptr<environment::Environment> environment;
 
         // Inlined helpers for the hot GET/SET dispatch paths.
-        inline void getNativeArrayElement(const std::shared_ptr<value::NativeArray>& array, int64_t index, bool alias) {
+        inline void getNativeArrayElement(const std::shared_ptr<value::NativeArray>& array, int64_t index) {
             utils::ArrayBoundsChecker::checkBounds(context, environment, index, array->size(), "Array");
-
-            // MYT-303: a full object element load only escapes into a named local
-            // when the consumer stores it. For transient consumers we keep SoA
-            // storage and let materializeInstance hand out a snapshot.
-            if (alias && array->getObjectArrayData()) {
-                array->materializeObjectStorageForAlias();
-            }
 
             // Bounds already verified. MYT-611: a value object element is
             // copied on the way out (utils::NativeArrayAccess, shared with the JIT).

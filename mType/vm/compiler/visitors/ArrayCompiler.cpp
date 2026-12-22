@@ -46,11 +46,10 @@ namespace vm::compiler::visitors
         const auto& sizeExpressions = node->getSizeExpressions();
         size_t dimensionCount = node->getDimensionCount();
 
-        // MYT-635: `new T[n]` for a type parameter T is plain object storage
-        // (operand 1 = 1, as for literals). The run time resolves an element
-        // class by name, so a class that happens to share the parameter's name
-        // (a class `K` and HashMap's `new K[capacity]`) made a SoA array of that
-        // class: its fresh slots are not null, and HashMap.put probed forever.
+        // MYT-635: `new T[n]` for a type parameter T is marked as plain object
+        // storage (operand 1 = 1, as for literals). Since MYT-655 every object
+        // array is plain and this VM ignores the mark; it is still written
+        // because an older VM of the same .mtc format reads it.
         const std::string elementTypeName = node->getElementTypeInfo().toString();
         const bool plainStorage = isTypeParamInScope(ctx, elementTypeName);
 
@@ -115,10 +114,8 @@ namespace vm::compiler::visitors
         }
         else
         {
-            // Operand 1 = 1: plain object storage, never SoA. A literal's
-            // elements are often existing objects, and SoA copies their fields
-            // on store, so `a[0]` would stop being `n`. Literals used to be
-            // "Object" arrays, which keep identity; the JIT never builds SoA.
+            // Operand 1 = 1: plain object storage, for an older VM of the same
+            // .mtc format (see compileArrayCreation; MYT-655).
             ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, static_cast<uint64_t>(typeNameIndex),
                                          static_cast<uint64_t>(1), node);
         }

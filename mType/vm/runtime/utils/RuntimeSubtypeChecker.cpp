@@ -14,6 +14,14 @@ namespace vm::runtime::utils
         using ::types::TypeConversionUtils;
         using vm::compiler::types::SupertypeProjector;
 
+        // The spelling two types are compared by. MYT-499: an inheritance
+        // clause keeps `Sink<Apple?>`; objects and type tests do not carry a
+        // type argument's `?`.
+        std::string comparedName(const std::string& typeName)
+        {
+            return TypeConversionUtils::eraseNullableArguments(TypeConversionUtils::canonicalTypeName(typeName));
+        }
+
         // Whether a supertype of `receiverBase` (its parent, an interface it
         // implements or extends, at any depth) is named `targetBase`.
         bool reachesThroughSupertypes(const std::string& receiverBase, const std::string& targetBase,
@@ -68,8 +76,8 @@ namespace vm::runtime::utils
                                            const std::string& targetType,
                                            const environment::Environment* env)
     {
-        const std::string receiver = TypeConversionUtils::canonicalTypeName(receiverType);
-        const std::string target = TypeConversionUtils::canonicalTypeName(targetType);
+        const std::string receiver = comparedName(receiverType);
+        const std::string target = comparedName(targetType);
         if (receiver == target)
         {
             return true;
@@ -86,15 +94,15 @@ namespace vm::runtime::utils
             return false;
         }
         const std::optional<std::string> projected = SupertypeProjector(*env).project(receiver, targetBase);
-        return projected && TypeConversionUtils::canonicalTypeName(*projected) == target;
+        return projected && comparedName(*projected) == target;
     }
 
     bool RuntimeSubtypeChecker::isSubtype(const std::string& sourceType,
                                           const std::string& targetType,
                                           const environment::Environment* env)
     {
-        const std::string source = TypeConversionUtils::canonicalTypeName(sourceType);
-        const std::string target = TypeConversionUtils::canonicalTypeName(targetType);
+        const std::string source = comparedName(sourceType);
+        const std::string target = comparedName(targetType);
         if (source == target)
         {
             return true;
@@ -118,6 +126,6 @@ namespace vm::runtime::utils
                    (!env->findClass(targetBase) && reachesThroughSupertypes(sourceBase, targetBase, *env));
         }
         const std::optional<std::string> projected = SupertypeProjector(*env).project(source, targetBase);
-        return projected && TypeConversionUtils::canonicalTypeName(*projected) == target;
+        return projected && comparedName(*projected) == target;
     }
 }

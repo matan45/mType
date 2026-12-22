@@ -344,6 +344,30 @@ A/B of the control (the Release build at HEAD `01194ba2`, run from a `git archiv
   - `field_compare_hot` (JIT) read +4.8 % (p 0.008) against the Release control. Against a control built from HEAD the same way as the candidate (`build.bat --src` of a `git archive` export, same translation units, same link), it reads +2.9 % (p 0.008). Its hot loop is an OSR-compiled top-level loop of field compares that runs no changed code (the one changed instruction is the `print` after it). Step against step, the JIT call-site cache moved it +1.9 % (p 0.024), with identical JIT statistics. That is within the code-placement noise noted on 2026-12-04 for tight loops.
 - **New, MYT-562:** the `lib/reflect` import costs about 15 ms per process start (13 ms inside `--benchmark`). The probes and numbers are in `docs/spikes/MYT-562-import-free-reflection.md`. They correct the MYT-560 note that each figure included about 350 ms of startup.
 
+### MYT-655: object arrays without by-field storage (2026-12-22, branch MYT-499-655-658)
+
+A/B of a scratch build of HEAD (`09f7e623`) against a scratch build of the branch, same flags, both from the HEAD export. Alternating, 5 rounds, pinned to the P-cores. Median of the run medians in ms; p is an exact two-sided permutation test on the run medians.
+
+| Benchmark | JIT ctl | JIT new | ratio | p | `--no-jit` ctl | `--no-jit` new | ratio | p |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `object_array_field_hot` | 250.41 | 248.98 | 0.994 | 0.595 | 765.28 | 759.53 | 0.992 | 0.651 |
+| `value_class_array_field_write` | 178.02 | 171.53 | 0.964 | 0.008 | 529.86 | 521.44 | 0.984 | 0.008 |
+| `value_class_mut_hot` | 728.29 | 728.46 | 1.000 | 0.857 | 2718.98 | 2682.54 | 0.987 | 0.071 |
+| `array_literal_alloc_hot` | 112.32 | 103.16 | 0.918 | 0.008 | 388.01 | 390.80 | 1.007 | 0.643 |
+| `array_multi_alloc` | 35.73 | 34.49 | 0.965 | 0.008 | 85.97 | 84.58 | 0.984 | 0.016 |
+| `array_multi_get` | 1113.38 | 1113.30 | 1.000 | 0.714 | 2236.64 | 2255.13 | 1.008 | 0.500 |
+| `reflection_array_getset_hot` | 1222.41 | 1218.62 | 0.997 | 0.952 | 1007.86 | 991.33 | 0.984 | 0.198 |
+| `queue_arrayqueue_hot` | 743.19 | 748.11 | 1.007 | 0.532 | 1860.78 | 1853.13 | 0.996 | 0.611 |
+| `queue_arraydeque_hot` | 776.23 | 768.78 | 0.990 | 0.762 | 1726.66 | 1750.71 | 1.014 | 0.556 |
+| `list_sort_hot` | 224.30 | 234.15 | 1.044 | 0.849 | 410.23 | 399.45 | 0.974 | 0.802 |
+| `list_sort_sorted_probe` | 118.58 | 117.06 | 0.987 | 0.603 | 193.59 | 194.03 | 1.002 | 0.635 |
+| `method_dispatch` | 99.54 | 96.95 | 0.974 | 0.198 | 1444.88 | 1493.96 | 1.034 | 0.786 |
+| `megamorphic_dispatch` | 100.28 | 99.82 | 0.995 | 0.802 | 1399.16 | 1372.11 | 0.981 | 0.397 |
+| `primitive_method_dispatch` | 156.38 | 153.39 | 0.981 | 0.849 | 536.47 | 559.60 | 1.043 | 0.706 |
+
+- **New: `object_array_field_hot`.** 64 objects in one array: element field reads and writes, and element reads. It covers the path that used the by-field storage; removing that storage left it level in both tiers.
+- **No significant slowdown.** The rows above 1.03 (`list_sort_hot` with the JIT, `method_dispatch` and `primitive_method_dispatch` with `--no-jit`) have p between 0.7 and 0.85, so they are noise at 5 rounds.
+
 ### `list_sort_hot`: sorted and reversed input
 
 `SortUtils::quicksort` (`mType/tests/testFiles/lib/utils/SortUtils.mt:24-49`)

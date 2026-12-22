@@ -155,7 +155,13 @@ namespace vm::compiler::types
                 if (signature.name == methodCall->getMethodName() &&
                     signature.parameters.size() == methodCall->getArguments().size())
                 {
-                    return signature.returnNullable;
+                    if (signature.returnNullable || !signature.returnType)
+                    {
+                        return signature.returnNullable;
+                    }
+                    // MYT-499: `T last()` of a `Source<Apple?>` returns `Apple?`.
+                    return ::types::TypeConversionUtils::isNullableType(applyReceiverTypeArguments(
+                        signature.returnType->toString(), interfaceName, interfaceDef->getName()));
                 }
             }
             for (const auto& parent : interfaceDef->getExtendedInterfaces())

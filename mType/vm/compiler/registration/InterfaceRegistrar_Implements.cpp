@@ -45,6 +45,20 @@ namespace vm::compiler::registration
             return normalized;
         }
 
+        // MYT-499: whether two types are the same apart from `?`. The outer
+        // `?`, declared or from a binding (T bound to `Apple?`), is judged by
+        // the nullability rules; a nested one never causes a mismatch, as in
+        // an assignment.
+        bool sameTypeApartFromNullability(const std::string& left, const std::string& right)
+        {
+            using ::types::TypeConversionUtils;
+            const auto compared = [](const std::string& type) {
+                return TypeConversionUtils::eraseNullableArguments(
+                    TypeConversionUtils::stripNullable(normalizeTypeString(type)));
+            };
+            return compared(left) == compared(right);
+        }
+
         std::string viaSuffix(const std::string& viaName)
         {
             return viaName.empty() ? std::string() : " (via '" + viaName + "')";
@@ -357,8 +371,8 @@ namespace vm::compiler::registration
         const std::string methodReturnType = toClassScope(impl, methodReturnText);
 
         // MYT-630: compared with the methods' own type parameters matched by position.
-        if (normalizeTypeString(implTypeCompared(impl, methodReturnText, match)) !=
-            normalizeTypeString(interfaceTypeCompared(interfaceReturnText, match))) {
+        if (!sameTypeApartFromNullability(implTypeCompared(impl, methodReturnText, match),
+                                          interfaceTypeCompared(interfaceReturnText, match))) {
             throw errors::TypeException(
                 "Method '" + signature.name + "' in class '" + classDef->getName() +
                 "' has return type '" + methodReturnType +
@@ -371,12 +385,17 @@ namespace vm::compiler::registration
         // MYT-596: `T?` is wider than `T`. A caller holding the interface
         // uses the result without a null check, so the implementation may not
         // return null there. The other way round (interface `T?`,
-        // implementation `T`) is sound and stays allowed. The type strings
-        // above omit the `?`.
-        if (impl.method->isReturnNullable() && !signature.returnNullable) {
+        // implementation `T`) is sound and stays allowed. A type string
+        // ends in `?` only when a binding put it there (MYT-499).
+        using ::types::TypeConversionUtils;
+        const bool implNullable =
+            impl.method->isReturnNullable() || TypeConversionUtils::isNullableType(methodReturnType);
+        const bool interfaceNullable =
+            signature.returnNullable || TypeConversionUtils::isNullableType(resolvedReturnType);
+        if (implNullable && !interfaceNullable) {
             throw errors::TypeException(
                 "Method '" + signature.name + "' in class '" + classDef->getName() +
-                "' has return type '" + methodReturnType +
+                "' has return type '" + TypeConversionUtils::stripNullable(methodReturnType) +
                 "?' but interface '" + required.displayName + "' requires the non-nullable '" +
                 resolvedReturnType + "'" + suffix,
                 location
@@ -426,8 +445,8 @@ namespace vm::compiler::registration
             const std::string resolvedParamType = interfaceTypeShown(interfaceParamText, match);
 
             // MYT-630: compared with the methods' own type parameters matched by position.
-            if (normalizeTypeString(implTypeCompared(impl, methodParamText, match)) !=
-                normalizeTypeString(interfaceTypeCompared(interfaceParamText, match))) {
+            if (!sameTypeApartFromNullability(implTypeCompared(impl, methodParamText, match),
+                                              interfaceTypeCompared(interfaceParamText, match))) {
                 throw errors::TypeException(
                     "Method '" + signature.name + "' parameter " + std::to_string(i + 1) +
                     " in class '" + classDef->getName() +
@@ -442,13 +461,18 @@ namespace vm::compiler::registration
             // interface may pass null to a `T?` parameter, so the
             // implementation must accept it; accepting more (interface `T`,
             // implementation `T?`) is sound.
-            if (signature.isParameterNullable(i) && !impl.method->isParameterNullable(i)) {
+            using ::types::TypeConversionUtils;
+            const bool interfaceNullable =
+                signature.isParameterNullable(i) || TypeConversionUtils::isNullableType(resolvedParamType);
+            const bool implNullable =
+                impl.method->isParameterNullable(i) || TypeConversionUtils::isNullableType(methodParamType);
+            if (interfaceNullable && !implNullable) {
                 throw errors::TypeException(
                     "Method '" + signature.name + "' parameter " + std::to_string(i + 1) +
                     " in class '" + classDef->getName() +
                     "' has type '" + methodParamType +
                     "' but interface '" + required.displayName + "' requires the nullable '" +
-                    resolvedParamType + "?'" + suffix,
+                    TypeConversionUtils::stripNullable(resolvedParamType) + "?'" + suffix,
                     location
                 );
             }

@@ -4,17 +4,12 @@
 #include <cstdint>
 #include "arrays/primitive/PrimitiveArray.hpp"
 #include "arrays/string/StringArray.hpp"
-#include "arrays/object/ObjectArray.hpp"
 #include "simd/SIMDConfig.hpp"
 #include "simd/detection/CPUFeatures.hpp"
+#include <variant>
 #include <vector>
 #include <memory>
 #include <string>
-
-// Forward declaration for object array support
-namespace runtimeTypes::klass {
-    class ClassDefinition;
-}
 
 namespace value
 {
@@ -36,12 +31,12 @@ namespace value
      * - Automatic string deduplication
      * - Array size >= 16 (optimization threshold)
      *
-     * Object Type (Structure-of-Arrays):
-     * - Field-oriented storage for 40-60% memory reduction
-     * - Eliminates per-object hash map overhead
-     * - SIMD operations on primitive fields
-     * - Better cache locality for field access
-     * - Array size >= 16 (optimization threshold)
+     * Object Type:
+     * - Always one Value per slot, null until assigned, at every size.
+     *   MYT-655: arrays of 16+ objects used to be split into one column per
+     *   field. A fresh slot then read as a default object instead of null,
+     *   and a store copied the object's fields, so the array and other
+     *   holders of the object stopped seeing each other's writes.
      *
      * Maintains full backward compatibility with existing code.
      */
@@ -54,8 +49,7 @@ namespace value
             SIMD_INT,       // SIMD-optimized int32 storage
             SIMD_FLOAT,     // SIMD-optimized float storage
             SIMD_BOOL,      // SIMD-optimized bool storage
-            SIMD_STRING,    // StringPool-optimized string storage
-            SOA_OBJECT      // Structure-of-Arrays object storage
+            SIMD_STRING     // StringPool-optimized string storage
         };
 
         // Unified storage using std::variant (47.5% memory reduction)
@@ -66,13 +60,11 @@ namespace value
             std::shared_ptr<mType::value::arrays::IntArray>,        // SIMD_INT
             std::shared_ptr<mType::value::arrays::FloatArray>,      // SIMD_FLOAT
             std::shared_ptr<mType::value::arrays::BoolArray>,       // SIMD_BOOL
-            std::shared_ptr<mType::value::arrays::StringArray>,     // SIMD_STRING
-            std::shared_ptr<mType::value::arrays::ObjectArray>      // SOA_OBJECT
+            std::shared_ptr<mType::value::arrays::StringArray>      // SIMD_STRING
         > storage;
 
         ValueType elementType;
         std::string elementTypeName;  // For object types, stores class/interface name
-        std::shared_ptr<runtimeTypes::klass::ClassDefinition> objectClassDef;  // For SoA object arrays
 
     private:
         static Value getDefaultValueForType(ValueType type) {
@@ -95,7 +87,6 @@ namespace value
                 case 2: return StorageMode::SIMD_FLOAT;
                 case 3: return StorageMode::SIMD_BOOL;
                 case 4: return StorageMode::SIMD_STRING;
-                case 5: return StorageMode::SOA_OBJECT;
                 default: return StorageMode::HETEROGENEOUS;
             }
         }
@@ -105,15 +96,6 @@ namespace value
          * Determine optimal storage mode based on element type, size, and CPU capabilities
          */
         StorageMode selectStorageMode(size_t size, ValueType elemType) const {
-            // Object arrays use Structure-of-Arrays optimization
-            if (elemType == ValueType::OBJECT) {
-                // Only use SoA if we have class definition and meet threshold
-                if (objectClassDef && size >= mType::value::simd::SIMDThreshold::MIN_ELEMENTS) {
-                    return StorageMode::SOA_OBJECT;
-                }
-                return StorageMode::HETEROGENEOUS;
-            }
-
             // String arrays use StringPool optimization (no CPU feature requirement)
             if (elemType == ValueType::STRING) {
                 if (size >= mType::value::simd::SIMDThreshold::MIN_ELEMENTS) {
@@ -197,22 +179,6 @@ namespace value
                     break;
                 }
 
-                case StorageMode::SOA_OBJECT: {
-                    if (objectClassDef) {
-                        auto objArray = std::make_shared<mType::value::arrays::ObjectArray>(objectClassDef, size);
-                        storage = objArray;
-                    } else {
-                        // Fallback to heterogeneous if no class definition
-                        std::vector<Value> vec(size);
-                        Value defaultValue = getDefaultValueForType(elemType);
-                        for (auto& elem : vec) {
-                            elem = defaultValue;
-                        }
-                        storage = std::move(vec);
-                    }
-                    break;
-                }
-
                 case StorageMode::HETEROGENEOUS:
                 default: {
                     std::vector<Value> vec(size);
@@ -239,16 +205,8 @@ namespace value
         }
 
         explicit NativeArray(size_t size, ValueType elemType, const std::string& elemTypeName = "")
-            : elementType(elemType), elementTypeName(elemTypeName), objectClassDef(nullptr) {
+            : elementType(elemType), elementTypeName(elemTypeName) {
             initializeStorage(size, elemType);
-        }
-
-        // Constructor for object arrays with ClassDefinition (enables SoA optimization)
-        explicit NativeArray(size_t size, std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDef)
-            : elementType(ValueType::OBJECT),
-              elementTypeName(classDef ? classDef->getClassName() : ""),
-              objectClassDef(classDef) {
-            initializeStorage(size, ValueType::OBJECT);
         }
 
         // Index access - transparently handles both storage modes
@@ -293,8 +251,6 @@ namespace value
                     return std::get<3>(storage)->getUnchecked(index);
                 case 4: // SIMD_STRING
                     return std::get<4>(storage)->getUnchecked(index);
-                case 5: // SOA_OBJECT
-                    return std::get<5>(storage)->getUnchecked(index);
                 case 0: // HETEROGENEOUS
                 default:
                     return std::get<0>(storage)[index];
@@ -343,19 +299,6 @@ namespace value
                     }
                     break;
 
-                case 5: // SOA_OBJECT
-                    // MYT-378: SoA columns are faithful only for the exact declared
-                    // element class. A subtype, a value-class box, a null, or any
-                    // non-object can't be represented (fields sliced / identity lost),
-                    // so fall back to heterogeneous Value storage instead of throwing.
-                    if (std::get<5>(storage)->canStoreExact(value)) {
-                        std::get<5>(storage)->set(index, value); // ObjectArray doesn't have setUnchecked yet
-                    } else {
-                        convertToHeterogeneous();
-                        std::get<0>(storage)[index] = value;
-                    }
-                    break;
-
                 case 0: // HETEROGENEOUS
                 default:
                     std::get<0>(storage)[index] = value;
@@ -379,7 +322,6 @@ namespace value
                 case 2: return std::get<2>(storage) ? std::get<2>(storage)->size() : 0;
                 case 3: return std::get<3>(storage) ? std::get<3>(storage)->size() : 0;
                 case 4: return std::get<4>(storage) ? std::get<4>(storage)->size() : 0;
-                case 5: return std::get<5>(storage) ? std::get<5>(storage)->size() : 0;
                 case 0:
                 default: return std::get<0>(storage).size();
             }
@@ -427,15 +369,6 @@ namespace value
         std::shared_ptr<mType::value::arrays::StringArray> getSIMDStringData() const {
             return storage.index() == 4 ? std::get<4>(storage) : nullptr;
         }
-        std::shared_ptr<mType::value::arrays::ObjectArray> getObjectArrayData() const {
-            return storage.index() == 5 ? std::get<5>(storage) : nullptr;
-        }
-
-        void materializeObjectStorageForAlias() {
-            if (storage.index() == 5) {
-                convertToHeterogeneous();
-            }
-        }
 
     private:
         /**
@@ -480,14 +413,6 @@ namespace value
                     auto stringArray = std::get<4>(storage);
                     for (size_t i = 0; i < arraySize; ++i) {
                         vec.push_back(stringArray->get(i));
-                    }
-                    break;
-                }
-
-                case 5: { // SOA_OBJECT
-                    auto objArray = std::get<5>(storage);
-                    for (size_t i = 0; i < arraySize; ++i) {
-                        vec.push_back(objArray->get(i));
                     }
                     break;
                 }

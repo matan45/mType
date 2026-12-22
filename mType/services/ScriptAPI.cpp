@@ -14,6 +14,7 @@
 #include "../errors/FinalModificationException.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../vm/runtime/VirtualMachine.hpp"
+#include "../vm/runtime/utils/FinalFieldStore.hpp"
 #include "../vm/bytecode/BytecodeProgram.hpp"
 #include "../runtime/EventLoop.hpp"
 #include "../value/PromiseValue.hpp"
@@ -289,7 +290,7 @@ namespace services
             throw errors::FieldNotFoundException(fieldName, instance->getClassDefinition()->getName());
         }
 
-        return fieldDef->getValue();
+        return instance->getFieldValue(fieldName);  // MYT-658: the instance's slot, not the class default
     }
 
     void ScriptAPI::setField(const value::Value& object,
@@ -310,12 +311,12 @@ namespace services
             throw errors::FieldNotFoundException(fieldName, instance->getClassDefinition()->getName());
         }
 
-        if (fieldDef->isFinal() && fieldDef->isInitialized())
+        if (vm::runtime::utils::finalField::storeWouldReassign(*instance, *fieldDef, fieldName))
         {
             throw errors::FinalModificationException(fieldName, instance->getClassDefinition()->getName());
         }
 
-        fieldDef->setValue(value);
+        instance->setField(fieldName, value);
     }
 
     value::Value ScriptAPI::createObject(const std::string& className,

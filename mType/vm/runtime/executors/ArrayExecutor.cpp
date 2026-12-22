@@ -4,8 +4,6 @@
 #include <algorithm>
 #include <functional>
 #include "../../../environment/Environment.hpp"
-#include "../../../environment/registry/ClassRegistry.hpp"
-#include "../../../value/arrays/ArrayFactory.hpp"
 
 namespace vm::runtime
 {
@@ -31,26 +29,10 @@ namespace vm::runtime
 
         value::ValueType elemType = ::types::TypeConversionUtils::stringToValueType(elementTypeName);
 
-        // MYT-606: an array literal of objects passes operand 1 = 1 for plain
-        // storage: SoA would copy the elements' fields on store and lose their
-        // identity. (jit_new_array never builds SoA either.)
-        if (instr.numOperands() >= 2 && instr.inlineOperands[1] == 1) {
-            context.stackManager->push(std::make_shared<value::NativeArray>(
-                static_cast<size_t>(size), elemType, elementTypeName));
-            return;
-        }
-
-        // Use ArrayFactory for optimized array creation
-        auto classRegistry = environment ? environment->getClassRegistry().get() : nullptr;
-        auto array = mType::value::arrays::ArrayFactory::create1DArray(
-            static_cast<size_t>(size),
-             elemType,
-            elementTypeName,
-            nullptr,  // ClassDefinition will be resolved by ArrayFactory
-            classRegistry
-        );
-
-        context.stackManager->push(array);
+        // MYT-655: the array jit_new_array builds: an object slot is null until
+        // assigned, whatever the size.
+        context.stackManager->push(std::make_shared<value::NativeArray>(
+            static_cast<size_t>(size), elemType, elementTypeName));
     }
 
     void ArrayExecutor::handleNewArrayMulti(const bytecode::BytecodeProgram::Instruction& instr) {
@@ -76,20 +58,16 @@ namespace vm::runtime
         }
         std::reverse(dimensions.begin(), dimensions.end());
 
-        auto classRegistry = environment ? environment->getClassRegistry().get() : nullptr;
-        value::Value result = buildMultiArray(classRegistry, elementTypeName, dimensions, totalDimensions,
-                                              multiArrayPlainStorage(instr));
+        value::Value result = buildMultiArray(elementTypeName, dimensions, totalDimensions);
         context.stackManager->push(result);
     }
 
     // MYT-146: pure-factory entry point - used by both handleNewArrayMulti and
     // VirtualMachine::createMultiArrayFromJit.
     value::Value ArrayExecutor::buildMultiArray(
-        environment::registry::ClassRegistry* classRegistry,
         const std::string& elementTypeName,
         const std::vector<int64_t>& dimensions,
-        size_t totalDimensions,
-        bool plainStorage)
+        size_t totalDimensions)
     {
         value::ValueType elemType = ::types::TypeConversionUtils::stringToValueType(elementTypeName);
         bool isPrimitive = (elemType == value::ValueType::INT ||
@@ -115,9 +93,7 @@ namespace vm::runtime
         // MYT-610: level d holds elements of type `elem` + "[]" x (total - d - 1),
         // so the rows of `new Num[2][3]` are Num[] and the array itself is a
         // Num[][] (isClassOf, casts). Outer and jagged levels used to be named
-        // "Array", so the whole array answered as Array[]. They are built
-        // directly: ArrayFactory would strip `<...>` from a "Bx<Num>[]" name
-        // and resolve Bx's class (SoA storage), which these levels never use.
+        // "Array", so the whole array answered as Array[].
         auto levelElementName = [&](size_t dimIndex) {
             std::string name = elementTypeName;
             for (size_t k = dimIndex + 1; k < totalDimensions; ++k) {
@@ -133,11 +109,7 @@ namespace vm::runtime
                 }
                 const size_t currentDimSize = static_cast<size_t>(dimensions[dimIndex]);
                 if (dimIndex == totalDimensions - 1) {
-                    if (plainStorage) {
-                        return std::make_shared<value::NativeArray>(currentDimSize, elemType, elementTypeName);
-                    }
-                    return mType::value::arrays::ArrayFactory::create1DArray(
-                        currentDimSize, elemType, elementTypeName, nullptr, classRegistry);
+                    return std::make_shared<value::NativeArray>(currentDimSize, elemType, elementTypeName);
                 }
                 auto level = std::make_shared<value::NativeArray>(
                     currentDimSize, value::ValueType::OBJECT, levelElementName(dimIndex));

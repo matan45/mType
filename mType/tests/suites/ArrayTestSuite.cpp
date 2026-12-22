@@ -57,7 +57,8 @@ namespace tests::testSuite
         addOutputVerificationTest("Compound Index Assignment",
                                   passPath + "compoundIndexAssignment.mt");
 
-        // Phase 6: SIMD and SoA Optimization Tests
+        // Phase 6: large arrays (the names say SoA: object arrays of 16 or more
+        // were stored by field until MYT-655; every size is plain storage now)
         addOutputVerificationTest("SIMD Primitive Arrays (int/float/bool) - 1D, 2D, 3D",
                                   passPath + "simdPrimitiveArrays.mt");
 
@@ -392,12 +393,11 @@ namespace tests::testSuite
         addOutputVerificationTest("Array HashCode Stable",
                         passPath + "objectSubtype/arrayHashCodeStable.mt");
 
-        // === MYT-378: polymorphic object arrays (SoA -> heterogeneous fallback) ===
-        // Object arrays of size >= 16 use SoA storage that can only faithfully
-        // hold the exact declared class. Storing a subtype (or anything into
-        // Object[]) now falls back to heterogeneous Value storage instead of
-        // throwing "ObjectInstance class mismatch", preserving subtype fields
-        // and polymorphic identity. The homogeneous case stays on the fast path.
+        // === MYT-378: polymorphic object arrays ===
+        // Object arrays of 16 or more used a by-field (SoA) storage that could
+        // hold only the exact declared class: storing a subtype threw
+        // "ObjectInstance class mismatch". MYT-655 removed that storage; the
+        // size-16 fixtures keep both sides of the old threshold covered.
         addOutputVerificationTest("Array Holds Subtypes Size16",
                         passPath + "objectSubtype/objectArrayHoldsSubtypes_size16.mt");
         addOutputVerificationTest("Object Slot Array Size16",
@@ -407,19 +407,14 @@ namespace tests::testSuite
         addOutputVerificationTest("Multidim Object Array Subtypes",
                         passPath + "objectSubtype/multidimObjectArraySubtypes.mt");
 
-        // --- MYT-378 small arrays (< 16, non-SoA Value[] path) ---
+        // --- MYT-378 small arrays (below the old SoA threshold) ---
         // The ticket's literal repro is small (`new Animal[1]`, `Object[4]`).
-        // These never touch SoA; they pin the plain Value[] store path.
         addOutputVerificationTest("Array Holds Subtypes Small",
                         passPath + "objectSubtype/objectArrayHoldsSubtypes_small.mt");
         addOutputVerificationTest("Object Slot Array Small",
                         passPath + "objectSubtype/objectSlotArray_small.mt");
 
-        // --- MYT-378 SoA -> heterogeneous conversion mid-stream ---
-        // Populate the SoA fast path with the exact declared class first, then
-        // store a subtype: convertToHeterogeneous() must migrate the existing
-        // columns intact. (The size16 fixture above stores a subtype at index
-        // 0, so SoA is bypassed; this exercises the populated-then-demoted path.)
+        // --- MYT-378 a subtype stored after exact-class elements ---
         addOutputVerificationTest("Array SoA Then Subtype Size16",
                         passPath + "objectSubtype/objectArraySoaThenSubtype_size16.mt");
 
@@ -429,9 +424,7 @@ namespace tests::testSuite
         addOutputVerificationTest("Array Overwrite Element Size16",
                         passPath + "objectSubtype/objectArrayOverwriteElement_size16.mt");
 
-        // --- MYT-378 interface / null / value-class at SoA size ---
-        // Each is non-exact vs the declared element class, so each rides the
-        // heterogeneous fallback at size 16.
+        // --- MYT-378 interface / null / value-class elements at size 16 ---
         addOutputVerificationTest("Interface Array Holds Implementors Size16",
                         passPath + "objectSubtype/interfaceArrayHoldsImplementors_size16.mt");
         addOutputVerificationTest("Array Null Interleaved Size16",
@@ -718,5 +711,28 @@ namespace tests::testSuite
                         passPath + "myt654ArrayObjectMethodsHotFunction.mt");
         addOutputVerificationTest("MYT-654 Array Object Methods In OSR Loops And A Hot Method",
                         passPath + "myt654ArrayObjectMethodsOsr.mt");
+
+        // === MYT-655: an object array holds the objects, at every size ===
+        // `new T[n]` with n >= 16 stored one column per field in the
+        // interpreter: fresh slots were default objects (null in JIT code),
+        // and stored objects were copied.
+        addOutputVerificationTest("MYT-655 Default Slot Is Null Before And After Tier-Up",
+                        passPath + "myt655TierUpDefaultNull.mt");
+        addMtcRoundTripTest("MYT-655 Default Slot Is Null (.mtc)",
+                        passPath + "myt655TierUpDefaultNull.mt");
+        addOutputVerificationTest("MYT-655 Default Slot Is Null In An OSR Loop",
+                        passPath + "myt655OsrDefaultNull.mt");
+        addOutputVerificationTest("MYT-655 Default Slot Is Null At Sizes 15, 16, 17, 64",
+                        passPath + "myt655DefaultNullSizes.mt");
+        addOutputVerificationTest("MYT-655 A Store Leaves Other Slots Null",
+                        passPath + "myt655StoreKeepsOtherSlots.mt");
+        addOutputVerificationTest("MYT-655 A Stored Object Is Shared, Not Copied",
+                        passPath + "myt655StoredObjectIsShared.mt");
+        addOutputVerificationTest("MYT-655 An Element Keeps Its Inherited Fields",
+                        passPath + "myt655InheritedFieldElement.mt");
+        addOutputVerificationTest("MYT-655 Value, Abstract, Interface And Generic Elements",
+                        passPath + "myt655ElementKinds.mt");
+        addOutputVerificationTest("MYT-655 Rows Of A Multi-Dimensional Array Start Null",
+                        passPath + "myt655MultiDimensionalRows.mt");
     }
 }

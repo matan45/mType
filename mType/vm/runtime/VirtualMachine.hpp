@@ -711,7 +711,6 @@ namespace vm::runtime
         value::Value createMultiArrayFromJit(uint32_t typeNameIndex,
                                              const std::vector<int64_t>& dimensions,
                                              size_t totalDimensions,
-                                             bool plainStorage = false,
                                              const bytecode::BytecodeProgram* sourceProgram = nullptr);
 
         // Reset VM state

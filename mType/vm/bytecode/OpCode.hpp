@@ -211,10 +211,9 @@ namespace vm::bytecode
         NEW_ARRAY,          // Create new array (operand: size on stack)
         NEW_ARRAY_MULTI,    // Create multi-dimensional array
         ARRAY_GET,          // Get array element at index (non-materializing; transient consumer)
-        ARRAY_GET_ALIAS,    // MYT-303: Get arr[i] and convert SoA→heterogeneous so the
-                            // returned Value can be aliased into a local (handles
-                            // `Box a = arr[i]; arr[i].x = N` correctly). Peephole-
-                            // rewritten from ARRAY_GET when followed by STORE_LOCAL.
+        ARRAY_GET_ALIAS,    // MYT-303: ARRAY_GET followed by STORE_LOCAL (peephole).
+                            // Reads like ARRAY_GET since MYT-655; the slot stays
+                            // because opcodes are serialized by number.
         ARRAY_SET,          // Set array element at index
         // MYT-612: the typed int-array opcodes were never emitted by the
         // compiler or any pass and are gone. The enum slots stay (as
@@ -226,9 +225,9 @@ namespace vm::bytecode
         ARRAY_LENGTH,       // Get array length
         ARRAY_LITERAL,      // Create array from literal values (operand: count)
 
-        // SoA Field Access Optimization (avoids object materialization)
-        ARRAY_GET_FIELD,    // Get array[index].field (generic, SoA-optimized)
-        ARRAY_SET_FIELD,    // Set array[index].field = value (generic, SoA-optimized)
+        // Element field access in one instruction
+        ARRAY_GET_FIELD,    // Get array[index].field
+        ARRAY_SET_FIELD,    // Set array[index].field = value
 
         // Fused local-array operations (eliminates array copy/destroy overhead)
         RESERVED_ARRAY_GET_INT_LOCAL,  // MYT-612: removed (see RESERVED_ARRAY_GET_INT)

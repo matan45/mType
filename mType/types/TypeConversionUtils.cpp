@@ -375,6 +375,20 @@ namespace types {
         return 1.0 - static_cast<double>(distance) / longerLen;
     }
 
+    std::string TypeConversionUtils::eraseNullableArguments(const std::string& typeName)
+    {
+        std::string erased;
+        erased.reserve(typeName.size());
+        int depth = 0;
+        for (const char c : typeName)
+        {
+            if (c == '<') ++depth;
+            else if (c == '>') --depth;
+            if (c != '?' || depth == 0) erased += c;
+        }
+        return erased;
+    }
+
     std::string TypeConversionUtils::stripNullable(const std::string& typeName)
     {
         if (!typeName.empty() && typeName.back() == '?')

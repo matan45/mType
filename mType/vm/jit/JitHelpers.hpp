@@ -203,9 +203,6 @@ namespace vm::jit
     // kJitFault (error already on ctx->pendingException, `dest` untouched).
     int64_t jit_array_get(value::Value* dest, const value::Value* array,
                           int64_t index, JitContext* ctx, uint64_t ip);
-    // MYT-303: alias-creating variant; demotes SoA→heterogeneous before read.
-    int64_t jit_array_get_alias(value::Value* dest, const value::Value* array,
-                                int64_t index, JitContext* ctx, uint64_t ip);
     int64_t jit_array_set(const value::Value* array, int64_t index,
                           const value::Value* newValue, JitContext* ctx, uint64_t ip);
 

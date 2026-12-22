@@ -62,7 +62,7 @@ so no bump). Implementations are in `mType/plugin/PluginHost.cpp`.
 | `listClasses` | `:153` | core since MYT-559 (`ProgramCatalog::classNames`): what `Library.getClasses` lists |
 | `hasFunction` / `listFunctions` | `:144,154` | core since MYT-657 (`ProgramCatalog::hasFunction` / `functionNames`): one byte-order list of functions and natives, internal names left out except `__native__` ones |
 | `makeObject` | `:105` | VM (`VirtualMachine::createObject`, no constructor arguments); with no program loaded, a bare instance with no constructor run |
-| `objGet` / `objSet` | `:122-123` | direct (by name on the instance; `objSet` skips the final-field check of `VirtualMachine::setField` and the type check of `Field.set`: MYT-658) |
+| `objGet` / `objSet` | `:122-123` | VM (`VirtualMachine::getField` / `setField`) since MYT-658: any access level, the instance's own value; a store is refused for an assigned final field and for a value `Field.set` would refuse, and converts as `Field.set` does (`ScriptAPI::getField` / `setField` take the same path) |
 | `callFunction` / `callMethod` | `:166,170` | VM (by name) |
 | value constructors and inspectors, arrays, `registerFunction`, `raiseError` | `:93-132` | not reflection |
 

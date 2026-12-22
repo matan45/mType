@@ -1,0 +1,5 @@
+value class: true 3
+abstract: true
+interface: true
+generic: true
+element type kept: true

@@ -359,7 +359,10 @@ namespace vm::compiler::types
             return std::nullopt;
         }
         const auto arguments = ::types::TypeSubstitutionService().extractTypeArguments(*projected);
-        return arguments.empty() ? std::string("Object") : arguments.front();
+        // MYT-499: the element of an `Iterable<Apple?>` is typed Apple; for-each
+        // does not check elements for null.
+        return arguments.empty() ? std::string("Object")
+                                 : ::types::TypeConversionUtils::stripNullable(arguments.front());
     }
 
     void TypeValidator::requireIterableByName(

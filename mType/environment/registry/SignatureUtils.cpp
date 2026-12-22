@@ -191,6 +191,12 @@ namespace runtimeTypes::klass
         }
     }
 
+    std::string SignatureUtils::withoutNullability(std::string typeSignature)
+    {
+        std::erase(typeSignature, '?');
+        return typeSignature;
+    }
+
     bool SignatureUtils::hasSignature(const std::string& name)
     {
         return name.find('/') != std::string::npos;

@@ -591,5 +591,51 @@ namespace tests::testSuite
                         errorPath + "interfaceArityTwoDeclaredCounts.mt",
                         TestType::ERROR_EXPECTED,
                         "Method 'put' expects 1 or 2 parameter(s) but got 3");
+
+        // === MYT-499: `[]` and `?` inside the arguments of an inheritance clause ===
+        addOutputVerificationTest("MYT-499 Implements A Nested Array Argument",
+                        passPath + "myt499ImplementsNestedArray.mt");
+        addMtcRoundTripTest("MYT-499 Implements A Nested Array Argument (.mtc)",
+                        passPath + "myt499ImplementsNestedArray.mt");
+        addTestFromFile("MYT-499 Implements A Nested Array Argument, Wrongly",
+                        errorPath + "myt499ImplementsNestedArrayMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has type 'Bag<Apple>' but interface 'Sink<Bag<Apple[]>>' requires 'Bag<Apple[]>'");
+        addOutputVerificationTest("MYT-499 Extends With A Nested Array Argument",
+                        passPath + "myt499ExtendsNestedArray.mt");
+        addTestFromFile("MYT-499 Extends With A Nested Array Argument, Wrongly",
+                        errorPath + "myt499ExtendsNestedArrayMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has type 'Bag<Apple>' but interface 'Sink<Bag<Apple[]>>' requires 'Bag<Apple[]>'");
+        addOutputVerificationTest("MYT-499 Nullable Type Argument",
+                        passPath + "myt499NullableArgument.mt");
+        addMtcRoundTripTest("MYT-499 Nullable Type Argument (.mtc)",
+                        passPath + "myt499NullableArgument.mt");
+        addTestFromFile("MYT-499 Nullable Type Argument Needs A Nullable Parameter",
+                        errorPath + "myt499NullableArgumentNarrowed.mt",
+                        TestType::ERROR_EXPECTED,
+                        "requires the nullable 'Apple?'");
+        addTestFromFile("MYT-499 Nullable Type Argument Makes The Result Nullable",
+                        errorPath + "myt499NullableReturnUnchecked.mt",
+                        TestType::ERROR_EXPECTED,
+                        "on nullable receiver");
+        addOutputVerificationTest("MYT-499 Sound Nullability Differences",
+                        passPath + "myt499NullabilityMayDiffer.mt");
+        addOutputVerificationTest("MYT-499 Nullable Type Argument, Inherited Implementation",
+                        passPath + "myt499NullableArgumentInherited.mt");
+        addOutputVerificationTest("MYT-499 Type Tests Ignore A Nested Nullable",
+                        passPath + "myt499NullableArgumentTypeTests.mt");
+        addOutputVerificationTest("MYT-499 Generic Class With A Nested Array Clause As Argument",
+                        passPath + "myt499GenericSinkArgument.mt");
+        addOutputVerificationTest("MYT-499 for-each Over Iterable<Apple?>",
+                        passPath + "myt499ForEachNullableElement.mt");
+        addTestFromFile("MYT-499 Two Question Marks",
+                        errorPath + "myt499DoubleNullableArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Expected one '?' after a type name");
+        addTestFromFile("MYT-499 Question Mark Without A Type",
+                        errorPath + "myt499NullableWithoutType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Expected one '?' after a type name");
     }
 }

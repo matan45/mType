@@ -45,7 +45,7 @@ namespace vm::jit::detail
         inv->set_arg(4, fnIdx);
         inv->set_arg(5, s.ctxPtr);
         inv->set_arg(6, ip);
-        // MYT-608: SoA element access is bounds-checked too.
+        // MYT-608: element field access is bounds-checked too.
         Gp status = cc.new_gp64();
         inv->set_ret(0, status);
         emitStatusExit(s, status);

@@ -39,6 +39,36 @@ namespace vm::compiler::registration
             }
             return out;
         }
+
+        // MYT-499: whether `childType` overrides a parent parameter declared
+        // `parentType`, seen through the extends clause: `T`, `T[]` or `T?`
+        // with T bound to Apple. A clause's `?` (`extends Holder<Apple?>`)
+        // may be written in the override or left out; any other difference in
+        // nullability is a different type.
+        bool overridesParameter(const std::string& childType, const std::string& parentType,
+                                const runtimeTypes::klass::ClassDefinition& childClass,
+                                const runtimeTypes::klass::ClassDefinition& parentClass)
+        {
+            using ::types::TypeConversionUtils;
+            const ::types::TypeSubstitutionService service;
+            const std::string child = TypeConversionUtils::canonicalTypeName(childType);
+            const auto seenThrough = [&](const std::string& clause) {
+                const auto arguments = service.extractTypeArguments(clause);
+                const auto& parameters = parentClass.getGenericParameters();
+                std::unordered_map<std::string, std::string> bindings;
+                for (size_t i = 0; i < arguments.size() && i < parameters.size(); ++i)
+                {
+                    bindings[parameters[i].name] = arguments[i];
+                }
+                return TypeConversionUtils::canonicalTypeName(service.resolveGenericType(parentType, bindings));
+            };
+            std::string erasedClause;  // the clause with no `?` at all
+            for (const char c : childClass.getParentClassName())
+            {
+                if (c != '?') erasedClause += c;
+            }
+            return child == seenThrough(childClass.getParentClassName()) || child == seenThrough(erasedClause);
+        }
     }
 
     void ClassRegistrar::validateMethodOverrides(
@@ -128,7 +158,6 @@ namespace vm::compiler::registration
 
             bool typesMatch = true;
             bool isGenericSubstitution = false;
-            const auto& typeSubstitutionMap = childClass->getParentTypeSubstitutionMap();
 
             for (size_t i = 0; i < childArity; ++i) {
                 std::string pTypeStr = parentParamsWithoutThis[i].second.className.has_value()
@@ -142,8 +171,7 @@ namespace vm::compiler::registration
                 if (pTypeStr != cTypeStr) {
                     typesMatch = false;
 
-                    auto substitutionIt = typeSubstitutionMap.find(pTypeStr);
-                    if (substitutionIt != typeSubstitutionMap.end() && substitutionIt->second == cTypeStr) {
+                    if (overridesParameter(cTypeStr, pTypeStr, *childClass, *parentClass)) {
                         isGenericSubstitution = true;
                     }
 
@@ -311,8 +339,6 @@ namespace vm::compiler::registration
         }
 
         // Skip `this` at index 0 — it's always different between parent and child.
-        const auto& typeSubstitutionMap = childClass->getParentTypeSubstitutionMap();
-
         for (size_t i = 1; i < childParams.size(); ++i) {
             const auto& childParam = childParams[i].second;
             const auto& parentParam = parentParams[i].second;
@@ -320,15 +346,11 @@ namespace vm::compiler::registration
             // Apply T → ConcreteType substitution to parent's declared type
             // before comparison (e.g., parent param "T", child class extends
             // Parent<String>, child param "String").
-            std::string parentParamTypeName = parentParam.toString();
-            auto it = typeSubstitutionMap.find(parentParamTypeName);
-            if (it != typeSubstitutionMap.end()) {
-                parentParamTypeName = it->second;
-            }
+            const std::string parentParamTypeName = ::types::TypeSubstitutionService().resolveGenericType(
+                parentParam.toString(), childClass->getParentTypeSubstitutionMap());
+            const std::string childParamTypeName = childParam.toString();
 
-            std::string childParamTypeName = childParam.toString();
-
-            if (childParamTypeName != parentParamTypeName) {
+            if (!overridesParameter(childParamTypeName, parentParam.toString(), *childClass, *parentClass)) {
                 throw errors::InheritanceException(
                     "Method override parameter type mismatch in class '" + childClass->getName() +
                     "': method '" + methodName + "' parameter " + std::to_string(i) +

@@ -18,6 +18,9 @@
  *   context; the host trampoline rethrows into the calling .mt script after
  *   the plugin's C frame returns. After calling raiseError, the plugin
  *   should return immediately (e.g. `return host->makeNull(ctx);`).
+ *   A refused objSet and an objGet of an unknown field record a pending error
+ *   the same way (MYT-658). The first one is kept; a later raiseError
+ *   replaces it.
  *
  * Reentrancy and threading:
  *   All plugin natives run on the single VM thread; the host does not call
@@ -99,7 +102,8 @@ typedef struct MTypePluginHost {
     MTypeValue* (*makeString)(MTypeContext* ctx, const char* utf8, size_t len);
     /* Allocate a fixed-size array of the given element tag. mType arrays do
      * not grow; size is final. Element-tag-driven storage selection mirrors
-     * the engine's NativeArray. */
+     * the engine's NativeArray. An array of MT_TAG_OBJECT elements is an
+     * Object[]: objSet refuses it for a field of another array type. */
     MTypeValue* (*makeArray)(MTypeContext* ctx, MTypeTag elemTag, size_t length);
     /* Construct an instance of a class registered in the host environment. */
     MTypeValue* (*makeObject)(MTypeContext* ctx, const char* className);
@@ -118,7 +122,13 @@ typedef struct MTypePluginHost {
     MTypeValue* (*arrayGet) (MTypeContext* ctx, const MTypeValue* arr, size_t index);
     MTypeStatus (*arraySet) (const MTypeValue* arr, size_t index, const MTypeValue* v);
 
-    /* ---- Objects. Field access by name. ---- */
+    /* ---- Objects. Field access by name, at any access level.
+     * objGet: the object's value; a null value and a pending error for an
+     * unknown field.
+     * objSet: widens or boxes the value for the field's type. MT_ERR_TYPE and a
+     * pending error, with the old value kept, for an assigned final field, a
+     * value of another type, null for a non-nullable field, or an unknown
+     * field. ---- */
     MTypeValue* (*objGet)   (MTypeContext* ctx, const MTypeValue* obj, const char* fieldName);
     MTypeStatus (*objSet)   (const MTypeValue* obj, const char* fieldName, const MTypeValue* v);
 

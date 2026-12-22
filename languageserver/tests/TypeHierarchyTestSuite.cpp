@@ -509,25 +509,32 @@ void registerMyt496Tests(LspTestHarness& harness) {
 }
 
 void registerMyt497Tests(LspTestHarness& harness) {
-    // The engine parser drops '[' / ']' from `extends` clauses (MYT-499), so
-    // the `B<List<T[]>>` clause is registered by hand.
     harness.addTest("MYT-497 interface extends with a nested array argument substitutes", []() {
         auto docMgr = openFixture(
             "interface B<U> {\n"
             "    function take(U u): void;\n"
             "}\n"
-            "interface A<T> {\n"
+            "interface A<T> extends B<List<T[]>> {\n"
             "}\n");
-        auto interfaces = docMgr->getDocument(kUri)->environment->getInterfaceRegistry();
-        auto a = interfaces->findInterface("A");
-        require(a != nullptr && a->getGenericParameters().size() == 1, "A<T> must parse with one parameter");
-        interfaces->registerInterface("A2", std::make_shared<runtimeTypes::klass::InterfaceDefinition>(
-            "A2", a->getGenericParameters(), std::vector<std::string>{"B<List<T[]>>"}));
-
-        auto take = hierarchyOf(*docMgr).methodsNamed("A2<Int>", "take", MemberScope::Instance);
+        auto take = hierarchyOf(*docMgr).methodsNamed("A<Int>", "take", MemberScope::Instance);
         require(take.size() == 1 && take[0].owner == "B" && take[0].params.size() == 1
                 && take[0].params[0].second == "List<Int[]>",
-            "A2<Int>.take should be B.take(List<Int[]> u), got "
+            "A<Int>.take should be B.take(List<Int[]> u), got "
+                + (take.empty() || take[0].params.empty() ? std::string("none") : take[0].params[0].second));
+    });
+
+    harness.addTest("MYT-499 a nullable argument of an extends clause reaches the members", []() {
+        auto docMgr = openFixture(
+            "class Apple {}\n"
+            "interface B<U> {\n"
+            "    function take(U u): U;\n"
+            "}\n"
+            "interface A extends B<Apple?> {\n"
+            "}\n");
+        auto take = hierarchyOf(*docMgr).methodsNamed("A", "take", MemberScope::Instance);
+        require(take.size() == 1 && take[0].owner == "B" && take[0].params.size() == 1
+                && take[0].params[0].second == "Apple?",
+            "A.take should be B.take(Apple? u), got "
                 + (take.empty() || take[0].params.empty() ? std::string("none") : take[0].params[0].second));
     });
 }

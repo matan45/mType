@@ -270,16 +270,10 @@
     <ClInclude Include="value\ValueTypeUtils.hpp">
       <Filter>value</Filter>
     </ClInclude>
-    <ClInclude Include="value\arrays\ArrayFactory.hpp">
-      <Filter>value\arrays</Filter>
-    </ClInclude>
     <ClInclude Include="value\arrays\base\IArray.hpp">
       <Filter>value\arrays\base</Filter>
     </ClInclude>
     <ClInclude Include="value\arrays\object\FlatMultiObjectArray.hpp">
-      <Filter>value\arrays\object</Filter>
-    </ClInclude>
-    <ClInclude Include="value\arrays\object\ObjectArray.hpp">
       <Filter>value\arrays\object</Filter>
     </ClInclude>
     <ClInclude Include="value\arrays\object\ObjectArrayBase.hpp">
@@ -473,13 +467,7 @@
     <ClCompile Include="value\ValueTypeUtils.cpp">
       <Filter>value</Filter>
     </ClCompile>
-    <ClCompile Include="value\arrays\ArrayFactory.cpp">
-      <Filter>value\arrays</Filter>
-    </ClCompile>
     <ClCompile Include="value\arrays\object\FlatMultiObjectArray.cpp">
-      <Filter>value\arrays\object</Filter>
-    </ClCompile>
-    <ClCompile Include="value\arrays\object\ObjectArray.cpp">
       <Filter>value\arrays\object</Filter>
     </ClCompile>
     <ClCompile Include="value\arrays\object\ObjectArrayBase.cpp">

@@ -432,6 +432,7 @@ namespace parser
                     if (i > 0) fullTypeName += ", ";
                     TypeInfo argTypeInfo = convertGenericTypeToTypeInfo(typeArgs[i]);
                     fullTypeName += argTypeInfo.toString();
+                    if (argTypeInfo.isNullable) fullTypeName += "?";  // MYT-499: as parameters keep it
                 }
 
                 fullTypeName += ">";
@@ -469,6 +470,7 @@ namespace parser
                 if (i > 0) fullTypeName += ", ";
                 TypeInfo argTypeInfo = convertGenericTypeToTypeInfo(typeArgs[i]);
                 fullTypeName += argTypeInfo.toString();
+                if (argTypeInfo.isNullable) fullTypeName += "?";  // MYT-499: as parameters keep it
             }
 
             fullTypeName += ">";

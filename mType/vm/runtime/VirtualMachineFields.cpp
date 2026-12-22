@@ -1,6 +1,5 @@
 #include "VirtualMachine.hpp"
 #include <cstddef>
-#include <cstdint>
 #include "../../errors/RuntimeException.hpp"
 #include "../../errors/ClassNotFoundException.hpp"
 #include "../../errors/FieldNotFoundException.hpp"
@@ -8,6 +7,8 @@
 #include "../../errors/ScriptException.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
+#include "../../reflection/core/FieldAccessor.hpp"
+#include "utils/FinalFieldStore.hpp"
 #include "utils/InteropExceptionDecorator.hpp"
 
 namespace vm::runtime
@@ -28,7 +29,9 @@ namespace vm::runtime
                 throw errors::FieldNotFoundException(fieldName, instance->getClassDefinition()->getName());
             }
 
-            return fieldDef->getValue();
+            // MYT-658: the instance's slot (the definition holds the class
+            // default), or a static field's one value.
+            return instance->getFieldValue(fieldName);
         }
         catch (errors::ScriptException& e)
         {
@@ -57,40 +60,17 @@ namespace vm::runtime
                 throw errors::FieldNotFoundException(fieldName, instance->getClassDefinition()->getName());
             }
 
-            // Static finals share FieldDefinition's isInitialized bit; instance
-            // finals track state per-instance via the fieldValues map. MYT-189:
-            // match ObjectExecutor's SET_FIELD check so repeated construction
-            // of instances with final fields doesn't trip the check.
-            if (fieldDef->isFinal())
+            // MYT-632: one rule for every store route.
+            if (utils::finalField::storeWouldReassign(*instance, *fieldDef, fieldName))
             {
-                if (fieldDef->isStatic())
-                {
-                    if (fieldDef->isInitialized())
-                    {
-                        throw errors::RuntimeException("Cannot assign to final field '" + fieldName + "'");
-                    }
-                }
-                else
-                {
-                    size_t idx = instance->getClassDefinition()->getFieldIndex(fieldName);
-                    if (idx != SIZE_MAX)
-                    {
-                        if (!value::isVoid(instance->getFieldByIndex(idx)))
-                        {
-                            throw errors::RuntimeException("Cannot assign to final field '" + fieldName + "'");
-                        }
-                    }
-                }
+                throw errors::RuntimeException(utils::finalField::message(fieldName));
             }
 
-            if (fieldDef->isStatic())
-            {
-                fieldDef->setValue(value);
-            }
-            else
-            {
-                instance->setField(fieldName, value);
-            }
+            // MYT-658: the compiler checks a script's store; a host's is
+            // checked here, as Field.set checks one. ObjectInstance::setField
+            // routes a static field to its definition.
+            instance->setField(fieldName, reflection::FieldAccessor::convertForStore(
+                environment, value::Value(instance), fieldName, value));
         }
         catch (errors::ScriptException& e)
         {

@@ -70,6 +70,7 @@ namespace plugin
         {
             ctx->arena.values.emplace_back();
             ctx->arena.values.back().v = std::move(v);
+            ctx->arena.values.back().owner = ctx;
             return &ctx->arena.values.back();
         }
 
@@ -77,6 +78,30 @@ namespace plugin
         void hostRaiseError(::MTypeContext* ctx,
                             const char* exceptionType,
                             const char* message);
+
+        /* MYT-658: records the exception being handled as the call's pending
+         * error. An error that is already pending came first and stays. */
+        void recordFieldError(::MTypeContext* ctx, const char* what)
+        {
+            if (ctx->errorPending) return;
+            hostRaiseError(ctx, "PluginError", what);
+            ctx->errorCause = std::current_exception();
+        }
+
+        /* The element type name an array of `t` carries at run time. Without
+         * one an int[] field would refuse the array (MYT-658). */
+        const char* elementTypeName(::MTypeTag t)
+        {
+            switch (t)
+            {
+            case MT_TAG_INT:    return "int";
+            case MT_TAG_FLOAT:  return "float";
+            case MT_TAG_BOOL:   return "bool";
+            case MT_TAG_STRING: return "string";
+            case MT_TAG_OBJECT: return "Object";
+            default:            return "";
+            }
+        }
 
         /* ---- vtable function impls ---- */
 
@@ -117,7 +142,7 @@ namespace plugin
         ::MTypeValue* hostMakeArray(::MTypeContext* ctx, ::MTypeTag elemTag, size_t length)
         {
             ::value::ValueType vt = tagToValueType(elemTag);
-            auto arr = std::make_shared<::value::NativeArray>(length, vt);
+            auto arr = std::make_shared<::value::NativeArray>(length, vt, elementTypeName(elemTag));
             return arenaPush(ctx, ::value::Value(std::move(arr)));
         }
         ::MTypeValue* hostMakeObject(::MTypeContext* ctx, const char* className)
@@ -235,15 +260,33 @@ namespace plugin
             {
                 return arenaPush(ctx, ::value::Value(nullptr));
             }
-            const auto& inst = ::value::asObject(obj->v);
-            return arenaPush(ctx, inst->getFieldValue(fieldName));
+            try
+            {
+                if (!ctx->vm) throw ::errors::RuntimeException("objGet: no VM");
+                return arenaPush(ctx, ctx->vm->getField(::value::asObject(obj->v), fieldName));
+            }
+            catch (const std::exception& e)  /* nothing may unwind through the plugin's C frame */
+            {
+                recordFieldError(ctx, e.what());
+                return arenaPush(ctx, ::value::Value(nullptr));
+            }
         }
         ::MTypeStatus hostObjSet(const ::MTypeValue* obj, const char* fieldName, const ::MTypeValue* v)
         {
             if (!obj || !fieldName || !v || !::value::isObject(obj->v)) return MT_ERR_TYPE;
-            const auto& inst = ::value::asObject(obj->v);
-            inst->setField(fieldName, v->v);
-            return MT_OK;
+            ::MTypeContext* ctx = obj->owner;
+            if (!ctx) return MT_ERR_TYPE;
+            try
+            {
+                if (!ctx->vm) throw ::errors::RuntimeException("objSet: no VM");
+                ctx->vm->setField(::value::asObject(obj->v), fieldName, v->v);
+                return MT_OK;
+            }
+            catch (const std::exception& e)
+            {
+                recordFieldError(ctx, e.what());
+                return MT_ERR_TYPE;
+            }
         }
 
         void hostRegisterFunction(::MTypeContext* ctx,
@@ -284,6 +327,7 @@ namespace plugin
             ctx->errorPending = true;
             ctx->errorType = (exceptionType && *exceptionType) ? exceptionType : "PluginError";
             ctx->errorMessage = message ? message : "";
+            ctx->errorCause = nullptr;
         }
 
         /* ---- ABI v2 ---- */
@@ -462,6 +506,7 @@ namespace plugin
         {
             callCtx.arena.values.emplace_back();
             callCtx.arena.values.back().v = args[i];  /* copy; refcounts via Value::copy-ctor */
+            callCtx.arena.values.back().owner = &callCtx;
             argPtrs[i] = &callCtx.arena.values.back();
         }
 
@@ -472,6 +517,7 @@ namespace plugin
 
         if (callCtx.errorPending)
         {
+            if (callCtx.errorCause) std::rethrow_exception(callCtx.errorCause);
             std::string type = std::move(callCtx.errorType);
             std::string msg  = std::move(callCtx.errorMessage);
             ctx.throwException(type, msg);  /* [[noreturn]] */

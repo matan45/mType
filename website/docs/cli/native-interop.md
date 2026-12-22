@@ -125,7 +125,7 @@ The `MTypePluginHost` struct is a function-pointer table (no C++ types cross the
 | **Constructors** | `makeNull`, `makeVoid`, `makeBool`, `makeInt`, `makeFloat`, `makeString`, `makeArray(elemTag, length)`, `makeObject(className)` |
 | **Inspection** | `getTag`, `getBool`, `getInt`, `getFloat`, `getString` |
 | **Arrays (read+write)** | `arrayLen`, `arrayGet`, `arraySet` (mType arrays are fixed-size — choose `length` at `makeArray`) |
-| **Objects (read+write)** | `objGet(obj, fieldName)`, `objSet(obj, fieldName, v)` — class must already be registered in the engine's `ClassRegistry` |
+| **Objects (read+write)** | `objGet(obj, fieldName)`, `objSet(obj, fieldName, v)` — any field of the object, whatever its access level. `objSet` follows the script's rules (MYT-658): the value is widened or boxed for the field's type, and an assigned final field, a value of another type, `null` for a non-nullable field and an unknown field are refused |
 | **Registration** | `registerFunction(ctx, name, fn, userData)` — call from `mtype_plugin_register` only |
 | **Errors** | `raiseError(ctx, type, message)` — non-throwing; the host trampoline rethrows after the plugin returns |
 | **Existence checks** *(ABI v2)* | `hasClass(ctx, name)`, `hasFunction(ctx, name)` — `hasClass` answers as script reflection does: an import alias counts, a compiler-internal name (`$` or `__` in front, `<` anywhere) does not; `hasFunction` answers 1 exactly for the names `listFunctions` lists (a 1 for a native does not mean `callFunction` can call it: `callFunction` runs compiled mType functions) |
@@ -135,7 +135,7 @@ The `MTypePluginHost` struct is a function-pointer table (no C++ types cross the
 ### Lifetime, errors, and ABI versioning
 
 - **Value lifetime.** Every `MTypeValue*` handed to a plugin (input args, return values from `makeXxx` / `arrayGet` / `objGet`) is owned by a per-call host arena. Pointers are valid only for the duration of the current native call. To retain a primitive across calls, copy it out with `getInt`/`getFloat`/`getString`/etc.
-- **Errors.** Do **not** `throw` C++ exceptions across the DLL boundary. Use `host->raiseError(ctx, type, message)`, then return immediately (`return host->makeNull(ctx);`). The host detects the pending error after your function returns and raises it into the calling `.mt` script as an mType exception.
+- **Errors.** Do **not** `throw` C++ exceptions across the DLL boundary. Use `host->raiseError(ctx, type, message)`, then return immediately (`return host->makeNull(ctx);`). The host detects the pending error after your function returns and raises it into the calling `.mt` script as an mType exception. A refused `objSet` (status `MT_ERR_TYPE`) and an `objGet` of an unknown field record such an error themselves (MYT-658), so the script sees it even if the plugin ignores the status; the first such error is kept, and a later `raiseError` replaces it.
 - **ABI version.** `mtype_plugin_register`'s first argument is the host's ABI version. Plugins must check it equals `MTYPE_PLUGIN_ABI_VERSION` (defined in the header) and return non-zero on mismatch — the loader will close the library and report failure.
 
 ### Reentrancy

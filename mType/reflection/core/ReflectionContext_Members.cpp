@@ -112,6 +112,14 @@ namespace reflection
         return id;
     }
 
+    const FieldMirror* ReflectionContext::fieldForStore(const std::shared_ptr<environment::Environment>& env,
+                                                        int64_t classHandle, const std::string& name)
+    {
+        const auto classDef = classForLookup(classHandle);
+        const auto hit = classDef ? MemberLookup::findField(classDef, name, false) : std::nullopt;
+        return hit ? getFieldInfo(internField(env, *hit, classHandle)) : nullptr;
+    }
+
     int64_t ReflectionContext::fieldMirror(const std::shared_ptr<environment::Environment>& env,
                                            int64_t classHandle, const std::string& name, bool declaredOnly)
     {

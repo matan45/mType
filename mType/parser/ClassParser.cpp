@@ -519,7 +519,8 @@ namespace parser
 
         if (tokenStream.check(TokenType::LESS))
         {
-            interfaceName += ParserUtils::parseNestedGenericExpression(tokenStream);
+            interfaceName += ParserUtils::parseNestedGenericExpression(
+                tokenStream, ParserUtils::NullableArguments::Keep);
         }
 
         return interfaceName;

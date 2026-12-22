@@ -72,13 +72,8 @@ namespace vm::jit
             dimensions.push_back(size);
         }
 
-        // MYT-635: operand 3 of the instruction (plain storage for a type
-        // parameter element) is read here; the emitted call does not pass it.
-        const bool plainStorage = ctx->program && ip < ctx->program->getInstructions().size() &&
-            vm::runtime::ArrayExecutor::multiArrayPlainStorage(ctx->program->getInstructions()[ip]);
         *dest = ctx->vm->createMultiArrayFromJit(typeIndex, dimensions,
-                                                  static_cast<size_t>(totalDims), plainStorage,
-                                                  ctx->program);
+                                                  static_cast<size_t>(totalDims), ctx->program);
         return kJitOk;
     }
 
@@ -137,29 +132,6 @@ namespace vm::jit
             return kJitOk;
         }
         return jit_raise_array_error(ctx, array, index, ip);
-    }
-
-    // MYT-303: alias-creating variant of jit_array_get. The element is about
-    // to be stored into a local (peephole rewrites ARRAY_GET → ARRAY_GET_ALIAS
-    // before STORE_LOCAL), so SoA-object arrays must demote to heterogeneous
-    // storage to give the local shared reference identity with the array slot.
-    // For non-SoA arrays this is a single null-check on getObjectArrayData(),
-    // matching the interpreter's handleArrayGetAlias path.
-    int64_t jit_array_get_alias(value::Value* dest, const value::Value* array,
-                                int64_t index, JitContext* ctx, uint64_t ip)
-    {
-        if (value::isNativeArray(*array))
-        {
-            const auto& arr = value::asNativeArray(*array);
-            if (!inBounds(index, arr->size()))
-                return jit_raise_array_error(ctx, array, index, ip);
-            if (arr->getObjectArrayData())
-                arr->materializeObjectStorageForAlias();
-            *dest = NativeArrayAccess::loadElement(*arr, static_cast<size_t>(index));
-            return kJitOk;
-        }
-        // Multi-arrays have no SoA path; delegate to the non-alias helper.
-        return jit_array_get(dest, array, index, ctx, ip);
     }
 
     int64_t jit_array_set(const value::Value* array, int64_t index,
@@ -252,7 +224,7 @@ namespace vm::jit
         if (!value::isNativeArray(*array) ||
             !inBounds(index, value::asNativeArray(*array)->size()))
             return jit_raise_array_error(ctx, array, index, ip);
-        // MYT-611: the interpreter's rule (SoA storage, an object or a value
+        // MYT-611: the interpreter's rule (an object or a value
         // object); any other element is its error. This used to cast the
         // element to an object unchecked.
         const auto& arr = value::asNativeArray(*array);

@@ -3,12 +3,14 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include "ClassMirrors.hpp"
 #include "InvocationBinder.hpp"
 #include "InvocationPlan.hpp"
 #include "MirrorRecords.hpp"
 #include "ReflectedValues.hpp"
 #include "ReflectionContext.hpp"
 #include "ReflectionErrors.hpp"
+#include "../../environment/Environment.hpp"
 #include "../../environment/NativeContext.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../value/ObjectInstance.hpp"
@@ -146,6 +148,20 @@ namespace reflection
                                     ReflectedValues::typeNameOf(newValue));
         }
         return *stored;
+    }
+
+    Value FieldAccessor::convertForStore(const std::shared_ptr<environment::Environment>& env, const Value& self,
+                                         const std::string& name, const Value& newValue)
+    {
+        const Value value = isVoid(newValue) ? Value(nullptr) : newValue;
+        auto& context = ReflectionContext::install(*env);
+        const FieldMirror* field = context.fieldForStore(env, ClassMirrors::handleOfValue(context, env, self), name);
+        if (!field)
+        {
+            return value;
+        }
+        environment::NativeContext ctx{env, nullptr};
+        return converted(ctx, planOf(ctx, context, *field), value);
     }
 
     Value FieldAccessor::read(environment::NativeContext& ctx, ReflectionContext& context, const FieldMirror& field,
