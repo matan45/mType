@@ -29,6 +29,15 @@ namespace environment::registry
             return origin.sourceFile.empty() ? owner : owner + " (" + origin.sourceFile + ")";
         }
 
+        // Files of one name are most often two versions of one file, such as a
+        // standard library class: renaming is no help there.
+        std::string remedy(const Origin& program, const Origin& library)
+        {
+            const std::string file = fileName(program.sourceFile);
+            if (file.empty() || file != fileName(library.sourceFile)) return "rename one of them";
+            return "build both with the same " + file + ", or rename one of them";
+        }
+
         std::optional<std::string> compare(const std::string& kind, const std::string& name, const Origin& registered,
                                            const Origin& candidate)
         {
@@ -38,7 +47,7 @@ namespace environment::registry
             const Origin& library = registered.library.empty() ? candidate : registered;
             return kind + " '" + name + "' is declared by " + describe(program) + " and by " + describe(library) +
                    ", and the two declarations are not the same. A program and its libraries have one " + kind +
-                   " per name: rename one of them";
+                   " per name: " + remedy(program, library);
         }
     }
 

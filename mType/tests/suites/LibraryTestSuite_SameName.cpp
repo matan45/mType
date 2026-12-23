@@ -154,7 +154,9 @@ namespace tests::testSuite
                             "'SameNameLib' (", "same-name-lib/src/Lib.mt)"}},
             {"InterfaceTwice", {"interface 'Rule' is declared by the program", " and by library 'SameNameLib'"}},
             {"OtherFile", {"class 'Shared' is declared by the program (", "src/OtherFile.mt) and by library "
-                           "'SameNameLib' (", "same-name-lib/src/Shared.mt)"}},
+                           "'SameNameLib' (", "same-name-lib/src/Shared.mt)", "per name: rename one of them"}},
+            {"OlderFile", {"class 'Shared' is declared by the program (", "src/older/Shared.mt) and by library "
+                           "'SameNameLib' (", "build both with the same Shared.mt, or rename one of them"}},
         };
         for (const auto& [project, expected] : clashes)
         {
