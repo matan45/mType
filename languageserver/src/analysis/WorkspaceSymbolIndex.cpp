@@ -3,6 +3,7 @@
 #include "WorkspaceFileParser.hpp"
 #include "ImportProximity.hpp"
 #include "../utils/MtFileWalker.hpp"
+#include "../utils/PathText.hpp"
 #include "../utils/StringUtils.hpp"
 #include "../utils/UriUtils.hpp"
 
@@ -95,7 +96,7 @@ namespace mtype::lsp::analysis
         // (caller decides whether to silently skip or report).
         bool readFileFromDisk(const std::string& filePath, std::string& outContent)
         {
-            std::ifstream stream(filePath);
+            std::ifstream stream(PathText::toPath(filePath));
             if (!stream.is_open()) return false;
             outContent.assign(
                 (std::istreambuf_iterator<char>(stream)),
@@ -142,6 +143,7 @@ namespace mtype::lsp::analysis
         // for one file, not the whole workspace.
         for (const auto& path : files)
         {
+            if (buildCancelled_) return;
             std::string content;
             if (!readFileFromDisk(path, content)) continue;
 
@@ -370,8 +372,8 @@ namespace mtype::lsp::analysis
     {
         try
         {
-            fs::path target(symbolFilePath);
-            fs::path source(referencingFilePath);
+            const fs::path target = PathText::toPath(symbolFilePath);
+            const fs::path source = PathText::toPath(referencingFilePath);
             fs::path sourceDir = source.parent_path();
 
             // Compute relative path from the source file's directory.
@@ -386,7 +388,7 @@ namespace mtype::lsp::analysis
             // (the parser rejects extensionless imports — see test
             // suites under tests/testFiles/import/error/). If somehow
             // the symbol path didn't carry it, append.
-            std::string spelling = rel.generic_string();
+            std::string spelling = PathText::toGenericUtf8(rel);
             if (spelling.size() < 3
                 || spelling.compare(spelling.size() - 3, 3, ".mt") != 0)
             {

@@ -42,6 +42,7 @@ namespace parser
         std::unique_ptr<ASTNode> parseBlock();
 
     private:
+        std::unique_ptr<ASTNode> dispatchStatement();
         std::unique_ptr<ASTNode> delegateToSpecializedParser(StatementType type);
 
         // Control flow (absorbed from ControlFlowParser)

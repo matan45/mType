@@ -46,6 +46,59 @@ namespace vm::compiler::types
         value::ValueType inferExpressionType(ast::ASTNode* node) const;
         std::string inferExpressionClassName(ast::ASTNode* node) const;
 
+        // Keeps what is inferred for binary operations from here until the
+        // first operand that is not one is compiled. Compiling a chain
+        // `a + b + c + ...` goes down its left operands and asks for each
+        // one's type and class name; nothing is compiled and no narrowing or
+        // binding changes on the way down, so the answers of the first level
+        // hold for all. end() before anything else is compiled.
+        class BinaryChainScope
+        {
+        public:
+            explicit BinaryChainScope(const TypeInferenceEngine& engine) : engine(engine)
+            {
+                engine.binaryChainOpen = true;
+            }
+            ~BinaryChainScope() { end(); }
+            BinaryChainScope(const BinaryChainScope&) = delete;
+            BinaryChainScope& operator=(const BinaryChainScope&) = delete;
+
+            void end()
+            {
+                engine.binaryChainOpen = false;
+                engine.forgetBinaryInferences();
+            }
+
+        private:
+            const TypeInferenceEngine& engine;
+        };
+
+        // Sets the kept inferences aside while something is inferred in
+        // another context (the right operand of `&&` under the null facts of
+        // the left one).
+        class SeparateInferenceScope
+        {
+        public:
+            explicit SeparateInferenceScope(const TypeInferenceEngine& engine) : engine(engine)
+            {
+                swapWithEngine();
+            }
+            ~SeparateInferenceScope() { swapWithEngine(); }
+            SeparateInferenceScope(const SeparateInferenceScope&) = delete;
+            SeparateInferenceScope& operator=(const SeparateInferenceScope&) = delete;
+
+        private:
+            void swapWithEngine()
+            {
+                types.swap(engine.binaryTypeMemo);
+                classNames.swap(engine.binaryClassNameMemo);
+            }
+
+            const TypeInferenceEngine& engine;
+            std::unordered_map<const ast::BinaryOpNode*, value::ValueType> types;
+            std::unordered_map<const ast::BinaryOpNode*, std::string> classNames;
+        };
+
         // Nullability inference - returns true if expression may evaluate to null
         bool inferExpressionNullable(ast::ASTNode* node) const;
 
@@ -421,8 +474,9 @@ namespace vm::compiler::types
         // asks for each operand's type, and BoxOperatorPlan and the class-name
         // inference ask again, so a chain `a + b + c + ...` was inferred 2^n
         // times: 24 terms took 30 seconds to compile. The results are kept
-        // only while the outermost call runs; nothing they depend on changes
-        // meanwhile (inference does not modify the compiler's state).
+        // only while the outermost call runs, or a BinaryChainScope keeps them;
+        // nothing they depend on changes meanwhile (inference does not modify
+        // the compiler's state).
         class BinaryInferenceScope
         {
         public:
@@ -432,10 +486,9 @@ namespace vm::compiler::types
             }
             ~BinaryInferenceScope()
             {
-                if (--engine.binaryInferenceDepth == 0)
+                if (--engine.binaryInferenceDepth == 0 && !engine.binaryChainOpen)
                 {
-                    engine.binaryTypeMemo.clear();
-                    engine.binaryClassNameMemo.clear();
+                    engine.forgetBinaryInferences();
                 }
             }
             BinaryInferenceScope(const BinaryInferenceScope&) = delete;
@@ -448,7 +501,14 @@ namespace vm::compiler::types
         // untyped record).
         mutable std::unordered_map<const runtimeTypes::klass::MethodDefinition*,
                                    std::unique_ptr<bytecode::BytecodeProgram::FunctionMetadata>> classMethodSignatures;
+        void forgetBinaryInferences() const
+        {
+            binaryTypeMemo.clear();
+            binaryClassNameMemo.clear();
+        }
+
         mutable int binaryInferenceDepth = 0;
+        mutable bool binaryChainOpen = false;
         mutable std::unordered_map<const ast::BinaryOpNode*, value::ValueType> binaryTypeMemo;
         mutable std::unordered_map<const ast::BinaryOpNode*, std::string> binaryClassNameMemo;
     };

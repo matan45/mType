@@ -6,16 +6,14 @@
 
 namespace vm::compiler::visitors
 {
-    // Compiles one operand of a non-overloaded binary operator. A box operand
+    // Converts one operand, just compiled, of a non-overloaded binary operator. A box operand
     // may be unboxed (types::BoxOperatorPlan::unboxedOperand). MYT-606: in a comparison or
     // + - * /, an int operand facing a float is widened; MYT-609: so is one
     // unboxed from Int.
-    void ExpressionCompiler::compileBinaryOperand(ast::ASTNode* operand, value::ValueType type,
+    void ExpressionCompiler::convertBinaryOperand(ast::ASTNode* operand, value::ValueType type,
                                                   value::ValueType compiled, value::ValueType otherCompiled,
                                                   token::TokenType op)
     {
-        operand->accept(ctx.visitor);
-
         if (compiled != type)
         {
             size_t getValueIndex = ctx.program.getConstantPool().addString("getValue");

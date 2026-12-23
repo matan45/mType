@@ -5,7 +5,6 @@
 #include <cctype>
 #include <chrono>
 #include <iostream>
-#include <thread>
 #include <utility>
 
 // Document sync, watched files, and keeping the workspace index in step with
@@ -19,6 +18,26 @@ namespace mtype::lsp
         // to absorb a fast typing burst (~5 keys/sec) without blocking the
         // moment the user pauses. Tweak if it feels sluggish.
         constexpr auto kReindexDebounceWindow = std::chrono::milliseconds(250);
+
+        // Nothing above the task's thread catches: an exception here would end
+        // the server.
+        void runReindex(const std::string& uri,
+                        const std::function<void(analysis::WorkspaceSymbolIndex&)>& work,
+                        analysis::WorkspaceSymbolIndex& index)
+        {
+            try
+            {
+                work(index);
+            }
+            catch (const std::exception& e)
+            {
+                std::cerr << "[mtype-lsp] reindexing " << uri << " failed: " << e.what() << "\n";
+            }
+            catch (...)
+            {
+                std::cerr << "[mtype-lsp] reindexing " << uri << " failed\n";
+            }
+        }
 
         std::string normalizedLowerPathFromUri(const std::string& uri)
         {
@@ -67,11 +86,8 @@ namespace mtype::lsp
         // file as owned by it: disk events leave it alone until close
         // (MYT-432). Cancelling first stops a revert queued by a didClose
         // moments ago from overwriting this buffer.
-        if (workspaceIndex_)
-        {
-            cancelDebounced(uri);
-            workspaceIndex_->openFile(uri, text);
-        }
+        cancelDebounced(uri);
+        workspaceIndex_->openFile(uri, text);
     }
 
     void MTypeLanguageServer::handleDidChangeTextDocument(const json& params)
@@ -129,49 +145,43 @@ namespace mtype::lsp
         const std::string& uri,
         std::function<void(analysis::WorkspaceSymbolIndex&)> work)
     {
-        if (!workspaceIndex_) return;
+        // Held until the task is counted, so stopBackgroundWork can't miss it.
+        std::lock_guard<std::mutex> lock(reindexDebouncer_->mutex);
+        const std::uint64_t version = ++reindexDebouncer_->versions[uri];
 
-        // Capture-by-value: shared_ptrs, a uint64, and the work item. No
-        // `this` capture so an in-flight task survives LSP destruction
-        // without dangling.
-        auto debouncer = reindexDebouncer_;
-        auto idx = workspaceIndex_;
-        std::uint64_t version;
+        auto task = [uri, work = std::move(work), version, debouncer = reindexDebouncer_, idx = workspaceIndex_]() mutable
         {
-            std::lock_guard<std::mutex> lock(debouncer->mutex);
-            version = ++debouncer->versions[uri];
-        }
-
-        std::thread([uri, work = std::move(work), version, debouncer, idx]()
-        {
-            std::this_thread::sleep_for(kReindexDebounceWindow);
             // Check and work under one lock (MYT-426): otherwise a didOpen
             // landing between them can't cancel a queued revertToDisk, which
             // then runs after openFile and takes the reopened buffer's
             // ownership away. Lock order is debouncer -> index -> type graph;
             // the main thread never holds an index lock while it takes this
             // one, so this can't deadlock. It waits at most for one reindex.
-            std::lock_guard<std::mutex> lock(debouncer->mutex);
-            auto it = debouncer->versions.find(uri);
-            if (it == debouncer->versions.end() || it->second != version)
+            std::unique_lock<std::mutex> lock(debouncer->mutex);
+            debouncer->changed.wait_for(lock, kReindexDebounceWindow, [&] { return debouncer->stopping; });
+            // Otherwise a newer request came in, or the server is ending.
+            if (!debouncer->stopping && debouncer->versions[uri] == version)
             {
-                return;  // a newer request came in; this task is stale.
+                runReindex(uri, work, *idx);
             }
-            // Nothing above this thread catches: an exception here would end
-            // the server. stderr only, since the server may be gone by now.
-            try
-            {
-                work(*idx);
-            }
-            catch (const std::exception& e)
-            {
-                std::cerr << "[mtype-lsp] reindexing " << uri << " failed: " << e.what() << "\n";
-            }
-            catch (...)
-            {
-                std::cerr << "[mtype-lsp] reindexing " << uri << " failed\n";
-            }
-        }).detach();
+            idx.reset();
+            --debouncer->tasks;
+            debouncer->changed.notify_all();
+        };
+        util::StackSizedThread(kIndexStackBytes, std::move(task)).detach();
+        ++reindexDebouncer_->tasks;
+    }
+
+    void MTypeLanguageServer::stopBackgroundWork()
+    {
+        workspaceIndex_->cancelBuild();
+        {
+            std::unique_lock<std::mutex> lock(reindexDebouncer_->mutex);
+            reindexDebouncer_->stopping = true;
+            reindexDebouncer_->changed.notify_all();
+            reindexDebouncer_->changed.wait(lock, [this] { return reindexDebouncer_->tasks == 0; });
+        }
+        workspaceScan_.join();
     }
 
     void MTypeLanguageServer::cancelDebounced(const std::string& uri)
@@ -229,7 +239,6 @@ namespace mtype::lsp
         // resolve to, so it drops them all.
         documentManager_->importFileChanged(uri, type != 2);
 
-        if (!workspaceIndex_) return;
         // Files open in the editor are skipped by the index itself:
         // their buffer takes precedence over disk (MYT-432).
         if (type == 3)

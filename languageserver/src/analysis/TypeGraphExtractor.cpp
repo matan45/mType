@@ -1,6 +1,7 @@
 #include "TypeGraphExtractor.hpp"
 
 #include "../utils/DeclarationRanges.hpp"
+#include "../utils/PathText.hpp"
 #include "../utils/UriUtils.hpp"
 
 #include "../../../mType/ast/GenericType.hpp"
@@ -69,9 +70,9 @@ namespace mtype::lsp::analysis
         std::string resolveImportUri(const std::string& fileUri, const std::string& importPath)
         {
             if (!isRelativeImport(importPath)) return {};
-            const std::filesystem::path importing(UriUtils::uriToFilePath(fileUri));
-            const auto target = (importing.parent_path() / importPath).lexically_normal();
-            return UriUtils::filePathToUri(target.string());
+            const auto importing = PathText::toPath(UriUtils::uriToFilePath(fileUri));
+            const auto target = (importing.parent_path() / PathText::toPath(importPath)).lexically_normal();
+            return UriUtils::filePathToUri(PathText::toUtf8(target));
         }
 
         ImportScope collectImports(const ProgramNode& program, const std::string& fileUri)

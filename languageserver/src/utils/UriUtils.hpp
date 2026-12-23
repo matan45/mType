@@ -49,7 +49,7 @@ namespace UriUtils {
     }
 
     /**
-     * Convert a file:// URI to a filesystem path.
+     * Convert a file:// URI to a filesystem path, as UTF-8 text (PathText.hpp).
      * Handles URL decoding and Windows drive letter prefix.
      *
      * Strip only `file://` (7 chars), not `file:///` (8): on POSIX the
@@ -85,7 +85,8 @@ namespace UriUtils {
      * for. Best-effort: encodes the characters that would silently
      * break URI parsing (`#` truncates to a fragment, `?` to a query
      * string, `%` is itself the escape introducer, and `[` / `]` are
-     * reserved for the host component) plus spaces. Other URI-reserved
+     * reserved for the host component) plus spaces and every byte of a
+     * non-ASCII character, as the editors do. Other URI-reserved
      * characters aren't filename-legal on Windows so they're skipped.
      * Normalises Windows backslashes to forward slashes.
      */
@@ -122,7 +123,8 @@ namespace UriUtils {
                     appendHex(static_cast<unsigned char>(c));
                     break;
                 default:
-                    encoded.push_back(c);
+                    if (static_cast<unsigned char>(c) >= 0x80) appendHex(static_cast<unsigned char>(c));
+                    else encoded.push_back(c);
                     break;
             }
         }
