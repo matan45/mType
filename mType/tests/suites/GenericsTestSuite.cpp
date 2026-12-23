@@ -1286,6 +1286,13 @@ namespace tests::testSuite
                         errorPath + "nullableCallTypeArgumentInterface.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot assign nullable value to non-nullable type 'Apple'");
+        // `x isClassOf Pair<A>` compared the spelling: it was false for every pair.
+        addOutputVerificationTest("Type Test Over A Type Parameter",
+                        passPath + "typeTestOverTypeParameter.mt");
+        addMtcRoundTripTest("Type Test Over A Type Parameter (.mtc)",
+                        passPath + "typeTestOverTypeParameter.mt");
+        addOutputVerificationTest("Type Test Over An Unknown Type Parameter",
+                        passPath + "typeTestUnknownTypeParameter.mt");
 
         // === MYT-731: type arguments checked against bounds (calls: MYT-43) ===
         addOutputVerificationTest("MYT-731 Bounds Satisfied",

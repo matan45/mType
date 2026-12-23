@@ -147,6 +147,14 @@ namespace vm::compiler::visitors
         return false;
     }
 
+    void emitInstanceOf(CompilerContext& ctx, const std::string& typeText, ast::ASTNode* node)
+    {
+        const auto op = mentionsTypeParamInScope(ctx, typeText) ? bytecode::OpCode::INSTANCEOF_TYPEPARAM
+                                                                : bytecode::OpCode::INSTANCEOF;
+        const uint64_t typeIndex = ctx.program.getConstantPool().addString(runtimeTypeSpelling(typeText));
+        ctx.emitter.emitWithLocation(op, typeIndex, node);
+    }
+
     void emitBindTypeArgs(CompilerContext& ctx,
                           ast::ASTNode* node,
                           const std::unordered_map<std::string, std::string>& bindings)
