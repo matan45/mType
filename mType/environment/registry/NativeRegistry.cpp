@@ -9,10 +9,14 @@ namespace environment::registry
 {
     namespace
     {
-        std::string withoutBuiltinPrefix(const std::string& name)
+        // The entry of `name`, plain or with the builtin prefix.
+        template <typename Functions>
+        auto findEntry(const Functions& functions, const std::string& name)
         {
             constexpr std::string_view prefix = constants::call::BUILTIN_PREFIX;
-            return name.compare(0, prefix.size(), prefix) == 0 ? name.substr(prefix.size()) : name;
+            const auto it = functions.find(name);
+            return it == functions.end() && name.compare(0, prefix.size(), prefix) == 0
+                ? functions.find(name.substr(prefix.size())) : it;
         }
     }
 
@@ -46,13 +50,13 @@ namespace environment::registry
 
     NativeFunction NativeRegistry::findNativeFunction(const std::string& name) const
     {
-        auto it = nativeFunctions.find(withoutBuiltinPrefix(name));
+        const auto it = findEntry(nativeFunctions, name);
         return (it != nativeFunctions.end()) ? it->second : NativeFunction{nullptr, nullptr};
     }
 
     bool NativeRegistry::hasNativeFunction(const std::string& name) const
     {
-        return nativeFunctions.find(withoutBuiltinPrefix(name)) != nativeFunctions.end();
+        return findEntry(nativeFunctions, name) != nativeFunctions.end();
     }
 
     std::vector<std::string> NativeRegistry::getAllNativeFunctionNames() const

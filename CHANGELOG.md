@@ -2,6 +2,315 @@
 
 This file summarizes user-visible changes for mType releases.
 
+## Unreleased — what to do when upgrading (MYT-661 to MYT-732)
+
+The sections below, up to "a subclass without state", belong together. Before using this version:
+
+* **Recompile** `.mtc` and `.mtcLib` files and rebuild exes: the bytecode format is 21, older files are refused.
+* **Rebuild libraries** that bundle another version of a standard library class than the program uses: a class, interface or function has one definition per program.
+* **Expect new compile errors** where the program failed at run time, or gave a wrong result, before. The most frequent ones:
+  * `null` for a `string`: use `String?`
+  * a function or lambda that can end without a `return`
+  * a field or method that the receiver's type does not have
+  * a constructor, `super` or bare call whose arguments fit no overload, or two equally well
+  * a type argument that breaks its bound
+  * reading a `Holder<Apple?>` without a null check
+  * a static method that hides an instance method, or the reverse
+* **Expect new warnings** (MT-W2002) for overrides without `@Override`.
+* **Equality:** the default `equals` and `hashCode` count inherited fields, and objects of different classes are never equal.
+* **JSON:** `null` and numbers with a fraction are refused for `int` fields.
+* **Windows:** version 1903 or later is needed, for UTF-8 paths.
+
+Filed: MYT-733 (JIT in built exes), MYT-734 (primitives to `Object`), MYT-735 (null and class types), MYT-736 (language server and `.mtcLib` files), MYT-737 (classes that differ in a body only), MYT-738 (JIT shape limits), MYT-739 (`mType script.mtc`), MYT-740 (repeated bounds), MYT-741 (casts with open type arguments), MYT-742 (very large source), MYT-743 (places of some diagnostics), MYT-744 (lambdas that return a promise).
+
+## Unreleased — JSON deserialization, import aliases, host stores, waits below compiled code (MYT-661, MYT-662, MYT-663, MYT-730)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| JSON deserialize: which field | With a field declared in both a class and its parent, or a static hiding an inherited field, the JSON value could be checked against or stored in the wrong one; a field typed by a parent's type parameter was not resolved | The nearest declaration decides, for the slot and for its type; `T` of a generic parent is the type the subclass gave it | MYT-661 |
+| JSON deserialize: omitted fields | An omitted `int`, `float`, `bool` or `string` field read `null` (arithmetic on it failed later) | It reads 0, 0.0, false or "" (a nullable or class field reads null). No constructor or field initializer runs, as before | MYT-662 |
+| JSON deserialize: null | `null` was stored in `int`, `float`, `bool`, `string` fields and array elements | Error naming the field. Declare the field `Int?`, `String?`, ... to accept null | MYT-662 |
+| JSON deserialize: arrays | Elements of `int[]`, `string[]`, ... were not checked | A wrong element is an error naming the field | MYT-662 |
+| JSON deserialize: boxed fields | A JSON number, bool or string into an `Int`, `Float`, `Bool`, `String` field was refused or left unboxed | It is boxed | MYT-662 |
+| JSON deserialize: static final | Overwritten by the JSON value | Keeps its value | MYT-662 |
+| JSON deserialize: other | An abstract class could be instantiated; a collection without "elements" was left half built; value-class targets were not value objects; deserialized cycles were never collected | Error naming the class; an empty collection; value objects; the garbage collector tracks the objects | MYT-662 |
+| Imported library classes | A class imported from a library under an alias was registered under the alias only, so discovery listed a name `Class.forName` and `hasClass` did not find | Registered under its own name (and the alias, if a host gives one); unloading the library removes both | MYT-663 |
+| Host `setStaticField` | Stored any value unchecked; `setField`/`setStaticField` without a VM too | Same check and conversion as `setField` (int widens to float; a wrong type or null for a primitive is an error) | MYT-730 |
+| Import aliases | `import { Boom as Bang }` worked from source only: a .mtc or an exe failed with "Class not found: Bang"; `o isClassOf Bang` was false and `(Bang) o` threw | An alias is replaced by the real name while the file is parsed, so every use works, also from a .mtc, an exe and a library import. Recompile old .mtc files | follow-up F1 of MYT-663 |
+| Imported functions under an alias | `import { twice as dbl }`: calling `dbl(4)` was "ambiguous call" | Works, with every overload, also inside classes | follow-up F2 |
+| Import alias scope | An alias leaked into every file of the program and into `Class.forName`, `hasClass`, `listFunctions` (from source only) | It is a name of the importing file only. Declaring a class, function or type parameter of the same name, giving one alias to two symbols, or importing one name from two libraries under aliases is an error | follow-up F1 |
+| JSON deserialize: array type | An array read from JSON had no element type: `isClassOf int[]` was false, `(int[]) o` failed | It is an `int[]`, `Item[]`, ... like one made in the script | MYT-662 |
+| JSON: nested arrays | `int[][]` was written as `null`, silently | Written and read as nested arrays, any depth, rows of any length | MYT-662 |
+| JSON deserialize: numbers | `3.7` into an `int` gave 3, a number too large wrapped | Only a whole number in range (`3`, `3.0`) is accepted; else an error naming the field. `1e999` is a parse error | MYT-662 |
+| JSON deserialize: generic fields | A field `Box<Item>` failed with "Unknown class 'T'" without `__generics` | The declared type arguments are used | MYT-662 |
+| JSON deserialize: `__type` | An object of any class was stored in the field; reading it returned another class's slot | Error naming the field unless the class fits the declared type | MYT-662 |
+| Host `setVariable` | Stored any value unchecked | Same check and conversion as `setField`. Recompile old .mtc files: their variables have no type and take any value | MYT-730 |
+| Objects shared beyond their scope | An object could be freed while still in use, so a field read silently gave another object's value or crashed: after `Log r = c ? a : b`, a cast, `last = a` to an outer local, field or global, a `return` inside `switch`, and for every global object a host used after `runScript` | The object lives as long as it is used | MYT-730 |
+| Host calls after `runCompiledBytecode` | The program was freed after the run; a host call crashed | It stays loaded, as after `runScript` | MYT-730 |
+| Import aliases: two for one symbol | `import { A as X, A as Y }` knew only `Y` | Every name in the list works | MYT-663 |
+| `?:` in compiled code | `a + (c ? x : y)`, `f(c ? x : y)`, `return c ? x : y` and the like gave a wrong value once the function or loop was compiled (after about 100 calls or 500 iterations); arms of different types could crash | Right in functions, inlined callees and loops. Paths that meet with different operand stacks are detected, counted by `--jit-stats` and fail the test that ran them | - |
+| `return null` from a compiled function | A function returning `Int?` whose code otherwise uses only ints returned 0 for `null` once compiled | null | - |
+| `(c ? a : b).length` | The length of the wrong array, with and without the JIT | The chosen array's length | - |
+| `match`, `await x;`, `new X();`, `super.m();` and unused values as statements | Left a value on the operand stack at every execution, so a hot loop grew it | Nothing is left | - |
+| Exceptions below compiled code | An exception skipped the `catch` of a function called from compiled code when a function further down threw it | The nearest `catch` runs | - |
+| Exceptions in async functions | Depending on who called the function (a lambda, a host call, compiled code), the exception left the call instead of rejecting the promise | The promise is rejected, always | - |
+| `await` of a pending promise in a hot loop | "await can only be used on Promise values", or wrong locals, once the loop was compiled | The loop continues in the interpreter | - |
+| Strings over 1024 characters | Read "" when made by `+`, interpolation, a literal, a folded constant, stored in a `string[]`, used as a `String` map key or read from JSON | Any length works | - |
+| JSON errors | A parse error, a type mismatch, an unknown class, a cycle or a file error ended the script | A `RuntimeException` the script can catch. A bad `\u` escape is a parse error; a text nested deeper than 1000 levels is an error instead of a crash | - |
+| JSON metadata keys | `"__type": 5` failed with "bad variant access" | The error names the key and the field | - |
+| JSON deserialize: speed | - | json_deserialize_hot about 5 to 10% faster than before MYT-662 (a class's fields are looked up once per call) | MYT-662 |
+| `await` of a pending promise below compiled code | When a function was compiled while its calls returned settled promises and a later call had to wait, its result was silently wrong (the awaited value, or a call done twice) | The right value: the wait happens in place and other work goes on. Functions, methods, interface calls, lambdas, constructors, loops, any depth, rejections included | MYT-694 (part) |
+| `await` below a `toString()`, `hashCode()` or comparator that a native calls | Silently wrong text or value, with and without the JIT | Right | MYT-694 (part) |
+| `await` that nothing can settle, below native code | Hang or wrong value | `RuntimeException`: "await would never end: nothing is left to run that could settle the promise" | - |
+| Async methods called by reflection, a host or a native | After a wait they could go on with the wrong locals or run past their end; a rejection skipped their own `catch` | They go on with their own frames; their `catch` and `finally` run | MYT-716 |
+| Type of a call to a builtin native | Unknown to the compiler: `strLength(s) + 1.5` was a run-time error, `string t = strLength(s)` stored an int, `int x = print(3)` compiled | It has the native's return type: the first converts, the other two are compile errors. The language server types and shows the same signatures (also `sqrt`, `substring`, `indexOf`, ...) | - |
+| JSON parse: `\uXXXX` | Above 0x7F read as "?" | UTF-8, surrogate pairs included. A lone surrogate is a parse error | - |
+
+Tests: MYT-661/662 in the JSON suite (11 new pass, 7 error fixtures, 2 GC tests); MYT-730 (4) and MYT-663 (1) in the plugin suite; MYT-663 in the library and reflection suites; import aliases in the import suite (3 scripts, each from source and from a .mtc, and 6 error fixtures). Second round: 5 pass and 11 error fixtures in the JSON suite, 4 setVariable tests in the plugin suite, 2 in the escape suite, aliasTwice (source and .mtc) in the import suite, 2 language server tests. Third round: 8 control flow scripts (jitJoin*, jitCallsKeepInnerCatch, unusedValuesInHotLoops), 2 await, 1 array, longStrings (source and .mtc) in the string pool suite, 2 pass (one also from a .mtc) and 1 error script in the JSON suite; the test runner fails a test when the JIT met an inconsistent join. Fourth round: 9 pass and 1 error script in the await suite, 2 library tests (projects wait-lib and wait-consumer, in process and as an exe), 1 pass and 2 error scripts in the type checking suite, 1 pass script in the JSON suite, 2 language server tests.
+
+## Unreleased — null receivers, promises as objects, default equality, hash collections (MYT-717, MYT-724, MYT-725, MYT-726)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| `getClass()` on `null` | ended the program: no `catch` could take the error | throws a `NullPointerException`, as any method call does | MYT-717 |
+| A `Promise` where an `Object` is expected | a promise did not convert to `Object`: not as an argument, a field, an array or collection element, a cast or an operand of `isClassOf` | a promise is an object: it converts to `Object`, has `toString` (`[Promise:fulfilled]`), identity `equals` and `hashCode`, and `getClass()`. **Behaviour change:** a forgotten `await` before an `Object` parameter now compiles and passes the promise; it shows as `[Promise:pending]` in `print` and in a concatenation | MYT-724 |
+| Promises in reflective calls | `Method.invoke`, `Constructor.newInstance` and `Field.set` refused a promise argument | taken for a `Promise<X>` or an `Object` | MYT-725 |
+| Default `equals` / `hashCode` of a class with a parent | ignored inherited fields, so `new Child(1, "a")` equalled `new Child(2, "a")` | every instance field counts: inherited, `private` and redeclared ones too. **Behaviour change** for sets and map keys that relied on the old answer | MYT-726 |
+| `equals` / `hashCode` generated for a parent (int fields only) | a subclass the synthesis skips (a string field, generic, abstract) inherited the parent's pair, which ignored its own fields | such a subclass gets a pair that calls `Object`'s defaults. Those are the new native `__defaultEquals` and the existing `__defaultHashCode`: a `.mtc` or `.mtcLib` that uses it needs this version or later | MYT-726 |
+| The rule "override BOTH `equals` and `hashCode`" (MT-E4001) | checked against parents in the program only | checked against parents in a loaded `.mtcLib` too. A subclass that adds no field is exempt, as in the program. **Behaviour change:** a subclass of a library class with its own `equals` that adds a field must declare both | MYT-726 |
+| `super.m()` | found `m` in the direct parent only; `super.toString()`, `super.equals(x)` and `super.hashCode()` failed when no ancestor wrote them | finds the nearest ancestor that has `m`, and `Object`'s methods | MYT-726 |
+| A field a subclass declares again | writes by name went to the subclass's field while reads of a variable came from the declared type's: `this.n = v` in the parent changed the child's `n`, a redeclared `final` field could not be assigned at all, and the two tiers could differ | the static type of the receiver picks the field, for reads, writes, compound assignment and `++`, in both tiers. **Behaviour change** for programs that redeclare a field. Bytecode compiled earlier keeps the old behaviour until it is recompiled | MYT-726 follow-up |
+| Private and `final` fields of an array element or a value object | `a[i].secret`, `a[i].id = 2` on a `final` field and top-level stores into private fields went through, in one tier or both | refused in both tiers: MT-E3001 and "Cannot assign to final field". **Behaviour change** for programs that relied on the gap | MYT-717 follow-up |
+| Using `null` where the declared type says it cannot be (a field or an array element never assigned) | `a[0].x`, `h.arr.length`, `h.arr[0]`, `for (x : h.list)` and `await h.promise` ended the program; no `catch` could take the error, and some had no location | a `NullPointerException` with a location, in both tiers: "Cannot access field 'x' on null object", "Cannot get the length of a null array", "Cannot access an element of a null array", "Cannot iterate over null", "Cannot await null" | MYT-717 follow-up |
+| Generated `equals` between a class and its subclass | `new A(1).equals(new B(1))` was true, the reverse false | false both ways: the runtime class must be the same, as `Object`'s default asks. **Behaviour change** for code that relied on the one direction | MYT-726 follow-up |
+| Generated `equals` with a nullable field that only the other object lacks | called the field's `equals` with `null`: an `Int?` field threw | false | MYT-726 follow-up |
+| `Method.invoke` of `toString`, `equals`, `hashCode` on a lambda | refused | answers for the lambda | MYT-724 |
+| `HashMap<A, V>` / `HashSet<A>` with a key of a subclass of `A` | the entry was dropped without an error when `A` has one to four `int` fields and generated equality | every entry is kept. The native store hands its entries to the map or set at the first such key; order, capacity and iteration stay | MYT-570 |
+| Keys of a native-store map or set | `getKeys()`, iteration and `remove` gave copies of class keys | the key objects that were put | MYT-570 |
+| Fields of a native-store map read by reflection or the host | empty (`count` 0) | the entries. The map leaves the native store when its fields are read | MYT-570 |
+| `HashMap`, `LinkedHashMap`, `HashSet` of class keys read from JSON | `get` / `contains` missed every key; a `null` key was left out silently | built with `put` / `add`, so lookups work; a `null` key is a `RuntimeException` that names the place in the JSON | MYT-570 |
+| A write through `T extends <value class>` (`p.x = v`, `p.x++`, `p.bump()`, also in lambdas and through fields of `T`) | changed a copy that was dropped | changes the variable, as with the class itself; `final` and the value's type are checked at compile time | MYT-612 |
+| MT-E3001 raised at run time | no location | the line of the access, in both tiers | MYT-719 |
+| Private and protected methods called from compiled code | not checked: a hot loop could call another class's private method | refused, as in the interpreter. **Behaviour change** for programs that relied on the gap | MYT-719 |
+| Private access in a static method called from compiled code, and in a lambda of an inherited method | an allowed access could fail with MT-E3001 | allowed: the class whose code runs decides | MYT-719 |
+| A for-each over an `ArrayList` variable that holds a subclass with its own `iterator()` | indexed the list and skipped that `iterator()` | runs it, in both tiers. Bytecode compiled earlier keeps the old behaviour until it is recompiled | MYT-726 follow-up |
+| `HashMap` and `HashSet` of primitives in the debugger | the fields were shown empty, `count` 0 | show the entries | MYT-726 follow-up |
+
+Tests: `forEachOverriddenListIterator` (for-each), "fields of a HashMap and a HashSet show their entries" (debugger), `foreignKeys*`, `foreignKeyInHotLoop`, `nativeStoreKeepsKeyObjects` (collections), `hashCollectionsOfObjects` (JSON), `valueClassBound*` (generics), `location*`, `accessInCompiledCode` (class), `myt717` (reflection), `myt724` / `myt725` (await, lambda, overloading, type checking, reflection, library, language server), `myt726` (class, collections, Lombok, library), `redeclaredField*`, `elementField*`, `valueField*`, `globalPrivate*`, `generatedEqualsSymmetric` (class), `null*` (null safety), `annotated_equality_inherited_state_pass` (Lombok), `primitiveIsNoObjectArgument` (overloading), most pass fixtures also as `.mtc`. The test harness keeps its temporary files in a folder of the process, so suites can run side by side.
+
+## Unreleased — getClass() without an import, inherited bare calls, one definition per name (MYT-718)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| `getClass()` without an import of `lib/reflect` | a compile error: for `x.getClass()` one that named the import with a placeholder path, for `x.getClass().getName()` "Class or interface 'Class' not found" | works. The compiler adds the import of `Class.mt` when the program, or a file it imports, calls `getClass()` with no arguments. It looks for the library in: the library folder of files the program already imports, the project's search paths, its aliases, `MTYPE_LIB`, the `lib` folder beside the executable (the release archives now have one). Both layouts are read (`reflect/Class.mt`, `core/reflect/Class.mt`). A program without such a call is unchanged; the bytecode format is unchanged | MYT-718 |
+| No library found | see above | one message for every form of the call: the exact import to write, or the `<SearchPath>` to add when the library is outside the project, or the places that were searched | MYT-718 |
+| A class named as one of the library's (`Field`, `Method`, `Exception`, ...) in a program that calls `getClass()`; two copies of the library in one program; a linked `.mtcLib` with such a class | a duplicate-declaration error in a library file, or an error inside `Class.mt` | an error that names both files and says what to rename or import. **Behaviour change:** an import-free `getClass()` brings in the library's class names, so such a class must be renamed; without `getClass()` the names stay free | MYT-718 |
+| Programs with more than 1000 top-level statements | the parser stopped after 1000 statements, or at a statement it could not advance past, and the rest silently did not run | every statement runs; a token no statement can start with is a parse error | MYT-718 |
+| `import { Nope } from "a.mt"` when another import had already compiled `a.mt` | accepted | "Symbol not found", as for a first import. **Behaviour change:** a selective import of a private name, or of a name `a.mt` only imports itself, was accepted in that position too and is now an error everywhere | MYT-718 |
+| `import { Timeout } from "a.mt"` of an annotation | "Symbol not found" | accepted | MYT-718 |
+| `<SearchPath>` outside the project folder, direct run | "Import path escapes project root" | used, as `--build` does | MYT-718 |
+| `--compile script.mt` below a `.mtproj` | the project file was ignored | its search paths and aliases are used. `--compile` still accepts imports from outside the project folder, as before | MYT-718 |
+| Finding a `.mtproj` / `.mtworkspace`, and source globs | one unreadable entry in a folder (a socket, a locked file) ended the search with a warning | the entry is skipped | MYT-718 |
+| Language server | `x.getClass().` completed and `Class` was known only with the import | both work without it, also while the line is being typed; the errors above are reported with the compiler's text, the missing-import one has a quick fix, and Organize Imports keeps an import of `Class` that `getClass()` uses | MYT-718 |
+| A bare call in an instance method (`m(x)` for `this.m(x)`) of a method inherited from a class, a generic parent included, or of `toString()`, `hashCode()`, `equals(o)`, `getClass()` | "Function 'm' not found"; with a free function of that name and arity, the function was called | the inherited method, typed and checked as `this.m(x)`. **Behaviour change:** it wins over a free function of the same name and arity, as the class's own methods did. In a static method it is still not found, and a parent's private method is not inherited | MYT-718 |
+| A bare call of the class's own method in a lambda with parameters | called on the lambda's first argument | called on `this` | MYT-718 |
+| A class and an interface with one name in two files | accepted; the name meant one or the other by context | MT-E0003, the duplicate-declaration error, as in one file. **Behaviour change** | MYT-718 |
+| `<Alias>` whose target is outside the project | "Import path escapes project root" for a direct run and `--build` | the target is a declared import folder, as a `<SearchPath>` is, for every command. A file built alone with `--build` also resolves a relative alias from the project folder | MYT-718 |
+| `@Proxyable` without the import of `lib/reflect/Proxy.mt` | "Class or interface 'Proxy' not found" at a method parameter | an error at the interface with the import to write | MYT-718 |
+| A linked `.mtcLib` with a class named as one of the reflection library's, in a program that imports `Class.mt` but does not call `getClass()` | an error inside `Class.mt` | the error that names the class and the library | MYT-718 |
+| Embedding: `resetForRebuild`, then another script on the same interpreter | "Duplicate class declaration" for a class of the first script, read from freed memory | the compiler starts fresh and the second script runs | MYT-718 |
+| Language server | a bare inherited call had no definition, hover, signature or type; bare calls were not references of the method; the errors above were not reported | all follow the compiler | MYT-718 |
+| Own bare calls | `int n = m();` accepted a `string` result, a nullable result needed no check, an `int` result stayed an int in a `float` variable, and a for-each over `items()` was rejected | A bare call of the class's own method has the method's type, as `this.m()` | MYT-718 |
+| Program and library types | A class and a linked `.mtcLib`'s interface could share a name, or the reverse, without an error | An error that names the library, at compile time and when the library or the `.mtc` is loaded | MYT-718 |
+| Language server duplicates | Two different interfaces of one name in a file and its imports were not reported | Reported like the compiler; an exact repeat is still accepted | MYT-718 |
+| Completion | A bare name in a class offered no members | Own, inherited and `Object` members in instance methods and constructors, statics in static methods | MYT-718 |
+| Program and library classes or interfaces | A program's class or interface with the name of a linked `.mtcLib`'s was skipped by `--build`; loaded beside the library, its definition was used by the library's code too (missing fields and methods, shared static values) | An error that names the library and both files, at compile time and when the library or the `.mtc` is loaded. The same declaration in both is accepted, as for a standard library class. **Behaviour change:** a library built with another version of a standard library class the program also uses has to be rebuilt | MYT-718 |
+| Program and library functions | A library's overload could win over the program's own in the program; a library's call could reach the program's function; only one overload of a library function was known to the program | The program's own function wins if it accepts the arguments, the library's answers otherwise. **Behaviour change** where a library's closer overload was called. Library code calls the libraries' functions | MYT-718 |
+| Two libraries with one class or interface name | Different declarations loaded and linked without an error, and the second library's code ran on the first one's class. With the same declaration, unloading the first library took the class, and functions of one name, from the other | Different declarations are an error that names both libraries and files, when linked and when loaded. The same one is shared and stays while a program that has it is loaded | MYT-718 |
+| Embedding: a library loaded before the main program | loading the program took the library's slot: its code could not be called ("has no bytecode") or unloaded | both work | MYT-718 |
+
+Tests:
+* `ReflectionTestSuite_Myt718.cpp`: 6 fixtures (one also as `.mtc`) and 11 callback tests; two `myt718` fixtures in the import suite.
+* `exe/annotation-const` reads its annotation through `getClass()` with no import and no search path; `exe/annotation-const-import` keeps the old form. Acceptance criterion 8 asked for the old program with only its import removed, which cannot work: it called `Class::forName`, which names `Class` and does not trigger the implicit import.
+* `class/error/getClassWithoutReflectLib.mt` is an error only where no library is found; it is checked in the new suite.
+* Language server: `ImplicitReflectionTestSuite` (12 tests). The MYT-535 test on the 1000-statement stop now expects the parse to reach the end of the file.
+* Follow-ups: `ClassTestSuite` 5 `myt718Bare*` fixtures (each also as `.mtc`) and 6 error fixtures; `ReflectionTestSuite` bare `getClass()`, `@Proxyable` and alias tests; 3 error fixtures in the import suite (`myt718SameName/`); `ScriptApiNativeTestSuite_Rebuild.cpp` (4 tests); 11 language-server tests.
+* Second round: `ClassTestSuite` `myt718BareOwn*` (1 fixture, also as `.mtc`, and 4 error fixtures); `import/pass/alias/aliasIsNoInheritedMethod.mt`; `LibraryTestSuite_KindClash.cpp` (7 tests); 7 language-server tests.
+* Names shared with a library: `LibraryTestSuite_SameName.cpp` (21 tests) and `LibraryTestSuite_SameNameLibraries.cpp` (5 tests), projects `same-name-*` and `twin-loop-lib`. MYT-719's `twin-lib` and `twin-consumer` have their common classes in `src/Twin.mt`.
+
+Filed: see G3.followups.md.
+
+
+
+A program that never calls `getClass()` pays only for a flag the parser sets. `print("hello");`, a `.mtproj` beside it, scratch builds of 2cb52c06 (base) and of the MYT-718 branch, same folder, alternating runs, pinned to the P-cores (0xFFFF). No compiler was running; other mType test processes were.
+
+| | base | MYT-718 |
+|---|---|---|
+| cold process, 60 runs, median ms (two series) | 10.10 / 10.07 | 10.08 / 10.00 |
+| `--benchmark`, 15 runs, median ms (two series) | 0.59 / 0.57 | 0.58 / 0.59 |
+
+An executable named `g3.exe` measured 9 ms slower than a byte-identical copy under another name, so compare builds under neutral names.
+
+## Unreleased — classes that extend library classes, unloading, loadLibrary, bytecode format 21 (MYT-719, MYT-729)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| A main-program class that extends a `.mtcLib` class, in a built exe or a `.mtc` that loads the library | the parent was not linked: inherited fields, inherited methods, implicit `super()` and `getSuperclass()` failed ("Field 'count' not found on class ...", "Method ... has no bytecode") | works, also over several levels and several libraries | MYT-719 |
+| `@Override` of a library method, a library annotation, `@Throw` of a library exception, in the main program | the exe did not start ("does not override", "Unknown annotation", "Exception class ... does not exist") | works; the checks run when the libraries are loaded | MYT-719 |
+| `.mtc` and exe without a library: `@Override` of an interface method or of a parent declared later in the file, `@Throw` of a class declared later | the file did not load (MT-E4001, MT-E2007) although the source ran | loads | MYT-719 |
+| A class whose parent no loaded program defines (exe, a library missing) | an error at the first use of an inherited member | an error at start that names the class and the missing parent | MYT-719 |
+| `unloadLibrary` while a main-program class extends one of the library's classes (behaviour change) | unloaded; the subclass lost its parent | refused, with the names of both classes | MYT-719 |
+| JIT tier: a store to a field that the loaded library no longer has | silently accepted | the "Field ... not found" error of the interpreter | MYT-719 |
+| JIT tier: a hot call between the main program and a library | could read the wrong program's code and constants (a wrong name, "invalid vector subscript", a crash) | runs the called method | MYT-719 |
+| JIT tier: a program and its libraries (or two versions of a library) with a function, a loop or a field access at the same place | compiled code, OSR loops and inline caches were shared by name or offset: wrong results without an error | each belongs to its program | MYT-719 |
+| JIT tier: a hot function that calls a static or free function of a library | "JIT: cannot call function ..." | calls it | MYT-719 |
+| `unloadLibrary`, a rebuild, a replaced main program | code compiled for the old program could still run; a library loaded again kept uninitialized static fields | all compiled code is dropped and hot code compiles again; static fields are initialized again (from a host, with `runStaticInitializersForLoadedPrograms`) | MYT-719 |
+| `unloadLibrary` called from code the library is running (behaviour change) | unloaded, then ran freed code | refused: "its code is running" | MYT-719 |
+| A `.mtc` that loads its library with `loadLibrary` and uses the library's annotations, exceptions in `@Throw`, or interfaces | did not load: "Unknown annotation" | loads; those classes are checked when the library is loaded | MYT-719 |
+| `mType --build` (one `.mtc` per source) of a project with library packages | the packages were ignored: "Parent class ... does not exist" | the packages are linked, as with `--exe` | MYT-719 |
+| A call of a native such as `print` outside a class, in a project that links a `.mtcLib` | "no matching overload for call to 'print'" when the library had been built by the command line | compiles | MYT-719 |
+| `.mtc` / `.mtcLib` format (behaviour change) | version 20 | version 21: five unused array opcodes are gone and later opcodes are renumbered; recompile `.mtc` and `.mtcLib` files and rebuild exes | MYT-729 |
+| Reading an element of a value that is not an array | "ARRAY_GET_ALIAS: Invalid array type" when the element was stored into a local | "ARRAY_GET: Invalid array type" everywhere | MYT-729 |
+| `unloadLibrary` while an async call into the library waits | unloaded; the call went on in another program's code | refused: "Cannot unload library 'X': an async call into its code has not finished"; it unloads once the call is over or nothing can finish it | MYT-719 |
+| `unloadLibrary` while a running server has a callback of the library | unloaded | refused: "a server still has a callback of it (stop the server first)" | MYT-719 |
+| `unloadLibrary` of a library loaded before one whose async call waits | the call went on in the wrong library | the call goes on where it was | MYT-719 |
+| Calling a lambda of an unloaded library | ran the caller's code at the lambda's offset | "Cannot call this lambda: the program or library that created it is no longer loaded" | MYT-719 |
+| A program that awaits an async function of a library which really waits | "Invalid binary operation" or other wrong behaviour | works | MYT-719 |
+| An async method started by `Method.invoke` or a native, resumed from another call depth | crash, or "Local variable slot out of bounds" | works | MYT-719 |
+| `try { await p } catch` in such a method, when `p` is rejected | the `catch` was skipped | the `catch` runs | MYT-719 |
+| An object created at the top level of a script, used after a top-level `await` | could hold another object's values, or crash | keeps its values | MYT-719 |
+| `loadLibrary` (`Library.load`) in a script or an exe | the library's static initializers did not run: its static fields were null | they run before the call returns, once per load, dependencies first; a class the program has too keeps its state | MYT-719 |
+| A static initializer that fails in `loadLibrary` | did not run | `loadLibrary` throws a `RuntimeException` that names the library, the exception and the place; nothing the call loaded stays, and the library can be loaded again | MYT-719 |
+| Any error of `loadLibrary` and `unloadLibrary` (missing file, name clash, refused unload) (behaviour change) | ended the program, also inside `try` | a `RuntimeException` the script can catch | MYT-719 |
+| `loadLibrary` when a second library of the call is refused | the dependencies loaded before it stayed | nothing of the call stays | MYT-719 |
+| A program compiled against a `.mtcLib` that declares or imports a class the library has too (`Exception`, for example) | the class came from the library only: "Class not found" before the library is loaded and after it is unloaded | the program has its own record of the class | MYT-719 |
+| The stack trace of an engine error that passed through a library | names and lines of the library's frames looked up in the main program | each frame's own program | MYT-719 |
+| A static initializer that awaits a pending promise, in an exe or a library | "no event loop is available", or later wrong behaviour | it waits, and `loadLibrary` returns when the library is ready; a promise nothing can settle is the "await would never end" error, with the library's name and the place | MYT-719 |
+| `loadLibrary` or `unloadLibrary` from another task while a library's initializer waits | not possible before | loading that library, or one that depends on it, is an error ("library 'X' is not ready: another task loads it ..."); unloading it is refused; other libraries load and unload as usual | MYT-719 |
+
+Tests: library suite `LibraryTestSuite_MainExtendsLib` (13 cases in process, an exe, a missing library, a changed library, unload, `--build`), three `.mtc` round trips in the annotation suite (MYT-719); array creation operands, element into a local as source and `.mtc`, version 20 rejected (MYT-729).
+Follow-ups 1 and 3: `LibraryTestSuite_SharedPrograms` (15 cases, projects `twin-lib` and `twin-consumer`), three cases "Library loaded by a complete program".
+
+Suspended calls: `LibraryTestSuite_AsyncUnload` (11 cases), three `await/pass/myt719*` fixtures.
+
+Initializers of loaded libraries: `LibraryTestSuite_LoadInitializers` (27 cases, most as exe and as `.mtc`).
+
+## Unreleased — strings and null, overloads, Object methods on every receiver, checks at compile time (MYT-720, MYT-721, MYT-722, MYT-723)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| Static fields | A method call on a primitive static field (`Holder::name.length()`), or on a bare own or inherited primitive field, was refused: "Class or interface 'string' not found" | It works as on a local; a bare static field of the class is typed and its calls are checked | MYT-722 |
+| Null and primitives (breaking) | A literal `null` could be stored in a `string`; other primitives said "cannot assign object to int" and advised the unspellable `int?` | `string` is as non-nullable as `int`: storing, passing or returning `null` (also through a ternary) is a compile error that names the box type (`String?`, `Int?`) | MYT-720 |
+| Default values | An uninitialized primitive local or global held null (`int n; n = n + 1` failed) | It starts as `0`, `0.0`, `false` or `""`, like a field or an array element | MYT-720 |
+| Constructor overloads (breaking) | `new` checked the first constructor that accepted the arguments and the VM chose again by value tags, so `new C(new B())` could run `C(A)` | The most specific constructor for the static argument types runs, as for methods; no fit or a tie is a compile error | MYT-721 |
+| `super(...)`, `this(...)`, `super.m(...)`, bare `m(...)` (breaking) | Arguments were not checked and overloads were chosen by count | Checked and resolved like `new` and `this.m(...)` | MYT-721 |
+| Box arguments | A box for a primitive parameter was refused by functions, constructors and overloaded methods | Unboxed at the call; an overload that needs it ranks after subclass conversions | MYT-721 |
+| Overloaded functions called inside a class | The last declared overload ran, unchecked | Resolved as outside a class | MYT-721 |
+| Overloaded functions | A call had the return type of the last declared overload (`int n = twice(4)` failed); `f()` ran `f(string)` when that was declared later | The call has the type of the overload that runs, and `f()` runs the overload without parameters | MYT-721 |
+| Libraries | After importing a `.mtcLib`, `print("x")` could report "no matching overload"; a library constructor with a nullable class parameter could not be matched | Natives are not re-imported; loaded constructor signatures match the source ones | MYT-721 |
+| Object's methods | `toString()`, `equals()`, `hashCode()` were refused on interface-typed and array-typed receivers | Callable, typed and checked as on an `Object`; completion, hover and signature help list them | MYT-723 |
+| Lambdas as objects | `Object o = task; o.toString()` ran the lambda's body | Object's methods answer for the lambda itself; an interface's own `toString()` still runs the body | MYT-723 |
+| Argument count | `o.equals()` on an `Object` receiver compiled | Compile error | MYT-723 |
+| Static fields | `static S inst = new S()` in class S was reported as "Circular static field initialization" | A singleton field compiles; cycles between classes and instance-field cycles are still errors | follow-up |
+| Unknown methods | On a class with a one-letter name, and through `super`, an unknown method failed only when it ran | Compile error, as for any receiver | follow-up |
+| Object's methods | `new Pet().equals()`, `t.equals()` on a type parameter and `super.equals()` compiled | The argument count is checked on every receiver | follow-up |
+| Generic functions | The result of `function <Elem> pick(Elem a): Elem` was taken for a class `Elem` when the program had one | It has the type of the argument, or is unknown | follow-up |
+| Functional interfaces | An interface that redeclares `equals(Object)`, `hashCode()` or `toString()` next to its own method refused a lambda | It accepts one; those methods answer for the lambda | follow-up |
+| `print` | A lambda or an array printed an empty line | Prints what string concatenation gives (`<object>`, `[1, 2]`) | follow-up |
+| Casts (breaking) | `(string) null` gave the text "null" | "Cannot cast null to string", as for the other primitives | follow-up |
+| Language server tests | Two test processes started together shared temp directories and could crash | Each directory is claimed by one process | follow-up |
+| Casts to a wrapper | `(String) null` gave the text "null"; `(Int) null`, `(Float) null` and `(Bool) null` failed | `null`, as for any class, in both tiers and from `.mtc` | follow-up |
+| Unknown methods (breaking) | `count.nope()` on a primitive, or `t.nope()` on a type parameter, failed only when it ran | Compile error; a type parameter is checked against its bounds, or Object | follow-up |
+| Missing return (breaking) | A function or block lambda that reached its end without a `return` gave null | Compile error, as for methods; an endless loop and a `match` whose arms all return count as an end, now in methods too | follow-up |
+| Signs after `+` and `-` | `a - -1` did not parse, and `a + ++b` ran as `a++ + b` | The sign or `++` belongs to the operand | follow-up |
+| Wrapper methods on primitives (breaking) | The result of `5.compareTo(...)` and the like had no known type, so a wrong use was not reported | It has its declared type | follow-up |
+| Overloads | An argument matched a parent class or an interface its own class names; the interface of a parent class, the parent of an interface, an interface value and generic supertypes gave "no matching overload" | Any supertype matches, the nearest wins, `Object` is last | follow-up |
+| Overloads | `f(Int? n)` did not take a primitive when the method was overloaded | The argument is boxed | follow-up |
+| Compiled code | A hot `f()` that called its overload `f(int)` called itself and never ended | Calls the overload | follow-up |
+| Compiled code | `"a" + null` gave "a<object>" in a hot function | "anull" | follow-up |
+| Null | A field access behind a cast of null (`((Pet) maybe).name`) was an internal error a `catch` did not take | A NullPointerException | follow-up |
+| Memory | Releasing a linked chain of many thousand objects could overflow the native stack | It is released without deep recursion | follow-up |
+| Generated `equals` | Given a value object, an array or a lambda, it could crash | It is false | follow-up |
+| Unknown fields (breaking) | `p.nope` compiled and failed when it ran, or read null from an array element | Compile error for a read, a write and `++`, through `super`, `Class::`, an interface, a type parameter or a primitive; the language server reports it too | follow-up |
+| Lambda results (breaking) | A lambda returning a `String` for a `string` was refused in a declaration and gave an object in an argument; a result for a bound type parameter was not checked | Checked, boxed, unboxed and widened like a method's return value; `null` is refused only for a primitive | follow-up |
+| `@Override` | The warning for a missing `@Override` (MT-W2002) was never given for most methods, `this` counted as a parameter; `@Override` on a generic method with other type parameter names was refused | Both compare the declared parameters; a warning is given once; the standard library is annotated | follow-up |
+| Overloads | A program function given a value of a library's class lost to the library's function of the same name | The program's own function wins, a supertype parameter included | follow-up |
+
+Tests: pass, error, hot-loop (JIT/OSR), `.mtc` and `.mtcLib` fixtures for each story (names start with myt720 to myt723), plus language server tests for Object's methods on interface and array receivers.
+
+## Unreleased — nullable type arguments, Lombok on generic classes, bounds, overrides (MYT-727, MYT-728, MYT-731, MYT-732)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| Override check, type arguments (behaviour change) | A parent parameter with type arguments matched anything: `take(Bag<Pear>)` was accepted over `take(Bag<Apple>)`, and one matching `T` excused the other parameters. Methods of a grandparent were not compared. | Every parameter is compared after the parent's type parameters are bound, against every ancestor. A mismatch is "Method parameter type invariance violation" (MT-E4001). `toString`/`equals`/`hashCode` may still be overloaded. | MYT-732 |
+| Override check, `final` and access (behaviour change) | Not applied when the parent's parameter named a type parameter: a `final take(Bag<T>)` could be overridden and a public `take(T)` made private. | Applied to every override. | MYT-732 |
+| Override check, return type (behaviour change) | Only the kind was compared: `Pear make()` over `Apple make()` compiled, and so did `Apple?` over `Apple`. | The return type must be the same or a subtype (also inside a `Promise`), and nullable only if the parent's is. | MYT-732 |
+| Dispatch of generic overrides (behaviour change) | A call ran the parent's method when a parameter had two type arguments (`Two<T, T>`), when the override wrote a nested `?`, or when a generic method renamed its type parameters. Overriding `<T> own(Bag<T>)` made calls ambiguous. | The override runs. `<A> m(A x)` overrides `<T> m(T x)`. | MYT-732 |
+| Nullable type arguments, reading (behaviour change) | `Holder<Apple?> h; h.get().grams` compiled and failed on null at run time (MT-E5005); also fields, inherited, bare and `super` members, `await` of a `Promise<Apple?>`, and storing the result as `Apple`. | Compile error MT-E2007 until a null check. | MYT-727 |
+| Nullable type arguments, writing | `new Holder<Apple?>(null)`, `h.set(null)`, `new Holder<Int?>(5)`, `new Holder<Apple?>[1]` and `return null` in an async `Promise<Apple?>` function were refused. | Accepted. | MYT-727 |
+| Lombok on generic classes | Every Lombok annotation on a generic class was silently ignored. | Accessors, constructors, `@Builder`, `@ToString` and equality are generated with the class's type parameters: `Pair<A, B>::builder()`, `getFirst(): A`. | MYT-728 |
+| `@Data` / `@EqualsAndHashCode` on a generic child (behaviour change) | Ignored. | Counts as a request, so a child of a class that declares `equals`/`hashCode` must declare both itself (MT-E4001), as a non-generic child must. | MYT-728 |
+| Lombok constructors and builders, nullable fields | The generated constructor parameter lost the field's `?` and refused null. | `?` is kept. | MYT-728 |
+| Constructor with a nullable parameter run from `.mtc` | The constructor was not found in a cached or compiled program. | Works. | MYT-728 |
+| Null for an `X[]?` constructor parameter | Refused. | Accepted. | MYT-728 |
+| Bounds of type parameters (behaviour change) | `class Sink<T extends Named>` accepted any `Sink<Pear>`; the program failed when the missing method was called, or never. | Every written type is checked: `extends`/`implements`, `new`, casts, member, parameter, return and variable types. Compile error MT-E2007 "Type argument 'Pear' of 'Sink<Pear>' does not satisfy 'T extends Named'". Type arguments of calls stay with MYT-43. | MYT-731 |
+| Editor diagnostics | No bound errors; a nested `?` (`Sink<Bag<Apple?>>`) made an implemented method look missing. | Bound violations are reported while typing; the nested `?` is ignored as in the compiler. | MYT-731, MYT-727 |
+| Nullable type arguments at a call | `id<Apple?>(null)` did not parse. | Parses, and the parameter and result are nullable. | Generics |
+| Bounds, unknown name (behaviour change) | `class Box<T extends Nmaed>` compiled and the bound was never checked. | Compile error "Class or interface 'Nmaed' not found. Did you forget to import it?" (MT-E2007); MT-E1003 in the editor. | Generics |
+| Arguments of a method whose class is declared below the call (behaviour change) | Not checked: null and any object were accepted. A Lombok builder is always such a class, so `builder().name(null)` stored null in a non-null field. | Checked like any other call. | Type checking |
+| Lombok on abstract classes | Every annotation was silently ignored. | Getters, setters, `toString`, equality and constructors are generated. `@Builder` is an error (MT-E2007): it could not create the object. | Lombok |
+| `isClassOf` over a type parameter (behaviour change) | `x isClassOf Pair<A>` in generic code was false for the same instantiation, also in `match`. | `A` is read from the running call. Where it is unknown the type does not equal a known one. | Generics |
+| Static and instance methods (behaviour change) | A static method could hide an inherited instance method with the same parameters, and the reverse. | Compile error MT-E4001, also for `static toString()`. | Classes |
+| Interface methods declared again (behaviour change) | `interface Bad extends Source<Apple>` could declare `put(Pear)` or another return type. | Compile error MT-E2007: the types must be the inherited ones; a parameter may also take null, a result may become non-null. | Interfaces |
+| Lambdas in generic functions and methods | A lambda lost the type arguments of the call that made it: `o isClassOf A` threw "Type parameter 'A' is not bound", `Pair<A>` was false, and inside another generic function that function's `A` was used. | The lambda keeps them: nested, async, stored in a field, run after the function returned, and from `.mtc`. | Generics |
+| Async lambda in a function that is not async | `await` in the lambda was refused. | Accepted. | Async |
+| Inherited generic methods | A method inherited from `Base<T>` read `T` by name from the child, so `class Pair<A, T> extends Base<A>` tested the wrong type. | `T` is what the child passes to its parent. | Generics |
+| A value of type `T` | Could not be assigned to `Object` or to a bound of `T`. | Can be. | Generics |
+| Generated equality, nullable `Int?`/`String?` fields | Failed when the other object's field was null. | Compared. | Lombok |
+| Generated equality with a value object, array or lambda | Crashed the program. | `false`. | Classes |
+| `super.m()` | Not found when the direct parent only inherits `m`. | Runs the grandparent's method. | Classes |
+| `equals(Point other)` called through `Object` or a type parameter (behaviour change) | Ran for any argument and read its fields as a `Point`'s, so a `HashMap` could take an unrelated key for equal. | Runs for a `Point`; `Object`'s `equals` answers for anything else. | Classes |
+| Compiled code, null fields and string arguments | A null stored by compiled code compared unequal to null; a `string` argument read through a field differed from the interpreter. | Same as the interpreter. | JIT |
+| `equals(T other)` in a generic class (behaviour change) | Called through `Object` it ran for any argument, also from `super.equals(other)`. | Runs only for what the receiver binds `T` to (or the bound of `T`); `Object`'s `equals` answers for anything else. | Generics |
+| `new T[n]` in generic code (behaviour change) | The array recorded the name `T`: `o isClassOf Apple[]` was false, and `new Box<T>[n]` passed a cast to any `Box<...>[]`. | The array records what `T` stands for in the running call. | Generics |
+| Arrays of a parameterized type | Storing an object of a subclass or implementing class in a `Box<Apple>[]` was refused; `Pair<A, B>[]` could differ from itself by spacing. | Accepted; compared without spacing. | Generics |
+| Generated equality in a hot loop | Once compiled, `equals` of an `@Data` or `@EqualsAndHashCode` class could throw ClassCastException for an object of another class, or miss an equal one: compiled code misread the bool a native call returned. | Same as the interpreter. | JIT |
+| Array literals of `T` values (behaviour change) | `T[] a = [t]` and `[t]` in generic code made an `Object[]`: `isClassOf Apple[]` was false. | The array records what `T` stands for in the running call, as `new T[n]` does; like any `Apple[]`, it is then not an `Object[]` to `isClassOf` and casts. | Generics |
+| Generic classes with a one-letter name | `H<Int> h = new H<Int>(1)` did not parse as a local, field, parameter, result, loop variable or cast, in the editor too. | Parses, and its type arguments are checked as those of other classes. | Generics |
+| Raw one-letter generic class (behaviour change) | `H h = ...` was accepted for a generic `H`. | Compile error MT-E2007 "Generic type 'H' requires type arguments", as for other names. | Generics |
+| Generated equality on `string`, `float`, `bool` fields | `equals` or `hashCode` threw "class not found" unless the program imported the box class. | No import needed; hashes are unchanged. | Lombok |
+| Functions named like natives | A function `indexOf(string)` made an imported `String.mt` fail to compile, and `substring(string, int, int)` ran inside `String.substring`. | The program's files call the program's function; the standard library keeps calling the native. | Imports |
+
+Tests: pass and error fixtures for each story in `generics` and `lombok`, run in both tiers (the `.mtc` round trip too where metadata matters), library consumers against a `.mtcLib`, and LSP tests for bounds, nested `?` and Lombok members of generic classes. `lombok/error/generic_class_skip_error` became `lombok/pass/generic_getter_pass`. Three bound error fixtures failed for an unrelated reason (wrong import path, method name case, a non-public member); they are repaired, and with `constraintViolationWrongClass` they now pin the bound message. For the later rows: pass and error fixtures in `generics`, `lombok`, `typeChecking`, `class` and `interface`, and LSP tests for unknown bounds. `lombok/error/abstract_class_skip_error` became `lombok/pass/abstract_class_getter_pass`.
+
+Also: fixtures for each row above in both tiers, with `.mtc` round trips for the generic ones. More than 5,000 random generic programs were run with the JIT, without it, and from `.mtc` in both.
+
+Last rows: `generics/pass/arrayLiteralOfTypeParameter`, `generics/pass/oneLetterGenericClass`, `generics/error/oneLetterClass*`, `lombok/pass/primitiveFieldsWithoutImports` and `import/pass/ownFunctionNamedLikeNative`, in both tiers and with `.mtc` round trips for the pass fixtures; an LSP test for the one-letter class.
+
+## Unreleased — language server protocol, deep and long source, circular imports, UTF-8 paths (MYT-667, MYT-668)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| Language server: replies | A request with malformed params got no reply in most handlers, so the editor waited for it; reading a missing param was undefined behaviour | Every request gets one reply: `-32602` for malformed params, `-32603` for a failure in the server (also shown as `window/logMessage`), `-32601` for an unknown method | MYT-667 |
+| Language server: input | `Content-Length: 0`, a lower-case header name or a bad length ended the server or lost the next messages; malformed JSON was dropped silently | Header names are case-insensitive; a bad frame or bad JSON answers `-32700` with a null id and the next message is read | MYT-667 |
+| Language server: lifecycle | Requests before `initialize` and after `shutdown` were served; the exit code was always 0 | They answer `-32002` and `-32600`; the exit code is 1 without a `shutdown` | MYT-667 |
+| Language server: edits | Of several changes in one `didChange`, the first was kept | The last full text wins | MYT-667 |
+| Language server: code lenses | Lens URIs were percent-decoded (and `+` became a space), so the peek view opened a wrong path for names with `#`, `%` or `+` | URIs go out as the client spelled them | MYT-667 |
+| VS Code | A failed request could raise the output panel | Failures are written to the "mType Language Server" output channel without opening it | MYT-667 |
+| Parser | About 78 nested parentheses or calls, 600 nested `if`s or 1000 `else if`s killed the process (and the language server) with a native stack overflow | MT-E0005 "Parser recursion depth exceeded maximum of 1024", with a source position | MYT-667 |
+| Language server: paths | On Windows a workspace folder or file with a non-ASCII name was not indexed, and importing it was reported as "cannot find module" | Such files are indexed, resolved and completed like any other; file URIs percent-encode non-ASCII characters | MYT-667 |
+| Parser | A chain of more than about 255 operators was rejected by the optimizer without a source position; elsewhere (a `return`, a condition, an argument) and in long call chains it killed the compiler from about 650 calls or 1170 operators, and the language server from about 3200 | About 780 operators or 390 chained calls compile. Past the limit MT-E0005 "Code is chained or nested too deeply" names the operator, call or statement. A type takes at most 255 `[]` and `<...>` (thousands used to overflow the stack) | MYT-667 |
+| Language server: exit | Exiting while a reindex (up to 250 ms after typing) or the workspace scan still ran could crash the process instead of returning its exit code | The server cancels that work and waits for it before it exits | MYT-667 |
+| Compile time | The time to compile an operator chain grew with the square of its length: 760 boxed `Int` operands took 3.1 s, 760 `int` ones 0.9 s | It grows linearly: about 0.1 s for both | MYT-667 |
+| Paths on Windows | A script, project or `mt_modules` folder whose path has characters outside the ANSI code page was not found by `mType`, `mtpm`, a built executable or (packages) the language server | All executables use UTF-8 paths (Windows 10 1903 and later) | MYT-667 |
+| Language server: threads | The workspace index parsed on threads with the platform's stack: 512 KB on macOS, too little for the deepest source the parser accepts | They have 8 MB on every platform | MYT-667 |
+| Circular imports | Running a script reported `Circular import detected: ./b.mt`; `--compile`, `--build`, `--build --lib` and `--deps` (also `--deps --cycles`) died with a native stack overflow, and the language server said nothing | Every command that compiles reports that error as MT-E7001 at the import that closes the circle, the language server shows it at the import that leads there and links to the closing one, and `--deps --cycles` lists the circle, also for a file that imports itself | MYT-667 |
+| Compile time | It doubled with every layer of files that import the same two files: 22 such layers (44 small files) took 50 s | A file is looked at once however many imports reach it: under half a second | MYT-667 |
+| Compiled files | A `.mtc` listed an interface once for every path of imports to it (43 MB for a chain of 800 small files) | It lists each interface once (1 MB) | MYT-667 |
+| `--deps` | The tree and `--why` printed nothing for files that only import each other | The tree starts at one file of each such circle | MYT-667 |
+
+Tests: language server suites `protocol` (scripted JSON-RPC sessions through the real message loop) and `messagereader` (MYT-668, MYT-667); five `parserDepth*` fixtures, `longChains` and five more limit and location fixtures in ControlFlowTestSuite (MYT-667); seven protocol tests with non-ASCII folder and file names, two that no background work outlives the server; `chainOperandTypes` and a compile-time check of long chains in ControlFlowTestSuite; four `Exe` tests and a protocol test under a non-ASCII path; language server suite `stacksizedthread`; six `Exe` tests, two `deps` tests and seven `importresolver` tests for circular imports and diamonds; nine Import tests and one `importresolver` test for layers of diamonds and errors in a file two imports reach; two more `deps` tests; the `mtfilewalker` tests no longer depend on the TEMP path; the completion latency tests measure in parses of the document, not milliseconds.
+
 ## Unreleased — a subclass without state inherits its parent's equality
 
 MYT-498 (a generic parent is found) and MYT-652 (synthesis sees imported classes) together rejected every subclass of the collection bases: `class IntList extends ArrayList<Int>` with no field of its own failed with "'IntList' must override BOTH explicitly". A class that adds no instance field and declares neither `equals` nor `hashCode` now inherits the pair. A subclass that adds a field, or declares only one of the two, still has to declare both (MYT-274).
