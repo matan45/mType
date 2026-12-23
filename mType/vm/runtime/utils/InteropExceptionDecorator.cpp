@@ -1,5 +1,6 @@
 #include "InteropExceptionDecorator.hpp"
 #include <cstddef>
+#include <iterator>
 #include "../../../errors/ScriptException.hpp"
 #include "../../../errors/SourceLocation.hpp"
 #include "../../bytecode/BytecodeProgram.hpp"
@@ -9,11 +10,16 @@ namespace vm::runtime::utils
 {
     void decorateFromCallStack(errors::ScriptException& e,
                                const std::vector<CallFrame>& callStack,
-                               const vm::bytecode::BytecodeProgram* program)
+                               const vm::bytecode::BytecodeProgram* program,
+                               const std::vector<const vm::bytecode::BytecodeProgram*>& loadedPrograms)
     {
         if (callStack.empty() || program == nullptr) {
             return;
         }
+        const auto programOf = [&](const CallFrame& frame) {
+            const auto* own = frame.programIndex < loadedPrograms.size() ? loadedPrograms[frame.programIndex] : nullptr;
+            return own ? own : program;
+        };
 
         // 1. Update the exception's SourceLocation from the innermost frame.
         //    ExceptionExecutor uses (returnAddress - 1) because returnAddress
@@ -23,7 +29,8 @@ namespace vm::runtime::utils
                               ? innermost.returnAddress - 1
                               : innermost.returnAddress;
 
-        if (auto* loc = program->getSourceLocation(callSite)) {
+        const auto* calledFrom = callStack.size() > 1 ? programOf(callStack[callStack.size() - 2]) : program;
+        if (auto* loc = calledFrom->getSourceLocation(callSite)) {
             errors::SourceLocation converted(loc->filename, loc->line, loc->column);
             e.setLocation(converted);
         }
@@ -38,15 +45,11 @@ namespace vm::runtime::utils
             size_t site = frame.returnAddress > 0
                               ? frame.returnAddress - 1
                               : frame.returnAddress;
-            // MYT-197: resolve the frame's interned handle via the caller-
-            // supplied program. For frames from loaded-library programs the
-            // handle may not be present in `program`'s interner; getFrameName
-            // throws in that case, which is correct exception behavior — but
-            // we guard by using the frame's programIndex when the caller
-            // supplies loadedPrograms via the parent utility.
-            const std::string& frameNameStr = program->getFrameName(frame.functionName);
+            const std::string& frameNameStr = programOf(frame)->getFrameName(frame.functionName);
+            const auto caller = std::next(it);
+            const auto* callerProgram = caller != callStack.rend() ? programOf(*caller) : program;
             std::ostringstream line;
-            if (auto* frameLoc = program->getSourceLocation(site)) {
+            if (auto* frameLoc = callerProgram->getSourceLocation(site)) {
                 line << "  at " << frameNameStr << " ("
                      << frameLoc->filename << ":"
                      << frameLoc->line << ":"

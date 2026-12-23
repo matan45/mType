@@ -3,6 +3,9 @@
 #include "../../environment/registry/ClassRegistry.hpp"
 #include "../../environment/registry/InterfaceDefinition.hpp"
 #include "../../environment/registry/InterfaceRegistry.hpp"
+#include "../../errors/ScriptException.hpp"
+#include "../../errors/UserException.hpp"
+#include "../../services/ParentRelinker.hpp"
 #include <cstddef>
 #include "MtcLibSerializer.hpp"
 #include "SharedDefinitions.hpp"
@@ -49,6 +52,21 @@ namespace project::mtclib
         }
     }
 
+    namespace
+    {
+        // What went wrong, and where, on one line.
+        std::string describe(const std::exception& e)
+        {
+            const auto* error = dynamic_cast<const errors::ScriptException*>(&e);
+            if (!error) return e.what();
+            const auto* thrown = dynamic_cast<const errors::UserException*>(error);
+            const std::string message = thrown
+                ? thrown->getExceptionTypeName() + ": " + thrown->getDetail() : error->getMessage();
+            const auto& location = error->getLocation();
+            return location.getFilename() == "<unknown>" ? message : message + " (at " + location.toString() + ")";
+        }
+    }
+
     TransitiveDependencyLoader::TransitiveDependencyLoader(const std::string& projectRoot)
         : pathResolver(projectRoot)
     {
@@ -86,37 +104,18 @@ namespace project::mtclib
         vm::runtime::VirtualMachine& vm,
         std::shared_ptr<environment::Environment> env)
     {
-        // Find the owned program by name
-        MtcLibProgram* targetLib = nullptr;
-        size_t targetIndex = 0;
-        for (size_t i = 0; i < ownedPrograms.size(); ++i) {
-            if (ownedPrograms[i] && ownedPrograms[i]->metadata.name == libraryName) {
-                targetLib = ownedPrograms[i].get();
-                targetIndex = i;
-                break;
-            }
-        }
-
-        if (!targetLib) {
+        const auto index = findOwned(libraryName);
+        if (!index) {
             throw std::runtime_error(
                 "Cannot unload library '" + libraryName + "': not loaded by this loader");
         }
-
-        // Check if any other loaded library depends on this one
-        for (const auto& prog : ownedPrograms) {
-            if (!prog || prog->metadata.name == libraryName) continue;
-            if (!env->isLibraryLoaded(prog->metadata.name)) continue;
-
-            for (const auto& dep : prog->dependencies) {
-                if (dep.name == libraryName) {
-                    throw std::runtime_error(
-                        "Cannot unload library '" + libraryName +
-                        "': library '" + prog->metadata.name + "' depends on it");
-                }
-            }
+        const std::string dependent = findDependent(libraryName, *env);
+        if (!dependent.empty()) {
+            throw std::runtime_error(
+                "Cannot unload library '" + libraryName + "': library '" + dependent + "' depends on it");
         }
 
-        auto ptrIt = vmProgramPointers.find(libraryName);
+        const auto ptrIt = vmProgramPointers.find(libraryName);
         if (ptrIt != vmProgramPointers.end()) {
             requireNoCodeInUse(libraryName, ptrIt->second, vm);
         }
@@ -126,8 +125,59 @@ namespace project::mtclib
         // is refused, as the new owner is loaded too.
         SharedDefinitions::handOver(libraryName, vm.getProgram(), ownedPrograms, *env);
         requireNoMainSubclass(libraryName, *env);
+        removeLibrary(*index, vm, env);
+    }
 
-        // Remove exported symbols from registries
+    std::optional<size_t> TransitiveDependencyLoader::findOwned(const std::string& libraryName) const
+    {
+        for (size_t i = 0; i < ownedPrograms.size(); ++i) {
+            if (ownedPrograms[i] && ownedPrograms[i]->metadata.name == libraryName) return i;
+        }
+        return std::nullopt;
+    }
+
+    std::string TransitiveDependencyLoader::findDependent(const std::string& libraryName,
+                                                          const environment::Environment& env) const
+    {
+        for (const auto& prog : ownedPrograms) {
+            if (!prog || prog->metadata.name == libraryName || !env.isLibraryLoaded(prog->metadata.name)) continue;
+            for (const auto& dep : prog->dependencies) {
+                if (dep.name == libraryName) return prog->metadata.name;
+            }
+        }
+        return {};
+    }
+
+    void TransitiveDependencyLoader::discardLibrary(const std::string& libraryName,
+                                                    vm::runtime::VirtualMachine& vm,
+                                                    const std::shared_ptr<environment::Environment>& env)
+    {
+        // Its initializer may have loaded libraries that depend on it.
+        for (std::string dependent = findDependent(libraryName, *env); !dependent.empty();
+             dependent = findDependent(libraryName, *env)) {
+            discardLibrary(dependent, vm, env);
+        }
+        const auto index = findOwned(libraryName);
+        if (!index) return;  // one of its initializers unloaded it
+
+        vm.abandonCallsInto(ownedPrograms[*index]->bytecodeProgram, libraryName);
+        SharedDefinitions::handOver(libraryName, vm.getProgram(), ownedPrograms, *env);
+        services::ParentRelinker::unlink(*env->getClassRegistry(), libraryName);
+        removeLibrary(*index, vm, env);
+    }
+
+    void TransitiveDependencyLoader::discardLibraries(const std::vector<std::string>& loaded,
+                                                      vm::runtime::VirtualMachine& vm,
+                                                      const std::shared_ptr<environment::Environment>& env)
+    {
+        for (auto name = loaded.rbegin(); name != loaded.rend(); ++name) discardLibrary(*name, vm, env);
+    }
+
+    void TransitiveDependencyLoader::removeLibrary(size_t index, vm::runtime::VirtualMachine& vm,
+                                                   const std::shared_ptr<environment::Environment>& env)
+    {
+        const MtcLibProgram& target = *ownedPrograms[index];
+        const std::string libraryName = target.metadata.name;
 
         // MYT-556: a library exports everything its program holds, the stdlib
         // classes it bundled included; a class another program registered
@@ -136,7 +186,7 @@ namespace project::mtclib
         auto isOwn = [&](const auto& definition) {
             return definition && definition->getOrigin().library == libraryName;
         };
-        for (const auto& exp : targetLib->exports) {
+        for (const auto& exp : target.exports) {
             switch (exp.kind) {
                 case SymbolKind::CLASS:
                     // MYT-540: through the Environment, so services (the
@@ -162,6 +212,7 @@ namespace project::mtclib
 
         removeAliases(*env, libraryName);
 
+        const auto ptrIt = vmProgramPointers.find(libraryName);
         // Remove bytecode program from VM using the exact pointer that was registered.
         if (ptrIt == vmProgramPointers.end() || !vm.removeLoadedProgram(ptrIt->second)) {
             throw std::runtime_error(
@@ -175,8 +226,8 @@ namespace project::mtclib
 
         // Release ownership: destroys the MtcLibProgram, now or once no
         // compiled code runs that can still name it (MYT-719).
-        vm.retainUntilIdle(std::shared_ptr<const MtcLibProgram>(std::move(ownedPrograms[targetIndex])));
-        ownedPrograms.erase(ownedPrograms.begin() + static_cast<std::ptrdiff_t>(targetIndex));
+        vm.retainUntilIdle(std::shared_ptr<const MtcLibProgram>(std::move(ownedPrograms[index])));
+        ownedPrograms.erase(ownedPrograms.begin() + static_cast<std::ptrdiff_t>(index));
     }
 
     void TransitiveDependencyLoader::releaseAll(vm::runtime::VirtualMachine& vm, environment::Environment& env)
@@ -194,6 +245,49 @@ namespace project::mtclib
         vm::runtime::VirtualMachine& vm,
         std::shared_ptr<environment::Environment> env)
     {
+        (void)loadWithDependencies(path, vm, env);
+    }
+
+    void TransitiveDependencyLoader::loadAndInitialize(
+        const std::string& path,
+        vm::runtime::VirtualMachine& vm,
+        std::shared_ptr<environment::Environment> env)
+    {
+        const std::vector<std::string> loaded = loadWithDependencies(path, vm, env);
+        std::string failure;
+        try {
+            initializeLibraries(vm);
+            return;
+        }
+        catch (const std::exception& e) {
+            failure = e.what();
+        }
+        // After the catch: the exception may be an object of the library.
+        discardLibraries(loaded, vm, env);
+        throw std::runtime_error(failure);
+    }
+
+    void TransitiveDependencyLoader::initializeLibraries(vm::runtime::VirtualMachine& vm) const
+    {
+        while (const auto* program = vm.nextUninitializedLibrary()) {
+            try {
+                vm.runStaticInitializers(*program);
+            }
+            catch (const std::exception& e) {
+                std::string name;
+                for (const auto& [library, loaded] : vmProgramPointers) {
+                    if (loaded == program) name = " of library '" + library + "'";
+                }
+                throw std::runtime_error("a static initializer" + name + " failed: " + describe(e));
+            }
+        }
+    }
+
+    std::vector<std::string> TransitiveDependencyLoader::loadWithDependencies(
+        const std::string& path,
+        vm::runtime::VirtualMachine& vm,
+        const std::shared_ptr<environment::Environment>& env)
+    {
         // Deserialize the root library from the given path
         std::ifstream inFile(path, std::ios::binary);
         if (!inFile) {
@@ -206,7 +300,7 @@ namespace project::mtclib
         // Copy the name before moving — the reference would dangle after std::move
         const std::string libName = lib.metadata.name;
         if (env->isLibraryLoaded(libName)) {
-            return;
+            return {};
         }
 
         // Collect this library and all transitive dependencies
@@ -218,7 +312,7 @@ namespace project::mtclib
         }
 
         // Load everything in topological order
-        loadInOrder(collected, vm, env);
+        return loadInOrder(collected, vm, env);
     }
 
     void TransitiveDependencyLoader::loadLibrariesWithDependencies(
@@ -251,7 +345,7 @@ namespace project::mtclib
         }
 
         if (!collected.empty()) {
-            loadInOrder(collected, vm, env);
+            (void)loadInOrder(collected, vm, env);
         }
     }
 
@@ -299,7 +393,7 @@ namespace project::mtclib
         }
     }
 
-    void TransitiveDependencyLoader::loadInOrder(
+    std::vector<std::string> TransitiveDependencyLoader::loadInOrder(
         std::unordered_map<std::string, MtcLibProgram>& collected,
         vm::runtime::VirtualMachine& vm,
         std::shared_ptr<environment::Environment> env)
@@ -314,17 +408,26 @@ namespace project::mtclib
         // Load each library in topological order.
         // Move programs into ownedPrograms to keep BytecodeProgram pointers alive —
         // the VM stores raw pointers via addLoadedProgram().
-        for (const auto& name : resolution.loadOrder) {
-            auto it = collected.find(name);
-            if (it != collected.end()) {
+        std::vector<std::string> loaded;
+        try {
+            for (const auto& name : resolution.loadOrder) {
+                const auto it = collected.find(name);
+                if (it == collected.end()) continue;
                 auto owned = std::make_unique<MtcLibProgram>(std::move(it->second));
                 // Capture the pointer BEFORE loadLibrary, since that's what addLoadedProgram stores
                 const vm::bytecode::BytecodeProgram* progPtr = &owned->bytecodeProgram;
                 libraryLoader.loadLibrary(*owned, vm, env);
+                loaded.push_back(owned->metadata.name);
                 vmProgramPointers[owned->metadata.name] = progPtr;
                 ownedPrograms.push_back(std::move(owned));
             }
+            if (onLoaded) onLoaded(env);
         }
-        if (onLoaded) onLoaded(env);
+        catch (...) {
+            // All or nothing: a dependency would stay loaded on its own.
+            discardLibraries(loaded, vm, env);
+            throw;
+        }
+        return loaded;
     }
 }

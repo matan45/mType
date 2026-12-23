@@ -129,6 +129,14 @@ namespace vm::runtime
         });
     }
 
+    void VirtualMachine::abandonCallsInto(const bytecode::BytecodeProgram& prog, const std::string& library)
+    {
+        savedCallStacks.abandonIf([&](const CallFrame& frame) {
+            return frame.programIndex < loadedPrograms.size() && loadedPrograms[frame.programIndex] == &prog;
+        });
+        nativeCallbacks.dropInto(prog, library);
+    }
+
     bool VirtualMachine::isProgramSuspended(const bytecode::BytecodeProgram* prog) const
     {
         bool found = false;

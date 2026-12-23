@@ -6,6 +6,7 @@
 #include "../../environment/Environment.hpp"
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -28,6 +29,14 @@ namespace project::mtclib
 
         // Load a single .mtcLib plus all its transitive dependencies in correct order
         void loadLibraryWithDependencies(
+            const std::string& path,
+            vm::runtime::VirtualMachine& vm,
+            std::shared_ptr<environment::Environment> env);
+
+        // The same for a script that runs (its loadLibrary() native): runs the
+        // static initializers of what it loaded too, before it returns. When
+        // one of them fails, nothing this call loaded stays, and it throws.
+        void loadAndInitialize(
             const std::string& path,
             vm::runtime::VirtualMachine& vm,
             std::shared_ptr<environment::Environment> env);
@@ -77,6 +86,32 @@ namespace project::mtclib
         // Needed because the pointer identity must match exactly for removal.
         std::unordered_map<std::string, const vm::bytecode::BytecodeProgram*> vmProgramPointers;
 
+        // The index of a library in ownedPrograms; none when it is not there.
+        std::optional<size_t> findOwned(const std::string& libraryName) const;
+
+        // A loaded library that depends on this one; empty when none does.
+        std::string findDependent(const std::string& libraryName, const environment::Environment& env) const;
+
+        // Unloads a library that did not get ready, with everything that
+        // depends on it. Nothing can refuse this: no code of it has run but
+        // its initializers.
+        void discardLibrary(const std::string& libraryName, vm::runtime::VirtualMachine& vm,
+                            const std::shared_ptr<environment::Environment>& env);
+        void discardLibraries(const std::vector<std::string>& loaded, vm::runtime::VirtualMachine& vm,
+                              const std::shared_ptr<environment::Environment>& env);
+
+        // Takes a library that may go out of the environment and the VM.
+        void removeLibrary(size_t index, vm::runtime::VirtualMachine& vm,
+                           const std::shared_ptr<environment::Environment>& env);
+
+        // Runs the initializers that have not run, dependencies first; throws
+        // with the name of the library whose initializer fails.
+        void initializeLibraries(vm::runtime::VirtualMachine& vm) const;
+
+        // Loads the library and what it depends on; returns what it loaded.
+        std::vector<std::string> loadWithDependencies(const std::string& path, vm::runtime::VirtualMachine& vm,
+                                                      const std::shared_ptr<environment::Environment>& env);
+
         // Collect a library and its transitive deps into the map (by name)
         void collectDependencies(
             const std::string& libraryName,
@@ -85,7 +120,8 @@ namespace project::mtclib
             std::shared_ptr<environment::Environment> env);
 
         // Load collected libraries in topological order via DependencyResolver
-        void loadInOrder(
+        // and returns their names. When one is refused, none stays.
+        std::vector<std::string> loadInOrder(
             std::unordered_map<std::string, MtcLibProgram>& collected,
             vm::runtime::VirtualMachine& vm,
             std::shared_ptr<environment::Environment> env);

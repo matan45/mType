@@ -261,6 +261,9 @@ namespace vm::runtime
         value::Value executeFunction(const std::string& functionName, const std::vector<value::Value>& args);
         void runStaticInitializers(const bytecode::BytecodeProgram& bytecodeProgram);
         void runStaticInitializersForLoadedPrograms();
+        // The first loaded library whose static initializers have not begun,
+        // in load order; null when there is none.
+        const bytecode::BytecodeProgram* nextUninitializedLibrary() const;
 
         // C++ Interop API - Object creation and method invocation.
         // MYT-208: takes a span so JIT helpers (jit_new_object, jit_new_stack)
@@ -400,6 +403,10 @@ namespace vm::runtime
         bool isProgramRunning(const bytecode::BytecodeProgram* prog) const;
         // Whether an async call that waits has to return into `prog`.
         bool isProgramSuspended(const bytecode::BytecodeProgram* prog) const;
+        // For a library that failed to initialize, and goes whatever waits for
+        // it: an async call that has to return into it is rejected when it
+        // would resume, and the natives' callbacks into it do nothing.
+        void abandonCallsInto(const bytecode::BytecodeProgram& prog, const std::string& library);
         // The callbacks natives keep to call later. A native that stores a
         // script callback stores what keep() returns.
         NativeCallbacks& getNativeCallbacks() { return nativeCallbacks; }
@@ -864,6 +871,17 @@ namespace vm::runtime
         void dropCompiledState();
         // So that a library loaded again initializes its classes again.
         void forgetStaticInitializers(const bytecode::BytecodeProgram& prog);
+
+        // ---- VirtualMachineStaticInit.cpp ----
+        // The id of the last program execute() ran (see scriptInitializes).
+        uint32_t scriptProgramId = 0;
+        bool scriptInitializes(const bytecode::BytecodeProgram& bytecodeProgram,
+                               const std::string& initializerName) const;
+        void runStaticInitializer(const bytecode::BytecodeProgram& bytecodeProgram,
+                                  const std::string& initializerName);
+        // Runs the frame above `depth`; false: the exception is in `escaped`.
+        bool runInitializerFrame(size_t depth, const std::string& className,
+                                 std::optional<std::exception_ptr>& escaped);
         void releaseRetiredState();
         std::vector<std::shared_ptr<const void>> retained;
         SavedCallStacks savedCallStacks;

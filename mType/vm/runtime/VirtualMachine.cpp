@@ -139,6 +139,7 @@ namespace vm::runtime
         program = &bytecodeProgram;
         bytecodeProgram.markTakenByVm();  // MYT-645
         enterMainProgram(program);
+        scriptProgramId = program->id();
 
         if (savedState.has_value())
         {
@@ -294,7 +295,7 @@ namespace vm::runtime
             // MYT-46: decorate using the LIVE callStack BEFORE restoring the
             // saved one — the live stack still contains any frame pushed by
             // interpretLoop. The decorator no-ops on empty stacks.
-            utils::decorateFromCallStack(e, callStack, program);
+            utils::decorateFromCallStack(e, callStack, program, loadedPrograms);
             escaped.emplace(std::current_exception());
         }
         catch (...)

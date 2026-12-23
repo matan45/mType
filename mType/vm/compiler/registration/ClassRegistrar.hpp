@@ -95,6 +95,9 @@ namespace vm::compiler::registration
         // MYT-718: throws when the registered class of this name is a linked
         // library's, and another one than `classNode` declares.
         void requireSameAsLibraryClass(ast::ClassNode* classNode) const;
+        // The program declares it too, as it records its interfaces: it has
+        // the class while the library is not loaded.
+        void recordLibraryClass(ast::ClassNode* classNode);
         void registerSingleClassConstructors(
             ast::ClassNode* classNode,
             std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDef

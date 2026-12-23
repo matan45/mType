@@ -176,7 +176,7 @@ namespace vm::runtime
         catch (errors::ScriptException& e)
         {
             // MYT-46: decorate using LIVE callStack BEFORE state restore.
-            utils::decorateFromCallStack(e, callStack, program);
+            utils::decorateFromCallStack(e, callStack, program, loadedPrograms);
             escaped.emplace(std::current_exception());
         }
         catch (...)

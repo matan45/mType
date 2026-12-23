@@ -19,14 +19,18 @@ namespace vm::runtime
 
     void SavedCallStacks::abandonAll()
     {
+        abandonIf([](const CallFrame&) { return true; });
+        stacks.clear();
+    }
+
+    void SavedCallStacks::abandonIf(const std::function<bool(const CallFrame&)>& isGone)
+    {
         for (const auto& watched : stacks)
         {
-            if (const auto frames = watched.lock())
-            {
-                for (auto& frame : *frames) frame.releaseStackObjects();
-                frames->clear();
-            }
+            const auto frames = watched.lock();
+            if (!frames || std::none_of(frames->begin(), frames->end(), isGone)) continue;
+            for (auto& frame : *frames) frame.releaseStackObjects();
+            frames->clear();
         }
-        stacks.clear();
     }
 }

@@ -22,8 +22,9 @@ namespace tests::testFramework
         explicit TempProjects(const std::string& name);
 
         // Builds <name>.mtcLib from `source`; `folder` keeps versions apart.
+        // It depends on the library `package` of libs/ when that names one.
         std::filesystem::path library(const std::string& name, const std::string& source,
-                                      const std::string& folder = "libs");
+                                      const std::string& folder = "libs", const std::string& package = "");
 
         // Compiles a main program, against the library `package` of libs/
         // when it names one.
