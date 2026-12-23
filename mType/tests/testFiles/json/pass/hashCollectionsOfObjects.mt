@@ -9,6 +9,7 @@ import * from "../../lib/collections/HashMap.mt";
 import * from "../../lib/collections/HashSet.mt";
 import * from "../../lib/collections/LinkedHashMap.mt";
 import * from "../../lib/exceptions/IllegalArgumentException.mt";
+import * from "../../lib/exceptions/RuntimeException.mt";
 
 class Key { public int n; public constructor(int n) { this.n = n; } }
 class SubKey extends Key { public constructor(int n) : super(n) {} }
@@ -42,13 +43,20 @@ linked.put(new SubKey(2), 2);
 LinkedHashMap<Key, Int> linkedBack = Json::deserializeAs(Json::serialize(linked), "LinkedHashMap");
 print("linked: " + linkedBack.size() + " " + linkedBack.get(new Key(2)) + " " + linkedBack.get(new SubKey(2)));
 
-// A null key is refused, as put(null, ...) is. It was left out without a word.
+// A null key or element is an error the script can catch. It was left out
+// without a word.
 string head = "{\"__type\":\"HashMap\",\"__collection\":\"map\",\"__generics\":{\"K\":\"Int\",\"V\":\"Int\"},\"entries\":[";
 try {
     HashMap<Int, Int> broken = Json::deserializeAs(head + "{\"key\":null,\"value\":1},{\"key\":3,\"value\":4}]}", "HashMap");
     print("read " + broken.size());
-} catch (IllegalArgumentException e) {
+} catch (RuntimeException e) {
     print("null key: " + e.getMessage());
+}
+try {
+    HashSet<Int> broken = Json::deserializeAs("{\"__type\":\"HashSet\",\"__collection\":\"set\",\"__generics\":{\"T\":\"Int\"},\"elements\":[1,null]}", "HashSet");
+    print("read " + broken.size());
+} catch (IllegalArgumentException e) {
+    print("null element: " + e.getMessage());
 }
 // The last of two equal keys wins.
 HashMap<Int, Int> twice = Json::deserializeAs(head + "{\"key\":3,\"value\":1},{\"key\":3,\"value\":4}]}", "HashMap");

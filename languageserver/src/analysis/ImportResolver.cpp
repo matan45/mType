@@ -3,6 +3,7 @@
 #include "SymbolRegistrationVisitor.hpp"
 #include "../utils/ImportPathResolver.hpp"
 #include "../utils/MemoryFileReader.hpp"
+#include "../utils/PathText.hpp"
 #include "../utils/UriUtils.hpp"
 #include "../../../mType/lexer/Lexer.hpp"
 #include "../../../mType/parser/Parser.hpp"
@@ -40,7 +41,7 @@ std::string normalizePath(const std::string& path) {
 }
 
 bool readFile(const std::string& path, std::string& out) {
-    std::ifstream file(path);
+    std::ifstream file(PathText::toPath(path));
     if (!file.is_open()) return false;
     std::stringstream buffer;
     buffer << file.rdbuf();
@@ -245,6 +246,7 @@ ImportSummary ImportResolver::resolveImports(Document* doc, bool astIsCurrent) {
     if (astIsCurrent) {
         reportMissingProxyLibrary(*doc, docPath, visited, summary);
         reportDuplicateTypes(*doc, docPath, visited, summary);
+        reportCircularImport(*doc, docPath, summary);
     }
     return summary;
 }
@@ -280,8 +282,8 @@ bool ImportResolver::mergeFile(const std::string& path, MergeTarget& target,
     target.typeNames.insert(entry->typeNames.begin(), entry->typeNames.end());
 
     bool complete = entry->selfComplete;
-    for (const auto& nested : entry->nestedPaths) {
-        complete = mergeFile(nested, target, visited) && complete;
+    for (const auto& nested : entry->nestedImports) {
+        complete = mergeFile(nested.path, target, visited) && complete;
     }
     return complete;
 }
@@ -344,7 +346,7 @@ std::optional<ImportResolver::FileEntry> ImportResolver::parseEntry(const std::s
             if (nested.empty()) {
                 entry.selfComplete = false;
             } else {
-                entry.nestedPaths.push_back(nested);
+                entry.nestedImports.push_back({nested, spec.path});
             }
         }
         return entry;
@@ -377,8 +379,8 @@ bool ImportResolver::collectVisibleNames(const std::string& path, std::unordered
         return false;
     }
     names.insert(entry->declaredNames.begin(), entry->declaredNames.end());
-    for (const auto& nested : entry->nestedPaths) {
-        if (!collectVisibleNames(nested, names, visited)) {
+    for (const auto& nested : entry->nestedImports) {
+        if (!collectVisibleNames(nested.path, names, visited)) {
             return false;
         }
     }

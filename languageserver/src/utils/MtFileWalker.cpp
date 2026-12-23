@@ -1,4 +1,5 @@
 #include "MtFileWalker.hpp"
+#include "PathText.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -20,6 +21,23 @@ namespace mtype::lsp::utils
             if (name == "build") return true;
             return false;
         }
+
+        // Adds a .mt file to `result`, and keeps the iterator out of folders
+        // the scan skips.
+        void visitEntry(fs::recursive_directory_iterator& it, std::vector<std::string>& result)
+        {
+            std::error_code ec;
+            const auto& entry = *it;
+            if (entry.is_directory(ec))
+            {
+                if (shouldSkipDir(PathText::toUtf8(entry.path().filename()))) it.disable_recursion_pending();
+                return;
+            }
+            if (entry.is_regular_file(ec) && entry.path().extension() == ".mt")
+            {
+                result.push_back(PathText::toUtf8(entry.path()));
+            }
+        }
     } // namespace
 
     std::vector<std::string> MtFileWalker::findMtFiles(const std::string& workspaceRoot)
@@ -27,18 +45,16 @@ namespace mtype::lsp::utils
         std::vector<std::string> result;
         if (workspaceRoot.empty()) return result;
 
+        const fs::path root = PathText::toPath(workspaceRoot);
         std::error_code ec;
-        if (!fs::exists(workspaceRoot, ec) || !fs::is_directory(workspaceRoot, ec))
-        {
-            return result;
-        }
+        if (!fs::is_directory(root, ec)) return result;
 
         // recursive_directory_iterator + manual prune. We can't easily
         // tell the iterator to skip a subtree, so we walk every entry
         // and skip files inside directories whose path component starts
         // with `.` or matches the build-dir blacklist.
         fs::recursive_directory_iterator it(
-            workspaceRoot,
+            root,
             fs::directory_options::skip_permission_denied,
             ec);
         if (ec) return result;
@@ -52,20 +68,13 @@ namespace mtype::lsp::utils
                 continue;
             }
 
-            const auto& entry = *it;
-
-            if (entry.is_directory(ec))
+            try
             {
-                if (shouldSkipDir(entry.path().filename().string()))
-                {
-                    it.disable_recursion_pending();
-                }
-                continue;
+                visitEntry(it, result);
             }
-
-            if (entry.is_regular_file(ec) && entry.path().extension() == ".mt")
+            catch (const std::system_error&)
             {
-                result.push_back(entry.path().string());
+                // A name without a Unicode form has no URI; skip the entry.
             }
         }
 
@@ -79,9 +88,9 @@ namespace mtype::lsp::utils
         if (workspaceRoot.empty() || filePath.empty()) return false;
 
         std::error_code ec;
-        const fs::path file = fs::weakly_canonical(fs::path(filePath), ec);
+        const fs::path file = fs::weakly_canonical(PathText::toPath(filePath), ec);
         if (ec || file.extension() != ".mt" || !fs::is_regular_file(file, ec)) return false;
-        const fs::path root = fs::weakly_canonical(fs::path(workspaceRoot), ec);
+        const fs::path root = fs::weakly_canonical(PathText::toPath(workspaceRoot), ec);
         if (ec) return false;
 
         // Different drives (or no common prefix) give an empty relative path.
@@ -93,7 +102,7 @@ namespace mtype::lsp::utils
         // indexed this file.
         for (const auto& dir : rel.parent_path())
         {
-            const std::string part = dir.string();
+            const std::string part = PathText::toUtf8(dir);
             if (part == ".." || shouldSkipDir(part)) return false;
         }
         return true;

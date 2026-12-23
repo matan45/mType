@@ -1,4 +1,5 @@
 #include "JsonDeserializer.hpp"
+#include "JsonError.hpp"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -25,14 +26,6 @@ namespace json
 
     namespace
     {
-        using Items = std::vector<std::shared_ptr<JsonValue>>;
-
-        const Items& itemsOf(const JsonValue& json, const char* property)
-        {
-            static const Items NONE;
-            return json.hasProperty(property) ? json.getProperty(property)->asArray() : NONE;
-        }
-
         // Large enough that adding `count` entries never resizes.
         int64_t capacityFor(size_t count)
         {
@@ -60,15 +53,15 @@ namespace json
     }
 
     std::shared_ptr<runtimeTypes::klass::ObjectInstance> JsonDeserializer::newHashCollection(
-        const std::shared_ptr<JsonValue>& json, const std::string& className, int64_t capacity)
+        const std::shared_ptr<JsonValue>& json, const std::string& className, const std::string& declaredType,
+        int64_t capacity)
     {
         auto classDef = environment->findClass(className);
         if (!classDef)
-            throw errors::RuntimeException("Unknown class '" + className + "' during JSON deserialization");
+            throw JsonError("Unknown class '" + className + "' during JSON deserialization");
 
         auto instance = value::ObjectInstancePool::getInstance().acquire(classDef);
-        if (json->hasProperty("__generics"))
-            applyGenericBindings(instance, json->getProperty("__generics"));
+        bindTypeArguments(instance, json, declaredType);
 
         // The native store `new` attaches for the same key type.
         const std::array<value::Value, 1> constructorArgs{value::Value(capacity)};
@@ -86,11 +79,13 @@ namespace json
         virtualMachine->invokeMethod(collection, method, args);
     }
 
-    value::Value JsonDeserializer::deserializeHashMapCollection(const std::shared_ptr<JsonValue>& json)
+    value::Value JsonDeserializer::deserializeHashMapCollection(
+        const std::shared_ptr<JsonValue>& json, const std::string& declaredType, const std::string& context)
     {
-        const Items& entries = itemsOf(*json, "entries");
+        static const JsonValue::JsonArray NO_ENTRIES;
+        const auto& entries = json->hasProperty("entries") ? arrayAt(*json, "entries", context) : NO_ENTRIES;
         const int64_t capacity = capacityFor(entries.size());
-        auto instance = newHashCollection(json, stdlib::hashMap::NAME, capacity);
+        auto instance = newHashCollection(json, stdlib::hashMap::NAME, declaredType, capacity);
         instance->setField(stdlib::hashMap::KEYS, emptySlots(capacity));
         instance->setField(stdlib::hashMap::VALUES, emptySlots(capacity));
         instance->setField(stdlib::hashMap::HASHES, hashSlots(capacity));
@@ -99,20 +94,23 @@ namespace json
 
         const std::string keyType = boundType(*instance, stdlib::hashMap::KEY_TYPE_PARAM);
         const std::string valueType = boundType(*instance, stdlib::hashMap::VALUE_TYPE_PARAM);
-        for (const auto& entry : entries)
+        for (size_t i = 0; i < entries.size(); ++i)
         {
-            const std::array<value::Value, 2> args{elementOf(entry->getProperty("key"), keyType),
-                                                   elementOf(entry->getProperty("value"), valueType)};
+            const JsonValue& entry = entryAt(entries, i, context);
+            const std::array<value::Value, 2> args{elementOf(entry.getProperty("key"), keyType, context),
+                                                   elementOf(entry.getProperty("value"), valueType, context)};
             callCollection(instance, stdlib::hashMap::PUT, args);
         }
         return instance;
     }
 
-    value::Value JsonDeserializer::deserializeHashSetCollection(const std::shared_ptr<JsonValue>& json)
+    value::Value JsonDeserializer::deserializeHashSetCollection(
+        const std::shared_ptr<JsonValue>& json, const std::string& declaredType, const std::string& context)
     {
-        const Items& elements = itemsOf(*json, "elements");
+        static const JsonValue::JsonArray NO_ELEMENTS;
+        const auto& elements = json->hasProperty("elements") ? arrayAt(*json, "elements", context) : NO_ELEMENTS;
         const int64_t capacity = capacityFor(elements.size());
-        auto instance = newHashCollection(json, stdlib::hashSet::NAME, capacity);
+        auto instance = newHashCollection(json, stdlib::hashSet::NAME, declaredType, capacity);
         instance->setField(stdlib::hashSet::ELEMENTS, emptySlots(capacity));
         instance->setField(stdlib::hashSet::HASHES, hashSlots(capacity));
         instance->setField(stdlib::hashSet::CAPACITY, capacity);
@@ -121,14 +119,9 @@ namespace json
         const std::string elementType = boundType(*instance, stdlib::ELEMENT_TYPE_PARAM);
         for (const auto& element : elements)
         {
-            const std::array<value::Value, 1> args{elementOf(element, elementType)};
+            const std::array<value::Value, 1> args{elementOf(element, elementType, context)};
             callCollection(instance, stdlib::hashSet::ADD, args);
         }
         return instance;
-    }
-
-    value::Value JsonDeserializer::elementOf(const std::shared_ptr<JsonValue>& json, const std::string& type)
-    {
-        return type.empty() ? fromJsonValue(json) : convertToFieldType(json, type);
     }
 }

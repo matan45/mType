@@ -53,6 +53,10 @@ namespace vm::runtime
             {
                 auto handlerResult = exceptionHandler->handleUserException(
                     e, instructionPointer, currentFinallyOffset, targetDepth);
+                if (!handlerResult.handled && callStack.size() > targetDepth && rejectAsyncFrame(e))
+                {
+                    continue;
+                }
                 // With the floor a handled exception stays above it; the size
                 // test only guards that.
                 if (!handlerResult.handled || callStack.size() <= targetDepth)
@@ -115,12 +119,6 @@ namespace vm::runtime
         }
     }
 
-    std::vector<CallFrame> VirtualMachine::callStackPrefix(size_t depth) const
-    {
-        return std::vector<CallFrame>(callStack.begin(),
-                                      callStack.begin() + static_cast<std::ptrdiff_t>(depth));
-    }
-
     bool VirtualMachine::runMiniInterpretLoop(size_t savedCallStackDepth,
                                               std::optional<std::exception_ptr>& escaped)
     {
@@ -143,8 +141,7 @@ namespace vm::runtime
             }
             catch (errors::UserException& e)
             {
-                if (tryDispatchInScopeJitUserException(
-                        e, savedCallStackDepth, jitCurrentProgram))
+                if (tryDispatchInScopeJitUserException(e, savedCallStackDepth))
                 {
                     continue;
                 }

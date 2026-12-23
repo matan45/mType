@@ -179,6 +179,18 @@ void registerEdgeTests(LspTestHarness& harness) {
         require(onlyType(graph, "Dog").supertypes[0].spelling == "Cmp<Dog>", "the spelling is kept");
     });
 
+    harness.addTest("two import aliases map back to one type", []() {
+        TempDir root;
+        root.createFile("Comparable.mt", "interface Comparable<T> {}\n");
+        root.createFile("Dogs.mt",
+            "import { Comparable as Cmp, Comparable as Ord } from \"./Comparable.mt\";\n"
+            "class Dog implements Cmp<Dog> {}\n"
+            "class Cat implements Ord<Cat> {}\n");
+        analysis::WorkspaceSymbolIndex index;
+        index.buildFromWorkspace(root.path());
+        requireNames(index.typeGraph().directSubtypes("Comparable"), {"Cat", "Dog"}, "subtypes of Comparable");
+    });
+
     harness.addTest("transitive subtypes list each type once", []() {
         TempDir root;
         root.createFile("Shape.mt", "interface Shape {}\n");

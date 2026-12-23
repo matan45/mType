@@ -25,5 +25,8 @@ namespace ast::utils
         // `importedNames`: import alias -> the name it stands for, for a parse
         // that kept the aliases as written.
         static std::string of(const nodes::classes::InterfaceNode& interfaceNode, const Names& importedNames = {});
+
+        // `type` without spaces, each name in `names` replaced by its meaning.
+        static std::string spelled(const std::string& type, const Names& names);
     };
 }

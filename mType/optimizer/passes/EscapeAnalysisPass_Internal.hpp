@@ -24,7 +24,7 @@ namespace optimizer::passes::detail
     // Implementation is split across EscapeAnalysisPass.cpp (driver, Phase 1
     // candidate collection, Phase 3 finalize, union-find) and
     // EscapeAnalysisPass_Detection.cpp (Phase 2 walkStmt/walkAssignment/walkExpr,
-    // lambda-capture walker).
+    // markAllReferenced for nested bodies).
     class FunctionEscapeAnalyzer
     {
     public:
@@ -36,8 +36,9 @@ namespace optimizer::passes::detail
             if (!body) return;
             collectCandidates(body);
             if (candidates.empty()) return;
+            programLevel = isProgram(body);
             walkStmt(body);
-            finalize();
+            if (!unknownNode) finalize();
         }
 
     private:
@@ -51,6 +52,14 @@ namespace optimizer::passes::detail
         std::unordered_set<std::string> escapedRoots;
 
         std::size_t& promotions;
+
+        // The body is the script itself: its variables that a function names
+        // are globals, which outlive the script's frame.
+        bool programLevel = false;
+        // A node AstChildren does not know: nothing is promoted.
+        bool unknownNode = false;
+
+        static bool isProgram(ast::ASTNode* body);
 
         // Union-find helpers.
         void ensureTracked(const std::string& name);
@@ -66,7 +75,7 @@ namespace optimizer::passes::detail
         void walkStmt(ast::ASTNode* node);
         void walkAssignment(ast::nodes::statements::AssignmentNode* assign);
         void walkExpr(ast::ASTNode* node, Ctx ctx);
-        void walkLambdaCaptures(ast::ASTNode* node);
+        void markAllReferenced(ast::ASTNode* node);
 
         // Phase 3: commit flags (defined in EscapeAnalysisPass.cpp).
         void finalize();

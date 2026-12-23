@@ -10,5 +10,9 @@ namespace tests::testSuite
     public:
         explicit ExeTestSuite() : TestSuite("Exe Build Test Suite") {}
         void setupTests() override;
+
+    private:
+        void addUnicodePathTests();
+        void addCircularImportTests();
     };
 }

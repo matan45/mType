@@ -19,6 +19,31 @@
 
 namespace vm::compiler::visitors
 {
+    namespace
+    {
+        // MYT-730: the declared type DECLARE_VAR records ("int", "Item?",
+        // "int[]"), or "auto" when it is not known.
+        std::string declaredTypeOf(const ast::AssignmentNode& node)
+        {
+            std::string name = node.getClassName();
+            if (name.empty())
+            {
+                switch (node.getVariableType())
+                {
+                case value::ValueType::INT:
+                case value::ValueType::FLOAT:
+                case value::ValueType::BOOL:
+                case value::ValueType::STRING:
+                    name = ::types::TypeConversionUtils::getTypeDisplayName(node.getVariableType());
+                    break;
+                default:
+                    return "auto";
+                }
+            }
+            return node.isNullableType() && !name.ends_with('?') ? name + "?" : name;
+        }
+    }
+
     // MYT-608/609: the value of `name = value` is checked against the
     // variable's declared type, primitives included (`int x = 1; x = "s";`
     // and `x += 0.5` on an int are rejected, as in Java and C#), and a Box
@@ -135,7 +160,7 @@ namespace vm::compiler::visitors
         ctx.program.registerGlobalVariable(globalMeta);
 
         size_t nameIndex = ctx.program.getConstantPool().addString(name);
-        size_t typeIndex = ctx.program.getConstantPool().addString("auto");
+        size_t typeIndex = ctx.program.getConstantPool().addString(declaredTypeOf(*node));
         uint32_t isFinal = node->getIsFinal() ? 1 : 0;
 
         ctx.emitter.emitWithLocation(bytecode::OpCode::DECLARE_VAR,

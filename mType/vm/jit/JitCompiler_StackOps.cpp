@@ -1,6 +1,7 @@
 #include "JitCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
+#include "JitCompiler_Joins.hpp"
 #include "JitEmissionState.hpp"
 #include "JitHelpers.hpp"
 #include "../bytecode/OpCode.hpp"
@@ -233,6 +234,16 @@ namespace vm::jit
         return supported;
     }
 
+    // The null pushed by the current instruction is never looked at: it is
+    // popped at once, or it is the value a void body returns.
+    static bool nullIsDiscarded(const JitEmissionState& s)
+    {
+        const size_t next = s.currentIP + 1;
+        if (next >= s.program.getInstructionCount()) return true;
+        const OpCode opcode = s.program.getInstruction(next).opcode;
+        return opcode == OpCode::POP || (opcode == OpCode::RETURN_VALUE && s.returnsVoid);
+    }
+
     void emitPushNull(JitEmissionState& s)
     {
         auto& cc = s.cc;
@@ -247,6 +258,11 @@ namespace vm::jit
                       FuncSignature::build<void, value::Value*>());
             inv->set_arg(0, addr);
             s.slotTypes.push_back(SlotType::BOXED);
+        }
+        else if (!nullIsDiscarded(s))
+        {
+            requestBoxedMode(s);
+            return;
         }
         else
         {

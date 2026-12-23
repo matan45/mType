@@ -140,8 +140,7 @@ namespace vm::runtime
             if (lambdaMetadata && lambdaMetadata->isAsync)
             {
                 auto outerPromise = std::make_shared<value::AsyncPromiseValue>();
-                driveAsyncInvocation(outerPromise, entry.ip, callStackPrefix(entry.depth),
-                                     entry.finallyOffset, frameBase);
+                driveAsyncInvocation(outerPromise, entry);
                 return value::Value(
                     std::static_pointer_cast<value::PromiseValue>(outerPromise));
             }

@@ -20,6 +20,7 @@ namespace reflection
 {
     class ReflectionContext;
     class InvocationPlan;
+    struct ParameterCheck;
     struct FieldMirror;
 
     /**
@@ -81,6 +82,15 @@ namespace reflection
                                                   const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& cls,
                                                   const std::string& name, const value::Value& newValue);
 
+        /**
+         * @brief MYT-730: the same for the script variable `name` declared as
+         * `declaredType` ("int", "Item?"; ScriptAPI::setVariable). An empty
+         * type (a variable of the host) takes any value.
+         */
+        static value::Value convertForVariable(const std::shared_ptr<environment::Environment>& env,
+                                               const std::string& name, const std::string& declaredType,
+                                               const value::Value& newValue);
+
     private:
         static value::Value convertForClass(const std::shared_ptr<environment::Environment>& env,
                                             ReflectionContext& context, int64_t classHandle,
@@ -95,5 +105,8 @@ namespace reflection
                                        const value::Value& receiver, const char* verb);
         static value::Value converted(environment::NativeContext& ctx, const InvocationPlan& plan,
                                       const value::Value& newValue);
+        /// `target` names the place in the message ("field Box.n").
+        static value::Value converted(environment::NativeContext& ctx, const ParameterCheck& check,
+                                      const std::string& target, const value::Value& newValue);
     };
 }

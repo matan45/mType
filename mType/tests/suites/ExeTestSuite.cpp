@@ -107,5 +107,8 @@ namespace tests::testSuite
         // ===== MYT-718: the same through a written import and a <SearchPath> =====
         addExeTest("Exe - Annotation Const Fold, Imported Reflection (MYT-718)",
                    basePath + "annotation-const-import/AnnotationConstImportExe.mtproj");
+
+        addUnicodePathTests();
+        addCircularImportTests();
     }
 }

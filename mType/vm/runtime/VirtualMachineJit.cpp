@@ -33,33 +33,18 @@ namespace vm::runtime
 
     bool VirtualMachine::tryDispatchInScopeJitUserException(
         errors::UserException& e,
-        size_t savedCallStackDepth,
-        const bytecode::BytecodeProgram* jitCurrentProgram)
+        size_t savedCallStackDepth)
     {
-        // MYT-254: only dispatch when the top frame has a covering handler
-        // entry. handleUserException can pop frames as it searches; without
-        // this gate we could lose the mini-interpret entry frame and turn a
-        // handlable in-function throw into an uncaught escape
-        // (try_catch_finally_hot regression).
-        bool dispatchInScope = false;
-        if (!callStack.empty() && callStack.size() > savedCallStackDepth)
-        {
-            auto* funcMeta = jitCurrentProgram->getFunctionMeta(
-                callStack.back().functionName);
-            if (funcMeta && funcMeta->exceptionTable.size() > 0)
-            {
-                const auto* handler = funcMeta->exceptionTable.findHandler(
-                    instructionPointer,
-                    e.getExceptionTypeName(),
-                    e.getExceptionValue());
-                if (handler) dispatchInScope = true;
-            }
-        }
-        if (!dispatchInScope || !exceptionHandler) return false;
+        if (!exceptionHandler) return false;
 
-        // MYT-643: never below the mini-interpreter's entry frame.
+        // MYT-643: the search covers every frame this loop runs, never the
+        // mini-interpreter's entry depth or below. It used to look at the top
+        // frame only, so an exception thrown by a function that the
+        // interpreted body calls escaped past that body's own `catch`.
         auto result = exceptionHandler->handleUserException(
             e, instructionPointer, currentFinallyOffset, savedCallStackDepth);
+        if (!result.handled && callStack.size() > savedCallStackDepth)
+            return rejectAsyncFrame(e);
         if (!result.handled || callStack.size() <= savedCallStackDepth)
             return false;
 

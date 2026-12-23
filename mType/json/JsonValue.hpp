@@ -44,6 +44,7 @@ namespace json
         static std::shared_ptr<JsonValue> integer(int64_t v);
         static std::shared_ptr<JsonValue> floating(double v);
         static std::shared_ptr<JsonValue> string(const std::string& v);
+        static std::shared_ptr<JsonValue> string(std::string&& v);
         static std::shared_ptr<JsonValue> array();
         static std::shared_ptr<JsonValue> object();
 
@@ -69,6 +70,7 @@ namespace json
         // Mutators for building
         void addToArray(std::shared_ptr<JsonValue> item);
         void setProperty(const std::string& key, std::shared_ptr<JsonValue> value);
+        void setProperty(std::string&& key, std::shared_ptr<JsonValue> value);
         bool hasProperty(const std::string& key) const;
         std::shared_ptr<JsonValue> getProperty(const std::string& key) const;
 

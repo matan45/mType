@@ -832,27 +832,6 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-650 lib/Object.mt Bodies Still Win When Imported",
                         passPath + "myt650ObjectLibImported.mt");
 
-        // === MYT-726: equality covers inherited fields; super.m() finds it ===
-        for (const char* fixture : {"myt726InheritedFieldEquality", "myt726ShadowedFieldEquality",
-                                    "myt726SkippedChildEquality", "myt726CyclicEquality", "myt726SuperMethods",
-                                    "myt726SuperObjectLibImported"})
-        {
-            addOutputVerificationTest(std::string("MYT-726 ") + fixture, passPath + fixture + ".mt");
-            addMtcRoundTripTest(std::string("MYT-726 ") + fixture + " (.mtc)", passPath + fixture + ".mt");
-        }
-        addOutputVerificationTest("Generated Equals Is Symmetric", passPath + "generatedEqualsSymmetric.mt");
-        addMtcRoundTripTest("Generated Equals Is Symmetric (.mtc)", passPath + "generatedEqualsSymmetric.mt");
-        addOutputVerificationTest("MYT-726 Inherited Equality In Hot Code", passPath + "myt726EqualityHot.mt");
-        // === A redeclared field: each class reads and writes its own slot ===
-        for (const char* fixture : {"redeclaredFieldSlots", "redeclaredFieldKinds", "redeclaredFieldSlotsHot"})
-        {
-            addOutputVerificationTest(fixture, passPath + fixture + ".mt");
-            addMtcRoundTripTest(std::string(fixture) + " (.mtc)", passPath + fixture + ".mt");
-        }
-        addTestFromFile("MYT-726 super Method No Ancestor Has",
-                        errorPath + "myt726SuperMethodMissing.mt",
-                        TestType::ERROR_EXPECTED,
-                        "Instance method 'nope' not found in class 'Top'");
         // === MYT-718: a bare call names an inherited method, as `this.m()` ===
         // It was "Function 'm' not found", or called a free function `m`.
         for (const auto& [name, fixture] : std::initializer_list<std::pair<const char*, const char*>>{
@@ -897,6 +876,27 @@ namespace tests::testSuite
                         errorPath + "myt718BareInheritedVoidValue.mt",
                         TestType::ERROR_EXPECTED, "Cannot use the result of 'log()' as a value");
 
+        // === MYT-726: equality covers inherited fields; super.m() finds it ===
+        for (const char* fixture : {"myt726InheritedFieldEquality", "myt726ShadowedFieldEquality",
+                                    "myt726SkippedChildEquality", "myt726CyclicEquality", "myt726SuperMethods",
+                                    "myt726SuperObjectLibImported"})
+        {
+            addOutputVerificationTest(std::string("MYT-726 ") + fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest(std::string("MYT-726 ") + fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
+        addOutputVerificationTest("Generated Equals Is Symmetric", passPath + "generatedEqualsSymmetric.mt");
+        addMtcRoundTripTest("Generated Equals Is Symmetric (.mtc)", passPath + "generatedEqualsSymmetric.mt");
+        addOutputVerificationTest("MYT-726 Inherited Equality In Hot Code", passPath + "myt726EqualityHot.mt");
+        // === A redeclared field: each class reads and writes its own slot ===
+        for (const char* fixture : {"redeclaredFieldSlots", "redeclaredFieldKinds", "redeclaredFieldSlotsHot"})
+        {
+            addOutputVerificationTest(fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest(std::string(fixture) + " (.mtc)", passPath + fixture + ".mt");
+        }
+        addTestFromFile("MYT-726 super Method No Ancestor Has",
+                        errorPath + "myt726SuperMethodMissing.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'nope' not found in class 'Top'");
         // === MYT-722: a method call on a primitive static or bare field ===
         addOutputVerificationTest("MYT-722 Method Call On A Static Primitive Field",
                         passPath + "myt722StaticFieldReceiver.mt");

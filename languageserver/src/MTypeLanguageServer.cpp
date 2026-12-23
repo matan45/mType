@@ -134,7 +134,10 @@ namespace mtype::lsp
         registerNotificationHandlers();
     }
 
-    MTypeLanguageServer::~MTypeLanguageServer() = default;
+    MTypeLanguageServer::~MTypeLanguageServer()
+    {
+        stopBackgroundWork();
+    }
 
     void MTypeLanguageServer::onRequest(const std::string& method, RequestHandler handler)
     {
@@ -362,11 +365,11 @@ namespace mtype::lsp
         // WorkspaceSymbolIndex::waitForReady().
         auto idx = workspaceIndex_;
         std::string root = workspaceRoot;
-        workspaceIndexReady_ = std::async(std::launch::async,
-            [idx, root]() {
-                idx->buildFromWorkspace(root);
-            }).share();
-        workspaceIndex_->setReadyFuture(workspaceIndexReady_);
+        auto scan = std::make_shared<std::packaged_task<void()>>([idx, root]() {
+            idx->buildFromWorkspace(root);
+        });
+        workspaceIndex_->setReadyFuture(scan->get_future().share());
+        workspaceScan_ = util::StackSizedThread(kIndexStackBytes, [scan]() { (*scan)(); });
     }
 
     json MTypeLanguageServer::handleShutdown(const json&)

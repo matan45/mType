@@ -180,6 +180,15 @@ namespace vm::runtime
         {
             value::Value result = interpretLoop();
 
+            // Suspended: savedState has the frames now, and their stack
+            // objects. Popping the script's frame here released objects its
+            // code still used after the await.
+            if (savedState.has_value())
+            {
+                callStack.clear();
+                return result;
+            }
+
             // MYT-197: integer compare against the pre-warmed sentinel.
             // MYT-208: release stack-promoted allocations before pop.
             if (!callStack.empty() && callStack.back().functionName == scriptMainHandle) {

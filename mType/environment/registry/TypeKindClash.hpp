@@ -13,8 +13,8 @@ namespace environment::registry
      * registers; this covers the definitions loaded from bytecode, which have
      * no declaration node (a .mtcLib's, a .mtc's).
      *
-     * Two definitions of the same kind are another matter: the first one is
-     * kept, because libraries repeat the standard library's types.
+     * Two definitions of the same kind are another matter, because libraries
+     * repeat the standard library's types: see TypeDeclarationClash.
      */
     class TypeKindClash
     {
