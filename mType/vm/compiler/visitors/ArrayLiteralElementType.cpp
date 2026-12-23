@@ -1,7 +1,9 @@
 #include "ArrayLiteralElementType.hpp"
+#include <algorithm>
 #include <cstddef>
 #include "GenericScopeHelper.hpp"
 #include "../../../ast/nodes/classes/NewNode.hpp"
+#include "../../../ast/nodes/expressions/ArrayCreationNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::visitors
@@ -224,6 +226,10 @@ namespace vm::compiler::visitors
         {
             return nestedLiteralFits(elementType, nested);
         }
+        if (mentionsTypeParamInScope(ctx, elementType) && isPrimitiveValue(type))
+        {
+            return false; // nothing says that T is a box class
+        }
         if (boxedPrimitive(elementType) == type)
         {
             return true; // a raw `1` in an `Int[]` literal is stored unboxed, as before
@@ -236,10 +242,32 @@ namespace vm::compiler::visitors
 
     bool ArrayLiteralElementType::isUsable(const std::string& elementType, ArrayLiteralNode* literal) const
     {
-        return isConcrete(elementType) && genericElementsMatch(elementType, literal);
+        const bool named = mentionsTypeParamInScope(ctx, elementType)
+            ? namesTypes(elementType, true) && typeParameterRowsMatch(elementType, literal)
+            : isConcrete(elementType);
+        return named && genericElementsMatch(elementType, literal);
+    }
+
+    bool ArrayLiteralElementType::typeParameterRowsMatch(const std::string& elementType,
+                                                         ArrayLiteralNode* literal) const
+    {
+        if (!TypeConversionUtils::hasArraySuffix(elementType))
+        {
+            return true;
+        }
+        const auto& elements = literal->getElements();
+        return std::all_of(elements.begin(), elements.end(), [](const auto& element) {
+            return isNullLiteral(element.get()) || dynamic_cast<ArrayLiteralNode*>(element.get()) ||
+                   dynamic_cast<ast::ArrayCreationNode*>(element.get());
+        });
     }
 
     bool ArrayLiteralElementType::isConcrete(const std::string& typeName) const
+    {
+        return namesTypes(typeName, false);
+    }
+
+    bool ArrayLiteralElementType::namesTypes(const std::string& typeName, bool allowTypeParameters) const
     {
         const auto identifiers = TypeConversionUtils::typeIdentifiers(typeName);
         if (identifiers.empty())
@@ -250,7 +278,11 @@ namespace vm::compiler::visitors
         {
             if (isTypeParamInScope(ctx, identifier))
             {
-                return false;
+                if (!allowTypeParameters)
+                {
+                    return false;
+                }
+                continue;
             }
             if (!isPrimitiveElement(identifier) && !ctx.env->findClass(identifier) &&
                 !ctx.env->findInterface(identifier))
