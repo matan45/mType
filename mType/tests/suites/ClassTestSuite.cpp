@@ -791,5 +791,21 @@ namespace tests::testSuite
                         passPath + "myt650NativeObjectMethods.mt");
         addOutputVerificationTest("MYT-650 lib/Object.mt Bodies Still Win When Imported",
                         passPath + "myt650ObjectLibImported.mt");
+
+        // === MYT-722: a method call on a primitive static or bare field ===
+        addOutputVerificationTest("MYT-722 Method Call On A Static Primitive Field",
+                        passPath + "myt722StaticFieldReceiver.mt");
+        addOutputVerificationTest("MYT-722 Method Call On A Bare Primitive Field",
+                        passPath + "myt722BareFieldReceiver.mt");
+        addOutputVerificationTest("MYT-722 Method Call On A Static Primitive Field, Hot",
+                        passPath + "myt722StaticFieldReceiverHot.mt");
+        addTestFromFile("MYT-722 Call On A Bare Static Field Is Checked",
+                        errorPath + "myt722BareStaticWrongArg.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'add' parameter 1 expects int but got string");
+        addTestFromFile("MYT-722 Unknown Method On A Static Primitive Field",
+                        errorPath + "myt722StaticFieldNoSuchMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method not found: nope");
     }
 }

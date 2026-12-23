@@ -206,6 +206,12 @@ namespace vm::compiler::types
         std::shared_ptr<runtimeTypes::klass::FieldDefinition>
         resolveQualifiedStaticField(const std::string& varName) const;
 
+        // MYT-722: the static field a bare name reads inside a class (its own
+        // or an inherited one); nullptr if none. Its type was unknown, so
+        // calls on it went unchecked.
+        std::shared_ptr<runtimeTypes::klass::FieldDefinition>
+        resolveBareStaticField(const std::string& name) const;
+
         // Normalizes a field's declared (ValueType, typeName) pair: array forms
         // ([]/Array<...>) collapse to ARRAY and the boxed primitive names
         // (Int/Float/Bool/String) map to their primitive ValueType when they do
