@@ -83,7 +83,7 @@ namespace parser::utilities
             throw ParseException("Expected annotation name after '@'", tokenStream.current().location);
         }
 
-        std::string annotationName = std::string(tokenStream.current().stringValue);
+        std::string annotationName = tokenStream.typeName();
         SourceLocation annotationLocation = tokenStream.current().location;
         tokenStream.advance();
 
@@ -165,7 +165,7 @@ namespace parser::utilities
                     throw ParseException("Expected class identifier in annotation argument list",
                                          tokenStream.current().location);
                 }
-                classNames.push_back(std::string(tokenStream.current().stringValue));
+                classNames.push_back(tokenStream.typeName());
                 tokenStream.advance();
                 if (tokenStream.current().type == TokenType::COMMA)
                 {
@@ -340,7 +340,7 @@ namespace parser::utilities
             {
                 return parseExpr();
             }
-            std::string v = std::string(tok.stringValue);
+            std::string v = tokenStream.typeName();
             tokenStream.advance();
             return ParsedValue::ofValue(TypedAnnotationValue::makeClassRef(std::move(v)));
         }

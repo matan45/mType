@@ -1436,8 +1436,8 @@ namespace tests::testSuite
                 require(countOf(probe.listed, "Int") == 1, "Int should be listed once");
                 require(countOf(probe.listed, "MyInt") == 0, "the alias MyInt should not be listed");
                 require(countOf(probe.listed, "CatalogProbeBox") == 1, "CatalogProbeBox should be listed");
-                require(probe.answers == std::vector<int>{ 1, 1, 1 },
-                        "hasClass should be 1 for Int, its alias MyInt and CatalogProbeBox");
+                require(probe.answers == std::vector<int>{ 1, 0, 1 },
+                        "hasClass should be 1 for Int and CatalogProbeBox; MyInt is a name of the script's file only");
                 require(probe.listed == ::reflection::ProgramCatalog::classNames(env, std::nullopt),
                         "listClasses should list what Library.getClasses lists (ProgramCatalog)");
 

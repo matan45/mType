@@ -174,12 +174,15 @@ namespace vm::compiler::visitors
         // MYT-608: an unqualified static call inside a class compiles as its
         // qualified form `S::m(...)`, so it gets that path's overload
         // resolution, type-argument inference and argument checks.
-        if (auto qualified = types::UnqualifiedCallTarget::staticCall(
-                ctx.currentClassNode, ctx.inInstanceMethod, ctx.inStaticMethod, *ctx.env,
-                functionName, arguments.size()))
+        // A free function imported under an alias compiles under its own name.
+        else
         {
-            functionName = *qualified;
+            functionName = types::UnqualifiedCallTarget::nameOf(
+                *node, ctx.currentClassNode, ctx.inInstanceMethod, ctx.inStaticMethod, *ctx.env);
         }
+
+        // Such a call never names a method, whatever the class calls its own.
+        const bool callsImport = functionName != node->getFunctionName() && functionName == node->getImportedName();
 
         // Resolve overload FIRST for regular function calls — generic type binding
         // setup needs the mangled name to find the correct metadata.
@@ -190,7 +193,7 @@ namespace vm::compiler::visitors
             // overload's metadata, like a free generic function call.
             resolvedFunctionName = resolveStaticCallMetadataName(node, functionName);
         }
-        else if (!(ctx.inInstanceMethod || ctx.inStaticMethod))
+        else if (callsImport || !(ctx.inInstanceMethod || ctx.inStaticMethod))
         {
             bool hasGenericTypeArgs = node->hasGenericTypeArguments();
             std::vector<std::string> genericTypeArgs = hasGenericTypeArgs ? node->getGenericTypeArguments() : std::vector<std::string>{};
@@ -238,7 +241,7 @@ namespace vm::compiler::visitors
         {
             emitStaticMethodCall(node, functionName, arguments);
         }
-        else if ((ctx.inInstanceMethod || ctx.inStaticMethod) && ctx.currentClassNode)
+        else if (!callsImport && (ctx.inInstanceMethod || ctx.inStaticMethod) && ctx.currentClassNode)
         {
             emitMethodCallInClassContext(node, functionName, arguments);
         }

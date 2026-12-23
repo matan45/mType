@@ -58,7 +58,7 @@ so no bump). Implementations are in `mType/plugin/PluginHost.cpp`.
 
 | Entry | Declared | Path |
 |---|---|---|
-| `hasClass` | `:143` | core since MYT-559 (`ProgramCatalog::findClass`): an import alias counts, a compiler-internal name does not |
+| `hasClass` | `:143` | core since MYT-559 (`ProgramCatalog::findClass`): a script's import alias (a name of its file only) and a compiler-internal name do not count |
 | `listClasses` | `:153` | core since MYT-559 (`ProgramCatalog::classNames`): what `Library.getClasses` lists |
 | `hasFunction` / `listFunctions` | `:144,154` | core since MYT-657 (`ProgramCatalog::hasFunction` / `functionNames`): one byte-order list of functions and natives, internal names left out except `__native__` ones |
 | `makeObject` | `:105` | VM (`VirtualMachine::createObject`, no constructor arguments); with no program loaded, a bare instance with no constructor run |

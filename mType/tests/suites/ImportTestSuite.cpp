@@ -280,6 +280,30 @@ namespace tests::testSuite
         addOutputVerificationTest("Import Interface - Alias Syntax",
                         "mType/tests/testFiles/import/pass/library/importInterfaceAlias.mt");
 
+        // An alias is replaced by the imported name while its file is parsed,
+        // so nothing in the bytecode depends on it.
+        const std::string aliasPass = "mType/tests/testFiles/import/pass/alias/";
+        for (const char* script : {"aliasEverywhere", "aliasFunctions", "aliasOwnInEachFile"})
+        {
+            const std::string path = aliasPass + script + ".mt";
+            addOutputVerificationTest(std::string("Import Alias - ") + script, path);
+            addMtcRoundTripTest(std::string("Import Alias (.mtc) - ") + script, path);
+        }
+        const std::string aliasError = "mType/tests/testFiles/import/error/alias/";
+        addTestFromFile("Import Alias - Not Visible In Another File", aliasError + "aliasOfAnotherFile.mt",
+                        TestType::ERROR_EXPECTED, "Undefined class or interface: 'Crate'");
+        addTestFromFile("Import Alias - Class Of The Same Name", aliasError + "aliasRedeclaredClass.mt",
+                        TestType::ERROR_EXPECTED, "'Crate' is the import alias of 'Box' in this file");
+        addTestFromFile("Import Alias - Function Of The Same Name", aliasError + "aliasRedeclaredFunction.mt",
+                        TestType::ERROR_EXPECTED, "'dbl' is the import alias of 'twice' in this file");
+        addTestFromFile("Import Alias - Type Parameter Of The Same Name",
+                        aliasError + "aliasRedeclaredTypeParameter.mt",
+                        TestType::ERROR_EXPECTED, "'Item' is the import alias of 'ShapeError' in this file");
+        addTestFromFile("Import Alias - One Alias For Two Symbols", aliasError + "aliasForTwoSymbols.mt",
+                        TestType::ERROR_EXPECTED, "'Thing' already names the imported 'Box'");
+        addTestFromFile("Import Alias - One Name From Two Libraries", aliasError + "aliasFromTwoLibraries.mt",
+                        TestType::ERROR_EXPECTED, "'Vector2' is already imported from library 'mathLib'");
+
         // Library Import Error Tests
         addTestFromFile("Import Lib - Empty Name Error",
                         "mType/tests/testFiles/import/error/library/importLibEmptyName.mt",

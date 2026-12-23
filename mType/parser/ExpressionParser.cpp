@@ -732,8 +732,10 @@ namespace parser
             }
 
             std::vector<std::unique_ptr<ASTNode>> arguments = parseArgumentsWithParentheses();
-            return std::make_unique<FunctionCallNode>(funcName, std::move(arguments), genericTypeArguments,
-                                                      tokenStream.current().location);
+            auto call = std::make_unique<FunctionCallNode>(funcName, std::move(arguments), genericTypeArguments,
+                                                           tokenStream.current().location);
+            call->setImportedName(tokenStream.importAliases().resolve(funcName));
+            return call;
         }
 
         throw ParseException("Invalid function call target", tokenStream.current().location);
@@ -807,7 +809,8 @@ namespace parser
 
         if (auto varNode = dynamic_cast<VariableNode*>(expr.get()))
         {
-            auto parts = QualifiedNameParser::parseQualifiedIdentifierChain(tokenStream, varNode->getName());
+            auto parts = QualifiedNameParser::parseQualifiedIdentifierChain(
+                tokenStream, tokenStream.importAliases().resolve(varNode->getName()));
 
             // MYT-605: `Lim::MAX < n` is a comparison. Only a `<...>(` that
             // reads as a type-argument list is a generic call (`Cls::m<Num>(x)`),
@@ -1209,7 +1212,7 @@ namespace parser
 
         if (tokenStream.check(TokenType::IDENTIFIER))
         {
-            typeArg = std::string(tokenStream.current().stringValue);
+            typeArg = tokenStream.typeName();
             tokenStream.advance();
 
             if (tokenStream.check(TokenType::LESS))

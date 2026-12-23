@@ -12,9 +12,9 @@ namespace parser
     using namespace token;
     using namespace errors;
 
-    Parser::Parser(Lexer& lex, std::unique_ptr<services::ImportManager> manager)
+    Parser::Parser(Lexer& lex, std::unique_ptr<services::ImportManager> manager, ImportAliasMode aliasMode)
         : importManager(std::move(manager)),
-          tokenStream(std::make_unique<TokenStream>(lex)),
+          tokenStream(std::make_unique<TokenStream>(lex, aliasMode)),
           context(std::make_unique<ParseContext>(this)),
           statementParser(std::make_unique<StatementParser>(*tokenStream, *context)),
           expressionParser(std::make_unique<ExpressionParser>(*tokenStream, *context)),

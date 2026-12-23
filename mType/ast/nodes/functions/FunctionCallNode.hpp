@@ -13,6 +13,7 @@ namespace ast::nodes::functions
         std::string functionName;
         std::vector<std::unique_ptr<ASTNode>> arguments;
         std::vector<std::string> genericTypeArguments; // For function<Type>() calls
+        std::string importedName;                      // "" = the name as written
 
     public:
         // Primary constructor with generic type arguments
@@ -32,6 +33,12 @@ namespace ast::nodes::functions
         void setFunctionName(const std::string& funcName);
         void setArguments(std::vector<std::unique_ptr<ASTNode>> args);
         void setGenericTypeArguments(const std::vector<std::string>& genericArgs);
+
+        /// The function the call names when no method of the calling class has
+        /// the written name: an import alias (`import { twice as dbl }`) names
+        /// the imported function; otherwise getFunctionName().
+        const std::string& getImportedName() const;
+        void setImportedName(const std::string& name);
 
         void addArgument(std::unique_ptr<ASTNode> arg);
         size_t getArgumentCount() const;
