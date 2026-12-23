@@ -198,7 +198,7 @@ Result
    - `-release` flag enables full optimizations
    - Bytecode includes class metadata, constant pool, debug information
 
-3. **Execute Bytecode**: `mType script.mtc`
+3. **Execute Bytecode**: `mType --run-cached script.mtc`
    - Loads and deserializes bytecode
    - Registers class metadata
    - Executes via VM
