@@ -13,6 +13,8 @@
 #include "../utils/ProjectConfigProvider.hpp"
 #include "ImportSummary.hpp"
 
+namespace ast::nodes::statements { class ProgramNode; }
+
 namespace mtype::lsp {
 
 // Forward declaration
@@ -152,6 +154,15 @@ private:
     // library's Class.mt too.
     void mergeImplicitReflection(const Document& doc, bool astIsCurrent, MergeTarget& target,
                                  std::unordered_set<std::string>& visited, ImportSummary& summary);
+    // ImportResolver_Duplicates.cpp: a name declared both here and in an
+    // imported file, or in two imported files.
+    void reportDuplicateTypes(const Document& doc, const std::string& docPath,
+                              const std::unordered_set<std::string>& visited, ImportSummary& summary);
+    std::optional<errors::SourceLocation> importThatBrings(const ast::nodes::statements::ProgramNode& program,
+                                                           const std::string& docPath, const std::string& file);
+
+    void reportMissingProxyLibrary(const Document& doc, const std::string& docPath,
+                                   const std::unordered_set<std::string>& visited, ImportSummary& summary) const;
     std::optional<errors::SourceLocation> importedGetClassCall(const std::unordered_set<std::string>& visited) const;
     std::string importedReflectionLibrary(const std::unordered_set<std::string>& visited) const;
     std::optional<util::LibraryNameClash> reflectionClash(const Document& doc, const std::string& classFile,

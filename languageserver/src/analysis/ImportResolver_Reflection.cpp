@@ -1,10 +1,12 @@
 #include "ImportResolver.hpp"
 #include "../utils/ImportPathResolver.hpp"
 #include "../utils/UriUtils.hpp"
+#include "../../../mType/ast/nodes/classes/InterfaceNode.hpp"
 #include "../../../mType/ast/nodes/statements/ProgramNode.hpp"
 #include "../../../mType/ast/utils/ReflectionDeclarations.hpp"
 #include "../../../mType/diagnostics/DiagnosticBuilder.hpp"
 #include "../../../mType/diagnostics/ErrorCodeRegistry.hpp"
+#include "../../../mType/optimizer/passes/proxy/ProxyPolicy.hpp"
 #include "../../../mType/util/StandardLibraryRoots.hpp"
 
 #include <algorithm>
@@ -27,10 +29,13 @@ const ast::nodes::statements::ProgramNode* programOf(const Document& doc) {
                            : dynamic_cast<const ast::nodes::statements::ProgramNode*>(doc.ast.front().get());
 }
 
-// Half-typed code (`p.getClass().`) has no AST that shows the call.
+// Half-typed code (`p.getClass().`, or a bare `getClass().` in a method) has
+// no AST that shows the call. A declaration of that name is not a call.
 bool textCallsGetClass(const std::string& content) {
-    static const std::regex call("\\.\\s*getClass\\s*\\(\\s*\\)");
-    return content.find("getClass") != std::string::npos && std::regex_search(content, call);
+    if (content.find("getClass") == std::string::npos) return false;
+    static const std::regex use("(function\\s+)?\\bgetClass\\s*\\(\\s*\\)");
+    const std::sregex_iterator uses(content.begin(), content.end(), use);
+    return std::any_of(uses, std::sregex_iterator(), [](const std::smatch& match) { return !match[1].matched; });
 }
 
 // Just past the word that starts at `start` (1-based line and column).
@@ -119,6 +124,27 @@ void ImportResolver::mergeImplicitReflection(const Document& doc, bool astIsCurr
     summary.problems.push_back(problemAt(doc, *docCall, missing.message)
         .withSourceException("ClassNotFoundException")
         .withData("missingName", constants::stdlib::reflect::CLASS)
+        .withData("importFile", missing.importFile)
+        .build());
+}
+
+// A @Proxyable interface of the document that gets a proxy class needs
+// lib/reflect's Proxy.mt, as in the compiler's requireProxyLibrary.
+void ImportResolver::reportMissingProxyLibrary(const Document& doc, const std::string& docPath,
+                                               const std::unordered_set<std::string>& visited,
+                                               ImportSummary& summary) const {
+    namespace reflect = constants::stdlib::reflect;
+    const auto* program = programOf(doc);
+    if (!program || !summary.complete || summary.typeNames.count(reflect::INVOCATION_HANDLER) > 0
+        || (projectConfig_ && projectConfig_->ignoredOutsidePaths())) {
+        return;
+    }
+    const auto* iface = optimizer::passes::proxy::ProxyPolicy::firstProxied({program});
+    if (!iface) return;
+    const auto missing = util::missingProxyLibrary(librarySearch(docPath, visited), UriUtils::uriToFilePath(doc.uri));
+    summary.problems.push_back(problemAt(doc, iface->getLocation(), missing.message)
+        .withSourceException("ClassNotFoundException")  // offers the import
+        .withData("missingName", reflect::PROXY)
         .withData("importFile", missing.importFile)
         .build());
 }

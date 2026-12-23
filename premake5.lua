@@ -608,6 +608,7 @@ project "mtype-language-server-lib"
       "mType/ast/GenericTypeSubstitutionContext.cpp",
       "mType/ast/nodes/**/*.cpp",
       "mType/ast/utils/GenericTypeConversionUtils.cpp",
+      "mType/ast/utils/InterfaceShape.cpp",
 
       "mType/environment/Environment.cpp",
       "mType/environment/EnvironmentBuilder.cpp",
@@ -682,6 +683,10 @@ project "mtype-language-server-lib"
       "mType/optimizer/passes/lombok/LombokPolicy.cpp",
       "mType/optimizer/passes/lombok/LombokCodegen.cpp",
       "mType/optimizer/passes/lombok/LombokBuilderCodegen.cpp",
+
+      -- MYT-718: which interfaces get a proxy class, for the error about a
+      -- missing import of lib/reflect's Proxy.mt.
+      "mType/optimizer/passes/proxy/ProxyPolicy.cpp",
 
       "mType/circularDependency/CircularDependencyDetector.cpp",
       "mType/circularDependency/DependencyPatternAnalyzer.cpp",

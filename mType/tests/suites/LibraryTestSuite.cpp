@@ -165,6 +165,7 @@ namespace tests::testSuite
         setupMainExtendsLibTests();
         setupGenericArgumentTests();
         setupSharedProgramTests();
+        setupKindClashTests();
         setupProcessStateTests();
         setupWorkerThreadTests();
         setupNetErrorTests();

@@ -11,6 +11,7 @@
 #include "../../../mType/ast/nodes/classes/SuperMemberAccessNode.hpp"
 #include "../../../mType/ast/nodes/classes/SuperMemberAssignmentNode.hpp"
 #include "../../../mType/ast/nodes/expressions/VariableNode.hpp"
+#include "../../../mType/ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../mType/ast/nodes/statements/MemberAssignmentNode.hpp"
 #include "../../../mType/environment/Environment.hpp"
 
@@ -122,6 +123,22 @@ namespace mtype::lsp::analysis
             if (!cls) return std::nullopt;
             return MemberTarget{hit->isStatic ? hit->owner : cls->getClassName(), word, hit->isStatic, true, false};
         }
+
+        // MYT-718 — a bare call of a method of the enclosing class, own or
+        // inherited: `this.word(...)`, or a static one's `Owner::word(...)`.
+        std::optional<MemberTarget> bareMethodTarget(const ReceiverTypeResolver& resolver,
+                                                     const std::vector<std::unique_ptr<ast::ASTNode>>& roots,
+                                                     int line, int col, const std::string& word)
+        {
+            const auto* call = findFunctionCallAt(roots, line, col, word);
+            const auto* cls = call ? findEnclosingClass(roots, line, col) : nullptr;
+            if (!cls) return std::nullopt;
+            for (const auto& hit : resolver.bareMethodHits(word)) {
+                if (hit.params.size() != call->getArgumentCount()) continue;
+                return MemberTarget{hit.isStatic ? hit.owner : cls->getClassName(), word, hit.isStatic, false, false};
+            }
+            return std::nullopt;
+        }
     }
 
     const ast::nodes::statements::MemberAssignmentNode* findMemberAssignmentAt(
@@ -202,6 +219,7 @@ namespace mtype::lsp::analysis
             target.isField = true;
             return target;
         }
+        if (auto target = bareMethodTarget(resolver, roots, line, col, word)) return target;
         return bareFieldTarget(resolver, roots, tokens, line, col, word);
     }
 

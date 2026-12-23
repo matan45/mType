@@ -7,6 +7,7 @@
 #include "../types/RecordedType.hpp"
 #include "../types/TypeConversionUtils.hpp"
 #include <cstddef>
+#include <stdexcept>
 #include "../validation/AnnotationValidator.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../environment/registry/MethodDefinition.hpp"
@@ -14,6 +15,7 @@
 #include "../environment/registry/ConstructorDefinition.hpp"
 #include "../environment/registry/InterfaceDefinition.hpp"
 #include "../environment/registry/InterfaceRegistry.hpp"
+#include "../environment/registry/TypeKindClash.hpp"
 #include "../types/UnifiedType.hpp"
 #include "../ast/GenericType.hpp"
 #include "../ast/nodes/annotations/AnnotationNode.hpp"
@@ -51,8 +53,23 @@ namespace services
         ParentRelinker::relink(*classRegistry);
     }
 
+    void BytecodeService::requireNoLibraryTypeOfOtherKind(const vm::bytecode::BytecodeProgram& program) const
+    {
+        using environment::registry::TypeKindClash;
+        const auto check = [this](const std::string& name, TypeKindClash::Kind kind)
+        {
+            if (const auto clash = TypeKindClash::withLibrary(*environment, name, kind))
+            {
+                throw std::runtime_error("Symbol conflict: " + *clash);
+            }
+        };
+        for (const auto& classMeta : program.getClasses()) check(classMeta.name, TypeKindClash::Kind::Class);
+        for (const auto& ifaceMeta : program.getInterfaces()) check(ifaceMeta.name, TypeKindClash::Kind::Interface);
+    }
+
     void BytecodeService::registerDefinitions(const vm::bytecode::BytecodeProgram& program)
     {
+        requireNoLibraryTypeOfOtherKind(program);
         registerAnnotationsFromMetadata(program.getAnnotationDeclarations());
         registerInterfacesFromMetadata(program.getInterfaces());
         registerClassesFromMetadata(program.getClasses(), &program);

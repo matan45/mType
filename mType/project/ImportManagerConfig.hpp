@@ -11,6 +11,42 @@
 namespace project
 {
     /**
+     * The aliases of a project by name, with absolute targets: a relative
+     * <Alias Path> means the project's folder, whichever file uses it.
+     * Precedence, lowest first: the workspace's, those of mt_modules/ (from
+     * `mtpm install`), the project's own <Alias> entries.
+     */
+    inline std::unordered_map<std::string, std::string> mergedAliases(
+        const ProjectConfig& config,
+        const std::unordered_map<std::string, std::string>& workspaceAliases = {})
+    {
+        auto merged = workspaceAliases;
+        try
+        {
+            packagemanager::MtModulesManager modulesMgr(config.projectRoot);
+            for (const auto& [name, path] : modulesMgr.getAliases())
+            {
+                merged[name] = path;
+            }
+        }
+        catch (const std::exception&)
+        {
+            // A broken mt_modules/ (permission denied, symlink loop) must not
+            // block projects that do not use it.
+        }
+        for (const auto& [name, path] : config.imports.aliases)
+        {
+            merged[name] = path;
+        }
+
+        for (auto& [name, path] : merged)
+        {
+            path = (std::filesystem::path(config.projectRoot) / path).lexically_normal().string();
+        }
+        return merged;
+    }
+
+    /**
      * Configure an ImportManager from a ProjectConfig.
      * Shared by ProjectBuilder and DependencyGraphBuilder to avoid duplication.
      *
@@ -41,42 +77,10 @@ namespace project
         {
             fs::path absPath = fs::path(config.projectRoot) / searchPath;
             absoluteSearchPaths.push_back(absPath.string());
-            importManager.addAllowedRoot(absPath.string());
         }
         importManager.setSearchPaths(absoluteSearchPaths);
 
-        // Match ProjectBuilder::buildMergedAliases precedence:
-        // workspace aliases < mt_modules aliases < explicit project aliases.
-        auto merged = workspaceAliases;
-        try
-        {
-            packagemanager::MtModulesManager modulesMgr(config.projectRoot);
-            for (const auto& [name, path] : modulesMgr.getAliases())
-            {
-                merged[name] = path;
-            }
-        }
-        catch (const std::exception&)
-        {
-            // A broken mt_modules/ must not block projects that do not use it.
-        }
-
-        for (const auto& [name, path] : config.imports.aliases)
-        {
-            merged[name] = path;
-        }
-        importManager.setPathAliases(merged);
-
-        for (const auto& [_, path] : merged)
-        {
-            if (path.empty()) continue;
-
-            fs::path aliasRoot(path);
-            if (aliasRoot.is_relative())
-            {
-                aliasRoot = fs::path(config.projectRoot) / aliasRoot;
-            }
-            importManager.addAllowedRoot(aliasRoot.lexically_normal().string());
-        }
+        importManager.setPathAliases(mergedAliases(config, workspaceAliases));
+        importManager.allowDeclaredDirectories();
     }
 }

@@ -11,6 +11,7 @@ namespace vm::compiler::registration
     ClassRegistrar::ClassRegistrar(
         std::shared_ptr<environment::Environment> environment,
         bytecode::BytecodeProgram& program,
+        TypeDeclarations& typeDeclarations,
         InterfaceRegistrar* interfaceRegistrar
     )
         : environment(environment)
@@ -18,7 +19,14 @@ namespace vm::compiler::registration
         , interfaceRegistrar(interfaceRegistrar)
         , inheritanceValidator(std::make_unique<ClassInheritanceValidator>(environment->getClassRegistry()))
         , typeSubstitutionService(std::make_shared<::types::TypeSubstitutionService>())
+        , typeDeclarations(typeDeclarations)
     {
+    }
+
+    void ClassRegistrar::beginProgram()
+    {
+        methodsChangingThis.clear();
+        implementsValidated.clear();
     }
 
     void ClassRegistrar::registerClassesForBytecode(ast::ASTNode* node)
@@ -134,11 +142,9 @@ namespace vm::compiler::registration
     void ClassRegistrar::validateSingleClassInheritance(ast::ClassNode* classNode)
     {
         // Only check classes registered from THIS node. Built-in and library
-        // classes that registerSingleClass skipped have no entry. Use find():
-        // operator[] would insert a null entry that registerSingleClass later
-        // dereferences when an import re-registers (e.g. lib/Object.mt).
-        auto seenIt = firstClassNodeByName.find(classNode->getClassName());
-        if (seenIt == firstClassNodeByName.end() || seenIt->second != classNode) return;
+        // classes that registerSingleClass skipped have no entry.
+        const auto* first = typeDeclarations.find(classNode->getClassName());
+        if (!first || first->node != classNode) return;
 
         // Imported files are linked (and so reach here) a second time.
         if (!inheritanceValidated.insert(classNode).second) return;

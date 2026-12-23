@@ -18,6 +18,7 @@ namespace util
         int line = 0;
         int column = 0;
         bool isInterface = false;
+        std::string shape;  // an interface's ast::utils::InterfaceShape
     };
 
     // One name declared by the program and by the reflection library's files.
@@ -45,4 +46,8 @@ namespace util
 
     MissingReflectionLibrary missingReflectionLibrary(const StandardLibrarySearch& search,
                                                       const std::string& callFile);
+
+    /// The same for reflect/Proxy.mt, which the class generated for a
+    /// @Proxyable interface in `file` uses.
+    MissingReflectionLibrary missingProxyLibrary(const StandardLibrarySearch& search, const std::string& file);
 }

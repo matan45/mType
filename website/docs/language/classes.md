@@ -77,6 +77,28 @@ class Derived extends Base {
 }
 ```
 
+Inside an instance method `this.` may be left out, for a member of the class and for an inherited one:
+
+```mtype
+class Counter {
+    protected int count = 0;
+    public constructor() {}
+    public function add(int by): void { count = count + by; }
+}
+
+class Steps extends Counter {
+    public constructor() : super() {}
+    public function walk(): string {
+        add(2);                                   // this.add(2)
+        return getClass().getName() + ": " + count;
+    }
+}
+
+print(new Steps().walk());   // Steps: 2
+```
+
+The call has the type the method declares, as with `this.`. This includes `toString()`, `hashCode()`, `equals(o)` and `getClass()`, which every class has. A method called this way wins over a free function with the same name and number of parameters. A static method has no `this`: there such a call can only be a static method or a free function. A private method of the parent is not inherited.
+
 ## Overriding
 
 A method overrides the inherited method with the same name and the same parameter types. For a generic parent, the types are the ones the `extends` clause gives:
