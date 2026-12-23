@@ -440,12 +440,12 @@ namespace vm::jit
     // the receiver was dereferenced unchecked).
     int64_t jit_get_field_ic(value::Value* dest, const value::Value* object,
                              JitContext* ctx, size_t bytecodeOffset,
-                             uint32_t fieldNameIndex, uint8_t flags = 0);
+                             uint32_t fieldNameIndex);
 
     int64_t jit_set_field_ic(value::Value* destValue, const value::Value* object,
                              const value::Value* newValue,
                              JitContext* ctx, size_t bytecodeOffset,
-                             uint32_t fieldNameIndex, uint8_t flags = 0);
+                             uint32_t fieldNameIndex);
 
     // MYT-346: speculative-inline value-class temp materialisation. Used by
     // emitInlineLocalCopy when the inlined callee body writes its own field(s)

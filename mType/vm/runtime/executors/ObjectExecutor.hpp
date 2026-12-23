@@ -101,7 +101,7 @@ namespace vm::runtime
             }
 
             if (!value::isAnyObject(objectValue)) {
-                utils::ErrorLocationHelper::throwRuntimeError(context, "GET_FIELD requires an object instance");
+                utils::throwNoFieldReceiver(objectValue, context, environment, "GET_FIELD", "access field", fieldName);
             }
 
             // MYT-208: unwrap to raw ObjectInstance* — handles both OBJECT (bridge) and STACK_OBJECT (borrowed raw).
@@ -160,7 +160,7 @@ namespace vm::runtime
             }
 
             if (!value::isAnyObject(objectValue)) {
-                utils::ErrorLocationHelper::throwRuntimeError(context, "SET_FIELD requires an object instance");
+                utils::throwNoFieldReceiver(objectValue, context, environment, "SET_FIELD", "set field", fieldName);
             }
 
             // MYT-208: raw unwrap supports OBJECT and STACK_OBJECT tags.

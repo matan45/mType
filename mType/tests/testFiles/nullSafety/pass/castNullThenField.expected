@@ -1,0 +1,7 @@
+1 / Cannot access field 'size' on null object
+Cannot access field 'size' on null object
+5 / Cannot set field 'size' on null object
+6 / Cannot access field 'size' on null object
+2 / Cannot call method 'grow' on null object
+1 / Cannot access field 'x' on null object
+2000

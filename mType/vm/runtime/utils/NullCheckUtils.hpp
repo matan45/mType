@@ -63,6 +63,27 @@ namespace vm::runtime::utils
     }
 
     /**
+     * A field access on a value that is no object. A receiver the compiler
+     * took for non-null can still be null: a cast drops the `?`
+     * (`A a = (A) maybe; a.x`), and that is a NullPointerException too.
+     */
+    [[noreturn]] inline void throwNoFieldReceiver(
+        const value::Value& receiver,
+        ExecutionContext& context,
+        const std::shared_ptr<environment::Environment>& env,
+        const std::string& opcodeName,
+        const std::string& operation,
+        const std::string& fieldName)
+    {
+        if (isNullValue(receiver))
+        {
+            ErrorLocationHelper::throwUserException(context, env, "NullPointerException",
+                "Cannot " + operation + " '" + fieldName + "' on null object");
+        }
+        ErrorLocationHelper::throwRuntimeError(context, opcodeName + " requires an object instance");
+    }
+
+    /**
      * Evaluates truthiness of a Value.
      * Handles null, primitives, boxed Bool objects, and Bool value objects.
      */

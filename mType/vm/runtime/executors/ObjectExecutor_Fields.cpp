@@ -55,7 +55,7 @@ namespace vm::runtime
         }
 
         if (!value::isAnyObject(objectValue)) {
-            utils::ErrorLocationHelper::throwRuntimeError(context, "GET_FIELD_TYPED requires an object instance");
+            utils::throwNoFieldReceiver(objectValue, context, environment, "GET_FIELD_TYPED", "access field", fieldName);
         }
 
         auto* instance = value::asObjectInstanceRaw(objectValue);
@@ -139,7 +139,7 @@ namespace vm::runtime
         }
 
         if (!value::isAnyObject(objectValue)) {
-            utils::ErrorLocationHelper::throwRuntimeError(context, "SET_FIELD_TYPED requires an object instance");
+            utils::throwNoFieldReceiver(objectValue, context, environment, "SET_FIELD_TYPED", "set field", fieldName);
         }
 
         auto* instance = value::asObjectInstanceRaw(objectValue);
