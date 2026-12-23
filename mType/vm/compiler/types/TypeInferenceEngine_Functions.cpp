@@ -10,8 +10,27 @@
 
 namespace vm::compiler::types
 {
+    // A bare `m()` that is `this.m()` has no metadata under its bare name; what
+    // is found there is a function or a native that only shares the name. Only a
+    // primitive return type is known here: another may mention type parameters.
+    static value::ValueType implicitThisCallType(const ast::MethodNode& target)
+    {
+        const auto declared = target.getGenericReturnType();
+        const value::ValueType type = target.getReturnType();
+        if (declared && declared->toString() != ::types::TypeConversionUtils::getTypeDisplayName(type)) {
+            return value::ValueType::VOID;
+        }
+        const bool isPrimitive = type == value::ValueType::INT || type == value::ValueType::FLOAT ||
+                                 type == value::ValueType::STRING || type == value::ValueType::BOOL;
+        return isPrimitive ? type : value::ValueType::VOID;
+    }
+
     value::ValueType TypeInferenceEngine::inferFunctionCallType(ast::FunctionCallNode* funcCall) const
     {
+        if (const auto* target = UnqualifiedCallTarget::instanceMethod(
+                currentClassNode, inInstanceMethod, funcCall->getFunctionName(), funcCall->getArgumentCount())) {
+            return implicitThisCallType(*target);
+        }
         const auto* funcMetadata = findCallMetadata(
             callNameInContext(funcCall),
             funcCall->getArgumentCount(),

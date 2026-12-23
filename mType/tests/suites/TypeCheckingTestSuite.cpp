@@ -829,5 +829,17 @@ namespace tests::testSuite
         // (it was 2^n: this file did not finish compiling)
         addOutputVerificationTest("Long Binary Operation Chains Compile In Linear Time",
                         passPath + "longBinaryChainCompiles.mt");
+
+        // === A call to a builtin native has the native's return type ===
+        addOutputVerificationTest("Native Return Types Convert",
+                        passPath + "nativeReturnTypes.mt");
+        addTestFromFile("Native Int Result Into A String",
+                        errorPath + "nativeReturnTypeIntToString.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign int to string");
+        addTestFromFile("Native Void Result Used As A Value",
+                        errorPath + "nativeVoidResultUsed.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'print()' as a value: it returns void");
     }
 }
