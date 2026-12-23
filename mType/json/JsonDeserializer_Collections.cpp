@@ -44,17 +44,17 @@ namespace json
 
     value::Value JsonDeserializer::deserializeCollection(
         const std::shared_ptr<JsonValue>& json, const std::string& className,
-        const std::string& context)
+        const std::string& declaredType, const std::string& context)
     {
         std::string collType = json->getProperty("__collection")->asString();
 
         value::Value collection;
         if (collType == "list")
-            collection = deserializeListCollection(json, className, context);
+            collection = deserializeListCollection(json, className, declaredType, context);
         else if (collType == "map")
-            collection = deserializeHashMapCollection(json, context);
+            collection = deserializeHashMapCollection(json, declaredType, context);
         else if (collType == "set")
-            collection = deserializeHashSetCollection(json, context);
+            collection = deserializeHashSetCollection(json, declaredType, context);
         else
             throw errors::RuntimeException(
                 "Unknown collection type '" + collType + "' during JSON deserialization");
@@ -71,19 +71,17 @@ namespace json
 
     value::Value JsonDeserializer::deserializeListCollection(
         const std::shared_ptr<JsonValue>& json, const std::string& className,
-        const std::string& context)
+        const std::string& declaredType, const std::string& context)
     {
         if (className == stdlib::linkedList::NAME)
-            return deserializeLinkedListCollection(json, context);
+            return deserializeLinkedListCollection(json, declaredType, context);
 
         auto classDef = environment->findClass(className);
         if (!classDef)
             throw errors::RuntimeException("Unknown class '" + className + "' during JSON deserialization");
 
         auto instance = value::ObjectInstancePool::getInstance().acquire(classDef);
-
-        if (json->hasProperty("__generics"))
-            applyGenericBindings(instance, json->getProperty("__generics"));
+        bindTypeArguments(instance, json, declaredType);
 
         // MYT-662: without "elements" the collection is empty, not unset.
         static const std::vector<std::shared_ptr<JsonValue>> NO_ELEMENTS;
@@ -129,7 +127,8 @@ namespace json
     }
 
     value::Value JsonDeserializer::deserializeLinkedListCollection(
-        const std::shared_ptr<JsonValue>& json, const std::string& context)
+        const std::shared_ptr<JsonValue>& json, const std::string& declaredType,
+        const std::string& context)
     {
         auto classDef = environment->findClass(stdlib::linkedList::NAME);
         if (!classDef)
@@ -140,9 +139,7 @@ namespace json
             throw errors::RuntimeException("Unknown class 'Node' during JSON deserialization");
 
         auto instance = value::ObjectInstancePool::getInstance().acquire(classDef);
-
-        if (json->hasProperty("__generics"))
-            applyGenericBindings(instance, json->getProperty("__generics"));
+        bindTypeArguments(instance, json, declaredType);
 
         if (!json->hasProperty("elements"))
         {
@@ -242,16 +239,15 @@ namespace json
     }
 
     value::Value JsonDeserializer::deserializeHashMapCollection(
-        const std::shared_ptr<JsonValue>& json, const std::string& context)
+        const std::shared_ptr<JsonValue>& json, const std::string& declaredType,
+        const std::string& context)
     {
         auto classDef = environment->findClass(stdlib::hashMap::NAME);
         if (!classDef)
             throw errors::RuntimeException("Unknown class 'HashMap' during JSON deserialization");
 
         auto instance = value::ObjectInstancePool::getInstance().acquire(classDef);
-
-        if (json->hasProperty("__generics"))
-            applyGenericBindings(instance, json->getProperty("__generics"));
+        bindTypeArguments(instance, json, declaredType);
 
         std::string keyType, valType;
         const auto& bindings = instance->getGenericTypeBindings();
@@ -361,16 +357,15 @@ namespace json
     }
 
     value::Value JsonDeserializer::deserializeHashSetCollection(
-        const std::shared_ptr<JsonValue>& json, const std::string& context)
+        const std::shared_ptr<JsonValue>& json, const std::string& declaredType,
+        const std::string& context)
     {
         auto classDef = environment->findClass(stdlib::hashSet::NAME);
         if (!classDef)
             throw errors::RuntimeException("Unknown class 'HashSet' during JSON deserialization");
 
         auto instance = value::ObjectInstancePool::getInstance().acquire(classDef);
-
-        if (json->hasProperty("__generics"))
-            applyGenericBindings(instance, json->getProperty("__generics"));
+        bindTypeArguments(instance, json, declaredType);
 
         std::string elemType;
         const auto& bindings = instance->getGenericTypeBindings();

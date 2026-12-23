@@ -24,9 +24,13 @@ namespace json
         value::Value fromJsonValue(const std::shared_ptr<JsonValue>& json);
 
         value::Value deserializeObject(const std::shared_ptr<JsonValue>& json,
+                                        const std::string& declaredType = "",
                                         const std::string& context = "");
+        // An object of the class `typeName` names. `declaredType` is the type
+        // of the place it is read for ("Box<Item>"), `context` names that place.
         value::Value deserializeObjectAs(const std::shared_ptr<JsonValue>& json,
-                                          const std::string& className,
+                                          const std::string& typeName,
+                                          const std::string& declaredType,
                                           const std::string& context = "");
 
         // An array of `elementType` ("int", "Item", "int[]"; "Object" when it
@@ -44,9 +48,13 @@ namespace json
             const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
             const std::shared_ptr<JsonValue>& staticJson);
 
-        void applyGenericBindings(
-            std::shared_ptr<runtimeTypes::klass::ObjectInstance>& instance,
-            const std::shared_ptr<JsonValue>& json);
+        // Sets `instance`'s type arguments: the ones "__generics" lists, else
+        // those of `declaredType`, seen through the extends and implements
+        // clauses (an ArrayList read for a List<Item> has T = Item).
+        void bindTypeArguments(
+            const std::shared_ptr<runtimeTypes::klass::ObjectInstance>& instance,
+            const std::shared_ptr<JsonValue>& json,
+            const std::string& declaredType);
 
         // The type `field`, which `owner` (`classDef` or an ancestor)
         // declares, has in `instance`: its type parameters replaced.
@@ -74,15 +82,20 @@ namespace json
         // the collection, for the error of an element.
         value::Value deserializeCollection(const std::shared_ptr<JsonValue>& json,
                                             const std::string& className,
+                                            const std::string& declaredType,
                                             const std::string& context);
         value::Value deserializeListCollection(const std::shared_ptr<JsonValue>& json,
                                                 const std::string& className,
+                                                const std::string& declaredType,
                                                 const std::string& context);
         value::Value deserializeLinkedListCollection(const std::shared_ptr<JsonValue>& json,
+                                                      const std::string& declaredType,
                                                       const std::string& context);
         value::Value deserializeHashMapCollection(const std::shared_ptr<JsonValue>& json,
+                                                   const std::string& declaredType,
                                                    const std::string& context);
         value::Value deserializeHashSetCollection(const std::shared_ptr<JsonValue>& json,
+                                                   const std::string& declaredType,
                                                    const std::string& context);
         // An element of a collection whose type argument is `type` (empty
         // when it is not known: read as the JSON types it).

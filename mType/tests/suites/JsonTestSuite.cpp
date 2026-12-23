@@ -162,6 +162,10 @@ namespace tests::testSuite
         addTestFromFile("Nested Array Element", errorPath + "jsonNestedArrayElement.mt", TestType::ERROR_EXPECTED,
                         "type mismatch for field 'cells': expected int[], got int");
 
+        // === A FIELD'S DECLARED TYPE ARGUMENTS ===
+        addOutputVerificationTest("Declared Type Arguments", passPath + "jsonDeclaredTypeArguments.mt");
+        addMtcRoundTripTest("Declared Type Arguments (.mtc)", passPath + "jsonDeclaredTypeArguments.mt");
+
         // === AN INT TAKES A WHOLE NUMBER IN ITS RANGE ===
         addOutputVerificationTest("Integer Range", passPath + "jsonIntegerRange.mt");
         addTestFromFile("Float Into Int", errorPath + "jsonFloatIntoInt.mt", TestType::ERROR_EXPECTED,

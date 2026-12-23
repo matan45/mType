@@ -11,12 +11,10 @@
 #include "../value/StringPool.hpp"
 #include "../value/ValueShim.hpp"
 #include "../errors/RuntimeException.hpp"
-#include "../types/UnifiedType.hpp"
 #include "../types/TypeConversionUtils.hpp"
 #include "../reflection/core/DefaultedInstance.hpp"
 #include "../reflection/core/MemberLookup.hpp"
 #include "../reflection/core/ReflectedValues.hpp"
-#include <algorithm>
 #include <cmath>
 #include <iomanip>
 #include <optional>
@@ -77,34 +75,6 @@ namespace json
         }
 
         constexpr const char* OBJECT_TYPE = "Object";
-
-        // `type` as convertToFieldType reads it: "int[]" for an array (its
-        // name is only "Array").
-        std::string spellingOf(const ::types::UnifiedType& type)
-        {
-            if (!type.isArray()) return ::types::TypeConversionUtils::stripNullable(type.getName());
-            const auto element = type.getElementType();
-            return (element ? spellingOf(*element) : OBJECT_TYPE) + "[]";
-        }
-
-        // What `classDef`'s extends clauses give the type parameter
-        // `parameter` of its ancestor `owner`; `parameter` itself when they
-        // do not say.
-        std::string boundByExtendsClauses(const runtimeTypes::klass::ClassDefinition& classDef,
-                                          const runtimeTypes::klass::ClassDefinition& owner,
-                                          const std::string& parameter)
-        {
-            const auto levels = classDef.ancestorTypeBindings();
-            size_t level = 0;
-            for (auto parent = classDef.getParentClass(); parent && level < levels.size();
-                 parent = parent->getParentClass(), ++level)
-            {
-                if (parent.get() != &owner) continue;
-                const auto bound = levels[level].find(parameter);
-                return bound != levels[level].end() ? bound->second : parameter;
-            }
-            return parameter;
-        }
     }
 
     JsonDeserializer::JsonDeserializer(std::shared_ptr<environment::Environment> env)
@@ -128,7 +98,7 @@ namespace json
         if (className.ends_with("[]"))
             return convertToFieldType(jsonVal, className);
         if (jsonVal->isObject())
-            return deserializeObjectAs(jsonVal, className);
+            return deserializeObjectAs(jsonVal, className, className);
 
         return fromJsonValue(jsonVal);
     }
@@ -158,6 +128,7 @@ namespace json
     }
 
     value::Value JsonDeserializer::deserializeObject(const std::shared_ptr<JsonValue>& json,
+                                                      const std::string& declaredType,
                                                       const std::string& context)
     {
         if (!json->hasProperty("__type"))
@@ -171,18 +142,22 @@ namespace json
         auto typeProp = json->getProperty("__type");
         std::string className = typeProp->asString();
 
-        return deserializeObjectAs(json, className, context);
+        return deserializeObjectAs(json, className, declaredType, context);
     }
 
     value::Value JsonDeserializer::deserializeObjectAs(
         const std::shared_ptr<JsonValue>& json,
-        const std::string& className,
+        const std::string& typeName,
+        const std::string& declaredType,
         const std::string& context)
     {
         DepthGuard guard(*this);
 
+        const std::string className = ::types::TypeConversionUtils::extractBaseTypeName(typeName);
+        // A "__type" may write its own type arguments ("Box<Item>").
+        const std::string& typeArguments = className.size() < typeName.size() ? typeName : declaredType;
         if (json->hasProperty("__collection"))
-            return deserializeCollection(json, className, context);
+            return deserializeCollection(json, className, typeArguments, context);
 
         auto classDef = environment->findClass(className);
         if (!classDef)
@@ -196,8 +171,7 @@ namespace json
         auto instance = value::ObjectInstancePool::getInstance().acquire(classDef);
 
         // Restore generic bindings first — needed for typed field resolution.
-        if (json->hasProperty("__generics"))
-            applyGenericBindings(instance, json->getProperty("__generics"));
+        bindTypeArguments(instance, json, typeArguments);
 
         // MYT-559: populateInstanceFields visits the inherited fields too.
         populateInstanceFields(instance, classDef, json);
@@ -285,47 +259,6 @@ namespace json
         }
     }
 
-    void JsonDeserializer::applyGenericBindings(
-        std::shared_ptr<runtimeTypes::klass::ObjectInstance>& instance,
-        const std::shared_ptr<JsonValue>& genJson)
-    {
-        if (!genJson || !genJson->isObject()) return;
-
-        for (const auto& [param, typeVal] : genJson->asObject())
-        {
-            if (typeVal && typeVal->isString())
-                instance->setGenericTypeBinding(param, typeVal->asString());
-        }
-    }
-
-    std::string JsonDeserializer::resolveFieldType(
-        const std::shared_ptr<runtimeTypes::klass::FieldDefinition>& field,
-        const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& owner,
-        const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
-        const std::shared_ptr<runtimeTypes::klass::ObjectInstance>& instance)
-    {
-        std::string type = resolveFieldTypeFromDef(field);
-        if (!owner->isGeneric()) return type;
-
-        // `T` or `T[]`: the parameter, then its brackets.
-        std::string brackets;
-        while (::types::TypeConversionUtils::hasArraySuffix(type))
-        {
-            type.resize(type.size() - 2);
-            brackets += "[]";
-        }
-        // MYT-661: an ancestor's parameter is named by the extends clauses
-        // first (`QH extends Holder<Q>`), then by the instance's bindings.
-        if (owner != classDef) type = boundByExtendsClauses(*classDef, *owner, type);
-        const std::string bound = ::types::TypeConversionUtils::stripNullable(instance->resolveGenericType(type));
-        // Nothing binds the parameter: the elements are read as an Object[]'s.
-        const auto& parameters = owner->getGenericParameters();
-        const bool unbound = std::any_of(parameters.begin(), parameters.end(),
-                                         [&](const auto& parameter) { return parameter.name == bound; });
-        if (unbound && !brackets.empty()) return OBJECT_TYPE + brackets;
-        return bound + brackets;
-    }
-
     value::Value JsonDeserializer::convertToFieldType(
         const std::shared_ptr<JsonValue>& json,
         const std::string& targetType,
@@ -367,34 +300,11 @@ namespace json
         if (json->isObject())
         {
             if (json->hasProperty("__type"))
-                return deserializeObject(json, context);
-            return deserializeObjectAs(json, targetType, context);
+                return deserializeObject(json, targetType, context);
+            return deserializeObjectAs(json, targetType, targetType, context);
         }
 
         throwTypeMismatch(json, targetType, context);
-    }
-
-    std::string JsonDeserializer::resolveFieldTypeFromDef(
-        const std::shared_ptr<runtimeTypes::klass::FieldDefinition>& field)
-    {
-        auto uType = field->getUnifiedType();
-        if (uType)
-            return spellingOf(*uType);
-        return valueTypeToString(field->getType());
-    }
-
-    std::string JsonDeserializer::valueTypeToString(value::ValueType type)
-    {
-        switch (type)
-        {
-            case value::ValueType::INT:    return "int";
-            case value::ValueType::FLOAT:  return "float";
-            case value::ValueType::BOOL:   return "bool";
-            case value::ValueType::STRING: return "string";
-            case value::ValueType::OBJECT: return "Object";
-            case value::ValueType::ARRAY:  return "Object[]";
-            default: return "Object";
-        }
     }
 
     std::string JsonDeserializer::describe(const JsonValue& json)
