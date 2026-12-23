@@ -17,6 +17,7 @@
 #include "../../../vm/runtime/VmToStringInvoker.hpp"
 #include "../../../vm/runtime/utils/NativeObjectMethods.hpp"
 #include "../../../vm/runtime/utils/PromiseObjectMethods.hpp"
+#include "../../../vm/runtime/utils/SameClassEquality.hpp"
 #include <optional>
 #include <cmath>
 #include <algorithm>
@@ -326,6 +327,11 @@ namespace environment::registry::builtin
         return Value(vm::runtime::utils::NativeObjectMethods::defaultEquals(*self, args.subspan(1)));
     }
 
+    static Value sameClass_fn(::environment::NativeContext&, std::span<const Value> args)
+    {
+        return Value(args.size() == 2 && vm::runtime::utils::SameClassEquality::sameClass(args[0], args[1]));
+    }
+
     static Value delay_fn(::environment::NativeContext& ctx,
                           std::span<const Value> args)
     {
@@ -453,6 +459,7 @@ namespace environment::registry::builtin
                                         NativeBinder::bind(&defaultHashCode_fn));  // MYT-630
         registry.registerNativeFunction(::constants::call::DEFAULT_EQUALS_NATIVE,
                                         NativeBinder::bind(&defaultEquals_fn));  // MYT-726
+        registry.registerNativeFunction(::constants::call::SAME_CLASS_NATIVE, NativeBinder::bind(&sameClass_fn));
         registry.registerNativeFunction("strLength",      NativeBinder::bind("strLength",      &strLength_fn));
         registry.registerNativeFunction("compareStrings", NativeBinder::bind("compareStrings", &compareStrings_fn));
 

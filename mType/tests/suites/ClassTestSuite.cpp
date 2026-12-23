@@ -802,6 +802,8 @@ namespace tests::testSuite
             addOutputVerificationTest(std::string("MYT-726 ") + fixture, passPath + fixture + ".mt");
             addMtcRoundTripTest(std::string("MYT-726 ") + fixture + " (.mtc)", passPath + fixture + ".mt");
         }
+        addOutputVerificationTest("Generated Equals Is Symmetric", passPath + "generatedEqualsSymmetric.mt");
+        addMtcRoundTripTest("Generated Equals Is Symmetric (.mtc)", passPath + "generatedEqualsSymmetric.mt");
         addOutputVerificationTest("MYT-726 Inherited Equality In Hot Code", passPath + "myt726EqualityHot.mt");
         // === A redeclared field: each class reads and writes its own slot ===
         for (const char* fixture : {"redeclaredFieldSlots", "redeclaredFieldKinds", "redeclaredFieldSlotsHot"})

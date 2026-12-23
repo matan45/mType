@@ -24,5 +24,9 @@ namespace constants {
         // class's own equals; the body of a synthetic equals that covers the
         // fields an inherited one would miss (ObjectEqualityDelegate).
         constexpr const char* DEFAULT_EQUALS_NATIVE = "__defaultEquals";
+
+        // Whether two values are objects of one runtime class: the first test
+        // of a generated equals (StructuralEqualityCodegen).
+        constexpr const char* SAME_CLASS_NATIVE = "__sameClass";
     }
 }

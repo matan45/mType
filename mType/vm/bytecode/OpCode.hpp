@@ -418,8 +418,8 @@ namespace vm::bytecode
         //                       (ints living in the value array).
         //
         // STRUCT_EQ_INT — pops `other` (Object), pops `this`, pushes bool.
-        //   operands[0] = ownerClassNameIndex (constant-pool string idx) for
-        //                 the isClassOf gate.
+        //   operands[0] = ownerClassNameIndex (constant-pool string idx), for
+        //                 the disassembly: both sides must be of one class.
         //   operands[1] = useSuperEquals (0 or 1) — if 1, the runtime first
         //                 calls super.equals(other) via a stub; when false
         //                 short-circuits to false.

@@ -11,15 +11,16 @@
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/BoolNode.hpp"
 #include "../../../ast/nodes/expressions/CastExpression.hpp"
-#include "../../../ast/nodes/expressions/InstanceOfExpression.hpp"
 #include "../../../ast/nodes/expressions/IntegerNode.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../ast/nodes/expressions/UnaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
+#include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../ast/nodes/functions/ReturnNode.hpp"
 #include "../../../ast/nodes/statements/AssignmentNode.hpp"
 #include "../../../ast/nodes/statements/BlockNode.hpp"
 #include "../../../ast/nodes/statements/IfNode.hpp"
+#include "../../../constants/CallConstants.hpp"
 #include "../../../token/TokenType.hpp"
 #include "../../../value/ValueType.hpp"
 
@@ -385,39 +386,30 @@ namespace optimizer::passes::structural_equality
         const std::string castedLocal = "__o";
         std::vector<std::unique_ptr<ASTNode>> stmts;
 
-        // if (!(other isClassOf <Owner>)) return false;
-        auto ownerType = std::make_shared<GenericType>(owner->getClassName());
-        auto instanceCheck = std::make_unique<InstanceOfExpression>(
-            std::make_unique<VariableNode>("other"), ownerType);
-        auto notInstance = std::make_unique<UnaryExpNode>(
-            TokenType::NOT, std::move(instanceCheck));
-
-        std::vector<std::unique_ptr<ASTNode>> earlyFalseStmts;
-        earlyFalseStmts.push_back(std::make_unique<ReturnNode>(
-            std::make_unique<BoolNode>(false)));
-        stmts.push_back(std::make_unique<IfNode>(
-            std::move(notInstance),
-            std::make_unique<BlockNode>(std::move(earlyFalseStmts))));
-
-        // if (composeWithSuper) { if (!super.equals(other)) return false; }
-        // The parent's synthesized equals already checks `other isClassOf
-        // Parent` (which any Owner instance satisfies, since Owner extends
-        // Parent), then compares the parent's own fields. This composes
-        // child checks on top.
+        // if (!super.equals(other)) return false;, or at the root of the chain
+        // if (!__sameClass(this, other)) return false;
+        // The same runtime class on both sides, as Object's default asks: with
+        // `other isClassOf Owner` an A equalled a B extends A with the same
+        // fields, and the B did not equal the A. A parent's pair is generated
+        // too (enforceParentConflictRule), so super.equals has asked already.
+        std::vector<std::unique_ptr<ASTNode>> guardArgs;
+        std::unique_ptr<ASTNode> guard;
         if (composeWithSuper)
         {
-            std::vector<std::unique_ptr<ASTNode>> superArgs;
-            superArgs.push_back(std::make_unique<VariableNode>("other"));
-            auto superCall = std::make_unique<SuperMethodCallNode>("equals", std::move(superArgs));
-            auto notSuper = std::make_unique<UnaryExpNode>(
-                TokenType::NOT, std::move(superCall));
-            std::vector<std::unique_ptr<ASTNode>> superFalseStmts;
-            superFalseStmts.push_back(std::make_unique<ReturnNode>(
-                std::make_unique<BoolNode>(false)));
-            stmts.push_back(std::make_unique<IfNode>(
-                std::move(notSuper),
-                std::make_unique<BlockNode>(std::move(superFalseStmts))));
+            guardArgs.push_back(std::make_unique<VariableNode>("other"));
+            guard = std::make_unique<SuperMethodCallNode>("equals", std::move(guardArgs));
         }
+        else
+        {
+            guardArgs.push_back(std::make_unique<VariableNode>("this"));
+            guardArgs.push_back(std::make_unique<VariableNode>("other"));
+            guard = std::make_unique<FunctionCallNode>(constants::call::SAME_CLASS_NATIVE, std::move(guardArgs));
+        }
+        std::vector<std::unique_ptr<ASTNode>> earlyFalseStmts;
+        earlyFalseStmts.push_back(std::make_unique<ReturnNode>(std::make_unique<BoolNode>(false)));
+        stmts.push_back(std::make_unique<IfNode>(
+            std::make_unique<UnaryExpNode>(TokenType::NOT, std::move(guard)),
+            std::make_unique<BlockNode>(std::move(earlyFalseStmts))));
 
         // <Owner> __o = (<Owner>)other;
         auto castType = std::make_shared<GenericType>(owner->getClassName());

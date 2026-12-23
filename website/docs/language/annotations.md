@@ -227,7 +227,8 @@ print(p1.toString());   // Pair(a=1, b=2)
 
 `equals`/`hashCode` are produced by the structural-equality optimizer pass, so
 two instances with equal fields compare equal and hash alike (suitable for
-`HashMap`/`HashSet` keys). Opting in with `@Data` / `@EqualsAndHashCode` covers
+`HashMap`/`HashSet` keys). Both must be of the same class: an object never equals
+one of a subclass, in either direction. Opting in with `@Data` / `@EqualsAndHashCode` covers
 primitive (`int`/`float`/`bool`/`string`) and object/class-typed fields —
 object fields compare via their own `equals`/`hashCode`. Parameterized-generic
 fields (e.g. `List<T>`, arrays) are not covered: such a class keeps `Object`'s

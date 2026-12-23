@@ -323,7 +323,6 @@ namespace vm::jit
                                 const uint64_t* slots);
     int64_t jit_struct_eq_int(const value::Value* thisVal,
                               const value::Value* otherVal,
-                              const char* className,
                               uint64_t fieldCount,
                               const uint64_t* slots);
 
