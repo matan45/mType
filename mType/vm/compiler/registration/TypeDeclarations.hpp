@@ -24,6 +24,7 @@ namespace vm::compiler::registration
             std::string kind;  // "class" or "interface"
             const ast::ASTNode* node = nullptr;
             errors::SourceLocation location;
+            std::string shape;  // an interface's ast::utils::InterfaceShape
         };
 
         // The first declaration of `name`; null when there is none yet.

@@ -170,9 +170,6 @@ namespace vm::compiler::registration
         // The definition an interface declaration stands for (not registered).
         std::shared_ptr<runtimeTypes::klass::InterfaceDefinition> describeInterface(
             ast::nodes::classes::InterfaceNode* interfaceNode) const;
-        // MYT-598: a second declaration that repeats the first exactly.
-        bool sameShape(const runtimeTypes::klass::InterfaceDefinition& first,
-                       const runtimeTypes::klass::InterfaceDefinition& second) const;
 
         // Helper methods
         std::pair<std::string, std::vector<std::string>> parseGenericInterfaceName(

@@ -321,6 +321,31 @@ void registerDuplicateTypeTests(LspTestHarness& harness) {
         require(error.range.start.line == 1, "expected at the import that brings the second one");
     });
 
+    harness.addTest("MYT-718 two different interfaces with one name", [interfaceText]() {
+        Workspace ws;
+        ws.dir.createFile("ShapeInterface.mt", interfaceText);
+        ws.open("main.mt", "import * from \"ShapeInterface.mt\";\ninterface Shape { function area(): float; }\n");
+        const Diagnostic error = ws.onlyError();
+        requireMessage(error, "duplicate interface declaration: 'Shape'");
+        require(error.range.start.line == 1, "expected at the document's own declaration");
+    });
+
+    harness.addTest("MYT-718 an interface repeated with other names, order and import aliases", []() {
+        Workspace ws;
+        ws.dir.createFile("Item.mt", "class Item { public constructor() {} }\n");
+        ws.dir.createFile("Store.mt",
+            "import { Item } from \"Item.mt\";\n"
+            "interface Store<T> { function put(T value, Item at): void; function <K> get(K key): T?; }\n");
+        ws.open("main.mt",
+            "import { Item as Slot } from \"Item.mt\";\nimport * from \"Store.mt\";\n"
+            "interface Store<E> { function <Q> get(Q q): E?; function put(E e, Slot s): void; }\n");
+        ws.requireClean("the compiler accepts this");
+        ws.docMgr.updateDocument(ws.uri,
+            "import { Item as Slot } from \"Item.mt\";\nimport * from \"Store.mt\";\n"
+            "interface Store<E> { function <Q> get(Q q): E; function put(E e, Slot s): void; }\n", 2);
+        requireMessage(ws.onlyError(), "duplicate interface declaration: 'Store'");
+    });
+
     harness.addTest("MYT-718 no duplicate: one file imported twice, an interface repeated", [interfaceText]() {
         Workspace ws;
         ws.dir.createFile("ShapeInterface.mt", interfaceText);

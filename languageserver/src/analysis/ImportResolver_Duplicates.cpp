@@ -27,10 +27,10 @@ SourceLocation placeOf(const DeclaredType& type) {
     return SourceLocation(type.file, type.line, type.column);
 }
 
-// Two interfaces are left to the compiler, which accepts a second one that
-// repeats the first (MYT-598).
+// As InterfaceRegistrar: an interface that repeats the first one's declaration
+// is accepted (MYT-598).
 bool clashes(const DeclaredType& a, const DeclaredType& b) {
-    return a.name == b.name && !(a.isInterface && b.isInterface);
+    return a.name == b.name && !(a.isInterface && b.isInterface && a.shape == b.shape);
 }
 
 } // namespace

@@ -608,6 +608,7 @@ project "mtype-language-server-lib"
       "mType/ast/GenericTypeSubstitutionContext.cpp",
       "mType/ast/nodes/**/*.cpp",
       "mType/ast/utils/GenericTypeConversionUtils.cpp",
+      "mType/ast/utils/InterfaceShape.cpp",
 
       "mType/environment/Environment.cpp",
       "mType/environment/EnvironmentBuilder.cpp",

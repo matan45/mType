@@ -18,6 +18,7 @@ namespace util
         int line = 0;
         int column = 0;
         bool isInterface = false;
+        std::string shape;  // an interface's ast::utils::InterfaceShape
     };
 
     // One name declared by the program and by the reflection library's files.
