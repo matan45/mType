@@ -809,5 +809,15 @@ namespace tests::testSuite
                         errorPath + "myt722StaticFieldNoSuchMethod.mt",
                         TestType::ERROR_EXPECTED,
                         "Instance method not found: nope");
+
+        // === A static field holding an instance of its own class ===
+        addOutputVerificationTest("Static Field Of Its Own Class",
+                        passPath + "staticSingletonField.mt");
+        addMtcRoundTripTest("Static Field Of Its Own Class (.mtc)",
+                        passPath + "staticSingletonField.mt");
+        addTestFromFile("Instance Field Of Its Own Class Is Still Circular",
+                        errorPath + "staticSingletonInstanceCycle.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Circular instance field initialization detected: Endless -> Endless");
     }
 }
