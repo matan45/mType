@@ -1,6 +1,9 @@
 #include "UnqualifiedCallTarget.hpp"
+#include <algorithm>
 #include <memory>
+#include "GetClassIntrinsic.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
+#include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../environment/Environment.hpp"
@@ -28,25 +31,63 @@ namespace vm::compiler::types
             return false;
         }
 
+        // The declared parameters, without `this`. The built-in Object's methods
+        // have no unified parameters; their others include `this`.
+        size_t parameterCount(const runtimeTypes::klass::MethodDefinition& method)
+        {
+            if (!method.getUnifiedParameters().empty())
+            {
+                return method.getUnifiedParameters().size();
+            }
+            const auto& parameters = method.getParameters();
+            return parameters.size() - (!parameters.empty() && parameters.front().first == "this" ? 1 : 0);
+        }
+
         // An ancestor declares `name` with this arity: +1 static, -1 instance, 0 neither.
         int ancestorDeclares(const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& ancestor,
                              const std::string& name, size_t argCount)
         {
             for (const auto& overload : ancestor->getAllInstanceMethodOverloads(name))
             {
-                if (overload->getUnifiedParameters().size() == argCount)
+                if (parameterCount(*overload) == argCount)
                 {
                     return -1;
                 }
             }
             for (const auto& overload : ancestor->getAllStaticMethodOverloads(name))
             {
-                if (overload->getUnifiedParameters().size() == argCount)
+                if (parameterCount(*overload) == argCount)
                 {
                     return 1;
                 }
             }
             return 0;
+        }
+
+        bool inheritsInstanceMethod(const environment::Environment& env, const std::string& className,
+                                    const std::string& name, size_t argCount)
+        {
+            const auto isInherited = [&](const runtimeTypes::klass::ClassDefinition& ancestor)
+            {
+                const auto overloads = ancestor.getAllInstanceMethodOverloads(name);
+                return std::any_of(overloads.begin(), overloads.end(), [argCount](const auto& overload)
+                {
+                    return parameterCount(*overload) == argCount &&
+                           overload->getAccessModifier() != ast::AccessModifier::PRIVATE;
+                });
+            };
+            const auto classDef = env.findClass(className);
+            for (auto ancestor = classDef ? classDef->getParentClass() : nullptr; ancestor;
+                 ancestor = ancestor->getParentClass())
+            {
+                if (isInherited(*ancestor))
+                {
+                    return true;
+                }
+            }
+            // A value class has no parent, but is an Object as well.
+            const auto object = env.findClass("Object");
+            return object && isInherited(*object);
         }
     }
 
@@ -107,6 +148,27 @@ namespace vm::compiler::types
             }
         }
         return nullptr;
+    }
+
+    ast::MethodCallNode* UnqualifiedCallTarget::inheritedCall(const ast::ClassNode* classNode,
+                                                              bool inInstanceMethod,
+                                                              const environment::Environment& env,
+                                                              ast::FunctionCallNode& call)
+    {
+        const std::string& name = call.getFunctionName();
+        const size_t argCount = call.getArgumentCount();
+        if (!classNode || !inInstanceMethod || name.find("::") != std::string::npos ||
+            instanceMethod(classNode, inInstanceMethod, name, argCount) ||
+            staticCall(classNode, inInstanceMethod, false, env, name, argCount))
+        {
+            return nullptr;
+        }
+        const bool isGetClass = name == GetClassIntrinsic::METHOD && argCount == 0 && !call.hasGenericTypeArguments();
+        if (!isGetClass && !inheritsInstanceMethod(env, classNode->getClassName(), name, argCount))
+        {
+            return nullptr;
+        }
+        return &call.asCallOnThis();
     }
 
     std::string UnqualifiedCallTarget::nameOf(const ast::FunctionCallNode& call,

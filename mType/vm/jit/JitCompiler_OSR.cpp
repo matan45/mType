@@ -400,7 +400,7 @@ namespace vm::jit
         }
 
         cc.end_func();
-        if (!finalizeAndStore(cc, code, codeCache, osrKey, compileCount, bailoutCount))
+        if (!finalizeAndStore(cc, code, codeCache, program.id(), osrKey, compileCount, bailoutCount))
         {
             // Emission succeeded per-opcode but asmjit rejected the IR at
             // finalize/add time — report a distinct reason so --jit-stats
@@ -432,7 +432,7 @@ namespace vm::jit
         };
 
         std::string osrKey = "osr@" + std::to_string(jumpBackOffset);
-        if (codeCache.contains(osrKey))
+        if (codeCache.contains(program.id(), osrKey))
             return true;
 
         OpCode offendingOpcode{};

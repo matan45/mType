@@ -1,0 +1,24 @@
+#pragma once
+#include <cstddef>
+#include <string>
+#include <vector>
+#include "../../bytecode/BytecodeProgram.hpp"
+
+namespace vm::runtime::utils
+{
+    // MYT-719: the program a called function belongs to. metadata is nullptr
+    // when no loaded program defines it.
+    struct FunctionOwner
+    {
+        const bytecode::BytecodeProgram* program = nullptr;
+        size_t programIndex = 0;
+        const bytecode::BytecodeProgram::FunctionMetadata* metadata = nullptr;
+    };
+
+    // The function `name` that a call in `caller` (loaded program number
+    // `callerIndex`) reaches: the caller's own, else the first loaded
+    // program's. Interpreted and compiled calls both resolve with it.
+    FunctionOwner findFunctionOwner(const std::string& name,
+                                    const bytecode::BytecodeProgram* caller, size_t callerIndex,
+                                    const std::vector<const bytecode::BytecodeProgram*>& loadedPrograms);
+}

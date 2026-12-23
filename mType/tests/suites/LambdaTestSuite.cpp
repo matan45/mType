@@ -334,5 +334,32 @@ namespace tests::testSuite
                         errorPath + "myt613LambdaTooManyCaptures.mt",
                         TestType::ERROR_EXPECTED,
                         "A lambda here captures too many variables (130)");
+
+        // === MYT-723: Object's methods on a lambda do not run its body ===
+        addOutputVerificationTest("MYT-723 Object Methods On A Lambda",
+                        passPath + "myt723LambdaObjectMethods.mt");
+        addMtcRoundTripTest("MYT-723 Object Methods On A Lambda (.mtc)",
+                        passPath + "myt723LambdaObjectMethods.mt");
+
+        addOutputVerificationTest("MYT-724 Method.invoke Of An Object Method On A Lambda",
+                        passPath + "myt724LambdaInvokeObjectMethod.mt");
+
+        // === Object's methods do not count for a functional interface ===
+        addOutputVerificationTest("Functional Interface Redeclaring Object's Methods",
+                        passPath + "functionalInterfaceObjectMethods.mt");
+        addMtcRoundTripTest("Functional Interface Redeclaring Object's Methods (.mtc)",
+                        passPath + "functionalInterfaceObjectMethods.mt");
+        addTestFromFile("Lambda For An Interface With equals(int) Too",
+                        errorPath + "functionalInterfaceTwoOwnMethods.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign lambda to non-functional interface 'Two'");
+        addTestFromFile("Lambda Is Checked Against The Interface's Own Method",
+                        errorPath + "functionalInterfaceObjectMethodsArity.mt",
+                        TestType::ERROR_EXPECTED,
+                        "interface method 'run' expects 1 parameter(s)");
+
+        // === print shows a lambda or an array as concatenation does ===
+        addOutputVerificationTest("Print A Lambda And An Array",
+                        passPath + "printLambdaAndArray.mt");
     }
 }

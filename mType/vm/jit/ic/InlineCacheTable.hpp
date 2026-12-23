@@ -1,26 +1,29 @@
 #pragma once
+#include <memory>
 #include <unordered_map>
-#include <cstddef>
+#include <vector>
 #include "InlineCacheTypes.hpp"
+#include "../../bytecode/SiteKey.hpp"
 
 namespace vm::jit::ic
 {
+    // Keyed by site (MYT-719): the programs of a VM share one table.
     class InlineCacheTable
     {
     public:
         InlineCacheTable() = default;
 
         // Field IC access
-        FieldInlineCache& getFieldIC(size_t instructionOffset);
-        bool hasFieldIC(size_t instructionOffset) const;
+        FieldInlineCache& getFieldIC(bytecode::SiteKey site);
+        bool hasFieldIC(bytecode::SiteKey site) const;
 
         // Method IC access
-        MethodInlineCache& getMethodIC(size_t instructionOffset);
-        bool hasMethodIC(size_t instructionOffset) const;
+        MethodInlineCache& getMethodIC(bytecode::SiteKey site);
+        bool hasMethodIC(bytecode::SiteKey site) const;
 
         // Type feedback access
-        TypeFeedback& getTypeFeedback(size_t instructionOffset);
-        bool hasTypeFeedback(size_t instructionOffset) const;
+        TypeFeedback& getTypeFeedback(bytecode::SiteKey site);
+        bool hasTypeFeedback(bytecode::SiteKey site) const;
 
         // Invalidate all caches (e.g., on class redefinition)
         void invalidateAll();
@@ -37,9 +40,23 @@ namespace vm::jit::ic
         // Clear everything
         void clear();
 
+        // MYT-719: empties the table like clear(), but keeps the entries alive
+        // until releaseRetired(): a compiled caller up the native stack can
+        // hold a reference into one.
+        void retireAll();
+        void releaseRetired() { retired.clear(); }
+
     private:
-        std::unordered_map<size_t, FieldInlineCache> fieldCaches;
-        std::unordered_map<size_t, MethodInlineCache> methodCaches;
-        std::unordered_map<size_t, TypeFeedback> typeFeedbackMap;
+        template <typename Cache>
+        using SiteMap = std::unordered_map<bytecode::SiteKey, Cache, bytecode::SiteKeyHash>;
+        struct Tables
+        {
+            SiteMap<FieldInlineCache> fieldCaches;
+            SiteMap<MethodInlineCache> methodCaches;
+            SiteMap<TypeFeedback> typeFeedbackMap;
+        };
+
+        Tables tables;
+        std::vector<std::unique_ptr<Tables>> retired;
     };
 }

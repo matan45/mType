@@ -6,7 +6,7 @@
 #include "../../errors/RuntimeException.hpp"
 #include "../runtime/utils/BoxingUtils.hpp"
 #include "../runtime/utils/MethodResolver.hpp"
-#include "../runtime/utils/ArrayObjectMethods.hpp"
+#include "../runtime/utils/ClasslessObjectMethods.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../runtime/VirtualMachine.hpp"
 #include "../../value/ObjectInstance.hpp"
@@ -50,22 +50,40 @@ namespace vm::jit
         return true;
     }
 
-    bool tryArrayObjectMethodCall(JitContext* ctx,
+    bool tryLambdaCall(JitContext* ctx, const std::string& rawMethodName, size_t argCount)
+    {
+        const value::Value& receiver = ctx->callArgs[0];
+        if (!value::isLambda(receiver) || !ctx->vm) return false;
+
+        value::Value result;
+        if (!vm::runtime::utils::ClasslessObjectMethods::tryInvoke(
+                receiver, rawMethodName, std::span<const value::Value>(ctx->callArgs + 1, argCount),
+                ctx->vm->getEnvironment(), result))
+        {
+            auto lambda = value::asLambda(receiver);
+            result = ctx->vm->invokeLambda(lambda, &ctx->callArgs[1], argCount);
+        }
+        ctx->returnValue = std::move(result);
+        ctx->hasReturnValue = true;
+        return true;
+    }
+
+    bool tryClasslessObjectMethodCall(JitContext* ctx,
                                   const std::string& rawMethodName,
                                   size_t argCount)
     {
         const value::Value& receiver = ctx->callArgs[0];
-        if (receiver.tag() != value::ValueType::ARRAY) return false;
+        if (!vm::runtime::utils::ClasslessObjectMethods::accepts(receiver)) return false;
 
         const auto env = ctx->vm ? ctx->vm->getEnvironment() : nullptr;
         value::Value result;
-        if (!vm::runtime::utils::ArrayObjectMethods::tryInvoke(
+        if (!vm::runtime::utils::ClasslessObjectMethods::tryInvoke(
                 receiver, rawMethodName, std::span<const value::Value>(ctx->callArgs + 1, argCount), env, result))
         {
             // Unreachable from compiled code today: the compiler resolves a
-            // call on an array against Object's methods.
+            // call on an array or a promise against Object's methods.
             vm::runtime::utils::ErrorLocationHelper::throwUserException(
-                env, "RuntimeException", vm::runtime::utils::ArrayObjectMethods::notFoundMessage(rawMethodName));
+                env, "RuntimeException", vm::runtime::utils::ClasslessObjectMethods::notFoundMessage(receiver, rawMethodName));
         }
         ctx->returnValue = std::move(result);
         ctx->hasReturnValue = true;
@@ -92,24 +110,16 @@ namespace vm::jit
                 objectValue = vm::runtime::utils::autoBoxPrimitive(objectValue, ctx->vm->getEnvironment());
             }
 
-            if (value::isLambda(objectValue))
+            const std::string& methodName = ctx->program->getConstantPool().getString(methodNameIndex);
+            if (tryLambdaCall(ctx, methodName, argCount))
             {
-                if (ctx->vm)
-                {
-                    auto lambda = value::asLambda(objectValue);
-                    ctx->returnValue = ctx->vm->invokeLambda(
-                        lambda, &ctx->callArgs[1], argCount);
-                    ctx->hasReturnValue = true;
-                    return;
-                }
+                return;
             }
 
-            const std::string& methodName = ctx->program->getConstantPool().getString(methodNameIndex);
-
-            // MYT-654: an array has no class to dispatch through; it answers
-            // the Object methods as the interpreter does
-            // (ObjectExecutor::invokeArrayObjectMethod).
-            if (tryArrayObjectMethodCall(ctx, methodName, argCount))
+            // MYT-654, MYT-724: an array or a promise has no class to
+            // dispatch through; it answers the Object methods as the
+            // interpreter does (ObjectExecutor::invokeClasslessObjectMethod).
+            if (tryClasslessObjectMethodCall(ctx, methodName, argCount))
             {
                 return;
             }
@@ -161,24 +171,6 @@ namespace vm::jit
                     // In-method mutation semantics preserved — the temp is
                     // independent of the caller's ValueObject.
                     ctx->returnValue = ctx->vm->callMethodFromJit(objectValue, methodName, args);
-                    ctx->hasReturnValue = true;
-                    return;
-                }
-            }
-
-            // LAMBDA receiver. Mirrors ObjectExecutor::handleCallMethod's
-            // invokeLambdaMethod route. Without this branch, an inlined
-            // lambda receiver routes to the throw below, the exception lands
-            // in ctx->pendingException, and every subsequent jit_call_method_ic
-            // becomes a silent no-op — turning the OSR'd outer loop into an
-            // infinite spin (stream_pipeline_hot regression).
-            if (value::isLambda(objectValue))
-            {
-                if (ctx->vm)
-                {
-                    auto lambda = value::asLambda(objectValue);
-                    ctx->returnValue = ctx->vm->invokeLambda(
-                        lambda, &ctx->callArgs[1], argCount);
                     ctx->hasReturnValue = true;
                     return;
                 }

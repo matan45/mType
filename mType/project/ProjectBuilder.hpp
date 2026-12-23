@@ -92,13 +92,6 @@ namespace project
         std::string getOutputPath(const std::string& sourcePath,
                                   const ProjectConfig& config);
 
-        void configureImportManager(services::ImportManager& importManager,
-                                    const ProjectConfig& config);
-
-        // Merge workspace aliases with project aliases (project takes priority)
-        std::unordered_map<std::string, std::string> buildMergedAliases(
-            const ProjectConfig& config) const;
-
         void reportProgress(size_t current, size_t total, const std::string& file);
     };
 }

@@ -1,6 +1,8 @@
 #include "ParameterValidator.hpp"
 #include <cstddef>
 #include "ArrayLiteralRetype.hpp"
+#include "NullableValueCheck.hpp"
+#include "../types/NullableSpelling.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -31,24 +33,33 @@ namespace vm::compiler::visitors
             value::ValueType argType = ctx.typeInference.inferExpressionType(arguments[i].get());
 
             // Skip validation if we can't infer the type
-            if (argType == value::ValueType::VOID)
+            const bool nullBranch =
+                NullableValueCheck::isNullBranchIntoPrimitive(arguments[i].get(), paramType.toString());
+            if (argType == value::ValueType::VOID && !nullBranch)
             {
                 continue;
             }
 
-            // Null safety enforcement for constructor parameters
-            if (!paramType.nullable)
+            // Null safety enforcement for constructor parameters, with the
+            // class's type parameters bound: `T x` of a `Holder<Apple?>`
+            // takes null (MYT-727).
+            const std::string boundType = service.resolveGenericType(paramType.toString(), genericTypeBindings);
+            if (!::types::TypeConversionUtils::isNullableType(boundType))
             {
-                if (ctx.typeInference.inferExpressionNullable(arguments[i].get()))
+                if (nullBranch || ctx.typeInference.inferExpressionNullable(arguments[i].get()))
                 {
-                    std::string expectedTypeStr = paramType.toString();
                     throw errors::TypeException(
                         "Cannot pass nullable value to non-nullable constructor parameter " +
-                        std::to_string(i + 1) + ". Parameter type is '" + expectedTypeStr +
-                        "', use '" + expectedTypeStr + "?' to allow null.",
+                        std::to_string(i + 1) + ". Parameter type is '" + boundType +
+                        "', use " + types::NullableSpelling::of(boundType) + " to allow null.",
                         location
                     );
                 }
+            }
+            // Null fits every nullable parameter, an array (`Apple[]?`) too.
+            else if (dynamic_cast<ast::NullNode*>(arguments[i].get()))
+            {
+                continue;
             }
 
             // MYT-602: array parameters (built with ParameterType::forArray,
@@ -87,7 +98,8 @@ namespace vm::compiler::visitors
                 // This transforms "TypeToken<T>" -> "TypeToken<Int>" when T=Int
                 if (!genericTypeBindings.empty())
                 {
-                    expectedClass = service.resolveGenericType(expectedClass, genericTypeBindings);
+                    expectedClass = ::types::TypeConversionUtils::stripNullable(
+                        service.resolveGenericType(expectedClass, genericTypeBindings));
                 }
 
                 // Skip generic type parameters (single uppercase letters) that weren't resolved
@@ -158,7 +170,11 @@ namespace vm::compiler::visitors
                 std::string expectedTypeStr = ::types::TypeConversionUtils::getTypeDisplayName(paramType.basicType);
                 std::string argTypeStr = ::types::TypeConversionUtils::getTypeDisplayName(argType);
 
-                if (paramType.basicType != argType)
+                // A box is unboxed for it (MYT-721), as for a method parameter.
+                const bool unboxes = argType == value::ValueType::OBJECT &&
+                    ::types::TypeConversionUtils::isBoxClassFor(
+                        paramType.basicType, ctx.typeInference.inferExpressionClassName(arguments[i].get()));
+                if (paramType.basicType != argType && !unboxes)
                 {
                     // MYT-610: the shared rule (int -> float widening).
                     if (!::types::TypeConversionUtils::canImplicitlyConvert(argType, paramType.basicType))

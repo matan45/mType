@@ -171,8 +171,13 @@ namespace vm::runtime
             }
         }
 
-        auto accessContext = createAccessContext(className, true);
-        validation::AccessValidator::validateFieldAccess(fieldName, fieldDef->getAccessModifier(), accessContext);
+        // A static initializer runs in global scope, for its class. Any other
+        // store there is checked by the compiler
+        // (FieldStoreCheck::checkStaticAccessFromGlobalScope).
+        if (!isGlobalScope()) {
+            auto accessContext = createAccessContext(className, true);
+            validation::AccessValidator::validateFieldAccess(fieldName, fieldDef->getAccessModifier(), accessContext);
+        }
 
         fieldDef->setValue(newValue);
     }
@@ -244,6 +249,18 @@ namespace vm::runtime
         return false;
     }
 
+    bool ObjectExecutor::isGlobalScope() {
+        // MYT-197: compare interned handles (integer compare) instead of std::strings.
+        return context.callStack.empty() ||
+               (getCurrentClassName().empty() &&
+                context.callStack.back().functionName == context.program->internFrameName("__script_main__"));
+    }
+
+    void ObjectExecutor::requireFieldAccess(const utils::FieldBinding& field, const std::string& fieldName) {
+        validation::AccessValidator::validateFieldAccess(
+            fieldName, field.definition->getAccessModifier(), createAccessContext(field.owner->getName(), false));
+    }
+
     validation::AccessContext ObjectExecutor::createAccessContext(
         const std::string& targetClassName,
         bool isSetter
@@ -257,16 +274,6 @@ namespace vm::runtime
         // the walk, so field access slowed with each ancestor (MYT-573 put two
         // abstract bases under every collection).
         bool isSubclassCheck = !isSameClass && isSubclass(currentClassName, targetClassName);
-
-        // Static field initialization (SET) happens in global scope.
-        // Allow SET during static init (no call stack or in __script_main__).
-        // MYT-197: compare interned handles (integer compare) instead of std::strings.
-        bool inScriptMain = !context.callStack.empty() &&
-                           context.callStack.back().functionName
-                               == context.program->internFrameName("__script_main__");
-        if (currentClassName.empty() && (context.callStack.empty() || inScriptMain) && isSetter) {
-            isSameClass = true;
-        }
 
         errors::SourceLocation location(
             context.currentSourceFile,

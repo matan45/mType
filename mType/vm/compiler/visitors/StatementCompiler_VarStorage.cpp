@@ -4,6 +4,7 @@
 #include "VoidValueCheck.hpp"
 #include "ArrayLiteralRetype.hpp"
 #include "BoxUnboxing.hpp"
+#include "FieldAccessEmitter.hpp"
 #include "FieldStoreCheck.hpp"
 #include "InferredLocalType.hpp"
 #include "NumericWidening.hpp"
@@ -260,6 +261,8 @@ namespace vm::compiler::visitors
     {
         const std::string& name = node->getVariableName();
         const size_t scope = name.rfind("::");
+        FieldStoreCheck(ctx).checkStaticAccessFromGlobalScope(name.substr(0, scope), name.substr(scope + 2),
+                                                              node->getLocation());
         FieldStoreCheck(ctx).checkStore(name.substr(0, scope), name.substr(scope + 2),
                                         node->getValue(), node->getLocation());
         // MYT-608: write where the field is declared (`Sub::COUNT` is Base's).
@@ -339,8 +342,6 @@ namespace vm::compiler::visitors
         }
         ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(thisSlot), node);
         ctx.emitter.emitWithLocation(bytecode::OpCode::SWAP, node);
-        size_t fieldNameIndex = ctx.program.getConstantPool().addString(name);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD,
-                                     static_cast<uint64_t>(fieldNameIndex), node);
+        FieldAccessEmitter(ctx).emit(bytecode::OpCode::SET_FIELD, name, ctx.currentClassNode->getClassName(), node);
     }
 }

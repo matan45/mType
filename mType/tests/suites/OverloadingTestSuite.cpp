@@ -166,5 +166,60 @@ namespace tests::testSuite
                         errorPath + "myt608LongClassArgMismatch.mt",
                         TestType::ERROR_EXPECTED,
                         "Function 'f' parameter 1 expects Boxy<Num> but got Boxy<Tag>");
+
+        // === MYT-724: every object converts to an Object parameter, last ===
+        addOutputVerificationTest("MYT-724 Object Overload Takes What No Other Does",
+                        passPath + "myt724ObjectOverload.mt");
+        // === MYT-721: one constructor rule for new, super(...) and this(...) ===
+        addOutputVerificationTest("MYT-721 Most Specific Constructor Runs",
+                        passPath + "myt721ConstructorChoice.mt");
+        addOutputVerificationTest("MYT-721 Most Specific Constructor Runs In A Hot Loop",
+                        passPath + "myt721ConstructorChoiceHot.mt");
+        addOutputVerificationTest("MYT-721 super(...), this(...) And super.m(...) Pick The Overload",
+                        passPath + "myt721SuperAndThis.mt");
+        addOutputVerificationTest("MYT-721 Overloaded Free Function Called Inside A Class",
+                        passPath + "myt721FreeFunctionInClass.mt");
+        addOutputVerificationTest("MYT-721 Box Argument Unboxed For An Overload",
+                        passPath + "myt721BoxArgumentToOverload.mt");
+        addTestFromFile("MYT-721 Ambiguous Constructor Call",
+                        errorPath + "myt721AmbiguousConstructor.mt",
+                        TestType::ERROR_EXPECTED,
+                        "ambiguous call to 'Pick'");
+        addTestFromFile("A Primitive Argument Is No Object For An Overload",
+                        errorPath + "primitiveIsNoObjectArgument.mt",
+                        TestType::ERROR_EXPECTED, "no matching overload for call to 'f'");
+        addTestFromFile("MYT-721 No Constructor Accepts The Argument",
+                        errorPath + "myt721NoMatchingConstructor.mt",
+                        TestType::ERROR_EXPECTED,
+                        "no matching overload for call to 'Pick'");
+        addTestFromFile("MYT-721 super(...) Argument Checked",
+                        errorPath + "myt721SuperConstructorWrongArg.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Constructor parameter 1 expects int but got string");
+        addTestFromFile("MYT-721 super(...) Argument Count Checked",
+                        errorPath + "myt721SuperConstructorWrongCount.mt",
+                        TestType::ERROR_EXPECTED,
+                        "constructor of class 'Base' with 2 argument(s)");
+        addTestFromFile("MYT-721 this(...) Argument Checked",
+                        errorPath + "myt721ThisConstructorWrongArg.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Constructor parameter 1 expects int but got string");
+        addTestFromFile("MYT-721 super.m(...) Argument Checked",
+                        errorPath + "myt721SuperMethodWrongArg.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'twice' parameter 1 expects int but got string");
+        addTestFromFile("MYT-721 Own Method Argument Checked Without this",
+                        errorPath + "myt721OwnMethodWrongArg.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'twice' parameter 1 expects int but got string");
+
+        // The chosen constructor and overload survive the .mtc form.
+        addMtcRoundTripTest("MYT-721 Most Specific Constructor Runs (.mtc)", passPath + "myt721ConstructorChoice.mt");
+        addMtcRoundTripTest("MYT-721 super(...), this(...) And super.m(...) (.mtc)", passPath + "myt721SuperAndThis.mt");
+
+        addOutputVerificationTest("MYT-721 Free Overloads With Different Return Types",
+                        passPath + "myt721FreeOverloadReturnTypes.mt");
+        addMtcRoundTripTest("MYT-721 Free Overloads With Different Return Types (.mtc)",
+                        passPath + "myt721FreeOverloadReturnTypes.mt");
     }
 }

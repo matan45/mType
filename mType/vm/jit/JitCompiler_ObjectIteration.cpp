@@ -61,11 +61,14 @@ namespace vm::jit
 
         Gp dest = cc.new_gp64();
         cc.lea(dest, Mem(s.boxedBase, static_cast<int32_t>(s.stackDepth * valueSize)));
+        Gp ip = cc.new_gp64();
+        cc.mov(ip, static_cast<int64_t>(s.currentIP));
         InvokeNode* inv;
         cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_iterator_get),
-                  FuncSignature::build<void, value::Value*, JitContext*>());
+                  FuncSignature::build<void, value::Value*, JitContext*, uint64_t>());
         inv->set_arg(0, dest);
         inv->set_arg(1, s.ctxPtr);
+        inv->set_arg(2, ip);
 
         emitDestroyCallArg0(s);
 

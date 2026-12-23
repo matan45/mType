@@ -5,7 +5,9 @@
 #include "ParentRelinker.hpp"
 #include "../errors/InheritanceException.hpp"
 #include "../types/RecordedType.hpp"
+#include "../types/TypeConversionUtils.hpp"
 #include <cstddef>
+#include <stdexcept>
 #include "../validation/AnnotationValidator.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../environment/registry/MethodDefinition.hpp"
@@ -13,23 +15,10 @@
 #include "../environment/registry/ConstructorDefinition.hpp"
 #include "../environment/registry/InterfaceDefinition.hpp"
 #include "../environment/registry/InterfaceRegistry.hpp"
+#include "../environment/registry/TypeKindClash.hpp"
 #include "../types/UnifiedType.hpp"
 #include "../ast/GenericType.hpp"
 #include "../ast/nodes/annotations/AnnotationNode.hpp"
-
-namespace
-{
-    value::ValueType stringToValueType(const std::string& typeName)
-    {
-        if (typeName == "int") return value::ValueType::INT;
-        if (typeName == "float") return value::ValueType::FLOAT;
-        if (typeName == "bool") return value::ValueType::BOOL;
-        if (typeName == "string") return value::ValueType::STRING;
-        if (typeName == "void") return value::ValueType::VOID;
-        if (typeName == "null") return value::ValueType::NULL_TYPE;
-        return value::ValueType::OBJECT;
-    }
-}
 
 namespace services
 {
@@ -64,8 +53,23 @@ namespace services
         ParentRelinker::relink(*classRegistry);
     }
 
+    void BytecodeService::requireNoLibraryTypeOfOtherKind(const vm::bytecode::BytecodeProgram& program) const
+    {
+        using environment::registry::TypeKindClash;
+        const auto check = [this](const std::string& name, TypeKindClash::Kind kind)
+        {
+            if (const auto clash = TypeKindClash::withLibrary(*environment, name, kind))
+            {
+                throw std::runtime_error("Symbol conflict: " + *clash);
+            }
+        };
+        for (const auto& classMeta : program.getClasses()) check(classMeta.name, TypeKindClash::Kind::Class);
+        for (const auto& ifaceMeta : program.getInterfaces()) check(ifaceMeta.name, TypeKindClash::Kind::Interface);
+    }
+
     void BytecodeService::registerDefinitions(const vm::bytecode::BytecodeProgram& program)
     {
+        requireNoLibraryTypeOfOtherKind(program);
         registerAnnotationsFromMetadata(program.getAnnotationDeclarations());
         registerInterfacesFromMetadata(program.getInterfaces());
         registerClassesFromMetadata(program.getClasses(), &program);
@@ -95,9 +99,16 @@ namespace services
         for (const auto& classMeta : program.getClasses())
         {
             const auto it = classMap.find(classMeta.name);
-            // What a missing parent declares cannot be checked against.
-            if (it == classMap.end() || it->second->hasUnresolvedAncestor()) continue;
-            ::validation::AnnotationValidator::validateClassAnnotations(it->second, environment);
+            if (it == classMap.end()) continue;
+            if (missingParent == MissingParent::ACCEPT)
+            {
+                pendingAnnotationChecks->checkOrWait(it->second, environment);
+            }
+            // What a missing ancestor declares cannot be checked against.
+            else if (!it->second->hasUnresolvedAncestor())
+            {
+                ::validation::AnnotationValidator::validateClassAnnotations(it->second, environment);
+            }
         }
     }
 
@@ -324,21 +335,7 @@ namespace services
 
         for (const auto& ctorMeta : constructors)
         {
-            std::vector<std::pair<std::string, value::ParameterType>> params;
-
-            for (size_t i = 0; i < ctorMeta.parameterNames.size(); ++i)
-            {
-                auto paramType = stringToValueType(ctorMeta.parameterTypes[i]);
-                const std::string& typeStr = ctorMeta.parameterTypes[i];
-
-                if (paramType == value::ValueType::OBJECT) {
-                    value::ParameterType paramTypeWithClass(paramType);
-                    paramTypeWithClass.className = typeStr;
-                    params.push_back({ctorMeta.parameterNames[i], paramTypeWithClass});
-                } else {
-                    params.push_back({ctorMeta.parameterNames[i], value::ParameterType(paramType)});
-                }
-            }
+            const auto params = LoadedDefinitionFacts::constructorParameters(ctorMeta);
 
             // MYT-611: the declared access (every loaded constructor was public).
             auto ctorDef = std::make_shared<ConstructorDefinition>(

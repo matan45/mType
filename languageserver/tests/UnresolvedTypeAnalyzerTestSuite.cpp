@@ -89,6 +89,12 @@ void registerPositionTests(LspTestHarness& harness) {
     harness.addTest("interface extends", []() {
         requireOneAt("interface Round extends Shape {}\n", "Shape", 0, 24);
     });
+    harness.addTest("bound of a class type parameter", []() {
+        requireOneAt("class Box<T extends Circle> {}\n", "Circle", 0, 20);
+    });
+    harness.addTest("bound of a function type parameter, nested", []() {
+        requireOneAt("class Box<T> {}\nfunction <T extends Box<Circle>> f(T x): void {}\n", "Circle", 1, 24);
+    });
     harness.addTest("static call head", []() {
         requireOneAt("Circle::unit();\n", "Circle", 0, 0);
     });

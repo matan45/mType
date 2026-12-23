@@ -307,8 +307,7 @@ namespace vm::runtime
                                    const value::Value& objectValue,
                                    const value::Value& newValue,
                                    const runtimeTypes::klass::ClassDefinition* classDef,
-                                   bool isStatic,
-                                   const std::string& fieldName);
+                                   size_t fieldIndex);
 
         // MYT-194: shape miss on GET_FIELD_CACHED / SET_FIELD_CACHED. Two
         // concrete helpers rather than one parameterized — matches MYT-173's

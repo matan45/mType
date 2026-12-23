@@ -1,35 +1,32 @@
 #include "TypeInferenceEngine.hpp"
 #include "UnqualifiedCallTarget.hpp"
 #include "GetClassIntrinsic.hpp"
+#include "ObjectMethodFallback.hpp"
 #include "../../../ast/GenericType.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
-#include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
+#include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::types
 {
-    // A bare `m()` that is `this.m()` has no metadata under its bare name; what
-    // is found there is a function or a native that only shares the name. Only a
-    // primitive return type is known here: another may mention type parameters.
-    static value::ValueType implicitThisCallType(const ast::MethodNode& target)
+    ast::MethodCallNode* TypeInferenceEngine::callOnThis(ast::FunctionCallNode* funcCall) const
     {
-        const auto declared = target.getGenericReturnType();
-        const value::ValueType type = target.getReturnType();
-        if (declared && declared->toString() != ::types::TypeConversionUtils::getTypeDisplayName(type)) {
-            return value::ValueType::VOID;
+        if (!environment) {
+            return nullptr;
         }
-        const bool isPrimitive = type == value::ValueType::INT || type == value::ValueType::FLOAT ||
-                                 type == value::ValueType::STRING || type == value::ValueType::BOOL;
-        return isPrimitive ? type : value::ValueType::VOID;
+        if (UnqualifiedCallTarget::instanceMethod(currentClassNode, inInstanceMethod, funcCall->getFunctionName(),
+                                                  funcCall->getArgumentCount())) {
+            return &funcCall->asCallOnThis();
+        }
+        return UnqualifiedCallTarget::inheritedCall(currentClassNode, inInstanceMethod, *environment, *funcCall);
     }
 
     value::ValueType TypeInferenceEngine::inferFunctionCallType(ast::FunctionCallNode* funcCall) const
     {
-        if (const auto* target = UnqualifiedCallTarget::instanceMethod(
-                currentClassNode, inInstanceMethod, funcCall->getFunctionName(), funcCall->getArgumentCount())) {
-            return implicitThisCallType(*target);
+        if (auto* onThis = callOnThis(funcCall)) {
+            return inferMethodCallType(onThis);
         }
         const auto* funcMetadata = findCallMetadata(
             callNameInContext(funcCall),
@@ -57,13 +54,8 @@ namespace vm::compiler::types
     bool TypeInferenceEngine::isVoidCall(ast::ASTNode* node) const
     {
         if (auto* funcCall = dynamic_cast<ast::FunctionCallNode*>(node)) {
-            // MYT-611: a bare `m()` that is `this.m()`; it has no metadata
-            // under its bare name, so it was never seen as a void call.
-            if (const auto* target = UnqualifiedCallTarget::instanceMethod(
-                    currentClassNode, inInstanceMethod, funcCall->getFunctionName(), funcCall->getArgumentCount())) {
-                const auto declared = target->getGenericReturnType();
-                return target->getReturnType() == value::ValueType::VOID &&
-                       (!declared || declared->toString() == "void");
+            if (auto* onThis = callOnThis(funcCall)) {
+                return isVoidCall(onThis);
             }
             const auto* metadata = findCallMetadata(
                 callNameInContext(funcCall), funcCall->getArgumentCount(), funcCall->getArguments());
@@ -217,7 +209,14 @@ namespace vm::compiler::types
             }
         }
 
-        return inferExpressionClassName(objectNode);
+        // MYT-723, MYT-724: Object, for its methods on an interface, array or
+        // promise receiver.
+        if (!environment)
+        {
+            return inferExpressionClassName(objectNode);
+        }
+        return ObjectMethodFallback::receiverTypeOf(*environment, inferExpressionClassName(objectNode),
+                                                    methodCall->getMethodName(), methodCall->getArgumentCount());
     }
 
     std::string TypeInferenceEngine::inferMethodCallClassName(ast::MethodCallNode* methodCall) const

@@ -415,7 +415,8 @@ namespace tests::testSuite
         // Generic constraint violation error tests
         addTestFromFile("Constraint Violation - Wrong Class",
                     errorPath + "constraintViolationWrongClass.mt",
-                    TestType::ERROR_EXPECTED);
+                    TestType::ERROR_EXPECTED,
+                    "Type argument 'Item' of 'SortedList<Item>' does not satisfy 'T extends Comparable<T>'");
         addTestFromFile("Constraint Multiple Interfaces",
                     errorPath + "constraintMultipleInterfaces.mt",
                     TestType::ERROR_EXPECTED);
@@ -427,7 +428,8 @@ namespace tests::testSuite
                     TestType::ERROR_EXPECTED);
         addTestFromFile("Constraint Wrong Interface",
                     errorPath + "constraintWrongInterface.mt",
-                    TestType::ERROR_EXPECTED);
+                    TestType::ERROR_EXPECTED,
+                    "Type argument 'Document' of 'SortedList<Document>' does not satisfy 'T extends Comparable<T>'");
 
         // Parser validation error tests (compile-time errors)
         addTestFromFile("Too Many Generic Parameters - Class",
@@ -576,7 +578,8 @@ namespace tests::testSuite
         // === ADVANCED CONSTRAINTS ERROR TESTS ===
         addTestFromFile("Constraint Violation Edge",
                     errorPath + "constraintViolationEdge.mt",
-                    TestType::ERROR_EXPECTED);
+                    TestType::ERROR_EXPECTED,
+                    "Type argument 'NonValidator' of 'Container<NonValidator>' does not satisfy 'T extends Validator'");
         addTestFromFile("Constraint Circular",
                     errorPath + "constraintCircular.mt",
                     TestType::ERROR_EXPECTED);
@@ -654,7 +657,8 @@ namespace tests::testSuite
         // tripwire: flips to a compile error when MYT-43 enforces bounds
         addOutputVerificationTest("MYT-565 Probe 5b Bound Not Enforced",
                     passPath + "probeBoundNotEnforced.mt");
-        // tripwire flipped by MYT-576: line 2 is true now that Int implements Comparable<Int>
+        // tripwires flipped: line 2 by MYT-576 (Int implements Comparable<Int>), line 5 when
+        // isClassOf Comparable<T> learned to read T
         addOutputVerificationTest("MYT-565 Probe 5c Natural Order In Generic Class",
                     passPath + "probeNaturalOrderInGenericClass.mt");
 
@@ -1143,5 +1147,264 @@ namespace tests::testSuite
 
         addOutputVerificationTest("MYT-499 Lombok Constructor With A Nullable Type Argument",
                         passPath + "myt499LombokNullableArgument.mt");
+
+        // === A type parameter hides a class of the same name ===
+        addOutputVerificationTest("Type Parameter Named Like A Class",
+                        passPath + "typeParameterNamedLikeClass.mt");
+
+        // === MYT-732: overrides compared with their type arguments ===
+        addOutputVerificationTest("MYT-732 Overrides With Type Arguments Are Dispatched",
+                        passPath + "myt732OverrideForms.mt");
+        addMtcRoundTripTest("MYT-732 Overrides With Type Arguments Are Dispatched (.mtc)",
+                        passPath + "myt732OverrideForms.mt");
+        addOutputVerificationTest("MYT-732 Override Dispatch In A Hot Loop",
+                        passPath + "myt732OverrideHot.mt");
+        addOutputVerificationTest("MYT-732 Override Returns A Subtype",
+                        passPath + "myt732OverrideReturns.mt");
+        addTestFromFile("MYT-732 Override With Another Type Argument",
+                        errorPath + "myt732TypeArgumentMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "invariance violation in class 'Sub': method 'take'");
+        addTestFromFile("MYT-732 Override Against A Generic Parent's Bound Type",
+                        errorPath + "myt732GenericParentMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "invariance violation in class 'Sub': method 'take'");
+        addTestFromFile("MYT-732 One Matching Parameter Does Not Excuse Another",
+                        errorPath + "myt732SecondParameterMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "invariance violation in class 'Sub': method 'take'");
+        addTestFromFile("MYT-732 Override Mismatch Against A Grandparent",
+                        errorPath + "myt732GrandparentMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "a parent method in 'Tray' but with different parameter types");
+        addTestFromFile("MYT-732 Override With An Array Of Another Type Argument",
+                        errorPath + "myt732ArrayArgumentMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "invariance violation in class 'Sub': method 'take'");
+        addTestFromFile("MYT-732 Abstract Method Implemented With Another Type Argument",
+                        errorPath + "myt732AbstractMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "invariance violation in class 'Sub': method 'take'");
+        addTestFromFile("MYT-732 Final Method Overridden Through A Type Parameter",
+                        errorPath + "myt732FinalThroughTypeParameter.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot override final method 'take' from class 'Tray' in class 'Sub'");
+        addTestFromFile("MYT-732 Access Narrowed Through A Type Parameter",
+                        errorPath + "myt732NarrowedThroughTypeParameter.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot narrow access from 'public' to 'private'");
+        addTestFromFile("MYT-732 Override Returns An Unrelated Class",
+                        errorPath + "myt732ReturnTypeMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has return type 'Pear' but parent method has return type 'Apple'");
+        addTestFromFile("MYT-732 Override Returns Another Type Argument",
+                        errorPath + "myt732ReturnTypeArgumentMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has return type 'Bag<Pear>' but parent method has return type 'Bag<Apple>'");
+        addTestFromFile("MYT-732 Override Returns Null Where The Parent Does Not",
+                        errorPath + "myt732ReturnNullable.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has return type 'Apple?' but parent method has return type 'Apple'");
+        addTestFromFile("MYT-732 Override Promises Another Class",
+                        errorPath + "myt732ReturnPromiseMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has return type 'Promise<Pear>' but parent method has return type 'Promise<Apple>'");
+
+        // === MYT-727: a nullable type argument reaches the members it binds ===
+        addOutputVerificationTest("MYT-727 Null Through A Nullable Binding",
+                        passPath + "myt727NullableReceiverArgument.mt");
+        addMtcRoundTripTest("MYT-727 Null Through A Nullable Binding (.mtc)",
+                        passPath + "myt727NullableReceiverArgument.mt");
+        addOutputVerificationTest("MYT-727 Primitive Boxed For A Nullable Binding",
+                        passPath + "myt727NullableBoxArgument.mt");
+        addOutputVerificationTest("MYT-727 Nullable Binding In A Hot Function",
+                        passPath + "myt727NullableReceiverHot.mt");
+        addOutputVerificationTest("MYT-727 Async Function Returns Null",
+                        passPath + "myt727AsyncNullable.mt");
+        addTestFromFile("MYT-727 A Method Result Of A Nullable Binding Is Checked",
+                        errorPath + "myt727UncheckedMethodResult.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'grams' on nullable receiver");
+        addTestFromFile("MYT-727 A Field Of A Nullable Binding Is Checked",
+                        errorPath + "myt727UncheckedField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'grams' on nullable receiver");
+        addTestFromFile("MYT-727 An Inherited Member Of A Nullable Binding Is Checked",
+                        errorPath + "myt727UncheckedInherited.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'grams' on nullable receiver");
+        addTestFromFile("MYT-727 A Call Chain Of A Nullable Binding Is Checked",
+                        errorPath + "myt727UncheckedChain.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'grams' on nullable receiver");
+        addTestFromFile("MYT-727 A Bare Inherited Field Of A Nullable Binding Is Checked",
+                        errorPath + "myt727UncheckedBareField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'grams' on nullable receiver");
+        addTestFromFile("MYT-727 A Super Call Of A Nullable Binding Is Checked",
+                        errorPath + "myt727UncheckedSuperCall.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'grams' on nullable receiver");
+        addTestFromFile("MYT-727 A Result Of A New Object With A Nullable Binding Is Checked",
+                        errorPath + "myt727UncheckedNew.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'grams' on nullable receiver");
+        addTestFromFile("MYT-727 A Nullable Result Assigned To A Non-Null Variable",
+                        errorPath + "myt727UncheckedAssign.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign nullable value to non-nullable type 'Apple'");
+        addTestFromFile("MYT-727 A Nullable Result Passed To A Non-Null Parameter",
+                        errorPath + "myt727UncheckedArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot pass nullable value to non-nullable parameter 1 of 'gramsOf'");
+        addTestFromFile("MYT-727 A Nullable Result Returned As Non-Null",
+                        errorPath + "myt727UncheckedReturn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot return nullable value from function with non-nullable return type 'Apple'");
+        addTestFromFile("MYT-727 An Awaited Nullable Value Is Checked",
+                        errorPath + "myt727UncheckedAwait.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign nullable value to non-nullable type 'Apple'");
+        addTestFromFile("MYT-727 Null Passed Where The Binding Is Not Nullable",
+                        errorPath + "myt727NullToNonNullBinding.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot pass nullable value to non-nullable parameter 1 of 'set'. Parameter type is 'Apple'");
+
+        // A nullable type argument at a call: id<Apple?>(null) was a parse error.
+        addOutputVerificationTest("Nullable Type Argument Of A Call",
+                        passPath + "nullableCallTypeArgument.mt");
+        addMtcRoundTripTest("Nullable Type Argument Of A Call (.mtc)",
+                        passPath + "nullableCallTypeArgument.mt");
+        addTestFromFile("Nullable Type Argument: Function Call Result Is Nullable",
+                        errorPath + "nullableCallTypeArgumentFunction.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign nullable value to non-nullable type 'Apple'");
+        addTestFromFile("Nullable Type Argument: Static Call Result Is Nullable",
+                        errorPath + "nullableCallTypeArgumentStatic.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign nullable value to non-nullable type 'Apple'");
+        addTestFromFile("Nullable Type Argument: Method Call Result Is Nullable",
+                        errorPath + "nullableCallTypeArgumentMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign nullable value to non-nullable type 'Apple'");
+        addTestFromFile("Nullable Type Argument: Interface Call Result Is Nullable",
+                        errorPath + "nullableCallTypeArgumentInterface.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign nullable value to non-nullable type 'Apple'");
+        // `x isClassOf Pair<A>` compared the spelling: it was false for every pair.
+        addOutputVerificationTest("Type Test Over A Type Parameter",
+                        passPath + "typeTestOverTypeParameter.mt");
+        addMtcRoundTripTest("Type Test Over A Type Parameter (.mtc)",
+                        passPath + "typeTestOverTypeParameter.mt");
+        addOutputVerificationTest("Type Test Over An Unknown Type Parameter",
+                        passPath + "typeTestUnknownTypeParameter.mt");
+
+        // A bound that names no type was satisfied by every type argument.
+        addOutputVerificationTest("Names In Bounds",
+                        passPath + "boundNames.mt");
+        addMtcRoundTripTest("Names In Bounds (.mtc)",
+                        passPath + "boundNames.mt");
+        addTestFromFile("Unknown Name In A Bound: Class",
+                        errorPath + "unknownBoundClass.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class or interface 'Nmaed' not found");
+        addTestFromFile("Unknown Name In A Bound: Interface",
+                        errorPath + "unknownBoundInterface.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class or interface 'Nmaed' not found");
+        addTestFromFile("Unknown Name In A Bound: Function",
+                        errorPath + "unknownBoundFunction.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class or interface 'Nmaed' not found");
+        addTestFromFile("Unknown Name In A Bound: Method",
+                        errorPath + "unknownBoundMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class or interface 'Nmaed' not found");
+        addTestFromFile("Unknown Name In A Bound: Nested",
+                        errorPath + "unknownBoundNested.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class or interface 'Nmaed' not found");
+
+        // === MYT-731: type arguments checked against bounds (calls: MYT-43) ===
+        addOutputVerificationTest("MYT-731 Bounds Satisfied",
+                        passPath + "myt731BoundsSatisfied.mt");
+        addMtcRoundTripTest("MYT-731 Bounds Satisfied (.mtc)",
+                        passPath + "myt731BoundsSatisfied.mt");
+        addTestFromFile("MYT-731 Bound Violated: An implements clause",
+                        errorPath + "myt731Implements.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Sink<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: An extends clause",
+                        errorPath + "myt731Extends.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: An interface's extends clause",
+                        errorPath + "myt731InterfaceExtends.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Sink<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A new expression",
+                        errorPath + "myt731New.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A nested type argument",
+                        errorPath + "myt731NestedArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A parameter type",
+                        errorPath + "myt731ParameterType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A constructor parameter type",
+                        errorPath + "myt731ConstructorParameter.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A return type in an interface",
+                        errorPath + "myt731InterfaceMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A field type",
+                        errorPath + "myt731FieldType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A local variable type",
+                        errorPath + "myt731LocalType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A cast",
+                        errorPath + "myt731Cast.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A type written in a super(...) argument",
+                        errorPath + "myt731SuperArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A type written as a call's type argument",
+                        errorPath + "myt731CallArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A type parameter without the bound",
+                        errorPath + "myt731UnboundedParameter.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'U' of 'Box<U>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A class as the bound",
+                        errorPath + "myt731ClassBound.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Named' of 'Crate<Named>' does not satisfy 'T extends Fig'");
+        addTestFromFile("MYT-731 Bound Violated: A bound met with another type argument",
+                        errorPath + "myt731BoundArguments.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Num' of 'Sorted<Num>' does not satisfy 'T extends Ranked<T>'");
+        addTestFromFile("MYT-731 Bound Violated: An array where a class is asked for",
+                        errorPath + "myt731ArrayArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Fig[]' of 'Box<Fig[]>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A type written in a bound",
+                        errorPath + "myt731InBound.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A class and bound of another module",
+                        errorPath + "myt731Imported.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'BoundedBox<Pear>' does not satisfy 'T extends BoundedNamed'");
     }
 }

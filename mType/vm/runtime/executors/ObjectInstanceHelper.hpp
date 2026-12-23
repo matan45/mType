@@ -51,6 +51,24 @@ namespace vm::runtime
         std::shared_ptr<environment::Environment> environment;
         VirtualMachine* vm;
 
+        std::pair<std::shared_ptr<runtimeTypes::klass::MethodDefinition>, std::string> findSuperMethod(
+            const runtimeTypes::klass::ClassDefinition& cls, const std::string& methodName, size_t argCount) const;
+        // A method's compiled body and the program that holds it (the current one
+        // or a library); `function` is null when it has none.
+        struct MethodBody
+        {
+            std::string qualifiedName;
+            const bytecode::BytecodeProgram::FunctionMetadata* function = nullptr;
+            const bytecode::BytecodeProgram* program = nullptr;
+            size_t programIndex = 0;
+        };
+        MethodBody findMethodBody(const runtimeTypes::klass::MethodDefinition& method,
+                                  const std::string& ownerName) const;
+        // Pushes the frame of `body`, declared by `ownerName`, on the current `this`.
+        void enterSuperMethod(const MethodBody& body, const std::string& ownerName,
+                              const value::Value& thisValue, std::span<const value::Value> args);
+        void reportSuperMethodEntry(const std::string& qualifiedName, size_t startOffset) const;
+
         // Object creation helpers
         std::string parseGenericTypeArguments(const std::string& fullClassName,
                                               std::unordered_map<std::string, std::string>& genericTypeBindings);
@@ -66,7 +84,13 @@ namespace vm::runtime
         // operand stack preserving the tag.
         void invokeConstructor(const value::Value& receiverValue,
                               const std::string& baseClassName,
-                              std::span<const value::Value> args);
+                              std::span<const value::Value> args,
+                              const std::string* constructorSignature);
+        // MYT-721: the constructor the compiler chose (the optional third
+        // operand of NEW_* / SUPER_CONSTRUCTOR / THIS_CONSTRUCTOR, present
+        // when the class has several of that arity); null without it.
+        static const std::string* constructorSignature(const bytecode::BytecodeProgram& program,
+                                                       const bytecode::BytecodeProgram::Instruction& instr);
         // MYT-208: takes a raw ObjectInstance* — works for shared_ptr-owned
         // (call .get()) and borrowed STACK_OBJECT pointers without re-wrap.
         void initializeObjectFields(

@@ -7,6 +7,8 @@
 #include "executors/ControlFlowExecutor.hpp"
 #include "utils/AsyncRejection.hpp"
 #include "utils/ErrorLocationHelper.hpp"
+#include "utils/NullAccessMessages.hpp"
+#include "utils/NullCheckUtils.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../errors/UserException.hpp"
@@ -35,13 +37,13 @@ namespace vm::runtime
             callStack.swap(vm.callStack);
             vm.clearPendingException();
             vm.currentFinallyOffset = SIZE_MAX;
-            ++vm.parkedExecutions;
+            vm.parkedStacks.push_back({&stack, &callStack});
         }
         ParkedExecution(const ParkedExecution&) = delete;
         ParkedExecution& operator=(const ParkedExecution&) = delete;
         ~ParkedExecution()
         {
-            --vm.parkedExecutions;
+            vm.parkedStacks.pop_back();
             vm.stackManager->getStack().swap(stack);
             vm.callStack.swap(callStack);
             vm.instructionPointer = instructionPointer;
@@ -84,14 +86,14 @@ namespace vm::runtime
             return;
         }
 
-        const auto promise = requirePromise(promiseVal);
+        const auto* executing = executionCtx ? executionCtx->program : program;
+        const auto promise = requirePromise(promiseVal, executing, instructionPointer);
         if (promise->isFulfilled())
         {
             stackManager->push(promise->getValue());
             return;
         }
 
-        const auto* executing = executionCtx ? executionCtx->program : program;
         if (promise->isPending())
         {
             noteSuspension();
@@ -103,18 +105,21 @@ namespace vm::runtime
         stackManager->push(waitInPlace(promise, executing, instructionPointer));
     }
 
-    std::shared_ptr<value::PromiseValue> VirtualMachine::requirePromise(const value::Value& awaited)
+    std::shared_ptr<value::PromiseValue> VirtualMachine::requirePromise(
+        const value::Value& awaited, const bytecode::BytecodeProgram* prog, size_t awaitIP) const
     {
-        if (!value::isPromise(awaited))
+        auto promise = value::isPromise(awaited) ? value::asPromise(awaited) : nullptr;
+        if (promise)
         {
-            throw errors::RuntimeException("await can only be used on Promise values");
+            return promise;
         }
-        auto promise = value::asPromise(awaited);
-        if (!promise)
+        if (value::isPromise(awaited) || utils::isNullValue(awaited))
         {
-            throw errors::RuntimeException("Null promise in await expression");
+            utils::ErrorLocationHelper::throwUserExceptionAt(
+                prog, awaitIP, environment, "NullPointerException", utils::NullAccessMessages::await());
         }
-        return promise;
+        utils::ErrorLocationHelper::throwErrorAt<errors::RuntimeException>(
+            prog, awaitIP, "await can only be used on Promise values");
     }
 
     bool VirtualMachine::suspendUntilSettled(const std::shared_ptr<value::PromiseValue>& promise)
@@ -207,7 +212,7 @@ namespace vm::runtime
     value::Value VirtualMachine::awaitFromJit(const value::Value& awaited, const bytecode::BytecodeProgram* prog,
                                               size_t awaitIP)
     {
-        const auto promise = requirePromise(awaited);
+        const auto promise = requirePromise(awaited, prog, awaitIP);
         if (promise->isPending() && prog)
         {
             prog->noteSuspension(awaitIP);

@@ -31,6 +31,14 @@ namespace vm::jit
             }
         }
 
+        // Counts a compiled loop as running (OSRManager::isRunning).
+        struct RunningLoop
+        {
+            size_t& count;
+            explicit RunningLoop(size_t& c) : count(c) { ++count; }
+            ~RunningLoop() { --count; }
+        };
+
         std::vector<value::Value> entryLocals(const OSRState& state)
         {
             std::vector<value::Value> locals;
@@ -67,7 +75,10 @@ namespace vm::jit
 
         try
         {
-            func(&jitCtx);
+            {
+                const RunningLoop running(runningLoops);
+                func(&jitCtx);
+            }
 
             if (jitCtx.pendingException)
             {

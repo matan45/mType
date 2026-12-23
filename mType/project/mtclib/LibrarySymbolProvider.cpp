@@ -8,6 +8,7 @@
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../environment/registry/InterfaceDefinition.hpp"
 #include "../../environment/registry/InterfaceRegistry.hpp"
+#include "../../environment/registry/TypeKindClash.hpp"
 #include "../../environment/registry/FieldDefinition.hpp"
 #include "../../environment/registry/MethodDefinition.hpp"
 #include "../../environment/registry/ConstructorDefinition.hpp"
@@ -48,6 +49,28 @@ namespace project::mtclib
         {
             const auto it = aliases.find(name);
             return it != aliases.end() ? it->second : std::string();
+        }
+
+        // MYT-718: throws when a name the selected definitions take is already
+        // a type of the other kind. A name taken by the same kind is not
+        // reported here: see registerClassStubs.
+        void requireKindsAgree(const vm::bytecode::BytecodeProgram& program, const environment::Environment& environment,
+                               const std::unordered_set<std::string>& filter,
+                               const std::unordered_map<std::string, std::string>& aliases,
+                               const std::string& libraryName)
+        {
+            using environment::registry::TypeKindClash;
+            const auto check = [&](const std::string& name, TypeKindClash::Kind kind)
+            {
+                if (!filter.empty() && filter.find(name) == filter.end()) return;
+                const std::string alias = aliasOf(aliases, name);
+                const auto clash = TypeKindClash::find(environment, alias.empty() ? name : alias, kind);
+                if (!clash) return;
+                throw std::runtime_error("Symbol conflict" +
+                    (libraryName.empty() ? "" : " in library '" + libraryName + "'") + ": " + *clash);
+            };
+            for (const auto& classMeta : program.getClasses()) check(classMeta.name, TypeKindClash::Kind::Class);
+            for (const auto& ifaceMeta : program.getInterfaces()) check(ifaceMeta.name, TypeKindClash::Kind::Interface);
         }
 
         template <typename Definition>
@@ -92,6 +115,9 @@ namespace project::mtclib
     {
         // Build filter set (empty = allow all)
         std::unordered_set<std::string> filter(selectedSymbols.begin(), selectedSymbols.end());
+
+        // Before anything is registered, so a refused library leaves no trace.
+        requireKindsAgree(program, *environment, filter, aliases, libraryName);
 
         // MYT-548: the annotation declarations first (their defaults and
         // meta-annotations), as BytecodeService does for a .mtc.
@@ -228,13 +254,7 @@ namespace project::mtclib
 
             // Add constructor stubs
             for (const auto& ctorMeta : classMeta.constructors) {
-                std::vector<std::pair<std::string, value::ParameterType>> params;
-                for (size_t i = 0; i < ctorMeta.parameterTypes.size(); ++i) {
-                    std::string pName = (i < ctorMeta.parameterNames.size())
-                        ? ctorMeta.parameterNames[i] : "p" + std::to_string(i);
-                    params.emplace_back(pName, stringToParameterType(ctorMeta.parameterTypes[i]));
-                }
-
+                const auto params = services::LoadedDefinitionFacts::constructorParameters(ctorMeta);
                 auto ctorDef = std::make_shared<ConstructorDefinition>(
                     params, nullptr, services::LoadedDefinitionFacts::constructorAccess(ctorMeta));  // MYT-611
                 services::LoadedDefinitionFacts::applyConstructor(*ctorDef, ctorMeta);  // MYT-545
@@ -243,7 +263,10 @@ namespace project::mtclib
             }
 
             classMap[classMeta.name] = classDef;
-            if (!existing) classRegistry->registerClass(classMeta.name, classDef);
+            if (!existing && !environment->findInterface(classMeta.name))
+            {
+                classRegistry->registerClass(classMeta.name, classDef);
+            }
             if (!alias.empty()) classRegistry->registerClass(alias, classDef);
         }
 
@@ -316,7 +339,10 @@ namespace project::mtclib
             }
             services::LoadedAnnotations::applyInterface(*interfaceDef, ifaceMeta);  // MYT-548
 
-            if (!existing) interfaceRegistry->registerInterface(ifaceMeta.name, interfaceDef);
+            if (!existing && !environment->findClass(ifaceMeta.name))
+            {
+                interfaceRegistry->registerInterface(ifaceMeta.name, interfaceDef);
+            }
             if (!alias.empty()) interfaceRegistry->registerInterface(alias, interfaceDef);
         }
     }
@@ -329,6 +355,7 @@ namespace project::mtclib
     {
         auto functionRegistry = environment->getFunctionRegistry();
         if (!functionRegistry) return;
+        const auto nativeRegistry = environment->getNativeRegistry();
 
         for (const auto& [name, funcMeta] : program.getFunctions()) {
             // Skip internal/compiler-generated functions
@@ -339,6 +366,10 @@ namespace project::mtclib
             if (funcMeta.isNative) continue;
             // Skip if not in filter (when filter is active)
             if (!filter.empty() && filter.find(name) == filter.end()) continue;
+            // A native the consumer has itself. The library's metadata of it has
+            // no parameter types, so as a script function it accepted no
+            // argument: `print("x")` had no matching overload (MYT-721).
+            if (funcMeta.isNative && nativeRegistry && nativeRegistry->hasNativeFunction(name)) continue;
             // Skip if already registered (a name added twice would be an
             // overload, and calls to it ambiguous)
             const std::string alias = aliasOf(aliases, name);

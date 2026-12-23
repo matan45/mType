@@ -3,6 +3,7 @@
 #include "../VirtualMachine.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../utils/BoxingUtils.hpp"
+#include "../utils/ClasslessObjectMethods.hpp"
 #include "../utils/MethodResolver.hpp"
 #include "../utils/NativeObjectMethods.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
@@ -247,6 +248,12 @@ namespace vm::runtime
         utils::checkNullReceiver(instr, objectValue, context, environment, "call method", methodName);
 
         if (value::isLambda(objectValue)) {
+            // MYT-723: Object's own methods do not run the lambda's body.
+            value::Value answer;
+            if (utils::ClasslessObjectMethods::tryInvoke(objectValue, methodName, args.span(), environment, answer)) {
+                context.stackManager->push(std::move(answer));
+                return;
+            }
             auto lambda = value::asLambda(objectValue);
             invokeLambdaMethod(lambda, args.span(), methodName);
             return;
@@ -267,9 +274,10 @@ namespace vm::runtime
         // intercept. The compile-time path resolves these against
         // lib/Object.mt; the runtime never enters invokeInstanceMethod for
         // arrays because they have no ClassDefinition. Anything else on an
-        // array receiver throws "method not found on array".
-        if (objectValue.tag() == value::ValueType::ARRAY) {
-            invokeArrayObjectMethod(objectValue, methodName, args.span());
+        // array receiver throws "method not found on array". MYT-724: a
+        // promise is an Object without a ClassDefinition too.
+        if (utils::ClasslessObjectMethods::accepts(objectValue)) {
+            invokeClasslessObjectMethod(objectValue, methodName, args.span());
             return;
         }
 

@@ -60,6 +60,7 @@ namespace vm::runtime
         typeExecutor = std::make_unique<TypeExecutor>(*executionCtx, environment);
         arrayExecutor = std::make_unique<ArrayExecutor>(*executionCtx, environment);
         objectExecutor = std::make_unique<ObjectExecutor>(*executionCtx, environment, this);
+        arrayExecutor->setObjectExecutor(objectExecutor.get());
         lambdaExecutor = std::make_unique<LambdaExecutor>(*executionCtx);
         exceptionExecutor = std::make_unique<ExceptionExecutor>(*executionCtx, this);
         primitiveMethodExecutor = std::make_unique<PrimitiveMethodExecutor>(*executionCtx, environment);
@@ -135,7 +136,7 @@ namespace vm::runtime
         // Initialize executors (creates or refreshes the execution context).
         // Below a wait in place the loops of the waiting execution still hold
         // the current ones.
-        if (parkedExecutions == 0)
+        if (parkedStacks.empty())
         {
             ensureExecutors();
         }

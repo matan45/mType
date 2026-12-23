@@ -77,6 +77,83 @@ class Derived extends Base {
 }
 ```
 
+- `super.name(...)` calls the method the nearest ancestor has, however far up. `toString`, `equals` and `hashCode` are always there: `Object`'s, when no ancestor writes its own.
+- A field a subclass declares again under the same name is a second field, not an override. The static type of the receiver picks one, for a read and for a write: `this.n` in the parent's code is the parent's, `super.n` in the child is too, and `base.n = 1` through a `Base` variable leaves the child's `n` alone.
+
+Inside an instance method `this.` may be left out, for a member of the class and for an inherited one:
+
+```mtype
+class Counter {
+    protected int count = 0;
+    public constructor() {}
+    public function add(int by): void { count = count + by; }
+}
+
+class Steps extends Counter {
+    public constructor() : super() {}
+    public function walk(): string {
+        add(2);                                   // this.add(2)
+        return getClass().getName() + ": " + count;
+    }
+}
+
+print(new Steps().walk());   // Steps: 2
+```
+
+The call has the type the method declares, as with `this.`. This includes `toString()`, `hashCode()`, `equals(o)` and `getClass()`, which every class has. A method called this way wins over a free function with the same name and number of parameters. A static method has no `this`: there such a call can only be a static method or a free function. A private method of the parent is not inherited.
+
+## Overriding
+
+A method overrides the inherited method with the same name and the same parameter types. For a generic parent, the types are the ones the `extends` clause gives:
+
+```mtype
+class Apple { }
+class Gala extends Apple { }
+class Basket<T> { }
+
+class Shelf<T> {
+    public function store(Basket<T> basket): string { return "shelf"; }
+    public function sample(): T? { return null; }
+}
+
+class AppleShelf extends Shelf<Apple> {
+    public function store(Basket<Apple> basket): string { return "apples"; }
+    public function sample(): Gala { return new Gala(); }
+}
+
+Shelf<Apple> shelf = new AppleShelf();
+print(shelf.store(new Basket<Apple>()));   // apples
+```
+
+- **Parameters** must match exactly. A method with the same name and number of parameters but other types (`store(Basket<Pear> basket)`) is a compile error, unless the class also overrides the inherited one: then it is an overload. A `?` inside type arguments (`Basket<Apple?>`) is not compared.
+- **The return type** may be a subtype, also inside a `Promise`. It may be nullable only if the inherited one is.
+- **Access** may not be narrowed, and a `final` method may not be overridden.
+- **A static method** may not have the name and parameter types of an inherited instance method, nor an instance method those of an inherited static one: `static function toString(): string` is a compile error. A static method may hide an inherited static one.
+- A generic method may rename its type parameters: `<A> m(A x)` overrides `<T> m(T x)`.
+
+The rules cover methods of every ancestor. `toString`, `equals` and `hashCode` may be overloaded freely: `equals(Point other)` stands beside `Object`'s `equals`.
+
+## Overloading
+
+A class can declare several constructors, or several methods of one name, with different parameter types. The compiler picks one from the static types of the arguments, for `new`, `super(...)`, `this(...)`, `super.m(...)` and method calls alike. For each argument, from best to worst: the same type, `int` to `float`, a primitive to its wrapper, a class to its nearest superclass or an interface, a wrapper to its primitive.
+
+```mtype
+class Animal { }
+class Dog extends Animal { }
+
+class Report {
+    public constructor(Animal a) { print("animal"); }
+    public constructor(Dog d) { print("dog"); }
+}
+
+new Report(new Dog());   // dog, whatever the declaration order
+
+Animal pet = new Dog();
+new Report(pet);         // animal: the declared type of `pet` decides
+```
+
+A call that fits no constructor, or two equally well, is a compile error. A primitive converts to its own wrapper only, not on to `Object`: `f(5)` does not fit `f(Object o)`, overloaded or not; write `f(new Int(5))`.
+
 ## Final
 
 - `final class C` — cannot be extended.
@@ -149,7 +226,8 @@ is not an instance of the target:
   a `Box<Tag>` cannot be cast to `Box<Num>`.
 - A cast to a primitive unwraps a matching box held in an `Object`:
   `(int) o` yields the `int` of an `Int`; any other object is an error
-  (`Cannot cast Dog to int`). A cast to the box class (`(Int) o`) keeps the box.
+  (`Cannot cast Dog to int`), and so is `null` (`Cannot cast null to string`).
+  A cast to the box class (`(Int) o`) keeps the box.
 
 ## Nullable Types
 
@@ -164,6 +242,10 @@ if (maybe != null) {
 
 Accessing a field or method on a not-proven-non-null receiver is a compile error,
 so you normally have to narrow with an `if (x != null)` check first.
+
+A field or an array element that was never assigned holds `null` whatever its
+declared type. Using it (a field, a method, a length, an element, a `for`-each
+source, an `await`) throws a `NullPointerException` that a `catch` can take.
 
 ### Safe Navigation (`?.`)
 

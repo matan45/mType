@@ -83,6 +83,9 @@ namespace vm::compiler::validation
 
                     if (fieldNode->getIsStatic())
                     {
+                        // `static S inst = new S()` is a singleton, not a cycle: the
+                        // statics of S are initialized once, whatever `new S()` does.
+                        dependencies.erase(className);
                         staticFieldDependencies[className].insert(dependencies.begin(), dependencies.end());
                     }
                     else

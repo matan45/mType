@@ -59,6 +59,7 @@
 // Phase 6: Server smoke test
 #include "MTypeLanguageServerTestSuite.hpp"
 #include "ProtocolTestSuite.hpp"
+#include "StackSizedThreadTestSuite.hpp"
 
 #include "../../mType/util/StandardLibraryLocations.hpp"
 
@@ -152,6 +153,7 @@ int main(int argc, char* argv[]) {
     // Phase 6: Server smoke test
     RUN_SUITE("server", "MTypeLanguageServer Tests", MTypeLanguageServerTestSuite)
     RUN_SUITE("protocol", "Protocol Tests", ProtocolTestSuite)
+    RUN_SUITE("stacksizedthread", "StackSizedThread Tests", StackSizedThreadTestSuite)
 
     std::cout << "\n========================================\n";
     if (totalFailures == 0) {

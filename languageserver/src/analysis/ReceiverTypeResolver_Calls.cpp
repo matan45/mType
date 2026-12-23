@@ -8,7 +8,6 @@
 #include "TypeHierarchy.hpp"
 #include "TypeNames.hpp"
 
-#include "../../../mType/ast/nodes/classes/ClassNode.hpp"
 #include "../../../mType/ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../mType/ast/nodes/classes/SuperMethodCallNode.hpp"
 #include "../../../mType/ast/nodes/functions/FunctionCallNode.hpp"
@@ -54,25 +53,6 @@ types::UnifiedTypePtr methodReturnType(const environment::Environment& env,
     return analysis::substituteTypeArgs(chosen.declaredReturn, chosen.typeArgs);
 }
 
-// A bare `m(x)` inside a class names the class's own method of that arity
-// before a free function or a builtin, as in the compiler
-// (UnqualifiedCallTarget); null when it declares none.
-types::UnifiedTypePtr ownMethodReturnType(const environment::Environment& env,
-                                          const std::string& enclosingType,
-                                          const std::string& method,
-                                          size_t argCount) {
-    if (enclosingType.empty()) return nullptr;
-    const analysis::TypeHierarchy hierarchy(env);
-    for (const auto scope : {analysis::MemberScope::Instance, analysis::MemberScope::Static}) {
-        for (const auto& hit : hierarchy.methodsNamed(enclosingType, method, scope)) {
-            if (hit.depth == 0 && hit.params.size() == argCount) {
-                return analysis::substituteTypeArgs(hit.declaredReturn, hit.typeArgs);
-            }
-        }
-    }
-    return nullptr;
-}
-
 }  // namespace
 
 types::UnifiedTypePtr ReceiverTypeResolver::resolveMethodCall(
@@ -97,10 +77,11 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolveFunctionCall(
             return t;
         }
     }
-    const auto* enclosing = enclosingMembers().cls;
-    if (auto own = ownMethodReturnType(*env_, enclosing ? enclosing->getClassName() : "", name,
-                                       node.getArguments().size())) {
-        return own;
+    // MYT-718 — a bare call of a method of the enclosing class.
+    for (const auto& hit : bareMethodHits(name)) {
+        if (hit.params.size() == node.getArguments().size()) {
+            return analysis::substituteTypeArgs(hit.declaredReturn, hit.typeArgs);
+        }
     }
     if (auto func = env_->findFunction(name)) return func->getUnifiedReturnType();
     // The compiler types a call to a builtin native from the same table.

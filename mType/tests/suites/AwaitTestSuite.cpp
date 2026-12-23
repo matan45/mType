@@ -336,6 +336,19 @@ namespace tests::testSuite
                         passPath + "asyncMethodOnParameterizedClass.mt");
         addOutputVerificationTest("Async Override Returns More Specific",
                         passPath + "asyncOverrideReturnsMoreSpecific.mt");
+
+        // === MYT-724: a promise is an Object ===
+        for (const char* fixture : {"myt724PromiseIsObject", "myt724PromiseObjectMethods", "myt724PromiseInContainers"})
+        {
+            addOutputVerificationTest(std::string("MYT-724 ") + fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest(std::string("MYT-724 ") + fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
+        addOutputVerificationTest("MYT-724 Promise Object Methods In Hot Code", passPath + "myt724PromiseHot.mt");
+        addOutputVerificationTest("MYT-724 A Forgotten Await Prints The Promise", passPath + "myt724ForgottenAwait.mt");
+        addTestFromFile("MYT-724 A Promise Has Only Object's Methods",
+                        errorPath + "myt724PromiseUnknownMember.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'then' not found in class 'Promise'");
         addOutputVerificationTest("Async Pending Await In Hot Loops",
                         passPath + "asyncPendingAwaitInHotLoops.mt");
         addOutputVerificationTest("Async Exception Becomes A Rejected Promise",

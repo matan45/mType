@@ -5,6 +5,8 @@
 #include <utility>
 #include <vector>
 #include "utils/ExceptionHandler.hpp"
+#include "utils/NullAccessMessages.hpp"
+#include "utils/NullCheckUtils.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../errors/UserException.hpp"

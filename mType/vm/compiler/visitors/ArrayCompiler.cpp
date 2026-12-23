@@ -46,7 +46,8 @@ namespace vm::compiler::visitors
         const auto& sizeExpressions = node->getSizeExpressions();
         size_t dimensionCount = node->getDimensionCount();
 
-        const std::string elementTypeName = node->getElementTypeInfo().toString();
+        const std::string elementTypeName =
+            ::types::TypeConversionUtils::eraseNullableArguments(node->getElementTypeInfo().toString());
 
         if (dimensionCount == 1) {
             // Single-dimensional array: new Type[size]
@@ -277,7 +278,7 @@ namespace vm::compiler::visitors
             // MYT-649: a primitive element takes the assignment rule of a
             // variable of its type (`string[]` took any value: an object, an
             // int, another array). int -> float widens, a box is unboxed by
-            // compileIndexAssignment, null goes only into a string.
+            // compileIndexAssignment, null goes into none of them (MYT-720).
             ctx.typeValidator.validateAssignment(
                 ::types::TypeConversionUtils::stringToValueType(elementType), "",
                 valueType, ctx.typeInference.inferExpressionClassName(node->getValue()),

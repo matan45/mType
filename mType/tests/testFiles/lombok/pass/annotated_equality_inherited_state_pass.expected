@@ -1,0 +1,20 @@
+Slot same true true true
+Slot differs false false false
+Slot type arguments true true true
+Plain type arguments true true true
+Holder same true true true
+Holder nulls true true true
+Holder null and value false false false
+Holder type arguments true true true
+Counted same true true true
+Counted inherited differs false false false
+Path same true true true
+Path inherited differs false false false
+Path own differs false false false
+Cube same true true true
+Cube inherited differs false false false
+Ball same true true true
+Cube Ball false false false
+false
+false
+false

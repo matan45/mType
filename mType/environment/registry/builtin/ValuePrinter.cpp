@@ -3,6 +3,7 @@
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ValueShim.hpp"
 #include "../../../constants/StdlibContract.hpp"
+#include "../../../vm/runtime/utils/PromiseObjectMethods.hpp"
 
 namespace environment::registry::builtin
 {
@@ -44,20 +45,9 @@ namespace environment::registry::builtin
             out << "null";
             return;
         }
-        if (value::isPromise(value))
+        if (value::isAnyPromise(value))
         {
-            auto v = value::asPromise(value);
-            if (!v) { out << "null"; return; }
-            if (v->isFulfilled()) { out << "[Promise:fulfilled]"; return; }
-            if (v->isPending()) { out << "[Promise:pending]"; return; }
-            out << "[Promise:rejected]";
-            return;
-        }
-        if (value::isPromiseInt(value))
-        {
-            // Inline resolved-Promise<Int> form. Always fulfilled by
-            // construction, so match the heap-form fulfilled rendering.
-            out << "[Promise:fulfilled]";
+            out << vm::runtime::utils::PromiseObjectMethods::describe(value);
             return;
         }
         if (value::isObject(value))
@@ -110,9 +100,8 @@ namespace environment::registry::builtin
             }
             return;
         }
-        // Remaining kinds (NativeArray / multi-arrays / Lambda) — fall through
-        // silently to match the flag-off std::visit which has no branch for
-        // them (outputs nothing).
+        // Arrays and lambdas: the text string concatenation gives them.
+        out << ValueConcat::toString(value, invoker);
     }
 
     std::optional<std::string> ValuePrinter::getObjectStringRepresentation(

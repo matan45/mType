@@ -56,6 +56,17 @@ The static type of `d` is `Drawable`; the runtime dispatches to `Circle.draw` an
 
 Arguments of a call through an interface are checked against the interface's signature, like a class method's: a parameter typed by the interface's type parameter takes the receiver's type argument (`accept(T v)` on a `Consumer<Num>` takes a `Num`), and a primitive is not an `Object`.
 
+## Object's Methods
+
+Every value behind an interface is an `Object`, so `toString()`, `equals(other)`, `hashCode()` and `getClass()` can be called on it although the interface does not declare them:
+
+```mtype
+print(d.toString());
+if (d.equals(other)) { ... }
+```
+
+An interface may still declare one of them itself; its own declaration is then the one that counts.
+
 ## Overloads by Parameter Count
 
 An interface may declare several methods with one name when their parameter
@@ -75,7 +86,28 @@ Two methods with the same name and the same parameter count in one interface
 are a compile error ("declares method 'put' twice with 1 parameters"):
 overloads that differ only by parameter type are not supported. An interface
 with two methods is not a functional interface, so a lambda cannot be assigned
-to it.
+to it. `toString()`, `hashCode()` and `equals(Object)` do not count next to
+another method, because every value has them already.
+
+## Extending an Interface
+
+An interface may extend others and declare an inherited method again. The method keeps its types, with the type arguments the `extends` clause gives, since one class method answers for both:
+
+```mtype
+class Apple { }
+
+interface Source<T> {
+    function get(): T?;
+    function put(T item): void;
+}
+
+interface AppleSource extends Source<Apple> {
+    function get(): Apple;             // never null: allowed
+    function put(Apple? item): void;   // also takes null: allowed
+}
+```
+
+Another parameter or return type is a compile error, and so is a parameter that no longer takes null or a result that newly may be null.
 
 ## Generic Interfaces
 

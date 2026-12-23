@@ -1,0 +1,22 @@
+plain
+same
+nested
+mixed 3
+array
+fixed
+own
+bare
+--
+leaf plain
+leaf same
+leaf nested
+parent
+parent
+parent
+leaf own
+parent
+--
+hold
+hold
+same
+own

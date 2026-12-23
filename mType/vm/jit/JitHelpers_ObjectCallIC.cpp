@@ -181,17 +181,12 @@ namespace vm::jit
         {
             value::Value& receiverValue = ctx->callArgs[0];
 
-            if (value::isLambda(receiverValue))
-            {
-                auto lambda = value::asLambda(receiverValue);
-                ctx->returnValue = ctx->vm->invokeLambda(
-                    lambda, &ctx->callArgs[1], argCount);
-                ctx->hasReturnValue = true;
-                return;
-            }
-
             const std::string& rawMethodName =
                 ctx->program->getConstantPool().getString(methodNameIndex);
+            if (tryLambdaCall(ctx, rawMethodName, argCount))
+            {
+                return;
+            }
             // MYT-615: a null receiver is the script's NullPointerException at
             // the call's location, as the interpreter raises it.
             if (vm::runtime::utils::isNullValue(receiverValue))
@@ -244,7 +239,7 @@ namespace vm::jit
                 return;
             }
 
-            ic::MethodInlineCache& cache = ctx->icTable->getMethodIC(bytecodeOffset);
+            ic::MethodInlineCache& cache = ctx->icTable->getMethodIC(ctx->program->siteKey(bytecodeOffset));
 
             // Fast path: monomorphic / polymorphic / wide-tier shape match.
             // MEGAMORPHIC also consults the cache; lookup() walks the wide tier
@@ -287,7 +282,7 @@ namespace vm::jit
                         if (auto* codeCache = ctx->vm->getJitCodeCache())
                         {
                             directTarget = reinterpret_cast<const void*>(
-                                codeCache->lookup(entry->qualifiedName));
+                                codeCache->lookup(entry->program->id(), entry->qualifiedName));
                             if (directTarget)
                             {
                                 // Write back to the matching mutable entry so
@@ -387,7 +382,7 @@ namespace vm::jit
                         if (ctx->vm) {
                             if (auto* codeCache = ctx->vm->getJitCodeCache()) {
                                 entry.cachedJit = reinterpret_cast<const void*>(
-                                    codeCache->lookup(entry.qualifiedName));
+                                    codeCache->lookup(entry.program->id(), entry.qualifiedName));
                             }
                         }
                         // Re-fetch the cache reference immediately before the
@@ -395,7 +390,7 @@ namespace vm::jit
                         // may have inserted new entries and rehashed methodCaches;
                         // the captured reference is not pointer-stable across that.
                         ic::MethodInlineCache& freshCache =
-                            ctx->icTable->getMethodIC(bytecodeOffset);
+                            ctx->icTable->getMethodIC(ctx->program->siteKey(bytecodeOffset));
                         freshCache.addEntry(entry);
                     }
                 }

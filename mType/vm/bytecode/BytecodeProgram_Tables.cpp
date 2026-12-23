@@ -19,6 +19,16 @@ namespace vm::bytecode
         return name;
     }
 
+    void BytecodeProgram::registerTopLevelFunction(const std::string& name, const FunctionMetadata& metadata) {
+        const auto* holder = getFunction(name);
+        const bool heldByNoParameterOverload =
+            holder && !holder->isNative && holder->parameterCount == 0 && metadata.parameterCount > 0;
+        if (!heldByNoParameterOverload) {
+            registerFunction(name, metadata);
+        }
+        registerFunction(metadata.mangledName, metadata);
+    }
+
     void BytecodeProgram::registerFunction(const std::string& name, const FunctionMetadata& metadata) {
         functions[name] = metadata;
         invalidateFunctionRanges();
@@ -235,6 +245,22 @@ namespace vm::bytecode
             }
         }
         return false;
+    }
+
+    void BytecodeProgram::clearCachedTargets() const {
+        for (auto& [ip, state] : cachedStates) {
+            state.cachedFuncMetadata = nullptr;
+            state.cachedProgram = nullptr;
+            state.cachedJitFnPtr = nullptr;
+            state.jitProbeDone = false;
+            // A shape no receiver has: the promoted opcodes (CALL_METHOD_CACHED
+            // and the like) miss and go back to their generic form.
+            state.cachedMethodShape = nullptr;
+            state.polyShapes.fill(nullptr);
+            state.cachedFieldShape = nullptr;
+        }
+        primitiveWrapperCache.clear();
+        objectConstructionCache.clear();
     }
 
     void BytecodeProgram::addAnnotationDeclaration(const AnnotationDeclData& declData) {

@@ -11,6 +11,7 @@
 #include "../runtime/VirtualMachine.hpp"
 #include "../runtime/RuntimeFlags.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
+#include "../bytecode/OpCode.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../constants/StdlibContract.hpp"
 #include <cstddef>
@@ -368,6 +369,37 @@ namespace vm::jit
             }
 
             throw errors::RuntimeException("JIT: cannot create stack object '" + className + "'");
+        }
+        catch (...)
+        {
+            ctx->pendingException = std::current_exception();
+        }
+    }
+
+    void jit_new_with_constructor(value::Value* dest, JitContext* ctx, uint32_t classIndex, size_t argCount,
+                                  uint32_t signatureIndex, uint32_t opcode)
+    {
+        if (ctx->pendingException)
+            return;
+
+        try
+        {
+            const auto& constants = ctx->program->getConstantPool();
+            const std::string& className = constants.getString(classIndex);
+            const std::string& signature = constants.getString(signatureIndex);
+            const std::span<const value::Value> args(ctx->callArgs, argCount);
+            if (!ctx->vm)
+                throw errors::RuntimeException("JIT: cannot create object '" + className + "'");
+
+            const auto kind = static_cast<bytecode::OpCode>(opcode);
+            if (kind == bytecode::OpCode::NEW_STACK)
+            {
+                *dest = ctx->vm->createStackObject(className, args, &signature);
+                return;
+            }
+            *dest = ctx->vm->createObject(className, args, &signature);
+            if (kind == bytecode::OpCode::NEW_VALUE_OBJECT)
+                jit_object_to_value(dest);
         }
         catch (...)
         {

@@ -164,6 +164,15 @@ namespace vm::compiler::overload
         return catalog.getInheritanceDistance(child, parent);
     }
 
+    // Beyond any real parent chain (classInheritanceDistance stops at 64).
+    static constexpr int OBJECT_DISTANCE = 100;
+
+    static bool isObjectParameter(const value::ParameterType& to)
+    {
+        return to.basicType == value::ValueType::OBJECT && to.isClass() &&
+               types::TypeConversionUtils::stripNullable(to.getClassName()) == "Object";
+    }
+
     OverloadResolver::TypeParameterNames OverloadResolver::classTypeParameters(
         const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef)
     {
@@ -308,11 +317,20 @@ namespace vm::compiler::overload
                     }
                 }
             }
-            // Untyped object (no className) is assignable to Object (root class).
-            if (!from.isClass() && !from.isInterface() && to.isClass() &&
-                types::TypeConversionUtils::stripNullable(to.getClassName()) == "Object") {
-                return ConversionType::INHERITANCE;
-            }
+        }
+        // Every reference is an Object: an untyped one, and (MYT-724) an
+        // interface value, a promise or an array, which have no parent chain.
+        if ((from.basicType == value::ValueType::OBJECT || from.basicType == value::ValueType::ARRAY) &&
+            isObjectParameter(to)) {
+            return ConversionType::INHERITANCE;
+        }
+
+        // MYT-721: a box argument for its primitive parameter, which the call
+        // unboxes. With several overloads such a call had no match at all.
+        if (from.basicType == value::ValueType::OBJECT && from.isClass() &&
+            types::TypeConversionUtils::isBoxClassFor(
+                to.basicType, types::TypeConversionUtils::stripNullable(from.getClassName()))) {
+            return ConversionType::UNBOXING;
         }
 
         // null is assignable to any object or array reference (treated as exact).
@@ -335,6 +353,16 @@ namespace vm::compiler::overload
                     return ConversionType::INCOMPATIBLE;
                 }
             }
+        }
+
+        // Another array type (the same one is exact, above). It still fits a
+        // literal, which is built as the parameter's type, and a `T[]`, but
+        // the argument's own array type wins: `f(int[])` against `f(Apple[])`
+        // was ambiguous (MYT-721).
+        if (from.isArray() && to.isArray()) {
+            return types::TypeConversionUtils::stripNullable(from.getArrayTypeName()) ==
+                           types::TypeConversionUtils::stripNullable(to.getArrayTypeName())
+                ? ConversionType::EXACT_MATCH : ConversionType::GENERIC_PARAMETER;
         }
 
         // Primitive-to-primitive compatibility. OBJECT was handled above.
@@ -374,6 +402,11 @@ namespace vm::compiler::overload
                     argumentType.getClassName(),
                     parameterType.getClassName(),
                     catalog);
+            }
+            // MYT-724: Object is the last resort for a reference without a
+            // parent chain; any other parameter that takes it is nearer.
+            if (distance <= 0 && isObjectParameter(parameterType)) {
+                distance = OBJECT_DISTANCE;
             }
         } else if (convType == ConversionType::GENERIC_PARAMETER) {
             // Fewer generic parameters = better match (lower distance).

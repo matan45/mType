@@ -27,6 +27,8 @@ namespace runtimeTypes::klass
 
         // Depth-limited helpers to prevent infinite recursion on circular references
         std::string getContentHashImpl(int depth) const;
+        // The value both content walks read for one field slot.
+        Value contentSlot(size_t slot) const;
         // One field's contribution to the content hash (boxes as the primitive
         // they hold, value objects by their fields; MYT-621).
         static void appendFieldContentHash(std::string& hash, const Value& field, int depth);
@@ -83,6 +85,8 @@ namespace runtimeTypes::klass
             return classDefinition.get();
         }
         void setField(const std::string& fieldName, const Value& value);
+        // Stores into a static field reached through an object.
+        static void setStaticField(FieldDefinition& field, const Value& value);
 
         // Get all field values (for debugging/inspection)
         std::vector<std::pair<std::string, Value>> getAllFields() const;

@@ -4,10 +4,6 @@
 #include "../../errors/RuntimeException.hpp"
 #include "../../gc/GC.hpp"
 #include "../../value/ObjectInstance.hpp"
-#include "../jit/JitCodeCache.hpp"
-#include "../jit/JitIteratorSlotCache.hpp"
-#include "../jit/JitProfiler.hpp"
-#include "../jit/ic/InlineCacheTable.hpp"
 
 namespace vm::runtime
 {
@@ -286,13 +282,13 @@ namespace vm::runtime
         // (JitProfiler) all hold raw pointers into that lifetime. Without
         // this clear, the next compile-and-run with the same VM dispatches
         // through stale stubs and dereferences freed CDs (use-after-free).
-        // Below a wait in place that code may still be running; it goes with
-        // the VM then.
-        if (jitCodeCache && parkedExecutions == 0) jitCodeCache->clear();
-        if (jitProfiler)  jitProfiler->reset();
-        if (inlineCacheTable) inlineCacheTable->clear();
-        // MYT-613: keyed by ClassDefinition*, like the three above.
-        jit::clearIteratorSlotCache();
+        // MYT-719: and the OSR loops, whose native code goes with the cache. The
+        // program is gone too, and the libraries were released before.
+        loadedPrograms.clear();
+        program = nullptr;
+        if (executionCtx) executionCtx->program = nullptr;
+        mainProgramId = 0;
+        dropCompiledState();
 
         // MYT-370 (rebuild regression): these sets dedup static initializers
         // within a single build (MYT-325: same class in main bytecode + a
@@ -311,62 +307,68 @@ namespace vm::runtime
         bumpProgramTag();
     }
 
-    std::vector<void*> VirtualMachine::collectGCRoots() const
+    static void addRoots(std::vector<void*>& roots, const std::vector<value::Value>& values)
     {
-        std::vector<void*> roots;
-
-        const auto& stack = stackManager->getStack();
-        for (const auto& val : stack)
+        for (const auto& val : values)
         {
-            void* ptr = gc::extractPointer(val);
-            if (ptr)
+            if (void* ptr = gc::extractPointer(val))
             {
                 roots.push_back(ptr);
             }
         }
+    }
 
-        for (const auto& frame : callStack)
+    static void addRoots(std::vector<void*>& roots, const CallFrame& frame)
+    {
+        if (frame.thisInstance)
         {
-            if (frame.thisInstance)
-            {
-                roots.push_back(frame.thisInstance.get());
-            }
+            roots.push_back(frame.thisInstance.get());
+        }
 
-            // MYT-208: stack-promoted `this` (NEW_STACK ctor) and frame-owned
-            // raw allocations. These are not GC-registered, but their fields
-            // may hold heap references that the cycle detector must keep alive
-            // while the owning frame is live. Inline array iteration over
-            // [0, stackObjectsCount) — entries beyond count are uninitialised.
-            if (frame.thisInstanceRaw)
+        // MYT-208: stack-promoted `this` (NEW_STACK ctor) and frame-owned
+        // raw allocations. These are not GC-registered, but their fields
+        // may hold heap references that the cycle detector must keep alive
+        // while the owning frame is live. Inline array iteration over
+        // [0, stackObjectsCount) — entries beyond count are uninitialised.
+        if (frame.thisInstanceRaw)
+        {
+            roots.push_back(frame.thisInstanceRaw);
+        }
+        for (size_t i = 0; i < frame.stackObjectsCount; ++i)
+        {
+            if (frame.stackObjects[i])
             {
-                roots.push_back(frame.thisInstanceRaw);
-            }
-            for (size_t i = 0; i < frame.stackObjectsCount; ++i)
-            {
-                if (frame.stackObjects[i])
-                {
-                    roots.push_back(frame.stackObjects[i]);
-                }
-            }
-
-            if (frame.sharedFrame)
-            {
-                for (const auto& local : frame.sharedFrame->locals)
-                {
-                    void* ptr = gc::extractPointer(local);
-                    if (ptr)
-                    {
-                        roots.push_back(ptr);
-                    }
-                }
-            }
-
-            if (frame.originatingLambda)
-            {
-                roots.push_back(frame.originatingLambda.get());
+                roots.push_back(frame.stackObjects[i]);
             }
         }
 
+        if (frame.sharedFrame)
+        {
+            addRoots(roots, frame.sharedFrame->locals);
+        }
+
+        if (frame.originatingLambda)
+        {
+            roots.push_back(frame.originatingLambda.get());
+        }
+    }
+
+    std::vector<void*> VirtualMachine::collectGCRoots() const
+    {
+        std::vector<void*> roots;
+        const auto addExecution = [&roots](const std::vector<value::Value>& values, const std::vector<CallFrame>& frames)
+        {
+            addRoots(roots, values);
+            for (const auto& frame : frames)
+            {
+                addRoots(roots, frame);
+            }
+        };
+        addExecution(stackManager->getStack(), callStack);
+        for (const auto& parked : parkedStacks)
+        {
+            addExecution(*parked.values, *parked.frames);
+        }
         return roots;
     }
 }

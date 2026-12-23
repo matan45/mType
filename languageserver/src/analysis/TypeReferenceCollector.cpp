@@ -46,7 +46,10 @@ void addGenericType(TypeReferences& out, const std::shared_ptr<ast::GenericType>
 }
 
 void addGenericParams(TypeReferences& out, const std::vector<ast::GenericTypeParameter>& params) {
-    for (const auto& param : params) out.genericParams.insert(param.name);
+    for (const auto& param : params) {
+        out.genericParams.insert(param.name);
+        for (const auto& bound : param.constraints) addTypeExpr(out, bound);
+    }
 }
 
 // `Foo::bar()` and `Foo::X` name the class `Foo`.

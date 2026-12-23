@@ -1,0 +1,12 @@
+local: true true true false
+returned: true true true false
+inline: true true true false
+other: true false false true
+same promise: true
+local: Done 1
+field: Done 2
+array: Done 1
+list: Done 1
+interface: Done 7
+inline: 5
+Cannot cast Promise to Job

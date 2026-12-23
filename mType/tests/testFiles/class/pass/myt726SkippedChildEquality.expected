@@ -1,0 +1,15 @@
+string child, same: true true hash true
+string child, own differs: false false
+string child, parent's differs: false false
+grandchild, same: true true hash true
+grandchild, own differs: false false
+grandchild, middle differs: false false
+int below string, same: true true hash true
+int below string, own differs: false false
+int below string, middle differs: false false
+generic child, same: true true hash true
+generic child, differs: false false
+below abstract, same: true true hash true
+below abstract, middle differs: false false
+below abstract, own differs: false false
+no own fields, differs: false false

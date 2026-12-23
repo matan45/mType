@@ -11,6 +11,18 @@ class Reflector {
     }
 }
 
+// MYT-721: the consumer's `new` names the constructor it chose.
+class LibBase { }
+
+class LibDerived extends LibBase { }
+
+class LibChoice {
+    public string ran;
+    public constructor(LibBase? b) { this.ran = "base"; }
+    public constructor(LibDerived d) { this.ran = "derived"; }
+    public constructor(int i) { this.ran = "int " + i; }
+}
+
 class LibGreeter {
     public constructor() { }
 
@@ -102,6 +114,30 @@ value class LibPoint {
         this.x = x;
         this.y = y;
     }
+}
+
+// MYT-726: parents of classes of the consumer: fields without a generated
+// equals (string), with one (int), and with a declared one.
+class LibText {
+    public string text;
+    public constructor(string text) { this.text = text; }
+}
+
+class LibTag {
+    public int id;
+    public constructor(int id) { this.id = id; }
+}
+
+class LibRule {
+    public string rule;
+    public constructor(string rule) { this.rule = rule; }
+    public function equals(Object other): bool { return true; }
+    public function hashCode(): int { return 7; }
+}
+
+// MYT-724: an Object parameter of the library takes a promise of the consumer.
+class LibDescriber {
+    public static function describe(Object o): string { return o.toString() + " " + o.equals(o); }
 }
 
 class LibChild extends LibGreeter {

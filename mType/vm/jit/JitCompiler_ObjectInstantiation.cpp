@@ -12,6 +12,30 @@ namespace vm::jit
     using namespace asmjit::x86;
     using OpCode = bytecode::OpCode;
 
+    namespace
+    {
+        // MYT-721: a `new` that names its constructor (third operand).
+        void emitNewWithConstructor(JitEmissionState& s, const bytecode::BytecodeProgram::Instruction& instr,
+                                    const Gp& dest, const Gp& classIndex, const Gp& argCount)
+        {
+            auto& cc = s.cc;
+            Gp signature = cc.new_gp64();
+            cc.mov(signature, static_cast<int64_t>(instr.inlineOperands[2]));
+            Gp opcode = cc.new_gp64();
+            cc.mov(opcode, static_cast<int64_t>(instr.opcode));
+            InvokeNode* inv;
+            cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_new_with_constructor),
+                      FuncSignature::build<void, value::Value*, JitContext*,
+                          uint32_t, size_t, uint32_t, uint32_t>());
+            inv->set_arg(0, dest);
+            inv->set_arg(1, s.ctxPtr);
+            inv->set_arg(2, classIndex);
+            inv->set_arg(3, argCount);
+            inv->set_arg(4, signature);
+            inv->set_arg(5, opcode);
+        }
+    }
+
     bool emitNewObjectOp(JitEmissionState& s,
                          const bytecode::BytecodeProgram::Instruction& instr)
     {
@@ -32,18 +56,25 @@ namespace vm::jit
         cc.mov(ciReg, static_cast<int64_t>(classIndex));
         Gp acReg = cc.new_gp64();
         cc.mov(acReg, static_cast<int64_t>(argCount));
-        InvokeNode* inv;
-        const uint64_t helper =
-            (instr.opcode == OpCode::NEW_VALUE_OBJECT)
-                ? reinterpret_cast<uint64_t>(jit_new_value_object)
-                : reinterpret_cast<uint64_t>(jit_new_object);
-        cc.invoke(Out(inv), helper,
-                  FuncSignature::build<void, value::Value*, JitContext*,
-                      uint32_t, size_t>());
-        inv->set_arg(0, dest);
-        inv->set_arg(1, s.ctxPtr);
-        inv->set_arg(2, ciReg);
-        inv->set_arg(3, acReg);
+        if (instr.numOperands() > 2)
+        {
+            emitNewWithConstructor(s, instr, dest, ciReg, acReg);
+        }
+        else
+        {
+            InvokeNode* inv;
+            const uint64_t helper =
+                (instr.opcode == OpCode::NEW_VALUE_OBJECT)
+                    ? reinterpret_cast<uint64_t>(jit_new_value_object)
+                    : reinterpret_cast<uint64_t>(jit_new_object);
+            cc.invoke(Out(inv), helper,
+                      FuncSignature::build<void, value::Value*, JitContext*,
+                          uint32_t, size_t>());
+            inv->set_arg(0, dest);
+            inv->set_arg(1, s.ctxPtr);
+            inv->set_arg(2, ciReg);
+            inv->set_arg(3, acReg);
+        }
         s.slotTypes.push_back(instr.opcode == OpCode::NEW_VALUE_OBJECT
                                   ? SlotType::VALUE_OBJECT
                                   : SlotType::OBJECT);
@@ -75,14 +106,21 @@ namespace vm::jit
         cc.mov(ciReg, static_cast<int64_t>(classIndex));
         Gp acReg = cc.new_gp64();
         cc.mov(acReg, static_cast<int64_t>(argCount));
-        InvokeNode* inv;
-        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_new_stack),
-                  FuncSignature::build<void, value::Value*, JitContext*,
-                      uint32_t, size_t>());
-        inv->set_arg(0, dest);
-        inv->set_arg(1, s.ctxPtr);
-        inv->set_arg(2, ciReg);
-        inv->set_arg(3, acReg);
+        if (instr.numOperands() > 2)
+        {
+            emitNewWithConstructor(s, instr, dest, ciReg, acReg);
+        }
+        else
+        {
+            InvokeNode* inv;
+            cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_new_stack),
+                      FuncSignature::build<void, value::Value*, JitContext*,
+                          uint32_t, size_t>());
+            inv->set_arg(0, dest);
+            inv->set_arg(1, s.ctxPtr);
+            inv->set_arg(2, ciReg);
+            inv->set_arg(3, acReg);
+        }
         s.slotTypes.push_back(SlotType::STACK_OBJECT);
         s.stackDepth++;
         return true;

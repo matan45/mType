@@ -2,6 +2,7 @@
 #include <cstddef>
 #include "../../../types/TypeConversionUtils.hpp"
 #include "DeclaredParent.hpp"
+#include "NullableSpelling.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/CastExpression.hpp"
@@ -19,6 +20,16 @@
 
 namespace vm::compiler::types
 {
+    namespace
+    {
+        // MYT-722: a primitive has no class. `Holder::shared` and a bare field
+        // answered "string", which a method call then looked up as a class.
+        std::string classNameUnlessPrimitive(std::string typeName)
+        {
+            return typeName == "void" || NullableSpelling::isPrimitive(typeName) ? "" : std::move(typeName);
+        }
+    }
+
     std::string TypeInferenceEngine::inferCastClassName(ast::CastExpression* castExpr) const
     {
         const auto* targetType = castExpr->getTargetType();
@@ -103,11 +114,22 @@ namespace vm::compiler::types
             return globalRegistry.getClassName(varName);
         }
 
+        if (auto field = resolveBareStaticField(varName)) {
+            if (auto uType = field->getUnifiedType()) {
+                return ::types::TypeConversionUtils::stripNullable(uType->toString());
+            }
+        }
+
         return "";
     }
 
     std::string TypeInferenceEngine::inferFunctionCallClassName(ast::FunctionCallNode* funcCall) const
     {
+        if (auto* onThis = callOnThis(funcCall))
+        {
+            return inferMethodCallClassName(onThis);
+        }
+
         // Cache hit: function-call resolution stashes the substituted return
         // type during compilation (while bindings are active) so this lookup
         // works even after bindings are popped.
@@ -126,7 +148,7 @@ namespace vm::compiler::types
             funcCall->getArgumentCount(),
             funcCall->getArguments());
 
-        if (funcMetadata && !funcMetadata->returnType.empty() && !isUnboundGenericReturn(funcMetadata)) {
+        if (funcMetadata && !funcMetadata->returnType.empty()) {
             if (funcMetadata->returnType != "int" && funcMetadata->returnType != "float" &&
                 funcMetadata->returnType != "string" && funcMetadata->returnType != "bool" &&
                 funcMetadata->returnType != "void" && funcMetadata->returnType != "object") {
@@ -139,10 +161,12 @@ namespace vm::compiler::types
                     returnType = *substituted;
                 }
                 std::string resolved = ::types::TypeConversionUtils::stripNullable(resolveGenericType(returnType));
+                // Not the parameter's name either: `<A> pick(A a): A` has no
+                // class A to offer, also when the program declares one.
                 if (mentionsUnboundTypeParameter(resolved, funcMetadata->genericTypeParameters)) {
                     return "";
                 }
-                return resolved;
+                return classNameUnlessPrimitive(resolved);
             }
         }
 
@@ -390,7 +414,7 @@ namespace vm::compiler::types
         }
 
         if (auto* varNode = dynamic_cast<ast::VariableNode*>(node)) {
-            return inferVariableClassName(varNode);
+            return classNameUnlessPrimitive(inferVariableClassName(varNode));
         }
 
         if (auto* funcCall = dynamic_cast<ast::FunctionCallNode*>(node)) {

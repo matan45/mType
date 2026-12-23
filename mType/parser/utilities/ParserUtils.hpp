@@ -14,6 +14,7 @@ namespace ast
 namespace parser
 {
     class TokenStream;
+    class ParserContextState;
 
     /// @brief Shared parser utilities — operations that don't fit neatly into a
     /// single grammar region and are used by multiple top-level parsers.
@@ -23,8 +24,10 @@ namespace parser
     {
     public:
         /// @brief Parse binary operators with left-associative precedence.
+        /// Each operator grows the tree counted in `state`.
         [[nodiscard]] static std::unique_ptr<ast::ASTNode> parseBinaryOperators(
             TokenStream& stream,
+            ParserContextState& state,
             std::function<std::unique_ptr<ast::ASTNode>()> parseNext,
             const std::vector<token::TokenType>& operators);
 
@@ -32,8 +35,8 @@ namespace parser
         [[nodiscard]] static token::TokenType compoundToBinaryOperator(token::TokenType compoundOp);
 
         /// @brief Whether a parsed type argument keeps its `?`. Inheritance
-        /// clauses do (MYT-499: `implements Sink<Apple?>` binds T to `Apple?`);
-        /// `new` and constraints drop it.
+        /// clauses and `new` do (MYT-499, MYT-727: `implements Sink<Apple?>`
+        /// binds T to `Apple?`); constraints drop it.
         enum class NullableArguments { Drop, Keep };
 
         /// @brief Parse a comma-separated list of interfaces, optionally with

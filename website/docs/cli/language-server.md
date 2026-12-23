@@ -9,7 +9,7 @@ sidebar_position: 5
 
 ## Capabilities
 
-- Completion (members, symbols, paths)
+- Completion (members, symbols, paths; in a class also the members that need no `this.`)
 - Go-to-definition
 - Hover
 - Find references

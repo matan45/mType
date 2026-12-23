@@ -170,6 +170,7 @@ namespace vm::compiler
         ::types::TypeSubstitutionService typeSubstitutionService;
         types::TypeInferenceEngine typeInference;
         types::TypeValidator typeValidator;
+        registration::TypeDeclarations typeDeclarations;
         registration::InterfaceRegistrar interfaceRegistrar;
         registration::ClassRegistrar classRegistrar;
         registration::FunctionRegistrar functionRegistrar;

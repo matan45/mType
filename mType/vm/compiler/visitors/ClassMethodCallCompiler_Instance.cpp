@@ -5,11 +5,14 @@
 #include <cstddef>
 #include <cstdint>
 #include "../validation/CompileTimeValidator.hpp"
+#include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../optimization/PrimitiveMethodOptimizer.hpp"
 #include "../types/SupertypeProjector.hpp"
 #include "../types/ReflectForwarderIntrinsic.hpp"
+#include "../types/ObjectMethodFallback.hpp"
+#include "GenericScopeHelper.hpp"
 #include "../../../errors/TypeException.hpp"
 
 namespace vm::compiler::visitors
@@ -20,6 +23,24 @@ namespace vm::compiler::visitors
         {
             return !baseClassName.empty() && !ctx.env->findClass(baseClassName) &&
                    ctx.env->findInterface(baseClassName) != nullptr;
+        }
+
+        // MYT-724: Object's methods are the only members of the built-in
+        // Promise. Refused here, so that the error names Promise, not Object.
+        void requirePromiseMember(const CompilerContext& ctx, const std::string& receiverType,
+                                  const ast::MethodCallNode& node)
+        {
+            if (!::types::BuiltinPromise::isNamedBy(receiverType, ctx.env.get()))
+            {
+                return;
+            }
+            auto objectClass = ctx.env->findClass("Object");
+            if (objectClass && objectClass->getAllInstanceMethodOverloads(node.getMethodName()).empty())
+            {
+                throw errors::TypeException("Instance method '" + node.getMethodName() +
+                                                "' not found in class 'Promise' or its parent classes",
+                                            node.getLocation());
+            }
         }
     }
 
@@ -35,7 +56,11 @@ namespace vm::compiler::visitors
             // Instance method call: object.methodName(args)
 
             // Infer the class of the object for type checking
-            std::string objectClassName = ctx.typeInference.inferExpressionClassName(node->getObject());
+            // (MYT-723, MYT-724: Object, for its methods on an interface, array or promise).
+            const std::string receiverType = ctx.typeInference.inferExpressionClassName(node->getObject());
+            requirePromiseMember(ctx, receiverType, *node);
+            std::string objectClassName = types::ObjectMethodFallback::receiverTypeOf(
+                *ctx.env, receiverType, methodName, arguments.size());
 
             // Resolve method overload to get mangled name (if class known)
             std::string resolvedMethodName = methodName;
@@ -44,6 +69,18 @@ namespace vm::compiler::visitors
                 resolvedMethodName = overloadResolver->resolveInstanceMethodOverload(
                     objectClassName, methodName, arguments, node->getLocation(),
                     node->hasGenericTypeArguments(), node->getGenericTypeArguments().size());
+
+                const std::string receiverName = ::types::TypeConversionUtils::stripNullable(objectClassName);
+                const bool isTypeParameter = isTypeParamInScope(ctx, receiverName);
+                const std::vector<std::string> receiverTypes = isTypeParameter
+                    ? typeParamConstraintsInScope(ctx, receiverName) : std::vector<std::string>{receiverName};
+                types::ObjectMethodFallback::requireArgumentCount(*ctx.env, receiverTypes, methodName,
+                                                                  arguments.size(), node->getLocation());
+                if (isTypeParameter)
+                {
+                    resolvedMethodName = types::ObjectMethodFallback::callNameOnTypeParameter(
+                        *ctx.env, receiverTypes, methodName, arguments.size());
+                }
             }
 
             // Extract generic type bindings from objectClassName if it's a generic instantiation
@@ -463,7 +500,9 @@ namespace vm::compiler::visitors
                     // Method- and class-level bindings are both in the top
                     // map (MYT-603); nested parameters resolve too, e.g.
                     // Predicate<T> on Stream<Int> -> Predicate<Int>.
-                    expectedType = ctx.resolveGenericType(expectedType);
+                    // Without the `?` of a `Holder<Int?>`: its `T` takes a boxed
+                    // int like `Int` does (MYT-727).
+                    expectedType = ::types::TypeConversionUtils::stripNullable(ctx.resolveGenericType(expectedType));
 
                     value::ValueType argType = ctx.typeInference.inferExpressionType(arguments[i].get());
 

@@ -15,6 +15,12 @@ namespace vm::compiler::validation
     {
     }
 
+    bool CompileTimeValidator::isUndeclaredTypeParameter(const std::string& name) const
+    {
+        return name.length() == 1 && std::isupper(static_cast<unsigned char>(name[0])) &&
+               !environment->findClass(name) && !environment->findInterface(name);
+    }
+
     void CompileTimeValidator::validateFunctionExists(const std::string& functionName,
                                                      const ast::SourceLocation& location,
                                                      const std::string& currentClassName)
@@ -95,7 +101,7 @@ namespace vm::compiler::validation
 
         // Skip validation for generic type parameters (T, K, V, E, etc.)
         // Though static methods on generic types are unusual, we handle it consistently
-        if (baseName.length() == 1 && std::isupper(baseName[0]))
+        if (isUndeclaredTypeParameter(baseName))
         {
             return; // Generic type parameter - skip validation
         }
@@ -164,7 +170,7 @@ namespace vm::compiler::validation
         // validateReceiverMethodExists) skip DECLARED type parameters of any
         // spelling before calling; this shape check is only the fallback for
         // single-letter names that leak out of their declaring scope.
-        if (baseName.length() == 1 && std::isupper(baseName[0]))
+        if (isUndeclaredTypeParameter(baseName))
         {
             return; // Generic type parameter - skip validation
         }
@@ -252,7 +258,7 @@ namespace vm::compiler::validation
 
         // Skip validation for generic type parameters (T, K, V, E, etc.)
         // Generic types will be validated at runtime when instantiated
-        if (baseName.length() == 1 && std::isupper(baseName[0]))
+        if (isUndeclaredTypeParameter(baseName))
         {
             return; // Generic type parameter - skip validation
         }
@@ -304,7 +310,7 @@ namespace vm::compiler::validation
 
         // Skip validation for generic type parameters (T, K, V, E, etc.)
         // Generic type parameters are typically single uppercase letters
-        if (baseName.length() == 1 && std::isupper(baseName[0]))
+        if (isUndeclaredTypeParameter(baseName))
         {
             return; // Assume it's a generic type parameter
         }
@@ -375,7 +381,8 @@ namespace vm::compiler::validation
         // Recursively check parent interfaces
         for (const auto& parentInterfaceName : interfaceDef->getExtendedInterfaces())
         {
-            auto parentInterface = environment->findInterface(parentInterfaceName);
+            auto parentInterface = environment->findInterface(
+                ::types::TypeConversionUtils::extractBaseTypeName(parentInterfaceName));
             if (parentInterface && hasMethodInInterfaceHierarchy(parentInterface, methodName))
             {
                 return true;

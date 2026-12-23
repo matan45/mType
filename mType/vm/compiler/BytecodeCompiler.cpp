@@ -9,6 +9,7 @@
 #include "../../types/TypeConversionBridge.hpp"
 #include "analysis/NestedReferenceCollector.hpp"
 #include "registration/InterfaceMetadataBuilder.hpp"
+#include "validation/TypeUseBoundsPass.hpp"
 #include "visitors/GenericScopeHelper.hpp"
 #include <algorithm>
 #include <stdexcept>
@@ -50,8 +51,8 @@ namespace vm::compiler
         , emitter(program)
         , typeInference(program, env, variableTracker, globalRegistry)
         , typeValidator(env)
-        , interfaceRegistrar(env, typeSubstitutionService)
-        , classRegistrar(env, program, &interfaceRegistrar)
+        , interfaceRegistrar(env, typeSubstitutionService, typeDeclarations)
+        , classRegistrar(env, program, typeDeclarations, &interfaceRegistrar)
         , functionRegistrar(env, program)
         , compileTimeValidator(std::make_unique<validation::CompileTimeValidator>(env, program))
         , fieldInitValidator(std::make_unique<validation::FieldInitializationValidator>(env))
@@ -105,6 +106,11 @@ namespace vm::compiler
             throw std::runtime_error("Cannot compile null AST root");
         }
 
+        // The AST compiled before is freed: nothing may still name its nodes.
+        typeDeclarations.forgetNodes();
+        classRegistrar.beginProgram();
+        context.resolvedFunctionCallTypes.clear();
+
         // First, register all native functions from the environment
         auto nativeFunctionNames = environment->getNativeRegistry()->getAllNativeFunctionNames();
         for (const auto& name : nativeFunctionNames) {
@@ -143,6 +149,9 @@ namespace vm::compiler
 
         // Fourth, establish parent-child relationships
         linkParentClasses(root);
+
+        // MYT-731: bounds need every class and its parents, imported ones too.
+        validation::TypeUseBoundsPass::requireBounds(*environment, root);
 
         // Fifth, validate field initialization dependencies (detect circular references)
         fieldInitValidator->validateFieldInitializations(root);
@@ -304,8 +313,8 @@ namespace vm::compiler
     void BytecodeCompiler::linkParentClasses(ast::ASTNode* node)
     {
         classRegistrar.linkParentClasses(node);
-        // MYT-594/595: the implements-check needs every parent link and its
+        // MYT-594/595/732: the override and implements checks need every parent link and its
         // type substitutions in place, including for imported classes.
-        classRegistrar.validateImplementedInterfaces(node);
+        classRegistrar.validateInheritedContracts(node);
     }
 }

@@ -139,6 +139,18 @@ namespace validation
         }
     }
 
+    void AnnotationValidator::validateBuilderAnnotation(const ClassDefinition& classDefinition,
+                                                        const SourceLocation& location)
+    {
+        if (classDefinition.isAbstract())
+        {
+            throw TypeException(
+                "Class '" + classDefinition.getName() + "' is marked with @Builder but is abstract: "
+                "its builder could not create one. Put @Builder on the concrete subclasses; "
+                "their builders include the inherited fields.", location);
+        }
+    }
+
     void AnnotationValidator::validateEntryPointAnnotation(
         std::shared_ptr<ClassDefinition> classDefinition,
         const SourceLocation& location)

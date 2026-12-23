@@ -13,6 +13,8 @@
 #include "../../value/ObjectInstancePool.hpp"
 #include "../../value/ValueObject.hpp"
 #include "../runtime/VirtualMachine.hpp"
+#include "../runtime/utils/NullAccessMessages.hpp"
+#include "../runtime/utils/NullCheckUtils.hpp"
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -225,18 +227,17 @@ namespace vm::jit
     }
 
     // GET_ITERATOR: pop collection from callArgs[0], push iterator via *dest.
-    void jit_iterator_get(value::Value* dest, JitContext* ctx)
+    void jit_iterator_get(value::Value* dest, JitContext* ctx, uint64_t ip)
     {
         if (ctx->pendingException) return;
         try
         {
             value::Value& receiver = ctx->callArgs[0];
 
-            if (value::isNullType(receiver) ||
-                value::isVoid(receiver))
+            if (vm::runtime::utils::isNullValue(receiver))
             {
-                throw errors::NullPointerException(
-                    "Cannot get iterator from null collection");
+                jit_raise_null_pointer(ctx, ip, vm::runtime::utils::NullAccessMessages::iteration());
+                return;
             }
 
             // Array fast path: wrap in ArrayIteratorHelper directly.

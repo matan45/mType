@@ -39,18 +39,20 @@ namespace vm::runtime
     {
         if (!icEnabled || !typeFeedbackCollector || stackManager->size() < 2)
             return;
+        const auto& code = executionCtx ? *executionCtx->program : *program;
+        const auto site = code.siteKey(instructionPointer);
 
         typeFeedbackCollector->recordBinaryOp(
-            instructionPointer, stackManager->peek(1), stackManager->peek(0));
+            site, stackManager->peek(1), stackManager->peek(0));
 
-        if (!typeFeedbackCollector->shouldSpecialize(instructionPointer))
+        if (!typeFeedbackCollector->shouldSpecialize(site))
             return;
 
-        auto [lt, rt] = typeFeedbackCollector->getDominantTypes(instructionPointer);
+        auto [lt, rt] = typeFeedbackCollector->getDominantTypes(site);
         if (lt == jit::ic::ObservedType::INT && rt == jit::ic::ObservedType::INT)
         {
             const_cast<bytecode::BytecodeProgram::Instruction&>(instr).opcode = intOpcode;
-            inlineCacheTable->getTypeFeedback(instructionPointer).specialized = true;
+            inlineCacheTable->getTypeFeedback(site).specialized = true;
 
             // MYT-198: try to fuse ADD_INT with a preceding PUSH_INT into
             // ADD_INT_CONST. Only ADD_INT is covered by the fused opcode set
@@ -63,7 +65,7 @@ namespace vm::runtime
         else if (lt == jit::ic::ObservedType::FLOAT && rt == jit::ic::ObservedType::FLOAT)
         {
             const_cast<bytecode::BytecodeProgram::Instruction&>(instr).opcode = floatOpcode;
-            inlineCacheTable->getTypeFeedback(instructionPointer).specialized = true;
+            inlineCacheTable->getTypeFeedback(site).specialized = true;
         }
     }
 
@@ -73,28 +75,30 @@ namespace vm::runtime
     {
         if (!icEnabled || !typeFeedbackCollector || stackManager->size() < 2)
             return;
+        const auto& code = executionCtx ? *executionCtx->program : *program;
+        const auto site = code.siteKey(instructionPointer);
 
         // Sticky-demote gate. The TypeFeedback.specialized flag already
         // blocks re-entry via shouldSpecialize, but if any future demote
         // path clears it (mirroring MYT-173 CALL_METHOD_CACHED deopts), the
         // cachedDeoptCount check prevents oscillation on a site that has
         // already un-specialized once.
-        if (auto* existing = program->findCachedState(instructionPointer))
+        if (auto* existing = code.findCachedState(instructionPointer))
         {
             if (existing->cachedDeoptCount >= 1) return;
         }
 
         typeFeedbackCollector->recordBinaryOp(
-            instructionPointer, stackManager->peek(1), stackManager->peek(0));
+            site, stackManager->peek(1), stackManager->peek(0));
 
-        if (!typeFeedbackCollector->shouldSpecialize(instructionPointer))
+        if (!typeFeedbackCollector->shouldSpecialize(site))
             return;
 
-        auto [lt, rt] = typeFeedbackCollector->getDominantTypes(instructionPointer);
+        auto [lt, rt] = typeFeedbackCollector->getDominantTypes(site);
         if (lt == jit::ic::ObservedType::INT && rt == jit::ic::ObservedType::INT)
         {
             const_cast<bytecode::BytecodeProgram::Instruction&>(instr).opcode = intOpcode;
-            inlineCacheTable->getTypeFeedback(instructionPointer).specialized = true;
+            inlineCacheTable->getTypeFeedback(site).specialized = true;
         }
     }
 
@@ -104,8 +108,10 @@ namespace vm::runtime
     {
         if (!icEnabled || !typeFeedbackCollector || stackManager->size() < 1)
             return;
+        const auto& code = executionCtx ? *executionCtx->program : *program;
+        const auto site = code.siteKey(instructionPointer);
 
-        if (auto* existing = program->findCachedState(instructionPointer))
+        if (auto* existing = code.findCachedState(instructionPointer))
         {
             if (existing->cachedDeoptCount >= 1) return;
         }
@@ -114,16 +120,16 @@ namespace vm::runtime
         // collector only inspects tag, and duplicating avoids adding a
         // separate unary path for a one-operand promotion.
         const value::Value& tos = stackManager->peek(0);
-        typeFeedbackCollector->recordBinaryOp(instructionPointer, tos, tos);
+        typeFeedbackCollector->recordBinaryOp(site, tos, tos);
 
-        if (!typeFeedbackCollector->shouldSpecialize(instructionPointer))
+        if (!typeFeedbackCollector->shouldSpecialize(site))
             return;
 
-        auto [lt, rt] = typeFeedbackCollector->getDominantTypes(instructionPointer);
+        auto [lt, rt] = typeFeedbackCollector->getDominantTypes(site);
         if (lt == jit::ic::ObservedType::INT && rt == jit::ic::ObservedType::INT)
         {
             const_cast<bytecode::BytecodeProgram::Instruction&>(instr).opcode = intOpcode;
-            inlineCacheTable->getTypeFeedback(instructionPointer).specialized = true;
+            inlineCacheTable->getTypeFeedback(site).specialized = true;
         }
     }
 
@@ -178,7 +184,8 @@ namespace vm::runtime
 
     void VirtualMachine::runCompiledCallee(void (*jitCode)(jit::JitContext*),
                                            size_t argCount,
-                                           const bytecode::BytecodeProgram* activeProgram,
+                                           const bytecode::BytecodeProgram* calleeProgram,
+                                           size_t calleeProgramIndex,
                                            const std::string& frameName,
                                            const std::string& qualifiedName)
     {
@@ -191,7 +198,7 @@ namespace vm::runtime
         jitCtx.args = args.data();
         jitCtx.argCount = args.size();
         jitCtx.hasReturnValue = false;
-        jitCtx.program = activeProgram;
+        jitCtx.program = calleeProgram;
         jitCtx.stackManager = stackManager.get();
         jitCtx.environment = environment.get();
         jitCtx.vm = this;
@@ -206,18 +213,20 @@ namespace vm::runtime
         // BIND_TYPE_ARGS for the frame this call pushes. The interpreted path
         // and JIT->JIT dispatch push one; without it the compiled callee's
         // `isClassOf T` / `(T) o` resolved against the caller's frame. Only
-        // generic calls pay for the push.
+        // generic calls pay for the push, and calls into another program
+        // (MYT-719): what the callee calls starts from its frame's program.
         CalleeFrameScope frameScope(*this);
-        if (executionCtx && executionCtx->pendingTypeArgs)
+        const size_t callerIndex = callStack.empty() ? 0 : callStack.back().programIndex;
+        if (calleeProgramIndex != callerIndex || (executionCtx && executionCtx->pendingTypeArgs))
         {
             // Same shape as tryJitDispatchResolved's frame (JIT->JIT).
             CallFrame frame;
             frame.returnAddress = 0;
             frame.frameBase = 0;
             frame.localBase = 0;
-            frame.functionName = activeProgram->internFrameName(frameName);
+            frame.functionName = calleeProgram->internFrameName(frameName);
             frame.thisInstance = nullptr;
-            frame.programIndex = callStack.empty() ? 0 : callStack.back().programIndex;
+            frame.programIndex = calleeProgramIndex;
             pushCallFrame(std::move(frame));  // adopts pendingTypeArgs
             frameScope.pushed = true;
         }
@@ -228,7 +237,7 @@ namespace vm::runtime
         --jitNativeDepth;
 
         if (waitsInPlace != waitsBefore)
-            retireSuspendingFunction(*activeProgram, frameName);
+            retireSuspendingFunction(*calleeProgram, frameName);
         if (jitCtx.pendingException)
             std::rethrow_exception(jitCtx.pendingException);
 
@@ -243,15 +252,40 @@ namespace vm::runtime
             && !inJitFallbackInterpreter)
         {
             const auto* activeProgram = executionCtx ? executionCtx->program : program;
-            std::string funcName = activeProgram->getConstantPool().getString(instr.inlineOperands[0]);
-            if (auto jitCode = jitCodeCache->lookup(funcName))
+            const std::string& funcName = activeProgram->getConstantPool().getString(instr.inlineOperands[0]);
+            if (auto jitCode = jitCodeCache->lookup(activeProgram->id(), funcName))
             {
-                runCompiledCallee(jitCode, instr.inlineOperands[1], activeProgram, funcName, funcName);
+                runCompiledCallee(jitCode, instr.inlineOperands[1], activeProgram,
+                                  callStack.empty() ? 0 : callStack.back().programIndex, funcName, funcName);
+                stats.functionCalls++;
+                return;
+            }
+            if (loadedPrograms.size() > 1 && tryCompiledLibraryCall(instr, *activeProgram, funcName))
+            {
                 stats.functionCalls++;
                 return;
             }
         }
         functionExecutor->handleCall(instr);
+    }
+
+    bool VirtualMachine::tryCompiledLibraryCall(const bytecode::BytecodeProgram::Instruction& instr,
+                                                const bytecode::BytecodeProgram& caller,
+                                                const std::string& funcName)
+    {
+        const auto* site = caller.findCachedState(instructionPointer);
+        if (!site || !site->cachedProgram || site->cachedProgram == &caller)
+        {
+            return false;
+        }
+        const auto jitCode = jitCodeCache->lookup(site->cachedProgram->id(), funcName);
+        if (!jitCode)
+        {
+            return false;
+        }
+        runCompiledCallee(jitCode, instr.inlineOperands[1], site->cachedProgram,
+                          site->cachedProgramIndex, funcName, funcName);
+        return true;
     }
 
     void VirtualMachine::executeCallFastWithJit(
@@ -263,9 +297,10 @@ namespace vm::runtime
             const auto* activeProgram = executionCtx ? executionCtx->program : program;
             const auto* funcMeta = activeProgram->getFunctionByIndex(instr.inlineOperands[0]);
             if (funcMeta) {
-                if (auto jitCode = jitCodeCache->lookup(funcMeta->mangledName))
+                if (auto jitCode = jitCodeCache->lookup(activeProgram->id(), funcMeta->mangledName))
                 {
                     runCompiledCallee(jitCode, instr.inlineOperands[1], activeProgram,
+                                      callStack.empty() ? 0 : callStack.back().programIndex,
                                       funcMeta->mangledName, funcMeta->name);
                     stats.functionCalls++;
                     return;
@@ -285,16 +320,17 @@ namespace vm::runtime
         // While a native frame is running, one of them may be this function's.
         if (jitNativeDepth == 0)
         {
-            evictCompiledFunction(compiledName);
+            evictCompiledFunction(owner, compiledName);
         }
     }
 
-    void VirtualMachine::evictCompiledFunction(const std::string& name)
+    void VirtualMachine::evictCompiledFunction(const bytecode::BytecodeProgram& owner,
+                                               const std::string& name)
     {
         // JitCodeCache::invalidate releases the native code memory and
         // returns the JitFunction pointer that was freed. The MYT-315
         // contract requires us to scrub every IC table that may hold it.
-        jit::JitFunction removed = jitCodeCache->invalidate(name);
+        jit::JitFunction removed = jitCodeCache->invalidate(owner.id(), name);
         if (!removed) return;
         const void* removedPtr = reinterpret_cast<const void*>(removed);
         if (inlineCacheTable)
@@ -316,15 +352,15 @@ namespace vm::runtime
     }
 
     void VirtualMachine::invalidateInlinedFunctionCallers(
-        bytecode::FunctionNameHandle callee)
+        const bytecode::BytecodeProgram& owner, bytecode::FunctionNameHandle callee)
     {
         if (!jitCodeCache) return;
-        auto callers = jitCodeCache->invalidatedInlineCallersOf(callee);
+        auto callers = jitCodeCache->invalidatedInlineCallersOf(owner.id(), callee);
         if (callers.empty()) return;
 
         for (const auto& callerName : callers)
         {
-            evictCompiledFunction(callerName);
+            evictCompiledFunction(owner, callerName);
             // A caller F that inlined `callee` may itself have been inlined
             // into a third caller G. We don't have F's handle directly here
             // — the next compile that pastes F into G will register a fresh

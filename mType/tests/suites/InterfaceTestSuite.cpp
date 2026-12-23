@@ -344,6 +344,34 @@ namespace tests::testSuite
                         errorPath + "interfaceFinalMethod.mt",
                         TestType::ERROR_EXPECTED);
 
+        // === A method declared again keeps the inherited types ===
+        addOutputVerificationTest("Redeclared Interface Methods",
+                        passPath + "redeclaredMethods.mt");
+        addTestFromFile("Redeclared Method Parameter Type",
+                        errorPath + "redeclaredParameterType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has parameter 1 of type 'Gala' but the interface 'Source<Apple>' it extends requires 'Apple'");
+        addTestFromFile("Redeclared Method Return Type",
+                        errorPath + "redeclaredReturnType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has return type 'Gala' but the interface 'Source<Apple>' it extends requires 'Apple'");
+        addTestFromFile("Redeclared Method Nullable Return",
+                        errorPath + "redeclaredNullableReturn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has return type 'Apple?' but the interface 'Source<Apple>' it extends requires 'Apple'");
+        addTestFromFile("Redeclared Method Refuses Null",
+                        errorPath + "redeclaredNarrowedNull.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has parameter 1 of type 'Apple' but the interface 'Source<Apple>' it extends requires 'Apple?'");
+        addTestFromFile("Redeclared Method Type Parameter Count",
+                        errorPath + "redeclaredTypeParameterCount.mt",
+                        TestType::ERROR_EXPECTED,
+                        "declares 0 type parameter(s) but the interface 'Source<Apple>' it extends requires 1");
+        addTestFromFile("Redeclared Method Of A Grandparent",
+                        errorPath + "redeclaredThroughGrandparent.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has parameter 1 of type 'Gala' but the interface 'Source<Apple>' it extends requires 'Apple'");
+
         // === VK-1458: host API sees base-class interface implementations ===
         // classImplementsInterface must walk the parent chain: a game-engine
         // host probing listener interfaces on a subclass (e.g. Grunt extends
@@ -637,5 +665,27 @@ namespace tests::testSuite
                         errorPath + "myt499NullableWithoutType.mt",
                         TestType::ERROR_EXPECTED,
                         "Expected one '?' after a type name");
+
+        // === MYT-723: Object's methods on an interface receiver ===
+        addOutputVerificationTest("MYT-723 Object Methods On An Interface",
+                        passPath + "myt723ObjectMethodsOnInterface.mt");
+        addOutputVerificationTest("MYT-723 Interface Declares Its Own toString",
+                        passPath + "myt723InterfaceDeclaresToString.mt");
+        addOutputVerificationTest("MYT-723 Object Methods, Class And Lambda Receivers, Hot",
+                        passPath + "myt723ObjectMethodsHot.mt");
+        addMtcRoundTripTest("MYT-723 Object Methods On An Interface (.mtc)",
+                        passPath + "myt723ObjectMethodsOnInterface.mt");
+        addTestFromFile("MYT-723 equals Without An Argument",
+                        errorPath + "myt723EqualsWrongCount.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'equals' expects 1 parameter(s) but got 0");
+        addTestFromFile("MYT-723 Unknown Method On An Interface",
+                        errorPath + "myt723UnknownMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'nope' not found in interface 'Named'");
+        addTestFromFile("MYT-723 toString On An Interface Is A string",
+                        errorPath + "myt723ToStringResultType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign string to int");
     }
 }

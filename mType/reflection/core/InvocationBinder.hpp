@@ -36,6 +36,8 @@ namespace reflection
         // be read only before the target runs: invokeResolved reads
         // everything it needs (the frame's program, function and name, and
         // isAsync) before it enters the callee, and nothing after.
+        // MYT-724: null for an Object method on an array or a promise, which
+        // ClasslessObjectMethods answers.
         const vm::runtime::utils::ResolvedCallTarget* target = nullptr;
         value::Value receiver;  // std::monostate for a static method
         std::vector<value::Value> arguments;

@@ -41,10 +41,10 @@ namespace vm::runtime
         std::cout << "  Hot threshold:          " << jitProfiler->getHotThreshold() << " calls\n";
         const auto& hotFuncs = jitProfiler->getHotFunctions();
         std::cout << "  Hot functions:          " << hotFuncs.size() << "\n";
-        for (const auto& name : hotFuncs)
+        for (const auto& [programId, name] : hotFuncs)
         {
-            uint32_t calls = jitProfiler->getInvocationCount(name);
-            bool compiled = jitCodeCache && jitCodeCache->contains(name);
+            uint32_t calls = jitProfiler->getInvocationCount(programId, name);
+            bool compiled = jitCodeCache && jitCodeCache->contains(programId, name);
             std::cout << "    - " << name << " (" << calls << " calls)"
                       << (compiled ? " [compiled]" : " [bailout]") << "\n";
         }
@@ -179,7 +179,7 @@ namespace vm::runtime
         for (const auto& [id, profile] : profiles)
         {
             if (!profile.osrFailed) continue;
-            std::cout << "    - offset 0x" << std::hex << id.jumpBackOffset
+            std::cout << "    - offset 0x" << std::hex << id.offset()
                       << std::dec << ": "
                       << jit::osrBailoutReasonName(profile.bailoutReason);
             if (profile.bailoutReason == jit::OSRBailoutReason::UNSUPPORTED_OPCODE ||

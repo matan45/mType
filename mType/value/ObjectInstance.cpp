@@ -94,6 +94,18 @@ namespace runtimeTypes::klass
         return classDefinition;
     }
 
+    void ObjectInstance::setStaticField(FieldDefinition& field, const Value& value)
+    {
+        Value oldValue = field.getValue();
+        void* oldPtr = gc::extractPointer(oldValue);
+        void* newPtr = gc::extractPointer(value);
+        if (oldPtr != nullptr && oldPtr != newPtr)
+        {
+            gc::GC::onRefCountDecrement(oldPtr);
+        }
+        field.setValue(value);
+    }
+
     void ObjectInstance::setField(const std::string& fieldName, const Value& value)
     {
         // MYT-208 defense-in-depth: STACK_OBJECT is a borrowed pointer whose
@@ -110,14 +122,7 @@ namespace runtimeTypes::klass
 
         if (field) {
             if (field->isStatic()) {
-                Value oldValue = field->getValue();
-                void* oldPtr = gc::extractPointer(oldValue);
-                void* newPtr = gc::extractPointer(value);
-                if (oldPtr != nullptr && oldPtr != newPtr)
-                {
-                    gc::GC::onRefCountDecrement(oldPtr);
-                }
-                field->setValue(value);
+                setStaticField(*field, value);
             } else {
                 size_t idx = classDefinition->getFieldIndex(fieldName);
                 if (idx != SIZE_MAX && idx < fieldVector.size()) {

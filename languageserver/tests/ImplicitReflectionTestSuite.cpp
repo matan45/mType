@@ -123,6 +123,13 @@ void requireRange(const Diagnostic& diagnostic, int line, int start, int end) {
 void registerCompletionTests(LspTestHarness& harness) {
     const std::string uri = "file:///test/myt718_completion.mt";
 
+    harness.addTest("MYT-718 a bare getClass(). in a method offers Class members", [uri]() {
+        const ScopedStandardLibraryLocations scope(realLibrary());
+        const std::string before = "class A {\n    public function kind(): string {\n        return getClass().";
+        require(hasItemWithLabel(completeMarked(uri, before + "|getName();\n    }\n}\n"), "getSuperclass"), "whole");
+        require(hasItemWithLabel(completeMarked(uri, before + "|\n    }\n}\n"), "getSuperclass"), "half typed");
+    });
+
     harness.addTest("MYT-718 p.getClass(). offers Class members without an import", [uri]() {
         const ScopedStandardLibraryLocations scope(realLibrary());
         const auto items = completeMarked(uri, kPoint + "p.getClass().|getName();\n");
@@ -212,6 +219,21 @@ void registerMissingLibraryTests(LspTestHarness& harness) {
 }
 
 void registerClashTests(LspTestHarness& harness) {
+    harness.addTest("MYT-718 a bare getClass() needs the library in an instance method only", []() {
+        const std::string text =
+            "class Class {}\n"
+            "function getClass(): string { return \"\"; }\n"
+            "class A {\n";
+        {
+            Workspace ws(realLibrary());
+            ws.open("main.mt", text + "    public static function f(): string { return getClass(); }\n}\n");
+            ws.requireClean("the free function is called");
+        }
+        Workspace ws(realLibrary());
+        ws.open("main.mt", text + "    public function f(): void { print(getClass()); }\n}\n");
+        requireMessage(ws.onlyError(), "class 'Class' has the name of a class of the reflection library");
+    });
+
     harness.addTest("MYT-718 a class with a library name: the compiler's message, at the class", []() {
         Workspace ws;
         ws.dir.createFile("machine/reflect/Class.mt", kSmallLibrary);
@@ -241,6 +263,98 @@ void registerClashTests(LspTestHarness& harness) {
     });
 }
 
+void registerProxyTests(LspTestHarness& harness) {
+    const std::string source = "@Proxyable\ninterface Calc { function add(int a, int b): int; }\n";
+
+    harness.addTest("MYT-718 @Proxyable without Proxy.mt: the compiler's message and its fix", [source]() {
+        Workspace ws;
+        ws.dir.createFile("lib/reflect/Class.mt", kSmallLibrary);
+        ws.dir.createFile("lib/reflect/Proxy.mt", "interface InvocationHandler {}\nclass Proxy {}\n");
+        ws.open("main.mt", source);
+        const Diagnostic error = ws.onlyError();
+        requireMessage(error, "@Proxyable needs class Proxy: import lib/reflect/Proxy.mt to use it "
+            "(import * from \"lib/reflect/Proxy.mt\";)");
+        requireRange(error, 1, 10, 14);
+
+        CodeActionHandler handler(&ws.docMgr);
+        std::string title;
+        for (const auto& action : handler.handleCodeAction(ws.uri, error.range, {error})) {
+            if (action.title.rfind("Add import", 0) == 0) title = action.title;
+        }
+        require(title == "Add import 'Proxy' from \"./lib/reflect/Proxy.mt\"", "the fix is [" + title + "]");
+        ws.docMgr.updateDocument(ws.uri, "import { Proxy } from \"lib/reflect/Proxy.mt\";\n" + source, 2);
+        ws.requireClean("with the import");
+    });
+
+    harness.addTest("MYT-718 @Proxyable that generates no class needs no import", []() {
+        Workspace ws;
+        ws.open("main.mt", "@Proxyable\ninterface Repo<T> { function get(int id): T; }\n");
+        ws.requireClean("the compiler accepts this");
+    });
+}
+
+// The compiler rejects these across files as the parser does within one.
+void registerDuplicateTypeTests(LspTestHarness& harness) {
+    const std::string interfaceText = "interface Shape { function area(): int; }\n";
+    const std::string classText = "class Shape { public constructor() {} }\n";
+
+    harness.addTest("MYT-718 a class named like an imported interface", [interfaceText, classText]() {
+        Workspace ws;
+        ws.dir.createFile("ShapeInterface.mt", interfaceText);
+        ws.open("main.mt", "import * from \"ShapeInterface.mt\";\n" + classText);
+        const Diagnostic error = ws.onlyError();
+        requireMessage(error, "duplicate class declaration: 'Shape'");
+        requireRange(error, 1, 6, 7);
+        require(error.relatedInformation.size() == 1
+                && error.relatedInformation[0].message == "first declared here as an interface",
+            "the interface should be named as the first declaration");
+    });
+
+    harness.addTest("MYT-718 a class and an interface with one name in two imports", [interfaceText, classText]() {
+        Workspace ws;
+        ws.dir.createFile("A.mt", classText);
+        ws.dir.createFile("B.mt", "import * from \"ShapeInterface.mt\";\n");
+        ws.dir.createFile("ShapeInterface.mt", interfaceText);
+        ws.open("main.mt", "import * from \"A.mt\";\nimport * from \"B.mt\";\nprint(1);\n");
+        const Diagnostic error = ws.onlyError();
+        requireMessage(error, "duplicate interface declaration: 'Shape'");
+        require(error.range.start.line == 1, "expected at the import that brings the second one");
+    });
+
+    harness.addTest("MYT-718 two different interfaces with one name", [interfaceText]() {
+        Workspace ws;
+        ws.dir.createFile("ShapeInterface.mt", interfaceText);
+        ws.open("main.mt", "import * from \"ShapeInterface.mt\";\ninterface Shape { function area(): float; }\n");
+        const Diagnostic error = ws.onlyError();
+        requireMessage(error, "duplicate interface declaration: 'Shape'");
+        require(error.range.start.line == 1, "expected at the document's own declaration");
+    });
+
+    harness.addTest("MYT-718 an interface repeated with other names, order and import aliases", []() {
+        Workspace ws;
+        ws.dir.createFile("Item.mt", "class Item { public constructor() {} }\n");
+        ws.dir.createFile("Store.mt",
+            "import { Item } from \"Item.mt\";\n"
+            "interface Store<T> { function put(T value, Item at): void; function <K> get(K key): T?; }\n");
+        ws.open("main.mt",
+            "import { Item as Slot } from \"Item.mt\";\nimport * from \"Store.mt\";\n"
+            "interface Store<E> { function <Q> get(Q q): E?; function put(E e, Slot s): void; }\n");
+        ws.requireClean("the compiler accepts this");
+        ws.docMgr.updateDocument(ws.uri,
+            "import { Item as Slot } from \"Item.mt\";\nimport * from \"Store.mt\";\n"
+            "interface Store<E> { function <Q> get(Q q): E; function put(E e, Slot s): void; }\n", 2);
+        requireMessage(ws.onlyError(), "duplicate interface declaration: 'Store'");
+    });
+
+    harness.addTest("MYT-718 no duplicate: one file imported twice, an interface repeated", [interfaceText]() {
+        Workspace ws;
+        ws.dir.createFile("ShapeInterface.mt", interfaceText);
+        ws.dir.createFile("Again.mt", "import * from \"ShapeInterface.mt\";\n");
+        ws.open("main.mt", "import * from \"Again.mt\";\nimport * from \"ShapeInterface.mt\";\n" + interfaceText);
+        ws.requireClean("the compiler accepts this");
+    });
+}
+
 void registerOrganizeTests(LspTestHarness& harness) {
     harness.addTest("MYT-718 Organize Imports keeps the import getClass() uses", []() {
         Workspace ws;
@@ -258,6 +372,8 @@ void ImplicitReflectionTestSuite::registerTests(LspTestHarness& harness) {
     registerCompletionTests(harness);
     registerMissingLibraryTests(harness);
     registerClashTests(harness);
+    registerProxyTests(harness);
+    registerDuplicateTypeTests(harness);
     registerOrganizeTests(harness);
 }
 

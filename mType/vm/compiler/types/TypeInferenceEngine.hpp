@@ -46,6 +46,59 @@ namespace vm::compiler::types
         value::ValueType inferExpressionType(ast::ASTNode* node) const;
         std::string inferExpressionClassName(ast::ASTNode* node) const;
 
+        // Keeps what is inferred for binary operations from here until the
+        // first operand that is not one is compiled. Compiling a chain
+        // `a + b + c + ...` goes down its left operands and asks for each
+        // one's type and class name; nothing is compiled and no narrowing or
+        // binding changes on the way down, so the answers of the first level
+        // hold for all. end() before anything else is compiled.
+        class BinaryChainScope
+        {
+        public:
+            explicit BinaryChainScope(const TypeInferenceEngine& engine) : engine(engine)
+            {
+                engine.binaryChainOpen = true;
+            }
+            ~BinaryChainScope() { end(); }
+            BinaryChainScope(const BinaryChainScope&) = delete;
+            BinaryChainScope& operator=(const BinaryChainScope&) = delete;
+
+            void end()
+            {
+                engine.binaryChainOpen = false;
+                engine.forgetBinaryInferences();
+            }
+
+        private:
+            const TypeInferenceEngine& engine;
+        };
+
+        // Sets the kept inferences aside while something is inferred in
+        // another context (the right operand of `&&` under the null facts of
+        // the left one).
+        class SeparateInferenceScope
+        {
+        public:
+            explicit SeparateInferenceScope(const TypeInferenceEngine& engine) : engine(engine)
+            {
+                swapWithEngine();
+            }
+            ~SeparateInferenceScope() { swapWithEngine(); }
+            SeparateInferenceScope(const SeparateInferenceScope&) = delete;
+            SeparateInferenceScope& operator=(const SeparateInferenceScope&) = delete;
+
+        private:
+            void swapWithEngine()
+            {
+                types.swap(engine.binaryTypeMemo);
+                classNames.swap(engine.binaryClassNameMemo);
+            }
+
+            const TypeInferenceEngine& engine;
+            std::unordered_map<const ast::BinaryOpNode*, value::ValueType> types;
+            std::unordered_map<const ast::BinaryOpNode*, std::string> classNames;
+        };
+
         // Nullability inference - returns true if expression may evaluate to null
         bool inferExpressionNullable(ast::ASTNode* node) const;
 
@@ -126,6 +179,10 @@ namespace vm::compiler::types
         // nullable target — null-assignment validation must see through them.
         static bool isEffectivelyNullLiteral(ast::ASTNode* node);
 
+        // MYT-720: `node` is a ternary with a literal null in a branch, at any
+        // depth (`c ? null : 1`), so it cannot go into a primitive.
+        static bool hasNullLiteralBranch(ast::ASTNode* node);
+
         // Set null narrowing tracker for smart cast awareness
         void setNullNarrowingTracker(const NullNarrowingTracker* tracker);
 
@@ -178,6 +235,19 @@ namespace vm::compiler::types
         // static call inside a class is "S::m" (UnqualifiedCallTarget).
         std::string callNameInContext(ast::FunctionCallNode* funcCall) const;
 
+        // MYT-718: `this.m(...)` for a bare call of an instance method, the
+        // class's own or an inherited one; the bare call has that call's type.
+        // nullptr for a static method, a function, or outside an instance method.
+        ast::MethodCallNode* callOnThis(ast::FunctionCallNode* funcCall) const;
+
+        // MYT-721: the mangled name ("h/string") of the overload a call to an
+        // overloaded free function resolves to; the bare name, which holds
+        // whichever overload registered last, when it is not overloaded or
+        // none can be chosen.
+        std::string freeFunctionOverloadName(ast::FunctionCallNode* funcCall) const;
+
+        int objectArgumentScore(const std::string& argClassName, const std::string& paramType) const;
+
         const bytecode::BytecodeProgram::FunctionMetadata* findCallMetadata(
             const std::string& callName,
             size_t argCount,
@@ -205,6 +275,12 @@ namespace vm::compiler::types
         // and className inference paths so both resolve static fields the same way.
         std::shared_ptr<runtimeTypes::klass::FieldDefinition>
         resolveQualifiedStaticField(const std::string& varName) const;
+
+        // MYT-722: the static field a bare name reads inside a class (its own
+        // or an inherited one); nullptr if none. Its type was unknown, so
+        // calls on it went unchecked.
+        std::shared_ptr<runtimeTypes::klass::FieldDefinition>
+        resolveBareStaticField(const std::string& name) const;
 
         // Normalizes a field's declared (ValueType, typeName) pair: array forms
         // ([]/Array<...>) collapse to ARRAY and the boxed primitive names
@@ -377,13 +453,30 @@ namespace vm::compiler::types
         bool inferMethodCallNullable(ast::MethodCallNode* methodCall) const;
         bool inferMemberAccessNullable(ast::MemberAccessNode* memberAccess) const;
 
+        // MYT-727: a member of type `T` may be null on a `Holder<Apple?>`. The
+        // declared type is read through the receiver (applyReceiverTypeArguments);
+        // only the outer `?` counts.
+        bool memberTypeNullable(const std::string& declaredType, const std::string& receiverType,
+                                const std::string& ownerClass) const;
+        bool methodResultNullable(const runtimeTypes::klass::MethodDefinition& method,
+                                  const std::string& receiverType, const std::string& ownerClass) const;
+        bool fieldNullable(const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
+                           const std::string& receiverType, const std::string& fieldName) const;
+        // `super.f` and `super.m(...)`, seen through the `extends` clause.
+        bool superMemberNullable(const ast::ASTNode* node) const;
+        // `await p`: null when the promise is, or when it is a Promise<X?>.
+        bool awaitedValueNullable(ast::ASTNode* promise) const;
+        const bytecode::BytecodeProgram::FunctionMetadata* nullableOverloadMetadata(
+            const std::string& qualifiedName) const;
+
         // The type and class name of the binary operations inferred during
         // one outermost inference of a binary operation. Inferring `a + b`
         // asks for each operand's type, and BoxOperatorPlan and the class-name
         // inference ask again, so a chain `a + b + c + ...` was inferred 2^n
         // times: 24 terms took 30 seconds to compile. The results are kept
-        // only while the outermost call runs; nothing they depend on changes
-        // meanwhile (inference does not modify the compiler's state).
+        // only while the outermost call runs, or a BinaryChainScope keeps them;
+        // nothing they depend on changes meanwhile (inference does not modify
+        // the compiler's state).
         class BinaryInferenceScope
         {
         public:
@@ -393,10 +486,9 @@ namespace vm::compiler::types
             }
             ~BinaryInferenceScope()
             {
-                if (--engine.binaryInferenceDepth == 0)
+                if (--engine.binaryInferenceDepth == 0 && !engine.binaryChainOpen)
                 {
-                    engine.binaryTypeMemo.clear();
-                    engine.binaryClassNameMemo.clear();
+                    engine.forgetBinaryInferences();
                 }
             }
             BinaryInferenceScope(const BinaryInferenceScope&) = delete;
@@ -409,7 +501,14 @@ namespace vm::compiler::types
         // untyped record).
         mutable std::unordered_map<const runtimeTypes::klass::MethodDefinition*,
                                    std::unique_ptr<bytecode::BytecodeProgram::FunctionMetadata>> classMethodSignatures;
+        void forgetBinaryInferences() const
+        {
+            binaryTypeMemo.clear();
+            binaryClassNameMemo.clear();
+        }
+
         mutable int binaryInferenceDepth = 0;
+        mutable bool binaryChainOpen = false;
         mutable std::unordered_map<const ast::BinaryOpNode*, value::ValueType> binaryTypeMemo;
         mutable std::unordered_map<const ast::BinaryOpNode*, std::string> binaryClassNameMemo;
     };

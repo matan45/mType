@@ -1,11 +1,13 @@
 // MYT-427 — CompletionHandler's identifier pools (general completion), split
 // out of CompletionHandler.cpp to keep both under the 500-line cap: the
-// caret's scope (locals and parameters), environment variables, functions,
-// classes and interfaces, deduplicated by label in that order.
+// caret's scope (locals and parameters), the enclosing class's members,
+// environment variables, functions, classes and interfaces, deduplicated by
+// label in that order.
 
 #include "CompletionHandler.hpp"
 
 #include "CompletionScopeProvider.hpp"
+#include "MemberCompletionProvider.hpp"
 #include "internal/CompletionHelpers.hpp"
 #include "internal/ScopeCompletionItems.hpp"
 
@@ -36,6 +38,11 @@ namespace mtype::lsp
         // same-named environment variable (and win the shared `seen`).
         if (const auto context = scopeProvider_->contextAt(uri, position)) {
             addScopeItems(items, context->scope, seen);
+            // MYT-718 — then the class's members, which win over a function or
+            // a global variable of the same name.
+            for (auto& item : memberCompletionProvider_->getBareMemberCompletions(uri, position, *context)) {
+                if (seen.insert(item.label).second) items.push_back(std::move(item));
+            }
         }
         addVariableItems(items, env, seen);
         addFunctionItems(items, env, uri, ref.overlayId, seen);

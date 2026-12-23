@@ -1,4 +1,5 @@
 #include "ValueFieldWriteBack.hpp"
+#include "FieldAccessEmitter.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -222,9 +223,9 @@ namespace vm::compiler::visitors
                 const size_t thisSlot = ctx.variableTracker.resolveLocal("this", frameStart());
                 ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(thisSlot), site);
                 ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, site);
-                emitGetField(name, site);
+                emitGetField(name, site, ctx.currentClassNode->getClassName());
                 emitChanged();
-                emitSetField(name, site);
+                emitSetField(name, site, ctx.currentClassNode->getClassName());
                 return true;
             }
             variable->accept(ctx.visitor);
@@ -235,11 +236,12 @@ namespace vm::compiler::visitors
         if (auto* member = dynamic_cast<ast::MemberAccessNode*>(target))
         {
             const std::string field = member->getMemberName();
+            const std::string holderType = FieldAccessEmitter(ctx).receiverType(member->getObject());
             const Emit changeField = [&] {
                 ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, site);
-                emitGetField(field, site);
+                emitGetField(field, site, holderType);
                 emitChanged();
-                emitSetField(field, site);
+                emitSetField(field, site, holderType);
             };
             if (isValueObject(member->getObject()))
             {

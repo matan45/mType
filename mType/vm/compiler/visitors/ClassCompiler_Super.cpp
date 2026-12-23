@@ -1,6 +1,11 @@
 #include "ClassCompiler.hpp"
 #include "FieldStoreCheck.hpp"
-#include "TypedArgumentCompiler.hpp"
+#include "ImplicitReceiverCall.hpp"
+#include "../overload/ConstructorSelector.hpp"
+#include "../types/ObjectMethodFallback.hpp"
+#include "../types/DeclaredParent.hpp"
+#include "../types/SupertypeProjector.hpp"
+#include "../validation/CompileTimeValidator.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
@@ -16,37 +21,60 @@
 // 500-line limit).
 namespace vm::compiler::visitors
 {
+    void ClassCompiler::emitConstructorDelegation(bytecode::OpCode opcode, ast::ASTNode* node,
+                                                  const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+                                                  const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& target,
+                                                  const std::string& targetType)
+    {
+        const std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
+        std::vector<uint64_t> operands{ctx.program.getConstantPool().addString(currentClassName), arguments.size()};
+        const runtimeTypes::klass::ConstructorDefinition* constructor = nullptr;
+        std::unordered_map<std::string, std::string> bindings;
+        if (target)
+        {
+            if (ctx.compileTimeValidator)
+            {
+                ctx.compileTimeValidator->validateConstructorExists(target->getName(), arguments.size(),
+                                                                    node->getLocation());
+            }
+            bindings = types::SupertypeProjector(*ctx.env).ownerBindings(targetType, target->getName())
+                           .value_or(std::unordered_map<std::string, std::string>{});
+            // The class's own type parameters can be the parent's arguments
+            // (`extends Crate<Item>`).
+            std::unordered_set<std::string> typeParameters;
+            for (const auto& parameter : target->getGenericParameters()) typeParameters.insert(parameter.name);
+            if (ctx.currentClassNode)
+            {
+                for (const auto& parameter : ctx.currentClassNode->getGenericParameters())
+                    typeParameters.insert(parameter.name);
+            }
+            constructor = overload::ConstructorSelector(ctx, *paramValidator).select(
+                *target, arguments, bindings, typeParameters, node->getLocation());
+        }
+        for (size_t i = 0; i < arguments.size(); ++i)
+        {
+            emitConstructorArgument(arguments[i].get(), i, constructor, bindings);
+        }
+        if (target)
+        {
+            overload::ConstructorSelector::appendSignature(ctx, operands, *target, constructor);
+        }
+        ctx.emitter.emitWithLocation(opcode, operands, node);
+    }
+
     value::Value ClassCompiler::compileSuperConstructorCall(ast::SuperConstructorCallNode* node)
     {
-        // MYT-606: arguments typed by the parent constructor's parameters.
-        const auto& arguments = node->getArguments();
-        auto currentClass = ctx.currentClassNode ? ctx.env->findClass(ctx.currentClassNode->getClassName()) : nullptr;
-        TypedArgumentCompiler::compile(ctx, arguments, TypedArgumentCompiler::constructorParameters(
-            currentClass ? currentClass->getParentClass() : nullptr, arguments.size()));
-
-        std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
-        size_t classNameIndex = ctx.program.getConstantPool().addString(currentClassName);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::SUPER_CONSTRUCTOR,
-                         static_cast<uint64_t>(classNameIndex),
-                         static_cast<uint64_t>(arguments.size()), node);
-
+        const auto parent = ctx.currentClassNode ? types::declaredParentClass(*ctx.env, *ctx.currentClassNode) : nullptr;
+        emitConstructorDelegation(bytecode::OpCode::SUPER_CONSTRUCTOR, node, node->getArguments(), parent,
+                                  parent ? ctx.currentClassNode->getParentClassName() : "");
         return std::monostate{};
     }
 
     value::Value ClassCompiler::compileThisConstructorCall(ast::ThisConstructorCallNode* node)
     {
-        // MYT-606: arguments typed by the called constructor's parameters.
-        const auto& arguments = node->getArguments();
-        TypedArgumentCompiler::compile(ctx, arguments, TypedArgumentCompiler::constructorParameters(
-            ctx.currentClassNode ? ctx.env->findClass(ctx.currentClassNode->getClassName()) : nullptr,
-            arguments.size()));
-
-        std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
-        size_t classNameIndex = ctx.program.getConstantPool().addString(currentClassName);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::THIS_CONSTRUCTOR,
-                         static_cast<uint64_t>(classNameIndex),
-                         static_cast<uint64_t>(arguments.size()), node);
-
+        const std::string className = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
+        emitConstructorDelegation(bytecode::OpCode::THIS_CONSTRUCTOR, node, node->getArguments(),
+                                  className.empty() ? nullptr : ctx.env->findClass(className), className);
         return std::monostate{};
     }
 
@@ -83,15 +111,18 @@ namespace vm::compiler::visitors
             }
         }
 
-        // MYT-606: arguments typed by the parent method's parameters.
         const auto& arguments = node->getArguments();
-        auto currentClass = ctx.currentClassNode ? ctx.env->findClass(ctx.currentClassNode->getClassName()) : nullptr;
-        TypedArgumentCompiler::compile(ctx, arguments, TypedArgumentCompiler::methodParameters(
-            currentClass ? currentClass->getParentClass() : nullptr, methodName, arguments.size()));
+        const std::string parentType = ctx.currentClassNode ? ctx.currentClassNode->getParentClassName() : "";
+        const std::string receiverType = parentType.empty() ? "Object" : parentType;
+        types::ObjectMethodFallback::requireArgumentCount(*ctx.env, {receiverType}, methodName, arguments.size(),
+                                                          node->getLocation());
+        validateReceiverMethodExists(receiverType, methodName, arguments.size(), node->getLocation());
+        const std::string callName = ImplicitReceiverCall::compileArguments(
+            ctx, *overloadResolver, parentType, methodName, arguments, node->getLocation());
 
         std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
         size_t classNameIndex = ctx.program.getConstantPool().addString(currentClassName);
-        size_t methodNameIndex = ctx.program.getConstantPool().addString(methodName);
+        size_t methodNameIndex = ctx.program.getConstantPool().addString(callName);
 
         ctx.emitter.emitWithLocation(bytecode::OpCode::SUPER_INVOKE,
                          std::vector<uint64_t>{

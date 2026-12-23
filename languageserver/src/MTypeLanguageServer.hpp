@@ -1,8 +1,9 @@
 #pragma once
 
+#include <condition_variable>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <future>
 #include <iosfwd>
 #include <memory>
 #include <mutex>
@@ -31,6 +32,7 @@
 #include "utils/JsonRpc.hpp"
 #include "utils/LSPTypes.hpp"
 #include "utils/ProjectConfigProvider.hpp"
+#include "../../mType/util/StackSizedThread.hpp"
 
 namespace mtype::lsp {
 
@@ -150,24 +152,36 @@ private:
 
     // MYT-47 — workspace-wide symbol index used by the missing-import
     // quick fix. Built off-thread at initialise so a large workspace
-    // doesn't block the LSP handshake.
+    // doesn't block the LSP handshake. Made in the constructor, never null.
     std::shared_ptr<analysis::WorkspaceSymbolIndex> workspaceIndex_;
-    std::shared_future<void> workspaceIndexReady_;
+    util::StackSizedThread workspaceScan_;
+
+    // For the threads that parse. The deepest source the parser accepts needs
+    // under 1 MB in a release build and several times that in a debug one;
+    // the memory is reserved, not used, until a source needs it.
+    static constexpr std::size_t kIndexStackBytes = 8 * 1024 * 1024;
 
     // Debouncer for per-keystroke reindex requests. The reindex itself is
     // moderately expensive (full lex+parse), and VS Code sends one change
     // event per keystroke for full-document sync. The debouncer holds a
     // monotonic version per URI; each scheduled task wakes after the idle
     // window and only runs reindex if its captured version is still the
-    // latest. Detached so it doesn't block message processing; held by
-    // shared_ptr so in-flight tasks survive LSP destruction without
-    // touching `this`.
+    // latest. Detached so it doesn't block message processing; the
+    // destructor cancels the waiting tasks and waits for a running one.
     struct ReindexDebouncer
     {
         std::mutex mutex;
+        std::condition_variable changed;  // `stopping` was set, or a task ended
         std::unordered_map<std::string, std::uint64_t> versions;
+        std::size_t tasks = 0;            // threads that have not ended yet
+        bool stopping = false;
     };
     std::shared_ptr<ReindexDebouncer> reindexDebouncer_;
+
+    // Ends the reindex tasks and the workspace scan. They use process-wide
+    // state (the lexer's SourceFileCache), so one that still ran while main()
+    // returned would crash the process.
+    void stopBackgroundWork();
 
     // Run `work` against the workspace index once `uri` has been quiet for
     // the debounce window. A newer call for the same URI supersedes any task

@@ -428,6 +428,36 @@ const ReceiverTypeResolver::EnclosingMembers& ReceiverTypeResolver::enclosingMem
     return *enclosingMembers_;
 }
 
+std::vector<ReceiverTypeResolver::BareMemberSource> ReceiverTypeResolver::bareMemberSources() const {
+    std::vector<BareMemberSource> sources;
+    const auto& [cls, callable] = enclosingMembers();
+    if (!env_ || !cls) return sources;
+    const FieldContext context = fieldContextOf(*cls, callable);
+    if (context == FieldContext::None) return sources;
+
+    const std::string& self = cls->getClassName();
+    if (context == FieldContext::Instance) sources.push_back({self, false});
+    // The static scope covers one class only.
+    analysis::TypeHierarchy(*env_).forEachClass(self, [&](const analysis::ClassLink& link) {
+        sources.push_back({link.cls->getName(), true});
+        return true;
+    });
+    return sources;
+}
+
+std::vector<analysis::MethodHit> ReceiverTypeResolver::bareMethodHits(const std::string& name) const {
+    std::vector<analysis::MethodHit> visible;
+    if (name.empty() || name.find("::") != std::string::npos) return visible;
+    for (const auto& [type, isStatic] : bareMemberSources()) {
+        const auto scope = isStatic ? analysis::MemberScope::Static : analysis::MemberScope::Instance;
+        for (auto& hit : analysis::TypeHierarchy(*env_).methodsNamed(type, name, scope)) {
+            if (hit.access == ast::AccessModifier::PRIVATE && hit.owner != enclosingMembers().cls->getClassName()) continue;
+            visible.push_back(std::move(hit));
+        }
+    }
+    return visible;
+}
+
 std::optional<analysis::FieldHit> ReceiverTypeResolver::bareFieldHit(const std::string& name) const {
     if (name.empty() || name == "this" || name == "super") return std::nullopt;
     if (env_) {

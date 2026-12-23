@@ -1,4 +1,5 @@
 #include "PluginTestSuite.hpp"
+#include "../testFramework/TestTempDir.hpp"
 
 #include "../../environment/EnvironmentBuilder.hpp"
 #include "../../environment/Environment.hpp"
@@ -1250,7 +1251,7 @@ namespace tests::testSuite
                 auto env = ::environment::EnvironmentBuilder().build();
                 auto vm = std::make_shared<::vm::runtime::VirtualMachine>(env);
 
-                fs::path tmp = fs::temp_directory_path() / "_mtype_garbage_plugin.dll";
+                fs::path tmp = tests::testFramework::TestTempDir::path() / "_mtype_garbage_plugin.dll";
                 {
                     std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
                     f << "this is definitely not a shared library";
@@ -1412,7 +1413,7 @@ namespace tests::testSuite
             "",
             [](services::ScriptAPI&) {
                 RemoveOnExit cleanup;
-                const auto root = std::filesystem::temp_directory_path() / "mtype_myt663_plugin";
+                const auto root = tests::testFramework::TestTempDir::path() / "mtype_myt663_plugin";
                 cleanup.paths.push_back(root);
                 const auto path = installLibrary(
                     "mType/tests/testFiles/reflection/discovery/shapes/DiscoveryShapes.mtproj", root, cleanup);

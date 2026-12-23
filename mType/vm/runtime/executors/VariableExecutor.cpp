@@ -3,6 +3,7 @@
 #include <cstdint>
 #include "../../../value/ObjectInstance.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
+#include "../utils/FieldBinding.hpp"
 #include "../utils/FinalFieldStore.hpp"
 #include "../utils/GlobalDeclaration.hpp"
 
@@ -20,15 +21,18 @@ namespace vm::runtime
         }
 
         auto* thisInstance = context.callStack.back().getThisInstanceRaw();
-        auto fieldDef = thisInstance->getField(varName);
-        if (!fieldDef) {
+        const auto field = utils::FieldBinding::resolve(*thisInstance, varName, frameClass());
+        if (!field) {
             return false;
         }
 
-        // Field found - load its value
-        value::Value fieldValue = thisInstance->getFieldValue(varName);
-        context.stackManager->push(fieldValue);
+        context.stackManager->push(field.read(*thisInstance));
         return true;
+    }
+
+    const std::string* VariableExecutor::frameClass() const {
+        const std::string& name = context.callStack.back().definingClassName;
+        return name.empty() ? nullptr : &name;
     }
 
     bool VariableExecutor::tryLoadFromStaticField(const std::string& varName) {
@@ -97,18 +101,18 @@ namespace vm::runtime
         }
 
         auto* thisInstance = context.callStack.back().getThisInstanceRaw();
-        auto fieldDef = thisInstance->getField(varName);
-        if (!fieldDef) {
+        const auto field = utils::FieldBinding::resolve(*thisInstance, varName, frameClass());
+        if (!field) {
             return false;
         }
 
         // Field found: the final-field rule every SET_FIELD route uses (MYT-632).
-        if (utils::finalField::storeWouldReassign(*thisInstance, *fieldDef, varName)) {
+        if (field.storeWouldReassign(*thisInstance)) {
             utils::ErrorLocationHelper::throwRuntimeError(context, utils::finalField::message(varName));
         }
 
         // Set the field value
-        thisInstance->setField(varName, val);
+        field.write(*thisInstance, val);
         context.stackManager->push(val);
         return true;
     }
