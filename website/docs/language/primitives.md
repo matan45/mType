@@ -28,6 +28,29 @@ string greet  = "Hello";
 
 Hex literals are written `0x...`. Floats accept exponent notation: `1.5e3`.
 
+## Default values and null
+
+A primitive never holds `null`. A variable, field or array element without a value starts as `0`, `0.0`, `false` or `""`:
+
+```mtype
+int    count;
+string text;
+count = count + 1;     // 1
+text += "a";           // "a"
+```
+
+Assigning `null` to a primitive, `string` included, is a compile error, also through a conditional (`ok ? 1 : null`) or as an argument or a return value. Use the wrapper class for a value that may be absent:
+
+```mtype
+import * from "lib/primitives/String.mt";
+
+String? nickname = null;
+if (nickname != null) {
+    string shown = nickname;   // unboxed
+    print(shown);
+}
+```
+
 ## Wrappers
 
 ```mtype

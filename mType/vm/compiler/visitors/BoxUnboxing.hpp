@@ -33,6 +33,10 @@ namespace vm::compiler::visitors
         // non-primitive name does nothing.
         static void unboxTo(CompilerContext& ctx, const std::string& targetTypeName, ast::ASTNode* value);
 
+        // MYT-721: the other way: wraps the primitive just compiled when
+        // `targetTypeName` is its box ("Int", "Int?"). False when it is not.
+        static bool boxTo(CompilerContext& ctx, const std::string& targetTypeName, ast::ASTNode* value);
+
         // Unconditionally emits `getValue()` on the value just compiled from `value`.
         static void emitGetValue(CompilerContext& ctx, ast::ASTNode* value);
     };

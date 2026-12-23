@@ -19,6 +19,16 @@ namespace vm::bytecode
         return name;
     }
 
+    void BytecodeProgram::registerTopLevelFunction(const std::string& name, const FunctionMetadata& metadata) {
+        const auto* holder = getFunction(name);
+        const bool heldByNoParameterOverload =
+            holder && !holder->isNative && holder->parameterCount == 0 && metadata.parameterCount > 0;
+        if (!heldByNoParameterOverload) {
+            registerFunction(name, metadata);
+        }
+        registerFunction(metadata.mangledName, metadata);
+    }
+
     void BytecodeProgram::registerFunction(const std::string& name, const FunctionMetadata& metadata) {
         functions[name] = metadata;
         invalidateFunctionRanges();

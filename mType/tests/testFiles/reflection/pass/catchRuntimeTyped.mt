@@ -29,8 +29,8 @@ try {
 }
 
 try {
-    string noName = null;
-    Class _c = Class::forName(noName);
+    // MYT-720: null does not compile into a string, so past forName's parameter.
+    Class _c = __reflect_forNameMirror(null);
     print("FAIL: forName(null) returned");
 } catch (IllegalArgumentException e) {
     print("null name: " + e.getMessage());

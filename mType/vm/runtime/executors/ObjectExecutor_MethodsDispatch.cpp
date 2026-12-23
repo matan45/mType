@@ -5,6 +5,7 @@
 #include "../utils/BoxingUtils.hpp"
 #include "../utils/MethodResolver.hpp"
 #include "../utils/NativeObjectMethods.hpp"
+#include "../utils/LambdaObjectMethods.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
 #include "../../../debugger/DebugHookHelper.hpp"
@@ -247,6 +248,12 @@ namespace vm::runtime
         utils::checkNullReceiver(instr, objectValue, context, environment, "call method", methodName);
 
         if (value::isLambda(objectValue)) {
+            // MYT-723: Object's own methods do not run the lambda's body.
+            value::Value answer;
+            if (utils::LambdaObjectMethods::tryInvoke(objectValue, methodName, args.span(), answer)) {
+                context.stackManager->push(std::move(answer));
+                return;
+            }
             auto lambda = value::asLambda(objectValue);
             invokeLambdaMethod(lambda, args.span(), methodName);
             return;

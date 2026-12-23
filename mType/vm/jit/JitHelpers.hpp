@@ -384,6 +384,10 @@ namespace vm::jit
     // VM-side fallback fired for a non-trivial ctor).
     void jit_new_stack(value::Value* dest, JitContext* ctx,
                         uint32_t classIndex, size_t argCount);
+    // MYT-721: the same three for an instruction that names its constructor
+    // (its class has several of this arity). `opcode` is the instruction's.
+    void jit_new_with_constructor(value::Value* dest, JitContext* ctx, uint32_t classIndex, size_t argCount,
+                                  uint32_t signatureIndex, uint32_t opcode);
     // Per-scope NEW_STACK release helpers. Mirror the interpreter cases in
     // VirtualMachineDispatch_Routing.cpp. Empty-slice LEAVE path costs ~5-10
     // cycles (one branch + one decrement); non-empty path pays per-released

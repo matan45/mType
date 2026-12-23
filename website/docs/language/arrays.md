@@ -49,6 +49,8 @@ for (int i = 0; i < a.length; i++) {
 }
 ```
 
+An array is an `Object`, so it also has `toString()` (`"int[5]"`), `equals(other)` and `hashCode()` (both by identity) and `getClass()`.
+
 ## Iteration
 
 ```mtype

@@ -1,0 +1,14 @@
+B
+int 2
+B-2
+show A
+show B
+show int 5
+show string s
+show int 9
+own B
+over show A
+own string bare
+own int 1
+string one
+42

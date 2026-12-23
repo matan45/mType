@@ -182,17 +182,12 @@ namespace vm::jit
         {
             value::Value& receiverValue = ctx->callArgs[0];
 
-            if (value::isLambda(receiverValue))
-            {
-                auto lambda = value::asLambda(receiverValue);
-                ctx->returnValue = ctx->vm->invokeLambda(
-                    lambda, &ctx->callArgs[1], argCount);
-                ctx->hasReturnValue = true;
-                return;
-            }
-
             const std::string& rawMethodName =
                 ctx->program->getConstantPool().getString(methodNameIndex);
+            if (tryLambdaCall(ctx, rawMethodName, argCount))
+            {
+                return;
+            }
             // MYT-615: a null receiver is the script's NullPointerException at
             // the call's location, as the interpreter raises it.
             if (vm::runtime::utils::isNullValue(receiverValue))

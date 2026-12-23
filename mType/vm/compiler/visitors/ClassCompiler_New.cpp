@@ -1,9 +1,11 @@
 #include "ClassCompiler.hpp"
+#include "BoxUnboxing.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "NumericWidening.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <unordered_set>
+#include "../overload/ConstructorSelector.hpp"
 #include "../validation/CompileTimeValidator.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
@@ -140,77 +142,34 @@ namespace vm::compiler::visitors
         return typeArguments;
     }
 
+    void ClassCompiler::emitConstructorArgument(ast::ASTNode* argument, size_t index,
+                                                const runtimeTypes::klass::ConstructorDefinition* constructor,
+                                                const std::unordered_map<std::string, std::string>& genericTypeBindings)
+    {
+        const std::string parameterType = declaredParameterType(constructor, index, genericTypeBindings);
+        {
+            // MYT-606: a literal argument is built as the parameter's array type.
+            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArrayLiteral(argument, parameterType));
+            argument->accept(ctx.visitor);
+        }
+        if (parameterType.empty() || BoxUnboxing::boxTo(ctx, parameterType, argument))
+        {
+            return;
+        }
+        // MYT-721: a box argument to a primitive parameter arrives unboxed;
+        // MYT-606: an int argument to a float parameter is a float.
+        BoxUnboxing::unboxTo(ctx, parameterType, argument);
+        NumericWidening::widenTo(ctx, parameterType, argument);
+    }
+
     void ClassCompiler::emitNewObjectBytecode(ast::NewNode* node, const std::string& fullClassName,
                                               const runtimeTypes::klass::ConstructorDefinition* constructor,
                                               const std::unordered_map<std::string, std::string>& genericTypeBindings)
     {
         const auto& arguments = node->getArguments();
-
-        ::types::TypeSubstitutionService service;
-
-        // Push constructor arguments onto stack (left to right) with auto-boxing
         for (size_t i = 0; i < arguments.size(); ++i)
         {
-            bool needsAutoBoxing = false;
-            std::string boxClassName;
-
-            if (constructor && i < constructor->getParameterCount())
-            {
-                const auto& params = constructor->getParametersWithTypes();
-                const auto& paramType = params[i].second;
-
-                if (paramType.basicType == value::ValueType::OBJECT && paramType.className.has_value())
-                {
-                    std::string expectedClass = paramType.className.value();
-
-                    if (!genericTypeBindings.empty())
-                    {
-                        expectedClass = service.resolveGenericType(expectedClass, genericTypeBindings);
-                    }
-
-                    value::ValueType argType = ctx.typeInference.inferExpressionType(arguments[i].get());
-
-                    if ((expectedClass == "Int" && argType == value::ValueType::INT) ||
-                        (expectedClass == "Float" && argType == value::ValueType::FLOAT) ||
-                        (expectedClass == "Bool" && argType == value::ValueType::BOOL) ||
-                        (expectedClass == "String" && argType == value::ValueType::STRING))
-                    {
-                        needsAutoBoxing = true;
-                        boxClassName = expectedClass;
-                    }
-                }
-            }
-
-            {
-                // MYT-606: a literal argument is built as the parameter's array type.
-                ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArrayLiteral(
-                    arguments[i].get(), declaredParameterType(constructor, i, genericTypeBindings)));
-                arguments[i]->accept(ctx.visitor);
-            }
-
-            // MYT-606: an int argument to a float parameter is a float.
-            if (!needsAutoBoxing && constructor && i < constructor->getParameterCount())
-            {
-                NumericWidening::widenTo(ctx, constructor->getParametersWithTypes()[i].second.basicType,
-                                         arguments[i].get());
-            }
-
-            if (needsAutoBoxing)
-            {
-                size_t classNameIndex = ctx.program.getConstantPool().addString(boxClassName);
-                auto boxClassDef = ctx.env->findClass(boxClassName);
-                bool boxIsValue = boxClassDef && boxClassDef->isValueClass();
-                if (boxIsValue) {
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_VALUE_OBJECT,
-                                               static_cast<uint64_t>(classNameIndex),
-                                               1u, arguments[i].get());
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::OBJECT_TO_VALUE, arguments[i].get());
-                } else {
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_OBJECT,
-                                               static_cast<uint64_t>(classNameIndex),
-                                               1u, arguments[i].get());
-                }
-            }
+            emitConstructorArgument(arguments[i].get(), i, constructor, genericTypeBindings);
         }
 
         // Store the FULL class name including generics (e.g., "Box<Int>")
@@ -224,10 +183,14 @@ namespace vm::compiler::visitors
         auto classDef = ctx.env->findClass(baseClassName);
         bool isValueClass = classDef && classDef->isValueClass();
 
+        std::vector<uint64_t> operands{classNameIndex, arguments.size()};
+        if (classDef)
+        {
+            overload::ConstructorSelector::appendSignature(ctx, operands, *classDef, constructor);
+        }
+
         if (isValueClass) {
-            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_VALUE_OBJECT,
-                             static_cast<uint64_t>(classNameIndex),
-                             static_cast<uint64_t>(arguments.size()), node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_VALUE_OBJECT, operands, node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::OBJECT_TO_VALUE, node);
         } else {
             // MYT-134: escape analysis may have flagged this allocation as
@@ -236,9 +199,7 @@ namespace vm::compiler::visitors
             bytecode::OpCode op = node->getIsStackAllocated()
                 ? bytecode::OpCode::NEW_STACK
                 : bytecode::OpCode::NEW_OBJECT;
-            ctx.emitter.emitWithLocation(op,
-                             static_cast<uint64_t>(classNameIndex),
-                             static_cast<uint64_t>(arguments.size()), node);
+            ctx.emitter.emitWithLocation(op, operands, node);
         }
     }
 
@@ -286,7 +247,7 @@ namespace vm::compiler::visitors
         }
 
         auto classDef = ctx.env->findClass(baseClassName);
-        runtimeTypes::klass::ConstructorDefinition* matchingConstructor = nullptr;
+        const runtimeTypes::klass::ConstructorDefinition* matchingConstructor = nullptr;
         std::unordered_map<std::string, std::string> genericTypeBindings;
 
         if (classDef)
@@ -310,30 +271,8 @@ namespace vm::compiler::visitors
                 }
             }
 
-            // Try each ctor with matching parameter count and pick the first that validates.
-            const auto& constructors = classDef->getConstructors();
-            std::string lastError;
-
-            for (const auto& constructor : constructors)
-            {
-                if (constructor->getParameterCount() == arguments.size())
-                {
-                    try {
-                        paramValidator->validateConstructorParameters(arguments, constructor.get(), node->getLocation(),
-                                                                      genericTypeBindings, &classTypeParameters);
-                        matchingConstructor = constructor.get();
-                        break;
-                    }
-                    catch (const std::exception& e) {
-                        lastError = e.what();
-                        continue;
-                    }
-                }
-            }
-
-            if (!matchingConstructor && !lastError.empty()) {
-                throw std::runtime_error(lastError);
-            }
+            matchingConstructor = overload::ConstructorSelector(ctx, *paramValidator).select(
+                *classDef, arguments, genericTypeBindings, classTypeParameters, node->getLocation());
             if (matchingConstructor) {
                 validateConstructorAccess(node, baseClassName, *matchingConstructor);
             }

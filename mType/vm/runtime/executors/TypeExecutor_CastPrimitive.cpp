@@ -49,10 +49,6 @@ namespace vm::runtime
         const bool toString = targetTypeName == "string";
         if (utils::isNullValue(val))
         {
-            if (toString)
-            {
-                return std::nullopt;  // "null", as before
-            }
             throwCastError("Cannot cast null to " + targetTypeName);
         }
 

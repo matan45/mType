@@ -59,6 +59,18 @@ namespace vm::compiler::visitors
         // Helper methods for compileNew
         std::vector<std::string> parseAndValidateGenericTypeArguments(const std::string& fullClassName,
                                                                        const ast::SourceLocation& location);
+        // MYT-721: one constructor argument, converted to its parameter's type
+        // (boxed, unboxed, widened); shared by `new`, `super(...)` and `this(...)`.
+        void emitConstructorArgument(ast::ASTNode* argument, size_t index,
+                                     const runtimeTypes::klass::ConstructorDefinition* constructor,
+                                     const std::unordered_map<std::string, std::string>& genericTypeBindings);
+        // Selects and checks the constructor of `target` that `super(...)` or
+        // `this(...)` calls and emits the arguments and the call.
+        // `targetType` is the class as written ("Crate<Int>").
+        void emitConstructorDelegation(bytecode::OpCode opcode, ast::ASTNode* node,
+                                       const std::vector<std::unique_ptr<ast::ASTNode>>& arguments,
+                                       const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& target,
+                                       const std::string& targetType);
         void emitNewObjectBytecode(ast::NewNode* node, const std::string& fullClassName,
                                   const runtimeTypes::klass::ConstructorDefinition* constructor,
                                   const std::unordered_map<std::string, std::string>& genericTypeBindings);
