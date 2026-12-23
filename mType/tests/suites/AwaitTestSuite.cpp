@@ -332,6 +332,8 @@ namespace tests::testSuite
                         passPath + "asyncSuperChainThreeLevelsJitWarmed.mt");
         addOutputVerificationTest("Async Generic Identity Promise",
                         passPath + "asyncGenericIdentityPromise.mt");
+        addOutputVerificationTest("Async Lambda In A Plain Function",
+                        passPath + "asyncLambdaInPlainFunction.mt");
         addOutputVerificationTest("Async Lambda Passed To Hof",
                         passPath + "asyncLambdaPassedToHof.mt");
         addOutputVerificationTest("Async Method On Parameterized Class",

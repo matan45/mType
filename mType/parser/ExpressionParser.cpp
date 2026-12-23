@@ -158,6 +158,9 @@ namespace parser
 
         if (isLambdaStart())
         {
+            // An async lambda may await wherever it is written.
+            ParseContext::AsyncContextGuard asyncGuard(context.getContextState(),
+                                                       isAsync || context.isInsideAsyncFunction());
             LambdaParser lambdaParser(tokenStream, context);
             auto lambdaNode = lambdaParser.parseLambda();
 
@@ -332,7 +335,7 @@ namespace parser
             SourceLocation awaitLocation = tokenStream.current().location;
             tokenStream.advance();
 
-            if (context.isInsideConstructorBody())
+            if (context.isInsideConstructorBody() && !context.isInsideAsyncFunction())
             {
                 throw ParseException("'await' cannot be used inside constructors (constructors cannot be async)",
                                      awaitLocation);
