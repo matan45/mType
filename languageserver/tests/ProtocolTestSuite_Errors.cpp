@@ -1,5 +1,14 @@
 #include "ProtocolTestSuite.hpp"
 #include "LspSession.hpp"
+#include "TempDir.hpp"
+#include "../src/analysis/WorkspaceSymbolIndex.hpp"
+#include "../src/utils/UriUtils.hpp"
+#include "../../mType/diagnostics/SourceFileCache.hpp"
+#include <vector>
+#include <thread>
+#include <string>
+#include <chrono>
+#include <algorithm>
 
 #include <functional>
 #include <stdexcept>
@@ -266,6 +275,51 @@ void ProtocolTestSuite::registerLifecycleTests(LspTestHarness& harness) {
         LspSession cut;
         cut.initialize();
         require(cut.exitCode() == 1, "the input ended without shutdown");
+    });
+
+    // Work left behind crashed the process when it ran while main() returned.
+    // The lexer publishes every source it reads to the SourceFileCache, which
+    // shows whether anything still parses.
+    harness.addTest("no queued reindex outlives the server", []() {
+        const std::string uri = "file:///test/outlives.mt";
+        auto& cache = diagnostics::SourceFileCache::instance();
+        {
+            LspSession session;
+            session.initialize();
+            session.open(uri, "class A {}\n");
+            session.change(uri, "class B {}\n", 2);
+            session.pump();
+            require(cache.getLineCount(uri) == 1, "the open document is parsed");
+        }
+        cache.invalidate(uri);
+        std::this_thread::sleep_for(std::chrono::milliseconds(400));  // the debounce window is 250 ms
+        require(cache.getLineCount(uri) == 0, "a reindex ran after the server was gone");
+    });
+
+    harness.addTest("no workspace scan outlives the server", []() {
+        TempDir dir;
+        std::vector<std::string> uris;
+        for (int i = 0; i < 400; ++i) {
+            const std::string name = "f" + std::to_string(i) + ".mt";
+            dir.createFile(name, "class C" + std::to_string(i) + " {}\n");
+            uris.push_back(UriUtils::filePathToUri(dir.path() + "/" + name));
+        }
+        const auto parsed = [&uris]() {
+            return std::count_if(uris.begin(), uris.end(), [](const std::string& uri) {
+                return diagnostics::SourceFileCache::instance().getLineCount(uri) > 0;
+            });
+        };
+        analysis::WorkspaceSymbolIndex().buildFromWorkspace(dir.path());
+        require(parsed() == 400, "a scan parses every file, got " + std::to_string(parsed()));
+        for (const std::string& uri : uris) diagnostics::SourceFileCache::instance().invalidate(uri);
+
+        {
+            LspSession session;
+            session.initialize({{"rootUri", UriUtils::filePathToUri(dir.path())}, {"capabilities", json::object()}});
+        }
+        const auto atExit = parsed();
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        require(parsed() == atExit, "the scan went on after the server was gone");
     });
 
     harness.addTest("the last of several full-text changes wins", []() {

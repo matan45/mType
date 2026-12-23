@@ -134,7 +134,10 @@ namespace mtype::lsp
         registerNotificationHandlers();
     }
 
-    MTypeLanguageServer::~MTypeLanguageServer() = default;
+    MTypeLanguageServer::~MTypeLanguageServer()
+    {
+        stopBackgroundWork();
+    }
 
     void MTypeLanguageServer::onRequest(const std::string& method, RequestHandler handler)
     {

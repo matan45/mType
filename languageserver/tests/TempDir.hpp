@@ -2,10 +2,13 @@
 
 #include "../src/utils/PathText.hpp"
 
-#include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <string>
+#include <system_error>
+#include <thread>
 
 namespace mtype::lsp::test {
 
@@ -14,15 +17,23 @@ namespace fs = std::filesystem;
 class TempDir {
 public:
     TempDir() {
-        static std::atomic<int> counter{0};
-        path_ = fs::temp_directory_path() / ("mtype_test_" + std::to_string(++counter)
-                + "_" + std::to_string(std::time(nullptr)));
-        fs::create_directories(path_);
+        // create_directory answers false for a folder that exists, so test
+        // processes running side by side never share one.
+        std::random_device random;
+        do {
+            path_ = fs::temp_directory_path() / ("mtype_test_" + std::to_string(random()));
+        } while (!fs::create_directory(path_));
     }
 
+    // Windows refuses to delete a file or folder that something else (a virus
+    // scanner, the indexer) has open for a moment: try again. Nothing may
+    // throw here; a folder that stays in use is left behind.
     ~TempDir() {
-        if (fs::exists(path_)) {
-            fs::remove_all(path_);
+        std::error_code failed;
+        for (int attempt = 0; attempt < 100; ++attempt) {
+            fs::remove_all(path_, failed);
+            if (!failed) return;
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
         }
     }
 

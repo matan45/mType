@@ -143,6 +143,7 @@ namespace mtype::lsp::analysis
         // for one file, not the whole workspace.
         for (const auto& path : files)
         {
+            if (buildCancelled_) return;
             std::string content;
             if (!readFileFromDisk(path, content)) continue;
 

@@ -3,6 +3,7 @@
 #include "WorkspaceSymbol.hpp"
 #include "WorkspaceTypeGraph.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <future>
 #include <memory>
@@ -59,6 +60,12 @@ namespace mtype::lsp::analysis
          * large workspace.
          */
         void buildFromWorkspace(const std::string& workspaceRoot);
+
+        /**
+         * Ends a running `buildFromWorkspace` before its next file, for a
+         * server that is shutting down. Later scans end at once too.
+         */
+        void cancelBuild() { buildCancelled_ = true; }
 
         /**
          * Hand the index the future returned by the std::async that
@@ -193,6 +200,7 @@ namespace mtype::lsp::analysis
         std::unordered_set<std::string> indexedFiles_; // every key with committed entries
         std::unordered_set<std::string> bufferOwned_;  // keys opened by the editor (openFile)
         WorkspaceTypeGraph typeGraph_;
+        std::atomic<bool> buildCancelled_{false};
         std::string root_; // workspace root given to buildFromWorkspace; empty until then
 
         // Future of the initial workspace scan, set by setReadyFuture
