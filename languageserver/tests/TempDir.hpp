@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../src/utils/PathText.hpp"
+
 #include <atomic>
 #include <filesystem>
 #include <fstream>
@@ -27,10 +29,11 @@ public:
     TempDir(const TempDir&) = delete;
     TempDir& operator=(const TempDir&) = delete;
 
-    std::string path() const { return path_.string(); }
+    // Paths are UTF-8 text here, as in the server.
+    std::string path() const { return PathText::toUtf8(path_); }
 
     void createFile(const std::string& relativePath, const std::string& content) {
-        fs::path filePath = path_ / relativePath;
+        fs::path filePath = path_ / PathText::toPath(relativePath);
         fs::create_directories(filePath.parent_path());
         std::ofstream out(filePath);
         out << content;

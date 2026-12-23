@@ -1,5 +1,6 @@
 #include "ReferencesHandler.hpp"
 #include "CallHierarchyHandlerInternal.hpp"
+#include "../utils/PathText.hpp"
 #include "../utils/UriUtils.hpp"
 #include "../analysis/ReceiverTypeResolver.hpp"
 
@@ -462,7 +463,7 @@ void ensureWorkspaceDocsParsed(DocumentManager* mgr,
     for (const auto& uri : idx->getAllIndexedFiles()) {
         if (mgr->getDocument(uri)) continue;
         std::string path = UriUtils::uriToFilePath(uri);
-        std::ifstream stream(path, std::ios::binary);
+        std::ifstream stream(PathText::toPath(path), std::ios::binary);
         if (!stream) continue;
         std::ostringstream buffer;
         buffer << stream.rdbuf();

@@ -2,6 +2,7 @@
 
 #include "../../analysis/ImportProximity.hpp"
 #include "../../imports/ImportStatements.hpp"
+#include "../../utils/PathText.hpp"
 #include "../../utils/UriUtils.hpp"
 
 #include <algorithm>
@@ -27,10 +28,10 @@ namespace mtype::lsp::internal
             if (decl.fileUri == uri) return uri;
         }
         // The same file under the graph's spelling of it.
-        const fs::path file(UriUtils::uriToFilePath(uri));
+        const fs::path file = PathText::toPath(UriUtils::uriToFilePath(uri));
         for (const auto& decl : decls) {
             std::error_code ec;
-            if (fs::equivalent(fs::path(UriUtils::uriToFilePath(decl.fileUri)), file, ec)) return decl.fileUri;
+            if (fs::equivalent(PathText::toPath(UriUtils::uriToFilePath(decl.fileUri)), file, ec)) return decl.fileUri;
         }
         return uri;
     }
@@ -49,7 +50,7 @@ namespace mtype::lsp::internal
     {
         const std::string fromPath = fromUri.empty() ? std::string{} : UriUtils::uriToFilePath(fromUri);
         auto key = [&fromPath](const analysis::TypeDecl& d) {
-            const bool namedFile = fs::path(UriUtils::uriToFilePath(d.fileUri)).stem().string() == d.name;
+            const bool namedFile = PathText::toUtf8(PathText::toPath(UriUtils::uriToFilePath(d.fileUri)).stem()) == d.name;
             return std::make_tuple(!namedFile, analysis::importProximity(d.fileUri, fromPath), d.fileUri);
         };
         std::stable_sort(decls.begin(), decls.end(),

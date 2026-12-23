@@ -3,6 +3,7 @@
 #include "SymbolRegistrationVisitor.hpp"
 #include "../utils/ImportPathResolver.hpp"
 #include "../utils/MemoryFileReader.hpp"
+#include "../utils/PathText.hpp"
 #include "../utils/UriUtils.hpp"
 #include "../../../mType/lexer/Lexer.hpp"
 #include "../../../mType/parser/Parser.hpp"
@@ -39,7 +40,7 @@ std::string normalizePath(const std::string& path) {
 }
 
 bool readFile(const std::string& path, std::string& out) {
-    std::ifstream file(path);
+    std::ifstream file(PathText::toPath(path));
     if (!file.is_open()) return false;
     std::stringstream buffer;
     buffer << file.rdbuf();

@@ -1,4 +1,5 @@
 #include "ProjectConfigProvider.hpp"
+#include "PathText.hpp"
 // MYT-309 — relative include so the build works even if the `packagemanager/src`
 // includedir hasn't been re-emitted by premake yet. The header sits at
 // packagemanager/src/, three levels up from languageserver/src/utils/.
@@ -28,7 +29,7 @@ bool ProjectConfigProvider::loadFromWorkspace(const std::string& workspaceRoot)
 
     // MYT-309 — pin projectRoot_ before mt_modules scan so the merge step
     // and parseMtproj agree on the project root.
-    projectRoot_ = fs::path(mtprojPath).parent_path().string();
+    projectRoot_ = PathText::toUtf8(PathText::toPath(mtprojPath).parent_path());
 
     // mt_modules aliases populate first; <Alias> entries from parseMtproj
     // run last and override on collision via operator[] — same precedence
@@ -49,8 +50,8 @@ bool ProjectConfigProvider::isWithinWorkspace(const std::string& candidatePath, 
 {
     try
     {
-        auto canonical = fs::weakly_canonical(candidatePath).string();
-        auto root = fs::weakly_canonical(workspaceRoot).string();
+        auto canonical = PathText::toUtf8(fs::weakly_canonical(PathText::toPath(candidatePath)));
+        auto root = PathText::toUtf8(fs::weakly_canonical(PathText::toPath(workspaceRoot)));
         return canonical.find(root) == 0;
     }
     catch (...)
@@ -67,7 +68,7 @@ std::string ProjectConfigProvider::findMtproj(const std::string& startDir) const
         std::string bestPath;
 
         for (const auto& entry : fs::recursive_directory_iterator(
-            startDir, fs::directory_options::skip_permission_denied))
+            PathText::toPath(startDir), fs::directory_options::skip_permission_denied))
         {
             if (!entry.is_regular_file()) continue;
 
@@ -78,7 +79,7 @@ std::string ProjectConfigProvider::findMtproj(const std::string& startDir) const
             // the dotfile and the `Name.mtproj` form so all platforms agree.
             if (path.extension() == ".mtproj" || path.filename() == ".mtproj")
             {
-                std::string candidate = path.string();
+                std::string candidate = PathText::toUtf8(path);
                 if (bestPath.empty() || candidate.length() < bestPath.length())
                 {
                     bestPath = candidate;
@@ -99,7 +100,7 @@ void ProjectConfigProvider::parseMtproj(const std::string& filePath)
 {
     try
     {
-        std::ifstream file(filePath);
+        std::ifstream file(PathText::toPath(filePath));
         if (!file.is_open()) return;
 
         std::stringstream buffer;
@@ -120,8 +121,8 @@ void ProjectConfigProvider::parseMtproj(const std::string& filePath)
             std::string relativePath = (*it)[1].str();
             if (!relativePath.empty())
             {
-                fs::path absPath = fs::path(projectRoot_) / relativePath;
-                std::string normalized = absPath.lexically_normal().string();
+                fs::path absPath = PathText::toPath(projectRoot_) / PathText::toPath(relativePath);
+                std::string normalized = PathText::toUtf8(absPath.lexically_normal());
                 if (isWithinWorkspace(normalized, workspaceRoot_))
                 {
                     searchPaths_.push_back(normalized);
@@ -144,8 +145,8 @@ void ProjectConfigProvider::parseMtproj(const std::string& filePath)
             std::string aliasPath = (*it)[2].str();
             if (!aliasName.empty() && !aliasPath.empty())
             {
-                fs::path absPath = fs::path(projectRoot_) / aliasPath;
-                std::string normalized = absPath.lexically_normal().string();
+                fs::path absPath = PathText::toPath(projectRoot_) / PathText::toPath(aliasPath);
+                std::string normalized = PathText::toUtf8(absPath.lexically_normal());
                 if (isWithinWorkspace(normalized, workspaceRoot_))
                 {
                     aliases_[aliasName] = normalized;
@@ -176,9 +177,13 @@ void ProjectConfigProvider::mergeMtModulesAliases()
 
     try
     {
-        packagemanager::MtModulesManager modulesMgr(projectRoot_);
-        for (const auto& [name, path] : modulesMgr.getAliases())
+        // The package manager takes and returns paths in the platform's narrow
+        // encoding (the ANSI code page on Windows).
+        packagemanager::MtModulesManager modulesMgr(PathText::toPath(projectRoot_).string());
+        for (const auto& [nativeName, nativePath] : modulesMgr.getAliases())
         {
+            const std::string name = PathText::toUtf8(fs::path(nativeName));
+            const std::string path = PathText::toUtf8(fs::path(nativePath));
             // SECURITY: mt_modules/ lives under projectRoot_/workspaceRoot_, but
             // a symlinked source dir could escape — gate every entry through the
             // same workspace-containment check used for <Alias> entries.
@@ -224,37 +229,37 @@ std::string ProjectConfigProvider::resolveImport(const std::string& baseDir, con
         }
     }
 
-    fs::path filePath(resolvedPath);
+    const fs::path filePath = PathText::toPath(resolvedPath);
 
     // 2. If already absolute, return if exists
     if (!filePath.is_relative())
     {
         auto normalized = filePath.lexically_normal();
-        if (fs::exists(normalized)) return normalized.string();
+        if (fs::exists(normalized)) return PathText::toUtf8(normalized);
         return "";
     }
 
     // 3. Try relative to current file's directory
     {
-        fs::path candidate = fs::path(baseDir) / filePath;
+        fs::path candidate = PathText::toPath(baseDir) / filePath;
         candidate = candidate.lexically_normal();
-        if (fs::exists(candidate)) return candidate.string();
+        if (fs::exists(candidate)) return PathText::toUtf8(candidate);
     }
 
     // 4. Try relative to project root
     if (!projectRoot_.empty())
     {
-        fs::path candidate = fs::path(projectRoot_) / filePath;
+        fs::path candidate = PathText::toPath(projectRoot_) / filePath;
         candidate = candidate.lexically_normal();
-        if (fs::exists(candidate)) return candidate.string();
+        if (fs::exists(candidate)) return PathText::toUtf8(candidate);
     }
 
     // 5. Try each search path
     for (const auto& searchPath : searchPaths_)
     {
-        fs::path candidate = fs::path(searchPath) / filePath;
+        fs::path candidate = PathText::toPath(searchPath) / filePath;
         candidate = candidate.lexically_normal();
-        if (fs::exists(candidate)) return candidate.string();
+        if (fs::exists(candidate)) return PathText::toUtf8(candidate);
     }
 
     return "";

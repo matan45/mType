@@ -4,6 +4,7 @@
 #include "../analysis/WorkspaceSymbolIndex.hpp"
 #include "../utils/ImportPathResolver.hpp"
 #include "../utils/ImportUtils.hpp"
+#include "../utils/PathText.hpp"
 #include "../utils/ProjectConfigProvider.hpp"
 #include "../utils/TokenOffsets.hpp"
 #include "../utils/UriUtils.hpp"
@@ -39,8 +40,8 @@ namespace mtype::lsp::imports
             std::vector<AliasDirectory> out;
             for (const auto& [alias, dirText] : config.getAliases()) {
                 std::error_code ec;
-                const fs::path dir = fs::weakly_canonical(fs::path(dirText), ec);
-                if (!ec) out.push_back(AliasDirectory{alias, dir.string()});
+                const fs::path dir = fs::weakly_canonical(PathText::toPath(dirText), ec);
+                if (!ec) out.push_back(AliasDirectory{alias, PathText::toUtf8(dir)});
             }
             return out;
         }
@@ -49,13 +50,13 @@ namespace mtype::lsp::imports
         std::string aliasSpelling(const std::vector<AliasDirectory>& dirs, const std::string& symbolFilePath)
         {
             std::error_code ec;
-            const fs::path symbol = fs::weakly_canonical(fs::path(symbolFilePath), ec);
+            const fs::path symbol = fs::weakly_canonical(PathText::toPath(symbolFilePath), ec);
             if (ec) return "";
             std::string best;
             std::string bestAlias;
             std::size_t bestLength = 0;
             for (const auto& [alias, directory] : dirs) {
-                const std::string relText = symbol.lexically_relative(fs::path(directory)).generic_string();
+                const std::string relText = PathText::toGenericUtf8(symbol.lexically_relative(PathText::toPath(directory)));
                 if (relText.empty() || relText == "." || relText.rfind("..", 0) == 0) continue;
                 if (directory.size() > bestLength || (directory.size() == bestLength && alias < bestAlias)) {
                     best = alias + "/" + relText;
