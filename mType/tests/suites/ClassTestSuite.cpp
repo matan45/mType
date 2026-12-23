@@ -950,5 +950,9 @@ namespace tests::testSuite
                         errorPath + "staticToString.mt",
                         TestType::ERROR_EXPECTED,
                         "Static method 'toString' in class 'Label' cannot replace the instance method of 'Object'");
+
+        // === A generated equals() given a value object, an array or a lambda ===
+        addOutputVerificationTest("Structural equals() Against Other Kinds",
+                        passPath + "structuralEqualsOtherKinds.mt");
     }
 }

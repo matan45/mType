@@ -175,7 +175,8 @@ namespace vm::jit
                               const uint64_t* slots)
     {
         if (!thisVal || !otherVal || !className) return 0;
-        if (value::isNullType(*otherVal)) return 0;
+        // As the interpreter: null, a value object, an array or a lambda.
+        if (!value::isAnyObject(*otherVal)) return 0;
 
         auto* thisRaw = value::asObjectInstanceRaw(*thisVal);
         auto* otherRaw = value::asObjectInstanceRaw(*otherVal);

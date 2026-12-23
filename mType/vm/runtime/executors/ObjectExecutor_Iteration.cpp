@@ -197,8 +197,10 @@ namespace vm::runtime
         value::Value thisValue = context.stackManager->pop();
 
         // Null other → not equal. Class-mismatch → not equal. The synthesized
-        // body's `isClassOf <Owner>` guard collapses into this check.
-        if (value::isNullType(otherValue))
+        // body's `isClassOf <Owner>` guard collapses into this check. Any
+        // Object can come in: a value object, an array or a lambda is no
+        // instance to read fields from.
+        if (!value::isAnyObject(otherValue))
         {
             context.stackManager->push(value::Value(false));
             return;
