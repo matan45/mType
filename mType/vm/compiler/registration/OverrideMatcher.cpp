@@ -23,6 +23,13 @@ namespace vm::compiler::registration
                 : TypeConversionUtils::getTypeDisplayName(method.getReturnType());
         }
 
+        // Parameter count without the implicit `this`.
+        size_t arityOf(const runtimeTypes::klass::MethodDefinition& method)
+        {
+            const size_t count = method.getParameters().size();
+            return !method.isStatic() && count > 0 ? count - 1 : count;
+        }
+
         bool isPromise(const std::string& type)
         {
             return type.rfind("Promise<", 0) == 0 && type.back() == '>';
@@ -73,6 +80,22 @@ namespace vm::compiler::registration
         return std::nullopt;
     }
 
+    std::optional<OverrideMatcher::Inherited> OverrideMatcher::findStaticConflict(const MethodDefPtr& childMethod) const
+    {
+        for (const auto& [owner, bindings] : ancestors)
+        {
+            const auto& name = childMethod->getName();
+            for (const auto& method : childMethod->isStatic() ? owner->getAllInstanceMethodOverloads(name)
+                                                              : owner->getAllStaticMethodOverloads(name))
+            {
+                if (!method || method->getAccessModifier() == ast::AccessModifier::PRIVATE) continue;
+                Inherited inherited{method, owner, bindings};
+                if (overrides(childMethod, inherited)) return inherited;
+            }
+        }
+        return std::nullopt;
+    }
+
     bool OverrideMatcher::overriddenByAny(const Inherited& inherited) const
     {
         const auto overloads = childClass->getAllInstanceMethodOverloads(inherited.method->getName());
@@ -82,7 +105,7 @@ namespace vm::compiler::registration
 
     bool OverrideMatcher::overrides(const MethodDefPtr& childMethod, const Inherited& inherited)
     {
-        if (childMethod->getParameters().size() != inherited.method->getParameters().size())
+        if (arityOf(*childMethod) != arityOf(*inherited.method))
         {
             return false;
         }

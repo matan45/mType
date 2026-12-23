@@ -1,4 +1,5 @@
 #include "ClassRegistrar.hpp"
+#include "../../../constants/StdlibContract.hpp"
 #include "OverrideMatcher.hpp"
 #include "../../../errors/InheritanceException.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
@@ -76,6 +77,23 @@ namespace vm::compiler::registration
             }
         }
 
+        // A call would run one or the other by how it is written
+        // (`Sub::m()`, `sub.m()`, `base.m()`), not by the object.
+        void validateNoStaticConflict(const std::string& className, const OverrideMatcher::MethodDefPtr& method,
+                                      const OverrideMatcher& matcher)
+        {
+            // Built into the compiler (MYT-718): a static one hides nothing.
+            if (method->getName() == constants::stdlib::reflect::GET_CLASS) return;
+            if (const auto inherited = matcher.findStaticConflict(method))
+            {
+                const std::string own = method->isStatic() ? "Static" : "Instance";
+                const std::string other = method->isStatic() ? "instance" : "static";
+                OverrideCheck{className, method, *inherited}.fail(
+                    own + " method '" + method->getName() + "' in class '" + className + "' cannot replace the " +
+                    other + " method of '" + inherited->owner->getName() + "' with the same parameters");
+            }
+        }
+
         void validateReturnType(const OverrideCheck& check, const OverrideMatcher& matcher)
         {
             if (!matcher.returnTypeFits(check.method, check.inherited))
@@ -103,6 +121,7 @@ namespace vm::compiler::registration
                 objectClass && !objectClass->getAllInstanceMethodOverloads(methodName).empty();
             for (const auto& method : overloads)
             {
+                validateNoStaticConflict(className, method, matcher);
                 if (const auto overridden = matcher.findOverridden(method))
                 {
                     const OverrideCheck check{className, method, *overridden};
@@ -121,6 +140,13 @@ namespace vm::compiler::registration
                         failInvariance({className, method, *missed});
                     }
                 }
+            }
+        }
+        for (const auto& [methodName, overloads] : childClass->getStaticMethods())
+        {
+            for (const auto& method : overloads)
+            {
+                validateNoStaticConflict(className, method, matcher);
             }
         }
     }

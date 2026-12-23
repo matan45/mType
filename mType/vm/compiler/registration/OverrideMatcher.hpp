@@ -43,6 +43,11 @@ namespace vm::compiler::registration
         // `childMethod` that no method of the class overrides.
         std::optional<Inherited> findNotOverridden(const MethodDefPtr& childMethod) const;
 
+        // The nearest inherited method with the name and parameters of
+        // `childMethod` that is static where `childMethod` is not, or the
+        // other way round. A private one is not inherited.
+        std::optional<Inherited> findStaticConflict(const MethodDefPtr& childMethod) const;
+
         // Whether `childMethod` may return what it declares where `inherited`
         // is expected: the same type, or a subtype (also inside a Promise),
         // and nullable only if the inherited one is.
