@@ -354,5 +354,9 @@ namespace tests::testSuite
                         errorPath + "functionalInterfaceObjectMethodsArity.mt",
                         TestType::ERROR_EXPECTED,
                         "interface method 'run' expects 1 parameter(s)");
+
+        // === print shows a lambda or an array as concatenation does ===
+        addOutputVerificationTest("Print A Lambda And An Array",
+                        passPath + "printLambdaAndArray.mt");
     }
 }
