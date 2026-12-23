@@ -14,6 +14,7 @@
 #include "../../value/ObjectInstancePool.hpp"
 #include "../../value/ValueObject.hpp"
 #include "../runtime/VirtualMachine.hpp"
+#include "../runtime/utils/ListIteration.hpp"
 #include "../runtime/utils/NullAccessMessages.hpp"
 #include "../runtime/utils/NullCheckUtils.hpp"
 #include <memory>
@@ -228,7 +229,7 @@ namespace vm::jit
     }
 
     // GET_ITERATOR: pop collection from callArgs[0], push iterator via *dest.
-    void jit_iterator_get(value::Value* dest, JitContext* ctx, uint64_t ip)
+    void jit_iterator_get(value::Value* dest, JitContext* ctx, uint64_t ip, uint64_t onlyOverridden)
     {
         if (ctx->pendingException) return;
         try
@@ -238,6 +239,12 @@ namespace vm::jit
             if (vm::runtime::utils::isNullValue(receiver))
             {
                 jit_raise_null_pointer(ctx, ip, vm::runtime::utils::NullAccessMessages::iteration());
+                return;
+            }
+
+            if (onlyOverridden && !vm::runtime::utils::ListIteration::overridesIterator(receiver))
+            {
+                *dest = nullptr;
                 return;
             }
 

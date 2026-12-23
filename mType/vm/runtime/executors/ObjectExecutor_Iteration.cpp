@@ -1,5 +1,6 @@
 #include "ObjectExecutor.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
+#include "../utils/ListIteration.hpp"
 #include "../utils/NullAccessMessages.hpp"
 #include "../utils/SameClassEquality.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
@@ -17,6 +18,11 @@ namespace vm::runtime
         if (utils::isNullValue(collectionValue)) {
             utils::ErrorLocationHelper::throwUserException(context, environment, "NullPointerException",
                                                            utils::NullAccessMessages::iteration());
+        }
+
+        if (instr.inlineOperands[0] == 1 && !utils::ListIteration::overridesIterator(collectionValue)) {
+            context.stackManager->push(nullptr);  // the loop indexes the list's array
+            return;
         }
 
         // Arrays get a built-in ArrayIteratorHelper instance.

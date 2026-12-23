@@ -104,7 +104,7 @@ namespace vm::jit
                                         const bytecode::BytecodeProgram::Instruction& instr);
 
     // JitCompiler_ObjectIteration.cpp
-    bool emitGetIteratorOp(JitEmissionState& s);
+    bool emitGetIteratorOp(JitEmissionState& s, const bytecode::BytecodeProgram::Instruction& instr);
     bool emitIteratorHasNextOp(JitEmissionState& s);
     bool emitIteratorNextOp(JitEmissionState& s);
     bool emitIteratorCloseOp(JitEmissionState& s);
