@@ -1,9 +1,11 @@
 #include "ValueFieldWriteBack.hpp"
 #include "FieldAccessEmitter.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include "CompilerContext.hpp"
+#include "GenericScopeHelper.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../overload/StaticMemberOwner.hpp"
@@ -47,16 +49,77 @@ namespace vm::compiler::visitors
         {
             return "";
         }
-        std::string className = ::types::TypeConversionUtils::stripNullable(
-            ctx.typeInference.inferExpressionClassName(node));
+        std::string className = typeNameOf(node);
         auto* variable = dynamic_cast<ast::VariableNode*>(node);
         if (className.empty() && variable &&
             ctx.variableTracker.resolveLocal(variable->getName(), frameStart()) == SIZE_MAX)
         {
             className = ::types::TypeConversionUtils::stripNullable(staticFieldTypeOfCurrentClass(variable->getName()));
         }
+        return valueClassNamed(ctx, className);
+    }
+
+    std::string ValueFieldWriteBack::typeNameOf(ast::ASTNode* node) const
+    {
+        const std::string inferred = ctx.typeInference.inferExpressionClassName(node);
+        if (!inferred.empty())
+        {
+            return ::types::TypeConversionUtils::stripNullable(inferred);
+        }
+        if (auto* element = dynamic_cast<ast::IndexAccessNode*>(node))
+        {
+            const std::string array = typeNameOf(element->getCollection());
+            if (array.rfind("Array<", 0) == 0 && array.back() == '>')
+            {
+                return array.substr(6, array.size() - 7);
+            }
+            return ::types::TypeConversionUtils::hasArraySuffix(array) ? array.substr(0, array.size() - 2) : "";
+        }
+        auto* member = dynamic_cast<ast::MemberAccessNode*>(node);
+        if (!member)
+        {
+            return "";
+        }
+        auto field = ctx.typeInference.receiverFieldTypeName(
+            fieldOwnerType(member->getObject()), member->getMemberName(), nullptr);
+        return field.value_or("");
+    }
+
+    std::string ValueFieldWriteBack::fieldOwnerType(ast::ASTNode* object) const
+    {
+        std::string type = typeNameOf(object);
+        while (isTypeParamInScope(ctx, type))
+        {
+            // The bound that is a class: it declares the fields.
+            const auto bounds = typeParamConstraintsInScope(ctx, type);
+            const auto isClass = [&](const std::string& bound) {
+                return isTypeParamInScope(ctx, bound) ||
+                       ctx.env->findClass(::types::TypeConversionUtils::extractBaseTypeName(bound)) != nullptr;
+            };
+            const auto bound = std::find_if(bounds.begin(), bounds.end(), isClass);
+            if (bound == bounds.end() || *bound == type)
+            {
+                return "";
+            }
+            type = *bound;
+        }
+        return type;
+    }
+
+    std::string ValueFieldWriteBack::valueClassNamed(const CompilerContext& ctx, const std::string& typeName)
+    {
+        std::string className = ::types::TypeConversionUtils::stripNullable(typeName);
         if (className.empty() || ::types::TypeConversionUtils::hasArraySuffix(className))
         {
+            return "";
+        }
+        if (isTypeParamInScope(ctx, className))
+        {
+            for (const auto& bound : typeParamConstraintsInScope(ctx, className))
+            {
+                const std::string boundClass = bound == className ? "" : valueClassNamed(ctx, bound);
+                if (!boundClass.empty()) return boundClass;
+            }
             return "";
         }
         className = className.substr(0, className.find('<'));

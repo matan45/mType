@@ -204,6 +204,8 @@ Point p2 = p1;          // p2 is an independent copy
 print(p1.toString());
 ```
 
+Assigning a field (`p.x = 5`, `p.x++`) and calling a method that assigns one change the variable, not its copies. That holds for a variable of a type parameter bound to a value class (`T extends Point`) too.
+
 Value classes cannot use `extends` — primitives' Object-subtype membership comes from the type registry, not source-level inheritance.
 
 ## Casting
