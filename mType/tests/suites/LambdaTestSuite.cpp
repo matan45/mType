@@ -340,5 +340,19 @@ namespace tests::testSuite
                         passPath + "myt723LambdaObjectMethods.mt");
         addMtcRoundTripTest("MYT-723 Object Methods On A Lambda (.mtc)",
                         passPath + "myt723LambdaObjectMethods.mt");
+
+        // === Object's methods do not count for a functional interface ===
+        addOutputVerificationTest("Functional Interface Redeclaring Object's Methods",
+                        passPath + "functionalInterfaceObjectMethods.mt");
+        addMtcRoundTripTest("Functional Interface Redeclaring Object's Methods (.mtc)",
+                        passPath + "functionalInterfaceObjectMethods.mt");
+        addTestFromFile("Lambda For An Interface With equals(int) Too",
+                        errorPath + "functionalInterfaceTwoOwnMethods.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign lambda to non-functional interface 'Two'");
+        addTestFromFile("Lambda Is Checked Against The Interface's Own Method",
+                        errorPath + "functionalInterfaceObjectMethodsArity.mt",
+                        TestType::ERROR_EXPECTED,
+                        "interface method 'run' expects 1 parameter(s)");
     }
 }

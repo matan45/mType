@@ -88,6 +88,19 @@ print(sum);
 
 `toString()`, `equals(other)` and `hashCode()` on a lambda answer for the lambda itself and never run its body: `toString()` gives `"<object>"`, and two lambdas are equal only when they are the same object. The exception is an interface whose single method is itself one of these, such as `interface Shown { function toString(): string; }`: calling it through that interface runs the lambda.
 
+An interface that declares some of these next to one other method is still a functional interface, and the lambda implements that other method:
+
+```mtype
+interface Op {
+    function run(int a): int;
+    function equals(Object other): bool;
+}
+
+Op twice = a -> a * 2;
+print(twice.run(4));          // 8
+print(twice.equals(twice));   // true, the lambda did not run
+```
+
 ## Functional Interfaces
 
 The standard library provides ready-made SAM interfaces:

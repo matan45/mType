@@ -51,7 +51,8 @@ namespace vm::compiler::types
                 {
                     continue;
                 }
-                if (iface->findMethod(methodName, argCount))
+                // `equals(Object)` next to a method of its own: Object's.
+                if (iface->findMethod(methodName, argCount) && !iface->redeclaresObjectMethod(methodName, argCount))
                 {
                     return Declared::Yes;
                 }
