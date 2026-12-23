@@ -13,6 +13,9 @@ namespace json
     private:
         std::string input;
         size_t pos;
+        // Arrays and objects open at `pos`. Each level is a native call.
+        size_t depth = 0;
+        static constexpr size_t MAX_DEPTH = 1000;
 
         explicit JsonParser(const std::string& input);
 
@@ -24,6 +27,7 @@ namespace json
         double toDouble(const std::string& number) const;
         std::shared_ptr<JsonValue> parseLiteral();
 
+        void enterLevel();
         void skipWhitespace();
         char peek() const;
         char advance();

@@ -1,4 +1,5 @@
 #include "JsonDeserializer.hpp"
+#include "JsonError.hpp"
 #include "../value/HashUtils.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -7,7 +8,6 @@
 #include "../value/NativeArray.hpp"
 #include "../value/ObjectInstancePool.hpp"
 #include "../value/ValueShim.hpp"
-#include "../errors/RuntimeException.hpp"
 #include "../constants/StdlibContract.hpp"
 
 namespace
@@ -56,7 +56,7 @@ namespace json
         else if (collType == "set")
             collection = deserializeHashSetCollection(json, declaredType, context);
         else
-            throw errors::RuntimeException(
+            throw JsonError(
                 "Unknown collection type '" + collType + "' during JSON deserialization");
 
         value::asObject(collection)->registerWithGC();  // MYT-662: as after `new`
@@ -78,7 +78,7 @@ namespace json
 
         auto classDef = environment->findClass(className);
         if (!classDef)
-            throw errors::RuntimeException("Unknown class '" + className + "' during JSON deserialization");
+            throw JsonError("Unknown class '" + className + "' during JSON deserialization");
 
         auto instance = value::ObjectInstancePool::getInstance().acquire(classDef);
         bindTypeArguments(instance, json, declaredType);
@@ -132,11 +132,11 @@ namespace json
     {
         auto classDef = environment->findClass(stdlib::linkedList::NAME);
         if (!classDef)
-            throw errors::RuntimeException("Unknown class 'LinkedList' during JSON deserialization");
+            throw JsonError("Unknown class 'LinkedList' during JSON deserialization");
 
         auto nodeDef = environment->findClass(stdlib::node::NAME);
         if (!nodeDef)
-            throw errors::RuntimeException("Unknown class 'Node' during JSON deserialization");
+            throw JsonError("Unknown class 'Node' during JSON deserialization");
 
         auto instance = value::ObjectInstancePool::getInstance().acquire(classDef);
         bindTypeArguments(instance, json, declaredType);
@@ -244,7 +244,7 @@ namespace json
     {
         auto classDef = environment->findClass(stdlib::hashMap::NAME);
         if (!classDef)
-            throw errors::RuntimeException("Unknown class 'HashMap' during JSON deserialization");
+            throw JsonError("Unknown class 'HashMap' during JSON deserialization");
 
         auto instance = value::ObjectInstancePool::getInstance().acquire(classDef);
         bindTypeArguments(instance, json, declaredType);
@@ -362,7 +362,7 @@ namespace json
     {
         auto classDef = environment->findClass(stdlib::hashSet::NAME);
         if (!classDef)
-            throw errors::RuntimeException("Unknown class 'HashSet' during JSON deserialization");
+            throw JsonError("Unknown class 'HashSet' during JSON deserialization");
 
         auto instance = value::ObjectInstancePool::getInstance().acquire(classDef);
         bindTypeArguments(instance, json, declaredType);

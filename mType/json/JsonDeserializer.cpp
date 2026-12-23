@@ -1,4 +1,5 @@
 #include "JsonDeserializer.hpp"
+#include "JsonError.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "JsonParser.hpp"
@@ -10,7 +11,6 @@
 #include "../value/PrimitiveTypeTag.hpp"
 #include "../value/StringValue.hpp"
 #include "../value/ValueShim.hpp"
-#include "../errors/RuntimeException.hpp"
 #include "../types/TypeConversionUtils.hpp"
 #include "../reflection/core/DefaultedInstance.hpp"
 #include "../reflection/core/MemberLookup.hpp"
@@ -133,7 +133,7 @@ namespace json
     {
         if (!json->hasProperty("__type"))
         {
-            throw errors::RuntimeException(
+            throw JsonError(
                 "Cannot deserialize untyped JSON object. "
                 "Use deserializeAs() to specify target class, "
                 "or ensure JSON contains '__type' metadata.");
@@ -162,11 +162,11 @@ namespace json
         auto classDef = environment->findClass(className);
         if (!classDef)
         {
-            throw errors::RuntimeException(
+            throw JsonError(
                 "Unknown class '" + className + "' during JSON deserialization");
         }
         if (classDef->isAbstract())
-            throw errors::RuntimeException("Cannot deserialize abstract class '" + className + "'");
+            throw JsonError("Cannot deserialize abstract class '" + className + "'");
 
         auto instance = value::ObjectInstancePool::getInstance().acquire(classDef);
 
@@ -345,14 +345,14 @@ namespace json
         std::string message = "JSON deserialization type mismatch";
         if (!context.empty())
             message += " for " + context;
-        throw errors::RuntimeException(message + ": expected " + targetType + ", got " + found);
+        throw JsonError(message + ": expected " + targetType + ", got " + found);
     }
 
     JsonDeserializer::DepthGuard::DepthGuard(JsonDeserializer& d) : deserializer(d)
     {
         if (deserializer.currentDepth >= MAX_DEPTH)
         {
-            throw errors::RuntimeException(
+            throw JsonError(
                 "Maximum deserialization depth (" + std::to_string(MAX_DEPTH)
                 + ") exceeded.");
         }

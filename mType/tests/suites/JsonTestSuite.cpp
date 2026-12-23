@@ -189,6 +189,10 @@ namespace tests::testSuite
                         "type mismatch for field 'items': expected Int, got float 7.5");
         addTestFromFile("Number Too Large", errorPath + "jsonNumberTooLarge.mt", TestType::ERROR_EXPECTED,
                         "JSON parse error at position 5: Number too large");
+
+        // === ERRORS ARE EXCEPTIONS A SCRIPT CAN CATCH ===
+        addOutputVerificationTest("Errors Are Catchable", passPath + "jsonErrorsAreCatchable.mt");
+        addMtcRoundTripTest("Errors Are Catchable (.mtc)", passPath + "jsonErrorsAreCatchable.mt");
     }
 
     void JsonTestSuite::setupMyt661And662Tests()

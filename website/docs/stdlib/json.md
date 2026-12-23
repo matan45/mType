@@ -97,6 +97,24 @@ A field name declared both in a class and in its superclass is one JSON key. It 
 
 Static fields are set only from `__static`, which `serializeWithOptions` writes, and a `static final` field keeps its value. An abstract class cannot be deserialized.
 
+### Errors
+
+A text that is not JSON, a value that does not fit, an unknown class, an object that refers back to itself (when serializing) and a file that cannot be read or written are a `RuntimeException` from `lib/exceptions`. Its message says what is wrong and where:
+
+```mtype
+import * from "lib/exceptions/RuntimeException.mt";
+
+try {
+    User u = Json::deserializeAs("{\"name\": \"Alice\", \"age\": \"x\"}", "User");
+    print(u.name);
+} catch (RuntimeException e) {
+    print(e.getMessage());
+    // JSON deserialization type mismatch for field 'age': expected int, got string
+}
+```
+
+Arrays and objects may be nested 1000 levels deep in a text.
+
 ## File I/O
 
 ```mtype

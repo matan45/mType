@@ -1,4 +1,5 @@
 #include "JsonParser.hpp"
+#include "JsonError.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <cmath>
@@ -51,6 +52,7 @@ namespace json
 
     std::shared_ptr<JsonValue> JsonParser::parseObject()
     {
+        enterLevel();
         expect('{');
         auto obj = JsonValue::object();
         skipWhitespace();
@@ -58,6 +60,7 @@ namespace json
         if (peek() == '}')
         {
             advance();
+            --depth;
             return obj;
         }
 
@@ -77,6 +80,7 @@ namespace json
             if (peek() == '}')
             {
                 advance();
+                --depth;
                 return obj;
             }
             expect(',');
@@ -85,6 +89,7 @@ namespace json
 
     std::shared_ptr<JsonValue> JsonParser::parseArray()
     {
+        enterLevel();
         expect('[');
         auto arr = JsonValue::array();
         skipWhitespace();
@@ -92,6 +97,7 @@ namespace json
         if (peek() == ']')
         {
             advance();
+            --depth;
             return arr;
         }
 
@@ -104,6 +110,7 @@ namespace json
             if (peek() == ']')
             {
                 advance();
+                --depth;
                 return arr;
             }
             expect(',');
@@ -244,7 +251,9 @@ namespace json
             {
                 if (pos + 4 > input.size())
                     error("Invalid unicode escape");
-                std::string hex = input.substr(pos, 4);
+                const std::string hex = input.substr(pos, 4);
+                if (hex.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
+                    error("Invalid unicode escape");
                 pos += 4;
                 unsigned long codePoint = std::stoul(hex, nullptr, 16);
                 // Simple ASCII range handling
@@ -256,6 +265,12 @@ namespace json
             default:
                 error("Invalid escape sequence: \\" + std::string(1, c));
         }
+    }
+
+    void JsonParser::enterLevel()
+    {
+        if (++depth > MAX_DEPTH)
+            error("Nested deeper than " + std::to_string(MAX_DEPTH) + " levels");
     }
 
     void JsonParser::skipWhitespace()
@@ -300,7 +315,7 @@ namespace json
 
     void JsonParser::error(const std::string& message) const
     {
-        throw std::runtime_error("JSON parse error at position " +
+        throw JsonError("JSON parse error at position " +
                                  std::to_string(pos) + ": " + message);
     }
 }

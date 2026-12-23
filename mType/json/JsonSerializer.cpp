@@ -1,4 +1,5 @@
 #include "JsonSerializer.hpp"
+#include "JsonError.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../value/ObjectInstance.hpp"
@@ -7,7 +8,6 @@
 #include "../value/NativeArray.hpp"
 #include "../value/ValueObject.hpp"
 #include "../value/ValueShim.hpp"
-#include "../errors/RuntimeException.hpp"
 #include "../vm/runtime/utils/ErrorLocationHelper.hpp"
 #include "../vm/runtime/utils/NativeArrayAccess.hpp"
 #include <stdexcept>
@@ -19,7 +19,7 @@ namespace
     {
         if (fieldName.size() >= 2 && fieldName[0] == '_' && fieldName[1] == '_')
         {
-            throw errors::RuntimeException(
+            throw json::JsonError(
                 "Cannot serialize class '" + className + "': field '" + fieldName
                 + "' conflicts with reserved JSON metadata prefix '__'");
         }
@@ -105,7 +105,7 @@ namespace json
         const void* ptr = obj.get();
         if (visitedObjects.count(ptr))
         {
-            throw errors::RuntimeException("Circular reference detected while serializing object of type '"
+            throw json::JsonError("Circular reference detected while serializing object of type '"
                                             + obj->getTypeName() + "'");
         }
         CycleGuard cycleGuard(visitedObjects, ptr);
@@ -242,7 +242,7 @@ namespace json
     {
         if (serializer.currentDepth >= serializer.options.maxDepth)
         {
-            throw errors::RuntimeException(
+            throw json::JsonError(
                 "Maximum serialization depth (" + std::to_string(serializer.options.maxDepth)
                 + ") exceeded. Possible circular reference or deeply nested structure.");
         }
