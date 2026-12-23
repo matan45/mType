@@ -31,13 +31,14 @@ namespace vm::runtime::utils
     // Precedence:
     //   1. frame.typeArgBindings (method/free-fn generic bindings staged
     //      by BIND_TYPE_ARGS) — innermost-wins.
-    //   2. frame.getThisInstanceRaw()->getGenericTypeBindings() (class-
+    //   2. the bindings a lambda keeps from the function that made it.
+    //   3. frame.getThisInstanceRaw()->getGenericTypeBindings() (class-
     //      level reified bindings on the receiver).
     //
     // Returns:
     //   - Pointer to the resolved concrete type name (owned by the
     //     binding map; stable for the frame's lifetime), or
-    //   - nullptr if no binding for `paramName` exists in either source.
+    //   - nullptr if no binding for `paramName` exists in any source.
     //
     // The returned pointer must NOT be retained past the frame's
     // teardown — copy the string into your own storage if you need
@@ -51,6 +52,16 @@ namespace vm::runtime::utils
             const auto& tab = *frame.typeArgBindings;
             auto it = tab.find(paramName);
             if (it != tab.end() && !it->second.empty())
+            {
+                return &it->second;
+            }
+        }
+
+        if (frame.originatingLambda && frame.originatingLambda->typeArgBindings)
+        {
+            const auto& kept = *frame.originatingLambda->typeArgBindings;
+            auto it = kept.find(paramName);
+            if (it != kept.end() && !it->second.empty())
             {
                 return &it->second;
             }
@@ -196,6 +207,7 @@ namespace vm::runtime::utils
         const CallFrame& frame = callStack.back();
         const auto* thisInstance = frame.getThisInstanceRaw();
         const bool binds = (frame.typeArgBindings && !frame.typeArgBindings->empty()) ||
+                           (frame.originatingLambda && frame.originatingLambda->typeArgBindings) ||
                            (thisInstance && !thisInstance->getGenericTypeBindings().empty());
         return binds ? &frame : nullptr;
     }

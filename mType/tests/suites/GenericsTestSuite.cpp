@@ -1406,5 +1406,11 @@ namespace tests::testSuite
                         errorPath + "myt731Imported.mt",
                         TestType::ERROR_EXPECTED,
                         "Type argument 'Pear' of 'BoundedBox<Pear>' does not satisfy 'T extends BoundedNamed'");
+
+        // === A lambda keeps the type arguments of the call that made it ===
+        addOutputVerificationTest("Lambda Keeps The Type Arguments Of Its Maker",
+                        passPath + "lambdaKeepsTypeArguments.mt");
+        addMtcRoundTripTest("Lambda Keeps The Type Arguments Of Its Maker (.mtc)",
+                        passPath + "lambdaKeepsTypeArguments.mt");
     }
 }

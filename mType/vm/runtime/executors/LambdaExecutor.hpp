@@ -65,6 +65,7 @@ namespace vm::runtime
             readCaptureModes(instr, *lambda, capturedNamesStart + captureCount);
 
             captureClassContext(*lambda);
+            captureTypeArguments(*lambda);
             lambda->capturedFrame = currentSharedFrame();
             captureVariables(instr, *lambda);
 
@@ -116,6 +117,19 @@ namespace vm::runtime
                 if (colonPos != std::string::npos) {
                     lambda.creatingClassName = funcName.substr(0, colonPos);
                 }
+            }
+        }
+
+        // A nested lambda takes the ones the lambda around it keeps.
+        inline void captureTypeArguments(BytecodeLambda& lambda) const {
+            if (context.callStack.empty()) {
+                return;
+            }
+            const auto& creator = context.callStack.back();
+            if (creator.typeArgBindings && !creator.typeArgBindings->empty()) {
+                lambda.typeArgBindings = std::make_shared<const TypeArgMap>(*creator.typeArgBindings);
+            } else if (creator.originatingLambda) {
+                lambda.typeArgBindings = creator.originatingLambda->typeArgBindings;
             }
         }
 

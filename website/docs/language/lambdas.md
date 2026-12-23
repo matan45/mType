@@ -101,6 +101,8 @@ print(twice.run(4));          // 8
 print(twice.equals(twice));   // true, the lambda did not run
 ```
 
+A lambda made in a generic function keeps that call's type arguments: `function <A> only(): Predicate<Object> { return o -> o isClassOf A; }` tests for `Text` when called as `only<Text>()`, wherever the lambda runs.
+
 ## Functional Interfaces
 
 The standard library provides ready-made SAM interfaces:

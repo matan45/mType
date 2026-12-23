@@ -120,6 +120,11 @@ namespace vm::runtime
         // in capturedFrame; a null entry means capturedFrame.
         std::vector<std::shared_ptr<SharedStackFrame>> captureOwners;
 
+        // The type arguments of the generic function or method that made the
+        // lambda: its body names them after that call has returned. Shared by
+        // the lambdas it makes itself; null when the creator binds none.
+        std::shared_ptr<const TypeArgMap> typeArgBindings;
+
         bool isCapturedByValue(size_t i) const { return i < byValue.size() && byValue[i] != 0; }
 
         // The shared frame that holds capture i (null when there is none).
