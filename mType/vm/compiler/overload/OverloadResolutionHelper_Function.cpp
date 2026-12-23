@@ -182,13 +182,13 @@ namespace vm::compiler::overload
             return mangledName;
         }
 
-        auto result = OverloadResolver::resolveFunctionOverload(filteredOverloads, argTypes, location, *ctx.env->getTypeCatalog());
+        auto result = OverloadResolver::resolveFunctionOverload(filteredOverloads, argTypes, location, *ctx.env);
 
         // Fall back to generic overloads if non-generic resolution found nothing.
         if ((!result.hasViableCandidates || !result.selectedOverload) && !hasGenericTypeArgs && !genericOverloads.empty())
         {
             filteredOverloads = genericOverloads;
-            result = OverloadResolver::resolveFunctionOverload(filteredOverloads, argTypes, location, *ctx.env->getTypeCatalog());
+            result = OverloadResolver::resolveFunctionOverload(filteredOverloads, argTypes, location, *ctx.env);
         }
 
         if (result.isAmbiguous)

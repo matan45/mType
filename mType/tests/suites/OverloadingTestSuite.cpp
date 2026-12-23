@@ -215,5 +215,15 @@ namespace tests::testSuite
                         passPath + "myt721FreeOverloadReturnTypes.mt");
         addMtcRoundTripTest("MYT-721 Free Overloads With Different Return Types (.mtc)",
                         passPath + "myt721FreeOverloadReturnTypes.mt");
+
+        // An argument reaches a parameter through parent classes and interfaces.
+        addOutputVerificationTest("Argument Through Parent Interfaces",
+                        passPath + "argumentThroughParentInterfaces.mt");
+        addMtcRoundTripTest("Argument Through Parent Interfaces MTC",
+                        passPath + "argumentThroughParentInterfaces.mt");
+        addTestFromFile("Argument With Other Type Arguments",
+                        errorPath + "argumentOtherTypeArguments.mt",
+                        TestType::ERROR_EXPECTED,
+                        "no matching overload for call to 'take'");
     }
 }

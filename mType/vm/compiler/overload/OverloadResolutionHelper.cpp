@@ -224,7 +224,7 @@ namespace vm::compiler::overload
         // candidates' parameter types; any class (`Bx`) is compared as a class.
         const auto typeParameters = OverloadResolver::classTypeParameters(classDef);
         auto result = OverloadResolver::resolveMethodOverload(filteredOverloads, argTypes, location,
-                                                              *ctx.env->getTypeCatalog(), &typeParameters);
+                                                              *ctx.env, &typeParameters);
 
         if (result.isAmbiguous)
         {

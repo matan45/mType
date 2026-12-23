@@ -11,7 +11,7 @@
 #include "../../../environment/registry/FunctionDefinition.hpp"
 #include "../../../errors/SourceLocation.hpp"
 
-namespace environment::registry { class TypeCatalog; }
+namespace environment { class Environment; }
 namespace runtimeTypes::klass { class ClassDefinition; }
 
 namespace vm::compiler::overload
@@ -118,7 +118,7 @@ namespace vm::compiler::overload
             const std::vector<std::shared_ptr<runtimeTypes::klass::MethodDefinition>>& candidates,
             const std::vector<value::ParameterType>& argumentTypes,
             const ast::SourceLocation& sourceLocation,
-            const environment::registry::TypeCatalog& catalog,
+            const environment::Environment& environment,
             const TypeParameterNames* typeParameters = nullptr);
 
         /**
@@ -128,7 +128,7 @@ namespace vm::compiler::overload
             const std::vector<std::shared_ptr<runtimeTypes::klass::MethodDefinition>>& candidates,
             const std::vector<std::string>& argumentTypeNames,
             const ast::SourceLocation& sourceLocation,
-            const environment::registry::TypeCatalog& catalog,
+            const environment::Environment& environment,
             const TypeParameterNames* typeParameters = nullptr);
 
         /**
@@ -138,7 +138,7 @@ namespace vm::compiler::overload
             const std::vector<std::shared_ptr<runtimeTypes::global::FunctionDefinition>>& candidates,
             const std::vector<value::ParameterType>& argumentTypes,
             const ast::SourceLocation& sourceLocation,
-            const environment::registry::TypeCatalog& catalog,
+            const environment::Environment& environment,
             const TypeParameterNames* typeParameters = nullptr);
 
         /**
@@ -148,7 +148,7 @@ namespace vm::compiler::overload
             const std::vector<std::shared_ptr<runtimeTypes::global::FunctionDefinition>>& candidates,
             const std::vector<std::string>& argumentTypeNames,
             const ast::SourceLocation& sourceLocation,
-            const environment::registry::TypeCatalog& catalog,
+            const environment::Environment& environment,
             const TypeParameterNames* typeParameters = nullptr);
 
         /**
@@ -157,7 +157,7 @@ namespace vm::compiler::overload
         static ParameterConversion analyzeParameterConversion(
             const value::ParameterType& argumentType,
             const value::ParameterType& parameterType,
-            const environment::registry::TypeCatalog& catalog,
+            const environment::Environment& environment,
             const TypeParameterNames* typeParameters = nullptr);
 
         /**
@@ -166,7 +166,7 @@ namespace vm::compiler::overload
         static ParameterConversion analyzeParameterConversion(
             const std::string& argumentTypeName,
             const std::string& parameterTypeName,
-            const environment::registry::TypeCatalog& catalog,
+            const environment::Environment& environment,
             const TypeParameterNames* typeParameters = nullptr);
 
         /**
@@ -175,18 +175,22 @@ namespace vm::compiler::overload
         static ConversionType getConversionType(
             const value::ParameterType& from,
             const value::ParameterType& to,
-            const environment::registry::TypeCatalog& catalog,
+            const environment::Environment& environment,
             const TypeParameterNames* typeParameters = nullptr);
 
-        /**
-         * Calculate inheritance distance between two class types
-         */
-        static int calculateInheritanceDistance(
-            const std::string& childType,
-            const std::string& parentType,
-            const environment::registry::TypeCatalog& catalog);
-
     private:
+        /**
+         * An object argument for a parameter that is one of its supertypes:
+         * a class or interface reached over any number of steps. A nearer
+         * supertype ranks better, an interface better than a class at the
+         * same distance, and Object last.
+         */
+        static ParameterConversion supertypeConversion(
+            const value::ParameterType& argumentType,
+            const value::ParameterType& parameterType,
+            const environment::Environment& environment,
+            const TypeParameterNames* typeParameters);
+
         /**
          * Match a candidate definition against argument types
          */
@@ -194,7 +198,7 @@ namespace vm::compiler::overload
         static CandidateMatch matchCandidate(
             const std::shared_ptr<T>& candidate,
             const std::vector<value::ParameterType>& argumentTypes,
-            const environment::registry::TypeCatalog& catalog,
+            const environment::Environment& environment,
             const TypeParameterNames* typeParameters = nullptr);
 
         /**
@@ -204,7 +208,7 @@ namespace vm::compiler::overload
         static std::vector<std::pair<std::shared_ptr<T>, CandidateMatch>> filterViableCandidates(
             const std::vector<std::shared_ptr<T>>& candidates,
             const std::vector<value::ParameterType>& argumentTypes,
-            const environment::registry::TypeCatalog& catalog,
+            const environment::Environment& environment,
             const TypeParameterNames* typeParameters = nullptr);
 
         /**

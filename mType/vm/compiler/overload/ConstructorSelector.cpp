@@ -108,7 +108,7 @@ namespace vm::compiler::overload
                 parameter.className = substitution.resolveGenericType(*parameter.className, bindings);
             }
             auto conversion = OverloadResolver::analyzeParameterConversion(
-                argumentTypes[i], parameter, *ctx.env->getTypeCatalog(), &typeParameters);
+                argumentTypes[i], parameter, *ctx.env, &typeParameters);
             if (!conversion.isValid())
             {
                 // The checks above accepted it, so it only ranks last.
