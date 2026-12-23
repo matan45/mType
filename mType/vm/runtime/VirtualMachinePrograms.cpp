@@ -90,15 +90,15 @@ namespace vm::runtime
         }
         const auto removed = static_cast<size_t>(it - loadedPrograms.begin());
         loadedPrograms.erase(it);
-        // The later programs' indices moved: so do those of their active
-        // frames (cached ones are dropped below, resolved targets by the tag).
-        for (auto& frame : callStack)
-        {
-            if (frame.programIndex > removed)
-            {
-                --frame.programIndex;
-            }
-        }
+        // The later programs' indices moved: so do those of their frames,
+        // active or put aside (cached ones are dropped below, resolved targets
+        // by the tag, a lambda looks its program up).
+        const auto correct = [removed](CallFrame& frame) {
+            if (frame.programIndex > removed) --frame.programIndex;
+        };
+        std::for_each(callStack.begin(), callStack.end(), correct);
+        if (savedState) std::for_each(savedState->callStack.begin(), savedState->callStack.end(), correct);
+        savedCallStacks.forEachFrame(correct);
         bumpProgramTag();  // MYT-549
         forgetStaticInitializers(*prog);
         dropCompiledState();
@@ -124,6 +124,17 @@ namespace vm::runtime
         return std::any_of(callStack.begin(), callStack.end(), [&](const CallFrame& frame) {
             return frame.programIndex < loadedPrograms.size() && loadedPrograms[frame.programIndex] == prog;
         });
+    }
+
+    bool VirtualMachine::isProgramSuspended(const bytecode::BytecodeProgram* prog) const
+    {
+        bool found = false;
+        const auto check = [&](const CallFrame& frame) {
+            found = found || (frame.programIndex < loadedPrograms.size() && loadedPrograms[frame.programIndex] == prog);
+        };
+        if (savedState) std::for_each(savedState->callStack.begin(), savedState->callStack.end(), check);
+        savedCallStacks.forEachFrame(check);
+        return found;
     }
 
     size_t VirtualMachine::indexOfProgram(const bytecode::BytecodeProgram* prog) const

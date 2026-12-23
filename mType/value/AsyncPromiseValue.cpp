@@ -92,8 +92,10 @@ namespace value
                 }
             }
 
-            // Clear callbacks after execution
+            // Clear callbacks after execution, those of the other outcome too:
+            // they can never run now, and they hold what they would resume.
             thenCallbacks.clear();
+            catchCallbacks.clear();
             finallyCallbacks.clear();
         }
 
@@ -145,7 +147,8 @@ namespace value
                 }
             }
 
-            // Clear callbacks after execution
+            // Clear callbacks after execution (see resolve)
+            thenCallbacks.clear();
             catchCallbacks.clear();
             finallyCallbacks.clear();
         }
@@ -198,7 +201,8 @@ namespace value
                 }
             }
 
-            // Clear callbacks after execution
+            // Clear callbacks after execution (see resolve)
+            thenCallbacks.clear();
             catchCallbacks.clear();
             finallyCallbacks.clear();
         }

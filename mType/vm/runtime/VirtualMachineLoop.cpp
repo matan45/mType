@@ -135,6 +135,12 @@ namespace vm::runtime
 
         // Initialize executors (creates or refreshes the execution context)
         ensureExecutors();
+        // The new context is in the main program. A task that awaited inside a
+        // library's function resumes in the library's.
+        if (!callStack.empty() && callStack.back().programIndex != 0)
+        {
+            syncProgramToTopFrame();
+        }
 
         // GC: Counter for periodic collection checks
         size_t instructionsSinceGC = 0;
