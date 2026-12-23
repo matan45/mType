@@ -871,5 +871,36 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED,
                         "Method 'equals' expects 1 parameter(s) but got 0");
 
+        // === Access and final checks on a field of an array element ===
+        addOutputVerificationTest("Element Field Access Inside The Class And A Subclass",
+                        passPath + "elementFieldAccess.mt");
+        addMtcRoundTripTest("Element Field Access Inside The Class And A Subclass (.mtc)",
+                        passPath + "elementFieldAccess.mt");
+        addOutputVerificationTest("Element Field Holding The Element's Array",
+                        passPath + "elementFieldHoldsArray.mt");
+        for (const auto& [fixture, message] : std::initializer_list<std::pair<const char*, const char*>>{
+                 {"elementFieldPrivateRead", "Cannot access private field 'p' of class 'Box' from global scope"},
+                 {"elementFieldPrivateWrite", "Cannot access private field 'p' of class 'Box' from global scope"},
+                 {"elementFieldPrivateFromOtherClass", "Cannot access private field 'p' of class 'Box' from class 'Thief'"},
+                 {"elementFieldProtectedRead", "Cannot access protected field 'q' of class 'Box' from global scope"},
+                 {"elementFieldProtectedWrite", "Cannot access protected field 'q' of class 'Box' from global scope"},
+                 {"elementFieldPrivateMultiDim", "Cannot access private field 'p' of class 'Box' from global scope"},
+                 {"elementFieldPrivateReadHot", "Cannot access private field 'p' of class 'Box' from global scope"},
+                 {"elementFieldPrivateWriteHot", "Cannot access private field 'p' of class 'Box' from global scope"},
+                 {"elementFieldFinalGeneric", "Cannot assign to final field 'f'"},
+                 {"elementFieldFinalGenericHot", "Cannot assign to final field 'f'"},
+                 {"elementFieldValueClassPrivate", "Cannot access private field 'p' of class 'Pair' from global scope"},
+                 {"elementFieldValueClassPrivateWriteHot", "Cannot access private field 'p' of class 'Pair' from global scope"},
+                 {"elementFieldValueClassFinalGeneric", "Cannot assign to final field 'f'"},
+                 {"valueFieldPrivateReadHot", "Cannot access private field 'p' of class 'Pair' from global scope"},
+                 {"valueFieldPrivateWriteHot", "Cannot access private field 'p' of class 'Pair' from global scope"},
+                 {"valueFieldFinalGeneric", "Cannot assign to final field 'f'"},
+                 {"globalPrivateFieldWrite", "Cannot access private field 'p' of class 'Box' from global scope"},
+                 {"globalPrivateStaticFieldWrite", "Cannot access private field 'count' of class 'Counter' from global scope"},
+             })
+        {
+            addTestFromFile(std::string("Field Access Refused: ") + fixture,
+                            errorPath + fixture + ".mt", TestType::ERROR_EXPECTED, message);
+        }
     }
 }

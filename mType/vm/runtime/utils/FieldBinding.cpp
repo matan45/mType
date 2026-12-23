@@ -1,6 +1,10 @@
 #include "FieldBinding.hpp"
 #include "FinalFieldStore.hpp"
+#include "../../../constants/StdlibContract.hpp"
 #include "../../../value/ObjectInstance.hpp"
+#include "../../../value/ValueObject.hpp"
+#include "../../../value/ValueShim.hpp"
+#include <utility>
 
 namespace vm::runtime::utils
 {
@@ -62,6 +66,24 @@ namespace vm::runtime::utils
         return binding;
     }
 
+    FieldBinding FieldBinding::resolve(const value::ValueObject& object, const std::string& fieldName)
+    {
+        const ClassDefinition* owner = object.getClassDefinitionRaw();
+        auto definition = owner ? owner->getField(fieldName) : nullptr;
+        if (!definition)
+        {
+            return {};
+        }
+        const size_t slot = definition->isStatic() ? SIZE_MAX : owner->getFieldIndex(fieldName);
+        return {std::move(definition), owner, slot};
+    }
+
+    bool FieldBinding::isBoxPayload(const value::ValueObject& object, const std::string& fieldName)
+    {
+        return object.getPrimitiveTag() != value::PrimitiveTypeTag::NONE &&
+               fieldName == ::constants::stdlib::box::VALUE;
+    }
+
     value::Value FieldBinding::read(runtimeTypes::klass::ObjectInstance& instance) const
     {
         if (slot == SIZE_MAX)
@@ -96,5 +118,14 @@ namespace vm::runtime::utils
             return false;
         }
         return slot == SIZE_MAX ? definition->isInitialized() : finalField::slotAssigned(instance, slot);
+    }
+
+    bool FieldBinding::storeWouldReassign(const value::ValueObject& object) const
+    {
+        if (!definition->isFinal())
+        {
+            return false;
+        }
+        return slot == SIZE_MAX ? definition->isInitialized() : !value::isVoid(object.getFieldByIndex(slot));
     }
 }

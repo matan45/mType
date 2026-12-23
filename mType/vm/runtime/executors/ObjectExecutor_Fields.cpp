@@ -38,11 +38,7 @@ namespace vm::runtime
                 throw errors::FieldNotFoundException(fieldName, valueObj->getClassName());
             }
 
-            bool isAutoBoxedPrimitive = (valueObj->getClassName() == "Int" ||
-                                         valueObj->getClassName() == "Float" ||
-                                         valueObj->getClassName() == "Bool" ||
-                                         valueObj->getClassName() == "String");
-            if (!isAutoBoxedPrimitive || fieldName != stdlib::box::VALUE) {
+            if (!utils::FieldBinding::isBoxPayload(*valueObj, fieldName)) {
                 auto fieldOwnerClass = classDef->getFieldOwnerInHierarchy(fieldName, classDef);
                 std::string targetClassName = fieldOwnerClass ? fieldOwnerClass->getName() : classDef->getName();
                 auto accessContext = createAccessContext(targetClassName, false);

@@ -236,6 +236,8 @@ namespace vm::compiler::visitors
     {
         const std::string& name = node->getVariableName();
         const size_t scope = name.rfind("::");
+        FieldStoreCheck(ctx).checkStaticAccessFromGlobalScope(name.substr(0, scope), name.substr(scope + 2),
+                                                              node->getLocation());
         FieldStoreCheck(ctx).checkStore(name.substr(0, scope), name.substr(scope + 2),
                                         node->getValue(), node->getLocation());
         // MYT-608: write where the field is declared (`Sub::COUNT` is Base's).

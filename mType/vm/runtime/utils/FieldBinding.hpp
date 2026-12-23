@@ -9,6 +9,7 @@
 #include "../../../value/ValueType.hpp"
 
 namespace runtimeTypes::klass { class ObjectInstance; }
+namespace value { class ValueObject; }
 
 namespace vm::runtime::utils
 {
@@ -39,11 +40,22 @@ namespace vm::runtime::utils
         static FieldBinding resolve(const runtimeTypes::klass::ObjectInstance& instance,
                                     const std::string& fieldName, const std::string* declaringClass);
 
+        // On a value object: a value class extends nothing, so the name alone.
+        static FieldBinding resolve(const value::ValueObject& object, const std::string& fieldName);
+
+        // The payload of a boxed primitive (Int, Float, Bool, String): private,
+        // but read without an access check, as the raw primitive has none.
+        static bool isBoxPayload(const value::ValueObject& object, const std::string& fieldName);
+
+        // Whether the access is checked at all, before the caller's class is looked up.
+        bool isPublic() const { return definition->getAccessModifier() == ast::AccessModifier::PUBLIC; }
+
         // Of a bound field (definition is not null).
         value::Value read(runtimeTypes::klass::ObjectInstance& instance) const;
         void write(runtimeTypes::klass::ObjectInstance& instance, const value::Value& value) const;
 
         // MYT-632: a store would replace the value of a final field.
         bool storeWouldReassign(runtimeTypes::klass::ObjectInstance& instance) const;
+        bool storeWouldReassign(const value::ValueObject& object) const;
     };
 }

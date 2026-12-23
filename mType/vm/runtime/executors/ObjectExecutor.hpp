@@ -96,12 +96,7 @@ namespace vm::runtime
                     throw errors::FieldNotFoundException(fieldName, valueObj->getClassName());
                 }
 
-                // For auto-boxed primitives, skip access check when accessing internal "value" field.
-                bool isAutoBoxedPrimitive = (valueObj->getClassName() == "Int" ||
-                                              valueObj->getClassName() == "Float" ||
-                                              valueObj->getClassName() == "Bool" ||
-                                              valueObj->getClassName() == "String");
-                if (!isAutoBoxedPrimitive || fieldName != ::constants::stdlib::box::VALUE) {
+                if (!utils::FieldBinding::isBoxPayload(*valueObj, fieldName)) {
                     auto fieldOwnerClass = classDef->getFieldOwnerInHierarchy(fieldName, classDef);
                     std::string targetClassName = fieldOwnerClass ? fieldOwnerClass->getName() : classDef->getName();
                     auto accessContext = createAccessContext(targetClassName, false);
@@ -150,6 +145,11 @@ namespace vm::runtime
                 auto fieldDef = classDef ? classDef->getField(fieldName) : nullptr;
                 if (!fieldDef) {
                     throw errors::FieldNotFoundException(fieldName, copy->getClassName());
+                }
+
+                // The final check, then the access check, as for an object.
+                if (utils::FieldBinding::resolve(*copy, fieldName).storeWouldReassign(*copy)) {
+                    utils::ErrorLocationHelper::throwRuntimeError(context, utils::finalField::message(fieldName));
                 }
 
                 auto fieldOwnerClass = classDef->getFieldOwnerInHierarchy(fieldName, classDef);
@@ -253,12 +253,17 @@ namespace vm::runtime
         void handleStructHashInt(const bytecode::BytecodeProgram::Instruction& instr);
         void handleStructEqInt(const bytecode::BytecodeProgram::Instruction& instr);
 
+        // Throws when the running code may not access a private or protected
+        // field (InlineCacheExecutor and ArrayExecutor ask here too).
+        void requireFieldAccess(const utils::FieldBinding& field, const std::string& fieldName);
+
         // Access context helpers (also used by InlineCacheExecutor)
         validation::AccessContext createAccessContext(
             const std::string& targetClassName,
             bool isSetter = false
         );
         std::string getCurrentClassName();
+        bool isGlobalScope();  // top-level code, outside any function
         bool isSubclass(const std::string& derivedClass, const std::string& baseClass);
 
     private:

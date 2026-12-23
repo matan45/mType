@@ -17,10 +17,13 @@
 #include "../../../value/ObjectInstance.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../utils/ArrayBoundsChecker.hpp"
+#include "../utils/FinalFieldStore.hpp"
 #include "../utils/NativeArrayAccess.hpp"
 
 namespace vm::runtime
 {
+    class ObjectExecutor;
+
     /**
      * Executes array-related opcodes
      * Handles NEW_ARRAY, NEW_ARRAY_MULTI, ARRAY_GET, ARRAY_SET, ARRAY_LENGTH
@@ -41,6 +44,9 @@ namespace vm::runtime
                       std::shared_ptr<environment::Environment> env)
             : context(ctx), environment(std::move(env)) {}
         ~ArrayExecutor() = default;
+
+        // Decides whether the running code may access an element's field.
+        void setObjectExecutor(ObjectExecutor* executor) { objectExecutor = executor; }
 
         // Out-of-line: creation paths.
         void handleNewArray(const bytecode::BytecodeProgram::Instruction& instr);
@@ -149,7 +155,11 @@ namespace vm::runtime
             value::Value fieldValue;
             if (!utils::NativeArrayAccess::getElementField(
                     *array, arrayIndex, fieldName,
-                    utils::FieldBinding::declaringClass(*context.program, instr), fieldValue)) {
+                    utils::FieldBinding::declaringClass(*context.program, instr),
+                    [&](const utils::FieldBinding& field) {
+                        if (!field.isPublic()) requireFieldAccess(field, fieldName);
+                    },
+                    fieldValue)) {
                 utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
                     context, utils::NativeArrayAccess::elementFieldError(false, fieldName));
             }
@@ -173,7 +183,14 @@ namespace vm::runtime
             // MYT-611: the rule the JIT shares (a value object is written back).
             if (!utils::NativeArrayAccess::setElementField(
                     *array, arrayIndex, fieldName,
-                    utils::FieldBinding::declaringClass(*context.program, instr), valueToSet)) {
+                    utils::FieldBinding::declaringClass(*context.program, instr),
+                    [&](const utils::FieldBinding& field, bool reassignsFinal) {
+                        if (reassignsFinal) {
+                            utils::ErrorLocationHelper::throwRuntimeError(context, utils::finalField::message(fieldName));
+                        }
+                        if (!field.isPublic()) requireFieldAccess(field, fieldName);
+                    },
+                    valueToSet)) {
                 utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
                     context, utils::NativeArrayAccess::elementFieldError(true, fieldName));
             }
@@ -208,6 +225,11 @@ namespace vm::runtime
     private:
         ExecutionContext& context;
         std::shared_ptr<environment::Environment> environment;
+        ObjectExecutor* objectExecutor = nullptr;
+
+        // Throws when the running code may not access a private or protected
+        // field, as for GET_FIELD on the element.
+        void requireFieldAccess(const utils::FieldBinding& field, const std::string& fieldName) const;
 
         // Inlined helpers for the hot GET/SET dispatch paths.
         inline void getNativeArrayElement(const std::shared_ptr<value::NativeArray>& array, int64_t index) {

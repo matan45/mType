@@ -1,4 +1,5 @@
 #include "JitHelpers.hpp"
+#include "JitFieldAccess.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -13,6 +14,7 @@
 #include "../../value/FlatMultiArray.hpp"
 #include "../../value/SparseMultiArray.hpp"
 #include "../../value/ObjectInstance.hpp"
+#include "../../value/ValueObject.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../runtime/VirtualMachine.hpp"
 #include "../runtime/executors/ArrayExecutor.hpp"
@@ -218,27 +220,72 @@ namespace vm::jit
         return jit_raise_array_error(ctx, array, 0, ip);
     }
 
-    // The slot of this site's field in `element`, through the site's field
-    // inline cache. SIZE_MAX sends the caller to the shared by-name path: not
-    // an object, a static or unknown field, more classes than a cache holds.
-    static size_t elementFieldSlot(const value::Value* element, const std::string& fieldName,
-                                   const vm::bytecode::BytecodeProgram& prog, JitContext* ctx, uint64_t ip)
+    // This site's cached entry for the element's class, or null. An entry is
+    // added after the access was checked, and one site has one calling class.
+    static const ic::FieldICEntry* cachedElementField(const value::Value* element, JitContext* ctx, uint64_t ip)
     {
-        if (!ctx->icTable || !element || !value::isObject(*element))
-            return SIZE_MAX;
-        auto& instance = *value::asObjectInstanceRaw(*element);
-        if (!instance.hasFieldVector())
-            instance.ensureFieldVector();
-        auto& cache = ctx->icTable->getFieldIC(ip);
-        if (const auto* entry = cache.lookup(instance.getClassDefinitionRaw()))
-            return entry->fieldIndex;
-        if (cache.state == ic::ICState::MEGAMORPHIC)
-            return SIZE_MAX;
-        const auto* declaringClass = FieldBinding::declaringClass(prog, prog.getInstructions()[ip]);
-        const size_t slot = FieldBinding::resolve(instance, fieldName, declaringClass).slot;
-        if (slot != SIZE_MAX)
-            cache.addEntry(instance.getClassDefinitionRaw(), slot);
-        return slot;
+        if (!ctx->icTable || !element)
+            return nullptr;
+        const runtimeTypes::klass::ClassDefinition* shape = nullptr;
+        if (value::isObject(*element))
+            shape = value::asObjectInstanceRaw(*element)->getClassDefinitionRaw();
+        else if (value::isValueObject(*element))
+            shape = value::asValueObject(*element)->getClassDefinitionRaw();
+        return shape ? ctx->icTable->getFieldIC(ip).lookup(shape) : nullptr;
+    }
+
+    static void cacheElementField(const FieldBinding& field, const value::Value* element, JitContext* ctx, uint64_t ip)
+    {
+        if (!ctx->icTable || !element || field.slot == SIZE_MAX)
+            return;
+        const auto* shape = value::isObject(*element) ? value::asObjectInstanceRaw(*element)->getClassDefinitionRaw()
+                                                      : value::asValueObject(*element)->getClassDefinitionRaw();
+        ctx->icTable->getFieldIC(ip).addEntry(shape, field.slot, field.definition->isFinal());
+    }
+
+    // The field of the element, with nothing cached for its class yet.
+    static int64_t getUncachedElementField(value::Value* dest, const value::NativeArray& arr, size_t index,
+                                           const std::string& fieldName, JitContext* ctx, uint64_t ip)
+    {
+        try
+        {
+            value::Value field;
+            const auto* declaringClass = FieldBinding::declaringClass(*ctx->program, ctx->program->getInstructions()[ip]);
+            const auto check = [&](const FieldBinding& binding) {
+                JitFieldAccess::requireAccess(binding, fieldName, ctx);
+                cacheElementField(binding, arr.peekUnchecked(index), ctx, ip);
+            };
+            if (!NativeArrayAccess::getElementField(arr, index, fieldName, declaringClass, check, field))
+                return jit_raise_runtime_message(ctx, ip, NativeArrayAccess::elementFieldError(false, fieldName));
+            *dest = std::move(field);
+            return kJitOk;
+        }
+        catch (...)
+        {
+            ctx->pendingException = std::current_exception();
+            return kJitFault;
+        }
+    }
+
+    static int64_t setUncachedElementField(value::NativeArray& arr, size_t index, const std::string& fieldName,
+                                           const value::Value& newValue, JitContext* ctx, uint64_t ip)
+    {
+        try
+        {
+            const auto* declaringClass = FieldBinding::declaringClass(*ctx->program, ctx->program->getInstructions()[ip]);
+            const auto check = [&](const FieldBinding& binding, bool reassignsFinal) {
+                JitFieldAccess::requireStore(binding, fieldName, reassignsFinal, ctx, ip);
+                cacheElementField(binding, arr.peekUnchecked(index), ctx, ip);
+            };
+            if (!NativeArrayAccess::setElementField(arr, index, fieldName, declaringClass, check, newValue))
+                return jit_raise_runtime_message(ctx, ip, NativeArrayAccess::elementFieldError(true, fieldName));
+            return kJitOk;
+        }
+        catch (...)
+        {
+            ctx->pendingException = std::current_exception();
+            return kJitFault;
+        }
     }
 
     int64_t jit_array_get_field(value::Value* dest, const value::Value* array,
@@ -254,20 +301,24 @@ namespace vm::jit
         // object); any other element is its error. This used to cast the
         // element to an object unchecked.
         const auto& arr = value::asNativeArray(*array);
-        const std::string& fieldName = prog->getConstantPool().getString(fieldNameIndex);
         const value::Value* element = arr->peekUnchecked(static_cast<size_t>(index));
-        const size_t slot = elementFieldSlot(element, fieldName, *prog, ctx, ip);
+        const auto* entry = cachedElementField(element, ctx, ip);
+        if (!entry)
+            return getUncachedElementField(dest, *arr, static_cast<size_t>(index),
+                                           prog->getConstantPool().getString(fieldNameIndex), ctx, ip);
+        // Read before the store: `dest` may be the array's own operand.
         value::Value field;
-        if (slot != SIZE_MAX)
+        if (value::isValueObject(*element))
         {
-            // Read before the store: `dest` may be the array's own operand.
-            field = value::asObjectInstanceRaw(*element)->getFieldByIndex(slot);
-            *dest = std::move(field);
-            return kJitOk;
+            field = value::asValueObject(*element)->getFieldByIndex(entry->fieldIndex);
         }
-        const auto* declaringClass = FieldBinding::declaringClass(*prog, prog->getInstructions()[ip]);
-        if (!NativeArrayAccess::getElementField(*arr, static_cast<size_t>(index), fieldName, declaringClass, field))
-            return jit_raise_runtime_message(ctx, ip, NativeArrayAccess::elementFieldError(false, fieldName));
+        else
+        {
+            auto& instance = *value::asObjectInstanceRaw(*element);
+            if (!instance.hasFieldVector())
+                instance.ensureFieldVector();
+            field = instance.getFieldByIndex(entry->fieldIndex);
+        }
         *dest = std::move(field);
         return kJitOk;
     }
@@ -282,17 +333,24 @@ namespace vm::jit
             !inBounds(index, value::asNativeArray(*array)->size()))
             return jit_raise_array_error(ctx, array, index, ip);
         const auto& arr = value::asNativeArray(*array);
-        const std::string& fieldName = prog->getConstantPool().getString(fieldNameIndex);
         const value::Value* element = arr->peekUnchecked(static_cast<size_t>(index));
-        const size_t slot = elementFieldSlot(element, fieldName, *prog, ctx, ip);
-        if (slot != SIZE_MAX)
+        const auto* entry = cachedElementField(element, ctx, ip);
+        if (!entry || entry->isFinal)  // a final field: every store is checked
+            return setUncachedElementField(*arr, static_cast<size_t>(index),
+                                           prog->getConstantPool().getString(fieldNameIndex), *newValue, ctx, ip);
+        if (value::isValueObject(*element))
         {
-            value::asObjectInstanceRaw(*element)->setFieldByIndex(slot, *newValue);
+            NativeArrayAccess::writableElement(*arr, static_cast<size_t>(index))
+                .setFieldByIndex(entry->fieldIndex, *newValue);
             return kJitOk;
         }
-        const auto* declaringClass = FieldBinding::declaringClass(*prog, prog->getInstructions()[ip]);
-        if (!NativeArrayAccess::setElementField(*arr, static_cast<size_t>(index), fieldName, declaringClass, *newValue))
-            return jit_raise_runtime_message(ctx, ip, NativeArrayAccess::elementFieldError(true, fieldName));
+        // Holds the element, as setElementField does: the store may drop the
+        // last reference to what keeps it.
+        const value::Value held = *element;
+        auto& instance = *value::asObjectInstanceRaw(held);
+        if (!instance.hasFieldVector())
+            instance.ensureFieldVector();
+        instance.setFieldByIndex(entry->fieldIndex, *newValue);
         return kJitOk;
     }
 }

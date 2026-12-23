@@ -1,4 +1,5 @@
 #include "ArrayExecutor.hpp"
+#include "ObjectExecutor.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <algorithm>
@@ -11,6 +12,10 @@ namespace vm::runtime
     // creation (NEW_ARRAY / NEW_ARRAY_MULTI / buildMultiArray / jagged+nested
     // helpers) and the heavy setNativeArrayElement (with its full
     // ClassRegistry/InterfaceRegistry compat checking) stay here.
+
+    void ArrayExecutor::requireFieldAccess(const utils::FieldBinding& field, const std::string& fieldName) const {
+        objectExecutor->requireFieldAccess(field, fieldName);
+    }
 
     void ArrayExecutor::handleNewArray(const bytecode::BytecodeProgram::Instruction& instr) {
         // Get element type name from constant pool

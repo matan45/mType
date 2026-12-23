@@ -56,6 +56,13 @@ namespace vm::compiler::visitors
                         bool throughThis,
                         const ast::SourceLocation& location) const;
 
+        // `C::F = v` in top-level code: a private or protected field is
+        // refused, as the read is. At run time the store cannot be told from
+        // the class's own static initializer, which runs in global scope too.
+        void checkStaticAccessFromGlobalScope(const std::string& className,
+                                              const std::string& fieldName,
+                                              const ast::SourceLocation& location) const;
+
         // MYT-632: `receiver` is the `this` expression.
         static bool isThisReceiver(const ast::ASTNode* receiver);
 
