@@ -212,6 +212,15 @@
     <ClInclude Include="ast\utils\GenericTypeConversionUtils.hpp">
       <Filter>utils</Filter>
     </ClInclude>
+    <ClInclude Include="ast\utils\ImportClosure.hpp">
+      <Filter>utils</Filter>
+    </ClInclude>
+    <ClInclude Include="ast\utils\InterfaceShape.hpp">
+      <Filter>utils</Filter>
+    </ClInclude>
+    <ClInclude Include="ast\utils\ReflectionDeclarations.hpp">
+      <Filter>utils</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="ast\ASTNode.cpp" />
@@ -392,6 +401,9 @@
       <Filter>nodes\statements</Filter>
     </ClCompile>
     <ClCompile Include="ast\utils\GenericTypeConversionUtils.cpp">
+      <Filter>utils</Filter>
+    </ClCompile>
+    <ClCompile Include="ast\utils\InterfaceShape.cpp">
       <Filter>utils</Filter>
     </ClCompile>
   </ItemGroup>

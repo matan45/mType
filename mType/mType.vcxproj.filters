@@ -1,54 +1,98 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <Filter Include="commands">
-      <UniqueIdentifier>{37C2D63F-238F-314B-4CA8-1FF338D466D9}</UniqueIdentifier>
+    <Filter Include="run">
+      <UniqueIdentifier>{5AA7880B-C6B0-887C-4F2C-9F7CBB34947C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="run\commands">
+      <UniqueIdentifier>{FBC3E7FB-E726-77A0-90AC-AF567CEE4223}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="util">
+      <UniqueIdentifier>{43339F7C-2F6A-A00D-D856-8610C46C1C0F}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="util\windows">
+      <UniqueIdentifier>{9D080918-896B-98BC-32F1-D0721E33643F}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="run\BenchmarkRunner.hpp" />
-    <ClInclude Include="run\BenchmarkRunner_Internal.hpp" />
-    <ClInclude Include="run\DebugSession.hpp" />
-    <ClInclude Include="run\ErrorReporting.hpp" />
-    <ClInclude Include="run\MainExceptionHandlers.hpp" />
-    <ClInclude Include="run\ScriptAnalyzer.hpp" />
-    <ClInclude Include="run\TestUtilities.hpp" />
+    <ClInclude Include="run\BenchmarkRunner.hpp">
+      <Filter>run</Filter>
+    </ClInclude>
+    <ClInclude Include="run\BenchmarkRunner_Internal.hpp">
+      <Filter>run</Filter>
+    </ClInclude>
+    <ClInclude Include="run\DebugSession.hpp">
+      <Filter>run</Filter>
+    </ClInclude>
+    <ClInclude Include="run\ErrorReporting.hpp">
+      <Filter>run</Filter>
+    </ClInclude>
+    <ClInclude Include="run\MainExceptionHandlers.hpp">
+      <Filter>run</Filter>
+    </ClInclude>
+    <ClInclude Include="run\ScriptAnalyzer.hpp">
+      <Filter>run</Filter>
+    </ClInclude>
+    <ClInclude Include="run\TestUtilities.hpp">
+      <Filter>run</Filter>
+    </ClInclude>
     <ClInclude Include="run\commands\MainCommands.hpp">
-      <Filter>commands</Filter>
+      <Filter>run\commands</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="run\BenchmarkRunner.cpp" />
-    <ClCompile Include="run\BenchmarkRunner_Report.cpp" />
-    <ClCompile Include="run\DebugSession.cpp" />
-    <ClCompile Include="run\ErrorReporting.cpp" />
-    <ClCompile Include="run\Main.cpp" />
-    <ClCompile Include="run\MainExceptionHandlers.cpp" />
-    <ClCompile Include="run\ScriptAnalyzer.cpp" />
-    <ClCompile Include="run\TestUtilities.cpp" />
+    <ClCompile Include="run\BenchmarkRunner.cpp">
+      <Filter>run</Filter>
+    </ClCompile>
+    <ClCompile Include="run\BenchmarkRunner_Report.cpp">
+      <Filter>run</Filter>
+    </ClCompile>
+    <ClCompile Include="run\DebugSession.cpp">
+      <Filter>run</Filter>
+    </ClCompile>
+    <ClCompile Include="run\ErrorReporting.cpp">
+      <Filter>run</Filter>
+    </ClCompile>
+    <ClCompile Include="run\Main.cpp">
+      <Filter>run</Filter>
+    </ClCompile>
+    <ClCompile Include="run\MainExceptionHandlers.cpp">
+      <Filter>run</Filter>
+    </ClCompile>
+    <ClCompile Include="run\ScriptAnalyzer.cpp">
+      <Filter>run</Filter>
+    </ClCompile>
+    <ClCompile Include="run\TestUtilities.cpp">
+      <Filter>run</Filter>
+    </ClCompile>
     <ClCompile Include="run\commands\MainCommandsBuild.cpp">
-      <Filter>commands</Filter>
+      <Filter>run\commands</Filter>
     </ClCompile>
     <ClCompile Include="run\commands\MainCommandsClean.cpp">
-      <Filter>commands</Filter>
+      <Filter>run\commands</Filter>
     </ClCompile>
     <ClCompile Include="run\commands\MainCommandsCompile.cpp">
-      <Filter>commands</Filter>
+      <Filter>run\commands</Filter>
     </ClCompile>
     <ClCompile Include="run\commands\MainCommandsDeps.cpp">
-      <Filter>commands</Filter>
+      <Filter>run\commands</Filter>
     </ClCompile>
     <ClCompile Include="run\commands\MainCommandsExecute.cpp">
-      <Filter>commands</Filter>
+      <Filter>run\commands</Filter>
     </ClCompile>
     <ClCompile Include="run\commands\MainCommandsProject.cpp">
-      <Filter>commands</Filter>
+      <Filter>run\commands</Filter>
     </ClCompile>
     <ClCompile Include="run\commands\MainCommandsTests.cpp">
-      <Filter>commands</Filter>
+      <Filter>run\commands</Filter>
     </ClCompile>
     <ClCompile Include="run\commands\MainCommandsVersion.cpp">
-      <Filter>commands</Filter>
+      <Filter>run\commands</Filter>
     </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="util\windows\Utf8CodePage.manifest">
+      <Filter>util\windows</Filter>
+    </None>
   </ItemGroup>
 </Project>

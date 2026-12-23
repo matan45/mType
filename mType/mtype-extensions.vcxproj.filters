@@ -138,6 +138,9 @@
     <ClInclude Include="json\JsonDeserializer.hpp">
       <Filter>json</Filter>
     </ClInclude>
+    <ClInclude Include="json\JsonError.hpp">
+      <Filter>json</Filter>
+    </ClInclude>
     <ClInclude Include="json\JsonNatives.hpp">
       <Filter>json</Filter>
     </ClInclude>
@@ -267,6 +270,9 @@
     <ClInclude Include="project\mtclib\MtcPathResolver.hpp">
       <Filter>project\mtclib</Filter>
     </ClInclude>
+    <ClInclude Include="project\mtclib\SharedDefinitions.hpp">
+      <Filter>project\mtclib</Filter>
+    </ClInclude>
     <ClInclude Include="project\mtclib\TransitiveDependencyLoader.hpp">
       <Filter>project\mtclib</Filter>
     </ClInclude>
@@ -369,6 +375,9 @@
     <ClInclude Include="services\FileReader.hpp">
       <Filter>services</Filter>
     </ClInclude>
+    <ClInclude Include="services\ImplicitReflectionImport.hpp">
+      <Filter>services</Filter>
+    </ClInclude>
     <ClInclude Include="services\ImportManager.hpp">
       <Filter>services</Filter>
     </ClInclude>
@@ -381,6 +390,9 @@
     <ClInclude Include="services\LoadedDefinitionFacts.hpp">
       <Filter>services</Filter>
     </ClInclude>
+    <ClInclude Include="services\LoadedOrigins.hpp">
+      <Filter>services</Filter>
+    </ClInclude>
     <ClInclude Include="services\LoadedSourceFiles.hpp">
       <Filter>services</Filter>
     </ClInclude>
@@ -388,6 +400,12 @@
       <Filter>services</Filter>
     </ClInclude>
     <ClInclude Include="services\OptimizationService.hpp">
+      <Filter>services</Filter>
+    </ClInclude>
+    <ClInclude Include="services\ParentRelinker.hpp">
+      <Filter>services</Filter>
+    </ClInclude>
+    <ClInclude Include="services\PendingAnnotationChecks.hpp">
       <Filter>services</Filter>
     </ClInclude>
     <ClInclude Include="services\ScriptAPI.hpp">
@@ -509,6 +527,12 @@
     <ClCompile Include="json\JsonDeserializer_Collections.cpp">
       <Filter>json</Filter>
     </ClCompile>
+    <ClCompile Include="json\JsonDeserializer_HashCollections.cpp">
+      <Filter>json</Filter>
+    </ClCompile>
+    <ClCompile Include="json\JsonDeserializer_Types.cpp">
+      <Filter>json</Filter>
+    </ClCompile>
     <ClCompile Include="json\JsonNatives.cpp">
       <Filter>json</Filter>
     </ClCompile>
@@ -611,6 +635,9 @@
     <ClCompile Include="project\mtclib\LibrarySymbolProvider.cpp">
       <Filter>project\mtclib</Filter>
     </ClCompile>
+    <ClCompile Include="project\mtclib\LibrarySymbolProvider_Functions.cpp">
+      <Filter>project\mtclib</Filter>
+    </ClCompile>
     <ClCompile Include="project\mtclib\MtcLibBuilder.cpp">
       <Filter>project\mtclib</Filter>
     </ClCompile>
@@ -618,6 +645,9 @@
       <Filter>project\mtclib</Filter>
     </ClCompile>
     <ClCompile Include="project\mtclib\MtcPathResolver.cpp">
+      <Filter>project\mtclib</Filter>
+    </ClCompile>
+    <ClCompile Include="project\mtclib\SharedDefinitions.cpp">
       <Filter>project\mtclib</Filter>
     </ClCompile>
     <ClCompile Include="project\mtclib\TransitiveDependencyLoader.cpp">
@@ -779,6 +809,9 @@
     <ClCompile Include="services\FileReader.cpp">
       <Filter>services</Filter>
     </ClCompile>
+    <ClCompile Include="services\ImplicitReflectionImport.cpp">
+      <Filter>services</Filter>
+    </ClCompile>
     <ClCompile Include="services\ImportManager.cpp">
       <Filter>services</Filter>
     </ClCompile>
@@ -794,6 +827,9 @@
     <ClCompile Include="services\LoadedDefinitionFacts.cpp">
       <Filter>services</Filter>
     </ClCompile>
+    <ClCompile Include="services\LoadedOrigins.cpp">
+      <Filter>services</Filter>
+    </ClCompile>
     <ClCompile Include="services\LoadedSourceFiles.cpp">
       <Filter>services</Filter>
     </ClCompile>
@@ -801,6 +837,12 @@
       <Filter>services</Filter>
     </ClCompile>
     <ClCompile Include="services\OptimizationService.cpp">
+      <Filter>services</Filter>
+    </ClCompile>
+    <ClCompile Include="services\ParentRelinker.cpp">
+      <Filter>services</Filter>
+    </ClCompile>
+    <ClCompile Include="services\PendingAnnotationChecks.cpp">
       <Filter>services</Filter>
     </ClCompile>
     <ClCompile Include="services\ScriptAPI.cpp">
@@ -822,6 +864,9 @@
       <Filter>validation</Filter>
     </ClCompile>
     <ClCompile Include="validation\AnnotationValidator_Constraints.cpp">
+      <Filter>validation</Filter>
+    </ClCompile>
+    <ClCompile Include="validation\AnnotationValidator_Unloaded.cpp">
       <Filter>validation</Filter>
     </ClCompile>
     <ClCompile Include="validation\builtins\BuiltInAnnotations.cpp">

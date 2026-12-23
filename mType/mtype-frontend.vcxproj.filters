@@ -120,6 +120,9 @@
     <ClInclude Include="optimizer\passes\lombok\LombokPolicy.hpp">
       <Filter>optimizer\passes\lombok</Filter>
     </ClInclude>
+    <ClInclude Include="optimizer\passes\lombok\LombokTypeText.hpp">
+      <Filter>optimizer\passes\lombok</Filter>
+    </ClInclude>
     <ClInclude Include="optimizer\passes\proxy\ProxyAstBuilders.hpp">
       <Filter>optimizer\passes\proxy</Filter>
     </ClInclude>
@@ -135,8 +138,8 @@
     <ClInclude Include="optimizer\passes\shared\ClassShapePolicy.hpp">
       <Filter>optimizer\passes\shared</Filter>
     </ClInclude>
-    <ClInclude Include="optimizer\passes\shared\ImportClosure.hpp">
-      <Filter>optimizer\passes\shared</Filter>
+    <ClInclude Include="optimizer\passes\structural_equality\ObjectEqualityDelegate.hpp">
+      <Filter>optimizer\passes\structural_equality</Filter>
     </ClInclude>
     <ClInclude Include="optimizer\passes\structural_equality\StructuralEqualityCodegen.hpp">
       <Filter>optimizer\passes\structural_equality</Filter>
@@ -151,6 +154,9 @@
       <Filter>parser</Filter>
     </ClInclude>
     <ClInclude Include="parser\ExpressionParser.hpp">
+      <Filter>parser</Filter>
+    </ClInclude>
+    <ClInclude Include="parser\ImportAliases.hpp">
       <Filter>parser</Filter>
     </ClInclude>
     <ClInclude Include="parser\InterfaceParser.hpp">
@@ -231,6 +237,9 @@
       <Filter>lexer</Filter>
     </ClCompile>
     <ClCompile Include="lexer\Lexer.cpp">
+      <Filter>lexer</Filter>
+    </ClCompile>
+    <ClCompile Include="lexer\Lexer_SpacedOperators.cpp">
       <Filter>lexer</Filter>
     </ClCompile>
     <ClCompile Include="lexer\Lexer_Tokens.cpp">
@@ -317,6 +326,9 @@
     <ClCompile Include="optimizer\passes\proxy\ProxyPolicy.cpp">
       <Filter>optimizer\passes\proxy</Filter>
     </ClCompile>
+    <ClCompile Include="optimizer\passes\structural_equality\ObjectEqualityDelegate.cpp">
+      <Filter>optimizer\passes\structural_equality</Filter>
+    </ClCompile>
     <ClCompile Include="optimizer\passes\structural_equality\StructuralEqualityCodegen.cpp">
       <Filter>optimizer\passes\structural_equality</Filter>
     </ClCompile>
@@ -330,6 +342,9 @@
       <Filter>parser</Filter>
     </ClCompile>
     <ClCompile Include="parser\ExpressionParser.cpp">
+      <Filter>parser</Filter>
+    </ClCompile>
+    <ClCompile Include="parser\ImportAliases.cpp">
       <Filter>parser</Filter>
     </ClCompile>
     <ClCompile Include="parser\InterfaceParser.cpp">

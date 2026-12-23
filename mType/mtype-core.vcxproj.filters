@@ -28,9 +28,6 @@
     <Filter Include="value\arrays\base">
       <UniqueIdentifier>{4D99B936-B9AF-B7CC-0227-43EE6E7C8854}</UniqueIdentifier>
     </Filter>
-    <Filter Include="value\arrays\object">
-      <UniqueIdentifier>{0967E5E9-75C8-C2F7-FE35-09AA6A96F9B6}</UniqueIdentifier>
-    </Filter>
     <Filter Include="value\arrays\primitive">
       <UniqueIdentifier>{0B1FFC12-F718-2565-E085-BB75CC1E8BD1}</UniqueIdentifier>
     </Filter>
@@ -126,6 +123,9 @@
     <ClInclude Include="environment\registry\NativeRegistry.hpp">
       <Filter>environment\registry</Filter>
     </ClInclude>
+    <ClInclude Include="environment\registry\OverrideSignature.hpp">
+      <Filter>environment\registry</Filter>
+    </ClInclude>
     <ClInclude Include="environment\registry\Registry.hpp">
       <Filter>environment\registry</Filter>
     </ClInclude>
@@ -133,6 +133,12 @@
       <Filter>environment\registry</Filter>
     </ClInclude>
     <ClInclude Include="environment\registry\TypeCatalog.hpp">
+      <Filter>environment\registry</Filter>
+    </ClInclude>
+    <ClInclude Include="environment\registry\TypeDeclarationClash.hpp">
+      <Filter>environment\registry</Filter>
+    </ClInclude>
+    <ClInclude Include="environment\registry\TypeKindClash.hpp">
       <Filter>environment\registry</Filter>
     </ClInclude>
     <ClInclude Include="environment\registry\VariableDefinition.hpp">
@@ -144,6 +150,9 @@
     <ClInclude Include="environment\registry\builtin\BuiltinNatives.hpp">
       <Filter>environment\registry\builtin</Filter>
     </ClInclude>
+    <ClInclude Include="environment\registry\builtin\BuiltinSignatures.hpp">
+      <Filter>environment\registry\builtin</Filter>
+    </ClInclude>
     <ClInclude Include="environment\registry\builtin\ObjectClassBootstrap.hpp">
       <Filter>environment\registry\builtin</Filter>
     </ClInclude>
@@ -153,13 +162,13 @@
     <ClInclude Include="errors\UserException.hpp">
       <Filter>errors</Filter>
     </ClInclude>
+    <ClInclude Include="types\BuiltinPromise.hpp">
+      <Filter>types</Filter>
+    </ClInclude>
     <ClInclude Include="types\RecordedType.hpp">
       <Filter>types</Filter>
     </ClInclude>
     <ClInclude Include="types\ReifiedTypeRegistry.hpp">
-      <Filter>types</Filter>
-    </ClInclude>
-    <ClInclude Include="types\TypeConstraintValidator.hpp">
       <Filter>types</Filter>
     </ClInclude>
     <ClInclude Include="types\TypeConversionBridge.hpp">
@@ -222,6 +231,9 @@
     <ClInclude Include="value\NativeArray.hpp">
       <Filter>value</Filter>
     </ClInclude>
+    <ClInclude Include="value\NativeStoreCall.hpp">
+      <Filter>value</Filter>
+    </ClInclude>
     <ClInclude Include="value\ObjectInstance.hpp">
       <Filter>value</Filter>
     </ClInclude>
@@ -255,6 +267,9 @@
     <ClInclude Include="value\StringPool.hpp">
       <Filter>value</Filter>
     </ClInclude>
+    <ClInclude Include="value\StringValue.hpp">
+      <Filter>value</Filter>
+    </ClInclude>
     <ClInclude Include="value\ValueBridge.hpp">
       <Filter>value</Filter>
     </ClInclude>
@@ -272,12 +287,6 @@
     </ClInclude>
     <ClInclude Include="value\arrays\base\IArray.hpp">
       <Filter>value\arrays\base</Filter>
-    </ClInclude>
-    <ClInclude Include="value\arrays\object\FlatMultiObjectArray.hpp">
-      <Filter>value\arrays\object</Filter>
-    </ClInclude>
-    <ClInclude Include="value\arrays\object\ObjectArrayBase.hpp">
-      <Filter>value\arrays\object</Filter>
     </ClInclude>
     <ClInclude Include="value\arrays\primitive\PrimitiveArray.hpp">
       <Filter>value\arrays\primitive</Filter>
@@ -326,6 +335,9 @@
     <ClCompile Include="environment\registry\ClassDefinition.cpp">
       <Filter>environment\registry</Filter>
     </ClCompile>
+    <ClCompile Include="environment\registry\ClassDefinition_Constructors.cpp">
+      <Filter>environment\registry</Filter>
+    </ClCompile>
     <ClCompile Include="environment\registry\ClassDefinition_Fields.cpp">
       <Filter>environment\registry</Filter>
     </ClCompile>
@@ -333,6 +345,9 @@
       <Filter>environment\registry</Filter>
     </ClCompile>
     <ClCompile Include="environment\registry\ClassDefinition_Interfaces.cpp">
+      <Filter>environment\registry</Filter>
+    </ClCompile>
+    <ClCompile Include="environment\registry\ClassDefinition_MethodCallLookup.cpp">
       <Filter>environment\registry</Filter>
     </ClCompile>
     <ClCompile Include="environment\registry\ClassDefinition_Methods.cpp">
@@ -371,10 +386,19 @@
     <ClCompile Include="environment\registry\NativeRegistry.cpp">
       <Filter>environment\registry</Filter>
     </ClCompile>
+    <ClCompile Include="environment\registry\OverrideSignature.cpp">
+      <Filter>environment\registry</Filter>
+    </ClCompile>
     <ClCompile Include="environment\registry\SignatureUtils.cpp">
       <Filter>environment\registry</Filter>
     </ClCompile>
     <ClCompile Include="environment\registry\TypeCatalog.cpp">
+      <Filter>environment\registry</Filter>
+    </ClCompile>
+    <ClCompile Include="environment\registry\TypeDeclarationClash.cpp">
+      <Filter>environment\registry</Filter>
+    </ClCompile>
+    <ClCompile Include="environment\registry\TypeKindClash.cpp">
       <Filter>environment\registry</Filter>
     </ClCompile>
     <ClCompile Include="environment\registry\VariableDefinition.cpp">
@@ -395,13 +419,13 @@
     <ClCompile Include="errors\UserException.cpp">
       <Filter>errors</Filter>
     </ClCompile>
+    <ClCompile Include="types\BuiltinPromise.cpp">
+      <Filter>types</Filter>
+    </ClCompile>
     <ClCompile Include="types\RecordedType.cpp">
       <Filter>types</Filter>
     </ClCompile>
     <ClCompile Include="types\ReifiedTypeRegistry.cpp">
-      <Filter>types</Filter>
-    </ClCompile>
-    <ClCompile Include="types\TypeConstraintValidator.cpp">
       <Filter>types</Filter>
     </ClCompile>
     <ClCompile Include="types\TypeConversionBridge.cpp">
@@ -437,6 +461,9 @@
     <ClCompile Include="value\InternedString.cpp">
       <Filter>value</Filter>
     </ClCompile>
+    <ClCompile Include="value\NativeStoreCall.cpp">
+      <Filter>value</Filter>
+    </ClCompile>
     <ClCompile Include="value\ObjectInstance.cpp">
       <Filter>value</Filter>
     </ClCompile>
@@ -466,12 +493,6 @@
     </ClCompile>
     <ClCompile Include="value\ValueTypeUtils.cpp">
       <Filter>value</Filter>
-    </ClCompile>
-    <ClCompile Include="value\arrays\object\FlatMultiObjectArray.cpp">
-      <Filter>value\arrays\object</Filter>
-    </ClCompile>
-    <ClCompile Include="value\arrays\object\ObjectArrayBase.cpp">
-      <Filter>value\arrays\object</Filter>
     </ClCompile>
     <ClCompile Include="value\operations\ArrayOperations.cpp">
       <Filter>value\operations</Filter>

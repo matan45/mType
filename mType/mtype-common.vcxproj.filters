@@ -72,13 +72,31 @@
     <ClInclude Include="token\TokenType.hpp">
       <Filter>token</Filter>
     </ClInclude>
+    <ClInclude Include="util\CircularImport.hpp">
+      <Filter>util</Filter>
+    </ClInclude>
     <ClInclude Include="util\DidYouMean.hpp">
       <Filter>util</Filter>
     </ClInclude>
     <ClInclude Include="util\EditDistance.hpp">
       <Filter>util</Filter>
     </ClInclude>
+    <ClInclude Include="util\ExecutablePath.hpp">
+      <Filter>util</Filter>
+    </ClInclude>
     <ClInclude Include="util\ImportScan.hpp">
+      <Filter>util</Filter>
+    </ClInclude>
+    <ClInclude Include="util\ReflectionLibraryErrors.hpp">
+      <Filter>util</Filter>
+    </ClInclude>
+    <ClInclude Include="util\StackSizedThread.hpp">
+      <Filter>util</Filter>
+    </ClInclude>
+    <ClInclude Include="util\StandardLibraryLocations.hpp">
+      <Filter>util</Filter>
+    </ClInclude>
+    <ClInclude Include="util\StandardLibraryRoots.hpp">
       <Filter>util</Filter>
     </ClInclude>
     <ClInclude Include="util\TokenExtraction.hpp">
@@ -101,7 +119,22 @@
     <ClCompile Include="util\EditDistance.cpp">
       <Filter>util</Filter>
     </ClCompile>
+    <ClCompile Include="util\ExecutablePath.cpp">
+      <Filter>util</Filter>
+    </ClCompile>
     <ClCompile Include="util\ImportScan.cpp">
+      <Filter>util</Filter>
+    </ClCompile>
+    <ClCompile Include="util\ReflectionLibraryErrors.cpp">
+      <Filter>util</Filter>
+    </ClCompile>
+    <ClCompile Include="util\StackSizedThread.cpp">
+      <Filter>util</Filter>
+    </ClCompile>
+    <ClCompile Include="util\StandardLibraryLocations.cpp">
+      <Filter>util</Filter>
+    </ClCompile>
+    <ClCompile Include="util\StandardLibraryRoots.cpp">
       <Filter>util</Filter>
     </ClCompile>
     <ClCompile Include="util\TokenExtraction.cpp">
