@@ -48,6 +48,13 @@ namespace util
         return std::nullopt;
     }
 
+    bool isStandardLibraryFile(const std::string& file)
+    {
+        std::vector<StandardLibraryRoot> roots;
+        addRootsAbove(roots, file);
+        return !roots.empty();
+    }
+
     std::vector<StandardLibraryRoot> StandardLibrarySearch::roots() const
     {
         std::vector<StandardLibraryRoot> found;

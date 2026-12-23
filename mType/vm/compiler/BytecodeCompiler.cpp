@@ -4,15 +4,18 @@
 #include "../../ast/utils/ImportClosure.hpp"
 #include "../../optimizer/passes/annotation_folding/AnnotationConstantResolver.hpp"
 #include "../../environment/registry/builtin/BuiltinSignatures.hpp"
+#include "../../constants/CallConstants.hpp"
 #include "../../types/RecordedType.hpp"
 #include "../../types/TypeConversionUtils.hpp"
 #include "../../types/TypeConversionBridge.hpp"
+#include "analysis/LibraryNativeCalls.hpp"
 #include "analysis/NestedReferenceCollector.hpp"
 #include "registration/InterfaceMetadataBuilder.hpp"
 #include "validation/TypeUseBoundsPass.hpp"
 #include "visitors/GenericScopeHelper.hpp"
 #include <algorithm>
 #include <stdexcept>
+#include <string_view>
 
 namespace
 {
@@ -40,6 +43,24 @@ namespace
             metadata.parameterNames.push_back(paramName);
             metadata.parameterNullable.push_back(false);
         }
+    }
+
+    // The metadata of the native `builtinName`, called as `name`.
+    FunctionMetadata nativeMetadata(const std::string& name, const std::string& builtinName)
+    {
+        FunctionMetadata metadata;
+        metadata.name = name;
+        metadata.isNative = true;
+        metadata.parameterCount = 0;
+        metadata.startOffset = 0;
+        // A native owns no instructions. Left unset this was heap garbage,
+        // which made offset-range scans over getFunctions() (peephole
+        // jump threading) "find" natives at random.
+        metadata.instructionCount = 0;
+        metadata.localCount = 0;
+        metadata.returnType = "";
+        applyBuiltinNativeMetadata(builtinName, metadata);
+        return metadata;
     }
 }
 
@@ -116,21 +137,12 @@ namespace vm::compiler
         context.resolvedFunctionCallTypes.clear();
 
         // First, register all native functions from the environment
-        auto nativeFunctionNames = environment->getNativeRegistry()->getAllNativeFunctionNames();
-        for (const auto& name : nativeFunctionNames) {
-            bytecode::BytecodeProgram::FunctionMetadata metadata;
-            metadata.name = name;
-            metadata.isNative = true;
-            metadata.parameterCount = 0;
-            metadata.startOffset = 0;
-            // A native owns no instructions. Left unset this was heap garbage,
-            // which made offset-range scans over getFunctions() (peephole
-            // jump threading) "find" natives at random.
-            metadata.instructionCount = 0;
-            metadata.localCount = 0;
-            metadata.returnType = "";
-            applyBuiltinNativeMetadata(name, metadata);
-            program.registerFunction(name, metadata);
+        for (const auto& name : environment->getNativeRegistry()->getAllNativeFunctionNames()) {
+            program.registerFunction(name, nativeMetadata(name, name));
+        }
+        const std::string_view prefix = constants::call::BUILTIN_PREFIX;
+        for (const auto& name : analysis::LibraryNativeCalls::keep(root, *environment)) {
+            program.registerFunction(name, nativeMetadata(name, name.substr(prefix.size())));
         }
 
         // Second, pre-register all function signatures (allows forward references and mutual recursion)
