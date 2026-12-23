@@ -1,6 +1,7 @@
 #include "TypeValidator.hpp"
 #include <algorithm>
 #include <cstddef>
+#include "NullableSpelling.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
@@ -298,11 +299,15 @@ namespace vm::compiler::types
                 location);
         }
 
-        // MYT-649: a literal null still goes into a `string` (it used to pass
-        // through the rule that took any object for a string). An object does
-        // not: only its box, below.
-        if (isNullValue && varType == value::ValueType::STRING) {
-            return;
+        // MYT-720: no primitive holds null, `string` included (its default is
+        // ""); null used to be let into a string, and was reported as an
+        // "object" for the others.
+        const std::string varTypeName = ::types::TypeConversionUtils::getTypeDisplayName(varType);
+        if (isNullValue && NullableSpelling::isPrimitive(varTypeName)) {
+            throw errors::TypeException(
+                "Cannot assign null to primitive type '" + varTypeName + "'. Use " +
+                NullableSpelling::of(varTypeName) + " to allow null.",
+                location);
         }
 
         // Arrays may be tagged as ARRAY or OBJECT depending on context.

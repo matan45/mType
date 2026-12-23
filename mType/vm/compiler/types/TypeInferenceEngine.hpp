@@ -126,6 +126,10 @@ namespace vm::compiler::types
         // nullable target — null-assignment validation must see through them.
         static bool isEffectivelyNullLiteral(ast::ASTNode* node);
 
+        // MYT-720: `node` is a ternary with a literal null in a branch, at any
+        // depth (`c ? null : 1`), so it cannot go into a primitive.
+        static bool hasNullLiteralBranch(ast::ASTNode* node);
+
         // Set null narrowing tracker for smart cast awareness
         void setNullNarrowingTracker(const NullNarrowingTracker* tracker);
 

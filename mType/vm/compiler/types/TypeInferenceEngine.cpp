@@ -2,6 +2,7 @@
 #include <cstddef>
 #include "../../../types/TypeConversionUtils.hpp"
 #include "DeclaredParent.hpp"
+#include "NullableSpelling.hpp"
 #include "../overload/StaticMemberOwner.hpp"
 #include "../../../ast/nodes/expressions/IntegerNode.hpp"
 #include "../../../ast/nodes/expressions/FloatNode.hpp"
@@ -44,9 +45,27 @@ namespace vm::compiler::types
     {
         while (auto* cast = dynamic_cast<ast::CastExpression*>(node))
         {
+            // `(int) null` is not a null: the cast itself fails.
+            if (cast->getTargetType() && NullableSpelling::isPrimitive(cast->getTargetType()->toString()))
+            {
+                return false;
+            }
             node = cast->getExpression();
         }
         return dynamic_cast<ast::NullNode*>(node) != nullptr;
+    }
+
+    bool TypeInferenceEngine::hasNullLiteralBranch(ast::ASTNode* node)
+    {
+        auto* ternary = dynamic_cast<ast::nodes::expressions::TernaryExpNode*>(node);
+        if (!ternary)
+        {
+            return false;
+        }
+        const auto holdsNull = [](ast::ASTNode* branch) {
+            return isEffectivelyNullLiteral(branch) || hasNullLiteralBranch(branch);
+        };
+        return holdsNull(ternary->getTrueExpression()) || holdsNull(ternary->getFalseExpression());
     }
 
     value::ValueType TypeInferenceEngine::inferLiteralType(ast::ASTNode* node) const

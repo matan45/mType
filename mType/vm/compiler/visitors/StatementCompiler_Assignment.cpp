@@ -47,7 +47,7 @@ namespace vm::compiler::visitors
         }
         else
         {
-            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
+            emitDefaultValue(node);
         }
 
         if (varType != value::ValueType::VOID)
@@ -60,6 +60,34 @@ namespace vm::compiler::visitors
         }
 
         return std::monostate{};
+    }
+
+    // MYT-720: the value of a declaration without an initializer. A primitive
+    // starts as its default, like a field or an array element; it held null
+    // (`int n; n = n + 1;` was an "Invalid binary operation").
+    void StatementCompiler::emitDefaultValue(ast::AssignmentNode* node)
+    {
+        auto& constants = ctx.program.getConstantPool();
+        switch (node->getVariableType())
+        {
+        case value::ValueType::INT:
+            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_INT,
+                                         static_cast<uint64_t>(constants.addInteger(0)), node);
+            return;
+        case value::ValueType::FLOAT:
+            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_FLOAT,
+                                         static_cast<uint64_t>(constants.addFloat(0.0)), node);
+            return;
+        case value::ValueType::STRING:
+            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_STRING,
+                                         static_cast<uint64_t>(constants.addString("")), node);
+            return;
+        case value::ValueType::BOOL:
+            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_BOOL, 0, node);
+            return;
+        default:
+            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
+        }
     }
 
     // Compiles the assigned value: boxed into the target Box type when that

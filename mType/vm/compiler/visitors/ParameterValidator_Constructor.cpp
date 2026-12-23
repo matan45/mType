@@ -1,6 +1,8 @@
 #include "ParameterValidator.hpp"
 #include <cstddef>
 #include "ArrayLiteralRetype.hpp"
+#include "NullableValueCheck.hpp"
+#include "../types/NullableSpelling.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -31,7 +33,9 @@ namespace vm::compiler::visitors
             value::ValueType argType = ctx.typeInference.inferExpressionType(arguments[i].get());
 
             // Skip validation if we can't infer the type
-            if (argType == value::ValueType::VOID)
+            const bool nullBranch =
+                NullableValueCheck::isNullBranchIntoPrimitive(arguments[i].get(), paramType.toString());
+            if (argType == value::ValueType::VOID && !nullBranch)
             {
                 continue;
             }
@@ -39,13 +43,13 @@ namespace vm::compiler::visitors
             // Null safety enforcement for constructor parameters
             if (!paramType.nullable)
             {
-                if (ctx.typeInference.inferExpressionNullable(arguments[i].get()))
+                if (nullBranch || ctx.typeInference.inferExpressionNullable(arguments[i].get()))
                 {
                     std::string expectedTypeStr = paramType.toString();
                     throw errors::TypeException(
                         "Cannot pass nullable value to non-nullable constructor parameter " +
                         std::to_string(i + 1) + ". Parameter type is '" + expectedTypeStr +
-                        "', use '" + expectedTypeStr + "?' to allow null.",
+                        "', use " + types::NullableSpelling::of(expectedTypeStr) + " to allow null.",
                         location
                     );
                 }

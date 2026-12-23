@@ -26,5 +26,8 @@ namespace vm::compiler::visitors
         static void requireNonNull(CompilerContext& ctx, ast::ASTNode* value,
                                    const std::string& targetTypeName,
                                    const ast::SourceLocation& location);
+
+        // MYT-720: `c ? null : 1` into a primitive slot of type `targetTypeName`.
+        static bool isNullBranchIntoPrimitive(ast::ASTNode* value, const std::string& targetTypeName);
     };
 }

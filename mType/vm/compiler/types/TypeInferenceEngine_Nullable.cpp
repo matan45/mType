@@ -273,7 +273,7 @@ namespace vm::compiler::types
         // value; the literal-null path must always report nullable.
         if (auto* castExpr = dynamic_cast<ast::CastExpression*>(node))
         {
-            if (isEffectivelyNullLiteral(castExpr->getExpression()))
+            if (isEffectivelyNullLiteral(castExpr))
             {
                 return true;
             }
