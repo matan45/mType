@@ -48,7 +48,8 @@ namespace mtype::lsp
         }
     }
 
-    MTypeLanguageServer::MTypeLanguageServer()
+    MTypeLanguageServer::MTypeLanguageServer(std::istream& in, std::ostream& out)
+        : in_(in), out_(out)
     {
         documentManager_ = std::make_unique<DocumentManager>();
         // workspace symbol index, populated lazily during
@@ -107,13 +108,13 @@ namespace mtype::lsp
 
     MTypeLanguageServer::~MTypeLanguageServer() = default;
 
-    void MTypeLanguageServer::run()
+    int MTypeLanguageServer::run()
     {
         while (!shouldExit_)
         {
             try
             {
-                std::string content = JsonRpc::readMessage(std::cin);
+                std::string content = JsonRpc::readMessage(in_);
                 if (content.empty())
                 {
                     break;
@@ -138,6 +139,7 @@ namespace mtype::lsp
                 std::cerr << "[mtype-lsp] " << typeid(e).name() << ": " << e.what() << "\n";
             }
         }
+        return 0;
     }
 
     void MTypeLanguageServer::handleMessage(const json& message)
@@ -1013,14 +1015,17 @@ namespace mtype::lsp
 
     void MTypeLanguageServer::sendResponse(const json& id, const json& result)
     {
-        std::string response = JsonRpc::createResponse(id, result);
-        JsonRpc::writeMessage(std::cout, response);
+        send(JsonRpc::createResponse(id, result));
     }
 
     void MTypeLanguageServer::sendError(const json& id, int code, const std::string& message)
     {
-        std::string error = JsonRpc::createError(id, code, message);
-        JsonRpc::writeMessage(std::cout, error);
+        send(JsonRpc::createError(id, code, message));
+    }
+
+    void MTypeLanguageServer::send(const std::string& message)
+    {
+        JsonRpc::writeMessage(out_, message);
     }
 
     void MTypeLanguageServer::logMessage(const std::string& message)
@@ -1029,8 +1034,7 @@ namespace mtype::lsp
             {"type", 4}, // 4 = Log
             {"message", message}
         };
-        std::string notification = JsonRpc::createNotification("window/logMessage", params);
-        JsonRpc::writeMessage(std::cout, notification);
+        send(JsonRpc::createNotification("window/logMessage", params));
     }
 
     void MTypeLanguageServer::publishDiagnostics(const std::string& uri, const std::vector<Diagnostic>& diagnostics)
@@ -1046,7 +1050,6 @@ namespace mtype::lsp
             {"diagnostics", jsonDiagnostics}
         };
 
-        std::string notification = JsonRpc::createNotification("textDocument/publishDiagnostics", params);
-        JsonRpc::writeMessage(std::cout, notification);
+        send(JsonRpc::createNotification("textDocument/publishDiagnostics", params));
     }
 } // namespace mtype::lsp

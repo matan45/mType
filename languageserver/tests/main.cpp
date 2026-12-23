@@ -57,6 +57,7 @@
 
 // Phase 6: Server smoke test
 #include "MTypeLanguageServerTestSuite.hpp"
+#include "ProtocolTestSuite.hpp"
 
 #include <cstring>
 #include <iostream>
@@ -142,6 +143,7 @@ int main(int argc, char* argv[]) {
 
     // Phase 6: Server smoke test
     RUN_SUITE("server", "MTypeLanguageServer Tests", MTypeLanguageServerTestSuite)
+    RUN_SUITE("protocol", "Protocol Tests", ProtocolTestSuite)
 
     std::cout << "\n========================================\n";
     if (totalFailures == 0) {

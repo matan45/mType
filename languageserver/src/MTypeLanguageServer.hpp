@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <future>
+#include <iosfwd>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -34,10 +35,13 @@ namespace mtype::lsp {
 
 class MTypeLanguageServer {
 public:
-    MTypeLanguageServer();
+    // MYT-668 — the LSP transport. main passes stdin and stdout, tests pass
+    // string streams; both must outlive the server.
+    MTypeLanguageServer(std::istream& in, std::ostream& out);
     ~MTypeLanguageServer();
 
-    void run();
+    // Serves messages until `exit` or the end of the input; the process exit code.
+    int run();
 
 private:
     void handleMessage(const json& message);
@@ -92,6 +96,11 @@ private:
     void sendError(const json& id, int code, const std::string& message);
     void publishDiagnostics(const std::string& uri, const std::vector<Diagnostic>& diagnostics);
     void logMessage(const std::string& message);
+
+    void send(const std::string& message);
+
+    std::istream& in_;
+    std::ostream& out_;
 
     // Components
     std::unique_ptr<DocumentManager> documentManager_;
