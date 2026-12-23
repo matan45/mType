@@ -37,6 +37,13 @@ namespace vm::jit
             return "";
         }
 
+        // Compares the full key: `f/int` shares its plain name with the
+        // overload `f()`, whose key is that name.
+        bool isSelfCall(const JitEmissionState& s, const bytecode::BytecodeProgram::FunctionMetadata& callee)
+        {
+            return s.currentCompilingFn == (callee.mangledName.empty() ? callee.name : callee.mangledName);
+        }
+
         // Phase 1: lower a self-recursive tail call (CALL/CALL_FAST immediately
         // followed by RETURN_VALUE) to an argument-overwrite + jmp to the
         // function's entry label. Eliminates the per-call dispatch plumbing
@@ -71,12 +78,7 @@ namespace vm::jit
             // end also requires memory-coherent state at the back-edge target.
             flushAllHints(s);
 
-            const std::string& calleeKey = calleeMeta->mangledName.empty()
-                ? calleeMeta->name : calleeMeta->mangledName;
-            if (calleeKey != s.currentCompilingFn &&
-                calleeMeta->name != s.currentCompilingFn &&
-                calleeMeta->mangledName != s.currentCompilingFn)
-                return false;
+            if (!isSelfCall(s, *calleeMeta)) return false;
 
             // The next IP must be inside the currently compiling function's
             // bytecode range — otherwise we'd be peeking at the following
@@ -218,12 +220,7 @@ namespace vm::jit
             // MYT-211: cc.invoke and emitBoxCallArgs read stack memory.
             flushAllHints(s);
 
-            const std::string& calleeKey = calleeMeta->mangledName.empty()
-                ? calleeMeta->name : calleeMeta->mangledName;
-            if (calleeKey != s.currentCompilingFn &&
-                calleeMeta->name != s.currentCompilingFn &&
-                calleeMeta->mangledName != s.currentCompilingFn)
-                return false;
+            if (!isSelfCall(s, *calleeMeta)) return false;
 
             // Return must be a primitive in unboxed-frame mode (mirrors the
             // outer emit-path's check at emitCallOp / emitCallFastOp). Non-

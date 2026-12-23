@@ -225,5 +225,8 @@ namespace tests::testSuite
                         errorPath + "argumentOtherTypeArguments.mt",
                         TestType::ERROR_EXPECTED,
                         "no matching overload for call to 'take'");
+
+        addOutputVerificationTest("JIT Call Of Another Overload",
+                        passPath + "jitCallOfOtherOverload.mt");
     }
 }
