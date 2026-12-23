@@ -327,10 +327,14 @@ namespace tests::testSuite
         // Error tests (expected to fail)
         addTestFromFile("Synth Parent Declares Equals Child Does Not (MYT-274)",
                         errorPath + "synthParentDeclaresEqualsChildDoesNot.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Class 'Derived' inherits from 'Base'");
         addTestFromFile("Synth Grandparent Declares Equals Child Does Not (MYT-274)",
                         errorPath + "synthGrandparentDeclaresEqualsChildDoesNot.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Class 'Leaf' transitively inherits from 'Base'");
+        addOutputVerificationTest("Subclass Without State Inherits Declared Equality (MYT-274)",
+                                  passPath + "subclassInheritsDeclaredEquality.mt");
         addTestFromFile("Null Pointer Access Error",
                         errorPath + "nullPointerAccess.mt",
                         TestType::ERROR_EXPECTED);
@@ -643,10 +647,8 @@ namespace tests::testSuite
                         errorPath + "getClassOnNull.mt",
                         TestType::ERROR_EXPECTED);
         // === MYT-547: getClass() is built in and final ===
-        addTestFromFile("MYT-547 getClass Without Reflect Lib",
-                        errorPath + "getClassWithoutReflectLib.mt",
-                        TestType::ERROR_EXPECTED,
-                        "getClass() returns a Class: import lib/reflect/Class.mt");
+        // MYT-718: an error only where no library is found; getClassWithoutReflectLib.mt
+        // is checked in ReflectionTestSuite_Myt718.cpp.
         addTestFromFile("MYT-547 getClass Override Final",
                         errorPath + "getClassOverrideFinal.mt",
                         TestType::ERROR_EXPECTED,
@@ -791,5 +793,72 @@ namespace tests::testSuite
                         passPath + "myt650NativeObjectMethods.mt");
         addOutputVerificationTest("MYT-650 lib/Object.mt Bodies Still Win When Imported",
                         passPath + "myt650ObjectLibImported.mt");
+
+        // === MYT-722: a method call on a primitive static or bare field ===
+        addOutputVerificationTest("MYT-722 Method Call On A Static Primitive Field",
+                        passPath + "myt722StaticFieldReceiver.mt");
+        addOutputVerificationTest("MYT-722 Method Call On A Bare Primitive Field",
+                        passPath + "myt722BareFieldReceiver.mt");
+        addOutputVerificationTest("MYT-722 Method Call On A Static Primitive Field, Hot",
+                        passPath + "myt722StaticFieldReceiverHot.mt");
+        addTestFromFile("MYT-722 Call On A Bare Static Field Is Checked",
+                        errorPath + "myt722BareStaticWrongArg.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'add' parameter 1 expects int but got string");
+        addTestFromFile("MYT-722 Unknown Method On A Static Primitive Field",
+                        errorPath + "myt722StaticFieldNoSuchMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method not found: nope");
+
+        // === A static field holding an instance of its own class ===
+        addOutputVerificationTest("Static Field Of Its Own Class",
+                        passPath + "staticSingletonField.mt");
+        addMtcRoundTripTest("Static Field Of Its Own Class (.mtc)",
+                        passPath + "staticSingletonField.mt");
+        addTestFromFile("Instance Field Of Its Own Class Is Still Circular",
+                        errorPath + "staticSingletonInstanceCycle.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Circular instance field initialization detected: Endless -> Endless");
+
+        // === A one-letter class name is a class, not a type parameter ===
+        addOutputVerificationTest("One-Letter Class Names",
+                        passPath + "oneLetterClassNames.mt");
+        addTestFromFile("Unknown Method On A One-Letter Class",
+                        errorPath + "unknownMethodOneLetterClass.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'nope' not found in class 'A'");
+        addTestFromFile("Unknown Static Method On A One-Letter Class",
+                        errorPath + "unknownStaticMethodOneLetterClass.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Static method 'nope' not found in class 'A'");
+
+        // === Object's methods take their own number of arguments ===
+        addOutputVerificationTest("Overloads Of Object's Methods With Other Arities",
+                        passPath + "objectMethodOwnArity.mt");
+        addTestFromFile("Object equals() Without An Argument On A Class",
+                        errorPath + "objectMethodArityEquals.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'equals' expects 1 parameter(s) but got 0");
+        addTestFromFile("Object toString() With An Argument On A Class",
+                        errorPath + "objectMethodArityToString.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'toString' expects 0 parameter(s) but got 1");
+        addTestFromFile("Object hashCode() With An Argument On A Class",
+                        errorPath + "objectMethodArityHashCode.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'hashCode' expects 0 parameter(s) but got 1");
+        addTestFromFile("Object equals() Without An Argument On A Type Parameter",
+                        errorPath + "objectMethodArityTypeParameter.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'equals' expects 1 parameter(s) but got 0");
+
+        addTestFromFile("Unknown Method Through super",
+                        errorPath + "unknownSuperMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'nope' not found in class 'Base'");
+        addTestFromFile("Object equals() Without An Argument Through super",
+                        errorPath + "objectMethodAritySuper.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'equals' expects 1 parameter(s) but got 0");
     }
 }

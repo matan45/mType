@@ -64,6 +64,35 @@ If the receiver type is fully inferable at the call site (rare in practice — u
 User u = Json::<User>deserialize(raw);
 ```
 
+### What deserializing sets
+
+No constructor and no field initializer runs. Every instance field the class declares or inherits is set from the JSON:
+
+| JSON | Field |
+|---|---|
+| a value of the field's type | that value; an array's elements are converted with the element type, so `Item[]` needs no `__type` per element |
+| a plain number, boolean or string for an `Int`, `Float`, `Bool` or `String` field | boxed |
+| `null` | `null` for a class or array field; an error for `int`, `float`, `bool` and `string`, also inside an array of them |
+| the key is missing | the type's default: `0`, `0.0`, `false`, `""` or `null` (not the field's initializer) |
+| a key the class does not declare | ignored |
+| anything else | an error that names the field |
+
+Use a box type for an optional value:
+
+```mtype
+class Settings {
+    public Int?    limit;   // 5, null or left out
+    public String? name;
+    public constructor() { }
+}
+
+Settings s = Json::deserializeAs("{\"limit\": 5, \"name\": null}", "Settings");
+```
+
+A field name declared both in a class and in its superclass is one JSON key. It sets the field of the class nearest to the object's own; the other one gets its default.
+
+Static fields are set only from `__static`, which `serializeWithOptions` writes, and a `static final` field keeps its value. An abstract class cannot be deserialized.
+
 ## File I/O
 
 ```mtype

@@ -1,7 +1,6 @@
 // MYT-559: deserializing does not run a constructor ("constructor ran" is
 // never printed) and an unknown key is ignored. A key the JSON leaves out
-// leaves the field unset: today an int field then reads back as null (pinned
-// here; MYT-662).
+// leaves the field at its type's default (MYT-662).
 
 import * from "../../lib/json/Json.mt";
 

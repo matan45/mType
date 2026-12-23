@@ -31,7 +31,7 @@ namespace vm::optimization::passes
             {
                 const auto& instr = program.getInstruction(ip);
 
-                // Pattern 1: LOAD_LOCAL X, ARRAY_LENGTH → ARRAY_LENGTH_LOCAL X
+                // LOAD_LOCAL X, ARRAY_LENGTH → ARRAY_LENGTH_LOCAL X
                 if (instr.opcode == OpCode::LOAD_LOCAL && ip + 1 < end)
                 {
                     const auto& next = program.getInstruction(ip + 1);
@@ -51,21 +51,6 @@ namespace vm::optimization::passes
                     }
                 }
             }
-        }
-
-        // Pattern 4 (MYT-303): ARRAY_GET, STORE_LOCAL → ARRAY_GET_ALIAS, STORE_LOCAL
-        // The element is being aliased into a named local. Both opcodes read
-        // the stored object itself since MYT-655. Runs over the entire program (not per-function)
-        // so module-level declarations outside any function are also rewritten.
-        for (size_t ip = 0; ip + 1 < totalInstructions; ++ip)
-        {
-            const auto& instr = program.getInstruction(ip);
-            if (instr.opcode != OpCode::ARRAY_GET) continue;
-            const auto& next = program.getInstruction(ip + 1);
-            if (next.opcode != OpCode::STORE_LOCAL) continue;
-            program.getMutableInstruction(ip).opcode = OpCode::ARRAY_GET_ALIAS;
-            recordTransformation();
-            context.setModified(true);
         }
     }
 }

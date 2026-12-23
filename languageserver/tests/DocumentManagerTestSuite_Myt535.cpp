@@ -124,9 +124,9 @@ void registerMyt535DocumentManagerTests(LspTestHarness& harness) {
         require(countWithMessage(doc, "Unmatched closing parenthesis") == 1, "the lexer error once");
     });
 
-    harness.addTest("MYT-535 a lexer error the parse never reaches gives no unresolved-type squiggle", []() {
-        // Parser::parseProgram stops after 1000 top-level statements, so the
-        // parse succeeds and only the token pass meets the `)`. The
+    harness.addTest("MYT-535 a lexer error at the end of a long file gives no unresolved-type squiggle", []() {
+        // The parse reads the whole file (it used to stop, successfully,
+        // after 1000 top-level statements: MYT-718) and fails at the `)`. The
         // unresolved-type analyzer places squiggles by token: on a partial
         // list it must not run.
         std::string text = "Missing m = null;\n";
@@ -143,7 +143,7 @@ void registerMyt535DocumentManagerTests(LspTestHarness& harness) {
         auto docMgr = makeDocManager(uri, text + ")\n");
         const Document& doc = *docMgr->getDocument(uri);
         require(doc.isParsed, "the document is parsed");
-        require(doc.lastParseSucceeded, "the capped parse succeeded: its AST is the current text's");
+        require(!doc.lastParseSucceeded, "the parse reaches the )");
         require(tokensStopEarly(doc), "the token pass stops at the )");
         require(countWithCode(doc, ::diagnostics::codes::ParseInvalidSyntax) == 1,
             "the lexer error is reported once");

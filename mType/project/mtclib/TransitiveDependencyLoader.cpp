@@ -1,6 +1,8 @@
 #include "TransitiveDependencyLoader.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
+#include "../../environment/registry/ClassRegistry.hpp"
 #include "../../environment/registry/InterfaceDefinition.hpp"
+#include "../../environment/registry/InterfaceRegistry.hpp"
 #include <cstddef>
 #include "MtcLibSerializer.hpp"
 #include <fstream>
@@ -8,6 +10,44 @@
 
 namespace project::mtclib
 {
+    namespace
+    {
+        // MYT-663: import aliases are more registry names of a library's
+        // definitions; unloading it must not leave them reachable. The
+        // definitions' own names are gone, and with them what services held
+        // (Environment::removeClass), so only the names are left to remove.
+        void removeAliases(environment::Environment& env, const std::string& libraryName)
+        {
+            const auto isOwn = [&](const auto& definition) {
+                return definition && definition->getOrigin().library == libraryName;
+            };
+            const auto classes = env.getClassRegistry();
+            for (const auto& name : classes->getAllItemNames()) {
+                if (isOwn(classes->findClass(name))) classes->removeItem(name);
+            }
+            if (const auto interfaces = env.getInterfaceRegistry()) {
+                (void)interfaces->removeInterfacesIf(
+                    [&](const std::string&, const auto& definition) { return isOwn(definition); });
+            }
+        }
+
+        // MYT-719: a main-program class holds its parent weakly; unloading the
+        // parent's library would leave it without inherited members.
+        void requireNoMainSubclass(const std::string& libraryName, const environment::Environment& env)
+        {
+            const auto classRegistry = env.getClassRegistry();
+            for (const auto& name : classRegistry->getAllItemNames()) {
+                const auto classDef = classRegistry->findClass(name);
+                const auto parent = classDef ? classDef->getParentClass() : nullptr;
+                if (parent && classDef->getOrigin().library.empty() && parent->getOrigin().library == libraryName) {
+                    throw std::runtime_error(
+                        "Cannot unload library '" + libraryName + "': class '" + name +
+                        "' extends its class '" + parent->getName() + "'");
+                }
+            }
+        }
+    }
+
     TransitiveDependencyLoader::TransitiveDependencyLoader(const std::string& projectRoot)
         : pathResolver(projectRoot)
     {
@@ -53,6 +93,8 @@ namespace project::mtclib
             }
         }
 
+        requireNoMainSubclass(libraryName, *env);
+
         // Remove exported symbols from registries
         auto functionRegistry = env->getFunctionRegistry();
 
@@ -81,6 +123,8 @@ namespace project::mtclib
                     break;
             }
         }
+
+        removeAliases(*env, libraryName);
 
         // Remove bytecode program from VM using the exact pointer that was registered.
         auto ptrIt = vmProgramPointers.find(libraryName);

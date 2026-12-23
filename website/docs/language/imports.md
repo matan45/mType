@@ -21,7 +21,7 @@ Imports every public symbol from the target file.
 import { Calculator, divide, subtract } from "selective_import_utils.mt";
 ```
 
-Imports only the named symbols.
+Imports only the named symbols. A name the file does not declare is a compile error.
 
 ## Aliased
 
@@ -29,7 +29,12 @@ Imports only the named symbols.
 import { Int as MyInt } from "lib/primitives/Int.mt";
 ```
 
-Renames a symbol locally to avoid collision.
+Gives the imported class, interface or function another name in this file.
+
+- The alias belongs to the file that imports it. Other files do not see it, and at run time the class keeps its own name: `getClass().getName()` answers `Int`, and `Class.forName("MyInt")` finds nothing.
+- Write the import above the first use of the alias.
+- A class, interface, annotation, function or type parameter of the file cannot take the alias's name.
+- An alias avoids a clash with a name of your own, not a clash between two libraries: a program holds one class of a name, so importing `Vector2` from two libraries is an error, with or without aliases.
 
 ## Visibility — `public` and `private`
 
@@ -81,6 +86,8 @@ The same rule applies to private symbols: even if `B.mt` imports a private symbo
 - The path string is resolved against the project's import search paths (`<importPaths>` in `.mtproj`).
 - The default search root is the project's source directory; `lib/...` paths resolve against the bundled standard library.
 - Imports always target a single `.mt` file. There are no package-style multi-file imports.
+
+- The one import the compiler adds itself is that of `lib/reflect`, for a program that calls `getClass()`: see [Reflection](../stdlib/reflect.md#getclass-without-an-import).
 
 ## Cycles
 

@@ -1143,5 +1143,9 @@ namespace tests::testSuite
 
         addOutputVerificationTest("MYT-499 Lombok Constructor With A Nullable Type Argument",
                         passPath + "myt499LombokNullableArgument.mt");
+
+        // === A type parameter hides a class of the same name ===
+        addOutputVerificationTest("Type Parameter Named Like A Class",
+                        passPath + "typeParameterNamedLikeClass.mt");
     }
 }

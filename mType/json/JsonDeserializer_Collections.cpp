@@ -47,20 +47,27 @@ namespace json
     {
         std::string collType = json->getProperty("__collection")->asString();
 
+        value::Value collection;
         if (collType == "list")
-            return deserializeListCollection(json, className);
-        if (collType == "map")
-            return deserializeHashMapCollection(json);
-        if (collType == "set")
-            return deserializeHashSetCollection(json);
+            collection = deserializeListCollection(json, className);
+        else if (collType == "map")
+            collection = deserializeHashMapCollection(json);
+        else if (collType == "set")
+            collection = deserializeHashSetCollection(json);
+        else
+            throw errors::RuntimeException(
+                "Unknown collection type '" + collType + "' during JSON deserialization");
 
-        throw errors::RuntimeException(
-            "Unknown collection type '" + collType + "' during JSON deserialization");
+        value::asObject(collection)->registerWithGC();  // MYT-662: as after `new`
+        return collection;
     }
 
     value::Value JsonDeserializer::deserializeListCollection(
         const std::shared_ptr<JsonValue>& json, const std::string& className)
     {
+        if (className == stdlib::linkedList::NAME)
+            return deserializeLinkedListCollection(json);
+
         auto classDef = environment->findClass(className);
         if (!classDef)
             throw errors::RuntimeException("Unknown class '" + className + "' during JSON deserialization");
@@ -70,10 +77,9 @@ namespace json
         if (json->hasProperty("__generics"))
             applyGenericBindings(instance, json->getProperty("__generics"));
 
-        if (!json->hasProperty("elements"))
-            return instance;
-
-        const auto& elements = json->getProperty("elements")->asArray();
+        // MYT-662: without "elements" the collection is empty, not unset.
+        static const std::vector<std::shared_ptr<JsonValue>> NO_ELEMENTS;
+        const auto& elements = json->hasProperty("elements") ? json->getProperty("elements")->asArray() : NO_ELEMENTS;
         int64_t count = static_cast<int64_t>(elements.size());
 
         // Resolve element type from generic binding.
@@ -111,10 +117,6 @@ namespace json
             instance->setField(stdlib::arrayQueue::REAR, count);
             instance->setField(stdlib::arrayQueue::COUNT, count);
             instance->setField(stdlib::arrayQueue::CAPACITY, count);
-        }
-        else if (className == stdlib::linkedList::NAME)
-        {
-            return deserializeLinkedListCollection(json);
         }
 
         return instance;
@@ -165,6 +167,8 @@ namespace json
         for (size_t i = 0; i < elements.size(); ++i)
         {
             auto node = value::ObjectInstancePool::getInstance().acquire(nodeDef);
+            // MYT-662: before it is linked, or the links raise no suspects.
+            node->registerWithGC();
             if (!elemType.empty())
                 node->setGenericTypeBinding(stdlib::ELEMENT_TYPE_PARAM, elemType);
 

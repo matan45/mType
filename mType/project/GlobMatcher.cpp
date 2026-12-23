@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <algorithm>
 #include <regex>
+#include <system_error>
 
 namespace project
 {
@@ -178,7 +179,8 @@ namespace project
             {
                 for (const auto& entry : std::filesystem::directory_iterator(dir))
                 {
-                    if (entry.is_directory())
+                    std::error_code status;  // an unreadable entry is not a match, and not the end of the listing
+                    if (entry.is_directory(status))
                     {
                         collectFilesRecursive(entry.path(), patternSegments, segmentIndex, results);
                     }
@@ -194,18 +196,19 @@ namespace project
             {
                 for (const auto& entry : std::filesystem::directory_iterator(dir))
                 {
+                    std::error_code status;  // an unreadable entry is not a match, and not the end of the listing
                     std::string filename = entry.path().filename().string();
 
                     if (matchSegment(currentPattern, filename))
                     {
                         if (isLastSegment)
                         {
-                            if (entry.is_regular_file())
+                            if (entry.is_regular_file(status))
                             {
                                 results.push_back(entry.path().string());
                             }
                         }
-                        else if (entry.is_directory())
+                        else if (entry.is_directory(status))
                         {
                             collectFilesRecursive(entry.path(), patternSegments, segmentIndex + 1, results);
                         }

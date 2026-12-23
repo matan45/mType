@@ -12,7 +12,6 @@
 #include "../value/NativeArray.hpp"
 #include "../value/FlatMultiArray.hpp"
 #include "../value/SparseMultiArray.hpp"
-#include "../value/arrays/object/FlatMultiObjectArray.hpp"
 
 namespace debugger {
 
@@ -50,7 +49,6 @@ namespace debugger {
         std::unordered_map<int64_t, std::shared_ptr<value::NativeArray>> nativeArrayReferences;
         std::unordered_map<int64_t, std::shared_ptr<value::FlatMultiArray>> flatMultiArrayReferences;
         std::unordered_map<int64_t, std::shared_ptr<value::SparseMultiArray>> sparseMultiArrayReferences;
-        std::unordered_map<int64_t, std::shared_ptr<mType::value::arrays::FlatMultiObjectArray>> flatMultiObjectArrayReferences;
 
     public:
         VariableInspector();
@@ -114,7 +112,6 @@ namespace debugger {
         int64_t storeNativeArrayReference(std::shared_ptr<value::NativeArray> arr);
         int64_t storeFlatMultiArrayReference(std::shared_ptr<value::FlatMultiArray> arr);
         int64_t storeSparseMultiArrayReference(std::shared_ptr<value::SparseMultiArray> arr);
-        int64_t storeFlatMultiObjectArrayReference(std::shared_ptr<mType::value::arrays::FlatMultiObjectArray> arr);
 
         /**
          * Format object instance for display
@@ -142,11 +139,6 @@ namespace debugger {
             std::shared_ptr<value::SparseMultiArray> arr
         );
 
-        DebugVariable formatFlatMultiObjectArray(
-            const std::string& name,
-            std::shared_ptr<mType::value::arrays::FlatMultiObjectArray> arr
-        );
-
         /**
          * Get fields from an object instance
          */
@@ -167,10 +159,6 @@ namespace debugger {
 
         std::vector<DebugVariable> getSparseMultiArrayElements(
             std::shared_ptr<value::SparseMultiArray> arr
-        );
-
-        std::vector<DebugVariable> getFlatMultiObjectArrayElements(
-            std::shared_ptr<mType::value::arrays::FlatMultiObjectArray> arr
         );
     };
 

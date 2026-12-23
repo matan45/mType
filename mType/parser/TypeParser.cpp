@@ -309,7 +309,7 @@ namespace parser
 
     std::string TypeParser::parseQualifiedName(TokenStream& stream)
     {
-        std::string typeName = std::string(stream.current().stringValue);
+        std::string typeName = stream.typeName();
         stream.advance();
 
         // Handle qualified names like ClassName::staticMember

@@ -3,6 +3,7 @@
 #include "../../services/LoadedAnnotations.hpp"
 #include "../../services/LoadedDefinitionFacts.hpp"
 #include "../../services/LoadedSourceFiles.hpp"
+#include "../../services/ParentRelinker.hpp"
 #include "../../validation/AnnotationValidator.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../environment/registry/InterfaceDefinition.hpp"
@@ -40,6 +41,19 @@ namespace project::mtclib
             if (typeName == "string") return value::ValueType::STRING;
             if (typeName == "void") return value::ValueType::VOID;
             return value::ValueType::OBJECT;
+        }
+
+        // The name `name` is imported as, "" when it has no alias.
+        std::string aliasOf(const std::unordered_map<std::string, std::string>& aliases, const std::string& name)
+        {
+            const auto it = aliases.find(name);
+            return it != aliases.end() ? it->second : std::string();
+        }
+
+        template <typename Definition>
+        bool comesFrom(const Definition& definition, const std::string& libraryName)
+        {
+            return !libraryName.empty() && definition.getOrigin().library == libraryName;
         }
     }
 
@@ -115,7 +129,14 @@ namespace project::mtclib
             // Object/Exception commonly appear in multiple libraries — erroring on those
             // would break every multi-library project. A future improvement could emit a
             // diagnostic warning for non-stdlib wildcard collisions.
-            if (classRegistry->findClass(classMeta.name)) {
+            // MYT-663: an alias avoids the collision (see the header).
+            const std::string alias = aliasOf(aliases, classMeta.name);
+            const auto existing = classRegistry->findClass(classMeta.name);
+            if (existing && !alias.empty() && comesFrom(*existing, libraryName)) {
+                classRegistry->registerClass(alias, existing);
+                continue;
+            }
+            if (existing && alias.empty()) {
                 if (!filter.empty()) {
                     throw std::runtime_error(
                         "Symbol conflict: class '" + classMeta.name +
@@ -207,13 +228,7 @@ namespace project::mtclib
 
             // Add constructor stubs
             for (const auto& ctorMeta : classMeta.constructors) {
-                std::vector<std::pair<std::string, value::ParameterType>> params;
-                for (size_t i = 0; i < ctorMeta.parameterTypes.size(); ++i) {
-                    std::string pName = (i < ctorMeta.parameterNames.size())
-                        ? ctorMeta.parameterNames[i] : "p" + std::to_string(i);
-                    params.emplace_back(pName, stringToParameterType(ctorMeta.parameterTypes[i]));
-                }
-
+                const auto params = services::LoadedDefinitionFacts::constructorParameters(ctorMeta);
                 auto ctorDef = std::make_shared<ConstructorDefinition>(
                     params, nullptr, services::LoadedDefinitionFacts::constructorAccess(ctorMeta));  // MYT-611
                 services::LoadedDefinitionFacts::applyConstructor(*ctorDef, ctorMeta);  // MYT-545
@@ -221,12 +236,9 @@ namespace project::mtclib
                 classDef->addConstructor(ctorDef);
             }
 
-            // Resolve alias: register under alias name if provided
-            auto aliasIt = aliases.find(classMeta.name);
-            std::string registrationName = (aliasIt != aliases.end()) ? aliasIt->second : classMeta.name;
-
             classMap[classMeta.name] = classDef;
-            classRegistry->registerClass(registrationName, classDef);
+            if (!existing) classRegistry->registerClass(classMeta.name, classDef);
+            if (!alias.empty()) classRegistry->registerClass(alias, classDef);
         }
 
         // === Pass 2: Link parent classes (MYT-548: none recorded = Object) ===
@@ -246,6 +258,10 @@ namespace project::mtclib
                     return classRegistry->findClass(name);
                 });
         }
+
+        // MYT-719: classes registered before this library that extend its
+        // classes (the main program's) get their parent now.
+        services::ParentRelinker::relink(*classRegistry);
 
         // MYT-611: with every stub populated and linked.
         services::LoadedDefinitionFacts::restoreTrivialConstructors(program.getClasses(), classMap);
@@ -270,7 +286,13 @@ namespace project::mtclib
 
         for (const auto& ifaceMeta : program.getInterfaces()) {
             if (!filter.empty() && filter.find(ifaceMeta.name) == filter.end()) continue;
-            if (interfaceRegistry->hasInterface(ifaceMeta.name)) continue;
+            const std::string alias = aliasOf(aliases, ifaceMeta.name);
+            const auto existing = interfaceRegistry->findInterface(ifaceMeta.name);
+            if (existing && alias.empty()) continue;
+            if (existing && comesFrom(*existing, libraryName)) {
+                interfaceRegistry->registerInterface(alias, existing);
+                continue;
+            }
 
             auto interfaceDef = std::make_shared<runtimeTypes::klass::InterfaceDefinition>(
                 ifaceMeta.name,
@@ -288,9 +310,8 @@ namespace project::mtclib
             }
             services::LoadedAnnotations::applyInterface(*interfaceDef, ifaceMeta);  // MYT-548
 
-            auto ifaceAliasIt = aliases.find(ifaceMeta.name);
-            std::string ifaceRegName = (ifaceAliasIt != aliases.end()) ? ifaceAliasIt->second : ifaceMeta.name;
-            interfaceRegistry->registerInterface(ifaceRegName, interfaceDef);
+            if (!existing) interfaceRegistry->registerInterface(ifaceMeta.name, interfaceDef);
+            if (!alias.empty()) interfaceRegistry->registerInterface(alias, interfaceDef);
         }
     }
 
@@ -302,14 +323,27 @@ namespace project::mtclib
     {
         auto functionRegistry = environment->getFunctionRegistry();
         if (!functionRegistry) return;
+        const auto nativeRegistry = environment->getNativeRegistry();
 
         for (const auto& [name, funcMeta] : program.getFunctions()) {
             // Skip internal/compiler-generated functions
             if (name.find("__") == 0) continue;
+            // A program lists the natives it was compiled against, without
+            // their parameters: a stub would hide the real `print` from a
+            // call outside a class.
+            if (funcMeta.isNative) continue;
             // Skip if not in filter (when filter is active)
             if (!filter.empty() && filter.find(name) == filter.end()) continue;
-            // Skip if already registered
-            if (functionRegistry->hasFunction(name)) continue;
+            // A native the consumer has itself. The library's metadata of it has
+            // no parameter types, so as a script function it accepted no
+            // argument: `print("x")` had no matching overload (MYT-721).
+            if (funcMeta.isNative && nativeRegistry && nativeRegistry->hasNativeFunction(name)) continue;
+            // Skip if already registered (a name added twice would be an
+            // overload, and calls to it ambiguous)
+            const std::string alias = aliasOf(aliases, name);
+            const bool addName = !functionRegistry->hasFunction(name);
+            const bool addAlias = !alias.empty() && !functionRegistry->hasFunction(alias);
+            if (!addName && !addAlias) continue;
 
             // Build parameter list with correct ParameterType for primitives
             std::vector<std::pair<std::string, value::ParameterType>> params;
@@ -333,9 +367,8 @@ namespace project::mtclib
                 funcDef->setGenericTypeParameters(genParams);
             }
 
-            auto funcAliasIt = aliases.find(name);
-            std::string funcRegName = (funcAliasIt != aliases.end()) ? funcAliasIt->second : name;
-            functionRegistry->registerFunction(funcRegName, funcDef);
+            if (addName) functionRegistry->registerFunction(name, funcDef);
+            if (addAlias) functionRegistry->registerFunction(alias, funcDef);
         }
     }
 }

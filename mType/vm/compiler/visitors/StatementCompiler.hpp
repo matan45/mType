@@ -60,6 +60,7 @@ namespace vm::compiler::visitors
         void validateLambdaAssignment(ast::AssignmentNode* node, bool isReassignment,
                                      const std::string& existingClassName);
         void validateReassignmentType(ast::AssignmentNode* node, const AssignmentTarget& target);
+        void emitDefaultValue(ast::AssignmentNode* node);
         bool compileAssignedValue(ast::AssignmentNode* node, ast::ASTNode* value,
                                   bool isReassignment, const std::string& existingClassName);
         std::string reassignmentTargetType(ast::AssignmentNode* node, bool isReassignment,

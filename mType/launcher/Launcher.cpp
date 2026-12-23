@@ -21,6 +21,7 @@
 #include "../value/NativeArray.hpp"
 #include "../gc/GC.hpp"
 #include "../plugin/PluginLoader.hpp"
+#include "../util/ExecutablePath.hpp"
 
 #include <iostream>
 #include <fstream>
@@ -31,16 +32,6 @@
 #include <string>
 #include <filesystem>
 
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <unistd.h>
-#include <climits>
-#ifdef __APPLE__
-#include <mach-o/dyld.h>
-#endif
-#endif
-
 #include <bit>
 static_assert(std::endian::native == std::endian::little,
               "MTEX binary format assumes little-endian byte order for the blob size field");
@@ -49,32 +40,12 @@ static const char FOOTER_MAGIC[4] = { 'M', 'T', 'E', 'X' };
 
 static std::string getExecutablePath()
 {
-#ifdef _WIN32
-    char buf[MAX_PATH];
-    DWORD len = GetModuleFileNameA(nullptr, buf, MAX_PATH);
-    if (len == 0 || len == MAX_PATH)
+    const auto path = util::executablePath();
+    if (!path)
     {
         throw std::runtime_error("Failed to determine executable path");
     }
-    return std::string(buf, len);
-#elif defined(__APPLE__)
-    char buf[PATH_MAX];
-    uint32_t size = sizeof(buf);
-    if (_NSGetExecutablePath(buf, &size) != 0)
-    {
-        throw std::runtime_error("Failed to determine executable path");
-    }
-    return std::string(buf);
-#else
-    char buf[PATH_MAX];
-    ssize_t len = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
-    if (len <= 0)
-    {
-        throw std::runtime_error("Failed to determine executable path");
-    }
-    buf[len] = '\0';
-    return std::string(buf);
-#endif
+    return path->string();
 }
 
 static std::vector<char> readAppendedBytecode(const std::string& exePath)
@@ -216,7 +187,8 @@ int main(int argc, char* argv[])
         // (must happen after main program is set so loadedPrograms[0] = main)
         loadSidecarLibraries(exePath, interpreter);
 
-        // Run static field initializers before invoking the entry point.
+        // Complete the main program's classes against the libraries (MYT-719),
+        // then run static field initializers before invoking the entry point.
         interpreter.runStaticInitializersForLoadedPrograms();
 
         // Find @EntryPoint class

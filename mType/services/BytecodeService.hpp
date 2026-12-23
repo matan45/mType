@@ -48,6 +48,11 @@ namespace services
         void registerAnnotationsFromMetadata(
             const std::vector<vm::bytecode::BytecodeProgram::AnnotationDeclData>& declarations);
 
+        // MYT-719: creates and links the program's definitions, annotations
+        // and interfaces first. What needs every definition (a class of this
+        // program declared later, a library's) is completeDefinitions'.
+        void registerDefinitions(const vm::bytecode::BytecodeProgram& program);
+
         // Helper functions for class registration
         void createClassDefinitionsFirstPass(
             const std::vector<vm::bytecode::BytecodeProgram::ClassMetadata>& classes,
@@ -94,7 +99,20 @@ namespace services
         std::unique_ptr<vm::bytecode::BytecodeProgram> loadCompiledBytecodeWithoutExecuting(const std::string& bytecodeFile);
 
         // Load an already-deserialized bytecode program and register classes without executing
-        std::unique_ptr<vm::bytecode::BytecodeProgram> loadFromProgram(vm::bytecode::BytecodeProgram program);
+        // MYT-719: with `librariesFollow` the caller loads the program's libraries
+        // next, then calls completeDefinitions.
+        std::unique_ptr<vm::bytecode::BytecodeProgram> loadFromProgram(vm::bytecode::BytecodeProgram program,
+                                                                       bool librariesFollow = false);
+
+        // MYT-719: a parent no loaded program defines. ACCEPT: the script may
+        // still load the library itself (loadLibrary).
+        enum class MissingParent { ACCEPT, REJECT };
+
+        // MYT-719: the second half of loading, once every definition the
+        // program's classes refer to is registered: restores the trivial
+        // constructors and checks the annotations (@Override, @Throw,
+        // annotation types), as both need the parents and libraries.
+        void completeDefinitions(const vm::bytecode::BytecodeProgram& program, MissingParent missingParent);
 
         // Load and execute an already-deserialized bytecode program
         std::unique_ptr<vm::bytecode::BytecodeProgram> runFromProgram(vm::bytecode::BytecodeProgram program);

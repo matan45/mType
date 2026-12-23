@@ -2,6 +2,12 @@
 
 This file summarizes user-visible changes for mType releases.
 
+## Unreleased — a subclass without state inherits its parent's equality
+
+MYT-498 (a generic parent is found) and MYT-652 (synthesis sees imported classes) together rejected every subclass of the collection bases: `class IntList extends ArrayList<Int>` with no field of its own failed with "'IntList' must override BOTH explicitly". A class that adds no instance field and declares neither `equals` nor `hashCode` now inherits the pair. A subclass that adds a field, or declares only one of the two, still has to declare both (MYT-274).
+
+Tests: `ClassTestSuite` `subclassInheritsDeclaredEquality`; the two MYT-274 error fixtures failed on a parse error before they reached the rule, and now pin its message.
+
 ## Unreleased — object arrays start null, host field access follows the script's rules, `?` in inheritance clauses (MYT-655, MYT-658, MYT-499)
 
 | Area | Before | Now | Story |

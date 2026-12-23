@@ -69,7 +69,8 @@ namespace mtype::lsp::analysis
 
             lexer::Lexer lex(fileUri, std::move(memReader));
             auto importMgr = std::make_unique<services::ImportManager>();
-            parser::Parser parser(lex, std::move(importMgr));
+            // The analysis resolves import aliases itself and needs the written names.
+            parser::Parser parser(lex, std::move(importMgr), parser::ImportAliasMode::AsWritten);
             return parser.parseProgram();
         }
 

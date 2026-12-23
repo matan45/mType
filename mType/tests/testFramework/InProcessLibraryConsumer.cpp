@@ -56,6 +56,8 @@ namespace tests::testFramework
         {
             interp.loadFromProgram(std::move(program), false);
             interp.addLibrarySearchPath(fs::path(consumerProject).parent_path().string());
+            // The libraries this one depends on are installed beside it.
+            interp.addLibrarySearchPath(library.parent_path().string());
             interp.loadLibrariesWithDependencies({library.string()});
             interp.runStaticInitializersForLoadedPrograms();
             interp.callStaticMethod(className, method, args);

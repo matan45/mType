@@ -637,5 +637,27 @@ namespace tests::testSuite
                         errorPath + "myt499NullableWithoutType.mt",
                         TestType::ERROR_EXPECTED,
                         "Expected one '?' after a type name");
+
+        // === MYT-723: Object's methods on an interface receiver ===
+        addOutputVerificationTest("MYT-723 Object Methods On An Interface",
+                        passPath + "myt723ObjectMethodsOnInterface.mt");
+        addOutputVerificationTest("MYT-723 Interface Declares Its Own toString",
+                        passPath + "myt723InterfaceDeclaresToString.mt");
+        addOutputVerificationTest("MYT-723 Object Methods, Class And Lambda Receivers, Hot",
+                        passPath + "myt723ObjectMethodsHot.mt");
+        addMtcRoundTripTest("MYT-723 Object Methods On An Interface (.mtc)",
+                        passPath + "myt723ObjectMethodsOnInterface.mt");
+        addTestFromFile("MYT-723 equals Without An Argument",
+                        errorPath + "myt723EqualsWrongCount.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'equals' expects 1 parameter(s) but got 0");
+        addTestFromFile("MYT-723 Unknown Method On An Interface",
+                        errorPath + "myt723UnknownMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'nope' not found in interface 'Named'");
+        addTestFromFile("MYT-723 toString On An Interface Is A string",
+                        errorPath + "myt723ToStringResultType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign string to int");
     }
 }

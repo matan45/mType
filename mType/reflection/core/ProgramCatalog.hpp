@@ -29,7 +29,9 @@ namespace reflection
      * no invalidation.
      *
      * Listings are sorted by name (byte order), de-duplicated by definition
-     * (an import alias registers one definition twice) and leave out
+     * (a host can register one definition under two names, as an alias given
+     * to registerLibrarySymbols does; when two libraries
+     * hold a class of one name, that name is the first one's) and leave out
      * compiler-internal names ('$' or "__" in front, '<' anywhere).
      * MYT-657: functions too, by name, except the plugin namespace
      * ("__native__" in front), which a plugin's own natives use.
@@ -60,20 +62,19 @@ namespace reflection
                                                            const std::string& annotationName);
 
         /// MYT-559: the names of classes(env, library), each class's own name
-        /// (an import alias is not a second entry). The plugin ABI's
+        /// (a second registered name is not a second entry). The plugin ABI's
         /// listClasses.
         static std::vector<std::string> classNames(const EnvPtr& env, const std::optional<std::string>& library);
 
-        /// MYT-559: the class registered under `name` (an import alias
-        /// resolves, as in Class.forName), or null when there is none or when
+        /// MYT-559: the class registered under `name` (a script's import
+        /// alias is not: it is a name of its file only), or null when there is none or when
         /// the name, or the class's own name, is compiler-internal. A direct
         /// registry lookup, not a scan. The plugin ABI's hasClass.
         static ClassPtr findClass(const EnvPtr& env, const std::string& name);
 
         /// MYT-657: the global mType functions and the registered natives, one
         /// list in byte order without duplicates, leaving out internal names
-        /// except "__native__" ones. Static methods appear as "Class::method"
-        /// and import aliases as names of their own (a script calls by them).
+        /// except "__native__" ones. Static methods appear as "Class::method".
         /// Functions record no library, so there is no per-library form. The
         /// plugin ABI's listFunctions.
         static std::vector<std::string> functionNames(const EnvPtr& env);

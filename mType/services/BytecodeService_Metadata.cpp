@@ -2,6 +2,8 @@
 #include "LoadedAnnotations.hpp"
 #include "LoadedDefinitionFacts.hpp"
 #include "LoadedSourceFiles.hpp"
+#include "ParentRelinker.hpp"
+#include "../errors/InheritanceException.hpp"
 #include "../types/RecordedType.hpp"
 #include <cstddef>
 #include "../validation/AnnotationValidator.hpp"
@@ -14,20 +16,6 @@
 #include "../types/UnifiedType.hpp"
 #include "../ast/GenericType.hpp"
 #include "../ast/nodes/annotations/AnnotationNode.hpp"
-
-namespace
-{
-    value::ValueType stringToValueType(const std::string& typeName)
-    {
-        if (typeName == "int") return value::ValueType::INT;
-        if (typeName == "float") return value::ValueType::FLOAT;
-        if (typeName == "bool") return value::ValueType::BOOL;
-        if (typeName == "string") return value::ValueType::STRING;
-        if (typeName == "void") return value::ValueType::VOID;
-        if (typeName == "null") return value::ValueType::NULL_TYPE;
-        return value::ValueType::OBJECT;
-    }
-}
 
 namespace services
 {
@@ -55,14 +43,48 @@ namespace services
 
             auto classDef = classMap[classMeta.name];
             populateClassFromMetadata(classMeta, classDef, classMap);
-
-            ::validation::AnnotationValidator::validateClassAnnotations(classDef, environment);
-
             classRegistry->registerClass(classMeta.name, classDef);
         }
 
+        // MYT-719: classes that extend one replaced above.
+        ParentRelinker::relink(*classRegistry);
+    }
+
+    void BytecodeService::registerDefinitions(const vm::bytecode::BytecodeProgram& program)
+    {
+        registerAnnotationsFromMetadata(program.getAnnotationDeclarations());
+        registerInterfacesFromMetadata(program.getInterfaces());
+        registerClassesFromMetadata(program.getClasses(), &program);
+    }
+
+    void BytecodeService::completeDefinitions(const vm::bytecode::BytecodeProgram& program, MissingParent missingParent)
+    {
+        auto classRegistry = environment->getClassRegistry();
+        LoadedDefinitionFacts::ClassMap classMap;
+        for (const auto& classMeta : program.getClasses())
+        {
+            auto classDef = classRegistry->findClass(classMeta.name);
+            if (!classDef) continue;
+            if (missingParent == MissingParent::REJECT && classDef->hasParentClass() && !classDef->getParentClass())
+            {
+                throw errors::InheritanceException(
+                    "Class '" + classMeta.name + "' extends '" + classDef->getParentClassName() +
+                        "', but no loaded program or library defines '" + classDef->getParentClassName() + "'",
+                    classMeta.name, classDef->getParentClassName());
+            }
+            classMap[classMeta.name] = classDef;
+        }
+
         // MYT-611: with every class populated and linked.
-        LoadedDefinitionFacts::restoreTrivialConstructors(classes, classMap);
+        LoadedDefinitionFacts::restoreTrivialConstructors(program.getClasses(), classMap);
+
+        for (const auto& classMeta : program.getClasses())
+        {
+            const auto it = classMap.find(classMeta.name);
+            // What a missing parent declares cannot be checked against.
+            if (it == classMap.end() || it->second->hasUnresolvedAncestor()) continue;
+            ::validation::AnnotationValidator::validateClassAnnotations(it->second, environment);
+        }
     }
 
     void BytecodeService::registerAnnotationsFromMetadata(
@@ -288,21 +310,7 @@ namespace services
 
         for (const auto& ctorMeta : constructors)
         {
-            std::vector<std::pair<std::string, value::ParameterType>> params;
-
-            for (size_t i = 0; i < ctorMeta.parameterNames.size(); ++i)
-            {
-                auto paramType = stringToValueType(ctorMeta.parameterTypes[i]);
-                const std::string& typeStr = ctorMeta.parameterTypes[i];
-
-                if (paramType == value::ValueType::OBJECT) {
-                    value::ParameterType paramTypeWithClass(paramType);
-                    paramTypeWithClass.className = typeStr;
-                    params.push_back({ctorMeta.parameterNames[i], paramTypeWithClass});
-                } else {
-                    params.push_back({ctorMeta.parameterNames[i], value::ParameterType(paramType)});
-                }
-            }
+            const auto params = LoadedDefinitionFacts::constructorParameters(ctorMeta);
 
             // MYT-611: the declared access (every loaded constructor was public).
             auto ctorDef = std::make_shared<ConstructorDefinition>(

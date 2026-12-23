@@ -86,23 +86,19 @@ namespace runtimeTypes::klass {
         }
 
         /**
-     * Check if this is a functional interface (SAM - Single Abstract Method)
-     * Must have exactly one method total (including inherited methods)
-     */
-        bool isFunctionalInterface() const {
-            return methodSignatures.size() == 1 && extendsInterfaces.empty();
-        }
-
-        /**
-         * Get the single method signature for functional interface
-         * Returns nullptr if not a functional interface
+         * Whether a lambda can implement this interface: it extends no other
+         * and has a single method, not counting redeclared methods of Object
+         * (every value has those, as in Java).
          */
-        const MethodSignature* getFunctionalMethod() const {
-            if (isFunctionalInterface()) {
-                return &methodSignatures[0];
-            }
-            return nullptr;
-        }
+        bool isFunctionalInterface() const { return getFunctionalMethod() != nullptr; }
+
+        // The method a lambda implements; nullptr if not a functional interface.
+        const MethodSignature* getFunctionalMethod() const;
+
+        // Whether the method is one of Object's that this interface only
+        // redeclares: it is not the method a lambda implements. An interface
+        // whose only method is e.g. `toString(): string` declares its own.
+        bool redeclaresObjectMethod(const std::string& methodName, size_t paramCount) const;
     
         /**
          * Create anonymous class from lambda for this interface

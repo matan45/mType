@@ -18,6 +18,8 @@ namespace optimizer::passes::structural_equality
     //   - Generic classes (deferred to Phase 1.5)
     //   - Class with zero instance fields after walking parents
     //   - Class already declares the method (handled per-method, independently)
+    //   - Parent declares hashCode or equals, child declares neither and adds
+    //     no instance field -> the child inherits the parent's pair
     //   - Parent declares hashCode or equals but child does not declare BOTH
     //     -> hard error: InheritanceException
     //   - Cross-module parent (parent name not in this program's class registry)
@@ -88,9 +90,18 @@ namespace optimizer::passes::structural_equality
             const ast::ClassNode* node,
             const ClassRegistry& registry);
 
+        // True iff an ancestor declares hashCode or equals and the class adds
+        // nothing they could miss: no instance field, neither method, no
+        // equality annotation (`class IntList extends ArrayList<Int>`). It
+        // inherits the pair, so there is nothing to synthesize or to reject.
+        static bool inheritsDeclaredEquality(
+            const ast::ClassNode* node,
+            const ClassRegistry& registry);
+
         // Throws InheritanceException if any ancestor declares hashCode or
         // equals while the immediate child does not declare BOTH. Walks up
-        // to (excluding) the Object root.
+        // to (excluding) the Object root. Classes that pass
+        // inheritsDeclaredEquality are not subject to it.
         static void enforceParentConflictRule(
             const ast::ClassNode* node,
             const ClassRegistry& registry);

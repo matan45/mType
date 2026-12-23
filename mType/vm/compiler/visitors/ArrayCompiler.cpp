@@ -15,7 +15,6 @@
 #include "ArrayLiteralElementType.hpp"
 #include "BoxUnboxing.hpp"
 #include "ExpectedTypeScope.hpp"
-#include "GenericScopeHelper.hpp"
 #include "NumericWidening.hpp"
 
 namespace vm::compiler::visitors
@@ -47,12 +46,7 @@ namespace vm::compiler::visitors
         const auto& sizeExpressions = node->getSizeExpressions();
         size_t dimensionCount = node->getDimensionCount();
 
-        // MYT-635: `new T[n]` for a type parameter T is marked as plain object
-        // storage (operand 1 = 1, as for literals). Since MYT-655 every object
-        // array is plain and this VM ignores the mark; it is still written
-        // because an older VM of the same .mtc format reads it.
         const std::string elementTypeName = node->getElementTypeInfo().toString();
-        const bool plainStorage = isTypeParamInScope(ctx, elementTypeName);
 
         if (dimensionCount == 1) {
             // Single-dimensional array: new Type[size]
@@ -62,12 +56,7 @@ namespace vm::compiler::visitors
             size_t typeNameIndex = ctx.program.getConstantPool().addString(elementTypeName);
 
             // Emit NEW_ARRAY with element type and source location
-            if (plainStorage) {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, static_cast<uint64_t>(typeNameIndex),
-                                             static_cast<uint64_t>(1), node);
-            } else {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, static_cast<uint64_t>(typeNameIndex), node);
-            }
+            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, static_cast<uint64_t>(typeNameIndex), node);
         }
         else {
             // Multi-dimensional array: new Type[size1][size2]...
@@ -82,16 +71,10 @@ namespace vm::compiler::visitors
             size_t typeNameIndex = ctx.program.getConstantPool().addString(elementTypeName);
 
             // Emit NEW_ARRAY_MULTI with element type, total dimensions, and
-            // specified dimensions; MYT-635: operand 3 = 1 for plain storage.
-            std::vector<uint64_t> operands{
-                static_cast<uint64_t>(typeNameIndex),
-                static_cast<uint64_t>(dimensionCount),
-                static_cast<uint64_t>(specifiedDimensions)
-            };
-            if (plainStorage) {
-                operands.push_back(1);
-            }
-            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY_MULTI, operands, node);
+            // specified dimensions
+            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY_MULTI, static_cast<uint64_t>(typeNameIndex),
+                                         static_cast<uint64_t>(dimensionCount),
+                                         static_cast<uint64_t>(specifiedDimensions), node);
         }
 
         return std::monostate{};
@@ -109,17 +92,7 @@ namespace vm::compiler::visitors
                        static_cast<uint64_t>(ctx.program.getConstantPool().addInteger(
                            static_cast<int64_t>(node->getElements().size()))), node);
         const size_t typeNameIndex = ctx.program.getConstantPool().addString(elementType);
-        if (ArrayLiteralElementType::isPrimitiveElement(elementType))
-        {
-            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, static_cast<uint64_t>(typeNameIndex), node);
-        }
-        else
-        {
-            // Operand 1 = 1: plain object storage, for an older VM of the same
-            // .mtc format (see compileArrayCreation; MYT-655).
-            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, static_cast<uint64_t>(typeNameIndex),
-                                         static_cast<uint64_t>(1), node);
-        }
+        ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, static_cast<uint64_t>(typeNameIndex), node);
 
         emitLiteralElements(node, elementType);
         // Array reference is still on stack
@@ -304,7 +277,7 @@ namespace vm::compiler::visitors
             // MYT-649: a primitive element takes the assignment rule of a
             // variable of its type (`string[]` took any value: an object, an
             // int, another array). int -> float widens, a box is unboxed by
-            // compileIndexAssignment, null goes only into a string.
+            // compileIndexAssignment, null goes into none of them (MYT-720).
             ctx.typeValidator.validateAssignment(
                 ::types::TypeConversionUtils::stringToValueType(elementType), "",
                 valueType, ctx.typeInference.inferExpressionClassName(node->getValue()),

@@ -5,6 +5,7 @@
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../environment/registry/NativeRegistry.hpp"
 #include "../vm/runtime/VirtualMachine.hpp"
+#include <filesystem>
 
 namespace services
 {
@@ -118,7 +119,21 @@ namespace services
 
     void ScriptInterpreter::compileToFile(const std::string& sourceFile, const std::string& outputFile)
     {
-        bytecodeService->compileToFile(sourceFile, outputFile);
+        ImportConfig config;
+        if (!pendingProjectRoot_.empty())
+        {
+            // MYT-718: the root itself comes first, as a direct run resolves
+            // from it too. The source file's folder still wins over both, and
+            // --compile keeps accepting imports from outside the project.
+            const std::filesystem::path root(pendingProjectRoot_);
+            config.searchPaths.push_back(root.string());
+            for (const auto& path : pendingSearchPaths_)
+            {
+                config.searchPaths.push_back((root / path).string());
+            }
+            config.aliases = pendingAliases_;
+        }
+        bytecodeService->compileToFile(sourceFile, outputFile, config);
     }
 
     void ScriptInterpreter::compileToFile(const std::string& sourceFile, const std::string& outputFile,
@@ -139,12 +154,14 @@ namespace services
     void ScriptInterpreter::loadCompiledBytecode(const std::string& bytecodeFile)
     {
         cachedBytecodeProgram = bytecodeService->loadCompiledBytecodeWithoutExecuting(bytecodeFile);
+        definitionsPending = false;
         runCachedStaticInitializers();
     }
 
     void ScriptInterpreter::loadFromProgram(vm::bytecode::BytecodeProgram program, bool runStaticInitializers)
     {
-        cachedBytecodeProgram = bytecodeService->loadFromProgram(std::move(program));
+        definitionsPending = !runStaticInitializers;
+        cachedBytecodeProgram = bytecodeService->loadFromProgram(std::move(program), definitionsPending);
         if (runStaticInitializers)
         {
             runCachedStaticInitializers();
@@ -156,6 +173,7 @@ namespace services
         // Load + execute an already-deserialized bytecode program; the
         // cached unique_ptr keeps it alive past the call.
         cachedBytecodeProgram = bytecodeService->runFromProgram(std::move(program));
+        definitionsPending = false;
     }
 
     void ScriptInterpreter::loadLibrary(const std::string& mtcLibPath)
@@ -191,6 +209,12 @@ namespace services
 
     void ScriptInterpreter::runStaticInitializersForLoadedPrograms()
     {
+        if (definitionsPending && cachedBytecodeProgram)
+        {
+            // MYT-719: the libraries are loaded; a parent still missing stays missing.
+            definitionsPending = false;
+            bytecodeService->completeDefinitions(*cachedBytecodeProgram, BytecodeService::MissingParent::REJECT);
+        }
         if (vm)
         {
             vm->runStaticInitializersForLoadedPrograms();

@@ -93,11 +93,6 @@ namespace debugger {
             return getSparseMultiArrayElements(sparseArrIt->second);
         }
 
-        auto flatMultiObjArrIt = flatMultiObjectArrayReferences.find(referenceId);
-        if (flatMultiObjArrIt != flatMultiObjectArrayReferences.end()) {
-            return getFlatMultiObjectArrayElements(flatMultiObjArrIt->second);
-        }
-
         return std::vector<DebugVariable>();
     }
 
@@ -117,9 +112,6 @@ namespace debugger {
         if (value::isSparseMultiArray(val)) {
             return formatSparseMultiArray(name, value::asSparseMultiArray(val));
         }
-        if (value::isFlatMultiObjectArray(val)) {
-            return formatFlatMultiObjectArray(name, value::asFlatMultiObjectArray(val));
-        }
 
         std::string valueStr = valueToString(val);
         std::string typeName = getTypeName(val);
@@ -133,7 +125,6 @@ namespace debugger {
         nativeArrayReferences.clear();
         flatMultiArrayReferences.clear();
         sparseMultiArrayReferences.clear();
-        flatMultiObjectArrayReferences.clear();
         nextReferenceId = constants::INITIAL_REFERENCE_ID;
     }
 
@@ -194,19 +185,6 @@ namespace debugger {
             }
             return "[null]";
         }
-        if (value::isFlatMultiObjectArray(val)) {
-            auto arr = value::asFlatMultiObjectArray(val);
-            if (arr) {
-                auto dims = arr->getDimensions();
-                std::string dimStr;
-                for (size_t i = 0; i < dims.size(); ++i) {
-                    if (i > 0) dimStr += "x";
-                    dimStr += std::to_string(dims[i]);
-                }
-                return "[" + dimStr + " objects]";
-            }
-            return "[null]";
-        }
 
         if (value::isVoid(val) || value::isNullType(val)) {
             return "null";
@@ -242,7 +220,6 @@ namespace debugger {
         }
         if (value::isFlatMultiArray(val))       return "array[multi]";
         if (value::isSparseMultiArray(val))     return "array[sparse]";
-        if (value::isFlatMultiObjectArray(val)) return "array[objects]";
 
         if (value::isVoid(val) || value::isNullType(val)) {
             return "null";
@@ -255,8 +232,7 @@ namespace debugger {
         return value::isObject(val) ||
                value::isNativeArray(val) ||
                value::isFlatMultiArray(val) ||
-               value::isSparseMultiArray(val) ||
-               value::isFlatMultiObjectArray(val);
+               value::isSparseMultiArray(val);
     }
 
     int64_t VariableInspector::storeObjectReference(
@@ -282,13 +258,6 @@ namespace debugger {
     int64_t VariableInspector::storeSparseMultiArrayReference(std::shared_ptr<value::SparseMultiArray> arr) {
         int64_t refId = nextReferenceId++;
         sparseMultiArrayReferences[refId] = arr;
-        return refId;
-    }
-
-    int64_t VariableInspector::storeFlatMultiObjectArrayReference(
-        std::shared_ptr<mType::value::arrays::FlatMultiObjectArray> arr) {
-        int64_t refId = nextReferenceId++;
-        flatMultiObjectArrayReferences[refId] = arr;
         return refId;
     }
 

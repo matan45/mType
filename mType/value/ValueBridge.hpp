@@ -34,7 +34,6 @@ namespace value
         NATIVE_ARRAY,
         FLAT_MULTI_ARRAY,
         SPARSE_MULTI_ARRAY,
-        FLAT_MULTI_OBJECT_ARRAY,
         PROMISE
     };
 

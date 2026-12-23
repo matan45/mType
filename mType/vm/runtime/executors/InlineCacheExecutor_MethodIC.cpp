@@ -284,13 +284,18 @@ namespace vm::runtime
     {
         using namespace vm::jit::ic;
 
+        // MYT-719: the call may switch context.program to the callee's (a
+        // library method calling an override in the main program); the operand
+        // indexes the caller's constant pool.
+        const bytecode::BytecodeProgram* const callerProgram = context.program;
+        const std::string& rawMethodName =
+            callerProgram->getConstantPool().getString(instr.inlineOperands[0]);
+
         objectExecutor->handleCallMethod(instr);
 
         // Try to populate the cache for next time. Population is allowed for
         // every state — the wide tier absorbs entries past the inline POLY tier;
         // addEntry returns false only when the wide tier is full.
-        const std::string& rawMethodName =
-            context.program->getConstantPool().getString(instr.inlineOperands[0]);
         const std::string simpleMethodName =
             runtimeTypes::klass::SignatureUtils::extractSimpleName(rawMethodName);
         auto lookupResult =
@@ -355,8 +360,11 @@ namespace vm::runtime
         // beyond shapes (they live in cache.wide). The POLY_CACHED fused opcode
         // still needs to be demoted on the POLY → MEGA transition, because its
         // dispatcher only walks the inline POLY array.
+        const bytecode::BytecodeProgram* const calleeProgram = context.program;
         if (transitionedToMega)
         {
+            // The site's instruction is the caller's (restored below).
+            context.program = callerProgram;
             auto& mut = context.getMutableInstructionAt(icKey);
             if (mut.opcode == bytecode::OpCode::CALL_METHOD_POLY_CACHED ||
                 mut.opcode == bytecode::OpCode::LOAD_LOCAL_CALL_POLY_CACHED)
@@ -379,9 +387,12 @@ namespace vm::runtime
                 cs.polyEntryCount = 0;
                 if (cs.polyCachedDeoptCount < 255) ++cs.polyCachedDeoptCount;
             }
+            context.program = calleeProgram;
         }
 
-        if (added)
+        // The promotions rewrite the current program's code, which after a
+        // cross-program call is not the site's.
+        if (added && calleeProgram == callerProgram)
         {
             // MYT-173: once the site stabilizes to MONO, promote the opcode so
             // subsequent dispatches skip the icTable hashmap probe and per-entry

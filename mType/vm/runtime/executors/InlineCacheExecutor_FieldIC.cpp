@@ -163,14 +163,19 @@ namespace vm::runtime
 
         // IC miss — validate access then cache.
         auto fieldDef = instance->getField(fieldName);
+        if (!fieldDef)
+        {
+            // MYT-719: as SET_FIELD without the cache; the store used to succeed.
+            throw errors::FieldNotFoundException(fieldName, classDef->getName());
+        }
 
-        if (fieldDef && fieldDef->isFinal())
+        if (fieldDef->isFinal())
         {
             storeFinalFieldOnMiss(instr, objectValue, newValue, classDef, fieldDef->isStatic(), fieldName);
             return;
         }
 
-        if (fieldDef && fieldDef->getAccessModifier() != ast::AccessModifier::PUBLIC)
+        if (fieldDef->getAccessModifier() != ast::AccessModifier::PUBLIC)
         {
             auto fieldOwnerClass = instance->getClassDefinition()
                 ->getFieldOwnerInHierarchy(fieldName, instance->getClassDefinition());
@@ -184,7 +189,7 @@ namespace vm::runtime
         instance->setField(fieldName, newValue);
         context.stackManager->push(newValue);
 
-        if (cache.state != ICState::MEGAMORPHIC && fieldDef && !fieldDef->isStatic())
+        if (cache.state != ICState::MEGAMORPHIC && !fieldDef->isStatic())
         {
             size_t fieldIndex = classDef->getFieldIndex(fieldName);
             if (fieldIndex != SIZE_MAX)

@@ -104,10 +104,9 @@ namespace vm::compiler::visitors
 
             if (interfaceDef && interfaceDef->isFunctionalInterface())
             {
-                auto methodSignatures = interfaceDef->getMethodSignatures();
-                if (!methodSignatures.empty())
+                if (const auto* functionalMethod = interfaceDef->getFunctionalMethod())
                 {
-                    const auto& methodSig = methodSignatures[0];
+                    const auto& methodSig = *functionalMethod;
 
                     size_t lambdaParamCount = lambdaNode->getParameters().size();
                     size_t interfaceParamCount = methodSig.parameters.size();

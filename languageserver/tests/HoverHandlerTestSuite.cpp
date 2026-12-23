@@ -105,6 +105,21 @@ void HoverHandlerTestSuite::registerTests(LspTestHarness& harness) {
             "hover should mention return type 'void'");
     });
 
+    harness.addTest("MYT-723 hover on Object's method behind an interface", []() {
+        const std::string src =
+            "interface Shape {\n"
+            "    function area(): float;\n"
+            "}\n"
+            "function f(Shape s): string {\n"
+            "    return s.toString();\n"
+            "}\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        HoverHandler handler(docMgr.get());
+        auto result = handler.handleHover("file:///t.mt", {4, 15});
+        require(result.has_value() && result->contents.find("Object::toString()") != std::string::npos,
+            "s.toString() should resolve to Object::toString()");
+    });
+
     harness.addTest("hover on static method Class::method shows static signature", []() {
         const std::string src =
             "class MyCls {\n"

@@ -37,5 +37,9 @@ namespace vm::bytecode
     //       and type-parameter bounds (on the interface and its methods).
     //   20: MYT-651 an interface method's async flag, its own annotations and
     //       each parameter's annotations.
-    inline constexpr uint32_t BYTECODE_FORMAT_VERSION = 20;
+    //   21: Several changes share this version:
+    //       - MYT-729 ARRAY_GET_ALIAS and the four RESERVED_ARRAY_* slots are
+    //         gone, so every later opcode has another number; NEW_ARRAY and
+    //         NEW_ARRAY_MULTI have no plain-storage operand.
+    inline constexpr uint32_t BYTECODE_FORMAT_VERSION = 21;
 }

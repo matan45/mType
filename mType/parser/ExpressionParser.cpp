@@ -31,6 +31,7 @@
 #include "../ast/nodes/statements/AssignmentNode.hpp"
 #include "../ast/nodes/statements/IndexAssignmentNode.hpp"
 #include "../ast/nodes/statements/MemberAssignmentNode.hpp"
+#include "../constants/StdlibContract.hpp"
 #include "../errors/MissingSemicolonException.hpp"
 #include "../errors/ParseException.hpp"
 
@@ -754,8 +755,10 @@ namespace parser
             }
 
             std::vector<std::unique_ptr<ASTNode>> arguments = parseArgumentsWithParentheses();
-            return std::make_unique<FunctionCallNode>(funcName, std::move(arguments), genericTypeArguments,
-                                                      tokenStream.current().location);
+            auto call = std::make_unique<FunctionCallNode>(funcName, std::move(arguments), genericTypeArguments,
+                                                           tokenStream.current().location);
+            call->setImportedName(tokenStream.importAliases().resolve(funcName));
+            return call;
         }
 
         throw ParseException("Invalid function call target", tokenStream.current().location);
@@ -800,6 +803,10 @@ namespace parser
             }
 
             expectToken(TokenType::RPAREN);
+            if (memberName == constants::stdlib::reflect::GET_CLASS && arguments.empty() && genericTypeArguments.empty())
+            {
+                context.noteGetClassCall(location);
+            }
             return std::make_unique<MethodCallNode>(std::move(object), memberName, std::move(arguments),
                                                     false, genericTypeArguments, location, isSafe);
         }
@@ -829,7 +836,8 @@ namespace parser
 
         if (auto varNode = dynamic_cast<VariableNode*>(expr.get()))
         {
-            auto parts = QualifiedNameParser::parseQualifiedIdentifierChain(tokenStream, varNode->getName());
+            auto parts = QualifiedNameParser::parseQualifiedIdentifierChain(
+                tokenStream, tokenStream.importAliases().resolve(varNode->getName()));
 
             // MYT-605: `Lim::MAX < n` is a comparison. Only a `<...>(` that
             // reads as a type-argument list is a generic call (`Cls::m<Num>(x)`),
@@ -1091,6 +1099,10 @@ namespace parser
             if (tokenStream.check(TokenType::LPAREN))
             {
                 std::vector<std::unique_ptr<ASTNode>> arguments = parseArgumentsWithParentheses();
+                if (memberName == constants::stdlib::reflect::GET_CLASS && arguments.empty())
+                {
+                    context.noteGetClassCall(superLocation);
+                }
 
                 return std::make_unique<SuperMethodCallNode>(
                     memberName, std::move(arguments), superLocation);
@@ -1232,7 +1244,7 @@ namespace parser
 
         if (tokenStream.check(TokenType::IDENTIFIER))
         {
-            typeArg = std::string(tokenStream.current().stringValue);
+            typeArg = tokenStream.typeName();
             tokenStream.advance();
 
             if (tokenStream.check(TokenType::LESS))

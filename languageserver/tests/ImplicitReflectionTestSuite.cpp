@@ -1,0 +1,264 @@
+#include "ImplicitReflectionTestSuite.hpp"
+#include "../src/DocumentManager.hpp"
+#include "../src/handlers/CodeActionHandler.hpp"
+#include "../src/handlers/CompletionHandler.hpp"
+#include "../src/handlers/DiagnosticsHandler.hpp"
+#include "../src/utils/ProjectConfigProvider.hpp"
+#include "../src/utils/UriUtils.hpp"
+#include "CompletionTestHelpers.hpp"
+#include "FormattingTestHelpers.hpp"
+#include "RepoRoot.hpp"
+#include "TempDir.hpp"
+
+#include "../../mType/util/StandardLibraryLocations.hpp"
+
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace mtype::lsp::test {
+
+namespace {
+
+using util::ScopedStandardLibraryLocations;
+using util::StandardLibraryLocations;
+
+const std::string kPoint =
+    "class Point {\n"
+    "    public constructor() {}\n"
+    "}\n"
+    "Point p = new Point();\n";
+
+const std::string kImportHint = "getClass() returns a Class: import lib/reflect/Class.mt to use it ";
+
+// Enough of lib/reflect's Class.mt to be recognised.
+const std::string kSmallLibrary =
+    "class Class {\n"
+    "    private int _nativeHandle;\n"
+    "    public function getName(): string { return \"\"; }\n"
+    "}\n"
+    "class Field {}\n";
+
+StandardLibraryLocations realLibrary() {
+    const auto root = findRepoRoot();
+    require(root.has_value(), "cannot find mType/tests/testFiles/lib above the working directory");
+    StandardLibraryLocations locations;
+    locations.besideExecutable = (*root / "mType" / "tests" / "testFiles" / "lib").string();
+    return locations;
+}
+
+// A folder on disk with one document open, and no library but the one a test
+// writes or passes.
+struct Workspace {
+    explicit Workspace(StandardLibraryLocations locations = {}) : scope(std::move(locations)) {}
+
+    std::string at(const std::string& name) const {
+        return fs::weakly_canonical(fs::path(dir.path()) / name).generic_string();
+    }
+
+    void loadProject(const std::string& folder) {
+        project = std::make_shared<ProjectConfigProvider>();
+        require(project->loadFromWorkspace(at(folder)), "the .mtproj should load");
+        docMgr.setProjectConfig(project);
+    }
+
+    void open(const std::string& name, const std::string& source) {
+        dir.createFile(name, source);
+        uri = UriUtils::filePathToUri(at(name));
+        text = source;
+        docMgr.openDocument(uri, source, 1);
+        docMgr.parseDocument(uri);
+    }
+
+    std::vector<Diagnostic> errors() {
+        std::vector<Diagnostic> published;
+        DiagnosticsHandler handler(&docMgr);
+        handler.setPublisher([&](const std::string&, const std::vector<Diagnostic>& all) {
+            for (const auto& diagnostic : all) {
+                if (diagnostic.severity == 1) published.push_back(diagnostic);
+            }
+        });
+        handler.publishDiagnostics(uri);
+        return published;
+    }
+
+    Diagnostic onlyError() {
+        const auto all = errors();
+        require(all.size() == 1, "expected one error, got " + std::to_string(all.size()) + listed(all));
+        return all.front();
+    }
+
+    void requireClean(const std::string& why) {
+        const auto all = errors();
+        require(all.empty(), why + ", got" + listed(all));
+    }
+
+    static std::string listed(const std::vector<Diagnostic>& all) {
+        std::string text;
+        for (const auto& diagnostic : all) text += "\n           " + diagnostic.message;
+        return text;
+    }
+
+    ScopedStandardLibraryLocations scope;
+    TempDir dir;
+    DocumentManager docMgr;
+    std::shared_ptr<ProjectConfigProvider> project;
+    std::string uri;
+    std::string text;
+};
+
+void requireMessage(const Diagnostic& diagnostic, const std::string& expected) {
+    require(diagnostic.message.find(expected) != std::string::npos,
+        "expected [" + expected + "] but got [" + diagnostic.message + "]");
+}
+
+void requireRange(const Diagnostic& diagnostic, int line, int start, int end) {
+    const Range& range = diagnostic.range;
+    require(range.start.line == line && range.start.character == start
+            && range.end.line == line && range.end.character == end,
+        "unexpected range " + std::to_string(range.start.line) + ":" + std::to_string(range.start.character) + "-"
+            + std::to_string(range.end.line) + ":" + std::to_string(range.end.character));
+}
+
+void registerCompletionTests(LspTestHarness& harness) {
+    const std::string uri = "file:///test/myt718_completion.mt";
+
+    harness.addTest("MYT-718 p.getClass(). offers Class members without an import", [uri]() {
+        const ScopedStandardLibraryLocations scope(realLibrary());
+        const auto items = completeMarked(uri, kPoint + "p.getClass().|getName();\n");
+        for (const char* name : {"getName", "getMethods", "getSuperclass"}) {
+            require(hasItemWithLabel(items, name), std::string("missing ") + name);
+        }
+    });
+
+    harness.addTest("MYT-718 the same while the call is typed", [uri]() {
+        const ScopedStandardLibraryLocations scope(realLibrary());
+        require(hasItemWithLabel(completeAfterEdit(uri, kPoint, kPoint + "p.getClass().|\n"), "getName"),
+            "after an edit of a good text");
+        require(hasItemWithLabel(completeMarked(uri, kPoint + "p.getClass().|\n"), "getName"),
+            "in a text that never parsed");
+    });
+
+    harness.addTest("MYT-718 Class, the call and its members are known without an import", []() {
+        Workspace ws(realLibrary());
+        ws.open("main.mt", kPoint + "Class c = p.getClass();\nprint(c.getName());\n");
+        ws.requireClean("the compiler accepts this");
+    });
+
+    harness.addTest("MYT-718 a call in an imported module brings the library in", []() {
+        Workspace ws(realLibrary());
+        ws.dir.createFile("Kinds.mt",
+            "class Kinds { public static function of(Object o): string { return o.getClass().getName(); } }\n");
+        ws.open("main.mt", "import * from \"Kinds.mt\";\nClass? c = null;\nprint(Kinds::of(5));\n");
+        ws.requireClean("the compiler accepts this");
+    });
+
+    harness.addTest("MYT-718 without a call the library stays out", []() {
+        Workspace ws(realLibrary());
+        ws.open("main.mt", "class Field {}\nClass? c = null;\n");
+        requireMessage(ws.onlyError(), "'Class'");
+    });
+}
+
+void registerMissingLibraryTests(LspTestHarness& harness) {
+    harness.addTest("MYT-718 no library: the compiler's message, at the call", []() {
+        Workspace ws;
+        ws.open("main.mt", kPoint + "print(p.getClass());\n");
+        const Diagnostic error = ws.onlyError();
+        requireMessage(error, kImportHint
+            + "(no standard library found; looked in the files the program imports, the project's search paths and "
+              "aliases, MTYPE_LIB (not set)). Set MTYPE_LIB to the folder that holds reflect/Class.mt or "
+              "core/reflect/Class.mt");
+        requireRange(error, 4, 8, 16);
+    });
+
+    harness.addTest("MYT-718 a library nearby: the message spells the import and the quick fix adds it", []() {
+        Workspace ws;
+        ws.dir.createFile("lib/reflect/Class.mt", kSmallLibrary);
+        ws.open("app/src/main.mt", kPoint + "print(p.getClass());\n");
+        const Diagnostic error = ws.onlyError();
+        requireMessage(error, kImportHint + "(import * from \"../../lib/reflect/Class.mt\";)");
+
+        CodeActionHandler handler(&ws.docMgr);  // no index: the diagnostic names the file
+        std::vector<CodeAction> fixes;
+        for (const auto& action : handler.handleCodeAction(ws.uri, error.range, {error})) {
+            if (action.title.rfind("Add import", 0) == 0) fixes.push_back(action);
+        }
+        require(fixes.size() == 1, "one Add import expected, got " + std::to_string(fixes.size()));
+        require(fixes[0].title == "Add import 'Class' from \"../../lib/reflect/Class.mt\"", fixes[0].title);
+        const std::string fixed = formatting::applyEdits(ws.text, fixes[0].edit->changes.at(ws.uri));
+        ws.docMgr.updateDocument(ws.uri, fixed, 2);
+        ws.requireClean("the fix should resolve the error in\n" + fixed);
+    });
+
+    harness.addTest("MYT-718 a library outside the project: the message names the search path", []() {
+        Workspace ws;
+        ws.dir.createFile("lib/reflect/Class.mt", kSmallLibrary);
+        ws.dir.createFile("app/P.mtproj", "<Project Name=\"P\" Version=\"1.0.0\"></Project>\n");
+        ws.loadProject("app");
+        ws.open("app/src/main.mt", kPoint + "print(p.getClass());\n");
+        requireMessage(ws.onlyError(), kImportHint + "(add <SearchPath>../lib</SearchPath> to the project's <Imports>)");
+    });
+
+    harness.addTest("MYT-718 a search path this server ignores: no error that may be wrong", []() {
+        Workspace ws;
+        ws.dir.createFile("lib/reflect/Class.mt", kSmallLibrary);
+        ws.dir.createFile("app/P.mtproj",
+            "<Project Name=\"P\" Version=\"1.0.0\"><Imports><SearchPath>../lib</SearchPath></Imports></Project>\n");
+        ws.loadProject("app");
+        ws.open("app/src/main.mt", kPoint + "print(p.getClass());\n");
+        ws.requireClean("the compiler finds the library");
+    });
+}
+
+void registerClashTests(LspTestHarness& harness) {
+    harness.addTest("MYT-718 a class with a library name: the compiler's message, at the class", []() {
+        Workspace ws;
+        ws.dir.createFile("machine/reflect/Class.mt", kSmallLibrary);
+        StandardLibraryLocations locations;
+        locations.environment = ws.at("machine");
+        const ScopedStandardLibraryLocations scope(locations);
+        ws.open("main.mt", "class Field { public constructor() {} }\nprint(new Field().getClass());\n");
+        const Diagnostic error = ws.onlyError();
+        requireMessage(error, "class 'Field' has the name of a class of the reflection library ("
+            + ws.at("machine/reflect/Class.mt") + ") that getClass() at " + ws.at("main.mt") + ":2 brings in: rename it");
+        requireRange(error, 0, 6, 11);
+    });
+
+    harness.addTest("MYT-718 two libraries in one program", []() {
+        Workspace ws;
+        ws.dir.createFile("machine/reflect/Class.mt",
+            "import * from \"../exceptions/Exception.mt\";\n" + kSmallLibrary);
+        ws.dir.createFile("machine/exceptions/Exception.mt", "class Exception {}\n");
+        ws.dir.createFile("other/exceptions/Exception.mt", "class Exception {}\n");
+        StandardLibraryLocations locations;
+        locations.environment = ws.at("machine");
+        const ScopedStandardLibraryLocations scope(locations);
+        ws.open("main.mt", "import * from \"other/exceptions/Exception.mt\";\n" + kPoint + "print(p.getClass());\n");
+        requireMessage(ws.onlyError(), "two standard libraries in one program: 'Exception' is declared in "
+            + ws.at("other/exceptions/Exception.mt") + " and in " + ws.at("machine/exceptions/Exception.mt")
+            + "; import everything from one of them");
+    });
+}
+
+void registerOrganizeTests(LspTestHarness& harness) {
+    harness.addTest("MYT-718 Organize Imports keeps the import getClass() uses", []() {
+        Workspace ws;
+        ws.dir.createFile("lib/reflect/Class.mt", kSmallLibrary);
+        const std::string import = "import { Class } from \"lib/reflect/Class.mt\";\n\n";
+        ws.open("main.mt", import + kPoint + "print(p.getClass());\n");
+        CodeActionHandler handler(&ws.docMgr);
+        require(handler.organizeImportsAction(ws.uri).edit->changes.at(ws.uri).empty(), "nothing to change");
+    });
+}
+
+} // namespace
+
+void ImplicitReflectionTestSuite::registerTests(LspTestHarness& harness) {
+    registerCompletionTests(harness);
+    registerMissingLibraryTests(harness);
+    registerClashTests(harness);
+    registerOrganizeTests(harness);
+}
+
+} // namespace mtype::lsp::test

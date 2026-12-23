@@ -1,6 +1,7 @@
 #pragma once
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include "../ast/ASTNode.hpp"
 #include "../ast/nodes/statements/TryNode.hpp"
@@ -85,6 +86,11 @@ namespace parser
         std::unique_ptr<ASTNode> parseSelectiveImport(const errors::SourceLocation& loc);
         std::unique_ptr<ASTNode> parseWildcardImport(const errors::SourceLocation& loc);
         std::unique_ptr<ASTNode> parseLibraryImport(const errors::SourceLocation& loc);
+        // Records the names a selective import brings in, for the node and for
+        // the resolution of this file's aliases (ImportAliases).
+        void addImportedNames(ast::nodes::statements::ImportNode& node, const std::vector<std::string>& symbols,
+                              const std::unordered_map<std::string, std::string>& aliases,
+                              const std::string& library, const errors::SourceLocation& loc);
         void validateImportPath(const std::string& path);
 
         // Exception (absorbed from ExceptionParser)

@@ -98,10 +98,26 @@ namespace tests::testSuite
             return compiler.compile(ast.get());
         }
 
-        // The opcodes of the function registered as `name` (or as a mangled
+        constexpr uint64_t kArrayLocal = 3;
+
+        // A function `f` that is LOAD_LOCAL kArrayLocal, ARRAY_LENGTH.
+        vm::bytecode::BytecodeProgram localArrayLengthProgram()
+        {
+            vm::bytecode::BytecodeProgram program;
+            program.emit(OpCode::LOAD_LOCAL, kArrayLocal);
+            program.emit(OpCode::ARRAY_LENGTH);
+            vm::bytecode::BytecodeProgram::FunctionMetadata meta;
+            meta.name = "f";
+            meta.startOffset = 0;
+            meta.instructionCount = 2;
+            program.registerFunction("f", meta);
+            return program;
+        }
+
+        // The function registered as `name` (or as a mangled
         // `name/<signature>`; a function is registered under several keys).
-        std::vector<OpCode> functionOpcodes(const vm::bytecode::BytecodeProgram& program,
-                                            const std::string& name)
+        const vm::bytecode::BytecodeProgram::FunctionMetadata& functionNamed(
+            const vm::bytecode::BytecodeProgram& program, const std::string& name)
         {
             const vm::bytecode::BytecodeProgram::FunctionMetadata* found = nullptr;
             for (const auto& [key, meta] : program.getFunctions())
@@ -114,12 +130,37 @@ namespace tests::testSuite
                 }
             }
             require(found != nullptr, "no function registered as " + name);
+            return *found;
+        }
+
+        std::vector<OpCode> functionOpcodes(const vm::bytecode::BytecodeProgram& program,
+                                            const std::string& name)
+        {
+            const auto& meta = functionNamed(program, name);
             std::vector<OpCode> ops;
-            for (size_t i = 0; i < found->instructionCount; ++i)
+            for (size_t i = 0; i < meta.instructionCount; ++i)
             {
-                ops.push_back(program.getInstruction(found->startOffset + i).opcode);
+                ops.push_back(program.getInstruction(meta.startOffset + i).opcode);
             }
             return ops;
+        }
+
+        // Every `op` of the function has `expected` operands, and there is one.
+        void requireOperandCounts(const vm::bytecode::BytecodeProgram& program,
+                                  const std::string& name, OpCode op, size_t expected)
+        {
+            const auto& meta = functionNamed(program, name);
+            bool seen = false;
+            for (size_t i = 0; i < meta.instructionCount; ++i)
+            {
+                const auto& instr = program.getInstruction(meta.startOffset + i);
+                if (instr.opcode != op) continue;
+                seen = true;
+                require(instr.operandCount == expected,
+                        name + ": expected " + std::to_string(expected) + " operands, got "
+                        + std::to_string(instr.operandCount));
+            }
+            require(seen, name + ": no array creation found");
         }
 
         bool contains(const std::vector<OpCode>& ops, OpCode op)
@@ -134,12 +175,33 @@ namespace tests::testSuite
 
     void BytecodeOptimizationTestSuite::setupTests()
     {
-        // LocalArrayFusionPass · Pattern 4 (MYT-303)
-        //
-        // ARRAY_GET followed by STORE_LOCAL is rewritten to ARRAY_GET_ALIAS
-        // followed by STORE_LOCAL. The whole-program scan runs without
-        // needing a registered function — the cleanest single-pass test.
-        addCallbackTest("LocalArrayFusion rewrites ARRAY_GET+STORE_LOCAL to ARRAY_GET_ALIAS",
+        // LocalArrayFusionPass runs per function, so the hand-built program
+        // needs a registered one.
+        addCallbackTest("LocalArrayFusion rewrites LOAD_LOCAL+ARRAY_LENGTH to ARRAY_LENGTH_LOCAL",
+            "",
+            [](ScriptAPI&) {
+                auto program = localArrayLengthProgram();
+                vm::optimization::BytecodeOptimizationConfig cfg =
+                    vm::optimization::BytecodeOptimizationConfig::noOptimization();
+                cfg.setLocalArrayFusion(true);
+                vm::optimization::base::BytecodeOptimizationContext ctx(cfg);
+
+                vm::optimization::passes::LocalArrayFusionPass pass;
+                pass.optimize(program, ctx);
+
+                require(program.getInstruction(0).opcode == OpCode::NOP,
+                    "LOAD_LOCAL should be rewritten to NOP");
+                require(program.getInstruction(1).opcode == OpCode::ARRAY_LENGTH_LOCAL,
+                    "ARRAY_LENGTH should be rewritten to ARRAY_LENGTH_LOCAL");
+                require(program.getInstruction(1).inlineOperands[0] == kArrayLocal,
+                    "ARRAY_LENGTH_LOCAL should name the loaded local");
+                require(pass.getTransformationCount() == 1,
+                    "exactly one transformation should be recorded");
+            });
+
+        // MYT-729: the ARRAY_GET_ALIAS hint is gone; an element stored into a
+        // local is a plain ARRAY_GET.
+        addCallbackTest("LocalArrayFusion leaves ARRAY_GET+STORE_LOCAL alone",
             "",
             [](ScriptAPI&) {
                 vm::bytecode::BytecodeProgram program;
@@ -154,38 +216,22 @@ namespace tests::testSuite
                 vm::optimization::passes::LocalArrayFusionPass pass;
                 pass.optimize(program, ctx);
 
-                require(program.getInstruction(0).opcode == OpCode::ARRAY_GET_ALIAS,
-                    "ARRAY_GET should be rewritten to ARRAY_GET_ALIAS");
+                require(program.getInstruction(0).opcode == OpCode::ARRAY_GET,
+                    "ARRAY_GET should remain ARRAY_GET");
                 require(program.getInstruction(1).opcode == OpCode::STORE_LOCAL,
                     "STORE_LOCAL should be unchanged");
-                require(pass.getTransformationCount() == 1,
-                    "exactly one transformation should be recorded");
-            });
-
-        // LocalArrayFusionPass · negative
-        //
-        // ARRAY_GET followed by anything other than STORE_LOCAL must NOT
-        // be rewritten — the optimizer is only valid when the result is
-        // about to be aliased into a named local.
-        addCallbackTest("LocalArrayFusion leaves ARRAY_GET alone when not aliased",
-            "",
-            [](ScriptAPI&) {
-                vm::bytecode::BytecodeProgram program;
-                program.emit(OpCode::ARRAY_GET);
-                program.emit(OpCode::POP);
-
-                vm::optimization::BytecodeOptimizationConfig cfg =
-                    vm::optimization::BytecodeOptimizationConfig::noOptimization();
-                cfg.setLocalArrayFusion(true);
-                vm::optimization::base::BytecodeOptimizationContext ctx(cfg);
-
-                vm::optimization::passes::LocalArrayFusionPass pass;
-                pass.optimize(program, ctx);
-
-                require(program.getInstruction(0).opcode == OpCode::ARRAY_GET,
-                    "ARRAY_GET should remain ARRAY_GET when the next op is not STORE_LOCAL");
                 require(pass.getTransformationCount() == 0,
                     "no transformations should be recorded");
+            });
+
+        // MYT-729: no plain-storage mark on any object array.
+        addCallbackTest("MYT-729 array creation has no storage operand",
+            "",
+            [](ScriptAPI&) {
+                const auto program = compileFile("mType/tests/testFiles/arrays/pass/myt729ArrayCreationOperands.mt");
+                requireOperandCounts(program, "Maker::one", OpCode::NEW_ARRAY, 1);
+                requireOperandCounts(program, "Maker::grid", OpCode::NEW_ARRAY_MULTI, 3);
+                requireOperandCounts(program, "literal", OpCode::NEW_ARRAY, 1);
             });
 
         // MYT-627: `.length` is decided by the receiver's static type. An
@@ -238,9 +284,7 @@ namespace tests::testSuite
         addCallbackTest("BytecodeOptimizer with only LocalArrayFusion enabled runs one pass",
             "",
             [](ScriptAPI&) {
-                vm::bytecode::BytecodeProgram program;
-                program.emit(OpCode::ARRAY_GET);
-                program.emit(OpCode::STORE_LOCAL, 0);
+                auto program = localArrayLengthProgram();
 
                 auto cfg = vm::optimization::BytecodeOptimizationConfig::noOptimization();
                 cfg.setLocalArrayFusion(true);
@@ -251,7 +295,7 @@ namespace tests::testSuite
                     "exactly one pass metric expected");
                 require(result.getPassMetrics()[0].passName == "LocalArrayFusion",
                     "the one metric should be LocalArrayFusion");
-                require(program.getInstruction(0).opcode == OpCode::ARRAY_GET_ALIAS,
+                require(program.getInstruction(1).opcode == OpCode::ARRAY_LENGTH_LOCAL,
                     "the gated pass should still rewrite the instruction");
             });
 

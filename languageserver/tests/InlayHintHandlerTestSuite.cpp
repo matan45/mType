@@ -654,6 +654,21 @@ void InlayHintHandlerTestSuite::registerTests(LspTestHarness& harness) {
             "expected 2 Type hints (one per nested-block return lambda)");
     });
 
+    harness.addTest("type hint for a lambda when the interface redeclares Object's methods", []() {
+        const std::string src =
+            "interface Op {\n"
+            "    function equals(Object other): bool;\n"
+            "    function run(int a): int;\n"
+            "}\n"
+            "Op op = a -> a;\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        InlayHintHandler handler(docMgr.get());
+
+        auto hints = handler.handleInlayHint("file:///t.mt", fullDoc());
+        require(countHintsOfKind(hints, InlayHintKind::Type) == 1,
+            "expected 1 Type hint (the parameter of run)");
+    });
+
     harness.addTest("no type hint when enclosing function returns void", []() {
         const std::string src =
             "function make(): void {\n"

@@ -557,5 +557,13 @@ namespace tests::testSuite
                         errorPath + "myt651InterfaceThrowUnknownClass.mt",
                         TestType::ERROR_EXPECTED,
                         "Exception class 'NoSuchFailure' in @Throw annotation does not exist");
+
+        // === MYT-719: annotations of a .mtc are checked once every class and interface is registered ===
+        for (const std::string name : {"myt719OverrideInterfaceMethodMtc", "myt719OverrideParentDeclaredLaterMtc",
+                                       "myt719ThrowTypeDeclaredLaterMtc"})
+        {
+            addOutputVerificationTest("MYT-719 " + name + " (source)", passPath + name + ".mt");
+            addMtcRoundTripTest("MYT-719 " + name + " (.mtc)", passPath + name + ".mt");
+        }
     }
 }

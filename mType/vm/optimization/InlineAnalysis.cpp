@@ -359,6 +359,12 @@ namespace vm::optimization
         if (!entry.shape || !entry.funcMetadata)
             return InlineDecision::UNKNOWN_SHAPE;
 
+        // MYT-719: a library method called from the main program, or the other
+        // way round. Its offsets and constant-pool indices belong to its own
+        // program, and the emitter reads the caller's.
+        if (entry.program && entry.program != &program)
+            return InlineDecision::CALLEE_IN_OTHER_PROGRAM;
+
         const auto* callee = static_cast<const BytecodeProgram::FunctionMetadata*>(
             entry.funcMetadata);
 
@@ -481,6 +487,7 @@ namespace vm::optimization
             case InlineDecision::CALLEE_NATIVE:              return "CALLEE_NATIVE";
             case InlineDecision::CALLEE_NOT_FOUND:           return "CALLEE_NOT_FOUND";
             case InlineDecision::HAS_UNSUPPORTED_OPCODE:     return "HAS_UNSUPPORTED_OPCODE";
+            case InlineDecision::CALLEE_IN_OTHER_PROGRAM:    return "CALLEE_IN_OTHER_PROGRAM";
         }
         return "UNKNOWN";
     }

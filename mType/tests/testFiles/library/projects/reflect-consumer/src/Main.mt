@@ -11,7 +11,7 @@ class MainGreeter {
     }
 }
 
-// MYT-719 canary: classes of this program that extend library classes.
+// MYT-719: classes of this program that extend library classes.
 class MainChild extends LibGreeter {
     public constructor() : super() { }
 
@@ -48,6 +48,13 @@ class App {
     public static function mainCallsLib(): void {
         Object[] noArgs = new Object[0];
         print("d: " + Class::forName("LibGreeter").getMethod("greet", 0).invoke(new LibGreeter(), noArgs));
+    }
+
+    // MYT-721: which constructor of a library class runs.
+    public static function mainPicksLibConstructor(): void {
+        LibBase hidden = new LibDerived();
+        print("m: " + new LibChoice(new LibDerived()).ran + " / " + new LibChoice(hidden).ran +
+              " / " + new LibChoice(3).ran);
     }
 
     // MYT-549: a library class's constructor runs its bytecode.
@@ -135,11 +142,9 @@ class App {
             + " " + Class::forName("LibSquare").isInstance(widened));
     }
 
-    // MYT-719 canary: a class of this program extending a library class has
-    // no parent at run time (this program is loaded before its libraries).
-    // In process, counter.value() fails with "Method 'MainCounter::value' has
-    // no bytecode"; a built exe fails earlier, in super(start), with "Field
-    // 'count' not found on class 'MainCounter'", and getSuperclass() is null.
+    // MYT-719: a class of this program that extends a library class. It had no
+    // parent at run time (this program is registered before its libraries):
+    // inherited fields were missing and getSuperclass() was null.
     public static function mainSubclassOfLib(): void {
         MainChild child = new MainChild();
         Class? sup = Class::forName("MainChild").getSuperclass();
