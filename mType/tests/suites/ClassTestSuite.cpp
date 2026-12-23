@@ -819,5 +819,17 @@ namespace tests::testSuite
                         errorPath + "staticSingletonInstanceCycle.mt",
                         TestType::ERROR_EXPECTED,
                         "Circular instance field initialization detected: Endless -> Endless");
+
+        // === A one-letter class name is a class, not a type parameter ===
+        addOutputVerificationTest("One-Letter Class Names",
+                        passPath + "oneLetterClassNames.mt");
+        addTestFromFile("Unknown Method On A One-Letter Class",
+                        errorPath + "unknownMethodOneLetterClass.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'nope' not found in class 'A'");
+        addTestFromFile("Unknown Static Method On A One-Letter Class",
+                        errorPath + "unknownStaticMethodOneLetterClass.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Static method 'nope' not found in class 'A'");
     }
 }
