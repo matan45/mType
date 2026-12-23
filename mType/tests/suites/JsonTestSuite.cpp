@@ -193,6 +193,7 @@ namespace tests::testSuite
         // === ERRORS ARE EXCEPTIONS A SCRIPT CAN CATCH ===
         addOutputVerificationTest("Errors Are Catchable", passPath + "jsonErrorsAreCatchable.mt");
         addMtcRoundTripTest("Errors Are Catchable (.mtc)", passPath + "jsonErrorsAreCatchable.mt");
+        addOutputVerificationTest("Unicode Escapes", passPath + "jsonUnicodeEscapes.mt");
         addOutputVerificationTest("Keys With Values Of Another Type", passPath + "jsonWrongKeys.mt");
         addTestFromFile("Type Key Not A String", errorPath + "jsonTypeKeyNotString.mt", TestType::ERROR_EXPECTED,
                         "type mismatch for key '__type' of field 'item': expected string, got int");
