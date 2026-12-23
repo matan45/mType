@@ -224,7 +224,7 @@ namespace json
                 return result;
             if (c == '\\')
             {
-                result += parseEscapeSequence();
+                parseEscapeSequence(result);
             }
             else
             {
@@ -234,7 +234,69 @@ namespace json
         error("Unterminated string");
     }
 
-    char JsonParser::parseEscapeSequence()
+    namespace
+    {
+        constexpr bool isHighSurrogate(char32_t unit) { return unit >= 0xD800 && unit <= 0xDBFF; }
+        constexpr bool isLowSurrogate(char32_t unit) { return unit >= 0xDC00 && unit <= 0xDFFF; }
+
+        void appendUtf8(std::string& out, char32_t codePoint)
+        {
+            if (codePoint < 0x80)
+            {
+                out += static_cast<char>(codePoint);
+                return;
+            }
+            const auto continuation = [&](int shift)
+            {
+                out += static_cast<char>(0x80 | ((codePoint >> shift) & 0x3F));
+            };
+            if (codePoint < 0x800)
+            {
+                out += static_cast<char>(0xC0 | (codePoint >> 6));
+            }
+            else if (codePoint < 0x10000)
+            {
+                out += static_cast<char>(0xE0 | (codePoint >> 12));
+                continuation(6);
+            }
+            else
+            {
+                out += static_cast<char>(0xF0 | (codePoint >> 18));
+                continuation(12);
+                continuation(6);
+            }
+            continuation(0);
+        }
+    }
+
+    unsigned JsonParser::parseHexUnit()
+    {
+        if (pos + 4 > input.size())
+            error("Invalid unicode escape");
+        const std::string hex = input.substr(pos, 4);
+        if (hex.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
+            error("Invalid unicode escape");
+        pos += 4;
+        return static_cast<unsigned>(std::stoul(hex, nullptr, 16));
+    }
+
+    char32_t JsonParser::parseUnicodeEscape()
+    {
+        const char32_t first = parseHexUnit();
+        if (isLowSurrogate(first))
+            error("Invalid unicode escape: low surrogate without a high surrogate before it");
+        if (!isHighSurrogate(first))
+            return first;
+        if (input.compare(pos, 2, "\\u") != 0)
+            error("Invalid unicode escape: high surrogate without a low surrogate after it");
+        pos += 2;
+        const char32_t second = parseHexUnit();
+        if (!isLowSurrogate(second))
+            error("Invalid unicode escape: high surrogate without a low surrogate after it");
+        return 0x10000 + ((first - 0xD800) << 10) + (second - 0xDC00);
+    }
+
+    void JsonParser::parseEscapeSequence(std::string& out)
     {
         if (isAtEnd())
             error("Unexpected end of input in escape sequence");
@@ -242,29 +304,15 @@ namespace json
         char c = advance();
         switch (c)
         {
-            case '"':  return '"';
-            case '\\': return '\\';
-            case '/':  return '/';
-            case 'b':  return '\b';
-            case 'f':  return '\f';
-            case 'n':  return '\n';
-            case 'r':  return '\r';
-            case 't':  return '\t';
-            case 'u':
-            {
-                if (pos + 4 > input.size())
-                    error("Invalid unicode escape");
-                const std::string hex = input.substr(pos, 4);
-                if (hex.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
-                    error("Invalid unicode escape");
-                pos += 4;
-                unsigned long codePoint = std::stoul(hex, nullptr, 16);
-                // Simple ASCII range handling
-                if (codePoint < 0x80)
-                    return static_cast<char>(codePoint);
-                // For non-ASCII, return '?' as simplified handling
-                return '?';
-            }
+            case '"':
+            case '\\':
+            case '/':  out += c; break;
+            case 'b':  out += '\b'; break;
+            case 'f':  out += '\f'; break;
+            case 'n':  out += '\n'; break;
+            case 'r':  out += '\r'; break;
+            case 't':  out += '\t'; break;
+            case 'u':  appendUtf8(out, parseUnicodeEscape()); break;
             default:
                 error("Invalid escape sequence: \\" + std::string(1, c));
         }

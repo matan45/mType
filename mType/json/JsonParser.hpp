@@ -33,7 +33,12 @@ namespace json
         char advance();
         void expect(char c);
         std::string parseRawString();
-        char parseEscapeSequence();
+        // Appends what the escape after the backslash stands for, in UTF-8.
+        void parseEscapeSequence(std::string& out);
+        // The code point of \uXXXX, or of two of them that form a surrogate
+        // pair; `pos` is after the first \u.
+        char32_t parseUnicodeEscape();
+        unsigned parseHexUnit();
         bool isAtEnd() const;
 
         [[noreturn]] void error(const std::string& message) const;

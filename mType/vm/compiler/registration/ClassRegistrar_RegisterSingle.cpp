@@ -16,11 +16,25 @@
 #include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../environment/registry/ConstructorDefinition.hpp"
 #include "../../../environment/registry/FieldDefinition.hpp"
+#include "../../../environment/registry/TypeDeclarationClash.hpp"
 #include "../../../environment/registry/TypeKindClash.hpp"
+#include "../../bytecode/DeclarationShape.hpp"
 #include <stdexcept>
 
 namespace vm::compiler::registration
 {
+    namespace
+    {
+        // The main program's, declared in the class name's file.
+        runtimeTypes::klass::DefinitionOrigin originOf(const ast::ClassNode& classNode,
+                                                       const bytecode::BytecodeProgram::ClassMetadata& metadata)
+        {
+            using runtimeTypes::klass::DefinitionOrigin;
+            return DefinitionOrigin{std::string(), DefinitionOrigin::normalizePath(classNode.getLocation().getFilename()),
+                                    bytecode::DeclarationShape::of(metadata)};
+        }
+    }
+
     void ClassRegistrar::registerSingleClass(ast::ClassNode* classNode)
     {
         std::string className = classNode->getClassName();
@@ -43,9 +57,11 @@ namespace vm::compiler::registration
             );
         }
 
-        // Built-in classes (e.g. Object) are pre-registered without entries in
-        // typeDeclarations; preserve the original silent skip for those.
+        // Object is pre-registered without an entry in typeDeclarations, and so
+        // are the classes of linked libraries: a class of the program must be
+        // the same one (MYT-718), as a standard library class both use is.
         if (environment->findClass(className)) {
+            requireSameAsLibraryClass(classNode);
             return;
         }
 
@@ -68,9 +84,6 @@ namespace vm::compiler::registration
         classDef->setAbstract(classNode->isAbstract());
         classDef->setValueClass(classNode->isValueClass());
         classDef->setVisibility(classNode->getVisibility());  // MYT-545
-        // MYT-556: the main program's, declared in the class name's file.
-        classDef->setOrigin(runtimeTypes::klass::DefinitionOrigin{
-            std::string(), runtimeTypes::klass::DefinitionOrigin::normalizePath(classNode->getLocation().getFilename())});
 
         for (const auto& annotation : classNode->getAnnotations()) {
             if (!annotation) continue;
@@ -95,13 +108,22 @@ namespace vm::compiler::registration
         registerSingleClassMethods(classNode, className, classDef);
         registerSingleClassFields(classNode, classDef);
 
+        const auto classMetadata = extractClassMetadata(classNode);
+        classDef->setOrigin(originOf(*classNode, classMetadata));  // MYT-556
         classRegistry->registerClass(className, classDef);
 
         // MYT-594: the implements-check needs the linked parent chain, so it
         // runs after linking (ClassRegistrar::validateInheritedContracts).
 
-        auto classMetadata = extractClassMetadata(classNode);
+        registerStaticMethodFunctions(*classNode);
         program.registerClass(classMetadata);
+    }
+
+    void ClassRegistrar::requireSameAsLibraryClass(ast::ClassNode* classNode) const
+    {
+        const auto clash = environment::registry::TypeDeclarationClash::ofClass(
+            *environment, classNode->getClassName(), originOf(*classNode, extractClassMetadata(classNode)));
+        if (clash) throw errors::TypeException(*clash, classNode->getLocation());
     }
 
     void ClassRegistrar::registerSingleClassConstructors(

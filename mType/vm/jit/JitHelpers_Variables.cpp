@@ -1,7 +1,6 @@
 #include "JitHelpers.hpp"
 #include <cstddef>
 #include <cstdint>
-#include "guards/DeoptimizationHandler.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../environment/Environment.hpp"
 #include "../../environment/registry/ClassRegistry.hpp"

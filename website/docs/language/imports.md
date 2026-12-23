@@ -86,6 +86,10 @@ The same rule applies to private symbols: even if `B.mt` imports a private symbo
 
 A program may declare a class or interface name only once, across all the files it imports. A second class, a class and an interface with one name, or two different interfaces with one name are a duplicate-declaration error. (An interface that repeats the first one exactly is accepted.) A class of the program and an interface of a linked `.mtcLib`, or the reverse, may not share a name either; the error names the library.
 
+The rule includes linked libraries: the program and a `.mtcLib`, or two `.mtcLib`s used together, may not declare two different classes, or two different interfaces, with one name. The error names the library and both files, whether the library is linked by the project or loaded with `Library::load`. The same declaration in both is accepted, which is how a program and its libraries can each bring the same standard library class; unloading one library leaves the class to the others. It must have the same members, and come from a file of the same name.
+
+Functions may share a name with a library's. A call in the program runs the program's own function if one of its overloads accepts the arguments, and the library's otherwise. Code in the library keeps calling the library's functions.
+
 ## Resolution
 
 - The path string is resolved against the project's import search paths (`<importPaths>` in `.mtproj`).
@@ -96,7 +100,16 @@ A program may declare a class or interface name only once, across all the files 
 
 ## Cycles
 
-The compiler detects circular imports and reports them with a chain trace. Re-organize your modules to break the cycle.
+A file may not import itself, directly or through other files. The error is at the import that closes the circle:
+
+```text
+error[MT-E7001]: Circular import detected: ./a.mt
+  --> b.mt:1:1
+```
+
+It is the same error whether the program is run, compiled with `--compile` or built with `--build`, and the language server reports it too. If the import that closes the circle is in another file, the editor marks the import that leads there and links to the closing one. To see every file of the circle, use `mType --deps --cycles` with a project. Move what the files share into a file of its own to break it.
+
+Two files that import the same third file are not circular: each file is compiled once.
 
 ## Example: a Multi-file Project
 

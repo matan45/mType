@@ -271,6 +271,9 @@ namespace vm::runtime
             frame.releaseStackObjects();
         }
         callStack.clear();
+        // Async calls that wait would resume in programs that are gone.
+        savedState.reset();
+        savedCallStacks.abandonAll();
         instructionPointer = 0;
         stats = ExecutionStats{};
 
@@ -307,62 +310,68 @@ namespace vm::runtime
         bumpProgramTag();
     }
 
-    std::vector<void*> VirtualMachine::collectGCRoots() const
+    static void addRoots(std::vector<void*>& roots, const std::vector<value::Value>& values)
     {
-        std::vector<void*> roots;
-
-        const auto& stack = stackManager->getStack();
-        for (const auto& val : stack)
+        for (const auto& val : values)
         {
-            void* ptr = gc::extractPointer(val);
-            if (ptr)
+            if (void* ptr = gc::extractPointer(val))
             {
                 roots.push_back(ptr);
             }
         }
+    }
 
-        for (const auto& frame : callStack)
+    static void addRoots(std::vector<void*>& roots, const CallFrame& frame)
+    {
+        if (frame.thisInstance)
         {
-            if (frame.thisInstance)
-            {
-                roots.push_back(frame.thisInstance.get());
-            }
+            roots.push_back(frame.thisInstance.get());
+        }
 
-            // MYT-208: stack-promoted `this` (NEW_STACK ctor) and frame-owned
-            // raw allocations. These are not GC-registered, but their fields
-            // may hold heap references that the cycle detector must keep alive
-            // while the owning frame is live. Inline array iteration over
-            // [0, stackObjectsCount) — entries beyond count are uninitialised.
-            if (frame.thisInstanceRaw)
+        // MYT-208: stack-promoted `this` (NEW_STACK ctor) and frame-owned
+        // raw allocations. These are not GC-registered, but their fields
+        // may hold heap references that the cycle detector must keep alive
+        // while the owning frame is live. Inline array iteration over
+        // [0, stackObjectsCount) — entries beyond count are uninitialised.
+        if (frame.thisInstanceRaw)
+        {
+            roots.push_back(frame.thisInstanceRaw);
+        }
+        for (size_t i = 0; i < frame.stackObjectsCount; ++i)
+        {
+            if (frame.stackObjects[i])
             {
-                roots.push_back(frame.thisInstanceRaw);
-            }
-            for (size_t i = 0; i < frame.stackObjectsCount; ++i)
-            {
-                if (frame.stackObjects[i])
-                {
-                    roots.push_back(frame.stackObjects[i]);
-                }
-            }
-
-            if (frame.sharedFrame)
-            {
-                for (const auto& local : frame.sharedFrame->locals)
-                {
-                    void* ptr = gc::extractPointer(local);
-                    if (ptr)
-                    {
-                        roots.push_back(ptr);
-                    }
-                }
-            }
-
-            if (frame.originatingLambda)
-            {
-                roots.push_back(frame.originatingLambda.get());
+                roots.push_back(frame.stackObjects[i]);
             }
         }
 
+        if (frame.sharedFrame)
+        {
+            addRoots(roots, frame.sharedFrame->locals);
+        }
+
+        if (frame.originatingLambda)
+        {
+            roots.push_back(frame.originatingLambda.get());
+        }
+    }
+
+    std::vector<void*> VirtualMachine::collectGCRoots() const
+    {
+        std::vector<void*> roots;
+        const auto addExecution = [&roots](const std::vector<value::Value>& values, const std::vector<CallFrame>& frames)
+        {
+            addRoots(roots, values);
+            for (const auto& frame : frames)
+            {
+                addRoots(roots, frame);
+            }
+        };
+        addExecution(stackManager->getStack(), callStack);
+        for (const auto& parked : parkedStacks)
+        {
+            addExecution(*parked.values, *parked.frames);
+        }
         return roots;
     }
 }

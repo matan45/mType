@@ -1,14 +1,15 @@
 #include "InterfaceRegistrar.hpp"
 #include "AnnotationRetention.hpp"
+#include "InterfaceMetadataBuilder.hpp"
+#include "../../bytecode/DeclarationShape.hpp"
 #include "../../../validation/AnnotationValidator.hpp"
 #include <cstddef>
 #include "../../../ast/nodes/functions/FunctionNode.hpp"
-#include "../../../ast/nodes/statements/ProgramNode.hpp"
-#include "../../../ast/nodes/statements/BlockNode.hpp"
-#include "../../../ast/nodes/statements/ImportNode.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
+#include "../../../ast/utils/ImportClosure.hpp"
 #include "../../../ast/utils/InterfaceShape.hpp"
+#include "../../../environment/registry/TypeDeclarationClash.hpp"
 #include "../../../environment/registry/TypeKindClash.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../errors/RuntimeException.hpp"
@@ -21,6 +22,19 @@
 
 namespace vm::compiler::registration
 {
+    namespace
+    {
+        // The main program's, declared in the interface name's file.
+        runtimeTypes::klass::DefinitionOrigin originOf(const ast::nodes::classes::InterfaceNode& interfaceNode,
+                                                       const std::shared_ptr<environment::Environment>& environment)
+        {
+            using runtimeTypes::klass::DefinitionOrigin;
+            return DefinitionOrigin{
+                std::string(), DefinitionOrigin::normalizePath(interfaceNode.getLocation().getFilename()),
+                bytecode::DeclarationShape::of(interfaceMetadata(interfaceNode, environment))};
+        }
+    }
+
     InterfaceRegistrar::InterfaceRegistrar(
         std::shared_ptr<environment::Environment> environment,
         ::types::TypeSubstitutionService& typeSubstitutionService,
@@ -70,9 +84,15 @@ namespace vm::compiler::registration
             );
         }
 
-        // An interface registered without a declaration node (loaded from
-        // compiled metadata) keeps the silent skip, as built-in classes do.
+        const runtimeTypes::klass::DefinitionOrigin origin = originOf(*interfaceNode, environment);
+        // An interface registered without a declaration node was loaded from
+        // compiled metadata: a linked library's. The program may only repeat
+        // it, as for classes (MYT-718).
         if (interfaceRegistry->hasInterface(interfaceName)) {
+            if (const auto clash = environment::registry::TypeDeclarationClash::ofInterface(
+                    *environment, interfaceName, origin)) {
+                throw errors::TypeException(*clash, interfaceNode->getLocation());
+            }
             return;
         }
         // A linked library's class (MYT-718): both would answer to the name.
@@ -121,10 +141,7 @@ namespace vm::compiler::registration
         }
 
         auto interfaceDef = describeInterface(interfaceNode);
-        // MYT-556: the main program's, declared in the interface name's file.
-        interfaceDef->setOrigin(runtimeTypes::klass::DefinitionOrigin{
-            std::string(),
-            runtimeTypes::klass::DefinitionOrigin::normalizePath(interfaceNode->getLocation().getFilename())});
+        interfaceDef->setOrigin(origin);  // MYT-556
         rejectSameArityOverloads(interfaceNode, *interfaceDef);
         ::validation::AnnotationValidator::validateInterfaceAnnotations(*interfaceDef, environment);  // MYT-545
 
@@ -270,45 +287,19 @@ namespace vm::compiler::registration
 
     void InterfaceRegistrar::registerInterfaces(ast::ASTNode* node)
     {
-        if (!node) return;
-
-        // Check if this node is an InterfaceNode
-        if (auto interfaceNode = dynamic_cast<ast::nodes::classes::InterfaceNode*>(node))
-        {
-            registerInterfaceForBytecode(interfaceNode);
-            return; // No need to traverse children
-        }
-
-        // Recursively process child nodes
-        if (auto programNode = dynamic_cast<ast::ProgramNode*>(node))
-        {
-            for (const auto& statement : programNode->getStatements())
+        ast::utils::forEachStatementInClosure(node, [this](ast::ASTNode* statement) {
+            if (auto* interfaceNode = dynamic_cast<ast::nodes::classes::InterfaceNode*>(statement))
             {
-                registerInterfaces(statement.get());
+                registerInterfaceForBytecode(interfaceNode);
             }
-        }
-        else if (auto blockNode = dynamic_cast<ast::BlockNode*>(node))
-        {
-            for (const auto& statement : blockNode->getStatements())
-            {
-                registerInterfaces(statement.get());
-            }
-        }
-        else if (auto importNode = dynamic_cast<ast::nodes::statements::ImportNode*>(node))
-        {
-            if (importNode->isResolved() && importNode->getImportedAST())
-            {
-                registerInterfaces(importNode->getImportedAST());
-            }
-        }
+        });
     }
 
     void InterfaceRegistrar::validateThrowAnnotations(ast::ASTNode* node) const
     {
-        if (!node) return;
-
-        if (auto interfaceNode = dynamic_cast<ast::nodes::classes::InterfaceNode*>(node))
-        {
+        ast::utils::forEachStatementInClosure(node, [this](ast::ASTNode* statement) {
+            const auto* interfaceNode = dynamic_cast<const ast::nodes::classes::InterfaceNode*>(statement);
+            if (!interfaceNode) return;
             for (const auto& method : interfaceNode->getMethods())
             {
                 auto* functionNode = dynamic_cast<ast::FunctionNode*>(method.get());
@@ -319,29 +310,6 @@ namespace vm::compiler::registration
                         throwAnnotation, environment, functionNode->getLocation());
                 }
             }
-            return;
-        }
-
-        if (auto programNode = dynamic_cast<ast::ProgramNode*>(node))
-        {
-            for (const auto& statement : programNode->getStatements())
-            {
-                validateThrowAnnotations(statement.get());
-            }
-        }
-        else if (auto blockNode = dynamic_cast<ast::BlockNode*>(node))
-        {
-            for (const auto& statement : blockNode->getStatements())
-            {
-                validateThrowAnnotations(statement.get());
-            }
-        }
-        else if (auto importNode = dynamic_cast<ast::nodes::statements::ImportNode*>(node))
-        {
-            if (importNode->isResolved() && importNode->getImportedAST())
-            {
-                validateThrowAnnotations(importNode->getImportedAST());
-            }
-        }
+        });
     }
 }

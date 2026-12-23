@@ -3,15 +3,12 @@
 #include <cstdint>
 #include <exception>
 #include <filesystem>
-#include <fstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 #include "../testFramework/InProcessLibraryConsumer.hpp"
-#include "../../project/ProjectBuilder.hpp"
-#include "../../project/ProjectConfig.hpp"
-#include "../../project/ProjectConfigParser.hpp"
+#include "../testFramework/TempProjects.hpp"
 #include "../../services/ScriptInterpreter.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../vm/bytecode/BytecodeProgram.hpp"
@@ -49,75 +46,6 @@ namespace tests::testSuite
         void require(bool condition, const std::string& message)
         {
             if (!condition) throw std::runtime_error(message);
-        }
-
-        // Source projects in a folder of their own, removed afterwards.
-        class TempProjects
-        {
-        public:
-            explicit TempProjects(const std::string& name)
-                : root(fs::temp_directory_path() / ("mtype_shared_programs_" + name))
-            {
-                fs::remove_all(root);
-                fs::create_directories(root);
-                cleanup.paths.push_back(root);
-            }
-
-            // Builds <name>.mtcLib from "source"; "folder" keeps versions apart.
-            fs::path library(const std::string& name, const std::string& source, const std::string& folder = "libs")
-            {
-                const auto config = project(name + "_" + folder, name, source, "");
-                fs::create_directories(root / folder);
-                const fs::path output = root / folder / (name + ".mtcLib");
-                const auto result = project::ProjectBuilder().buildLibrary(*config, output.string());
-                require(result.success, name + " should build: " + (result.errors.empty() ? "" : result.errors[0]));
-                return output;
-            }
-
-            // Compiles a main program, against the library "package" of
-            // libs/ when it names one.
-            vm::bytecode::BytecodeProgram program(const std::string& source, const std::string& package = "")
-            {
-                const auto config = project("main", "Main", source, package);
-                if (!package.empty())
-                {
-                    fs::create_directories(root / "main" / "libs");
-                    fs::copy_file(root / "libs" / (package + ".mtcLib"), root / "main" / "libs" / (package + ".mtcLib"),
-                                  fs::copy_options::overwrite_existing);
-                }
-                return project::ProjectBuilder().compileToProgram(*config);
-            }
-
-        private:
-            std::unique_ptr<project::ProjectConfig> project(const std::string& folder, const std::string& name,
-                                                            const std::string& source, const std::string& package)
-            {
-                const fs::path dir = root / folder;
-                fs::remove_all(dir);
-                fs::create_directories(dir / "src");
-                std::ofstream(dir / "src" / "Source.mt") << source;
-                std::string xml = "<Project Name=\"" + name + "\" Version=\"1.0.0\">\n"
-                                  "<Source><Include>src/**/*.mt</Include></Source><Output Directory=\"build\" />\n"
-                                  "<Imports><SearchPath>" + fs::absolute("mType/tests/testFiles/lib").generic_string() +
-                                  "</SearchPath></Imports>\n";
-                if (!package.empty())
-                    xml += "<Dependencies><Package Name=\"" + package + "\" Version=\"1.0.0\" /></Dependencies>\n";
-                const fs::path file = dir / (name + ".mtproj");
-                std::ofstream(file) << xml << "</Project>\n";
-                auto config = project::ProjectConfigParser().parse(file.string());
-                require(config != nullptr, "cannot parse " + file.string());
-                return config;
-            }
-
-            fs::path root;
-            RemoveOnExit cleanup;
-        };
-
-        void load(ScriptInterpreter& interp, vm::bytecode::BytecodeProgram program, const std::vector<fs::path>& libraries)
-        {
-            interp.loadFromProgram(std::move(program), false);
-            for (const auto& library : libraries) interp.loadLibraryWithDependencies(library.string());
-            interp.runStaticInitializersForLoadedPrograms();
         }
 
         void requireCall(ScriptInterpreter& interp, const std::string& className, const std::string& method,
@@ -167,7 +95,7 @@ namespace tests::testSuite
         void checkOsrOffsets(ScriptInterpreter& interp)
         {
             TempProjects projects("osr");
-            load(interp, projects.program(loopSource("AppLoop", "3")),
+            loadWithLibraries(interp, projects.program(loopSource("AppLoop", "3")),
                  {projects.library("LoopLib", loopSource("LibLoop", "1003"))});
             requireSameLoopOffsets(interp);
             for (const char* when : {"first", "again"})
@@ -197,7 +125,7 @@ namespace tests::testSuite
         void checkOsrFaultExit(ScriptInterpreter& interp)
         {
             TempProjects projects("fault");
-            load(interp, projects.program(faultSource("AppFault", "1500")),
+            loadWithLibraries(interp, projects.program(faultSource("AppFault", "1500")),
                  {projects.library("FaultLib", faultSource("LibFault", "1700"))});
             requireSameLoopOffsets(interp);
             for (const char* when : {"first", "again"})
@@ -224,7 +152,7 @@ namespace tests::testSuite
         void checkFieldCaches(ScriptInterpreter& interp)
         {
             TempProjects projects("fields");
-            load(interp, projects.program(fieldSource("AppField", "a")),
+            loadWithLibraries(interp, projects.program(fieldSource("AppField", "a")),
                  {projects.library("FieldLib", fieldSource("LibField", "b"))});
             requireSameLoopOffsets(interp);
             for (const int64_t count : {10, 10, 2000, 2000})
@@ -257,7 +185,7 @@ namespace tests::testSuite
         void checkFunctionNames(ScriptInterpreter& interp)
         {
             TempProjects projects("names");
-            load(interp, projects.program(methodSource("AppStep", "2")),
+            loadWithLibraries(interp, projects.program(methodSource("AppStep", "2")),
                  {projects.library("StepLib", methodSource("LibStep", "1002"))});
             for (const char* when : {"first", "again"})
             {
@@ -310,7 +238,7 @@ namespace tests::testSuite
             TempProjects projects("replace");
             const fs::path first = projects.library("CalcLib", calcSource("2"));
             const fs::path second = projects.library("CalcLib", calcSource("1002"), "v2");
-            load(interp, projects.program(callerSource(), "CalcLib"), {first});
+            loadWithLibraries(interp, projects.program(callerSource(), "CalcLib"), {first});
             for (int round = 0; round < 2; ++round)
             {
                 for (const char* when : {"with version 1", "with version 1 again"})
@@ -339,7 +267,7 @@ namespace tests::testSuite
             TempProjects projects("index");
             const fs::path calc = projects.library("CalcLib", calcSource("2"));
             const fs::path other = projects.library("LoopLib", loopSource("LibLoop", "5"));
-            load(interp, projects.program(callerSource(), "CalcLib"), {other, calc});
+            loadWithLibraries(interp, projects.program(callerSource(), "CalcLib"), {other, calc});
             requireCall(interp, "App", "run", 2000, 12000, "before");
             requireCall(interp, "LibLoop", "run", 2000, 10000, "before");
             interp.unloadLibrary("LoopLib");
@@ -366,7 +294,7 @@ namespace tests::testSuite
                 "    int t = 0;\n"
                 "    for (int i = 0; i < n; i++) { t = t + App::swap(i); }\n"
                 "    return t;\n  }\n}\n";
-            load(interp, projects.program(source, "CalcLib"), {calc});
+            loadWithLibraries(interp, projects.program(source, "CalcLib"), {calc});
             for (const char* when : {"first", "again"}) requireCall(interp, "App", "run", 5000, 15000, when);
         }
 
@@ -386,7 +314,7 @@ namespace tests::testSuite
                 "  public static function keep(int v): int { return v; }\n"
                 "  public static function bad(int n): int { return BackRunner::run(v -> App::drop(v)); }\n"
                 "  public static function good(int n): int { return BackRunner::run(v -> App::keep(v)); }\n}\n";
-            load(interp, projects.program(source, "BackLib"), {library});
+            loadWithLibraries(interp, projects.program(source, "BackLib"), {library});
             std::string error = "no error";
             try
             {
@@ -408,7 +336,7 @@ namespace tests::testSuite
             const fs::path library = projects.library("LoopLib", loopSource("LibLoop", "1003"));
             for (const int64_t literal : {3, 7, 11})
             {
-                load(interp, projects.program(loopSource("AppLoop", std::to_string(literal))), {library});
+                loadWithLibraries(interp, projects.program(loopSource("AppLoop", std::to_string(literal))), {library});
                 const std::string when = "with literal " + std::to_string(literal);
                 requireCall(interp, "AppLoop", "run", 2000, 2000 * literal, when);
                 requireCall(interp, "LibLoop", "run", 2000, 2006000, when);
@@ -422,10 +350,10 @@ namespace tests::testSuite
         {
             TempProjects projects("slot");
             const fs::path library = projects.library("LoopLib", loopSource("LibLoop", "1003"));
-            load(interp, projects.program(loopSource("AppFirst", "3")), {library});
+            loadWithLibraries(interp, projects.program(loopSource("AppFirst", "3")), {library});
             requireCall(interp, "AppFirst", "run", 2000, 6000, "first program");
             requireCall(interp, "LibLoop", "run", 2000, 2006000, "first program");
-            load(interp, projects.program(loopSource("AppOther", "7")), {});
+            loadWithLibraries(interp, projects.program(loopSource("AppOther", "7")), {});
             requireCall(interp, "AppOther", "run", 2000, 14000, "second program");
             requireCall(interp, "LibLoop", "run", 2000, 2006000, "second program");
         }

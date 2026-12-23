@@ -28,6 +28,10 @@ namespace runtime
             std::function<void()> callback;
             {
                 std::lock_guard<std::mutex> lock(inbox->mutex);
+                if (inbox->callbacks.empty())
+                {
+                    break;  // a callback ran the loop itself (runUntil)
+                }
                 callback = std::move(inbox->callbacks.front());
                 inbox->callbacks.pop_front();
             }
@@ -38,6 +42,10 @@ namespace runtime
             std::uint64_t id = 0;
             {
                 std::lock_guard<std::mutex> lock(inbox->mutex);
+                if (inbox->completed.empty())
+                {
+                    break;
+                }
                 id = inbox->completed.front();
                 inbox->completed.pop_front();
             }

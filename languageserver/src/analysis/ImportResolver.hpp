@@ -65,7 +65,7 @@ public:
     /**
      * Drop one file's cached parse, so the next resolution re-reads it.
      * Exact when only the file's content changed: an entry never embeds
-     * another file's symbols (a merge follows `nestedPaths` and loads each
+     * another file's symbols (a merge follows `nestedImports` and loads each
      * file's own entry), so no other entry goes stale.
      */
     void invalidate(const std::string& filePath);
@@ -111,14 +111,22 @@ public:
         std::string path;                 // as written, e.g. "./shapes/Circle.mt"
         bool library = false;             // `import lib ...`: not visible to the LS
         std::vector<std::string> names;   // selected names plus their aliases
+        errors::SourceLocation location;  // unknown when the document does not parse
     };
 
 private:
+    /** An import of a file: the file it names, how it names it, and where. */
+    struct NestedImport {
+        std::string path;     // canonical
+        std::string written;
+        errors::SourceLocation location;
+    };
+
     /** A parsed import target, cached by canonical path. */
     struct FileEntry {
         std::shared_ptr<environment::Environment> env;
         std::unordered_map<std::string, SymbolLocationInfo> locations;
-        std::vector<std::string> nestedPaths;          // its own imports, resolved
+        std::vector<NestedImport> nestedImports;       // its own imports that resolve
         std::unordered_set<std::string> typeNames;     // declared + selected + aliases
         bool selfComplete = true;                      // all its own imports resolved
         // MYT-442 — every top-level name it declares, plus its own selective
@@ -160,6 +168,12 @@ private:
                               const std::unordered_set<std::string>& visited, ImportSummary& summary);
     std::optional<errors::SourceLocation> importThatBrings(const ast::nodes::statements::ProgramNode& program,
                                                            const std::string& docPath, const std::string& file);
+
+    // ImportResolver_Cycles.cpp: an import that leads back to a file still
+    // being imported.
+    struct ImportWalk;
+    void reportCircularImport(const Document& doc, const std::string& docPath, ImportSummary& summary);
+    std::optional<NestedImport> circularImportBelow(const NestedImport& import, ImportWalk& walk);
 
     void reportMissingProxyLibrary(const Document& doc, const std::string& docPath,
                                    const std::unordered_set<std::string>& visited, ImportSummary& summary) const;

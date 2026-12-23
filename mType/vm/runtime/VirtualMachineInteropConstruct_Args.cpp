@@ -140,8 +140,7 @@ namespace vm::runtime
             if (lambdaMetadata && lambdaMetadata->isAsync)
             {
                 auto outerPromise = std::make_shared<value::AsyncPromiseValue>();
-                driveAsyncInvocation(outerPromise, entry.ip, callStackPrefix(entry.depth),
-                                     entry.finallyOffset, frameBase);
+                driveAsyncInvocation(outerPromise, entry);
                 return value::Value(
                     std::static_pointer_cast<value::PromiseValue>(outerPromise));
             }
@@ -149,7 +148,7 @@ namespace vm::runtime
             value::Value result = std::monostate{};
             if (controlFlowExecutor)
             {
-                if (!runNestedLoop(entry.depth, /*stopOnAwait=*/false, /*countInstructions=*/false, escaped))
+                if (!runNestedLoop(entry.depth, /*countInstructions=*/false, escaped))
                 {
                     std::rethrow_exception(std::move(*escaped));  // to the handlers below
                 }

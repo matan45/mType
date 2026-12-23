@@ -1,8 +1,6 @@
 #include "FieldInitializationValidator.hpp"
 #include <cstddef>
-#include "../../../ast/nodes/statements/ProgramNode.hpp"
-#include "../../../ast/nodes/statements/BlockNode.hpp"
-#include "../../../ast/nodes/statements/ImportNode.hpp"
+#include "../../../ast/utils/ImportClosure.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../../ast/nodes/classes/NewNode.hpp"
@@ -25,7 +23,9 @@ namespace vm::compiler::validation
 
         // Find all classes in the AST
         std::vector<ast::nodes::classes::ClassNode*> classes;
-        findAllClasses(root, classes);
+        ast::utils::forEachStatementInClosure(root, [&classes](ast::ASTNode* statement) {
+            if (auto* classNode = dynamic_cast<ast::nodes::classes::ClassNode*>(statement)) classes.push_back(classNode);
+        });
 
         // Analyze each class's field initializers to build dependency graph
         for (ast::nodes::classes::ClassNode* classNode : classes)
@@ -193,38 +193,5 @@ namespace vm::compiler::validation
         recursionStack.erase(currentClass);
         path.pop_back();
         return false;
-    }
-
-    void FieldInitializationValidator::findAllClasses(ast::ASTNode* node, std::vector<ast::nodes::classes::ClassNode*>& classes)
-    {
-        if (!node) return;
-
-        if (auto* classNode = dynamic_cast<ast::nodes::classes::ClassNode*>(node))
-        {
-            classes.push_back(classNode);
-            return;
-        }
-
-        if (auto* programNode = dynamic_cast<ast::ProgramNode*>(node))
-        {
-            for (const auto& stmt : programNode->getStatements())
-            {
-                findAllClasses(stmt.get(), classes);
-            }
-        }
-        else if (auto* blockNode = dynamic_cast<ast::BlockNode*>(node))
-        {
-            for (const auto& stmt : blockNode->getStatements())
-            {
-                findAllClasses(stmt.get(), classes);
-            }
-        }
-        else if (auto* importNode = dynamic_cast<ast::nodes::statements::ImportNode*>(node))
-        {
-            if (importNode->isResolved() && importNode->getImportedAST())
-            {
-                findAllClasses(importNode->getImportedAST(), classes);
-            }
-        }
     }
 }

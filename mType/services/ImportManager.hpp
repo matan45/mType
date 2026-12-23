@@ -22,6 +22,7 @@ namespace services
 
         // Track files currently being evaluated for circular import detection
         std::unordered_set<std::string> beingEvaluated;
+        bool circularImportsKept = false;
 
         // Cache parsed ASTs
         std::unordered_map<std::string, std::unique_ptr<ASTNode>> astCache;
@@ -133,8 +134,12 @@ namespace services
         // Get list of imported files
         std::vector<std::string> getImportedFiles() const;
 
-        // Recursively resolve all imports in an AST
+        // Recursively resolve all imports in an AST. Throws on a circular
+        // import, as ImportResolver does when a script is run.
         void resolveAllImports(ast::ASTNode* root);
+
+        // Resolve circular imports instead: the dependency graph shows them.
+        void keepCircularImports();
 
         // Library tracking
         bool isLibraryLoaded(const std::string& libraryName) const;
@@ -142,7 +147,6 @@ namespace services
 
     private:
         // Import resolution helpers
-        void handleResolvedImport(ast::ImportNode* importNode);
         void handleUnresolvedImport(ast::ImportNode* importNode, const std::string& filePath);
         void resolveImportsInChildren(ast::ASTNode* node);
 

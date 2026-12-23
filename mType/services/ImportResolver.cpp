@@ -6,6 +6,7 @@
 #include "../ast/nodes/classes/ClassNode.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../environment/registry/FunctionDefinition.hpp"
+#include "../errors/CircularImportException.hpp"
 #include <stdexcept>
 
 namespace services
@@ -36,20 +37,22 @@ namespace services
         {
             std::string filePath = importNode->getFilePath();
 
-            // Skip if already resolved
-            if (importNode->isResolved() && importNode->getImportedAST())
-            {
-                // Recursively resolve imports in the imported AST
-                resolveImports(importNode->getImportedAST());
-                return;
-            }
+            // A resolved import had the imports of its file resolved with it.
+            if (importNode->isResolved() && importNode->getImportedAST()) return;
 
             std::string resolvedPath = importManager->resolvePath(filePath);
 
             // Check for circular imports
             if (importManager->isBeingEvaluated(resolvedPath))
             {
-                throw std::runtime_error("Circular import detected: " + filePath);
+                throw errors::CircularImportException(filePath, importNode->getLocation());
+            }
+
+            // Another import has resolved this file.
+            if (importManager->isEvaluated(resolvedPath))
+            {
+                importNode->setImportedAST(importManager->parseAndCacheAST(filePath));
+                return;
             }
 
             // Mark as being evaluated

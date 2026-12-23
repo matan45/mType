@@ -16,6 +16,7 @@
 #include "../errors/AmbiguousCallException.hpp"
 #include "../errors/ArgumentException.hpp"
 #include "../errors/ArrayCreationException.hpp"
+#include "../errors/CircularImportException.hpp"
 #include "../errors/ClassNotFoundException.hpp"
 #include "../errors/ConstructorNotFoundException.hpp"
 #include "../errors/DivisionByZeroException.hpp"
@@ -145,6 +146,7 @@ namespace diagnostics::detail
     Diagnostic convertUndefined(const errors::UndefinedException& e);
     Diagnostic convertEnvironment(const errors::EnvironmentException& e);
     Diagnostic convertFile(const errors::FileException& e);
+    Diagnostic convertCircularImport(const errors::CircularImportException& e);
     Diagnostic convertArgument(const errors::ArgumentException& e);
     Diagnostic convertScript(const errors::ScriptException& e);
     Diagnostic convertUnknown(const std::exception& e);

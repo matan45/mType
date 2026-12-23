@@ -85,6 +85,23 @@ namespace project
         return entries;
     }
 
+    std::vector<std::string> DependencyGraph::roots() const
+    {
+        std::vector<std::string> roots = entryPoints();
+        for (const auto& cycle : findCycles())
+        {
+            const std::unordered_set<std::string> files(cycle.begin(), cycle.end());
+            const bool importedFromOutside = std::any_of(cycle.begin(), cycle.end(), [&](const std::string& file) {
+                const auto dependents = getDependents(file);
+                return std::any_of(dependents.begin(), dependents.end(),
+                                   [&](const DependencyEdge& reversed) { return files.count(reversed.to) == 0; });
+            });
+            if (!importedFromOutside) roots.push_back(*std::min_element(cycle.begin(), cycle.end()));
+        }
+        std::sort(roots.begin(), roots.end());
+        return roots;
+    }
+
     // Kahn's algorithm
     std::vector<std::string> DependencyGraph::topologicalOrder() const
     {
@@ -223,7 +240,10 @@ namespace project
                         scc.push_back(w);
                     } while (w != currentNode);
 
-                    if (scc.size() > 1)
+                    // One file is a cycle only when it imports itself.
+                    const bool importsItself = edges && std::any_of(edges->begin(), edges->end(),
+                        [&currentNode](const DependencyEdge& edge) { return edge.to == currentNode; });
+                    if (scc.size() > 1 || importsItself)
                     {
                         std::reverse(scc.begin(), scc.end());
                         sccs.push_back(std::move(scc));

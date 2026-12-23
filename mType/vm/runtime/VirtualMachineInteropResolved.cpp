@@ -120,33 +120,28 @@ namespace vm::runtime
     }
 
     value::Value VirtualMachine::runInteropFrame(const NestedEntry& entry, size_t frameBase, bool isAsync,
-                                                 bool stopOnAwait, std::optional<std::exception_ptr>& escaped)
+                                                 std::optional<std::exception_ptr>& escaped)
     {
         // MYT-113: an async body runs through nested awaits on continuations;
         // the caller gets a Promise of the whole body at once.
         if (isAsync)
         {
             auto outerPromise = std::make_shared<value::AsyncPromiseValue>();
-            driveAsyncInvocation(outerPromise, entry.ip, callStackPrefix(entry.depth), entry.finallyOffset, frameBase);
+            driveAsyncInvocation(outerPromise, entry);
             return value::Value(std::static_pointer_cast<value::PromiseValue>(outerPromise));
         }
 
         value::Value result = std::monostate{};
         if (controlFlowExecutor)
         {
-            if (!runNestedLoop(entry.depth, stopOnAwait, /*countInstructions=*/false, escaped))
+            if (!runNestedLoop(entry.depth, /*countInstructions=*/false, escaped))
             {
                 std::rethrow_exception(std::move(*escaped));  // to the interop call's handlers
             }
             requireFramesUnwound(entry.depth);  // MYT-636
-            const bool suspended = stopOnAwait && suspendedByAwait;
-            if (!suspended && stackManager->size() > frameBase)
+            if (stackManager->size() > frameBase)
             {
                 result = stackManager->pop();
-            }
-            while (!suspended && stackManager->size() > frameBase)
-            {
-                stackManager->pop();
             }
         }
         else
@@ -154,13 +149,6 @@ namespace vm::runtime
             result = interpretLoop();
         }
 
-        // A synchronous method that awaited anyway (kept for backwards
-        // compatibility): the event loop resumes it, so nothing is restored.
-        if (stopOnAwait && suspendedByAwait)
-        {
-            suspendedByAwait = false;
-            return result;
-        }
         restoreNestedEntry(entry);
         return result;
     }
@@ -190,7 +178,7 @@ namespace vm::runtime
         const size_t returnAddress = resolvedReturnAddress(entry.ip, entry.depth, controlFlowExecutor != nullptr,
                                                            target.isAsync, program->getInstructionCount());
         const size_t frameBase = enterResolvedFrame(target, receiver, args, returnAddress);
-        return runInteropFrame(entry, frameBase, target.isAsync, /*stopOnAwait=*/true, escaped);
+        return runInteropFrame(entry, frameBase, target.isAsync, escaped);
     }
 
     void VirtualMachine::runResolvedConstructor(const NestedEntry& entry,
@@ -206,7 +194,7 @@ namespace vm::runtime
         const size_t returnAddress = resolvedReturnAddress(entry.ip, entry.depth, controlFlowExecutor != nullptr,
                                                            /*isAsync=*/false, program->getInstructionCount());
         const size_t frameBase = enterResolvedFrame(target, &instance, args, returnAddress);
-        runInteropFrame(entry, frameBase, /*isAsync=*/false, /*stopOnAwait=*/false, escaped);
+        runInteropFrame(entry, frameBase, /*isAsync=*/false, escaped);
     }
 
     value::Value VirtualMachine::invokeResolved(const utils::ResolvedCallTarget& target,

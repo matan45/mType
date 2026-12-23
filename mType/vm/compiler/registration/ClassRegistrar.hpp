@@ -72,6 +72,9 @@ namespace vm::compiler::registration
         // Metadata extraction
         bytecode::BytecodeProgram::ClassMetadata extractClassMetadata(ast::ClassNode* classNode) const;
 
+        // Registers the class's static methods as callable functions.
+        void registerStaticMethodFunctions(const ast::ClassNode& classNode) const;
+
         // A static method's callable-function entries (mangled and bare).
         void registerStaticMethodFunction(const ast::MethodNode& method, const std::string& ownerClassName) const;
 
@@ -89,6 +92,9 @@ namespace vm::compiler::registration
 
         // Helper methods
         void registerSingleClass(ast::ClassNode* classNode);
+        // MYT-718: throws when the registered class of this name is a linked
+        // library's, and another one than `classNode` declares.
+        void requireSameAsLibraryClass(ast::ClassNode* classNode) const;
         void registerSingleClassConstructors(
             ast::ClassNode* classNode,
             std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDef
