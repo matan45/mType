@@ -26,7 +26,7 @@ namespace vm::compiler::registration
     void ClassRegistrar::beginProgram()
     {
         methodsChangingThis.clear();
-        implementsValidated.clear();
+        inheritanceValidated.clear();
     }
 
     void ClassRegistrar::registerClassesForBytecode(ast::ASTNode* node)
