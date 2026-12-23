@@ -21,8 +21,7 @@
 #include <cstdint>
 #include <memory>
 
-// GET_FIELD / SET_FIELD slow-path helpers with the field inline cache
-// (split out of JitHelpers_ObjectFields.cpp).
+// GET_FIELD / SET_FIELD slow-path helpers with the field inline cache.
 namespace vm::jit
 {
     using vm::runtime::utils::FieldBinding;
@@ -114,7 +113,12 @@ namespace vm::jit
         auto field = FieldBinding::resolve(
             instance, fieldName, FieldBinding::declaringClass(*ctx->program, instruction));
         if (!field)
-            throw errors::FieldNotFoundException(fieldName, instance.getClassDefinition()->getName());
+        {
+            // MYT-719: the interpreter's error, with this site's location.
+            const auto* loc = ctx->program->getSourceLocation(ip);
+            throw errors::FieldNotFoundException(fieldName, instance.getClassDefinition()->getName(),
+                loc ? errors::SourceLocation(loc->filename, loc->line, loc->column) : errors::SourceLocation());
+        }
         return field;
     }
 

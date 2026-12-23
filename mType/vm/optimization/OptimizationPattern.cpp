@@ -133,7 +133,6 @@ namespace vm::optimization
             case OpCode::LT_INT:
             case OpCode::GT_INT:
             case OpCode::ARRAY_GET:
-            case OpCode::ARRAY_GET_ALIAS:
             case OpCode::SWAP:
                 return 2;
 
@@ -213,7 +212,6 @@ namespace vm::optimization
             case OpCode::LT_INT:
             case OpCode::GT_INT:
             case OpCode::ARRAY_GET:
-            case OpCode::ARRAY_GET_ALIAS:
             case OpCode::NEG:
             case OpCode::INT_TO_FLOAT:
             case OpCode::NOT:

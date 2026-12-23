@@ -212,18 +212,8 @@ namespace vm::bytecode
         // === Array Operations (85-94) ===
         NEW_ARRAY,          // Create new array (operand: size on stack)
         NEW_ARRAY_MULTI,    // Create multi-dimensional array
-        ARRAY_GET,          // Get array element at index (non-materializing; transient consumer)
-        ARRAY_GET_ALIAS,    // MYT-303: ARRAY_GET followed by STORE_LOCAL (peephole).
-                            // Reads like ARRAY_GET since MYT-655; the slot stays
-                            // because opcodes are serialized by number.
+        ARRAY_GET,          // Get array element at index
         ARRAY_SET,          // Set array element at index
-        // MYT-612: the typed int-array opcodes were never emitted by the
-        // compiler or any pass and are gone. The enum slots stay (as
-        // RESERVED_*) because opcodes are serialized as their uint8_t value:
-        // removing them would renumber every later opcode. The .mtc reader
-        // rejects them.
-        RESERVED_ARRAY_GET_INT,
-        RESERVED_ARRAY_SET_INT,
         ARRAY_LENGTH,       // Get array length
         ARRAY_LITERAL,      // Create array from literal values (operand: count)
 
@@ -231,9 +221,7 @@ namespace vm::bytecode
         ARRAY_GET_FIELD,    // Get array[index].field
         ARRAY_SET_FIELD,    // Set array[index].field = value
 
-        // Fused local-array operations (eliminates array copy/destroy overhead)
-        RESERVED_ARRAY_GET_INT_LOCAL,  // MYT-612: removed (see RESERVED_ARRAY_GET_INT)
-        RESERVED_ARRAY_SET_INT_LOCAL,  // MYT-612: removed (see RESERVED_ARRAY_GET_INT)
+        // Fused local-array operation (eliminates array copy/destroy overhead)
         ARRAY_LENGTH_LOCAL,   // arr from local, push length (operand: local index)
 
         // === Lambda Operations (95-99) ===
@@ -589,16 +577,11 @@ namespace vm::bytecode
             case OpCode::NEW_ARRAY: return "NEW_ARRAY";
             case OpCode::NEW_ARRAY_MULTI: return "NEW_ARRAY_MULTI";
             case OpCode::ARRAY_GET: return "ARRAY_GET";
-            case OpCode::ARRAY_GET_ALIAS: return "ARRAY_GET_ALIAS";
             case OpCode::ARRAY_SET: return "ARRAY_SET";
-            case OpCode::RESERVED_ARRAY_GET_INT: return "RESERVED_ARRAY_GET_INT";
-            case OpCode::RESERVED_ARRAY_SET_INT: return "RESERVED_ARRAY_SET_INT";
             case OpCode::ARRAY_LENGTH: return "ARRAY_LENGTH";
             case OpCode::ARRAY_LITERAL: return "ARRAY_LITERAL";
             case OpCode::ARRAY_GET_FIELD: return "ARRAY_GET_FIELD";
             case OpCode::ARRAY_SET_FIELD: return "ARRAY_SET_FIELD";
-            case OpCode::RESERVED_ARRAY_GET_INT_LOCAL: return "RESERVED_ARRAY_GET_INT_LOCAL";
-            case OpCode::RESERVED_ARRAY_SET_INT_LOCAL: return "RESERVED_ARRAY_SET_INT_LOCAL";
             case OpCode::ARRAY_LENGTH_LOCAL: return "ARRAY_LENGTH_LOCAL";
 
             case OpCode::LAMBDA: return "LAMBDA";

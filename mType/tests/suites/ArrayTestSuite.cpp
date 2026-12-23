@@ -712,6 +712,14 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-654 Array Object Methods In OSR Loops And A Hot Method",
                         passPath + "myt654ArrayObjectMethodsOsr.mt");
 
+        // === MYT-729: ARRAY_GET_ALIAS and the storage operand are gone ===
+        addOutputVerificationTest("MYT-729 Element Into A Local In A Hot Loop",
+                        passPath + "myt729ElementIntoLocalMtc.mt");
+        addMtcRoundTripTest("MYT-729 Element Into A Local In A Hot Loop (.mtc)",
+                        passPath + "myt729ElementIntoLocalMtc.mt");
+        addOutputVerificationTest("MYT-729 Array Creation Of T[], T[][] And A Literal",
+                        passPath + "myt729ArrayCreationOperands.mt");
+
         // === MYT-655: an object array holds the objects, at every size ===
         // `new T[n]` with n >= 16 stored one column per field in the
         // interpreter: fresh slots were default objects (null in JIT code),

@@ -71,32 +71,6 @@ namespace vm::runtime
                 context, "ARRAY_GET: Invalid array type");
         }
 
-        // MYT-303: arr[i] stored straight into a local. Reads like ARRAY_GET:
-        // every load hands out the stored object itself (MYT-655). Emitted by
-        // the peephole pass when an ARRAY_GET is followed by STORE_LOCAL.
-        inline void handleArrayGetAlias() {
-            value::Value indexVal = context.stackManager->pop();
-            int64_t index = value::asInt(indexVal);
-
-            value::Value arrayVal = context.stackManager->pop();
-
-            if (value::isNativeArray(arrayVal)) {
-                getNativeArrayElement(value::asNativeArray(arrayVal), index);
-                return;
-            }
-            if (value::isFlatMultiArray(arrayVal)) {
-                getFlatMultiArrayElement(value::asFlatMultiArray(arrayVal), index);
-                return;
-            }
-            if (value::isSparseMultiArray(arrayVal)) {
-                getSparseMultiArrayElement(value::asSparseMultiArray(arrayVal), index);
-                return;
-            }
-
-            utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                context, "ARRAY_GET_ALIAS: Invalid array type");
-        }
-
         inline void handleArraySet() {
             value::Value valueToSet = context.stackManager->pop();
             value::Value indexVal = context.stackManager->pop();

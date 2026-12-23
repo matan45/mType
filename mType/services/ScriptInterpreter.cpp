@@ -284,6 +284,7 @@ namespace services
         }
 
         cachedBytecodeProgram.reset();
+        definitionsPending = false;
 
         if (vm)
         {

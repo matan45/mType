@@ -29,11 +29,6 @@ namespace value
     class ValueObject;
 }
 
-namespace mType::value::arrays
-{
-    class FlatMultiObjectArray;
-}
-
 
 namespace value
 {
@@ -156,8 +151,6 @@ namespace value
         Value(std::shared_ptr<FlatMultiArray>&& p);
         Value(const std::shared_ptr<SparseMultiArray>& p);
         Value(std::shared_ptr<SparseMultiArray>&& p);
-        Value(const std::shared_ptr<mType::value::arrays::FlatMultiObjectArray>& p);
-        Value(std::shared_ptr<mType::value::arrays::FlatMultiObjectArray>&& p);
         Value(const std::shared_ptr<vm::runtime::BytecodeLambda>& p);
         Value(std::shared_ptr<vm::runtime::BytecodeLambda>&& p);
         Value(const std::shared_ptr<PromiseValue>& p);
@@ -445,10 +438,6 @@ namespace value
     inline bool isSparseMultiArray(const Value& v) noexcept
     {
         return v.tag() == ValueType::ARRAY && v.rawBridge()->kind() == BridgeKind::SPARSE_MULTI_ARRAY;
-    }
-    inline bool isFlatMultiObjectArray(const Value& v) noexcept
-    {
-        return v.tag() == ValueType::ARRAY && v.rawBridge()->kind() == BridgeKind::FLAT_MULTI_OBJECT_ARRAY;
     }
     inline int64_t asInt(const Value& v) noexcept { return v.rawInt(); }
     inline double asFloat(const Value& v) noexcept { return v.rawFloat(); }

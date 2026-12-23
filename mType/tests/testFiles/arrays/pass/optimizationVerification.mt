@@ -208,7 +208,7 @@ for (int i = 0; i < 4; i = i + 1) {
 }
 print("2D String Matrix [2][3]: " + stringMatrix[2][3]);
 
-// 2D object array (SoA with FlatMultiObjectArray)
+// 2D object array
 Vector3[][] vectors = new Vector3[5][4];
 for (int i = 0; i < 5; i = i + 1) {
     for (int j = 0; j < 4; j = j + 1) {
@@ -228,7 +228,7 @@ for (int i = 0; i < 3; i = i + 1) {
 }
 print("3D Int Cube [2][1][2]: " + intCube[2][1][2]);
 
-// 3D object array (SoA with FlatMultiObjectArray)
+// 3D object array
 Employee[][][] empCube = new Employee[2][3][3];
 for (int i = 0; i < 2; i = i + 1) {
     for (int j = 0; j < 3; j = j + 1) {
@@ -352,7 +352,7 @@ print("All optimization modes verified:");
 print("  [✓] SIMD for int/float/bool arrays (size >= 16)");
 print("  [✓] StringPool for string arrays (size >= 16)");
 print("  [✓] SoA for object arrays (size >= 16)");
-print("  [✓] FlatMultiObjectArray for multi-dimensional objects");
+print("  [✓] Flat storage for multi-dimensional objects");
 print("  [✓] Threshold-based optimization selection");
 print("  [✓] Multi-dimensional array optimizations (2D, 3D)");
 print("  [✓] Mixed workload handling");

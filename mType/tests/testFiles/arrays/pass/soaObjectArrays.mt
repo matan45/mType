@@ -91,7 +91,7 @@ for (int i = 0; i < 10; i = i + 1) {
 print("Small Person[5] ID: " + smallPeople[5].id); // Expected: 5
 
 // ============================================
-// 2D SoA Object Arrays - FlatMultiObjectArray
+// 2D Object Arrays
 // ============================================
 
 // Test 2.1: Person Array (2D) - 4x5 = 20 elements with SoA
@@ -129,7 +129,7 @@ for (int i = 0; i < 4; i = i + 1) {
 print("Total Salary (2D Grid): " + totalSalary); // Expected: 1195000.0
 
 // ============================================
-// 3D SoA Object Arrays - High-dimensional FlatMultiObjectArray
+// 3D Object Arrays
 // ============================================
 
 // Test 3.1: Point2D Array (3D) - 3x3x3 = 27 elements (>= 16, uses SoA)

@@ -25,7 +25,6 @@
 #include "FlatMultiArray.hpp"
 #include "SparseMultiArray.hpp"
 #include "PromiseValue.hpp"
-#include "arrays/object/FlatMultiObjectArray.hpp"
 #include <cassert>
 
 namespace value
@@ -66,13 +65,6 @@ namespace value
     {
         assert(isSparseMultiArray(v) && "asSparseMultiArray(): tag/kind must be ARRAY/SPARSE_MULTI_ARRAY");
         using Bridge = TypedBridge<BridgeKind::SPARSE_MULTI_ARRAY, std::shared_ptr<SparseMultiArray>>;
-        return static_cast<Bridge*>(v.rawBridge())->get();
-    }
-    inline const std::shared_ptr<mType::value::arrays::FlatMultiObjectArray>& asFlatMultiObjectArray(const Value& v)
-    {
-        assert(isFlatMultiObjectArray(v) && "asFlatMultiObjectArray(): tag/kind must be ARRAY/FLAT_MULTI_OBJECT_ARRAY");
-        using Bridge = TypedBridge<BridgeKind::FLAT_MULTI_OBJECT_ARRAY,
-                                   std::shared_ptr<mType::value::arrays::FlatMultiObjectArray>>;
         return static_cast<Bridge*>(v.rawBridge())->get();
     }
     inline const std::shared_ptr<PromiseValue>& asPromise(const Value& v)

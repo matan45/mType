@@ -30,6 +30,22 @@ namespace project::mtclib
                     [&](const std::string&, const auto& definition) { return isOwn(definition); });
             }
         }
+
+        // MYT-719: a main-program class holds its parent weakly; unloading the
+        // parent's library would leave it without inherited members.
+        void requireNoMainSubclass(const std::string& libraryName, const environment::Environment& env)
+        {
+            const auto classRegistry = env.getClassRegistry();
+            for (const auto& name : classRegistry->getAllItemNames()) {
+                const auto classDef = classRegistry->findClass(name);
+                const auto parent = classDef ? classDef->getParentClass() : nullptr;
+                if (parent && classDef->getOrigin().library.empty() && parent->getOrigin().library == libraryName) {
+                    throw std::runtime_error(
+                        "Cannot unload library '" + libraryName + "': class '" + name +
+                        "' extends its class '" + parent->getName() + "'");
+                }
+            }
+        }
     }
 
     TransitiveDependencyLoader::TransitiveDependencyLoader(const std::string& projectRoot)
@@ -76,6 +92,8 @@ namespace project::mtclib
                 }
             }
         }
+
+        requireNoMainSubclass(libraryName, *env);
 
         // Remove exported symbols from registries
         auto functionRegistry = env->getFunctionRegistry();

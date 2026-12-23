@@ -81,27 +81,6 @@ namespace debugger {
         return DebugVariable(name, valueStr, "array[sparse]", true, refId);
     }
 
-    DebugVariable VariableInspector::formatFlatMultiObjectArray(
-        const std::string& name,
-        std::shared_ptr<mType::value::arrays::FlatMultiObjectArray> arr) {
-
-        if (!arr) {
-            return DebugVariable(name, "[null]", "array[objects]", false, 0);
-        }
-
-        int64_t refId = storeFlatMultiObjectArrayReference(arr);
-
-        auto dims = arr->getDimensions();
-        std::string dimStr;
-        for (size_t i = 0; i < dims.size(); ++i) {
-            if (i > 0) dimStr += "x";
-            dimStr += std::to_string(dims[i]);
-        }
-        std::string valueStr = "[" + dimStr + " objects]";
-
-        return DebugVariable(name, valueStr, "array[objects]", true, refId);
-    }
-
     std::vector<DebugVariable> VariableInspector::getObjectFields(
         std::shared_ptr<runtimeTypes::klass::ObjectInstance> obj) {
 
@@ -275,55 +254,6 @@ namespace debugger {
             elements.push_back(DebugVariable(
                 "[...]",
                 "(" + std::to_string(total - shown) + " more elements)",
-                "info",
-                false,
-                0
-            ));
-        }
-
-        return elements;
-    }
-
-    std::vector<DebugVariable> VariableInspector::getFlatMultiObjectArrayElements(
-        std::shared_ptr<mType::value::arrays::FlatMultiObjectArray> arr) {
-
-        std::vector<DebugVariable> elements;
-
-        if (!arr) {
-            return elements;
-        }
-
-        auto dims = arr->getDimensions();
-        if (dims.empty()) {
-            return elements;
-        }
-
-        size_t firstDimSize = dims[0];
-        size_t displayCount = std::min(firstDimSize, constants::MAX_ARRAY_DISPLAY_ELEMENTS);
-
-        for (size_t i = 0; i < displayCount; ++i) {
-            try {
-                std::vector<size_t> indices(dims.size(), 0);
-                indices[0] = i;
-                value::Value element = arr->get(indices);
-
-                std::string indexName = "[" + std::to_string(i) + "]";
-                elements.push_back(formatValue(indexName, element));
-            } catch (...) {
-                elements.push_back(DebugVariable(
-                    "[" + std::to_string(i) + "]",
-                    "<error>",
-                    "unknown",
-                    false,
-                    0
-                ));
-            }
-        }
-
-        if (firstDimSize > displayCount) {
-            elements.push_back(DebugVariable(
-                "[...]",
-                "(" + std::to_string(firstDimSize - displayCount) + " more elements)",
                 "info",
                 false,
                 0

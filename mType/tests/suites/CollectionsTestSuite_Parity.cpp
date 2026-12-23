@@ -1,6 +1,7 @@
 #include "CollectionsTestSuite.hpp"
 #include "../testFramework/LauncherSearchPaths.hpp"
 #include "../testFramework/InProcessLibraryConsumer.hpp"
+#include "../testFramework/LibraryConsumerExe.hpp"
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -72,38 +73,6 @@ namespace tests::testSuite
             return out;
         }
 
-        std::string findLauncher()
-        {
-#ifdef _WIN32
-            const std::string launcherName = "mtype-launcher.exe";
-#else
-            const std::string launcherName = "mtype-launcher";
-#endif
-            for (const auto& candidate : ::tests::launcherSearchPaths("mtype-launcher", launcherName))
-                if (fs::exists(candidate)) return candidate;
-            throw std::runtime_error("SKIP: mtype-launcher not found (build it first)");
-        }
-
-        std::string runAndCapture(const std::string& exePath)
-        {
-            const std::string command = "\"" + exePath + "\" 2>&1";
-#ifdef _WIN32
-            FILE* pipe = _popen(command.c_str(), "r");
-#else
-            FILE* pipe = popen(command.c_str(), "r");
-#endif
-            if (!pipe) throw std::runtime_error("cannot run " + exePath);
-            std::string output;
-            char buffer[256];
-            while (fgets(buffer, sizeof(buffer), pipe)) output += buffer;
-#ifdef _WIN32
-            _pclose(pipe);
-#else
-            pclose(pipe);
-#endif
-            return output;
-        }
-
         // Builds parity/lib as ParityLib.mtcLib and places it in the
         // consumer's libs/ (both removed by `cleanup`). Returns the copy.
         fs::path installParityLib(const fs::path& consumerRoot, RemoveOnExit& cleanup)
@@ -122,7 +91,7 @@ namespace tests::testSuite
 
         // MYT-636: what the exe launcher does with its embedded program, in
         // this process and so in the tier the test runs in (the launcher
-        // always runs with the JIT): the consumer compiled against the
+        // runs without the JIT): the consumer compiled against the
         // .mtcLib, the library loaded beside it, static initializers, then
         // App.main.
         void runLibraryConsumerInProcess(services::ScriptInterpreter& interp, const std::string& consumerDir,
@@ -145,22 +114,8 @@ namespace tests::testSuite
             RemoveOnExit cleanup;
             const fs::path consumerRoot = kParity + consumerDir;
             installParityLib(consumerRoot, cleanup);
-            project::ProjectConfigParser parser;
-            auto config = parser.parse((consumerRoot / (consumerName + ".mtproj")).string());
-            if (!config) throw std::runtime_error("cannot parse " + consumerName + ".mtproj");
-            const fs::path out = fs::path(config->projectRoot) / config->output.directory;
-            cleanup.paths.push_back(out);
-#ifdef _WIN32
-            const std::string exePath = (out / (consumerName + ".exe")).string();
-#else
-            const std::string exePath = (out / consumerName).string();
-#endif
-            auto result = project::ProjectBuilder().buildExecutable(*config, exePath, findLauncher());
-            if (!result.success)
-                throw std::runtime_error(consumerName + " build failed: " +
-                                         (result.errors.empty() ? "unknown" : result.errors[0]));
-
-            requireSameOutput(consumerName, consumerRoot, runAndCapture(exePath));
+            requireSameOutput(consumerName, consumerRoot,
+                              runConsumerExe((consumerRoot / (consumerName + ".mtproj")).string(), cleanup));
         }
     }
 
