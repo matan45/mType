@@ -1,4 +1,4 @@
-﻿#include "ClassTestSuite.hpp"
+#include "ClassTestSuite.hpp"
 
 namespace tests::testSuite
 {
@@ -791,5 +791,13 @@ namespace tests::testSuite
                         passPath + "myt650NativeObjectMethods.mt");
         addOutputVerificationTest("MYT-650 lib/Object.mt Bodies Still Win When Imported",
                         passPath + "myt650ObjectLibImported.mt");
+
+        // === MYT-726: equality covers inherited fields; super.m() finds it ===
+        for (const char* fixture : {"myt726InheritedFieldEquality", "myt726ShadowedFieldEquality",
+                                    "myt726CyclicEquality"})
+        {
+            addOutputVerificationTest(std::string("MYT-726 ") + fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest(std::string("MYT-726 ") + fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
     }
 }
