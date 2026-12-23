@@ -20,16 +20,14 @@ class Base {
 }
 
 class Middle extends Base {
-    public constructor(int t) {
-        super(t);
+    public constructor(int t) : super(t) {
     }
 }
 
 class Leaf extends Middle {
     private int extra;
 
-    public constructor(int t, int e) {
-        super(t);
+    public constructor(int t, int e) : super(t) {
         this.extra = e;
     }
 }
