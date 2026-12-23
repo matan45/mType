@@ -61,7 +61,7 @@ namespace vm::optimization
         const std::string& type =
             program.getConstantPool().getString(static_cast<uint32_t>(creation.inlineOperands[0]));
         // An object's class is no type parameter, an array's element type can be.
-        const bool isArray = creation.opcode == OpCode::NEW_ARRAY || creation.opcode == OpCode::NEW_ARRAY_MULTI;
+        const bool isArray = creation.opcode == OpCode::NEW_ARRAY_MULTI;
         const size_t from = isArray ? 0 : type.find('<');
         const bool isPrimitive = type == "int" || type == "float" || type == "bool" || type == "string";
         if (from == std::string::npos || isPrimitive)

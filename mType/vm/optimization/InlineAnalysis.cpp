@@ -152,6 +152,9 @@ namespace vm::optimization
                     break;
 
                 case OpCode::NEW_ARRAY:
+                    if (instr.numOperands() > 1)  // marked: names a type parameter
+                        return InlineDecision::HAS_UNSUPPORTED_OPCODE;
+                    break;
                 case OpCode::NEW_ARRAY_MULTI:
                     if (CalleeTypeParameters::namedBy(program, callee, instr))
                         return InlineDecision::HAS_UNSUPPORTED_OPCODE;

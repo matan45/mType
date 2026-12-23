@@ -13,7 +13,8 @@ namespace vm::runtime
     bool TypeExecutor::isInstanceOfBoundType(const value::Value& val, const std::string& typeText)
     {
         if (utils::isBareTypeName(typeText)) {
-            return checkInstanceOfByName(val, resolveTypeParameter(typeText), environment);
+            std::string storage;
+            return checkInstanceOfByName(val, resolveTypeParameter(typeText, storage), environment);
         }
         const std::string bound = context.callStack.empty()
             ? typeText

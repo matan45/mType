@@ -23,7 +23,7 @@ namespace vm::runtime
         return checkInstanceofObject(val, targetTypeName, env.get());
     }
 
-    std::string TypeExecutor::resolveTypeParameter(const std::string& paramName) {
+    const std::string& TypeExecutor::resolveTypeParameter(const std::string& paramName, std::string& storage) {
         // Per-frame precedence (typeArgBindings, then receiver class-level
         // bindings) lives in utils::resolveTypeParamInFrame so the JIT helpers
         // can share it. Walk innermost frame outward.
@@ -35,8 +35,8 @@ namespace vm::runtime
         }
 
         for (auto it = callStack.rbegin(); it != callStack.rend(); ++it) {
-            if (auto resolved = utils::resolveTypeParamInFrame(*it, paramName)) {
-                return std::move(*resolved);
+            if (const auto* resolved = utils::resolveTypeParamInFrame(*it, paramName, storage)) {
+                return *resolved;
             }
         }
 
@@ -128,9 +128,10 @@ namespace vm::runtime
     void TypeExecutor::handleCastTypeParam(const bytecode::BytecodeProgram::Instruction& instr) {
         const std::string& paramName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
 
-        std::string resolved;
+        std::string storage;
+        const std::string* resolved = nullptr;
         try {
-            resolved = resolveTypeParameter(paramName);
+            resolved = &resolveTypeParameter(paramName, storage);
         } catch (const errors::RuntimeException&) {
             // Phase 1 generics: free generic functions don't have reified
             // type parameters at runtime — cast to an erased type parameter
@@ -143,7 +144,7 @@ namespace vm::runtime
         // degrades to RuntimeException when lib/exceptions is not loaded),
         // which dropped the value from the stack and hid the error.
         value::Value val = context.stackManager->pop();
-        context.stackManager->push(castValueToTypeName(val, resolved));
+        context.stackManager->push(castValueToTypeName(val, *resolved));
     }
 
     // MYT-601: one cast routine for CAST, CAST_TYPEPARAM and the JIT's

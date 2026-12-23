@@ -142,7 +142,8 @@ namespace vm::runtime
             throw errors::RuntimeException("JIT multi-array fallback: no program loaded");
         }
         const std::string& writtenType = namesProgram->getConstantPool().getString(typeNameIndex);
-        const auto boundType = utils::resolvedElementType(writtenType, callStack);
-        return ArrayExecutor::buildMultiArray(boundType ? *boundType : writtenType, dimensions, totalDimensions);
+        std::string storage;
+        return ArrayExecutor::buildMultiArray(utils::createdElementType(writtenType, callStack, storage),
+                                              dimensions, totalDimensions);
     }
 }

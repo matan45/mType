@@ -229,7 +229,9 @@ namespace tests::testSuite
             "",
             [](ScriptAPI&) {
                 const auto program = compileFile("mType/tests/testFiles/arrays/pass/myt729ArrayCreationOperands.mt");
-                requireOperandCounts(program, "Maker::one", OpCode::NEW_ARRAY, 1);
+                // The second operand of `new T[n]` marks the type parameter.
+                requireOperandCounts(program, "Maker::one", OpCode::NEW_ARRAY, 2);
+                requireOperandCounts(program, "Maker::cells", OpCode::NEW_ARRAY, 1);
                 requireOperandCounts(program, "Maker::grid", OpCode::NEW_ARRAY_MULTI, 3);
                 requireOperandCounts(program, "literal", OpCode::NEW_ARRAY, 1);
             });

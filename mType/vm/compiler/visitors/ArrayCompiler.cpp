@@ -13,6 +13,7 @@
 #include "../../../types/TypeDescriptors.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "ArrayLiteralElementType.hpp"
+#include "GenericScopeHelper.hpp"
 #include "BoxUnboxing.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "NumericWidening.hpp"
@@ -56,8 +57,14 @@ namespace vm::compiler::visitors
 
             size_t typeNameIndex = ctx.program.getConstantPool().addString(elementTypeName);
 
-            // Emit NEW_ARRAY with element type and source location
-            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, static_cast<uint64_t>(typeNameIndex), node);
+            // A second operand marks an element type that names a type
+            // parameter: what it stands for is looked up when it runs.
+            if (mentionsTypeParamInScope(ctx, elementTypeName)) {
+                ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, static_cast<uint64_t>(typeNameIndex),
+                                             uint64_t{1}, node);
+            } else {
+                ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, static_cast<uint64_t>(typeNameIndex), node);
+            }
         }
         else {
             // Multi-dimensional array: new Type[size1][size2]...

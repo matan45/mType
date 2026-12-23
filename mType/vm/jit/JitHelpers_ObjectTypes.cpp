@@ -248,10 +248,11 @@ namespace vm::jit
         }
 
         const std::string& paramName = ctx->program->getConstantPool().getString(paramNameIndex);
-        std::string resolved;
+        std::string storage;
+        const std::string* resolved = nullptr;
         try
         {
-            resolved = typeExecutor->resolveTypeParameter(paramName);
+            resolved = &typeExecutor->resolveTypeParameter(paramName, storage);
         }
         catch (const errors::RuntimeException&)
         {
@@ -262,7 +263,7 @@ namespace vm::jit
         try
         {
             value::Value cast = typeExecutor->castValueAt(
-                *src, resolved, ctx->program, static_cast<size_t>(ip));
+                *src, *resolved, ctx->program, static_cast<size_t>(ip));
             *dest = std::move(cast);
         }
         catch (...)

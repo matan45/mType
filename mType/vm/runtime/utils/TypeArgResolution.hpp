@@ -35,7 +35,7 @@ namespace vm::runtime::utils
     {
         const auto* receiver = frame.getThisInstanceRaw();
         const auto* receiverClass = receiver ? receiver->getClassDefinitionRaw() : nullptr;
-        return receiverClass && !frame.definingClassName.empty() &&
+        return receiverClass && receiverClass->hasParentClass() && !frame.definingClassName.empty() &&
                receiverClass->getName() != frame.definingClassName;
     }
 
@@ -49,28 +49,30 @@ namespace vm::runtime::utils
     //      level reified bindings on the receiver), seen from the class that
     //      declares the running method.
     //
-    // Returns the concrete type name, or nullopt if no binding for
-    // `paramName` exists in any source.
-    inline std::optional<std::string> resolveTypeParamInFrame(
+    // Returns the concrete type name, or null if no binding for `paramName`
+    // exists in any source. It points into the frame's bindings (a copy per
+    // type test cost 15%), or to `storage` for a name that had to be composed:
+    // use it before the frame ends.
+    inline const std::string* resolveTypeParamInFrame(
         const CallFrame& frame,
-        const std::string& paramName)
+        const std::string& paramName,
+        std::string& storage)
     {
-        const auto find = [&](const TypeArgMap& bindings) -> std::optional<std::string>
+        const auto find = [&](const TypeArgMap& bindings) -> const std::string*
         {
             const auto it = bindings.find(paramName);
-            return it == bindings.end() || it->second.empty() ? std::nullopt
-                                                              : std::optional<std::string>(it->second);
+            return it == bindings.end() || it->second.empty() ? nullptr : &it->second;
         };
         if (frame.typeArgBindings)
         {
-            if (auto bound = find(*frame.typeArgBindings))
+            if (const auto* bound = find(*frame.typeArgBindings))
             {
                 return bound;
             }
         }
         if (frame.originatingLambda && frame.originatingLambda->typeArgBindings)
         {
-            if (auto bound = find(*frame.originatingLambda->typeArgBindings))
+            if (const auto* bound = find(*frame.originatingLambda->typeArgBindings))
             {
                 return bound;
             }
@@ -78,10 +80,19 @@ namespace vm::runtime::utils
         const auto* receiver = frame.getThisInstanceRaw();
         if (!receiver)
         {
-            return std::nullopt;
+            return nullptr;
         }
-        return runsInheritedMethod(frame) ? inheritedTypeArgument(*receiver, frame.definingClassName, paramName)
-                                          : find(receiver->getGenericTypeBindings());
+        if (!runsInheritedMethod(frame))
+        {
+            return find(receiver->getGenericTypeBindings());
+        }
+        auto inherited = inheritedTypeArgument(*receiver, frame.definingClassName, paramName);
+        if (!inherited)
+        {
+            return nullptr;
+        }
+        storage = std::move(*inherited);
+        return &storage;
     }
 
     // MYT-630: the explicit type arguments of an instance-method call are
@@ -160,15 +171,18 @@ namespace vm::runtime::utils
 
         if (isBareTypeName(rawValue))
         {
-            return resolveTypeParamInFrame(frame, rawValue);
+            std::string storage;
+            const auto* bound = resolveTypeParamInFrame(frame, rawValue, storage);
+            return bound ? std::optional<std::string>(*bound) : std::nullopt;
         }
 
         std::string out;
         out.reserve(rawValue.size());
         std::string token;
+        std::string storage;
         auto flush = [&]() {
             if (token.empty()) return;
-            const auto resolved = resolveTypeParamInFrame(frame, token);
+            const auto* resolved = resolveTypeParamInFrame(frame, token, storage);
             out += resolved ? *resolved : token;
             token.clear();
         };
@@ -230,18 +244,33 @@ namespace vm::runtime::utils
     }
 
     // The element type `new T[n]` creates in the running call, spelled as
-    // `new Apple[n]` spells it (no `?`); nullopt when `written` stands.
-    inline std::optional<std::string> resolvedElementType(const std::string& written,
-                                                          const std::vector<CallFrame>& callStack)
+    // `new Apple[n]` spells it (no `?`): `written`, a binding or `storage`.
+    inline const std::string& createdElementType(const std::string& written, const std::vector<CallFrame>& callStack,
+                                                 std::string& storage)
     {
-        const CallFrame* frame = bindingFrame(callStack);
-        const auto resolved = frame ? resolveForwardedTypeArg(*frame, written) : std::nullopt;
-        if (!resolved || *resolved == written)
+        using ::types::TypeConversionUtils;
+        const CallFrame* frame = TypeConversionUtils::stringToValueType(written) == value::ValueType::OBJECT
+                                     ? bindingFrame(callStack) : nullptr;
+        if (!frame)
         {
-            return std::nullopt;
+            return written;
         }
-        return ::types::TypeConversionUtils::stripNullable(
-            ::types::TypeConversionUtils::eraseNullableArguments(*resolved));
+        const std::string* bound = nullptr;
+        if (isBareTypeName(written))
+        {
+            bound = resolveTypeParamInFrame(*frame, written, storage);
+        }
+        else if (auto composed = resolveForwardedTypeArg(*frame, written))
+        {
+            storage = std::move(*composed);
+            bound = &storage;
+        }
+        if (bound && bound->find('?') != std::string::npos)
+        {
+            storage = TypeConversionUtils::stripNullable(TypeConversionUtils::eraseNullableArguments(*bound));
+            bound = &storage;
+        }
+        return bound ? *bound : written;
     }
 
     // resolveCreationTypeArgs for bindings that must stay unchanged (the JIT's per-site

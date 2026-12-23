@@ -5,7 +5,7 @@ namespace vm::optimization
 {
     /**
      * MYT-621: whether a creation names a type parameter of the function it is
-     * in: `new Box<T>()` or `new T[n]` in a method of Holder<T> or in a generic
+     * in: `new Box<T>()` or `new T[n][m]` in a method of Holder<T> or in a generic
      * method. The name is bound at run time against the top call frame. An
      * inlined body has no frame of its own (the MYT-601 hazard), so the
      * caller's bindings would be used and the object would record the caller's

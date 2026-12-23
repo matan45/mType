@@ -31,7 +31,8 @@ namespace vm::jit
         cc.mov(ip, static_cast<int64_t>(s.currentIP));
 
         InvokeNode* inv;
-        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_new_array),
+        const auto helper = instr.numOperands() > 1 ? jit_new_array_typeparam : jit_new_array;
+        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(helper),
                   FuncSignature::build<int64_t, value::Value*, JitContext*,
                       uint32_t, int64_t, uint64_t>());
         inv->set_arg(0, dest);

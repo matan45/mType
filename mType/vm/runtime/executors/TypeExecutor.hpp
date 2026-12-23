@@ -73,7 +73,8 @@ namespace vm::runtime
         // RuntimeException if the parameter cannot be resolved (empty stack,
         // unbound parameter). MYT-601: public so the JIT helpers use the same
         // walk as INSTANCEOF_TYPEPARAM / CAST_TYPEPARAM.
-        std::string resolveTypeParameter(const std::string& paramName);
+        // The result is a frame's binding, or `storage` for a composed name.
+        const std::string& resolveTypeParameter(const std::string& paramName, std::string& storage);
 
         // `val isClassOf typeText`, with the type parameters `typeText` names
         // bound: what INSTANCEOF_TYPEPARAM runs, in both tiers. A composite

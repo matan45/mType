@@ -30,19 +30,35 @@ namespace vm::jit
     using vm::runtime::utils::FieldBinding;
     using vm::runtime::utils::NativeArrayAccess;
 
+    namespace
+    {
+        value::Value createArray(int64_t size, const std::string& elementTypeName)
+        {
+            const value::ValueType elemType = types::TypeConversionUtils::stringToValueType(elementTypeName);
+            return std::make_shared<value::NativeArray>(static_cast<size_t>(size), elemType, elementTypeName);
+        }
+    }
+
     int64_t jit_new_array(value::Value* dest, JitContext* ctx,
                           uint32_t typeIndex, int64_t size, uint64_t ip)
     {
         if (size < 0)
             return jit_raise_negative_array_size(ctx, size, ip, /*isDimension=*/0);
+        *dest = createArray(size, ctx->program->getConstantPool().getString(typeIndex));
+        return kJitOk;
+    }
+
+    // `new T[n]`: an array of what T stands for in the running call.
+    int64_t jit_new_array_typeparam(value::Value* dest, JitContext* ctx,
+                                    uint32_t typeIndex, int64_t size, uint64_t ip)
+    {
+        if (size < 0)
+            return jit_raise_negative_array_size(ctx, size, ip, /*isDimension=*/0);
         const std::string& writtenType = ctx->program->getConstantPool().getString(typeIndex);
-        const auto boundType = ctx->vm
-            ? vm::runtime::utils::resolvedElementType(writtenType, ctx->vm->getCallStack()) : std::nullopt;
-        const std::string& elementTypeName = boundType ? *boundType : writtenType;
-        value::ValueType elemType = types::TypeConversionUtils::stringToValueType(elementTypeName);
-        auto array = std::make_shared<value::NativeArray>(
-            static_cast<size_t>(size), elemType, elementTypeName);
-        *dest = array;
+        std::string storage;
+        *dest = createArray(size, ctx->vm ? vm::runtime::utils::createdElementType(
+                                                writtenType, ctx->vm->getCallStack(), storage)
+                                          : writtenType);
         return kJitOk;
     }
 

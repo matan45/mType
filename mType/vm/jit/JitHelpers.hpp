@@ -198,6 +198,8 @@ namespace vm::jit
     // "Array [dimension ]size cannot be negative" is then pending).
     int64_t jit_new_array(value::Value* dest, JitContext* ctx,
                           uint32_t typeIndex, int64_t size, uint64_t ip);
+    int64_t jit_new_array_typeparam(value::Value* dest, JitContext* ctx,
+                                    uint32_t typeIndex, int64_t size, uint64_t ip);
     int64_t jit_new_array_multi(value::Value* dest, JitContext* ctx,
                                 uint32_t typeIndex,
                                 uint32_t totalDims,
