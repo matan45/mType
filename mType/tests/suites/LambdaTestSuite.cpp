@@ -334,5 +334,11 @@ namespace tests::testSuite
                         errorPath + "myt613LambdaTooManyCaptures.mt",
                         TestType::ERROR_EXPECTED,
                         "A lambda here captures too many variables (130)");
+
+        // === MYT-723: Object's methods on a lambda do not run its body ===
+        addOutputVerificationTest("MYT-723 Object Methods On A Lambda",
+                        passPath + "myt723LambdaObjectMethods.mt");
+        addMtcRoundTripTest("MYT-723 Object Methods On A Lambda (.mtc)",
+                        passPath + "myt723LambdaObjectMethods.mt");
     }
 }

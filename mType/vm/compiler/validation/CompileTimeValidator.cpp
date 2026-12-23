@@ -375,7 +375,8 @@ namespace vm::compiler::validation
         // Recursively check parent interfaces
         for (const auto& parentInterfaceName : interfaceDef->getExtendedInterfaces())
         {
-            auto parentInterface = environment->findInterface(parentInterfaceName);
+            auto parentInterface = environment->findInterface(
+                ::types::TypeConversionUtils::extractBaseTypeName(parentInterfaceName));
             if (parentInterface && hasMethodInInterfaceHierarchy(parentInterface, methodName))
             {
                 return true;
