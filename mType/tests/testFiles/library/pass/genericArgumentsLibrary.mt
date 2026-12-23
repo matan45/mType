@@ -12,3 +12,11 @@ class LibTray<T> {
     public function make(): Bag<T> { return new Bag<T>(); }
     public final function keep(Bag<T> x): string { return "tray"; }
 }
+
+// MYT-727
+class LibHolder<T> {
+    public T value;
+    public constructor(T value) { this.value = value; }
+    public function get(): T { return this.value; }
+    public function set(T value): void { this.value = value; }
+}

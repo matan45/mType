@@ -36,16 +36,18 @@ namespace vm::compiler::visitors
                 continue;
             }
 
-            // Null safety enforcement for constructor parameters
-            if (!paramType.nullable)
+            // Null safety enforcement for constructor parameters, with the
+            // class's type parameters bound: `T x` of a `Holder<Apple?>`
+            // takes null (MYT-727).
+            const std::string boundType = service.resolveGenericType(paramType.toString(), genericTypeBindings);
+            if (!::types::TypeConversionUtils::isNullableType(boundType))
             {
                 if (ctx.typeInference.inferExpressionNullable(arguments[i].get()))
                 {
-                    std::string expectedTypeStr = paramType.toString();
                     throw errors::TypeException(
                         "Cannot pass nullable value to non-nullable constructor parameter " +
-                        std::to_string(i + 1) + ". Parameter type is '" + expectedTypeStr +
-                        "', use '" + expectedTypeStr + "?' to allow null.",
+                        std::to_string(i + 1) + ". Parameter type is '" + boundType +
+                        "', use '" + boundType + "?' to allow null.",
                         location
                     );
                 }
@@ -87,7 +89,8 @@ namespace vm::compiler::visitors
                 // This transforms "TypeToken<T>" -> "TypeToken<Int>" when T=Int
                 if (!genericTypeBindings.empty())
                 {
-                    expectedClass = service.resolveGenericType(expectedClass, genericTypeBindings);
+                    expectedClass = ::types::TypeConversionUtils::stripNullable(
+                        service.resolveGenericType(expectedClass, genericTypeBindings));
                 }
 
                 // Skip generic type parameters (single uppercase letters) that weren't resolved

@@ -122,11 +122,18 @@ namespace vm::compiler::visitors
             }
 
             try {
-                ctx.typeValidator.validateAndExtractIterableElementType(
+                const std::string elementType = ctx.typeValidator.validateAndExtractIterableElementType(
                     collectionClassName,
                     loopVarTypeName,
                     node->getLocation()
                 );
+                // MYT-727: the elements of an `Iterable<Apple?>` may be null.
+                if (!varNullable && ::types::TypeConversionUtils::isNullableType(elementType)) {
+                    throw errors::TypeException(
+                        "Cannot assign nullable element to non-nullable loop variable '" + node->getVariableName() +
+                        "' of type '" + loopVarTypeName + "'. Use '" + loopVarTypeName + "?' to allow null.",
+                        node->getLocation());
+                }
             } catch (const errors::TypeException& e) {
                 throw errors::TypeException(e.what(), node->getLocation());
             }

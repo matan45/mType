@@ -6,7 +6,7 @@
 #include "../../vm/bytecode/BytecodeProgram.hpp"
 
 // Generic library classes seen from a program compiled against the .mtcLib:
-// type arguments in overrides (MYT-732).
+// type arguments in overrides (MYT-732), nullable type arguments (MYT-727).
 namespace tests::testSuite
 {
     using namespace testFramework;
@@ -46,5 +46,11 @@ namespace tests::testSuite
             "Cannot override final method 'keep' from class 'LibTray' in class 'Sub'");
         add("MYT-732 Override of a library method returns an unrelated class", "overrideReturn.mt",
             "has return type 'Bag<Pear>' but parent method has return type 'Bag<Apple>'");
+
+        add("MYT-727 Null through a library class with a nullable type argument", "nullableBinding.mt", "");
+        add("MYT-727 Nullable result of a library method is checked", "nullableUnchecked.mt",
+            "Cannot access field 'grams' on nullable receiver");
+        add("MYT-727 Null to a library class with a non-null type argument", "nullToNonNull.mt",
+            "Cannot pass nullable value to non-nullable parameter 1 of 'set'");
     }
 }

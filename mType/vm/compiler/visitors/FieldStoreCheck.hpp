@@ -23,8 +23,10 @@ namespace vm::compiler::visitors
      *
      * MYT-604: a literal `null` (as for locals, only the literal) needs a
      * field declared `?`, or a bare type-parameter field whose parameter may
-     * be nullable (MYT-280: unbounded, or a nullable constraint). Fields
-     * whose declaration is not known (library metadata) accept null.
+     * be nullable (MYT-280: unbounded, or a nullable constraint). Seen through
+     * a receiver that binds the parameter, the argument decides: `T v` takes
+     * null on a `Holder<Apple?>` and not on a `Holder<Apple>` (MYT-727).
+     * Fields whose declaration is not known (library metadata) accept null.
      *
      * MYT-606: a `float` field always receives a float: an int value is
      * widened (NumericWidening) after the check.
@@ -101,6 +103,7 @@ namespace vm::compiler::visitors
             ClassPtr owner;
             std::string declaredName; // MYT-604: as declared, unsubstituted
             runtimeTypes::klass::FieldNullability nullability;
+            bool boundNullable;       // MYT-727: the receiver binds it to `X?`
         };
 
         CompilerContext& ctx;

@@ -68,6 +68,22 @@ class SortedList<T extends Comparable<T>> {
 }
 ```
 
+## Nullable Type Arguments
+
+A type argument may be nullable. Inside `Holder<Apple?>`, `T` is `Apple?`: null is accepted where a `T` goes in, and a `T` that comes out needs a null check:
+
+```mtype
+Holder<Apple?> h = new Holder<Apple?>(null);
+h.set(new Apple());
+print(h.get().grams);        // compile error: nullable receiver
+Apple? a = h.get();
+if (a != null) { print(a.grams); }
+```
+
+With `Holder<Apple>`, `h.set(null)` and `h.value = null` are compile errors. A for-each over an `Iterable<Apple?>` needs a nullable loop variable (`for (Apple? a : row)`).
+
+The `?` is a compile-time check only: `Holder<Apple?>` and `Holder<Apple>` are the same class at run time, and one can be assigned to the other.
+
 ## Type Inference Caveats
 
 - Instantiation needs type arguments, written out or as a diamond that takes them from the declared type: `Container<Int> c = new Container<>();` (`generics/pass/inferDiamond.mt`). A bare `new ArrayList()` is not accepted.

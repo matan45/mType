@@ -81,8 +81,14 @@ namespace vm::compiler::types
     {
         const int targetDims = ::types::TypeConversionUtils::arrayDimensionCount(target);
         const int sourceDims = ::types::TypeConversionUtils::arrayDimensionCount(source);
-        const std::string targetElement = ::types::TypeConversionUtils::canonicalTypeName(::types::TypeConversionUtils::arrayElementTypeName(target));
-        const std::string sourceElement = ::types::TypeConversionUtils::canonicalTypeName(::types::TypeConversionUtils::arrayElementTypeName(source));
+        // A `?` inside type arguments is not compared, as in typeArgumentsConflict.
+        const auto elementOf = [](const std::string& array) {
+            using ::types::TypeConversionUtils;
+            return TypeConversionUtils::eraseNullableArguments(
+                TypeConversionUtils::canonicalTypeName(TypeConversionUtils::arrayElementTypeName(array)));
+        };
+        const std::string targetElement = elementOf(target);
+        const std::string sourceElement = elementOf(source);
 
         // MYT-602: an element type that is not concrete (a type parameter, as
         // in a `T[]` parameter) is judged like a MYT-600 generic argument: it

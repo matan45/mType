@@ -151,6 +151,8 @@ namespace vm::compiler::visitors
     {
         // Resolve generic type parameters if present
         std::string resolvedExpectedType = ctx.resolveGenericType(expectedType);
+        // MYT-727: `T x` of a `Holder<Apple?>` takes null.
+        const bool takesNull = isNullable || ::types::TypeConversionUtils::isNullableType(resolvedExpectedType);
 
         // Strip nullable suffix for type compatibility checks
         // Non-nullable values are always assignable to nullable parameters
@@ -175,7 +177,7 @@ namespace vm::compiler::visitors
         }
 
         // Null safety enforcement: reject nullable values passed to non-nullable parameters
-        if (!isNullable)
+        if (!takesNull)
         {
             bool argIsNullable = ctx.typeInference.inferExpressionNullable(argument);
             if (argIsNullable)

@@ -51,7 +51,8 @@ namespace vm::compiler::visitors
         // storage (operand 1 = 1, as for literals). Since MYT-655 every object
         // array is plain and this VM ignores the mark; it is still written
         // because an older VM of the same .mtc format reads it.
-        const std::string elementTypeName = node->getElementTypeInfo().toString();
+        const std::string elementTypeName =
+            ::types::TypeConversionUtils::eraseNullableArguments(node->getElementTypeInfo().toString());
         const bool plainStorage = isTypeParamInScope(ctx, elementTypeName);
 
         if (dimensionCount == 1) {

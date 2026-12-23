@@ -165,7 +165,9 @@ namespace vm::compiler::visitors
 
                     if (!genericTypeBindings.empty())
                     {
-                        expectedClass = service.resolveGenericType(expectedClass, genericTypeBindings);
+                        // MYT-727: an int for the `T` of a `Holder<Int?>` is boxed too.
+                        expectedClass = ::types::TypeConversionUtils::stripNullable(
+                            service.resolveGenericType(expectedClass, genericTypeBindings));
                     }
 
                     value::ValueType argType = ctx.typeInference.inferExpressionType(arguments[i].get());
@@ -213,8 +215,10 @@ namespace vm::compiler::visitors
             }
         }
 
-        // Store the FULL class name including generics (e.g., "Box<Int>")
-        size_t classNameIndex = ctx.program.getConstantPool().addString(fullClassName);
+        // Store the FULL class name including generics (e.g., "Box<Int>"),
+        // without a nested `?`: `Box<Int?>` is no other type at run time.
+        size_t classNameIndex = ctx.program.getConstantPool().addString(
+            ::types::TypeConversionUtils::eraseNullableArguments(fullClassName));
 
         std::string baseClassName = fullClassName;
         size_t genStart = fullClassName.find('<');

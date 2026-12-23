@@ -1201,5 +1201,77 @@ namespace tests::testSuite
                         errorPath + "myt732ReturnPromiseMismatch.mt",
                         TestType::ERROR_EXPECTED,
                         "has return type 'Promise<Pear>' but parent method has return type 'Promise<Apple>'");
+
+        // === MYT-727: a nullable type argument reaches the members it binds ===
+        addOutputVerificationTest("MYT-727 Null Through A Nullable Binding",
+                        passPath + "myt727NullableReceiverArgument.mt");
+        addMtcRoundTripTest("MYT-727 Null Through A Nullable Binding (.mtc)",
+                        passPath + "myt727NullableReceiverArgument.mt");
+        addOutputVerificationTest("MYT-727 Primitive Boxed For A Nullable Binding",
+                        passPath + "myt727NullableBoxArgument.mt");
+        addOutputVerificationTest("MYT-727 Nullable Binding In A Hot Function",
+                        passPath + "myt727NullableReceiverHot.mt");
+        addOutputVerificationTest("MYT-727 Async Function Returns Null",
+                        passPath + "myt727AsyncNullable.mt");
+        addTestFromFile("MYT-727 A Method Result Of A Nullable Binding Is Checked",
+                        errorPath + "myt727UncheckedMethodResult.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'grams' on nullable receiver");
+        addTestFromFile("MYT-727 A Field Of A Nullable Binding Is Checked",
+                        errorPath + "myt727UncheckedField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'grams' on nullable receiver");
+        addTestFromFile("MYT-727 An Inherited Member Of A Nullable Binding Is Checked",
+                        errorPath + "myt727UncheckedInherited.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'grams' on nullable receiver");
+        addTestFromFile("MYT-727 A Call Chain Of A Nullable Binding Is Checked",
+                        errorPath + "myt727UncheckedChain.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'grams' on nullable receiver");
+        addTestFromFile("MYT-727 A Bare Inherited Field Of A Nullable Binding Is Checked",
+                        errorPath + "myt727UncheckedBareField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'grams' on nullable receiver");
+        addTestFromFile("MYT-727 A Super Call Of A Nullable Binding Is Checked",
+                        errorPath + "myt727UncheckedSuperCall.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'grams' on nullable receiver");
+        addTestFromFile("MYT-727 A Result Of A New Object With A Nullable Binding Is Checked",
+                        errorPath + "myt727UncheckedNew.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot access field 'grams' on nullable receiver");
+        addTestFromFile("MYT-727 A Nullable Result Assigned To A Non-Null Variable",
+                        errorPath + "myt727UncheckedAssign.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign nullable value to non-nullable type 'Apple'");
+        addTestFromFile("MYT-727 A Nullable Result Passed To A Non-Null Parameter",
+                        errorPath + "myt727UncheckedArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot pass nullable value to non-nullable parameter 1 of 'gramsOf'");
+        addTestFromFile("MYT-727 A Nullable Result Returned As Non-Null",
+                        errorPath + "myt727UncheckedReturn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot return nullable value from function with non-nullable return type 'Apple'");
+        addTestFromFile("MYT-727 An Awaited Nullable Value Is Checked",
+                        errorPath + "myt727UncheckedAwait.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign nullable value to non-nullable type 'Apple'");
+        addTestFromFile("MYT-727 A Loop Variable Over Nullable Elements",
+                        errorPath + "myt727UncheckedForEach.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign nullable element to non-nullable loop variable 'x' of type 'Apple'");
+        addTestFromFile("MYT-727 Null Passed Where The Binding Is Not Nullable",
+                        errorPath + "myt727NullToNonNullBinding.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot pass nullable value to non-nullable parameter 1 of 'set'. Parameter type is 'Apple'");
+        addTestFromFile("MYT-727 Null Passed Through An Interface Receiver",
+                        errorPath + "myt727NullToInterfaceBinding.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot pass nullable value to non-nullable parameter 1 of 'take'");
+        addTestFromFile("MYT-727 Null Stored In A Field Whose Binding Is Not Nullable",
+                        errorPath + "myt727NullToNonNullField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to non-nullable type 'Apple'");
     }
 }

@@ -359,10 +359,8 @@ namespace vm::compiler::types
             return std::nullopt;
         }
         const auto arguments = ::types::TypeSubstitutionService().extractTypeArguments(*projected);
-        // MYT-499: the element of an `Iterable<Apple?>` is typed Apple; for-each
-        // does not check elements for null.
-        return arguments.empty() ? std::string("Object")
-                                 : ::types::TypeConversionUtils::stripNullable(arguments.front());
+        // MYT-727: with its `?`; for-each checks it against the loop variable.
+        return arguments.empty() ? std::string("Object") : arguments.front();
     }
 
     void TypeValidator::requireIterableByName(
@@ -420,7 +418,8 @@ namespace vm::compiler::types
     ) const
     {
         std::string strippedLoopVarType = stripGenericParameters(loopVarType);
-        std::string strippedElementType = stripGenericParameters(elementType);
+        std::string strippedElementType =
+            stripGenericParameters(::types::TypeConversionUtils::stripNullable(elementType));
 
         // An `Object` loop variable takes any element: every element of an
         // Iterable is an object.
