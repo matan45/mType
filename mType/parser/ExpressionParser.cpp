@@ -1,5 +1,6 @@
 #include "ExpressionParser.hpp"
 #include <cstddef>
+#include <exception>
 #include "LambdaParser.hpp"
 #include "TypeParser.hpp"
 #include "utilities/ParserUtils.hpp"
@@ -176,7 +177,7 @@ namespace parser
 
     std::unique_ptr<ASTNode> ExpressionParser::parseTernary()
     {
-        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState());
+        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState(), tokenStream.current().location);
 
         auto expr = parseLogicalOr();
 
@@ -290,21 +291,26 @@ namespace parser
         std::function<std::unique_ptr<ASTNode>()> parseNext,
         const std::vector<TokenType>& operators)
     {
-        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState());
+        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState(), tokenStream.current().location);
 
+        // Thrown only after the handler has ended: MSVC keeps the native stack
+        // of a handler that throws, and with ten of these levels per
+        // parenthesis the depth limit's own error overflowed it.
+        std::exception_ptr failure;
         try
         {
             return ParserUtils::parseBinaryOperators(tokenStream, parseNext, operators);
         }
         catch (const ParseException&)
         {
-            throw;
+            failure = std::current_exception();
         }
         catch (const std::exception& e)
         {
-            throw ParseException("Binary operator parsing failed: " + std::string(e.what()),
-                                 tokenStream.current().location);
+            failure = std::make_exception_ptr(ParseException(
+                "Binary operator parsing failed: " + std::string(e.what()), tokenStream.current().location));
         }
+        std::rethrow_exception(failure);
     }
 
     // ============================================================
@@ -313,7 +319,7 @@ namespace parser
 
     std::unique_ptr<ASTNode> ExpressionParser::parseUnary()
     {
-        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState());
+        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState(), tokenStream.current().location);
 
         if (canParseCast())
         {
@@ -651,7 +657,7 @@ namespace parser
 
     std::unique_ptr<ASTNode> ExpressionParser::parsePostfix()
     {
-        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState());
+        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState(), tokenStream.current().location);
 
         auto expr = parsePrimary();
         return parsePostfixOperations(std::move(expr));

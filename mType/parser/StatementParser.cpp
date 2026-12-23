@@ -1,5 +1,6 @@
 #include "StatementParser.hpp"
 #include <cstddef>
+#include <exception>
 #include <unordered_map>
 #include <unordered_set>
 #include "ExpressionParser.hpp"
@@ -62,6 +63,13 @@ namespace parser
     using namespace errors;
     using namespace parser::utilities;
 
+    namespace
+    {
+        // Units of MAX_PARSER_RECURSION_DEPTH per nested statement: at most 512
+        // levels, twice what the optimizer accepts (MAX_OPTIMIZER_DEPTH).
+        constexpr std::size_t STATEMENT_DEPTH_COST = 2;
+    }
+
     // ============================================================
     // Construction and BaseParser-equivalent helpers
     // ============================================================
@@ -110,6 +118,9 @@ namespace parser
 
     std::unique_ptr<ASTNode> StatementParser::parseStatement()
     {
+        ParserContextState::RecursionDepthGuard depthGuard(
+            context.getContextState(), tokenStream.current().location, STATEMENT_DEPTH_COST);
+
         StatementType type = StatementTypeDetector::detectStatementType(tokenStream);
 
         switch (type)
@@ -151,6 +162,8 @@ namespace parser
 
     std::unique_ptr<ASTNode> StatementParser::delegateToSpecializedParser(StatementType type)
     {
+        // Thrown after the handler has ended, as in ExpressionParser::parseBinaryLevel.
+        std::exception_ptr failure;
         try
         {
             switch (type)
@@ -206,12 +219,14 @@ namespace parser
         }
         catch (const ParseException&)
         {
-            throw;
+            failure = std::current_exception();
         }
         catch (const std::exception&)
         {
-            throw ParseException("Parser error during statement processing", tokenStream.current().location);
+            failure = std::make_exception_ptr(
+                ParseException("Parser error during statement processing", tokenStream.current().location));
         }
+        std::rethrow_exception(failure);
     }
 
     // ============================================================
