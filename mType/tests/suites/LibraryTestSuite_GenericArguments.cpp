@@ -7,7 +7,7 @@
 
 // Generic library classes seen from a program compiled against the .mtcLib:
 // type arguments in overrides (MYT-732), nullable type arguments (MYT-727),
-// members Lombok generates (MYT-728).
+// members Lombok generates (MYT-728), bounds (MYT-731).
 namespace tests::testSuite
 {
     using namespace testFramework;
@@ -57,5 +57,9 @@ namespace tests::testSuite
         add("MYT-728 Generated members of a generic library class", "lombokGeneric.mt", "");
         add("MYT-728 Generated constructor of a library class checks its arguments", "lombokGenericMismatch.mt",
             "expects Apple but got Pear");
+
+        add("MYT-731 Bound of a library class satisfied", "boundSatisfied.mt", "");
+        add("MYT-731 Bound of a library class violated", "boundViolated.mt",
+            "Type argument 'Apple' of 'LibBounded<Apple>' does not satisfy 'T extends LibNamed'");
     }
 }

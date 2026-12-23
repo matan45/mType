@@ -8,6 +8,7 @@
 #include "../../types/TypeConversionBridge.hpp"
 #include "analysis/NestedReferenceCollector.hpp"
 #include "registration/InterfaceMetadataBuilder.hpp"
+#include "validation/TypeUseBoundsPass.hpp"
 #include "visitors/GenericScopeHelper.hpp"
 #include <stdexcept>
 
@@ -153,6 +154,9 @@ namespace vm::compiler
 
         // Fourth, establish parent-child relationships
         linkParentClasses(root);
+
+        // MYT-731: bounds need every class and its parents, imported ones too.
+        validation::TypeUseBoundsPass::requireBounds(*environment, root);
 
         // Fifth, validate field initialization dependencies (detect circular references)
         fieldInitValidator->validateFieldInitializations(root);

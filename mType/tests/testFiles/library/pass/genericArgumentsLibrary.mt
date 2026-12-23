@@ -24,3 +24,7 @@ class LibHolder<T> {
 // MYT-728
 @AllArgsConstructor @Getter @Builder
 class LibCrate<T> { private T item; private Apple? note; }
+
+// MYT-731
+interface LibNamed { function name(): string; }
+class LibBounded<T extends LibNamed> { public T? item; public constructor() { } }

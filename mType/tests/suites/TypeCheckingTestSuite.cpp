@@ -281,7 +281,8 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED);
         addTestFromFile("Type Bounds Upper Violation Error",
                         errorPath + "typeBoundsUpperViolation_error.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Text' of 'BoundedBox<Text>' does not satisfy 'T extends Comparable<T>'");
         addTestFromFile("Type Error Message Detailed Error",
                         errorPath + "typeErrorMessageDetailed_error.mt",
                         TestType::ERROR_EXPECTED);

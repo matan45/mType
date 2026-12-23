@@ -415,7 +415,8 @@ namespace tests::testSuite
         // Generic constraint violation error tests
         addTestFromFile("Constraint Violation - Wrong Class",
                     errorPath + "constraintViolationWrongClass.mt",
-                    TestType::ERROR_EXPECTED);
+                    TestType::ERROR_EXPECTED,
+                    "Type argument 'Item' of 'SortedList<Item>' does not satisfy 'T extends Comparable<T>'");
         addTestFromFile("Constraint Multiple Interfaces",
                     errorPath + "constraintMultipleInterfaces.mt",
                     TestType::ERROR_EXPECTED);
@@ -427,7 +428,8 @@ namespace tests::testSuite
                     TestType::ERROR_EXPECTED);
         addTestFromFile("Constraint Wrong Interface",
                     errorPath + "constraintWrongInterface.mt",
-                    TestType::ERROR_EXPECTED);
+                    TestType::ERROR_EXPECTED,
+                    "Type argument 'Document' of 'SortedList<Document>' does not satisfy 'T extends Comparable<T>'");
 
         // Parser validation error tests (compile-time errors)
         addTestFromFile("Too Many Generic Parameters - Class",
@@ -576,7 +578,8 @@ namespace tests::testSuite
         // === ADVANCED CONSTRAINTS ERROR TESTS ===
         addTestFromFile("Constraint Violation Edge",
                     errorPath + "constraintViolationEdge.mt",
-                    TestType::ERROR_EXPECTED);
+                    TestType::ERROR_EXPECTED,
+                    "Type argument 'NonValidator' of 'Container<NonValidator>' does not satisfy 'T extends Validator'");
         addTestFromFile("Constraint Circular",
                     errorPath + "constraintCircular.mt",
                     TestType::ERROR_EXPECTED);
@@ -1261,5 +1264,87 @@ namespace tests::testSuite
                         errorPath + "myt727NullToNonNullBinding.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot pass nullable value to non-nullable parameter 1 of 'set'. Parameter type is 'Apple'");
+
+        // === MYT-731: type arguments checked against bounds (calls: MYT-43) ===
+        addOutputVerificationTest("MYT-731 Bounds Satisfied",
+                        passPath + "myt731BoundsSatisfied.mt");
+        addMtcRoundTripTest("MYT-731 Bounds Satisfied (.mtc)",
+                        passPath + "myt731BoundsSatisfied.mt");
+        addTestFromFile("MYT-731 Bound Violated: An implements clause",
+                        errorPath + "myt731Implements.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Sink<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: An extends clause",
+                        errorPath + "myt731Extends.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: An interface's extends clause",
+                        errorPath + "myt731InterfaceExtends.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Sink<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A new expression",
+                        errorPath + "myt731New.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A nested type argument",
+                        errorPath + "myt731NestedArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A parameter type",
+                        errorPath + "myt731ParameterType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A constructor parameter type",
+                        errorPath + "myt731ConstructorParameter.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A return type in an interface",
+                        errorPath + "myt731InterfaceMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A field type",
+                        errorPath + "myt731FieldType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A local variable type",
+                        errorPath + "myt731LocalType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A cast",
+                        errorPath + "myt731Cast.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A type written in a super(...) argument",
+                        errorPath + "myt731SuperArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A type written as a call's type argument",
+                        errorPath + "myt731CallArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A type parameter without the bound",
+                        errorPath + "myt731UnboundedParameter.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'U' of 'Box<U>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A class as the bound",
+                        errorPath + "myt731ClassBound.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Named' of 'Crate<Named>' does not satisfy 'T extends Fig'");
+        addTestFromFile("MYT-731 Bound Violated: A bound met with another type argument",
+                        errorPath + "myt731BoundArguments.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Num' of 'Sorted<Num>' does not satisfy 'T extends Ranked<T>'");
+        addTestFromFile("MYT-731 Bound Violated: An array where a class is asked for",
+                        errorPath + "myt731ArrayArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Fig[]' of 'Box<Fig[]>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A type written in a bound",
+                        errorPath + "myt731InBound.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'");
+        addTestFromFile("MYT-731 Bound Violated: A class and bound of another module",
+                        errorPath + "myt731Imported.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Pear' of 'BoundedBox<Pear>' does not satisfy 'T extends BoundedNamed'");
     }
 }

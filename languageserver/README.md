@@ -203,7 +203,7 @@ Then send LSP messages via stdin. For debugging, check your editor's LSP client 
 |---------|--------|-------------|
 | `textDocument/completion` | ✅ Implemented | Auto-completion |
 | `textDocument/hover` | ✅ Implemented | Hover information |
-| `textDocument/publishDiagnostics` | ✅ Implemented | Error checking. Includes unresolved types (MT-E1003, MYT-440): a name used in a type position that neither the document nor its imports (followed transitively) declare is flagged on every occurrence. Primitives, wrapper types (`Int`/`Float`/`Bool`/`String`), builtins (`Object`/`Promise`/`Array`), generic parameters, aliases, and Lombok builders are excluded, and the check is skipped while the document doesn't parse or any import is unresolved or a library import |
+| `textDocument/publishDiagnostics` | ✅ Implemented | Error checking. Includes unresolved types (MT-E1003, MYT-440): a name used in a type position that neither the document nor its imports (followed transitively) declare is flagged on every occurrence. Primitives, wrapper types (`Int`/`Float`/`Bool`/`String`), builtins (`Object`/`Promise`/`Array`), generic parameters, aliases, and Lombok builders are excluded, and the check is skipped while the document doesn't parse or any import is unresolved or a library import. Under the same conditions a type argument outside its bound is reported (MT-E2007, MYT-731) |
 | `textDocument/definition` | 🚧 Planned | Go-to-definition |
 | `textDocument/references` | 🚧 Planned | Find references |
 | `textDocument/formatting` | 🚧 Planned | Code formatting |

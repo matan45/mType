@@ -68,6 +68,18 @@ class SortedList<T extends Comparable<T>> {
 }
 ```
 
+Every type written in a program is checked against the bounds of the class or interface it instantiates: `extends` and `implements` clauses, `new`, casts, and member, parameter, return and variable types.
+
+```mtype
+class Pear { }
+SortedList<Pear>? list = null;
+// compile error: Type argument 'Pear' of 'SortedList<Pear>' does not satisfy 'T extends Comparable<T>'
+```
+
+An argument satisfies a bound when it is the bound itself or a subtype with the same type arguments. A type parameter satisfies it through its own bounds: `class Titles<U extends Named> extends Box<U>` needs the `extends Named`. `?` is ignored.
+
+The type arguments of a *call* to a bounded generic function or method (`max<Pear>(a, b)`) are not checked yet.
+
 ## Nullable Type Arguments
 
 A type argument may be nullable. Inside `Holder<Apple?>`, `T` is `Apple?`: null is accepted where a `T` goes in, and a `T` that comes out needs a null check:

@@ -641,6 +641,13 @@ project "mtype-language-server-lib"
 
       "mType/vm/MethodSignature.cpp",
 
+      -- MYT-731: the bound check, shared with the compiler. AST and
+      -- Environment only, no code generation.
+      "mType/vm/compiler/analysis/AstChildren.cpp",
+      "mType/vm/compiler/types/SupertypeProjector.cpp",
+      "mType/vm/compiler/types/GenericBoundChecker.cpp",
+      "mType/vm/compiler/validation/TypeUseBoundsPass.cpp",
+
       "mType/environment/registry/FunctionDefinition.cpp",
       "mType/environment/registry/VariableDefinition.cpp",
       "mType/environment/registry/ClassDefinition.cpp",
