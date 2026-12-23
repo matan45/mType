@@ -18,13 +18,14 @@ namespace vm::compiler::visitors
         // it rebuilds at run time ("Pair<Num, Tag>", the GenericType::toString
         // spelling), but call-site type arguments are parsed without spaces
         // ("Pair<Num,Tag>"). Stage every value in the run-time spelling.
+        // Nullability is not part of a type at run time: `f<Apple?>` binds Apple.
         std::string runtimeTypeSpelling(const std::string& value)
         {
             std::string out;
             out.reserve(value.size() + 4);
             for (char c : value)
             {
-                if (c == ' ')
+                if (c == ' ' || c == '?')
                 {
                     continue;
                 }

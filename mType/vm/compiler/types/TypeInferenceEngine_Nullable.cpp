@@ -83,11 +83,15 @@ namespace vm::compiler::types
         const auto* funcMeta = nullableOverloadMetadata(className + "::" + methodCall->getMethodName());
         if (funcMeta && !funcMeta->returnType.empty())
         {
-            return memberTypeNullable(funcMeta->returnType, className, metadataOwnerClassName(funcMeta));
+            return memberTypeNullable(
+                applyGenericMethodReturnSubstitutions(funcMeta->returnType, methodCall, funcMeta->genericTypeParameters),
+                className, metadataOwnerClassName(funcMeta));
         }
         if (auto methodDef = resolveEnvironmentMethodCall(methodCall))
         {
-            return methodResultNullable(*methodDef, className, methodOwnerClassName(className, methodDef));
+            const std::string ownerClass = methodOwnerClassName(className, methodDef);
+            return methodResultNullable(*methodDef, className, ownerClass) ||
+                   memberTypeNullable(getMethodDefinitionReturnTypeName(methodDef, methodCall), className, ownerClass);
         }
         return interfaceMethodReturnNullable(className, methodCall).value_or(false);
     }
@@ -233,8 +237,15 @@ namespace vm::compiler::types
                         return signature.returnNullable;
                     }
                     // MYT-499: `T last()` of a `Source<Apple?>` returns `Apple?`.
-                    return ::types::TypeConversionUtils::isNullableType(applyReceiverTypeArguments(
-                        signature.returnType->toString(), interfaceName, interfaceDef->getName()));
+                    std::vector<std::string> typeParameters;
+                    for (const auto& parameter : signature.genericParameters)
+                    {
+                        typeParameters.push_back(parameter.name);
+                    }
+                    return memberTypeNullable(
+                        applyGenericMethodReturnSubstitutions(signature.returnType->toString(), methodCall,
+                                                              typeParameters),
+                        interfaceName, interfaceDef->getName());
                 }
             }
             for (const auto& parent : interfaceDef->getExtendedInterfaces())
@@ -361,7 +372,10 @@ namespace vm::compiler::types
             const auto* funcMeta = program.getFunction(callNameInContext(funcCall));
             if (funcMeta && !funcMeta->returnType.empty())
             {
-                return ::types::TypeConversionUtils::isNullableType(funcMeta->returnType);
+                // `T` returned by `id<Apple?>(x)` is an `Apple?`.
+                const auto bound = substituteCallTypeArguments(
+                    funcMeta->returnType, funcMeta->genericTypeParameters, funcCall->getGenericTypeArguments());
+                return ::types::TypeConversionUtils::isNullableType(bound.value_or(funcMeta->returnType));
             }
             return false;
         }

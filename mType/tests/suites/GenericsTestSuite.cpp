@@ -1265,6 +1265,28 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED,
                         "Cannot pass nullable value to non-nullable parameter 1 of 'set'. Parameter type is 'Apple'");
 
+        // A nullable type argument at a call: id<Apple?>(null) was a parse error.
+        addOutputVerificationTest("Nullable Type Argument Of A Call",
+                        passPath + "nullableCallTypeArgument.mt");
+        addMtcRoundTripTest("Nullable Type Argument Of A Call (.mtc)",
+                        passPath + "nullableCallTypeArgument.mt");
+        addTestFromFile("Nullable Type Argument: Function Call Result Is Nullable",
+                        errorPath + "nullableCallTypeArgumentFunction.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign nullable value to non-nullable type 'Apple'");
+        addTestFromFile("Nullable Type Argument: Static Call Result Is Nullable",
+                        errorPath + "nullableCallTypeArgumentStatic.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign nullable value to non-nullable type 'Apple'");
+        addTestFromFile("Nullable Type Argument: Method Call Result Is Nullable",
+                        errorPath + "nullableCallTypeArgumentMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign nullable value to non-nullable type 'Apple'");
+        addTestFromFile("Nullable Type Argument: Interface Call Result Is Nullable",
+                        errorPath + "nullableCallTypeArgumentInterface.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign nullable value to non-nullable type 'Apple'");
+
         // === MYT-731: type arguments checked against bounds (calls: MYT-43) ===
         addOutputVerificationTest("MYT-731 Bounds Satisfied",
                         passPath + "myt731BoundsSatisfied.mt");
