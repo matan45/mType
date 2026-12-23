@@ -20,6 +20,8 @@
 #include "../runtime/executors/ArrayExecutor.hpp"
 #include "../runtime/utils/FieldBinding.hpp"
 #include "../runtime/utils/NativeArrayAccess.hpp"
+#include "../runtime/utils/NullAccessMessages.hpp"
+#include "../runtime/utils/NullCheckUtils.hpp"
 #include "ic/InlineCacheTable.hpp"
 
 namespace vm::jit
@@ -243,6 +245,16 @@ namespace vm::jit
         ctx->icTable->getFieldIC(ip).addEntry(shape, field.slot, field.definition->isFinal());
     }
 
+    // The element is null, or holds something without fields.
+    static int64_t raiseNoElementField(const value::Value& element, const std::string& fieldName, bool isSet,
+                                       JitContext* ctx, uint64_t ip)
+    {
+        if (vm::runtime::utils::isNullValue(element))
+            return jit_raise_null_pointer(ctx, ip, vm::runtime::utils::NullAccessMessages::field(
+                ctx->program->getInstructions()[ip], fieldName, isSet));
+        return jit_raise_runtime_message(ctx, ip, NativeArrayAccess::elementFieldError(isSet, fieldName));
+    }
+
     // The field of the element, with nothing cached for its class yet.
     static int64_t getUncachedElementField(value::Value* dest, const value::NativeArray& arr, size_t index,
                                            const std::string& fieldName, JitContext* ctx, uint64_t ip)
@@ -256,7 +268,7 @@ namespace vm::jit
                 cacheElementField(binding, arr.peekUnchecked(index), ctx, ip);
             };
             if (!NativeArrayAccess::getElementField(arr, index, fieldName, declaringClass, check, field))
-                return jit_raise_runtime_message(ctx, ip, NativeArrayAccess::elementFieldError(false, fieldName));
+                return raiseNoElementField(arr.getUnchecked(index), fieldName, false, ctx, ip);
             *dest = std::move(field);
             return kJitOk;
         }
@@ -278,7 +290,7 @@ namespace vm::jit
                 cacheElementField(binding, arr.peekUnchecked(index), ctx, ip);
             };
             if (!NativeArrayAccess::setElementField(arr, index, fieldName, declaringClass, check, newValue))
-                return jit_raise_runtime_message(ctx, ip, NativeArrayAccess::elementFieldError(true, fieldName));
+                return raiseNoElementField(arr.getUnchecked(index), fieldName, true, ctx, ip);
             return kJitOk;
         }
         catch (...)

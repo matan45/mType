@@ -1,5 +1,7 @@
 #include "ArrayExecutor.hpp"
 #include "ObjectExecutor.hpp"
+#include "../utils/NullAccessMessages.hpp"
+#include "../utils/NullCheckUtils.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <algorithm>
@@ -15,6 +17,27 @@ namespace vm::runtime
 
     void ArrayExecutor::requireFieldAccess(const utils::FieldBinding& field, const std::string& fieldName) const {
         objectExecutor->requireFieldAccess(field, fieldName);
+    }
+
+    void ArrayExecutor::throwNotAnArray(const value::Value& receiver, const std::string& opName) const {
+        if (utils::isNullValue(receiver)) {
+            utils::ErrorLocationHelper::throwUserException(
+                context, environment, "NullPointerException",
+                utils::NullAccessMessages::array(context.program->getInstructions()[context.instructionPointer]));
+        }
+        utils::ErrorLocationHelper::throwError<errors::RuntimeException>(context, opName + ": Invalid array type");
+    }
+
+    void ArrayExecutor::throwNoElementField(const value::Value& element, const std::string& fieldName,
+                                            bool isSet) const {
+        if (utils::isNullValue(element)) {
+            utils::ErrorLocationHelper::throwUserException(
+                context, environment, "NullPointerException",
+                utils::NullAccessMessages::field(context.program->getInstructions()[context.instructionPointer],
+                                                 fieldName, isSet));
+        }
+        utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
+            context, utils::NativeArrayAccess::elementFieldError(isSet, fieldName));
     }
 
     void ArrayExecutor::handleNewArray(const bytecode::BytecodeProgram::Instruction& instr) {

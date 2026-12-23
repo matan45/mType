@@ -40,6 +40,8 @@ namespace vm::bytecode
         struct FunctionMetadata;
 
         static constexpr uint8_t INSTR_FLAG_NONNULL_RECEIVER = 0x01;
+        // The receiver is the source of a for-each: a null is reported as that.
+        static constexpr uint8_t INSTR_FLAG_LOOP_SOURCE = 0x02;
 
         struct CachedInstructionState
         {

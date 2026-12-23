@@ -202,6 +202,10 @@ namespace vm::runtime
         value::Value objectValue = context.stackManager->pop();
 
         // MYT-208: accept STACK_OBJECT alongside OBJECT.
+        if (!value::isAnyObject(objectValue))
+        {
+            objectExecutor->throwNotAnObject(instr, objectValue, fieldName, "INLINE_SET_FIELD", true);
+        }
         auto* instance = value::asObjectInstanceRaw(objectValue);
         auto* classDef = instance->getClassDefinitionRaw();
 

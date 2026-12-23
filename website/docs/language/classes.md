@@ -190,6 +190,10 @@ if (maybe != null) {
 Accessing a field or method on a not-proven-non-null receiver is a compile error,
 so you normally have to narrow with an `if (x != null)` check first.
 
+A field or an array element that was never assigned holds `null` whatever its
+declared type. Using it (a field, a method, a length, an element, a `for`-each
+source, an `await`) throws a `NullPointerException` that a `catch` can take.
+
 ### Safe Navigation (`?.`)
 
 The `?.` operator accesses a field or calls a method on a nullable receiver

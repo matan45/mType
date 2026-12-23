@@ -151,6 +151,7 @@ namespace vm::compiler::visitors
             // Get array length
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(arraySlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_LENGTH, node);
+            ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_LOOP_SOURCE);
 
             // Store length in local
             ctx.variableTracker.declareLocal("__foreach_length__", value::ValueType::INT, "");
@@ -244,6 +245,7 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(listSlot), node);
             FieldAccessEmitter(ctx).emit(bytecode::OpCode::INLINE_GET_FIELD, stdlib::arrayList::DATA,
                                          collectionClassNameForFastPath, node);
+            ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_LOOP_SOURCE);
 
             ctx.variableTracker.declareLocal("__foreach_arraylist_data__", value::ValueType::ARRAY, "");
             ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());

@@ -1,6 +1,7 @@
 #include "ObjectExecutor.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../utils/BoxingUtils.hpp"
+#include "../utils/NullAccessMessages.hpp"
 #include "../../../constants/StdlibContract.hpp"
 
 using vm::runtime::utils::autoBoxPrimitive;
@@ -8,6 +9,17 @@ using vm::runtime::utils::autoBoxPrimitive;
 namespace vm::runtime
 {
     namespace stdlib = ::constants::stdlib;
+
+    void ObjectExecutor::throwNotAnObject(const bytecode::BytecodeProgram::Instruction& instr,
+                                          const value::Value& receiver, const std::string& fieldName,
+                                          const char* opName, bool isSet) const {
+        if (utils::isNullValue(receiver)) {
+            utils::ErrorLocationHelper::throwUserException(
+                context, environment, "NullPointerException",
+                utils::NullAccessMessages::field(instr, fieldName, isSet));
+        }
+        utils::ErrorLocationHelper::throwRuntimeError(context, std::string(opName) + " requires an object instance");
+    }
 
     void ObjectExecutor::handleGetFieldTyped(const bytecode::BytecodeProgram::Instruction& instr) {
         // MYT-212: class-targeted field read. Operands: [classNameIndex, fieldNameIndex].
@@ -50,7 +62,7 @@ namespace vm::runtime
         }
 
         if (!value::isAnyObject(objectValue)) {
-            utils::ErrorLocationHelper::throwRuntimeError(context, "GET_FIELD_TYPED requires an object instance");
+            throwNotAnObject(instr, objectValue, fieldName, "GET_FIELD_TYPED", false);
         }
 
         auto* instance = value::asObjectInstanceRaw(objectValue);
@@ -108,7 +120,7 @@ namespace vm::runtime
         }
 
         if (!value::isAnyObject(objectValue)) {
-            utils::ErrorLocationHelper::throwRuntimeError(context, "SET_FIELD_TYPED requires an object instance");
+            throwNotAnObject(instr, objectValue, fieldName, "SET_FIELD_TYPED", true);
         }
 
         auto* instance = value::asObjectInstanceRaw(objectValue);

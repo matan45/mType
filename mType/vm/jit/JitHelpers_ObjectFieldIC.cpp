@@ -9,6 +9,7 @@
 #include "../runtime/utils/ErrorLocationHelper.hpp"
 #include "../runtime/utils/FieldBinding.hpp"
 #include "../runtime/utils/FinalFieldStore.hpp"
+#include "../runtime/utils/NullAccessMessages.hpp"
 #include "../runtime/utils/NullCheckUtils.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../../environment/Environment.hpp"
@@ -101,20 +102,19 @@ namespace vm::jit
     }
 
     // MYT-611: a field access whose receiver is null or not an object, as the
-    // interpreter reports it (utils::checkNullReceiver, then
-    // ObjectExecutor::handleGetField / handleSetField).
+    // interpreter reports it (ObjectExecutor::throwNotAnObject). Null is
+    // checked whatever the compiler marked: an unassigned field is null.
     static void checkFieldReceiver(const value::Value& object, JitContext* ctx, size_t ip,
-                                   uint32_t fieldNameIndex, uint8_t flags, bool isSet)
+                                   uint32_t fieldNameIndex, bool isSet)
     {
         using vm::runtime::utils::ErrorLocationHelper;
-        if (!(flags & bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER) &&
-            vm::runtime::utils::isNullValue(object))
+        if (vm::runtime::utils::isNullValue(object))
         {
-            const std::string& fieldName = ctx->program->getConstantPool().getString(fieldNameIndex);
             ErrorLocationHelper::throwUserExceptionAt(
                 ctx->program, ip, ctx->vm ? ctx->vm->getEnvironment() : nullptr, "NullPointerException",
-                std::string("Cannot ") + (isSet ? "set field" : "access field") + " '" + fieldName +
-                    "' on null object");
+                vm::runtime::utils::NullAccessMessages::field(
+                    ctx->program->getInstructions()[ip],
+                    ctx->program->getConstantPool().getString(fieldNameIndex), isSet));
         }
         if (value::isValueObject(object) || value::isAnyObject(object))
             return;
@@ -153,7 +153,7 @@ namespace vm::jit
     // value that is not an object.
     static void getFieldFromOtherReceiver(value::Value* dest, const value::Value* object,
                                           JitContext* ctx, size_t bytecodeOffset,
-                                          uint32_t fieldNameIndex, uint8_t flags)
+                                          uint32_t fieldNameIndex)
     {
         value::Value boxed;
         if (value::isInt(*object) || value::isFloat(*object) ||
@@ -165,7 +165,7 @@ namespace vm::jit
                 object = &boxed;
             }
         }
-        checkFieldReceiver(*object, ctx, bytecodeOffset, fieldNameIndex, flags, /*isSet=*/false);
+        checkFieldReceiver(*object, ctx, bytecodeOffset, fieldNameIndex, /*isSet=*/false);
 
         if (getFieldFromValueObject(dest, object, ctx, bytecodeOffset, fieldNameIndex))
             return;
@@ -191,7 +191,7 @@ namespace vm::jit
 
     int64_t jit_get_field_ic(value::Value* dest, const value::Value* object,
                              JitContext* ctx, size_t bytecodeOffset,
-                             uint32_t fieldNameIndex, uint8_t flags)
+                             uint32_t fieldNameIndex)
     {
         if (const auto* entry = cachedFieldEntry(object, ctx, bytecodeOffset))
         {
@@ -208,7 +208,7 @@ namespace vm::jit
             if (value::isAnyObject(*object))
                 getFieldFromInstance(dest, object, ctx, bytecodeOffset, fieldNameIndex);
             else
-                getFieldFromOtherReceiver(dest, object, ctx, bytecodeOffset, fieldNameIndex, flags);
+                getFieldFromOtherReceiver(dest, object, ctx, bytecodeOffset, fieldNameIndex);
             return kJitOk;
         }
         catch (...)
@@ -328,7 +328,7 @@ namespace vm::jit
     int64_t jit_set_field_ic(value::Value* destValue, const value::Value* object,
                              const value::Value* newValue,
                              JitContext* ctx, size_t bytecodeOffset,
-                             uint32_t fieldNameIndex, uint8_t flags)
+                             uint32_t fieldNameIndex)
     {
         // MYT-632: a final entry's check can throw: it takes the path below.
         const auto* entry = cachedFieldEntry(object, ctx, bytecodeOffset);
@@ -351,7 +351,7 @@ namespace vm::jit
                 setFieldOnInstance(destValue, object, newValue, ctx, bytecodeOffset, fieldNameIndex);
                 return kJitOk;
             }
-            checkFieldReceiver(*object, ctx, bytecodeOffset, fieldNameIndex, flags, /*isSet=*/true);
+            checkFieldReceiver(*object, ctx, bytecodeOffset, fieldNameIndex, /*isSet=*/true);
             setFieldOnValueObject(destValue, object, newValue, ctx, bytecodeOffset, fieldNameIndex);
             return kJitOk;
         }

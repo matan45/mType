@@ -142,6 +142,8 @@ namespace vm::jit
     // MYT-609: stores the interpreter's RuntimeException(message) at ip as the
     // pending exception; returns kJitFault.
     int64_t jit_raise_runtime_message(JitContext* ctx, uint64_t ip, const std::string& message);
+    // The NullPointerException of an access through null (NullAccessMessages).
+    int64_t jit_raise_null_pointer(JitContext* ctx, uint64_t ip, const std::string& message);
     // MYT-611: the same for the interpreter's TypeException(message).
     int64_t jit_raise_type_message(JitContext* ctx, uint64_t ip, const std::string& message);
     // MYT-609: the unbox of a typed arithmetic op's (ADD_INT, MUL_FLOAT, ...)
@@ -341,7 +343,7 @@ namespace vm::jit
     // MYT-147: iterator protocol helpers. Receiver is marshalled into
     // ctx->callArgs[0] by the emitter before each call. Methods that return a
     // value (get/has_next/next) write the result into *dest.
-    void jit_iterator_get     (value::Value* dest, JitContext* ctx);
+    void jit_iterator_get     (value::Value* dest, JitContext* ctx, uint64_t ip);
     void jit_iterator_has_next(value::Value* dest, JitContext* ctx);
     void jit_iterator_next    (value::Value* dest, JitContext* ctx);
     void jit_iterator_close   (JitContext* ctx);
@@ -442,12 +444,12 @@ namespace vm::jit
     // the receiver was dereferenced unchecked).
     int64_t jit_get_field_ic(value::Value* dest, const value::Value* object,
                              JitContext* ctx, size_t bytecodeOffset,
-                             uint32_t fieldNameIndex, uint8_t flags = 0);
+                             uint32_t fieldNameIndex);
 
     int64_t jit_set_field_ic(value::Value* destValue, const value::Value* object,
                              const value::Value* newValue,
                              JitContext* ctx, size_t bytecodeOffset,
-                             uint32_t fieldNameIndex, uint8_t flags = 0);
+                             uint32_t fieldNameIndex);
 
     // MYT-346: speculative-inline value-class temp materialisation. Used by
     // emitInlineLocalCopy when the inlined callee body writes its own field(s)

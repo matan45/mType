@@ -1,5 +1,6 @@
 #include "ObjectExecutor.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
+#include "../utils/NullAccessMessages.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
 #include "../../../constants/StdlibContract.hpp"
 
@@ -11,7 +12,11 @@ namespace vm::runtime
     {
         value::Value collectionValue = context.stackManager->pop();
 
-        utils::checkNullReceiver(instr, collectionValue, context, environment, "get iterator from", "collection");
+        // Whatever the compiler marked: an unassigned field is null.
+        if (utils::isNullValue(collectionValue)) {
+            utils::ErrorLocationHelper::throwUserException(context, environment, "NullPointerException",
+                                                           utils::NullAccessMessages::iteration());
+        }
 
         // Arrays get a built-in ArrayIteratorHelper instance.
         if (value::isNativeArray(collectionValue)) {

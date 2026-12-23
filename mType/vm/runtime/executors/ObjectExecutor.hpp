@@ -109,7 +109,7 @@ namespace vm::runtime
             }
 
             if (!value::isAnyObject(objectValue)) {
-                utils::ErrorLocationHelper::throwRuntimeError(context, "GET_FIELD requires an object instance");
+                throwNotAnObject(instr, objectValue, fieldName, "GET_FIELD", false);
             }
 
             // MYT-208: unwrap to raw ObjectInstance* — handles both OBJECT (bridge) and STACK_OBJECT (borrowed raw).
@@ -164,7 +164,7 @@ namespace vm::runtime
             }
 
             if (!value::isAnyObject(objectValue)) {
-                utils::ErrorLocationHelper::throwRuntimeError(context, "SET_FIELD requires an object instance");
+                throwNotAnObject(instr, objectValue, fieldName, "SET_FIELD", true);
             }
 
             // MYT-208: raw unwrap supports OBJECT and STACK_OBJECT tags.
@@ -199,6 +199,9 @@ namespace vm::runtime
             value::Value objectValue = context.stackManager->pop();
 
             // MYT-208: accept STACK_OBJECT alongside OBJECT.
+            if (!value::isAnyObject(objectValue)) {
+                throwNotAnObject(instr, objectValue, fieldName, "INLINE_SET_FIELD", true);
+            }
             auto* instance = value::asObjectInstanceRaw(objectValue);
             bindField(instr, *instance, fieldName).write(*instance, newValue);
         }
@@ -215,6 +218,9 @@ namespace vm::runtime
                 auto valueObj = value::asValueObject(objectValue);
                 context.stackManager->push(valueObj->getFieldValue(fieldName));
             } else {
+                if (utils::isNullValue(objectValue)) {
+                    throwNotAnObject(instr, objectValue, fieldName, "INLINE_GET_FIELD", false);
+                }
                 // Fallback: auto-box primitive and read field
                 objectValue = utils::autoBoxPrimitive(objectValue, environment);
                 if (value::isAnyObject(objectValue)) {
@@ -256,6 +262,14 @@ namespace vm::runtime
         // Throws when the running code may not access a private or protected
         // field (InlineCacheExecutor and ArrayExecutor ask here too).
         void requireFieldAccess(const utils::FieldBinding& field, const std::string& fieldName);
+
+        // The error of a field instruction whose receiver is null
+        // (NullPointerException) or has no fields. The compiler marks most
+        // receivers non-null, which skips checkNullReceiver; an unassigned
+        // field or element is null all the same (MYT-615).
+        [[noreturn]] void throwNotAnObject(const bytecode::BytecodeProgram::Instruction& instr,
+                                           const value::Value& receiver, const std::string& fieldName,
+                                           const char* opName, bool isSet) const;
 
         // Access context helpers (also used by InlineCacheExecutor)
         validation::AccessContext createAccessContext(
