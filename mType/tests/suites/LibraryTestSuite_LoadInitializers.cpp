@@ -253,7 +253,7 @@ namespace tests::testSuite
         {
             TempProjects projects("init_nested");
             const std::string outerName = "OuterLib";
-            projects.library(outerName, "class Outer { public static int one = 1; }\n");
+            projects.library(outerName, "class Outer { public static int one = 1; public static int size = 0; }\n");
             const fs::path inner = projects.library("InnerLib",
                 "import lib \"OuterLib\";\nclass Inner { public static int two = Outer::one + 1; }\n", "libs", outerName);
             const fs::path tick = projects.library("TickLib", kTickSource);
