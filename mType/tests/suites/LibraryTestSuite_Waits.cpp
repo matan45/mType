@@ -49,7 +49,7 @@ namespace tests::testSuite
             {
                 RemoveOnExit cleanup;
                 installWaitLibrary(cleanup);
-                requireOutput(runConsumerExe(kConsumer, cleanup), kRunOutput + "awaited 47860, calls 5\n");
+                requireOutput(runConsumerExe(kConsumer, cleanup), kRunOutput + "awaited 47860, calls 5\nmain done true\n");
             });
     }
 }

@@ -1,6 +1,7 @@
 import * from "primitives/Int.mt";
 import lib "WaitLib";
 
+@EntryPoint
 class App {
     public static function async work(LibWaiter w): Promise<Int> {
         int total = 0;
@@ -24,11 +25,16 @@ class App {
         return v;
     }
 
-    public static function async main(): Promise<Int> {
-        App::run();
+    public static function async again(): Promise<Int> {
         LibWaiter w = new LibWaiter();
         Int v = await App::work(w);
         print("awaited " + v.getValue() + ", calls " + w.calls);
         return v;
+    }
+
+    public static function main(string[] args): void {
+        App::run();
+        Promise<Int> p = App::again();
+        print("main done " + (p != null));
     }
 }

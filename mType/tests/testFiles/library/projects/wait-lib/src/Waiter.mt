@@ -10,9 +10,9 @@ class LibWaiter {
         return new Int(i);
     }
 
-    public function async sum(int from, int count): Promise<Int> {
+    public function async sum(int first, int count): Promise<Int> {
         int total = 0;
-        for (int i = from; i < from + count; i++) {
+        for (int i = first; i < first + count; i++) {
             total = total + (await LibWaiter::step(i)).getValue();
             this.calls = this.calls + 1;
         }
