@@ -74,16 +74,9 @@ namespace vm::compiler::types
 
     std::string TypeInferenceEngine::callNameInContext(ast::FunctionCallNode* funcCall) const
     {
-        const std::string& name = funcCall->getFunctionName();
-        if (environment)
-        {
-            if (auto qualified = UnqualifiedCallTarget::staticCall(currentClassNode, inInstanceMethod, inStaticMethod,
-                                                                   *environment, name, funcCall->getArgumentCount()))
-            {
-                return *qualified;
-            }
-        }
-        return name;
+        return environment
+            ? UnqualifiedCallTarget::nameOf(*funcCall, currentClassNode, inInstanceMethod, inStaticMethod, *environment)
+            : funcCall->getImportedName();
     }
 
     const bytecode::BytecodeProgram::FunctionMetadata* TypeInferenceEngine::findCallMetadata(

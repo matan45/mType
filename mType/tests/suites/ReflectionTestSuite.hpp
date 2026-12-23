@@ -91,6 +91,10 @@ namespace tests::testSuite
         // (ReflectionTestSuite_Invocation.cpp).
         void setupMyt647Tests();
 
+        // MYT-718: getClass() without an import of lib/reflect
+        // (ReflectionTestSuite_Myt718.cpp).
+        void setupMyt718Tests();
+
         // MYT-538: a canary is a fixture holding the desired output of a
         // known defect. It is skipped, with today's behaviour as the reason,
         // until the story named in `name` fixes the defect and sets `fixed`.

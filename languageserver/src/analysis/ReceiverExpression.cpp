@@ -36,7 +36,8 @@ namespace mtype::lsp::analysis
             auto reader = std::make_unique<MemoryFileReader>();
             reader->setContent(kScratchPath, expressionText);
             lexer::Lexer lexer(kScratchPath, std::move(reader));
-            parser::Parser parser(lexer, std::make_unique<services::ImportManager>());
+            parser::Parser parser(lexer, std::make_unique<services::ImportManager>(),
+                                  parser::ImportAliasMode::AsWritten);
 
             // The AST borrows from nothing the Lexer owns, but resolve while
             // both are alive anyway — no lifetime questions to answer.

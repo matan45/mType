@@ -32,6 +32,11 @@ class FieldBase {
 
 class FieldHolder extends FieldBase {
     public static int total = 0;
+    public static float rate = 0.5;
+    public static Int boxedTotal = new Int(0);
+    public static FieldPet mascot = new FieldPet("owl");
+    public static FieldPet? maybeMascot = null;
+    public static final int LIMIT = 5;
     public final int id;
     public int count = 1;
     public float ratio = 0.5;
@@ -50,6 +55,11 @@ function newHolder(int id): FieldHolder { return new FieldHolder(id); }
 function newDog(): FieldDog { return new FieldDog("rex"); }
 function newIntBox(): FieldBox<Int> { return new FieldBox<Int>(new Int(1)); }
 function baseTagOf(FieldHolder h): string { return h.baseTag(); }
+function sumTotal(int n): int {
+    int sum = 0;
+    for (int i = 0; i < n; i++) { sum = sum + FieldHolder::total; }
+    return sum;
+}
 function hiddenOf(FieldHolder h): int { return h.peek(); }
 
 // The script catches what a script-side Field.set would raise.

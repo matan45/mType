@@ -269,7 +269,8 @@ void DocumentManager::parseDocument(const std::string& uri) {
             // Inside the try (MYT-535): the parser lexes its first token on
             // construction, so a lexer error there is a failed parse too.
             // It takes ownership of a per-document ImportManager.
-            doc->parser = std::make_unique<Parser>(*doc->lexer, std::make_unique<ImportManager>());
+            doc->parser = std::make_unique<Parser>(*doc->lexer, std::make_unique<ImportManager>(),
+                                                   parser::ImportAliasMode::AsWritten);
             auto program = doc->parser->parseProgram();
             if (program) {
                 newAst.push_back(std::move(program));
@@ -361,6 +362,9 @@ void DocumentManager::parseDocument(const std::string& uri) {
         if (doc->environment && importResolver_) {
             try {
                 doc->importSummary = importResolver_->resolveImports(doc, parseSucceeded);
+                for (const auto& problem : doc->importSummary.problems) {
+                    doc->diagnostics.push_back(problem);
+                }
             } catch (const std::exception&) {
                 // Silently ignore import resolution errors
             }
@@ -377,8 +381,8 @@ void DocumentManager::parseDocument(const std::string& uri) {
         // Tokenize for token-based features. MYT-535: a lexer error keeps the
         // tokens before it and leaves the last good AST in place, as a parser
         // error does. The parse usually met the same error and reported it;
-        // it doesn't when it stopped first (an earlier parser error, the
-        // statement cap) or a speculative peek swallowed it.
+        // it doesn't when it stopped first (an earlier parser error) or a
+        // speculative peek swallowed it.
         auto lexed = analysis::lexBestEffort(uri, doc->content);
         doc->tokens = std::move(lexed.tokens);
         if (lexed.error) {

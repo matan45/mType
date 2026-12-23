@@ -255,6 +255,8 @@ namespace constants::stdlib {
     // Read by: reflection/core/MirrorFactory.cpp.
     namespace reflect {
         constexpr const char* CLASS = "Class";
+        // The built-in call that returns one (MYT-547, MYT-718).
+        constexpr const char* GET_CLASS = "getClass";
         constexpr const char* FIELD = "Field";
         constexpr const char* METHOD = "Method";
         constexpr const char* CONSTRUCTOR = "Constructor";

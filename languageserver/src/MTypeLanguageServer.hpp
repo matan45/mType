@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <future>
+#include <iosfwd>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -26,6 +27,7 @@
 #include "handlers/ImplementationHandler.hpp"
 #include "handlers/TypeHierarchyHandler.hpp"
 #include "analysis/WorkspaceSymbolIndex.hpp"
+#include "protocol/MessageReader.hpp"
 #include "utils/JsonRpc.hpp"
 #include "utils/LSPTypes.hpp"
 #include "utils/ProjectConfigProvider.hpp"
@@ -34,19 +36,43 @@ namespace mtype::lsp {
 
 class MTypeLanguageServer {
 public:
-    MTypeLanguageServer();
+    // MYT-668 — the LSP transport. main passes stdin and stdout, tests pass
+    // string streams; both must outlive the server.
+    MTypeLanguageServer(std::istream& in, std::ostream& out);
     ~MTypeLanguageServer();
 
-    void run();
+    // Returns the request's result; to answer with an error, throws.
+    using RequestHandler = std::function<json(const json& params)>;
+    using NotificationHandler = std::function<void(const json& params)>;
+
+    // Adds or replaces the handler of `method`.
+    void onRequest(const std::string& method, RequestHandler handler);
+    void onNotification(const std::string& method, NotificationHandler handler);
+
+    // Serves messages until `exit` or the end of the input. The process exit
+    // code: 0 after a `shutdown` request, else 1, as LSP asks.
+    int run();
 
 private:
-    void handleMessage(const json& message);
-    void handleRequest(const json& id, const std::string& method, const json& params);
-    void handleNotification(const std::string& method, const json& params);
+    enum class State { Uninitialized, Running, ShutDown };
+    // LSP MessageType.
+    enum class LogLevel { Error = 1, Warning = 2 };
+
+    void registerRequestHandlers();
+    void registerNotificationHandlers();
+
+    // MYT-667 — every request gets exactly one reply: its handler's result, or
+    // an error when the handler throws. A notification that throws is logged.
+    void handleMessage(const std::string& content);
+    void dispatchRequest(const json& id, const std::string& method, const json& params);
+    void dispatchNotification(const std::string& method, const json& params);
+    json callRequestHandler(const std::string& method, const json& params);
 
     // LSP method handlers
-    void handleInitialize(const json& id, const json& params);
-    void handleShutdown(const json& id);
+    json handleInitialize(const json& params);
+    json handleShutdown(const json& params);
+    void openWorkspace(const std::string& workspaceRoot);
+    // Documents and files — MTypeLanguageServer_Documents.cpp.
     void handleDidOpenTextDocument(const json& params);
     void handleDidChangeTextDocument(const json& params);
     void handleDidCloseTextDocument(const json& params);
@@ -59,39 +85,47 @@ private:
     // Re-parse every open document and republish its diagnostics, after the
     // imports they see changed (a file on disk, or a closed unsaved buffer).
     void refreshOpenDocuments();
-    void handleCompletion(const json& id, const json& params);
-    void handleCompletionItemResolve(const json& id, const json& params);
-    void handleHover(const json& id, const json& params);
-    void handleDefinition(const json& id, const json& params);
-    void handleCodeAction(const json& id, const json& params);
-    void handleCodeLens(const json& id, const json& params);
-    void handleFormatting(const json& id, const json& params);
-    void handleReferences(const json& id, const json& params);
-    void handlePrepareRename(const json& id, const json& params);
-    void handleRename(const json& id, const json& params);
-    void handleSignatureHelp(const json& id, const json& params);
-    void handleSemanticTokensFull(const json& id, const json& params);
-    void handleInlayHint(const json& id, const json& params);
-    void handleDocumentSymbol(const json& id, const json& params);
-    void handleWorkspaceSymbol(const json& id, const json& params);
+    // Reading features — MTypeLanguageServer_Features.cpp.
+    json handleCompletion(const json& params);
+    json handleCompletionItemResolve(const json& params);
+    json handleHover(const json& params);
+    json handleDefinition(const json& params);
+    json handleReferences(const json& params);
+    json handleCodeLens(const json& params);
+    json handleSemanticTokensFull(const json& params);
+    json handleInlayHint(const json& params);
+    json handleDocumentSymbol(const json& params);
+    json handleWorkspaceSymbol(const json& params);
+    // Editing features — MTypeLanguageServer_Editing.cpp.
+    json handleSignatureHelp(const json& params);
+    json handleCodeAction(const json& params);
+    json handleFormatting(const json& params);
+    json handlePrepareRename(const json& params);
+    json handleRename(const json& params);
+    // Hierarchies — MTypeLanguageServer_Navigation.cpp.
     // MYT-299 — Call hierarchy: prepare resolves the cursor to a callable
     // CallHierarchyItem; incomingCalls / outgoingCalls round-trip through
     // its opaque `data` blob to walk the call graph (direct syntactic
     // calls only, no dynamic dispatch).
-    void handlePrepareCallHierarchy(const json& id, const json& params);
-    void handleCallHierarchyIncomingCalls(const json& id, const json& params);
-    void handleCallHierarchyOutgoingCalls(const json& id, const json& params);
-    // MYT-433 / MYT-435 — MTypeLanguageServer_Navigation.cpp.
-    void handleImplementation(const json& id, const json& params);
-    void handlePrepareTypeHierarchy(const json& id, const json& params);
-    void handleTypeHierarchySupertypes(const json& id, const json& params);
-    void handleTypeHierarchySubtypes(const json& id, const json& params);
+    json handlePrepareCallHierarchy(const json& params);
+    json handleCallHierarchyIncomingCalls(const json& params);
+    json handleCallHierarchyOutgoingCalls(const json& params);
+    // MYT-433 / MYT-435
+    json handleImplementation(const json& params);
+    json handlePrepareTypeHierarchy(const json& params);
+    json handleTypeHierarchySupertypes(const json& params);
+    json handleTypeHierarchySubtypes(const json& params);
 
-    // Utility methods
-    void sendResponse(const json& id, const json& result);
-    void sendError(const json& id, int code, const std::string& message);
     void publishDiagnostics(const std::string& uri, const std::vector<Diagnostic>& diagnostics);
-    void logMessage(const std::string& message);
+    // To stderr and, once initialized, to the client as window/logMessage.
+    void logMessage(LogLevel level, const std::string& message);
+    void send(const std::string& message);
+
+    MessageReader reader_;
+    std::ostream& out_;
+    State state_ = State::Uninitialized;
+    std::unordered_map<std::string, RequestHandler> requestHandlers_;
+    std::unordered_map<std::string, NotificationHandler> notificationHandlers_;
 
     // Components
     std::unique_ptr<DocumentManager> documentManager_;

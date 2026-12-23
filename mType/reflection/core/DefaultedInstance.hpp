@@ -1,10 +1,12 @@
 #pragma once
 
 #include <memory>
+#include "../../value/ValueType.hpp"
 
 namespace runtimeTypes::klass
 {
     class ClassDefinition;
+    class FieldDefinition;
     class ObjectInstance;
 }
 
@@ -27,5 +29,9 @@ namespace reflection
     public:
         static std::shared_ptr<runtimeTypes::klass::ObjectInstance> create(
             const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef);
+
+        /// The value create() gives `field` (MYT-662: also a field that a
+        /// deserialized object's JSON leaves out).
+        static value::Value initialValueOf(const runtimeTypes::klass::FieldDefinition& field);
     };
 }

@@ -5,8 +5,9 @@
 //   * toString  — human-readable form
 //   * equals    — value-equality, default reference equality
 //   * hashCode  — integer hash, default identity
-// getClass() is not declared here (MYT-547): it is built in, returns the
-// receiver's runtime Class for every value, and needs lib/reflect/Class.mt.
+// getClass() is not declared here (MYT-547): it is built in and returns the
+// receiver's runtime Class for every value. The compiler brings in
+// lib/reflect/Class.mt for it (MYT-718).
 //
 // Arrays widen to Object via MYT-281 and dispatch these methods through a
 // runtime intercept (ClasslessObjectMethods), as promises do — they do

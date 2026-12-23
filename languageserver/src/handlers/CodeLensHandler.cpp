@@ -168,32 +168,6 @@ std::string maskCommentsAndStrings(const std::string& content) {
 
 } // namespace
 
-// Helper function to URL decode a string
-static std::string urlDecode(const std::string& str) {
-    std::string result;
-    result.reserve(str.size());
-
-    for (size_t i = 0; i < str.size(); ++i) {
-        if (str[i] == '%' && i + 2 < str.size()) {
-            // Convert hex to char
-            int value;
-            std::istringstream iss(str.substr(i + 1, 2));
-            if (iss >> std::hex >> value) {
-                result += static_cast<char>(value);
-                i += 2;
-            } else {
-                result += str[i];
-            }
-        } else if (str[i] == '+') {
-            result += ' ';
-        } else {
-            result += str[i];
-        }
-    }
-
-    return result;
-}
-
 CodeLensHandler::CodeLensHandler(DocumentManager* docMgr)
     : documentManager_(docMgr) {}
 
@@ -218,7 +192,8 @@ std::vector<CodeLens> CodeLensHandler::handleCodeLens(const std::string& uri) {
         lens.range.end.line = symbol.line;
         lens.range.end.character = 0;
 
-        // Create command to show references using custom mtype.showReferences command
+        // mtype.showReferences runs in the client (MYT-667): the VS Code
+        // extension registers it, the Java editor asks for the references.
         Command cmd;
         if (refCount == 1) {
             cmd.title = "1 reference";
@@ -229,12 +204,10 @@ std::vector<CodeLens> CodeLensHandler::handleCodeLens(const std::string& uri) {
 
         // Find actual reference locations
         std::vector<Location> refLocations = findUsages(symbol.name, doc, symbol.line);
-        // Decode URI for VS Code command
-        std::string decodedUri = urlDecode(uri);
-
         // Build arguments: uri, position, locations
+        // URIs go out as the client spelled them; it does its own decoding.
         json args = json::array();
-        args.push_back(decodedUri);
+        args.push_back(uri);
 
         json positionJson = {
             {"line", symbol.line},
@@ -297,7 +270,7 @@ std::vector<Location> CodeLensHandler::findUsages(const std::string& symbolName,
 
             // Create a location for this reference
             Location loc;
-            loc.uri = urlDecode(doc->uri); // Decode URI for VS Code
+            loc.uri = doc->uri;
             loc.range.start.line = lineNum;
             loc.range.start.character = static_cast<int>(matchPos);
             loc.range.end.line = lineNum;

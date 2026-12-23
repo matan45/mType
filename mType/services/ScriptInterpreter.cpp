@@ -6,6 +6,7 @@
 #include "../errors/ParseException.hpp"
 
 #include "ImportManager.hpp"
+#include "ImplicitReflectionImport.hpp"
 #include "OptimizationService.hpp"
 #include "NativeFunctionRegistry.hpp"
 #include "ImportResolver.hpp"
@@ -176,6 +177,17 @@ namespace services
         }
     }
 
+    void ScriptInterpreter::allowDeclaredSearchPaths(ImportManager& importManager) const
+    {
+        // MYT-718: a search path the .mtproj names may lie outside the project
+        // root, as in ProjectBuilder::compileToProgram.
+        if (pendingProjectRoot_.empty()) return;
+        for (const auto& directory : importManager.searchDirectories())
+        {
+            importManager.addAllowedRoot(directory);
+        }
+    }
+
     std::pair<std::unique_ptr<ast::ASTNode>, std::unique_ptr<ImportManager>>
     ScriptInterpreter::parseScriptFile(const std::string& filename)
     {
@@ -199,6 +211,7 @@ namespace services
         if (!pendingSearchPaths_.empty())
         {
             importManager->setSearchPaths(pendingSearchPaths_);
+            allowDeclaredSearchPaths(*importManager);
         }
         if (!pendingAliases_.empty())
         {
@@ -223,6 +236,7 @@ namespace services
         // IMPORTANT: resolve all imports BEFORE optimization, so the
         // optimizer sees imported code.
         importResolver->resolveImports(ast.get());
+        ImplicitReflectionImport::apply(ast.get(), *environment->getImportManager(), *environment);
 
         // MYT-49 — run the unused-variable analyzer against the resolved
         // AST BEFORE optimization (so the analyzer sees the user's
@@ -327,6 +341,7 @@ namespace services
             // IMPORTANT: resolve all imports BEFORE compilation so
             // imported classes are included in the bytecode.
             importResolver->resolveImports(ast.get());
+            ImplicitReflectionImport::apply(ast.get(), *importManager, *environment);
 
             // MYT-621: the passes a normal run applies (interpretScript), so a
             // class registered for a host has the members they synthesize:

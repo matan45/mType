@@ -1,4 +1,5 @@
 #include "WorkspaceConfigParser.hpp"
+#include "ProjectDiscovery.hpp"
 #include "../services/FileReader.hpp"
 #include <stdexcept>
 #include <unordered_set>
@@ -40,17 +41,9 @@ namespace project
 
         while (true)
         {
-            for (const auto& entry : std::filesystem::directory_iterator(current))
+            if (auto workspaceFile = fileWithExtension(current, ".mtworkspace"))
             {
-                if (entry.is_regular_file())
-                {
-                    std::string filename = entry.path().filename().string();
-                    if (filename.size() > 12 &&
-                        filename.substr(filename.size() - 12) == ".mtworkspace")
-                    {
-                        return entry.path().string();
-                    }
-                }
+                return workspaceFile;
             }
 
             auto parent = current.parent_path();

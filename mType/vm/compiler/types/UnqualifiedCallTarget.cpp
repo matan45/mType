@@ -2,6 +2,7 @@
 #include <memory>
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
+#include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../environment/Environment.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../environment/registry/MethodDefinition.hpp"
@@ -106,5 +107,20 @@ namespace vm::compiler::types
             }
         }
         return nullptr;
+    }
+
+    std::string UnqualifiedCallTarget::nameOf(const ast::FunctionCallNode& call,
+                                              const ast::ClassNode* classNode,
+                                              bool inInstanceMethod,
+                                              bool inStaticMethod,
+                                              const environment::Environment& env)
+    {
+        const std::string& written = call.getFunctionName();
+        const size_t argCount = call.getArgumentCount();
+        if (auto qualified = staticCall(classNode, inInstanceMethod, inStaticMethod, env, written, argCount))
+        {
+            return *qualified;
+        }
+        return instanceMethod(classNode, inInstanceMethod, written, argCount) ? written : call.getImportedName();
     }
 }
