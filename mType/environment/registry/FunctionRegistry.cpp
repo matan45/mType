@@ -24,6 +24,16 @@ namespace environment::registry
         if (it->second.empty()) functionOverloads.erase(it);
     }
 
+    void FunctionRegistry::removeLibraryFunctions(const std::string& library)
+    {
+        std::erase_if(functionOverloads, [&library](auto& entry) {
+            std::erase_if(entry.second, [&library](const auto& overload) {
+                return overload && overload->getLibrary() == library;
+            });
+            return entry.second.empty();
+        });
+    }
+
     std::shared_ptr<FunctionDefinition> FunctionRegistry::findFunction(const std::string& name) const
     {
         // Return first overload for backward compatibility

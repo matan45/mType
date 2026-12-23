@@ -120,8 +120,12 @@ namespace tests::testSuite
     void LibraryTestSuite::setupSameNameTests()
     {
         setupSameNameClashTests();
+        setupSameNameLibrariesTests();
         const std::vector<std::pair<std::string, std::string>> programs = {
             {"SameDeclaration", "program label 113\nlibrary label 113\ncounter 108\n"},
+            {"Calls",
+             "lambdas 200000 2000 2000 200000\nsecond 2000 200000 2000\nasync 50000 500\n"
+             "lambdas 200000 2000 2000 200000\nsecond 2000 200000 2000\nasync 50000 500\n"},
             {"Overloads", "library pick int, library pick string\nlibrary kind, 2\n"},
             {"Functions",
              "program helper, program pick float, library pick string, 6\n"

@@ -1,7 +1,7 @@
 #include "BytecodeService.hpp"
 #include "LoadedAnnotations.hpp"
 #include "LoadedDefinitionFacts.hpp"
-#include "LoadedSourceFiles.hpp"
+#include "LoadedOrigins.hpp"
 #include "ParentRelinker.hpp"
 #include "../errors/InheritanceException.hpp"
 #include "../types/RecordedType.hpp"
@@ -18,44 +18,22 @@
 #include "../environment/registry/InterfaceRegistry.hpp"
 #include "../environment/registry/TypeDeclarationClash.hpp"
 #include "../environment/registry/TypeKindClash.hpp"
-#include "../vm/bytecode/DeclarationShape.hpp"
 #include "../types/UnifiedType.hpp"
 #include "../ast/GenericType.hpp"
 #include "../ast/nodes/annotations/AnnotationNode.hpp"
 
 namespace services
 {
-    namespace
-    {
-        using runtimeTypes::klass::DefinitionOrigin;
-        using vm::bytecode::DeclarationShape;
-
-        // The main program's (a .mtc's), declared where its code says.
-        DefinitionOrigin originOf(const vm::bytecode::BytecodeProgram* program,
-                                  const vm::bytecode::BytecodeProgram::ClassMetadata& metadata)
-        {
-            return DefinitionOrigin{std::string(),
-                                    program ? LoadedSourceFiles::ofClass(*program, metadata) : std::string(),
-                                    DeclarationShape::of(metadata)};
-        }
-
-        DefinitionOrigin originOf(const vm::bytecode::BytecodeProgram::InterfaceMetadata& metadata)
-        {
-            return DefinitionOrigin{std::string(), LoadedSourceFiles::ofInterface(metadata), DeclarationShape::of(metadata)};
-        }
-    }
-
-    void BytecodeService::registerClassesFromMetadata(
-        const std::vector<vm::bytecode::BytecodeProgram::ClassMetadata>& classes,
-        const vm::bytecode::BytecodeProgram* program)
+    void BytecodeService::registerClassesFromMetadata(const vm::bytecode::BytecodeProgram& program)
     {
         using namespace runtimeTypes::klass;
 
+        const auto& classes = program.getClasses();
         auto classRegistry = environment->getClassRegistry();
 
         // First pass: create all ClassDefinitions (skip already registered classes).
         std::unordered_map<std::string, std::shared_ptr<ClassDefinition>> classMap;
-        createClassDefinitionsFirstPass(classes, classMap, program);
+        createClassDefinitionsFirstPass(program, classMap);
 
         // Second pass: link parent classes and populate members.
         for (const auto& classMeta : classes)
@@ -87,12 +65,12 @@ namespace services
         for (const auto& classMeta : program.getClasses())
         {
             check(TypeKindClash::withLibrary(*environment, classMeta.name, TypeKindClash::Kind::Class));
-            check(TypeDeclarationClash::ofClass(*environment, classMeta.name, originOf(&program, classMeta)));
+            check(TypeDeclarationClash::ofClass(*environment, classMeta.name, LoadedOrigins::ofClass({}, program, classMeta)));
         }
         for (const auto& ifaceMeta : program.getInterfaces())
         {
             check(TypeKindClash::withLibrary(*environment, ifaceMeta.name, TypeKindClash::Kind::Interface));
-            check(TypeDeclarationClash::ofInterface(*environment, ifaceMeta.name, originOf(ifaceMeta)));
+            check(TypeDeclarationClash::ofInterface(*environment, ifaceMeta.name, LoadedOrigins::ofInterface({}, ifaceMeta)));
         }
     }
 
@@ -101,7 +79,7 @@ namespace services
         requireNoOtherLibraryType(program);
         registerAnnotationsFromMetadata(program.getAnnotationDeclarations());
         registerInterfacesFromMetadata(program.getInterfaces());
-        registerClassesFromMetadata(program.getClasses(), &program);
+        registerClassesFromMetadata(program);
     }
 
     void BytecodeService::completeDefinitions(const vm::bytecode::BytecodeProgram& program, MissingParent missingParent)
@@ -164,7 +142,7 @@ namespace services
 
             interfaceDef->setFinal(ifaceMeta.isFinal);
             // MYT-556: the main program's (a .mtc's); no code records its file.
-            interfaceDef->setOrigin(originOf(ifaceMeta));
+            interfaceDef->setOrigin(LoadedOrigins::ofInterface({}, ifaceMeta));
 
             for (const auto& methodMeta : ifaceMeta.methods) {
                 auto signature = LoadedDefinitionFacts::interfaceMethod(methodMeta);  // MYT-612
@@ -178,13 +156,12 @@ namespace services
     }
 
     void BytecodeService::createClassDefinitionsFirstPass(
-        const std::vector<vm::bytecode::BytecodeProgram::ClassMetadata>& classes,
-        std::unordered_map<std::string, std::shared_ptr<runtimeTypes::klass::ClassDefinition>>& classMap,
-        const vm::bytecode::BytecodeProgram* program)
+        const vm::bytecode::BytecodeProgram& program,
+        std::unordered_map<std::string, std::shared_ptr<runtimeTypes::klass::ClassDefinition>>& classMap)
     {
         using namespace runtimeTypes::klass;
 
-        for (const auto& classMeta : classes)
+        for (const auto& classMeta : program.getClasses())
         {
             // MYT-545: with the bounds recorded beside the names.
             auto classDef = std::make_shared<ClassDefinition>(
@@ -192,7 +169,7 @@ namespace services
                 LoadedDefinitionFacts::typeParameters(classMeta.genericParameters, classMeta.genericParameterBounds));
             LoadedDefinitionFacts::applyClass(*classDef, classMeta);
             // MYT-556: the main program's, declared where its code says.
-            classDef->setOrigin(originOf(program, classMeta));
+            classDef->setOrigin(LoadedOrigins::ofClass({}, program, classMeta));
 
             if (!classMeta.parentClassName.empty())
             {

@@ -35,6 +35,8 @@ namespace environment::registry
         // MYT-718: drops `libraryFunction`, which the program declares too: the
         // program's own function answers its calls.
         void removeOverload(const std::string& name, const FunctionDefinition& libraryFunction);
+        // Drops the functions of the library `library` (not ""), under every name.
+        void removeLibraryFunctions(const std::string& library);
         std::shared_ptr<FunctionDefinition> findFunction(const std::string& name) const;
         bool hasFunction(const std::string& name) const;
 

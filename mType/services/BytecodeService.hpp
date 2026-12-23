@@ -38,9 +38,7 @@ namespace services
             std::make_shared<PendingAnnotationChecks>();  // MYT-719
 
         // Register classes from bytecode metadata into environment
-        // MYT-556: `program` (the classes' own) gives each its source file.
-        void registerClassesFromMetadata(const std::vector<vm::bytecode::BytecodeProgram::ClassMetadata>& classes,
-                                         const vm::bytecode::BytecodeProgram* program = nullptr);
+        void registerClassesFromMetadata(const vm::bytecode::BytecodeProgram& program);
 
         // Register interfaces from bytecode metadata into environment
         void registerInterfacesFromMetadata(const std::vector<vm::bytecode::BytecodeProgram::InterfaceMetadata>& interfaces);
@@ -62,9 +60,8 @@ namespace services
 
         // Helper functions for class registration
         void createClassDefinitionsFirstPass(
-            const std::vector<vm::bytecode::BytecodeProgram::ClassMetadata>& classes,
-            std::unordered_map<std::string, std::shared_ptr<runtimeTypes::klass::ClassDefinition>>& classMap,
-            const vm::bytecode::BytecodeProgram* program);
+            const vm::bytecode::BytecodeProgram& program,
+            std::unordered_map<std::string, std::shared_ptr<runtimeTypes::klass::ClassDefinition>>& classMap);
 
         void populateClassFromMetadata(
             const vm::bytecode::BytecodeProgram::ClassMetadata& classMeta,

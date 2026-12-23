@@ -35,7 +35,8 @@ namespace project::mtclib
             return value::ValueType::OBJECT;
         }
 
-        std::shared_ptr<FunctionDefinition> functionStub(const std::string& name, const FunctionMetadata& funcMeta)
+        std::shared_ptr<FunctionDefinition> functionStub(const std::string& name, const FunctionMetadata& funcMeta,
+                                                         const std::string& libraryName)
         {
             // Build parameter list with correct ParameterType for primitives
             std::vector<std::pair<std::string, value::ParameterType>> params;
@@ -48,7 +49,7 @@ namespace project::mtclib
             auto funcDef = std::make_shared<FunctionDefinition>(
                 name, stringToValueType(funcMeta.returnType), funcMeta.returnType, params);
             funcDef->setIsAsync(funcMeta.isAsync);
-            funcDef->setFromLibrary(true);
+            funcDef->setLibrary(libraryName);
 
             if (!funcMeta.genericTypeParameters.empty()) {
                 std::vector<ast::GenericTypeParameter> genParams;
@@ -95,7 +96,8 @@ namespace project::mtclib
         const vm::bytecode::BytecodeProgram& program,
         std::shared_ptr<environment::Environment> environment,
         const std::unordered_set<std::string>& filter,
-        const std::unordered_map<std::string, std::string>& aliases)
+        const std::unordered_map<std::string, std::string>& aliases,
+        const std::string& libraryName)
     {
         auto functionRegistry = environment->getFunctionRegistry();
         if (!functionRegistry) return;
@@ -111,7 +113,7 @@ namespace project::mtclib
             if (!addName && !addAlias) continue;
 
             for (const auto* funcMeta : overloads) {
-                const auto funcDef = functionStub(name, *funcMeta);
+                const auto funcDef = functionStub(name, *funcMeta, libraryName);
                 if (addName) functionRegistry->registerFunction(name, funcDef);
                 if (addAlias) functionRegistry->registerFunction(alias, funcDef);
             }

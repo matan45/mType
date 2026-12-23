@@ -2,7 +2,7 @@
 #include <cstddef>
 #include "../../services/LoadedAnnotations.hpp"
 #include "../../services/LoadedDefinitionFacts.hpp"
-#include "../../services/LoadedSourceFiles.hpp"
+#include "../../services/LoadedOrigins.hpp"
 #include "../../services/ParentRelinker.hpp"
 #include "../../validation/AnnotationValidator.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
@@ -10,7 +10,6 @@
 #include "../../environment/registry/InterfaceRegistry.hpp"
 #include "../../environment/registry/TypeDeclarationClash.hpp"
 #include "../../environment/registry/TypeKindClash.hpp"
-#include "../../vm/bytecode/DeclarationShape.hpp"
 #include "../../environment/registry/FieldDefinition.hpp"
 #include "../../environment/registry/MethodDefinition.hpp"
 #include "../../environment/registry/ConstructorDefinition.hpp"
@@ -24,28 +23,11 @@ namespace project::mtclib
 {
     namespace
     {
-        using runtimeTypes::klass::DefinitionOrigin;
-        using vm::bytecode::DeclarationShape;
-
-        // MYT-556: the definitions a library registers are declared in it.
-        DefinitionOrigin originOf(const std::string& libraryName, const vm::bytecode::BytecodeProgram& program,
-                                  const vm::bytecode::BytecodeProgram::ClassMetadata& metadata)
-        {
-            return DefinitionOrigin{libraryName, services::LoadedSourceFiles::ofClass(program, metadata),
-                                    DeclarationShape::of(metadata)};
-        }
-
-        DefinitionOrigin originOf(const std::string& libraryName,
-                                  const vm::bytecode::BytecodeProgram::InterfaceMetadata& metadata)
-        {
-            return DefinitionOrigin{libraryName, services::LoadedSourceFiles::ofInterface(metadata),
-                                    DeclarationShape::of(metadata)};
-        }
+        using services::LoadedOrigins;
 
         // MYT-718: throws when a name the selected definitions take is already
-        // a type of the other kind, or the program's, declared differently. A
-        // name taken by another library's type of the same kind is not
-        // reported here: see registerClassStubs.
+        // a type of the other kind, or the program's or another library's,
+        // declared differently.
         void requireNamesFree(const vm::bytecode::BytecodeProgram& program, const environment::Environment& environment,
                               const std::unordered_set<std::string>& filter,
                               const std::unordered_map<std::string, std::string>& aliases,
@@ -66,13 +48,13 @@ namespace project::mtclib
             for (const auto& meta : program.getClasses())
             {
                 check(meta.name, TypeKindClash::Kind::Class, [&] {
-                    return TypeDeclarationClash::ofClass(environment, meta.name, originOf(libraryName, program, meta));
+                    return TypeDeclarationClash::ofClass(environment, meta.name, LoadedOrigins::ofClass(libraryName, program, meta));
                 });
             }
             for (const auto& meta : program.getInterfaces())
             {
                 check(meta.name, TypeKindClash::Kind::Interface, [&] {
-                    return TypeDeclarationClash::ofInterface(environment, meta.name, originOf(libraryName, meta));
+                    return TypeDeclarationClash::ofInterface(environment, meta.name, LoadedOrigins::ofInterface(libraryName, meta));
                 });
             }
         }
@@ -137,7 +119,7 @@ namespace project::mtclib
         // Register in order: interfaces first (classes may implement them)
         registerInterfaceStubs(program, environment, filter, aliases, libraryName);
         registerClassStubs(program, environment, filter, aliases, libraryName);
-        registerFunctionStubs(program, environment, filter, aliases);
+        registerFunctionStubs(program, environment, filter, aliases, libraryName);
     }
 
     void LibrarySymbolProvider::registerClassStubs(
@@ -162,10 +144,9 @@ namespace project::mtclib
             // Detect name collision with already-registered class from another library.
             // Design choice: selective imports (user explicitly named the symbol) throw on
             // conflict so the user gets a clear error. Wildcard imports silently skip
-            // duplicates ("first-loaded wins") because transitive stdlib classes like
-            // Object/Exception commonly appear in multiple libraries — erroring on those
-            // would break every multi-library project. A future improvement could emit a
-            // diagnostic warning for non-stdlib wildcard collisions.
+            // duplicates because transitive stdlib classes like Object/Exception commonly
+            // appear in multiple libraries. requireNamesFree has checked that they are
+            // the same declaration.
             // MYT-663: an alias avoids the collision (see the header).
             const std::string alias = aliasOf(aliases, classMeta.name);
             const auto existing = classRegistry->findClass(classMeta.name);
@@ -179,7 +160,7 @@ namespace project::mtclib
                         "Symbol conflict: class '" + classMeta.name +
                         "' is already defined. Use selective import to choose which library to use.");
                 }
-                continue;  // Wildcard import: skip silently (first-loaded wins)
+                continue;  // Wildcard import: the same class
             }
 
             // Create ClassDefinition stub (MYT-545: type parameters with their bounds)
@@ -190,7 +171,7 @@ namespace project::mtclib
             services::LoadedDefinitionFacts::applyClass(*classDef, classMeta);
             // MYT-556: only the definitions this load creates are the library's
             // (a class another program registered first is skipped above).
-            classDef->setOrigin(originOf(libraryName, program, classMeta));
+            classDef->setOrigin(LoadedOrigins::ofClass(libraryName, program, classMeta));
 
             if (!classMeta.parentClassName.empty()) {
                 classDef->setParentClassName(classMeta.parentClassName);
@@ -339,7 +320,7 @@ namespace project::mtclib
                                                                 ifaceMeta.genericParameterBounds),  // MYT-545
                 ifaceMeta.extendsInterfaces);
             interfaceDef->setFinal(ifaceMeta.isFinal);
-            interfaceDef->setOrigin(originOf(libraryName, ifaceMeta));
+            interfaceDef->setOrigin(LoadedOrigins::ofInterface(libraryName, ifaceMeta));
 
             for (const auto& methodMeta : ifaceMeta.methods) {
                 auto signature = services::LoadedDefinitionFacts::interfaceMethod(methodMeta);  // MYT-612

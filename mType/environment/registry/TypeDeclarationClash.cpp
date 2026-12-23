@@ -31,23 +31,23 @@ namespace environment::registry
 
         // Files of one name are most often two versions of one file, such as a
         // standard library class: renaming is no help there.
-        std::string remedy(const Origin& program, const Origin& library)
+        std::string remedy(const Origin& first, const Origin& second)
         {
-            const std::string file = fileName(program.sourceFile);
-            if (file.empty() || file != fileName(library.sourceFile)) return "rename one of them";
+            const std::string file = fileName(first.sourceFile);
+            if (file.empty() || file != fileName(second.sourceFile)) return "rename one of them";
             return "build both with the same " + file + ", or rename one of them";
         }
 
         std::optional<std::string> compare(const std::string& kind, const std::string& name, const Origin& registered,
                                            const Origin& candidate)
         {
-            const bool programAndLibrary = registered.library.empty() != candidate.library.empty();
-            if (!programAndLibrary || sameDeclaration(registered, candidate)) return std::nullopt;
-            const Origin& program = registered.library.empty() ? registered : candidate;
-            const Origin& library = registered.library.empty() ? candidate : registered;
-            return kind + " '" + name + "' is declared by " + describe(program) + " and by " + describe(library) +
+            if (registered.library == candidate.library || sameDeclaration(registered, candidate)) return std::nullopt;
+            // The program is named first.
+            const Origin& first = candidate.library.empty() ? candidate : registered;
+            const Origin& second = candidate.library.empty() ? registered : candidate;
+            return kind + " '" + name + "' is declared by " + describe(first) + " and by " + describe(second) +
                    ", and the two declarations are not the same. A program and its libraries have one " + kind +
-                   " per name: " + remedy(program, library);
+                   " per name: " + remedy(first, second);
         }
     }
 
