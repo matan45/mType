@@ -1,7 +1,7 @@
 #include "BytecodeCompiler.hpp"
 #include <cstddef>
 #include "../../ast/nodes/annotations/AnnotationDeclarationNode.hpp"
-#include "../../ast/nodes/statements/ImportNode.hpp"
+#include "../../ast/utils/ImportClosure.hpp"
 #include "../../optimizer/passes/annotation_folding/AnnotationConstantResolver.hpp"
 #include "../../types/RecordedType.hpp"
 #include "../../types/TypeConversionUtils.hpp"
@@ -247,37 +247,13 @@ namespace vm::compiler
 
     void BytecodeCompiler::preRegisterAnnotationDeclarations(ast::ASTNode* node)
     {
-        if (!node) return;
-
-        if (auto* declNode = dynamic_cast<ast::AnnotationDeclarationNode*>(node))
-        {
-            visitAnnotationDeclarationNode(declNode);
-            return;
-        }
-
-        // Recurse through container nodes that may hold top-level declarations
-        // (the annotation keyword is only legal at top level).
-        if (auto programNode = dynamic_cast<ast::ProgramNode*>(node))
-        {
-            for (const auto& statement : programNode->getStatements())
+        // The annotation keyword is only legal at top level.
+        ast::utils::forEachStatementInClosure(node, [this](ast::ASTNode* statement) {
+            if (auto* declaration = dynamic_cast<ast::AnnotationDeclarationNode*>(statement))
             {
-                preRegisterAnnotationDeclarations(statement.get());
+                visitAnnotationDeclarationNode(declaration);
             }
-        }
-        else if (auto blockNode = dynamic_cast<ast::BlockNode*>(node))
-        {
-            for (const auto& statement : blockNode->getStatements())
-            {
-                preRegisterAnnotationDeclarations(statement.get());
-            }
-        }
-        else if (auto importNode = dynamic_cast<ast::nodes::statements::ImportNode*>(node))
-        {
-            if (importNode->isResolved() && importNode->getImportedAST())
-            {
-                preRegisterAnnotationDeclarations(importNode->getImportedAST());
-            }
-        }
+        });
     }
 
     void BytecodeCompiler::registerClassesForBytecode(ast::ASTNode* node)
@@ -293,36 +269,14 @@ namespace vm::compiler
 
     void BytecodeCompiler::extractInterfaceMetadata(ast::ASTNode* node)
     {
-        if (!node) return;
-
-        if (auto interfaceNode = dynamic_cast<ast::nodes::classes::InterfaceNode*>(node))
-        {
-            // Its file is reached again through another import, and when it is compiled.
-            if (interfacesInProgram.insert(interfaceNode).second)
+        ast::utils::forEachStatementInClosure(node, [this](ast::ASTNode* statement) {
+            const auto* interfaceNode = dynamic_cast<const ast::nodes::classes::InterfaceNode*>(statement);
+            // Its file is reached again when that is compiled.
+            if (interfaceNode && interfacesInProgram.insert(interfaceNode).second)
             {
                 program.addInterface(registration::interfaceMetadata(*interfaceNode, environment));
             }
-            return;
-        }
-
-        if (auto programNode = dynamic_cast<ast::ProgramNode*>(node))
-        {
-            for (const auto& statement : programNode->getStatements()) {
-                extractInterfaceMetadata(statement.get());
-            }
-        }
-        else if (auto blockNode = dynamic_cast<ast::BlockNode*>(node))
-        {
-            for (const auto& statement : blockNode->getStatements()) {
-                extractInterfaceMetadata(statement.get());
-            }
-        }
-        else if (auto importNode = dynamic_cast<ast::nodes::statements::ImportNode*>(node))
-        {
-            if (importNode->isResolved() && importNode->getImportedAST()) {
-                extractInterfaceMetadata(importNode->getImportedAST());
-            }
-        }
+        });
     }
 
     void BytecodeCompiler::linkParentClasses(ast::ASTNode* node)

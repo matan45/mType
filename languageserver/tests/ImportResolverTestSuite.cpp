@@ -7,7 +7,9 @@
 #include "../../mType/environment/registry/ClassDefinition.hpp"
 #include "../../mType/environment/registry/FunctionRegistry.hpp"
 
+#include <algorithm>
 #include <cctype>
+#include <chrono>
 
 namespace mtype::lsp::test {
 
@@ -307,6 +309,44 @@ void registerCircularImportTests(LspTestHarness& harness) {
     });
 }
 
+// Files in layers of two. With `diamonds` both import both files of the next
+// layer (2^layers paths lead to the last one), else only the left one. The
+// last two declare the same class, which is reported after another walk.
+double layersParseMs(bool diamonds) {
+    constexpr int layers = 16;
+    TempDir dir;
+    for (int layer = 0; layer < layers; ++layer) {
+        const std::string next = std::to_string(layer + 1);
+        const std::string imports = layer + 1 == layers ? "class Twice {}\n"
+            : "import * from \"./L" + next + ".mt\";\nimport * from \"./R" + next + ".mt\";\n";
+        const std::string own = std::to_string(layer) + " {}\n";
+        dir.createFile("L" + std::to_string(layer) + ".mt", imports + "class L" + own);
+        dir.createFile("R" + std::to_string(layer) + ".mt",
+                       (diamonds || layer + 1 == layers ? imports : "") + "class R" + own);
+    }
+    DocumentManager docMgr;
+    const auto start = std::chrono::steady_clock::now();
+    const Document& doc = openAndParse(docMgr, dir, "main.mt", "import * from \"./L0.mt\";\nclass Main {}\n");
+    const std::chrono::duration<double, std::milli> taken = std::chrono::steady_clock::now() - start;
+    require(hasClass(doc, "R15"), "the last layer is visible");
+    require(doc.importSummary.problems.size() == 1, "class Twice is reported");
+    return taken.count();
+}
+
+void registerDiamondTests(LspTestHarness& harness) {
+    harness.addTest("layers of import diamonds cost what the same files cost imported once", []() {
+        // The best of five alternating runs: load slows both.
+        double tree = layersParseMs(false);
+        double diamonds = layersParseMs(true);
+        for (int run = 0; run < 4 && diamonds > 4 * tree; ++run) {
+            tree = std::min(tree, layersParseMs(false));
+            diamonds = std::min(diamonds, layersParseMs(true));
+        }
+        require(diamonds <= 4 * tree, "diamonds took " + std::to_string(diamonds) + " ms, the same files imported once "
+            + std::to_string(tree) + " ms");
+    });
+}
+
 void registerInvalidateTests(LspTestHarness& harness) {
 
     harness.addTest("MYT-426 a changed file re-reads only that file", []() {
@@ -539,6 +579,7 @@ void ImportResolverTestSuite::registerTests(LspTestHarness& harness) {
 
     registerSummaryTests(harness);
     registerCircularImportTests(harness);
+    registerDiamondTests(harness);
     registerInvalidateTests(harness);
     registerOpenBufferTests(harness);
     registerFailedParseTests(harness);

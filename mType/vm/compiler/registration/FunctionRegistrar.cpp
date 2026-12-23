@@ -1,10 +1,8 @@
 #include "FunctionRegistrar.hpp"
 #include <cstddef>
 #include "AnnotationRetention.hpp"
-#include "../../../ast/nodes/statements/ProgramNode.hpp"
-#include "../../../ast/nodes/statements/BlockNode.hpp"
-#include "../../../ast/nodes/statements/ImportNode.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
+#include "../../../ast/utils/ImportClosure.hpp"
 #include "../../../validation/AnnotationValidator.hpp"
 #include "../../../validation/AnnotationUsageValidator.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -89,44 +87,10 @@ namespace vm::compiler::registration
 
     void FunctionRegistrar::registerFunctionSignatures(ast::ASTNode* node)
     {
-        if (!node) return;
-
-        // Check if this node is a FunctionNode
-        if (auto functionNode = dynamic_cast<ast::FunctionNode*>(node))
-        {
-            registerSingleFunction(functionNode);
-            return; // Don't traverse into function body
-        }
-
-        // Check if this node is a ClassNode - skip it (methods handled by ClassRegistrar)
-        if (dynamic_cast<ast::ClassNode*>(node))
-        {
-            return; // ClassRegistrar handles methods
-        }
-
-        // Recursively process child nodes
-        if (auto programNode = dynamic_cast<ast::ProgramNode*>(node))
-        {
-            for (const auto& statement : programNode->getStatements())
-            {
-                registerFunctionSignatures(statement.get());
-            }
-        }
-        else if (auto blockNode = dynamic_cast<ast::BlockNode*>(node))
-        {
-            for (const auto& statement : blockNode->getStatements())
-            {
-                registerFunctionSignatures(statement.get());
-            }
-        }
-        else if (auto importNode = dynamic_cast<ast::nodes::statements::ImportNode*>(node))
-        {
-            // Process functions from imported AST
-            if (importNode->isResolved() && importNode->getImportedAST())
-            {
-                registerFunctionSignatures(importNode->getImportedAST());
-            }
-        }
+        // Methods are the ClassRegistrar's.
+        ast::utils::forEachStatementInClosure(node, [this](ast::ASTNode* statement) {
+            if (auto* functionNode = dynamic_cast<ast::FunctionNode*>(statement)) registerSingleFunction(functionNode);
+        });
     }
 
     void FunctionRegistrar::registerSingleFunction(ast::FunctionNode* functionNode)
@@ -332,44 +296,10 @@ namespace vm::compiler::registration
 
     void FunctionRegistrar::validateThrowAnnotations(ast::ASTNode* node)
     {
-        if (!node) return;
-
-        // Check if this node is a FunctionNode
-        if (auto functionNode = dynamic_cast<ast::FunctionNode*>(node))
-        {
-            validateSingleFunctionThrow(functionNode);
-            return; // Don't traverse into function body
-        }
-
-        // Check if this node is a ClassNode - skip it (methods handled by ClassRegistrar)
-        if (dynamic_cast<ast::ClassNode*>(node))
-        {
-            return; // ClassRegistrar handles methods
-        }
-
-        // Recursively process child nodes
-        if (auto programNode = dynamic_cast<ast::ProgramNode*>(node))
-        {
-            for (const auto& statement : programNode->getStatements())
-            {
-                validateThrowAnnotations(statement.get());
-            }
-        }
-        else if (auto blockNode = dynamic_cast<ast::BlockNode*>(node))
-        {
-            for (const auto& statement : blockNode->getStatements())
-            {
-                validateThrowAnnotations(statement.get());
-            }
-        }
-        else if (auto importNode = dynamic_cast<ast::nodes::statements::ImportNode*>(node))
-        {
-            // Process functions from imported AST
-            if (importNode->isResolved() && importNode->getImportedAST())
-            {
-                validateThrowAnnotations(importNode->getImportedAST());
-            }
-        }
+        // Methods are the ClassRegistrar's.
+        ast::utils::forEachStatementInClosure(node, [this](ast::ASTNode* statement) {
+            if (auto* functionNode = dynamic_cast<ast::FunctionNode*>(statement)) validateSingleFunctionThrow(functionNode);
+        });
     }
 
     void FunctionRegistrar::validateSingleFunctionThrow(ast::FunctionNode* functionNode)

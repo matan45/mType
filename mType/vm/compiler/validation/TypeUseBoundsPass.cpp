@@ -21,9 +21,9 @@
 #include "../../../ast/nodes/statements/AssignmentNode.hpp"
 #include "../../../ast/nodes/statements/CatchNode.hpp"
 #include "../../../ast/nodes/statements/ForEachNode.hpp"
-#include "../../../ast/nodes/statements/ImportNode.hpp"
 #include "../../../ast/nodes/statements/MatchCaseNode.hpp"
 #include "../../../ast/nodes/statements/ProgramNode.hpp"
+#include "../../../ast/utils/ImportClosure.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
@@ -33,27 +33,6 @@ namespace vm::compiler::validation
     namespace expressions = ast::nodes::expressions;
     namespace functions = ast::nodes::functions;
     namespace statements = ast::nodes::statements;
-
-    namespace
-    {
-        void requireBoundsOnce(TypeUseBoundsPass& pass, ast::ASTNode* file, std::unordered_set<ast::ASTNode*>& visited)
-        {
-            auto* program = dynamic_cast<statements::ProgramNode*>(file);
-            if (!program || !visited.insert(file).second)
-            {
-                return;
-            }
-            for (const auto& statement : program->getStatements())
-            {
-                auto* import = dynamic_cast<statements::ImportNode*>(statement.get());
-                if (import && import->isResolved())
-                {
-                    requireBoundsOnce(pass, import->getImportedAST(), visited);
-                }
-            }
-            pass.run(program);
-        }
-    }
 
     TypeUseBoundsPass::TypeUseBoundsPass(const environment::Environment& environment, Report report,
                                          ReportUnknown reportUnknown)
@@ -70,8 +49,10 @@ namespace vm::compiler::validation
             throw errors::TypeException("Class or interface '" + name +
                                         "' not found. Did you forget to import it?", location);
         });
-        std::unordered_set<ast::ASTNode*> visited;
-        requireBoundsOnce(pass, root, visited);
+        for (auto* program : ast::utils::collectProgramClosure(dynamic_cast<statements::ProgramNode*>(root)))
+        {
+            pass.run(program);
+        }
     }
 
     void TypeUseBoundsPass::run(ast::ASTNode* root)
