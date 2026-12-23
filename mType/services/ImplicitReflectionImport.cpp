@@ -82,10 +82,25 @@ namespace services
             throw TypeException(clash->message(siteOf(call)), SourceLocation(at.file, at.line, at.column));
         }
 
+        // Where `program` imports the file `imported`, directly or not.
+        SourceLocation importOf(const ProgramNode& program, const ProgramNode* imported)
+        {
+            for (const auto& statement : program.getStatements())
+            {
+                const auto* import = dynamic_cast<const ImportNode*>(statement.get());
+                auto* target = import ? dynamic_cast<ProgramNode*>(import->getImportedAST()) : nullptr;
+                if (!target) continue;
+                const Closure closure = collectProgramClosure(target);
+                if (std::find(closure.begin(), closure.end(), imported) != closure.end()) return import->getLocation();
+            }
+            return program.getLocation();
+        }
+
         // A linked .mtcLib may declare a class with the name of a mirror class.
         // The first definition wins there, so lib/reflect would compile
-        // against the wrong one.
-        void rejectLinkedClash(const environment::Environment& environment, const SourceLocation& call)
+        // against the wrong one. `user` is what needs lib/reflect, at `at`.
+        void rejectLinkedClash(const environment::Environment& environment, const std::string& user,
+                               const SourceLocation& at)
         {
             for (const auto& type : constants::stdlib::CLASSES)
             {
@@ -98,7 +113,7 @@ namespace services
                 });
                 if (genuine) continue;
                 throw TypeException("class '" + std::string(type.name) + "' of library '" + linked->getOrigin().library
-                    + "' has the name of a class of the reflection library that getClass() needs: rename it there", call);
+                    + "' has the name of a class of the reflection library that " + user + " needs: rename it there", at);
             }
         }
 
@@ -134,12 +149,18 @@ namespace services
         auto* program = dynamic_cast<ProgramNode*>(root);
         if (!program) return;
         const Closure closure = collectProgramClosure(program);
+        const ProgramNode* reflection = reflectionProgramIn(closure);
         const SourceLocation* firstCall = firstGetClassCall(closure);
-        if (!firstCall) return;
+        if (!firstCall)
+        {
+            // Class::forName, or any other use of a written import.
+            if (reflection) rejectLinkedClash(environment, "this import", importOf(*program, reflection));
+            return;
+        }
         const SourceLocation call = *firstCall;
 
-        rejectLinkedClash(environment, call);
-        if (const ProgramNode* reflection = reflectionProgramIn(closure))
+        rejectLinkedClash(environment, "getClass()", call);
+        if (reflection)
         {
             rejectClash(closure, reflection, call, /*importWasWritten=*/true);
             return;

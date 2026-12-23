@@ -426,13 +426,21 @@ namespace tests::testSuite
             RemoveOnExit cleanup;
             installLibrary(file, temp.at("app"), cleanup);
             const std::string app = temp.write(
-                "app/App.mtproj", project("App718", "<Imports><SearchPath>libs</SearchPath></Imports>\n"
+                "app/App.mtproj", project("App718", "<Imports><SearchPath>libs</SearchPath><Alias Name=\"@std\" Path=\""
+                                                    + libraryPath() + "\" /></Imports>\n"
                                                     "<Dependencies><Package Name=\"Fields718\" Version=\"^1.0.0\" /></Dependencies>\n"));
+            const auto build = [&] {
+                project::ProjectBuilder().compileToProgram(*project::ProjectConfigParser().parse(app));
+            };
+            const std::string clash =
+                "class 'Field' of library 'Fields718' has the name of a class of the reflection library that ";
             temp.write("app/src/Main.mt", "import lib \"Fields718\";\n" + kPrintName);
-            requireError("a library's class Field",
-                         "class 'Field' of library 'Fields718' has the name of a class of the reflection library that "
-                         "getClass() needs: rename it there",
-                         [&] { project::ProjectBuilder().compileToProgram(*project::ProjectConfigParser().parse(app)); });
+            requireError("a getClass() call", clash + "getClass() needs: rename it there", build);
+
+            // Without a call the written import is what needs the library.
+            temp.write("app/src/Main.mt", "import lib \"Fields718\";\nimport { Class } from \"@std/reflect/Class.mt\";\n"
+                                          "class Q {}\nprint(Class::forName(\"Q\").getName());\n");
+            requireError("Class::forName", clash + "this import needs: rename it there", build);
         }
 
         // Every top-level statement of a long file runs; the parser used to
