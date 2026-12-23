@@ -22,8 +22,7 @@ class Base {
 class Derived extends Base {
     private int extra;
 
-    public constructor(int t, int e) {
-        super(t);
+    public constructor(int t, int e) : super(t) {
         this.extra = e;
     }
 }
