@@ -94,15 +94,7 @@ namespace ast::nodes::functions
 
         if (paramType->isGenericParameter()) {
             std::string typeName = paramType->getGenericName();
-            if (typeName.length() == 1 && std::isupper(typeName[0])) {
-                result = ParameterType::forClass(typeName);
-            } else {
-                if (paramType->isParameterized()) {
-                    result = ParameterType::forClass(paramType->toString());
-                } else {
-                    result = ParameterType::forClass(typeName);
-                }
-            }
+            result = ParameterType::forClass(paramType->isParameterized() ? paramType->toString() : typeName);
         } else if (paramType->getConcreteType() == ValueType::OBJECT) {
             result = ParameterType::forClass(paramType->toString());
         } else {
