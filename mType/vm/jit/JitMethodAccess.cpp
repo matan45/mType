@@ -49,10 +49,9 @@ namespace vm::jit
         }
     }
 
-    void JitMethodAccess::requireInstance(const runtimeTypes::klass::ClassDefinition& receiverClass,
+    void JitMethodAccess::requireInstance(const runtimeTypes::klass::ClassDefinition::MethodLookupResult& found,
                                           const std::string& callName, size_t argCount, JitContext* ctx, size_t ip)
     {
-        const auto found = receiverClass.findInstanceMethodForCallNameCached(callName, argCount);
         if (!found.method || found.method->getAccessModifier() == AccessModifier::PUBLIC)
         {
             return;

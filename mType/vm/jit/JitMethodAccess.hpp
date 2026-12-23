@@ -1,8 +1,7 @@
 #pragma once
 #include <cstddef>
 #include <string>
-
-namespace runtimeTypes::klass { class ClassDefinition; }
+#include "../../environment/registry/ClassDefinition.hpp"
 
 namespace vm::jit
 {
@@ -17,8 +16,9 @@ namespace vm::jit
     class JitMethodAccess
     {
     public:
-        // The instance method `callName` means on a receiver of `receiverClass`.
-        static void requireInstance(const runtimeTypes::klass::ClassDefinition& receiverClass,
+        // `found`: what `callName` means on the receiver's class. Nothing is
+        // checked when that is no declared method.
+        static void requireInstance(const runtimeTypes::klass::ClassDefinition::MethodLookupResult& found,
                                     const std::string& callName, size_t argCount, JitContext* ctx, size_t ip);
 
         // The static method "Class::name/int$static"; other names pass.

@@ -337,8 +337,8 @@ namespace vm::jit
             }
 
             // Miss — check the access, then defer to the generic helper.
-            JitMethodAccess::requireInstance(*classDef, ctx->program->getConstantPool().getString(methodNameIndex),
-                                             argCount, ctx, bytecodeOffset);
+            const auto lookupResult = classDef->findInstanceMethodForCallNameCached(rawMethodName, argCount);
+            JitMethodAccess::requireInstance(lookupResult, rawMethodName, argCount, ctx, bytecodeOffset);
             jit_call_method(ctx, methodNameIndex, argCount);
             if (ctx->pendingException)
                 return;
@@ -348,14 +348,10 @@ namespace vm::jit
             // tier; the next call of that shape will hit the cached dispatch
             // above instead of repeating the runtime resolution.
             {
-                const std::string& rawMethodName =
-                    ctx->program->getConstantPool().getString(methodNameIndex);
-                const std::string simpleMethodName =
-                    runtimeTypes::klass::SignatureUtils::extractSimpleName(rawMethodName);
-                auto lookupResult =
-                    classDef->findInstanceMethodForCallNameCached(rawMethodName, argCount);
                 if (lookupResult.method)
                 {
+                    const std::string simpleMethodName =
+                        runtimeTypes::klass::SignatureUtils::extractSimpleName(rawMethodName);
                     // Resolve across main + loaded library programs so the IC
                     // entry knows which program owns funcMetadata.
                     const std::vector<const vm::bytecode::BytecodeProgram*>* loadedPrograms =
