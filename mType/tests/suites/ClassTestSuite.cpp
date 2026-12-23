@@ -851,5 +851,14 @@ namespace tests::testSuite
                         errorPath + "objectMethodArityTypeParameter.mt",
                         TestType::ERROR_EXPECTED,
                         "Method 'equals' expects 1 parameter(s) but got 0");
+
+        addTestFromFile("Unknown Method Through super",
+                        errorPath + "unknownSuperMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'nope' not found in class 'Base'");
+        addTestFromFile("Object equals() Without An Argument Through super",
+                        errorPath + "objectMethodAritySuper.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'equals' expects 1 parameter(s) but got 0");
     }
 }
