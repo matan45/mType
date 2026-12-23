@@ -83,6 +83,15 @@ namespace json
             const std::string& targetType,
             const std::string& context);
 
+        // The string or the array under `key`; an error naming the key when
+        // it is something else.
+        static const std::string& stringAt(const JsonValue& json, const std::string& key, const std::string& context);
+        static const JsonValue::JsonArray& arrayAt(const JsonValue& json, const std::string& key,
+                                                   const std::string& context);
+        // An entry of a map: an object that has a key.
+        static const JsonValue& entryAt(const JsonValue::JsonArray& entries, size_t index, const std::string& context);
+        static std::string placeOf(const std::string& key, const std::string& context);
+
         // Collection deserialization. `context` names the field that holds
         // the collection, for the error of an element.
         value::Value deserializeCollection(const std::shared_ptr<JsonValue>& json,

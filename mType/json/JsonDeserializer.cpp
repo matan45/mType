@@ -139,8 +139,7 @@ namespace json
                 "or ensure JSON contains '__type' metadata.");
         }
 
-        auto typeProp = json->getProperty("__type");
-        std::string className = typeProp->asString();
+        const std::string& className = stringAt(*json, "__type", context);
 
         return deserializeObjectAs(json, className, declaredType, context);
     }
@@ -301,7 +300,7 @@ namespace json
         {
             if (!json->hasProperty("__type"))
                 return deserializeObjectAs(json, targetType, targetType, context);
-            requireFits(json->getProperty("__type")->asString(), targetType, context);
+            requireFits(stringAt(*json, "__type", context), targetType, context);
             return deserializeObject(json, targetType, context);
         }
 
@@ -346,6 +345,27 @@ namespace json
         if (!context.empty())
             message += " for " + context;
         throw JsonError(message + ": expected " + targetType + ", got " + found);
+    }
+
+    const std::string& JsonDeserializer::stringAt(
+        const JsonValue& json, const std::string& key, const std::string& context)
+    {
+        const auto property = json.getProperty(key);
+        if (!property || !property->isString()) throwTypeMismatch(property, "string", placeOf(key, context));
+        return property->asString();
+    }
+
+    const JsonValue::JsonArray& JsonDeserializer::arrayAt(
+        const JsonValue& json, const std::string& key, const std::string& context)
+    {
+        const auto property = json.getProperty(key);
+        if (!property || !property->isArray()) throwTypeMismatch(property, "array", placeOf(key, context));
+        return property->asArray();
+    }
+
+    std::string JsonDeserializer::placeOf(const std::string& key, const std::string& context)
+    {
+        return "key '" + key + "'" + (context.empty() ? "" : " of " + context);
     }
 
     JsonDeserializer::DepthGuard::DepthGuard(JsonDeserializer& d) : deserializer(d)
