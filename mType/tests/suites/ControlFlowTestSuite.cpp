@@ -518,5 +518,19 @@ namespace tests::testSuite
         // self-recursion with large frames below a deep boxed one.
         addOutputVerificationTest("MYT-637 Self-Recursion Below A Deep Recursion",
                                   passPath + "myt637BoxedThenSelfDirectRecursion.mt");
+
+        // === MYT-667: nesting past the parser's depth limit is an error ===
+        // It killed the process (and the language server) with 0xC00000FD.
+        const std::string depthError = "Parser recursion depth exceeded maximum of 1024";
+        addOutputVerificationTest("MYT-667 Deep Nesting Below The Parser Limit",
+                                  passPath + "parserDepthBelowLimit.mt");
+        addTestFromFile("MYT-667 Too Many Nested Parentheses",
+                        errorPath + "parserDepthNestedParentheses.mt", TestType::ERROR_EXPECTED, depthError);
+        addTestFromFile("MYT-667 Too Many Nested Calls",
+                        errorPath + "parserDepthNestedCalls.mt", TestType::ERROR_EXPECTED, depthError);
+        addTestFromFile("MYT-667 Too Many Nested Statements",
+                        errorPath + "parserDepthNestedStatements.mt", TestType::ERROR_EXPECTED, depthError);
+        addTestFromFile("MYT-667 Too Many Else-Ifs",
+                        errorPath + "parserDepthElseIfChain.mt", TestType::ERROR_EXPECTED, depthError);
     }
 }

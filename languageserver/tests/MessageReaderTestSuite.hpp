@@ -2,7 +2,7 @@
 #include "LspTestHarness.hpp"
 
 namespace mtype::lsp::test {
-class CompletionRequestTestSuite {
+class MessageReaderTestSuite {
 public:
     void registerTests(LspTestHarness& harness);
 };
