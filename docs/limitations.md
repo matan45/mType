@@ -43,6 +43,8 @@ The 1.0.0 release is a stable-core release. The following advanced gaps are docu
 - Shape-specialized generics have eligibility limits — polymorphic inline-cache entries must all clear the per-entry checks, the combined instruction count must stay within the inline-size budget, and callees that use custom equality / hash dispatch may be excluded.
 - Depth-2 OSR inlining can hang on certain stream pipelines. When both an outer `count()`-style loop and an inner iterator's `advance()` loop become hot enough to OSR-compile (roughly when the inner sequence has ~6 or more elements), the depth-2 inlined view of `hasNextElement` can be read as permanently true and the pipeline never terminates. Function-level JIT and depth-1 inlining are unaffected. Workaround: lower `INLINE_DEPTH_LIMIT` to 0 or 1 in `mType/vm/optimization/InlineAnalysis.hpp` to disable depth-2 nested inlining.
 
+- On Windows before version 10 1903, the path of a script or project must fit the system's ANSI code page; later versions take any path (MYT-667).
+
 ## Language Server
 
 - Range formatting is not implemented. The server advertises full-document formatting only (`documentRangeFormattingProvider: false` in `languageserver/src/MTypeLanguageServer.cpp`); `formatRange()` currently delegates to `formatDocument()`.
