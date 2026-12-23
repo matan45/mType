@@ -165,16 +165,23 @@ void ProtocolTestSuite::registerErrorReplyTests(LspTestHarness& harness) {
         };
         const std::string parentheses = "int a = " + repeated("(", 5000) + "1" + repeated(")", 5000) + ";\n";
         const std::string statements = repeated("if (true) { ", 5000) + repeated("}", 5000) + "\n";
+        const std::string operators = "int a = 1" + repeated(" + 1", 20000) + ";\n";
+        const std::string calls = "Item a = b" + repeated(".me()", 20000) + ";\n";
+        const std::string type = "function f(int" + repeated("[]", 20000) + " x): void {}\n";
         LspSession session;
         startWithDocument(session);
         session.open("file:///test/parentheses.mt", parentheses);
         session.open("file:///test/statements.mt", statements);
+        session.open("file:///test/operators.mt", operators);
+        session.open("file:///test/calls.mt", calls);
+        session.open("file:///test/type.mt", type);
         session.pump();
+        const std::vector<std::string> expected = {"Parser recursion depth exceeded", "Parser recursion depth exceeded",
+            "chained or nested too deeply", "chained or nested too deeply", "at most 255 array dimensions"};
         const auto published = session.notifications("textDocument/publishDiagnostics");
-        require(published.size() == 3, "expected 3 publishes, got " + std::to_string(published.size()));
-        for (std::size_t i = 1; i < published.size(); ++i) {
-            require(published[i].dump().find("Parser recursion depth exceeded") != std::string::npos,
-                "got " + published[i].dump());
+        require(published.size() == expected.size() + 1, "publishes: " + std::to_string(published.size()));
+        for (std::size_t i = 0; i < expected.size(); ++i) {
+            require(published[i + 1].dump().find(expected[i]) != std::string::npos, "got " + published[i + 1].dump());
         }
         requireAlive(session);
     });

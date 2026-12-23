@@ -1,5 +1,6 @@
 #include "TypeParser.hpp"
 #include <cstddef>
+#include "../constants/SecurityConstants.hpp"
 #include "../errors/ParseException.hpp"
 #include "../ast/GenericType.hpp"
 #include "../types/UnifiedType.hpp"
@@ -54,6 +55,22 @@ namespace parser
 
     std::shared_ptr<ast::GenericType> TypeParser::parseGenericType(TokenStream& stream)
     {
+        int nesting = 0;
+        return parseNestedGenericType(stream, nesting);
+    }
+
+    void TypeParser::countNesting(const TokenStream& stream, int& nesting)
+    {
+        if (++nesting > constants::security::MAX_TYPE_NESTING)
+        {
+            throw ParseException("A type can have at most " +
+                std::to_string(constants::security::MAX_TYPE_NESTING) +
+                " array dimensions and type-argument lists", stream.location());
+        }
+    }
+
+    std::shared_ptr<ast::GenericType> TypeParser::parseNestedGenericType(TokenStream& stream, int& nesting)
+    {
         TokenType currentType = stream.current().type;
 
         // Parse base type first
@@ -94,13 +111,14 @@ namespace parser
                 }
                 else if (stream.check(TokenType::LESS))
                 {
+                    countNesting(stream, nesting);
                     stream.advance(); // consume '<'
                     std::vector<std::shared_ptr<ast::GenericType>> typeArgs;
 
                     // Parse type arguments
                     do
                     {
-                        auto typeArg = parseGenericType(stream);
+                        auto typeArg = parseNestedGenericType(stream, nesting);
 
                         // Validate: Reject primitive types in generic type arguments
                         // Users must use boxed class versions (Int, Bool, String, Float)
@@ -182,6 +200,7 @@ namespace parser
         int arrayDimensions = 0;
         while (stream.checkInGenericList(TokenType::LBRACKET))
         {
+            countNesting(stream, nesting);
             stream.advance(); // consume '['
             stream.expect(TokenType::RBRACKET); // consume ']'
             arrayDimensions++;

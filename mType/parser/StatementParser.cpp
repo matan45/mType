@@ -63,13 +63,6 @@ namespace parser
     using namespace errors;
     using namespace parser::utilities;
 
-    namespace
-    {
-        // Units of MAX_PARSER_RECURSION_DEPTH per nested statement: at most 512
-        // levels, twice what the optimizer accepts (MAX_OPTIMIZER_DEPTH).
-        constexpr std::size_t STATEMENT_DEPTH_COST = 2;
-    }
-
     // ============================================================
     // Construction and BaseParser-equivalent helpers
     // ============================================================
@@ -118,9 +111,18 @@ namespace parser
 
     std::unique_ptr<ASTNode> StatementParser::parseStatement()
     {
+        // Kept for the error: not every statement node has a location.
+        const SourceLocation location = tokenStream.current().location;
         ParserContextState::RecursionDepthGuard depthGuard(
-            context.getContextState(), tokenStream.current().location, STATEMENT_DEPTH_COST);
+            context.getContextState(), location, ParserContextState::STATEMENT_WEIGHT);
 
+        auto statement = dispatchStatement();
+        context.getContextState().growTree(ParserContextState::STATEMENT_WEIGHT, location);
+        return statement;
+    }
+
+    std::unique_ptr<ASTNode> StatementParser::dispatchStatement()
+    {
         StatementType type = StatementTypeDetector::detectStatementType(tokenStream);
 
         switch (type)
