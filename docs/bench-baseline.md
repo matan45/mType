@@ -344,6 +344,34 @@ A/B of the control (the Release build at HEAD `01194ba2`, run from a `git archiv
   - `field_compare_hot` (JIT) read +4.8 % (p 0.008) against the Release control. Against a control built from HEAD the same way as the candidate (`build.bat --src` of a `git archive` export, same translation units, same link), it reads +2.9 % (p 0.008). Its hot loop is an OSR-compiled top-level loop of field compares that runs no changed code (the one changed instruction is the `print` after it). Step against step, the JIT call-site cache moved it +1.9 % (p 0.024), with identical JIT statistics. That is within the code-placement noise noted on 2026-12-04 for tight loops.
 - **New, MYT-562:** the `lib/reflect` import costs about 15 ms per process start (13 ms inside `--benchmark`). The probes and numbers are in `docs/spikes/MYT-562-import-free-reflection.md`. They correct the MYT-560 note that each figure included about 350 ms of startup.
 
+### MYT-661 to MYT-732: correctness fixes across the engine (2026-12-23, branch fix-bugs)
+
+A/B of a scratch build of the commit before this work against a scratch build of the branch (`e6087e89`), same flags, each run from its own tree (the old standard library does not compile with the new type checks). Alternating, 5 rounds, pinned to the P-cores, idle machine. Median of the run medians in ms, JIT on; p is an exact two-sided permutation test on the run medians.
+
+| Benchmark | ctl | new | ratio | p |
+| --- | ---: | ---: | ---: | ---: |
+| `polymorphic_field_hot` | 103.40 | 66.97 | 0.648 | 0.008 |
+| `inline_value_object_hot` | 174.60 | 129.82 | 0.744 | 0.008 |
+| `object_array_field_hot` | 209.16 | 158.78 | 0.759 | 0.008 |
+| `string_ops` | 109.78 | 85.39 | 0.778 | 0.008 |
+| `exception_throw_hot` | 751.40 | 621.06 | 0.827 | 0.008 |
+| `json_deserialize_hot` | 1077.14 | 959.37 | 0.891 | 0.008 |
+| `object_native_methods_hot` | 520.77 | 511.99 | 0.983 | 0.008 |
+| `cast_hot` | 325.54 | 323.52 | 0.994 | 0.016 |
+| `lambda_call_hot` | 535.22 | 552.45 | 1.032 | 0.008 |
+| `map_hashmap_int_hot` | 398.13 | 413.64 | 1.039 | 0.016 |
+| `map_linkedhashmap_int_hot` | 1363.64 | 1416.44 | 1.039 | 0.008 |
+| `ic_transition_hot` | 327.09 | 340.83 | 1.042 | 0.008 |
+| `queue_arrayqueue_hot` | 690.68 | 721.35 | 1.044 | 0.008 |
+| `queue_linkedlist_hot` | 1896.42 | 2016.53 | 1.063 | 0.008 |
+| `reflection_handle_direct_hot` | 574.98 | 614.30 | 1.068 | 0.008 |
+| `interface_dispatch_collections_hot` | 292.76 | 316.36 | 1.081 | 0.048 |
+| `reflection_field_getset_hot` | 427.31 | 467.96 | 1.095 | 0.008 |
+
+- **Interpreter.** All 92 benchmarks with `--no-jit`, 3 rounds, on the build before the last fix: most are 2 to 14 % faster, none more than 4 % slower (`value_class_array_field_write` +3.9 %, `polymorphic_field_hot` +2.1 %).
+- **JIT, slower rows.** The nine rows above 1.03 are real at 5 rounds. Runs of intermediate builds show the cost growing over several merges; it is not attributed to single changes. Likely parts, not measured apart: access checks of compiled calls, compiled code kept per program, and the test for an overridden `iterator()` at each for-each. Filed as MYT-745.
+- **Found and fixed here.** `object_native_methods_hot` read +11 %: the access check looked the method up a second time on every inline cache miss, and Object's native methods always miss. With one lookup it is level.
+
 ### MYT-655: object arrays without by-field storage (2026-12-22, branch MYT-499-655-658)
 
 A/B of a scratch build of HEAD (`09f7e623`) against a scratch build of the branch, same flags, both from the HEAD export. Alternating, 5 rounds, pinned to the P-cores. Median of the run medians in ms; p is an exact two-sided permutation test on the run medians.

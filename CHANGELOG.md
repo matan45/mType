@@ -21,7 +21,7 @@ The sections below, up to "a subclass without state", belong together. Before us
 * **JSON:** `null` and numbers with a fraction are refused for `int` fields.
 * **Windows:** version 1903 or later is needed, for UTF-8 paths.
 
-Filed: MYT-733 (JIT in built exes), MYT-734 (primitives to `Object`), MYT-735 (null and class types), MYT-736 (language server and `.mtcLib` files), MYT-737 (classes that differ in a body only), MYT-738 (JIT shape limits), MYT-739 (`mType script.mtc`), MYT-740 (repeated bounds), MYT-741 (casts with open type arguments), MYT-742 (very large source), MYT-743 (places of some diagnostics), MYT-744 (lambdas that return a promise).
+Filed: MYT-733 (JIT in built exes), MYT-734 (primitives to `Object`), MYT-735 (null and class types), MYT-736 (language server and `.mtcLib` files), MYT-737 (classes that differ in a body only), MYT-738 (JIT shape limits), MYT-739 (`mType script.mtc`), MYT-740 (repeated bounds), MYT-741 (casts with open type arguments), MYT-742 (very large source), MYT-743 (places of some diagnostics), MYT-744 (lambdas that return a promise), MYT-745 (JIT speed of some call and collection benchmarks).
 
 ## Unreleased — JSON deserialization, import aliases, host stores, waits below compiled code (MYT-661, MYT-662, MYT-663, MYT-730)
 
