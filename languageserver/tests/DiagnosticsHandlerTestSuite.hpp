@@ -6,4 +6,7 @@ class DiagnosticsHandlerTestSuite {
 public:
     void registerTests(LspTestHarness& harness);
 };
+
+// MYT-735 — definite assignment (DiagnosticsHandlerTestSuite_Myt735.cpp).
+void registerMyt735DiagnosticsTests(LspTestHarness& harness);
 } // namespace mtype::lsp::test

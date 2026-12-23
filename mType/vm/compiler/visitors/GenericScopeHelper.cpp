@@ -66,22 +66,6 @@ namespace vm::compiler::visitors
         return false;
     }
 
-    int typeParamNullability(const std::vector<ast::GenericTypeParameter>& params,
-                             const std::string& name)
-    {
-        for (const auto& p : params)
-        {
-            if (p.name != name) continue;
-            if (p.constraints.empty()) return 1;
-            for (const auto& c : p.constraints)
-            {
-                if (::types::TypeConversionUtils::isNullableType(c)) return 1;
-            }
-            return 0;
-        }
-        return -1;
-    }
-
     bool typeParamInScopeMayBeNullable(const CompilerContext& ctx, const std::string& name)
     {
         // Innermost scope first. project_method_compiler_no_self_mapping:

@@ -91,6 +91,7 @@ namespace vm::compiler::visitors
         void preRegisterLambda(ast::LambdaNode* node, const std::string& lambdaFuncName, size_t lambdaStart);
         // The result of a lambda, checked and converted like any return value.
         void compileLambdaResult(ast::ASTNode* node, ast::ASTNode* result);
+        void requireLambdaResult(const ast::LambdaNode* node) const;
         void compileLambdaBody(ast::LambdaNode* node, analysis::CaptureStability stability);
         std::vector<std::string> lambdaLocalNames(size_t& localCount) const;
         void registerLambdaMetadata(ast::LambdaNode* node, const std::string& lambdaFuncName,

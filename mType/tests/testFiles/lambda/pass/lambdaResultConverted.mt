@@ -46,8 +46,8 @@ print(list.ap(new Int(3)).length);
 Fn<Int, String> nested = x -> apply(y -> new String(y.getValue() + "h"), new String("" + x.getValue()));
 print(nested.ap(new Int(4)).getValue());
 
-// null is a result where an object is returned.
-Fn<Int, String> none = a -> null;
+// null is a result where the return type is nullable.
+Fn<Int, String?> none = a -> null;
 print(none.ap(new Int(1)) == null);
 interface Applicator<A, B> { function run(Fn<A, B> f, A a): B; }
 Applicator<Int, String> higher = (f, a) -> f.ap(a);

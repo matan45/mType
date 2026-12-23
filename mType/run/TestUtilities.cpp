@@ -26,6 +26,7 @@
 #include "../tests/suites/DocExamplesTestSuite.hpp"
 #include "../tests/suites/GCTestSuite.hpp"
 #include "../tests/suites/NullSafetyTestSuite.hpp"
+#include "../tests/suites/NonNullSlotTestSuite.hpp"
 #include "../tests/suites/JsonTestSuite.hpp"
 #include "../tests/suites/StringInterpolationTestSuite.hpp"
 #include "../tests/suites/ScriptApiNativeTestSuite.hpp"
@@ -164,6 +165,10 @@ std::unique_ptr<TestSuite> createTestSuite(const std::string& suiteName)
     else if (suiteName == "nullsafety" || suiteName == "null-safety" || suiteName == "null")
     {
         return std::make_unique<NullSafetyTestSuite>();
+    }
+    else if (suiteName == "nonnullslot" || suiteName == "non-null-slot")
+    {
+        return std::make_unique<NonNullSlotTestSuite>();
     }
     else if (suiteName == "json")
     {
@@ -358,6 +363,7 @@ int runAllTests(constants::ExecutionMode execMode, bool jitEnabled)
     suites.push_back(std::make_unique<CollectionsTestSuite>());
     suites.push_back(std::make_unique<GCTestSuite>());
     suites.push_back(std::make_unique<NullSafetyTestSuite>());
+    suites.push_back(std::make_unique<NonNullSlotTestSuite>());
     suites.push_back(std::make_unique<JsonTestSuite>());
     suites.push_back(std::make_unique<StringInterpolationTestSuite>());
     suites.push_back(std::make_unique<ScriptApiNativeTestSuite>());

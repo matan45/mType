@@ -20,7 +20,6 @@ import * from "../../lib/Iterator.mt";
 import * from "../../lib/collections/ArrayList.mt";
 import * from "../../lib/functional/Function.mt";
 import * from "../../lib/functional/BiFunction.mt";
-import * from "../../lib/functional/BinaryOperator.mt";
 import * from "../../lib/functional/BiConsumer.mt";
 import * from "../../lib/exceptions/IllegalArgumentException.mt";
 
@@ -78,7 +77,7 @@ abstract class AbstractMap<K,V> implements Map<K,V> {
         return created;
     }
 
-    public function computeIfPresent(K key, BiFunction<K, V, V> remap): V? {
+    public function computeIfPresent(K key, BiFunction<K, V, V?> remap): V? {
         if (remap == null) {
             throw new IllegalArgumentException("Map.computeIfPresent: remap cannot be null");
         }
@@ -89,7 +88,7 @@ abstract class AbstractMap<K,V> implements Map<K,V> {
         if (old == null) {
             return null;
         }
-        V updated = remap.apply(key, old);
+        V? updated = remap.apply(key, old);
         if (updated == null) {
             this.remove(key);
             return null;
@@ -98,7 +97,7 @@ abstract class AbstractMap<K,V> implements Map<K,V> {
         return updated;
     }
 
-    public function merge(K key, V value, BinaryOperator<V> remap): V {
+    public function merge(K key, V value, BiFunction<V, V, V?> remap): V? {
         if (remap == null) {
             throw new IllegalArgumentException("Map.merge: remap cannot be null");
         }
@@ -108,7 +107,7 @@ abstract class AbstractMap<K,V> implements Map<K,V> {
         if (this.containsKey(key)) {
             V old = this.get(key);
             if (old != null) {
-                V merged = remap.apply(old, value);
+                V? merged = remap.apply(old, value);
                 if (merged == null) {
                     this.remove(key);
                     return null;

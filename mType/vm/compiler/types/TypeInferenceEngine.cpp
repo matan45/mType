@@ -55,19 +55,6 @@ namespace vm::compiler::types
         return dynamic_cast<ast::NullNode*>(node) != nullptr;
     }
 
-    bool TypeInferenceEngine::hasNullLiteralBranch(ast::ASTNode* node)
-    {
-        auto* ternary = dynamic_cast<ast::nodes::expressions::TernaryExpNode*>(node);
-        if (!ternary)
-        {
-            return false;
-        }
-        const auto holdsNull = [](ast::ASTNode* branch) {
-            return isEffectivelyNullLiteral(branch) || hasNullLiteralBranch(branch);
-        };
-        return holdsNull(ternary->getTrueExpression()) || holdsNull(ternary->getFalseExpression());
-    }
-
     value::ValueType TypeInferenceEngine::inferLiteralType(ast::ASTNode* node) const
     {
         if (dynamic_cast<ast::IntegerNode*>(node)) return value::ValueType::INT;
@@ -341,6 +328,13 @@ namespace vm::compiler::types
         if (trueType == falseType) {
             return trueType;
         }
+        // MYT-735: `c ? null : new A()` is an `A?`. A primitive has no nullable
+        // form, so `c ? null : 1` stays untyped.
+        if (trueType == value::ValueType::NULL_TYPE || falseType == value::ValueType::NULL_TYPE) {
+            const value::ValueType other = trueType == value::ValueType::NULL_TYPE ? falseType : trueType;
+            const bool isReference = other == value::ValueType::OBJECT || other == value::ValueType::ARRAY;
+            return isReference ? other : value::ValueType::VOID;
+        }
         // MYT-609: numeric promotion, as in Java and C#: `c ? 1 : 2.5` is a
         // float, its int branch widened (ExpressionCompiler::compileTernaryOp).
         if ((trueType == value::ValueType::INT && falseType == value::ValueType::FLOAT) ||
@@ -439,7 +433,7 @@ namespace vm::compiler::types
         inStaticMethod = staticMethod;
     }
 
-    void TypeInferenceEngine::setNullNarrowingTracker(const NullNarrowingTracker* tracker)
+    void TypeInferenceEngine::setNullNarrowingTracker(NullNarrowingTracker* tracker)
     {
         nullNarrowingTracker = tracker;
     }

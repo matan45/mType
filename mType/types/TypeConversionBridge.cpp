@@ -4,6 +4,22 @@
 
 namespace types
 {
+    namespace
+    {
+        // MYT-735: the `?` of a type argument belongs to the type
+        // (`BiFunction<K, V, V?>`), as in every other spelling of it.
+        std::vector<UnifiedTypePtr> toUnifiedArguments(const ast::GenericType& genericType)
+        {
+            std::vector<UnifiedTypePtr> arguments;
+            for (const auto& argument : genericType.getTypeArguments())
+            {
+                auto unified = TypeConversionBridge::toUnifiedType(argument);
+                arguments.push_back(unified && argument->isNullable() ? unified->makeNullable() : unified);
+            }
+            return arguments;
+        }
+    }
+
     UnifiedTypePtr TypeConversionBridge::toUnifiedType(
         const std::shared_ptr<ast::GenericType>& genericType)
     {
@@ -31,12 +47,7 @@ namespace types
             // Check if it's parameterized (e.g., Container<T>)
             if (genericType->isParameterized())
             {
-                std::vector<UnifiedTypePtr> typeArgs;
-                for (const auto& arg : genericType->getTypeArguments())
-                {
-                    typeArgs.push_back(toUnifiedType(arg));
-                }
-                return UnifiedType::classType(name, std::move(typeArgs));
+                return UnifiedType::classType(name, toUnifiedArguments(*genericType));
             }
 
             // Simple generic parameter (T, E, etc.)
@@ -82,12 +93,7 @@ namespace types
 
                 if (genericType->isParameterized())
                 {
-                    std::vector<UnifiedTypePtr> typeArgs;
-                    for (const auto& arg : genericType->getTypeArguments())
-                    {
-                        typeArgs.push_back(toUnifiedType(arg));
-                    }
-                    return UnifiedType::classType(className, std::move(typeArgs));
+                    return UnifiedType::classType(className, toUnifiedArguments(*genericType));
                 }
 
                 return UnifiedType::classType(className);

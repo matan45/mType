@@ -55,7 +55,7 @@ print("Box for 10: " + b1Str);
 print("Box for 0: " + (b2 == null ? "null" : "not null"));
 
 // Lambda with null check
-Function<String, Int> safeLength = s -> {
+Function<String?, Int> safeLength = s -> {
     if (s == null) {
         return 0;
     } else {

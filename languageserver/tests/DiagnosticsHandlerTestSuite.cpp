@@ -479,6 +479,8 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
             "class Eat implements Sink<Bag<Apple?>> { public function take(Bag<Apple> x): void { } }\n");
         require(text.find("take") == std::string::npos, "unexpected: " + text);
     });
+
+    registerMyt735DiagnosticsTests(harness);
 }
 
 } // namespace mtype::lsp::test

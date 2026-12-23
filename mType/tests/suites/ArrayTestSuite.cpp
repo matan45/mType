@@ -300,7 +300,8 @@ namespace tests::testSuite
         // === NULL & SPECIAL VALUES ERROR TESTS ===
         addTestFromFile("Array Uninitialized Access",
                         errorPath + "arrayUninitializedAccess.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Variable 'uninitializedArray' of type 'int[]' is read before it is assigned");
 
         // === TYPE SYSTEM ERROR TESTS ===
         addTestFromFile("Array Dimension Type Check",

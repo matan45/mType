@@ -186,6 +186,8 @@ namespace vm::compiler::visitors
             }
         }
 
+        foreachSource::requireNonNullElement(ctx, collectionClassNameForFastPath, *node);
+
         if (isArrayType) {
             foreachSource::requireArrayElement(ctx, collectionClassNameForFastPath, node);
             // === ARRAY FAST PATH ===

@@ -76,12 +76,12 @@ interface Map<K,V> extends Iterable<K> {
 
     // When key is present with a non-null value, stores remap(key, old), or
     // removes the key when remap returns null; returns the new value or null
-    function computeIfPresent(K key, BiFunction<K, V, V> remap): V?;
+    function computeIfPresent(K key, BiFunction<K, V, V?> remap): V?;
 
     // Stores value when key is absent (or mapped to null), otherwise
     // remap(old, value) (removing the key if that is null); returns the
-    // value now mapped
-    function merge(K key, V value, BinaryOperator<V> remap): V;
+    // value now mapped, or null when the key was removed
+    function merge(K key, V value, BiFunction<V, V, V?> remap): V?;
 
     // Calls action(key, value) for every entry
     function forEachEntry(BiConsumer<K, V> action): void;

@@ -15,8 +15,10 @@ ints[0] = 7;
 ints[1] = 8;
 h1.data = ints;
 
-int[] back1 = (int[])h1.data;
-print("Int round-trip: " + back1[0] + ", " + back1[1]);
+int[]? back1 = (int[])h1.data;
+if (back1 != null) {
+    print("Int round-trip: " + back1[0] + ", " + back1[1]);
+}
 
 Holder h2 = new Holder();
 string[] strs = new string[2];
@@ -24,7 +26,9 @@ strs[0] = "hello";
 strs[1] = "world";
 h2.data = strs;
 
-string[] back2 = (string[])h2.data;
-print("String round-trip: " + back2[0] + " " + back2[1]);
+string[]? back2 = (string[])h2.data;
+if (back2 != null) {
+    print("String round-trip: " + back2[0] + " " + back2[1]);
+}
 
 print("Done");

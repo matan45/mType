@@ -27,7 +27,11 @@ namespace vm::compiler::visitors
                                    const std::string& targetTypeName,
                                    const ast::SourceLocation& location);
 
-        // MYT-720: `c ? null : 1` into a primitive slot of type `targetTypeName`.
-        static bool isNullBranchIntoPrimitive(ast::ASTNode* value, const std::string& targetTypeName);
+        // The same for a value known by its type: `valueTypeName` is nullable.
+        static void requireNonNullType(CompilerContext& ctx, const std::string& valueTypeName,
+                                       const std::string& targetTypeName, const ast::SourceLocation& location);
+
+    private:
+        [[noreturn]] static void reject(const std::string& target, const ast::SourceLocation& location);
     };
 }

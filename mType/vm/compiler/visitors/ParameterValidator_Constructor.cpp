@@ -1,7 +1,6 @@
 #include "ParameterValidator.hpp"
 #include <cstddef>
 #include "ArrayLiteralRetype.hpp"
-#include "NullableValueCheck.hpp"
 #include "../types/NullableSpelling.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
@@ -33,9 +32,8 @@ namespace vm::compiler::visitors
             value::ValueType argType = ctx.typeInference.inferExpressionType(arguments[i].get());
 
             // Skip validation if we can't infer the type
-            const bool nullBranch =
-                NullableValueCheck::isNullBranchIntoPrimitive(arguments[i].get(), paramType.toString());
-            if (argType == value::ValueType::VOID && !nullBranch)
+            const bool argIsNullable = ctx.typeInference.inferExpressionNullable(arguments[i].get());
+            if (argType == value::ValueType::VOID && !argIsNullable)
             {
                 continue;
             }
@@ -46,7 +44,7 @@ namespace vm::compiler::visitors
             const std::string boundType = service.resolveGenericType(paramType.toString(), genericTypeBindings);
             if (!::types::TypeConversionUtils::isNullableType(boundType))
             {
-                if (nullBranch || ctx.typeInference.inferExpressionNullable(arguments[i].get()))
+                if (argIsNullable)
                 {
                     throw errors::TypeException(
                         "Cannot pass nullable value to non-nullable constructor parameter " +
@@ -57,7 +55,7 @@ namespace vm::compiler::visitors
                 }
             }
             // Null fits every nullable parameter, an array (`Apple[]?`) too.
-            else if (dynamic_cast<ast::NullNode*>(arguments[i].get()))
+            else if (argType == value::ValueType::VOID || dynamic_cast<ast::NullNode*>(arguments[i].get()))
             {
                 continue;
             }

@@ -2,7 +2,6 @@
 #include <cstddef>
 #include "GenericScopeHelper.hpp"
 #include "ArrayLiteralRetype.hpp"
-#include "NullableValueCheck.hpp"
 #include "../types/NullableSpelling.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../errors/EnvironmentException.hpp"
@@ -166,8 +165,8 @@ namespace vm::compiler::visitors
 
         // MYT-602: an argument of unknown type (e.g. an untyped lambda
         // parameter) is not checked, as for free functions.
-        const bool nullBranch = NullableValueCheck::isNullBranchIntoPrimitive(argument, resolvedExpectedType);
-        if (argType == value::ValueType::VOID && !nullBranch)
+        const bool argIsNullable = ctx.typeInference.inferExpressionNullable(argument);
+        if (argType == value::ValueType::VOID && !argIsNullable)
         {
             return;
         }
@@ -180,18 +179,18 @@ namespace vm::compiler::visitors
         }
 
         // Null safety enforcement: reject nullable values passed to non-nullable parameters
-        if (!takesNull)
+        if (!takesNull && argIsNullable)
         {
-            bool argIsNullable = nullBranch || ctx.typeInference.inferExpressionNullable(argument);
-            if (argIsNullable)
-            {
-                throw errors::TypeException(
-                    "Cannot pass nullable value to non-nullable parameter " + std::to_string(paramIndex + 1) +
-                    " of '" + methodName + "'. Parameter type is '" + resolvedExpectedType +
-                    "', use " + types::NullableSpelling::of(resolvedExpectedType) + " to allow null.",
-                    location
-                );
-            }
+            throw errors::TypeException(
+                "Cannot pass nullable value to non-nullable parameter " + std::to_string(paramIndex + 1) +
+                " of '" + methodName + "'. Parameter type is '" + resolvedExpectedType +
+                "', use " + types::NullableSpelling::of(resolvedExpectedType) + " to allow null.",
+                location
+            );
+        }
+        if (argType == value::ValueType::VOID)
+        {
+            return;
         }
 
         // Array parameters (T[], E[], Array<T>, int[], Num[], ...).

@@ -1,7 +1,7 @@
 // MYT-615: nulls and interface receivers.
 // - A parameter the interface declares `?` takes null and nullable values.
-// - A parameter typed by a bare type parameter (`T item`) is not checked, as
-//   on a class receiver.
+// - A parameter typed by a type parameter (`T item`) takes null when the
+//   receiver binds it to a nullable type (MYT-735).
 // - A call on a null receiver is a NullPointerException naming the call, in
 //   both tiers. The compiler marks every instance call's receiver non-null,
 //   so the run-time check was skipped: the interpreter failed with
@@ -54,7 +54,7 @@ Predicate<Int>? none = null;
 print("nullable parameter: " + checker.maybeCheck(null, new Int(1)) + " " + checker.maybeCheck(none, new Int(1)) +
       " " + checker.maybeCheck(v -> v.getValue() > 0, new Int(1)));
 
-Bag<Int> bag = new CountingBag<Int>();
+Bag<Int?> bag = new CountingBag<Int?>();
 bag.put(new Int(1));
 bag.put(null);
 print("type parameter: " + bag.count());

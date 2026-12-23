@@ -18,6 +18,7 @@
 #include <unordered_map>
 #include <vector>
 #include "CompilerContext.hpp"
+#include "../types/TypeParameterNullability.hpp"
 #include "../../../ast/GenericTypeParameter.hpp"
 
 namespace ast { class ASTNode; }
@@ -36,18 +37,13 @@ namespace vm::compiler::visitors
     // MUST consult this helper rather than the binding stack alone.
     bool isTypeParamInScope(const CompilerContext& ctx, const std::string& name);
 
-    // MYT-280: whether the type parameter `name` among `params` may be
-    // instantiated with a nullable type: 1 when it has no constraint or any
-    // nullable one, 0 when every constraint is non-nullable, -1 when `name`
-    // is not one of `params`.
-    // Whether `name` is a type parameter of the function, method or class
+    using types::typeParamNullability;
+
+    // MYT-280: whether `name` is a type parameter of the function, method or class
     // being compiled that may be instantiated nullable (unbound, or with a
     // nullable constraint). False for a bound parameter and for any other
     // name. A slot of such a type may hold null (MYT-280).
     bool typeParamInScopeMayBeNullable(const CompilerContext& ctx, const std::string& name);
-
-    int typeParamNullability(const std::vector<ast::GenericTypeParameter>& params,
-                             const std::string& name);
 
     // MYT-620: the declared bounds (`T extends Iterable<Int>`) of the type
     // parameter `name` of the function, method or class being compiled,
