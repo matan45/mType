@@ -9,6 +9,7 @@
 #include "../value/ValueShim.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../vm/runtime/utils/ErrorLocationHelper.hpp"
+#include "../vm/runtime/utils/NativeArrayAccess.hpp"
 #include <stdexcept>
 #include "../constants/StdlibContract.hpp"
 
@@ -79,10 +80,13 @@ namespace json
             auto p = value::asNativeArray(val);
             return p ? serializeArray(p) : JsonValue::null();
         }
+        if (value::isFlatMultiArray(val))
+            return serializeMultiArray(value::asFlatMultiArray(val));
+        if (value::isSparseMultiArray(val))
+            return serializeMultiArray(value::asSparseMultiArray(val));
         if (value::isLambda(val))
             rejectFunctionValue("");
-        // FlatMultiArray / SparseMultiArray / FlatMultiObjectArray / Promise —
-        // not representable in JSON.
+        // A Promise has no JSON form.
         return JsonValue::null();
     }
 
@@ -182,6 +186,20 @@ namespace json
             jsonArr->addToArray(serializeValue(elem));
         }
 
+        return jsonArr;
+    }
+
+    template<typename Multi>
+    std::shared_ptr<JsonValue> JsonSerializer::serializeMultiArray(const std::shared_ptr<Multi>& arr)
+    {
+        DepthGuard guard(*this);
+
+        auto jsonArr = JsonValue::array();
+        for (size_t i = 0; i < arr->size(); ++i)
+        {
+            // A row, or the element of a one-dimensional view.
+            jsonArr->addToArray(serializeValue(vm::runtime::utils::NativeArrayAccess::multiArrayElement(arr, i)));
+        }
         return jsonArr;
     }
 

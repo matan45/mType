@@ -36,6 +36,9 @@ namespace json
             const std::shared_ptr<value::ValueObject>& obj);
         std::shared_ptr<JsonValue> serializeArray(
             const std::shared_ptr<value::NativeArray>& arr);
+        // A `new int[n][m]` (FlatMultiArray, SparseMultiArray) or a row of one.
+        template<typename Multi>
+        std::shared_ptr<JsonValue> serializeMultiArray(const std::shared_ptr<Multi>& arr);
 
         void addStaticFields(
             const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,

@@ -155,6 +155,12 @@ namespace tests::testSuite
         addMtcRoundTripTest("Array Element Types (.mtc)", passPath + "jsonArrayElementTypes.mt");
         addTestFromFile("Top Level Array Element", errorPath + "jsonTopLevelArrayElement.mt",
                         TestType::ERROR_EXPECTED, "type mismatch: expected int, got string");
+
+        // === ARRAYS OF ARRAYS ===
+        addOutputVerificationTest("Nested Arrays", passPath + "jsonNestedArrays.mt");
+        addMtcRoundTripTest("Nested Arrays (.mtc)", passPath + "jsonNestedArrays.mt");
+        addTestFromFile("Nested Array Element", errorPath + "jsonNestedArrayElement.mt", TestType::ERROR_EXPECTED,
+                        "type mismatch for field 'cells': expected int[], got int");
     }
 
     void JsonTestSuite::setupMyt661And662Tests()
