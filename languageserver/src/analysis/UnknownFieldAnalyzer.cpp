@@ -135,7 +135,13 @@ private:
             const std::string parameter = analysis::TypeHierarchy::baseName(analysis::typeNameOf(declared));
             checkTypeParameter(parameter, type, use.field, location);
         } else {
-            checkType(boxed(type), use.field, location);
+            const std::string box = boxed(type);
+            // A primitive has its box's fields, and none without the box.
+            if (box != type && !hierarchy_.findClass(box)) {
+                report(errors::FieldNotFoundException(use.field, box, location));
+            } else {
+                checkType(box, use.field, location);
+            }
         }
     }
 
