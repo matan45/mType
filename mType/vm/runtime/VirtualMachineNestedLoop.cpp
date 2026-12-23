@@ -28,15 +28,15 @@ namespace vm::runtime
     // native call, the outer loop's own handler finds that catch. (The
     // search used to unwind those frames too, and the entry points put a
     // copy of the whole call stack back.)
-    bool VirtualMachine::runNestedLoop(size_t targetDepth, bool stopOnAwait,
-                                       bool countInstructions,
+    bool VirtualMachine::runNestedLoop(size_t targetDepth, bool countInstructions,
                                        std::optional<std::exception_ptr>& escaped)
     {
+        AwaitModeScope awaits(awaitMode, AwaitMode::WaitInPlace);
         auto& currentProgram = executionCtx->program;
         const bool debugActive = isDebugActive();
         while (callStack.size() > targetDepth)
         {
-            if (instructionPointer >= currentProgram->getInstructionCount() || (stopOnAwait && suspendedByAwait))
+            if (instructionPointer >= currentProgram->getInstructionCount())
             {
                 break;
             }
@@ -125,6 +125,7 @@ namespace vm::runtime
         // executionCtx->program, re-read on every instruction via the
         // reference, so an executor that switches program (a cross-library
         // CALL) is honoured by the next instruction fetch.
+        AwaitModeScope awaits(awaitMode, AwaitMode::WaitInPlace);
         auto& jitCurrentProgram = executionCtx->program;
         while (callStack.size() > savedCallStackDepth)
         {

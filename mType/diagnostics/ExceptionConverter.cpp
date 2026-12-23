@@ -205,6 +205,8 @@ namespace diagnostics
             return convertEnvironment(*p);
         if (auto p = dynamic_cast<const errors::FileException*>(&e))
             return convertFile(*p);
+        if (auto p = dynamic_cast<const errors::CircularImportException*>(&e))
+            return convertCircularImport(*p);
         if (auto p = dynamic_cast<const errors::ArgumentException*>(&e))
             return convertArgument(*p);
 

@@ -4,7 +4,6 @@
 #include <iostream>
 #include <typeinfo>
 #include "JitHelpers.hpp"
-#include "guards/DeoptimizationHandler.hpp"
 #include "../bytecode/OpCode.hpp"
 #include "../runtime/VirtualMachine.hpp"
 #include "../../value/NativeArray.hpp"

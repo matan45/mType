@@ -5,11 +5,9 @@
 #include "../../../validation/AnnotationValidator.hpp"
 #include <cstddef>
 #include "../../../ast/nodes/functions/FunctionNode.hpp"
-#include "../../../ast/nodes/statements/ProgramNode.hpp"
-#include "../../../ast/nodes/statements/BlockNode.hpp"
-#include "../../../ast/nodes/statements/ImportNode.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
+#include "../../../ast/utils/ImportClosure.hpp"
 #include "../../../ast/utils/InterfaceShape.hpp"
 #include "../../../environment/registry/TypeDeclarationClash.hpp"
 #include "../../../environment/registry/TypeKindClash.hpp"
@@ -289,45 +287,19 @@ namespace vm::compiler::registration
 
     void InterfaceRegistrar::registerInterfaces(ast::ASTNode* node)
     {
-        if (!node) return;
-
-        // Check if this node is an InterfaceNode
-        if (auto interfaceNode = dynamic_cast<ast::nodes::classes::InterfaceNode*>(node))
-        {
-            registerInterfaceForBytecode(interfaceNode);
-            return; // No need to traverse children
-        }
-
-        // Recursively process child nodes
-        if (auto programNode = dynamic_cast<ast::ProgramNode*>(node))
-        {
-            for (const auto& statement : programNode->getStatements())
+        ast::utils::forEachStatementInClosure(node, [this](ast::ASTNode* statement) {
+            if (auto* interfaceNode = dynamic_cast<ast::nodes::classes::InterfaceNode*>(statement))
             {
-                registerInterfaces(statement.get());
+                registerInterfaceForBytecode(interfaceNode);
             }
-        }
-        else if (auto blockNode = dynamic_cast<ast::BlockNode*>(node))
-        {
-            for (const auto& statement : blockNode->getStatements())
-            {
-                registerInterfaces(statement.get());
-            }
-        }
-        else if (auto importNode = dynamic_cast<ast::nodes::statements::ImportNode*>(node))
-        {
-            if (importNode->isResolved() && importNode->getImportedAST())
-            {
-                registerInterfaces(importNode->getImportedAST());
-            }
-        }
+        });
     }
 
     void InterfaceRegistrar::validateThrowAnnotations(ast::ASTNode* node) const
     {
-        if (!node) return;
-
-        if (auto interfaceNode = dynamic_cast<ast::nodes::classes::InterfaceNode*>(node))
-        {
+        ast::utils::forEachStatementInClosure(node, [this](ast::ASTNode* statement) {
+            const auto* interfaceNode = dynamic_cast<const ast::nodes::classes::InterfaceNode*>(statement);
+            if (!interfaceNode) return;
             for (const auto& method : interfaceNode->getMethods())
             {
                 auto* functionNode = dynamic_cast<ast::FunctionNode*>(method.get());
@@ -338,29 +310,6 @@ namespace vm::compiler::registration
                         throwAnnotation, environment, functionNode->getLocation());
                 }
             }
-            return;
-        }
-
-        if (auto programNode = dynamic_cast<ast::ProgramNode*>(node))
-        {
-            for (const auto& statement : programNode->getStatements())
-            {
-                validateThrowAnnotations(statement.get());
-            }
-        }
-        else if (auto blockNode = dynamic_cast<ast::BlockNode*>(node))
-        {
-            for (const auto& statement : blockNode->getStatements())
-            {
-                validateThrowAnnotations(statement.get());
-            }
-        }
-        else if (auto importNode = dynamic_cast<ast::nodes::statements::ImportNode*>(node))
-        {
-            if (importNode->isResolved() && importNode->getImportedAST())
-            {
-                validateThrowAnnotations(importNode->getImportedAST());
-            }
-        }
+        });
     }
 }

@@ -376,5 +376,7 @@ namespace tests::testSuite
                         "Cannot import 'Nope' from '../pass/myt718/Annotations.mt': Symbol not found");
         addOutputVerificationTest("MYT-718 Selective Import Of An Annotation",
                         "mType/tests/testFiles/import/pass/myt718SelectiveAnnotation.mt");
+
+        addDiamondTests();
     }
 }

@@ -2,7 +2,6 @@
 #include "../runtime/utils/NullCheckUtils.hpp"
 #include "../runtime/utils/ErrorLocationHelper.hpp"
 #include "JitHelpers_Objects.hpp"
-#include "guards/DeoptimizationHandler.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../runtime/utils/BoxingUtils.hpp"

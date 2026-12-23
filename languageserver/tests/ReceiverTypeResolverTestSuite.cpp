@@ -887,6 +887,49 @@ void ReceiverTypeResolverTestSuite::registerTests(LspTestHarness& harness) {
         ReceiverTypeResolver resolver(doc->environment, &doc->ast, 4, 15);
         require(resolver.resolveTypeName(call) == "Apple", "App::make() returns Apple");
     });
+
+    // The compiler and the language server read the same table
+    // (BuiltinSignatures.hpp).
+    harness.addTest("a call to a builtin native types as what it returns", []() {
+        const std::vector<std::pair<std::string, std::string>> calls = {
+            {"strLength(\"a\")", "int"}, {"sqrt(4.0)", "float"},
+            {"toUpperCase(\"a\")", "string"}, {"compareStrings(\"a\", \"b\")", "int"},
+            {"delay(1)", "Promise<void>"},
+        };
+        for (const auto& [text, expected] : calls) {
+            auto docMgr = makeDocManager("file:///t.mt", "print(1);\n" + text + ";\n");
+            auto* doc = docMgr->getDocument("file:///t.mt");
+            require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+            const std::string name = text.substr(0, text.find('('));
+            const ast::nodes::functions::FunctionCallNode* call = nullptr;
+            walkAst(doc->ast, [&](const ast::ASTNode* n) {
+                const auto* typed = dynamic_cast<const ast::nodes::functions::FunctionCallNode*>(n);
+                if (typed && typed->getFunctionName() == name) call = typed;
+                return call != nullptr;
+            });
+            require(call != nullptr, "expected " + text);
+            ReceiverTypeResolver resolver(doc->environment, &doc->ast, 1, 1);
+            const std::string actual = analysis::typeNameOf(resolver.resolve(call));
+            require(actual == expected, text + " types as " + expected + ", got '" + actual + "'");
+        }
+    });
+
+    harness.addTest("a class's own method wins over a builtin native of its name", []() {
+        const char* src =
+            "class K {\n"                                                        // 0
+            "    public function indexOf(string a, string b): float { return 2.5; }\n" // 1
+            "    public function go(): void {\n"                                 // 2
+            "        indexOf(\"x\", \"y\");\n"                                    // 3
+            "    }\n"                                                            // 4
+            "}\n";                                                               // 5
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        auto* doc = docMgr->getDocument("file:///t.mt");
+        require(doc != nullptr && doc->environment != nullptr, "doc/env missing");
+        const auto* call = findFirst<ast::nodes::functions::FunctionCallNode>(doc->ast);
+        require(call != nullptr, "expected indexOf(...)");
+        ReceiverTypeResolver resolver(doc->environment, &doc->ast, 3, 12);
+        require(analysis::typeNameOf(resolver.resolve(call)) == "float", "K's indexOf returns float");
+    });
 }
 
 } // namespace mtype::lsp::test

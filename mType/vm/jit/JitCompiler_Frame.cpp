@@ -329,10 +329,9 @@ namespace vm::jit
             cc.mov(byte_ptr(ctxPtr, offsetof(JitContext, hasReturnValue)), 0);
             emitCleanup(s);
 
-            // MYT-268: bind the per-function deopt-exit label after the
-            // normal epilogue. emitAwaitOp emits cc.jnz to this label after
-            // stashing OSRDeoptException via jit_await; we want it reached
-            // only via that jump. Emit an explicit cc.ret() so the post-loop
+            // MYT-268: bind the per-function exception-exit label after the
+            // normal epilogue. A pending-exception check jumps to it; we want
+            // it reached only via that jump. Emit an explicit cc.ret() so the post-loop
             // fall-through cleanup above can't fall into the deopt-exit
             // cleanup (which would double-destroy boxed locals via
             // emitCleanup's jit_value_destroy invokes). The hasAwaitDeoptExit

@@ -11,7 +11,7 @@
 #include "../../ast/nodes/classes/ClassNode.hpp"
 #include "../../ast/nodes/classes/InterfaceNode.hpp"
 #include "../../ast/nodes/statements/ProgramNode.hpp"
-#include "shared/ImportClosure.hpp"
+#include "../../ast/utils/ImportClosure.hpp"
 
 namespace optimizer::passes
 {
@@ -45,7 +45,7 @@ namespace optimizer::passes
 
         // MYT-652: the interfaces and classes of imported modules too (an
         // imported @Proxyable interface had no proxy class).
-        const auto programs = shared::collectProgramClosure(program);
+        const auto programs = ast::utils::collectProgramClosure(program);
         InterfaceMap interfaces;
         std::unordered_set<std::string> classNames;
         for (const auto* module : programs)

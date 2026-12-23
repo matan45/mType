@@ -4,7 +4,7 @@
 #include "../ast/nodes/statements/ImportNode.hpp"
 #include "../ast/nodes/statements/ProgramNode.hpp"
 #include "../ast/nodes/statements/BlockNode.hpp"
-#include "../util/CircularImport.hpp"
+#include "../errors/CircularImportException.hpp"
 #include <stdexcept>
 
 namespace services
@@ -153,7 +153,7 @@ namespace services
         {
             if (!circularImportsKept)
             {
-                throw std::runtime_error(util::circularImportMessage(filePath));
+                throw errors::CircularImportException(filePath, importNode->getLocation());
             }
             importNode->setImportedAST(parseAndCacheAST(resolvedPath));
             return;

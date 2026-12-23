@@ -111,13 +111,15 @@ public:
         std::string path;                 // as written, e.g. "./shapes/Circle.mt"
         bool library = false;             // `import lib ...`: not visible to the LS
         std::vector<std::string> names;   // selected names plus their aliases
+        errors::SourceLocation location;  // unknown when the document does not parse
     };
 
 private:
-    /** An import of a file: the file it names, and how it names it. */
+    /** An import of a file: the file it names, how it names it, and where. */
     struct NestedImport {
         std::string path;     // canonical
         std::string written;
+        errors::SourceLocation location;
     };
 
     /** A parsed import target, cached by canonical path. */
@@ -171,7 +173,7 @@ private:
     // being imported.
     struct ImportWalk;
     void reportCircularImport(const Document& doc, const std::string& docPath, ImportSummary& summary);
-    std::optional<std::string> circularImportBelow(const NestedImport& import, ImportWalk& walk);
+    std::optional<NestedImport> circularImportBelow(const NestedImport& import, ImportWalk& walk);
 
     void reportMissingProxyLibrary(const Document& doc, const std::string& docPath,
                                    const std::unordered_set<std::string>& visited, ImportSummary& summary) const;

@@ -1,9 +1,9 @@
 #include "JitHelpers.hpp"
 #include <cstddef>
 #include <cstdint>
-#include "guards/DeoptimizationHandler.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../value/AsyncPromiseValue.hpp"
+#include "../runtime/VirtualMachine.hpp"
 #include "../../gc/GC.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/ValueObject.hpp"
@@ -355,23 +355,9 @@ namespace vm::jit
         jit_create_promise(ctx, val);
     }
 
-    // Mirrors VirtualMachine::executeAwait, fast-path arms only.
-    // - PROMISE_INT: unwrap inline; rebuild as a plain INT Value.
-    // - Heap PROMISE in FULFILLED state: copy out promise->getValue().
-    // - Anything else (pending, rejected, non-promise, null): stash an
-    //   OSRDeoptException on ctx->pendingException so the emitter's
-    //   post-invoke jit_has_pending_exception check jumps to the per-
-    //   function deopt-exit label, the JIT body returns cleanly, and
-    //   executeCallWithJit / executeCallFastWithJit / OSRManager rethrow
-    //   the stashed exception to drive the interpreter-resume path.
-    //
-    // MYT-268: the previous form here threw OSRDeoptException directly.
-    // On Windows x64 the throw would unwind through the asmjit-generated
-    // frame, but no PE x64 unwind data is registered for the JIT region —
-    // the OS unwinder gives up and the process exits silently before any
-    // catch handler runs. The stash convention (used by every other JIT
-    // helper, see JitContext.hpp:82-85) avoids unwinding through asmjit
-    // entirely.
+    // The settled cases of VirtualMachine::executeAwait: an inline or
+    // fulfilled promise is replaced by its value. Anything else (pending,
+    // rejected, not a promise) is left for the caller.
     int64_t jit_await_settled(JitContext* ctx, value::Value* val)
     {
         // Skip when an earlier CALL helper stashed an exception — *val may
@@ -401,8 +387,16 @@ namespace vm::jit
 
     void jit_await(JitContext* ctx, value::Value* val, uint64_t bytecodeOffset)
     {
-        if (!jit_await_settled(ctx, val) && ctx)
-            ctx->pendingException = std::make_exception_ptr(
-                OSRDeoptException(static_cast<size_t>(bytecodeOffset)));
+        if (!ctx || jit_await_settled(ctx, val)) return;
+        try
+        {
+            *val = ctx->vm->awaitFromJit(*val, ctx->program, static_cast<size_t>(bytecodeOffset));
+        }
+        catch (...)
+        {
+            // Stashed, as in every helper: no exception may unwind through
+            // the compiled frame.
+            ctx->pendingException = std::current_exception();
+        }
     }
 }

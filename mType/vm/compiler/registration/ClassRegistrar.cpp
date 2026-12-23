@@ -3,9 +3,7 @@
 #include "../BytecodeCompiler.hpp"
 #include "../../../analysis/OverrideAnnotationChecker.hpp"
 #include "../validation/CompileTimeValidator.hpp"
-#include "../../../ast/nodes/statements/ProgramNode.hpp"
-#include "../../../ast/nodes/statements/BlockNode.hpp"
-#include "../../../ast/nodes/statements/ImportNode.hpp"
+#include "../../../ast/utils/ImportClosure.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 
 namespace vm::compiler::registration
@@ -33,112 +31,38 @@ namespace vm::compiler::registration
 
     void ClassRegistrar::registerClassesForBytecode(ast::ASTNode* node)
     {
-        if (!node) return;
-        if (auto classNode = dynamic_cast<ast::ClassNode*>(node))
-        {
-            registerSingleClass(classNode);
-            return;
-        }
-
-        if (auto programNode = dynamic_cast<ast::ProgramNode*>(node))
-        {
-            for (const auto& statement : programNode->getStatements())
-            {
-                registerClassesForBytecode(statement.get());
-            }
-        }
-        else if (auto blockNode = dynamic_cast<ast::BlockNode*>(node))
-        {
-            for (const auto& statement : blockNode->getStatements())
-            {
-                registerClassesForBytecode(statement.get());
-            }
-        }
-        else if (auto importNode = dynamic_cast<ast::nodes::statements::ImportNode*>(node))
-        {
-            if (importNode->isResolved() && importNode->getImportedAST())
-            {
-                registerClassesForBytecode(importNode->getImportedAST());
-            }
-        }
+        ast::utils::forEachStatementInClosure(node, [this](ast::ASTNode* statement) {
+            if (auto* classNode = dynamic_cast<ast::ClassNode*>(statement)) registerSingleClass(classNode);
+        });
     }
 
     void ClassRegistrar::validateAllClassesHaveBytecode(ast::ASTNode* node)
     {
-        if (!node || !compileTimeValidator) return;
+        if (!compileTimeValidator) return;
 
-        if (auto classNode = dynamic_cast<ast::ClassNode*>(node))
-        {
-            compileTimeValidator->validateAllMethodsHaveBytecode(
-                classNode->getClassName(),
-                classNode->getLocation()
-            );
-            return;
-        }
-
-        if (auto programNode = dynamic_cast<ast::ProgramNode*>(node))
-        {
-            for (const auto& statement : programNode->getStatements())
+        ast::utils::forEachStatementInClosure(node, [this](ast::ASTNode* statement) {
+            if (auto* classNode = dynamic_cast<ast::ClassNode*>(statement))
             {
-                validateAllClassesHaveBytecode(statement.get());
+                compileTimeValidator->validateAllMethodsHaveBytecode(classNode->getClassName(),
+                                                                     classNode->getLocation());
             }
-        }
-        else if (auto blockNode = dynamic_cast<ast::BlockNode*>(node))
-        {
-            for (const auto& statement : blockNode->getStatements())
-            {
-                validateAllClassesHaveBytecode(statement.get());
-            }
-        }
-        else if (auto importNode = dynamic_cast<ast::nodes::statements::ImportNode*>(node))
-        {
-            if (importNode->isResolved() && importNode->getImportedAST())
-            {
-                validateAllClassesHaveBytecode(importNode->getImportedAST());
-            }
-        }
+        });
     }
 
     void ClassRegistrar::validateInheritedContracts(ast::ASTNode* node)
     {
-        if (!node) return;
-
-        if (auto classNode = dynamic_cast<ast::ClassNode*>(node))
-        {
-            validateSingleClassInheritance(classNode);
-            return;
-        }
-        if (auto interfaceNode = dynamic_cast<ast::nodes::classes::InterfaceNode*>(node))
-        {
+        ast::utils::forEachStatementInClosure(node, [this](ast::ASTNode* statement) {
+            if (auto* classNode = dynamic_cast<ast::ClassNode*>(statement))
+            {
+                validateSingleClassInheritance(classNode);
+            }
             // Imported files are linked (and so reach here) a second time.
-            if (inheritanceValidated.insert(interfaceNode).second)
+            else if (auto* interfaceNode = dynamic_cast<ast::nodes::classes::InterfaceNode*>(statement);
+                     interfaceNode && inheritanceValidated.insert(interfaceNode).second)
             {
                 InterfaceRedeclarationValidator(environment).validate(*interfaceNode);
             }
-            return;
-        }
-
-        if (auto programNode = dynamic_cast<ast::ProgramNode*>(node))
-        {
-            for (const auto& statement : programNode->getStatements())
-            {
-                validateInheritedContracts(statement.get());
-            }
-        }
-        else if (auto blockNode = dynamic_cast<ast::BlockNode*>(node))
-        {
-            for (const auto& statement : blockNode->getStatements())
-            {
-                validateInheritedContracts(statement.get());
-            }
-        }
-        else if (auto importNode = dynamic_cast<ast::nodes::statements::ImportNode*>(node))
-        {
-            if (importNode->isResolved() && importNode->getImportedAST())
-            {
-                validateInheritedContracts(importNode->getImportedAST());
-            }
-        }
+        });
     }
 
     void ClassRegistrar::validateSingleClassInheritance(ast::ClassNode* classNode)
@@ -169,34 +93,8 @@ namespace vm::compiler::registration
 
     void ClassRegistrar::linkParentClasses(ast::ASTNode* node)
     {
-        if (!node) return;
-
-        if (auto classNode = dynamic_cast<ast::ClassNode*>(node))
-        {
-            linkSingleClass(classNode);
-            return;
-        }
-
-        if (auto programNode = dynamic_cast<ast::ProgramNode*>(node))
-        {
-            for (const auto& statement : programNode->getStatements())
-            {
-                linkParentClasses(statement.get());
-            }
-        }
-        else if (auto blockNode = dynamic_cast<ast::BlockNode*>(node))
-        {
-            for (const auto& statement : blockNode->getStatements())
-            {
-                linkParentClasses(statement.get());
-            }
-        }
-        else if (auto importNode = dynamic_cast<ast::nodes::statements::ImportNode*>(node))
-        {
-            if (importNode->isResolved() && importNode->getImportedAST())
-            {
-                linkParentClasses(importNode->getImportedAST());
-            }
-        }
+        ast::utils::forEachStatementInClosure(node, [this](ast::ASTNode* statement) {
+            if (auto* classNode = dynamic_cast<ast::ClassNode*>(statement)) linkSingleClass(classNode);
+        });
     }
 }
