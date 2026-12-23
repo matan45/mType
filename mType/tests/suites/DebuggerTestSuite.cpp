@@ -765,5 +765,46 @@ namespace tests::testSuite
 
                 debugger::DebugContext::shutdown();
             });
+
+        const std::string mapFieldsFixture = "mType/tests/testFiles/debugger/mapFieldsExpansion.mt";
+
+        addInterpreterCallbackTest(
+            "inspector: fields of a HashMap and a HashSet show their entries",
+            mapFieldsFixture,
+            [mapFieldsFixture](services::ScriptInterpreter& interp) {
+                interp.getVM()->setJitEnabled(false);
+                resetDebugContext();
+                auto& ctx = debugger::DebugContext::getInstance();
+                ctx.addBreakpoint(mapFieldsFixture, 20);
+
+                std::unordered_map<std::string, std::string> counts;
+                debugger::VMVariableInspector inspector;
+                ctx.setEventCallback([&](const debugger::DebugEvent& event) {
+                    if (event.type == debugger::DebugEvent::Type::BREAKPOINT_HIT)
+                    {
+                        for (const auto& local : inspector.getLocalVariables(interp.getVM()))
+                        {
+                            if (local.name != "map" && local.name != "set") continue;
+                            for (const auto& field : inspector.getVariableChildren(interp.getVM(), local.referenceId))
+                            {
+                                if (field.name == "count") counts[local.name] = field.value;
+                            }
+                        }
+                    }
+                    ctx.continueExecution();
+                });
+                interp.enableDebugging();
+
+                value::Value target = interp.createObject("MapFieldsTarget");
+                std::vector<value::Value> args{ value::Value(int64_t{4}) };
+                value::Value result = interp.callMethod(target, "step", args);
+
+                ctx.setEventCallback(nullptr);
+                require(counts["map"] == "4", "map.count should be 4, got '" + counts["map"] + "'");
+                require(counts["set"] == "4", "set.count should be 4, got '" + counts["set"] + "'");
+                require(value::isInt(result) && value::asInt(result) == 20,
+                    "the program goes on with the same entries: 8 + 4 + 8 = 20");
+                debugger::DebugContext::shutdown();
+            });
     }
 }
