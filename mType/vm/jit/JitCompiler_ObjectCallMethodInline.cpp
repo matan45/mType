@@ -450,9 +450,9 @@ namespace vm::jit
     {
         if (!s.typeFeedback) return false;
         auto& icTable = s.typeFeedback->getICTable();
-        if (!icTable.hasMethodIC(s.currentIP)) return false;
+        if (!icTable.hasMethodIC(s.program.siteKey(s.currentIP))) return false;
 
-        auto& cache = icTable.getMethodIC(s.currentIP);
+        auto& cache = icTable.getMethodIC(s.program.siteKey(s.currentIP));
         // Per-entry decisions. Default-init to INLINE so unused slots
         // (entryCount < IC_MAX_POLYMORPHIC_ENTRIES) and the MONO path (single
         // entry, decision implicit in the top-level return) don't carry

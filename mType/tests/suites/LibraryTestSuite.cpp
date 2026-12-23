@@ -137,6 +137,7 @@ namespace tests::testSuite
         setupFormatV19Tests();
         setupFormatV20Tests();
         setupMainExtendsLibTests();
+        setupSharedProgramTests();
         setupProcessStateTests();
         setupWorkerThreadTests();
         setupNetErrorTests();

@@ -237,6 +237,22 @@ namespace vm::bytecode
         return false;
     }
 
+    void BytecodeProgram::clearCachedTargets() const {
+        for (auto& [ip, state] : cachedStates) {
+            state.cachedFuncMetadata = nullptr;
+            state.cachedProgram = nullptr;
+            state.cachedJitFnPtr = nullptr;
+            state.jitProbeDone = false;
+            // A shape no receiver has: the promoted opcodes (CALL_METHOD_CACHED
+            // and the like) miss and go back to their generic form.
+            state.cachedMethodShape = nullptr;
+            state.polyShapes.fill(nullptr);
+            state.cachedFieldShape = nullptr;
+        }
+        primitiveWrapperCache.clear();
+        objectConstructionCache.clear();
+    }
+
     void BytecodeProgram::addAnnotationDeclaration(const AnnotationDeclData& declData) {
         annotationDeclarations.push_back(declData);
     }

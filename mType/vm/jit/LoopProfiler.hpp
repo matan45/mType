@@ -2,27 +2,12 @@
 #include <cstdint>
 #include <cstddef>
 #include <unordered_map>
-#include <functional>
+#include "../bytecode/SiteKey.hpp"
 
 namespace vm::jit
 {
-    struct LoopId
-    {
-        size_t jumpBackOffset;
-
-        bool operator==(const LoopId& other) const
-        {
-            return jumpBackOffset == other.jumpBackOffset;
-        }
-    };
-
-    struct LoopIdHash
-    {
-        size_t operator()(const LoopId& id) const
-        {
-            return std::hash<size_t>{}(id.jumpBackOffset);
-        }
-    };
+    // A loop is known by its JUMP_BACK instruction, in its program (MYT-719).
+    using LoopId = bytecode::SiteKey;
 
     // MYT-148 Phase 1: when a loop fails to OSR-compile, record WHICH gate in
     // the OSR pipeline tripped. Needed to diagnose why --jit-stats reports
@@ -74,12 +59,12 @@ namespace vm::jit
         uint32_t getOsrThreshold() const { return osrThreshold; }
         void setOsrThreshold(uint32_t threshold) { osrThreshold = threshold; }
 
-        const std::unordered_map<LoopId, LoopProfile, LoopIdHash>& getProfiles() const { return profiles; }
+        const std::unordered_map<LoopId, LoopProfile, bytecode::SiteKeyHash>& getProfiles() const { return profiles; }
 
         void reset();
 
     private:
         uint32_t osrThreshold;
-        std::unordered_map<LoopId, LoopProfile, LoopIdHash> profiles;
+        std::unordered_map<LoopId, LoopProfile, bytecode::SiteKeyHash> profiles;
     };
 }

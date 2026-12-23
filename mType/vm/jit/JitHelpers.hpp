@@ -275,7 +275,7 @@ namespace vm::jit
 
     // MYT-322: minimum callee instruction count required to take the direct
     // JIT-to-JIT function dispatch path through jit_call_function_direct.
-    // Smaller callees stay on callFunctionFromJitDirect's mini-interpret path:
+    // Smaller callees stay on callFunctionFromJit's mini-interpret path:
     // their bodies fit in a handful of opcodes and the per-call cost is
     // dominated by asmjit's cc.new_stack prologue (the cause of the original
     // MYT-321 +56% generic_dispatch_hot.mt regression). Tuned against

@@ -75,6 +75,11 @@ namespace project::mtclib
 
         requireNoMainSubclass(libraryName, *env);
 
+        auto ptrIt = vmProgramPointers.find(libraryName);
+        if (ptrIt != vmProgramPointers.end() && vm.isProgramRunning(ptrIt->second)) {
+            throw std::runtime_error("Cannot unload library '" + libraryName + "': its code is running");
+        }
+
         // Remove exported symbols from registries
         auto functionRegistry = env->getFunctionRegistry();
 
@@ -90,7 +95,11 @@ namespace project::mtclib
                 case SymbolKind::CLASS:
                     // MYT-540: through the Environment, so services (the
                     // reflection context) drop what they hold for the class.
-                    if (isOwn(env->findClass(exp.name))) (void)env->removeClass(exp.name);
+                    if (const auto classDef = env->findClass(exp.name); isOwn(classDef)) {
+                        // MYT-719: compiled code compares receivers with it.
+                        vm.retainUntilIdle(classDef);
+                        (void)env->removeClass(exp.name);
+                    }
                     break;
                 case SymbolKind::INTERFACE:
                     // MYT-544: as for classes, so reflection drops its mirrors.
@@ -105,7 +114,6 @@ namespace project::mtclib
         }
 
         // Remove bytecode program from VM using the exact pointer that was registered.
-        auto ptrIt = vmProgramPointers.find(libraryName);
         if (ptrIt == vmProgramPointers.end() || !vm.removeLoadedProgram(ptrIt->second)) {
             throw std::runtime_error(
                 "Cannot unload library '" + libraryName +
@@ -116,7 +124,9 @@ namespace project::mtclib
         // Unmark from environment
         (void)env->unmarkLibraryLoaded(libraryName);
 
-        // Release ownership (destroys the MtcLibProgram)
+        // Release ownership: destroys the MtcLibProgram, now or once no
+        // compiled code runs that can still name it (MYT-719).
+        vm.retainUntilIdle(std::shared_ptr<const MtcLibProgram>(std::move(ownedPrograms[targetIndex])));
         ownedPrograms.erase(ownedPrograms.begin() + static_cast<std::ptrdiff_t>(targetIndex));
     }
 

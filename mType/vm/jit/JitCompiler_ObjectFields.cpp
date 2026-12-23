@@ -128,9 +128,9 @@ namespace vm::jit
         if (disableInlineFieldGet) return false;
 
         auto& icTable = s.typeFeedback->getICTable();
-        if (!icTable.hasFieldIC(s.currentIP)) return false;
+        if (!icTable.hasFieldIC(s.program.siteKey(s.currentIP))) return false;
 
-        auto& cache = icTable.getFieldIC(s.currentIP);
+        auto& cache = icTable.getFieldIC(s.program.siteKey(s.currentIP));
         if (cache.state != ic::ICState::MONOMORPHIC) return false;
         if (cache.entryCount == 0) return false;
 
@@ -321,9 +321,9 @@ namespace vm::jit
         if (disableInlineFieldSet) return false;
 
         auto& icTable = s.typeFeedback->getICTable();
-        if (!icTable.hasFieldIC(s.currentIP)) return false;
+        if (!icTable.hasFieldIC(s.program.siteKey(s.currentIP))) return false;
 
-        auto& cache = icTable.getFieldIC(s.currentIP);
+        auto& cache = icTable.getFieldIC(s.program.siteKey(s.currentIP));
         if (cache.state != ic::ICState::MONOMORPHIC) return false;
         if (cache.entryCount == 0) return false;
 

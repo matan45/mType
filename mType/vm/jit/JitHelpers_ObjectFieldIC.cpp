@@ -158,7 +158,7 @@ namespace vm::jit
 
         if (ctx->icTable)
         {
-            FieldInlineCache& cache = ctx->icTable->getFieldIC(bytecodeOffset);
+            FieldInlineCache& cache = ctx->icTable->getFieldIC(ctx->program->siteKey(bytecodeOffset));
             if (cache.state == ICState::MONOMORPHIC ||
                 cache.state == ICState::POLYMORPHIC)
             {
@@ -186,7 +186,7 @@ namespace vm::jit
 
         if (ctx->icTable && fieldIndex != SIZE_MAX)
         {
-            FieldInlineCache& cache = ctx->icTable->getFieldIC(bytecodeOffset);
+            FieldInlineCache& cache = ctx->icTable->getFieldIC(ctx->program->siteKey(bytecodeOffset));
             if (cache.state != ICState::MEGAMORPHIC)
                 cache.addEntry(classDef, fieldIndex);
         }
@@ -206,7 +206,7 @@ namespace vm::jit
         if (!ctx->icTable)
             return false;
 
-        FieldInlineCache& cache = ctx->icTable->getFieldIC(bytecodeOffset);
+        FieldInlineCache& cache = ctx->icTable->getFieldIC(ctx->program->siteKey(bytecodeOffset));
 
         if (cache.state == ICState::MONOMORPHIC ||
             cache.state == ICState::POLYMORPHIC)
@@ -321,7 +321,7 @@ namespace vm::jit
         using namespace vm::jit::ic;
         if (!ctx->icTable || !value::isAnyObject(*object))
             return nullptr;
-        FieldInlineCache& cache = ctx->icTable->getFieldIC(bytecodeOffset);
+        FieldInlineCache& cache = ctx->icTable->getFieldIC(ctx->program->siteKey(bytecodeOffset));
         if (cache.state != ICState::MONOMORPHIC && cache.state != ICState::POLYMORPHIC)
             return nullptr;
         const FieldICEntry* entry =
@@ -394,7 +394,7 @@ namespace vm::jit
         if (!ctx->icTable)
             return false;
 
-        FieldInlineCache& cache = ctx->icTable->getFieldIC(bytecodeOffset);
+        FieldInlineCache& cache = ctx->icTable->getFieldIC(ctx->program->siteKey(bytecodeOffset));
 
         if (cache.state == ICState::MONOMORPHIC ||
             cache.state == ICState::POLYMORPHIC)
