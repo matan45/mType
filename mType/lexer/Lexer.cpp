@@ -303,46 +303,6 @@ namespace lexer
         return TokenFactory::createEndToken(location);
     }
 
-    Token Lexer::tryParseSpacedOperator()
-    {
-        errors::SourceLocation location = locationTracker->getCurrentLocation();
-
-        if (pos >= input.length())
-        {
-            return TokenFactory::createEndToken(location);
-        }
-
-        char firstChar = input[pos];
-        size_t tempPos = pos + 1;
-
-        while (tempPos < input.length() && std::isspace(input[tempPos]))
-        {
-            tempPos++;
-        }
-
-        if (tempPos >= input.length())
-        {
-            return TokenFactory::createEndToken(location);
-        }
-
-        char secondChar = input[tempPos];
-
-        // SAFETY: direct character comparison avoids temporary buffer allocation
-        // and eliminates any potential string_view lifetime issues.
-        for (const auto& op : TWO_CHAR_OPERATORS)
-        {
-            if (op.symbol.length() == 2 &&
-                op.symbol[0] == firstChar &&
-                op.symbol[1] == secondChar)
-            {
-                pos = tempPos + 1;
-                return TokenFactory::createOperatorToken(op.type, op.symbol, location);
-            }
-        }
-
-        return TokenFactory::createEndToken(location);
-    }
-
     Token Lexer::parseInterpolatedString()
     {
         errors::SourceLocation location = locationTracker->getCurrentLocation();

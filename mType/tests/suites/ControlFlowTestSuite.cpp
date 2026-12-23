@@ -532,5 +532,9 @@ namespace tests::testSuite
                         errorPath + "parserDepthNestedStatements.mt", TestType::ERROR_EXPECTED, depthError);
         addTestFromFile("MYT-667 Too Many Else-Ifs",
                         errorPath + "parserDepthElseIfChain.mt", TestType::ERROR_EXPECTED, depthError);
+
+        // === `a - -1` and `a + ++b` are two operators ===
+        addOutputVerificationTest("Sign After + And -",
+                        passPath + "signAfterAdditiveOperator.mt");
     }
 }
