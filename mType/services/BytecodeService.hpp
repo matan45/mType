@@ -87,8 +87,9 @@ namespace services
         void compileToFile(const std::string& sourceFile, const std::string& outputFile,
                           const ImportConfig& importConfig);
 
-        // Load and execute bytecode file
-        void runCompiledBytecode(const std::string& bytecodeFile);
+        // Load and execute a bytecode file. The caller keeps the returned program
+        // alive: the VM and the ScriptAPI call into it after the run.
+        std::unique_ptr<vm::bytecode::BytecodeProgram> runCompiledBytecode(const std::string& bytecodeFile);
 
         // Load bytecode file and register classes without executing
         std::unique_ptr<vm::bytecode::BytecodeProgram> loadCompiledBytecodeWithoutExecuting(const std::string& bytecodeFile);

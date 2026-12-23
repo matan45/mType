@@ -118,51 +118,22 @@ namespace services
         std::cout << "  Classes: " << program.getClasses().size() << "\n";
     }
 
-    void BytecodeService::runCompiledBytecode(const std::string& bytecodeFile)
+    std::unique_ptr<vm::bytecode::BytecodeProgram> BytecodeService::runCompiledBytecode(
+        const std::string& bytecodeFile)
     {
-        using namespace vm::bytecode;
-        using namespace vm::runtime;
-
         std::ifstream inFile(bytecodeFile, std::ios::binary);
         if (!inFile)
         {
             throw std::runtime_error("Could not open bytecode file: " + bytecodeFile);
         }
-        auto program = BytecodeProgram::deserialize(inFile);
+        auto program = vm::bytecode::BytecodeProgram::deserialize(inFile);
         inFile.close();
 
         std::cout << "  Instructions: " << program.getInstructionCount() << "\n";
         std::cout << "  Classes: " << program.getClasses().size() << "\n";
         std::cout << "\nExecuting bytecode...\n\n";
 
-        registerAnnotationsFromMetadata(program.getAnnotationDeclarations());
-        registerClassesFromMetadata(program.getClasses(), &program);
-        registerInterfacesFromMetadata(program.getInterfaces());
-
-        if (scriptAPI)
-        {
-            scriptAPI->setBytecodeProgram(&program);
-        }
-
-        try
-        {
-            BytecodeExecutor::executeProgram(vm, program);
-        }
-        catch (...)
-        {
-            // Clear program reference before rethrowing so the dangling
-            // pointer doesn't outlive `program`.
-            if (scriptAPI)
-            {
-                scriptAPI->setBytecodeProgram(nullptr);
-            }
-            throw;
-        }
-
-        if (scriptAPI)
-        {
-            scriptAPI->setBytecodeProgram(nullptr);
-        }
+        return runFromProgram(std::move(program));
     }
 
     std::unique_ptr<vm::bytecode::BytecodeProgram> BytecodeService::loadCompiledBytecodeWithoutExecuting(
@@ -226,7 +197,19 @@ namespace services
         }
 
         // Execute the bytecode (registers functions and runs top-level code).
-        BytecodeExecutor::executeProgram(vm, *result);
+        try
+        {
+            BytecodeExecutor::executeProgram(vm, *result);
+        }
+        catch (...)
+        {
+            // The program ends here: the ScriptAPI must not keep a pointer to it.
+            if (scriptAPI)
+            {
+                scriptAPI->setBytecodeProgram(nullptr);
+            }
+            throw;
+        }
 
         return result;
     }

@@ -335,7 +335,7 @@ namespace vm::jit
     // MYT-208: DECLARE_VAR — registers a new global with the value popped
     // from the operand stack. Used in the JIT emitter for the rare-but-real
     // case where a function's metadata range trails into top-level globals.
-    void jit_declare_var(JitContext* ctx, uint32_t nameIndex,
+    void jit_declare_var(JitContext* ctx, uint32_t nameIndex, uint32_t typeIndex,
                          const value::Value* val, uint8_t isFinal);
 
     // MYT-147: iterator protocol helpers. Receiver is marshalled into

@@ -133,7 +133,7 @@ namespace services
 
     void ScriptInterpreter::runCompiledBytecode(const std::string& bytecodeFile)
     {
-        bytecodeService->runCompiledBytecode(bytecodeFile);
+        cachedBytecodeProgram = bytecodeService->runCompiledBytecode(bytecodeFile);
     }
 
     void ScriptInterpreter::loadCompiledBytecode(const std::string& bytecodeFile)
