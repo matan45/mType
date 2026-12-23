@@ -1,5 +1,6 @@
 #include "StructuralEqualityPolicy.hpp"
 #include <cstddef>
+#include <utility>
 
 #include "../../../ast/GenericType.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
@@ -137,46 +138,59 @@ namespace optimizer::passes::structural_equality
         return true;
     }
 
+    namespace
+    {
+        // The nearest ancestor with a user-written hashCode or equals, and how
+        // many classes lie between it and node (0 for the immediate parent).
+        std::pair<const ast::ClassNode*, size_t> findEqualityDeclaringAncestor(
+            const ast::ClassNode* node,
+            const ClassRegistry& registry)
+        {
+            size_t depth = 0;
+            for (const auto* parent = resolveImmediateParent(node, registry); parent;
+                 parent = resolveImmediateParent(parent, registry), ++depth)
+            {
+                if (StructuralEqualityPolicy::declaresHashCode(parent) ||
+                    StructuralEqualityPolicy::declaresEquals(parent))
+                {
+                    return {parent, depth};
+                }
+            }
+            return {nullptr, 0};
+        }
+    }
+
+    bool StructuralEqualityPolicy::inheritsDeclaredEquality(
+        const ast::ClassNode* node,
+        const ClassRegistry& registry)
+    {
+        if (declaresHashCode(node) || declaresEquals(node)) return false;
+        if (node->hasAnnotation("Data") || node->hasAnnotation("EqualsAndHashCode")) return false;
+        if (!collectOwnInstanceFields(node).empty()) return false;
+        return findEqualityDeclaringAncestor(node, registry).first != nullptr;
+    }
+
     void StructuralEqualityPolicy::enforceParentConflictRule(
         const ast::ClassNode* node,
         const ClassRegistry& registry)
     {
-        const bool childHasHash = declaresHashCode(node);
-        const bool childHasEq = declaresEquals(node);
-        if (childHasHash && childHasEq) return;  // child fully overrides — fine.
+        if (declaresHashCode(node) && declaresEquals(node)) return;  // child fully overrides — fine.
 
-        const ast::ClassNode* current = node;
-        size_t depth = 0;
-        while (current && current->hasParentClass())
-        {
-            // MYT-498: a generic parent ("Base<Tag>") is registered as Base.
-            const std::string parentName =
-                ::types::TypeConversionUtils::extractBaseTypeName(current->getParentClassName());
-            if (parentName == "Object") return;
-            auto it = registry.find(parentName);
-            if (it == registry.end()) return;  // unresolved parent — handled elsewhere.
+        const auto [parent, depth] = findEqualityDeclaringAncestor(node, registry);
+        if (!parent) return;
 
-            const auto* parent = it->second;
-            const bool parentHasHash = declaresHashCode(parent);
-            const bool parentHasEq = declaresEquals(parent);
-            if (parentHasHash || parentHasEq)
-            {
-                const std::string relation =
-                    depth == 0 ? "inherits from" : "transitively inherits from";
-                throw errors::InheritanceException(
-                    "Class '" + node->getClassName() +
-                    "' " + relation + " '" + parent->getClassName() +
-                    "' which declares its own hashCode/equals; '" +
-                    node->getClassName() +
-                    "' must override BOTH explicitly. Auto-synthesizing only "
-                    "one (or none) would silently disagree with the parent's "
-                    "equals/hashCode contract.",
-                    node->getClassName(),
-                    parent->getClassName(),
-                    node->getLocation());
-            }
-            current = parent;
-            ++depth;
-        }
+        const std::string relation =
+            depth == 0 ? "inherits from" : "transitively inherits from";
+        throw errors::InheritanceException(
+            "Class '" + node->getClassName() +
+            "' " + relation + " '" + parent->getClassName() +
+            "' which declares its own hashCode/equals; '" +
+            node->getClassName() +
+            "' must override BOTH explicitly. Auto-synthesizing only "
+            "one (or none) would silently disagree with the parent's "
+            "equals/hashCode contract.",
+            node->getClassName(),
+            parent->getClassName(),
+            node->getLocation());
     }
 }
