@@ -1007,5 +1007,9 @@ namespace tests::testSuite
         // === A generated equals() given a value object, an array or a lambda ===
         addOutputVerificationTest("Structural equals() Against Other Kinds",
                         passPath + "structuralEqualsOtherKinds.mt");
+
+        // === Which methods override (the warnings: DiagnosticsTestSuite) ===
+        addOutputVerificationTest("Missing @Override Is Only A Warning",
+                        passPath + "missingOverrideWarnings.mt");
     }
 }

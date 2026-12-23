@@ -3,14 +3,12 @@
 #include <algorithm>
 #include <cstddef>
 #include "../types/TypeValidator.hpp"
-#include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 
 namespace vm::compiler::registration
 {
     using runtimeTypes::klass::OverrideSignature;
-    using runtimeTypes::klass::SignatureUtils;
     using ::types::TypeConversionUtils;
 
     namespace
@@ -105,33 +103,8 @@ namespace vm::compiler::registration
 
     bool OverrideMatcher::overrides(const MethodDefPtr& childMethod, const Inherited& inherited)
     {
-        if (arityOf(*childMethod) != arityOf(*inherited.method))
-        {
-            return false;
-        }
-        const std::string declared = inherited.method->getTypeSignature();
-        // Own type parameters are matched by position; a method loaded from
-        // old metadata has lost their names, so both are compared as spelled.
-        const bool byPosition =
-            childMethod->hasKnownTypeParameterNames() && inherited.method->hasKnownTypeParameterNames();
-        const std::string child = byPosition ? OverrideSignature::of(*childMethod)
-                                             : OverrideSignature::canonical(childMethod->getTypeSignature());
-        const auto matches = [&](const Bindings& bindings) {
-            return child == (byPosition ? OverrideSignature::of(*inherited.method, bindings)
-                                        : OverrideSignature::canonical(OverrideSignature::bind(declared, bindings)));
-        };
-        if (matches(inherited.bindings))
-        {
-            return true;
-        }
-        // MYT-499: the `?` of a clause (`extends Holder<Apple?>`) may be left
-        // out. Any other difference in nullability is a different type.
-        Bindings withoutNull = inherited.bindings;
-        for (auto& [parameter, type] : withoutNull)
-        {
-            type = SignatureUtils::withoutNullability(type);
-        }
-        return matches(withoutNull);
+        return arityOf(*childMethod) == arityOf(*inherited.method) &&
+               OverrideSignature::overrides(*childMethod, *inherited.method, inherited.bindings);
     }
 
     bool OverrideMatcher::returnTypeFits(const MethodDefPtr& childMethod, const Inherited& inherited) const

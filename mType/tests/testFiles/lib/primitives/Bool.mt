@@ -60,10 +60,12 @@ public value class Bool implements Comparable<Bool> {
     }
 
     // Utility methods (Object interface)
+    @Override
     public function toString(): string {
         return parsePrimitive(this.value);
     }
 
+    @Override
     public function hashCode(): int {
         return hashCode(this.value);
     }

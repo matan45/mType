@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <vector>
+#include "ClassDefinition.hpp"
 #include "MethodDefinition.hpp"
 #include "SignatureUtils.hpp"
 #include "../../types/TypeConversionUtils.hpp"
@@ -14,7 +15,62 @@ namespace runtimeTypes::klass
         // The method's own parameters hide a class parameter of the same name.
         Bindings all = positions(method);
         all.insert(bindings.begin(), bindings.end());
-        return canonical(bind(method.getTypeSignature(), all));
+        return canonical(bind(declared(method), all));
+    }
+
+    std::string OverrideSignature::declared(const MethodDefinition& method)
+    {
+        std::vector<std::string> types;
+        for (const auto& [name, type] : method.getParameters())
+        {
+            if (name != "this")
+            {
+                types.push_back(::types::TypeConversionUtils::getTypeDisplayName(type));
+            }
+        }
+        return SignatureUtils::generateTypeSignatureFromNames(types);
+    }
+
+    bool OverrideSignature::overrides(const MethodDefinition& method, const MethodDefinition& inherited,
+                                      const Bindings& bindings)
+    {
+        // Own type parameters are matched by position; a method loaded from
+        // old metadata has lost their names, so both are compared as spelled.
+        const bool byPosition = method.hasKnownTypeParameterNames() && inherited.hasKnownTypeParameterNames();
+        const std::string own = byPosition ? of(method) : canonical(declared(method));
+        const auto matches = [&](const Bindings& bound) {
+            return own == (byPosition ? of(inherited, bound) : canonical(bind(declared(inherited), bound)));
+        };
+        if (matches(bindings))
+        {
+            return true;
+        }
+        // MYT-499: the `?` of a clause (`extends Holder<Apple?>`) may be left
+        // out. Any other difference in nullability is a different type.
+        Bindings withoutNull = bindings;
+        for (auto& [parameter, type] : withoutNull)
+        {
+            type = SignatureUtils::withoutNullability(type);
+        }
+        return matches(withoutNull);
+    }
+
+    std::shared_ptr<MethodDefinition> OverrideSignature::findOverridden(const MethodDefinition& method,
+                                                                        const ClassDefinition& owner)
+    {
+        const auto ancestors = owner.getInheritanceChain();
+        const auto levels = owner.ancestorTypeBindings();
+        for (std::size_t i = 0; i < ancestors.size() && i < levels.size(); ++i)
+        {
+            for (const auto& inherited : ancestors[i]->getAllInstanceMethodOverloads(method.getName()))
+            {
+                if (inherited && overrides(method, *inherited, levels[i]))
+                {
+                    return inherited;
+                }
+            }
+        }
+        return nullptr;
     }
 
     std::string OverrideSignature::bind(const std::string& typeSignature, const Bindings& bindings)

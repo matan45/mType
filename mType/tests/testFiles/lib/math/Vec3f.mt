@@ -145,10 +145,12 @@ public value class Vec3f {
     }
 
     // Utility
+    @Override
     public function toString(): string {
         return "Vec3f(" + parsePrimitive(this.x) + ", " + parsePrimitive(this.y) + ", " + parsePrimitive(this.z) + ")";
     }
 
+    @Override
     public function hashCode(): int {
         int result = hashCode(this.x);
         result = result * 31 + hashCode(this.y);

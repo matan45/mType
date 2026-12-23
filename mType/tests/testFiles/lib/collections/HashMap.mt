@@ -82,6 +82,7 @@ class HashMap<K,V> extends AbstractMap<K,V> implements Map<K,V> {
         this.count = 0;
     }
 
+    @Override
     public function put(K key, V value): V {
         if (key == null) {
             throw new IllegalArgumentException("HashMap.put: key cannot be null");
@@ -111,6 +112,7 @@ class HashMap<K,V> extends AbstractMap<K,V> implements Map<K,V> {
         return null;
     }
 
+    @Override
     public function get(K key): V {
         if (key == null) {
             throw new IllegalArgumentException("HashMap.get: key cannot be null");
@@ -129,6 +131,7 @@ class HashMap<K,V> extends AbstractMap<K,V> implements Map<K,V> {
         return null;
     }
 
+    @Override
     public function containsKey(K key): bool {
         if (key == null) {
             throw new IllegalArgumentException("HashMap.containsKey: key cannot be null");
@@ -147,6 +150,7 @@ class HashMap<K,V> extends AbstractMap<K,V> implements Map<K,V> {
         return false;
     }
 
+    @Override
     public function remove(K key): bool {
         if (key == null) {
             throw new IllegalArgumentException("HashMap.remove: key cannot be null");
@@ -198,10 +202,12 @@ class HashMap<K,V> extends AbstractMap<K,V> implements Map<K,V> {
         return false;
     }
 
+    @Override
     public function size(): int {
         return this.count;
     }
 
+    @Override
     public function clear(): void {
         for (int i = 0; i < this.capacity; i++) {
             this.keys[i] = null;
@@ -210,6 +216,7 @@ class HashMap<K,V> extends AbstractMap<K,V> implements Map<K,V> {
         this.count = 0;
     }
 
+    @Override
     public function getKeys(): K[] {
         K[] result = new K[this.count];
         int index = 0;
@@ -222,6 +229,7 @@ class HashMap<K,V> extends AbstractMap<K,V> implements Map<K,V> {
         return result;
     }
 
+    @Override
     public function getValues(): V[] {
         V[] result = new V[this.count];
         int index = 0;
@@ -234,10 +242,12 @@ class HashMap<K,V> extends AbstractMap<K,V> implements Map<K,V> {
         return result;
     }
 
+    @Override
     public function toArray(): K[] {
         return this.getKeys();
     }
 
+    @Override
     public function iterator(): Iterator<K> {
         return new HashMapKeyIterator<K>(this.getKeys());
     }

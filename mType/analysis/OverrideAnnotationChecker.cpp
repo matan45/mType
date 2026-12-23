@@ -1,10 +1,13 @@
 #include "OverrideAnnotationChecker.hpp"
 
+#include <string>
+
 #include "../diagnostics/DiagnosticBuilder.hpp"
 #include "../diagnostics/ErrorCodeRegistry.hpp"
 #include "../diagnostics/SourceFileCache.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../environment/registry/MethodDefinition.hpp"
+#include "../environment/registry/OverrideSignature.hpp"
 #include "../ast/AccessModifier.hpp"
 
 namespace analysis
@@ -71,8 +74,7 @@ namespace analysis
         std::vector<diagnostics::Diagnostic> out;
 
         // Skip the check entirely if there's no parent — nothing to override.
-        auto parentClass = cls.getParentClass();
-        if (!parentClass)
+        if (!cls.getParentClass())
         {
             return out;
         }
@@ -84,15 +86,10 @@ namespace analysis
                 if (!method) continue;
                 if (method->hasAnnotation("Override")) continue;
 
-                // Walk ANCESTORS only — start from parentClass, not cls,
-                // so the local method itself can't shadow itself.
-                auto inherited = parentClass->findInstanceMethodBySignatureInHierarchy(
-                    method->getName(), method->getParameters());
-                if (!inherited) continue;
-
-                // Skip private parents — not actually visible to subclasses,
-                // so the child isn't really overriding.
-                if (inherited->getAccessModifier() == ast::AccessModifier::PRIVATE)
+                // A private method is not visible to subclasses, so the child
+                // isn't really overriding it.
+                const auto inherited = runtimeTypes::klass::OverrideSignature::findOverridden(*method, cls);
+                if (!inherited || inherited->getAccessModifier() == ast::AccessModifier::PRIVATE)
                 {
                     continue;
                 }

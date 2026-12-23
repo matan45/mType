@@ -125,10 +125,12 @@ public value class Vec2f {
     }
 
     // Utility
+    @Override
     public function toString(): string {
         return "Vec2f(" + parsePrimitive(this.x) + ", " + parsePrimitive(this.y) + ")";
     }
 
+    @Override
     public function hashCode(): int {
         return hashCode(this.x) * 31 + hashCode(this.y);
     }

@@ -188,6 +188,7 @@ class ArrayDeque<T> extends AbstractCollection<T> implements Deque<T> {
     // ===== Collection =====
 
     // Appends at the rear, as Java's ArrayDeque.add does.
+    @Override
     public function add(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("ArrayDeque.add: element cannot be null");
@@ -202,6 +203,7 @@ class ArrayDeque<T> extends AbstractCollection<T> implements Deque<T> {
 
     // Removes the first occurrence from the front and closes the gap, keeping
     // the order of the rest.
+    @Override
     public function remove(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("ArrayDeque.remove: element cannot be null");
@@ -219,6 +221,7 @@ class ArrayDeque<T> extends AbstractCollection<T> implements Deque<T> {
         return false;
     }
 
+    @Override
     public function contains(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("ArrayDeque.contains: element cannot be null");
@@ -231,11 +234,13 @@ class ArrayDeque<T> extends AbstractCollection<T> implements Deque<T> {
         return false;
     }
 
+    @Override
     public function size(): int {
         return this.count;
     }
 
     // Vacated slots are cleared so the deque does not keep removed elements alive.
+    @Override
     public function clear(): void {
         for (int i = 0; i < this.count; i++) {
             this.data[(this.head + i) % this.capacity] = null;
@@ -245,6 +250,7 @@ class ArrayDeque<T> extends AbstractCollection<T> implements Deque<T> {
     }
 
     // Front to rear, the order of iterator().
+    @Override
     public function toArray(): T[] {
         T[] result = new T[this.count];
         for (int i = 0; i < this.count; i++) {
@@ -253,6 +259,7 @@ class ArrayDeque<T> extends AbstractCollection<T> implements Deque<T> {
         return result;
     }
 
+    @Override
     public function iterator(): Iterator<T> {
         int rear = 0;
         if (this.capacity > 0) {

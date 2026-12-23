@@ -377,6 +377,20 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
         }
     });
 
+    harness.addTest("a missing @Override is reported whatever the parameters", []() {
+        const std::string text = diagnosticsOf(
+            "class Fruit {\n"
+            "    public function weigh(int count): int { return count; }\n"
+            "    public function peel(int times): int { return times; }\n"
+            "}\n"
+            "class Apple extends Fruit {\n"
+            "    public function weigh(int count): int { return 1; }\n"
+            "    public function peel(string knife): int { return 2; }\n"
+            "}\n");
+        require(text.find("6: method 'weigh' overrides parent method") != std::string::npos, "not reported: " + text);
+        require(text.find("'peel'") == std::string::npos, "another signature is reported: " + text);
+    });
+
     harness.addTest("MYT-731 a type argument outside its bound is reported at each place", []() {
         const std::string text = diagnosticsOf(std::string(kBounded)
             + "class PearBox extends Box<Pear> { }\n"

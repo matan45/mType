@@ -5,6 +5,7 @@
 #include "../errors/TypeException.hpp"
 #include "../environment/registry/InterfaceDefinition.hpp"
 #include "../environment/registry/InterfaceRegistry.hpp"
+#include "../environment/registry/OverrideSignature.hpp"
 #include "../types/TypeConversionUtils.hpp"
 #include <sstream>
 #include <unordered_set>
@@ -207,34 +208,8 @@ namespace validation
             return;
         }
 
-        bool foundMatchingMethod = false;
-
-        if (containingClass->hasParentClass())
-        {
-            std::string fullParentName = containingClass->getParentClassName();
-
-            // Strip generic type parameters: "Container<DataItem>" -> "Container"
-            std::string baseParentName = fullParentName;
-            size_t genericStart = fullParentName.find('<');
-            if (genericStart != std::string::npos)
-            {
-                baseParentName = fullParentName.substr(0, genericStart);
-            }
-
-            auto classRegistry = environment->getClassRegistry();
-            if (classRegistry)
-            {
-                auto parentClass = classRegistry->findClass(baseParentName);
-                if (parentClass)
-                {
-                    auto parentMethod = findMatchingMethodInParent(method, parentClass);
-                    if (parentMethod)
-                    {
-                        foundMatchingMethod = true;
-                    }
-                }
-            }
-        }
+        bool foundMatchingMethod =
+            runtimeTypes::klass::OverrideSignature::findOverridden(*method, *containingClass) != nullptr;
 
         if (!foundMatchingMethod)
         {
@@ -253,37 +228,6 @@ namespace validation
             );
             throw InheritanceException(errorMsg, location);
         }
-    }
-
-    std::shared_ptr<MethodDefinition> AnnotationValidator::findMatchingMethodInParent(
-        const MethodDefinition* method,
-        std::shared_ptr<ClassDefinition> parentClass)
-    {
-        if (!method || !parentClass)
-        {
-            return nullptr;
-        }
-
-        while (parentClass)
-        {
-            const auto& instanceMethods = parentClass->getInstanceMethods();
-
-            auto it = instanceMethods.find(method->getName());
-            if (it != instanceMethods.end())
-            {
-                for (const auto& parentMethod : it->second)
-                {
-                    if (methodSignaturesMatch(method, parentMethod.get()))
-                    {
-                        return parentMethod;
-                    }
-                }
-            }
-
-            parentClass = parentClass->getParentClass();
-        }
-
-        return nullptr;
     }
 
     bool AnnotationValidator::findMatchingMethodInInterfaces(
@@ -323,46 +267,6 @@ namespace validation
         }
 
         return false;
-    }
-
-    bool AnnotationValidator::methodSignaturesMatch(
-        const MethodDefinition* method1,
-        const MethodDefinition* method2)
-    {
-        if (!method1 || !method2)
-        {
-            return false;
-        }
-
-        if (method1->getName() != method2->getName())
-        {
-            return false;
-        }
-
-        const auto& params1 = method1->getParameters();
-        const auto& params2 = method2->getParameters();
-
-        if (params1.size() != params2.size())
-        {
-            return false;
-        }
-
-        // Skip index 0 ('this') for instance methods — it differs between parent and child.
-        size_t startIndex = (!method1->isStatic() && !params1.empty()) ? 1 : 0;
-        for (size_t i = startIndex; i < params1.size(); ++i)
-        {
-            if (!(params1[i].second == params2[i].second))
-            {
-                return false;
-            }
-        }
-
-        if (method1->getReturnType() != method2->getReturnType())
-        {
-            return false;
-        }
-
-        return true;
     }
 
     std::string AnnotationValidator::generateOverrideErrorMessage(

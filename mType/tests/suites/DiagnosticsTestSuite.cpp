@@ -9,6 +9,7 @@
 #include "../../diagnostics/SourceFileCache.hpp"
 
 #include "../../analysis/OverrideAnnotationChecker.hpp"
+#include "../../services/ScriptInterpreter.hpp"
 #include "../../analysis/UnusedVariableAnalyzer.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../environment/registry/MethodDefinition.hpp"
@@ -1073,6 +1074,19 @@ namespace tests::testSuite
                 auto warns = analysis::OverrideAnnotationChecker::check(*orphan);
                 require(warns.empty(),
                     "classes without a parent should produce no warnings");
+            });
+
+        // The parameters count, also of a generic parent; `this` does not.
+        addCallbackTest("missing @Override with parameters, by script", "",
+            [](ScriptAPI&) {
+                services::ScriptInterpreter interp;
+                interp.runScript("mType/tests/testFiles/class/pass/missingOverrideWarnings.mt");
+                std::string lines;
+                for (const auto& warning : interp.getCompilerWarnings()) {
+                    if (std::string(warning.code->id) != "MT-W2002") continue;
+                    lines += std::to_string(warning.primarySpan.start.getLine()) + " ";
+                }
+                require(lines == "23 24 33 ", "wrong lines warned about: " + lines);
             });
 
         addCallbackTest("phase5: rendered diagnostic includes help line", "",

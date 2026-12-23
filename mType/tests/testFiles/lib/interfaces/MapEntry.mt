@@ -54,6 +54,7 @@ class MapEntry<K, V> {
     /**
      * Returns the hash code value for this map entry.
      */
+    @Override
     public function hashCode(): int {
         int keyHash = (this.key == null) ? 0 : this.key.hashCode();
         int valueHash = (this.value == null) ? 0 : this.value.hashCode();
@@ -63,6 +64,7 @@ class MapEntry<K, V> {
     /**
      * Returns a string representation of this map entry.
      */
+    @Override
     public function toString(): string {
         return this.key.toString() + "=" + this.value.toString();
     }

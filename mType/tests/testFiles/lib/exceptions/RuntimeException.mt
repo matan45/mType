@@ -15,6 +15,7 @@ class RuntimeException extends Exception {
     }
 
     // Convert to string
+    @Override
     public function toString(): string {
         return "RuntimeException: " + message;
     }

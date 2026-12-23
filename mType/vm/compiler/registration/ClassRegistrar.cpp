@@ -1,5 +1,7 @@
 #include "ClassRegistrar.hpp"
 #include "InterfaceRedeclarationValidator.hpp"
+#include "../BytecodeCompiler.hpp"
+#include "../../../analysis/OverrideAnnotationChecker.hpp"
 #include "../validation/CompileTimeValidator.hpp"
 #include "../../../ast/nodes/statements/ProgramNode.hpp"
 #include "../../../ast/nodes/statements/BlockNode.hpp"
@@ -153,6 +155,14 @@ namespace vm::compiler::registration
         if (!classDef) return;
 
         validateMethodOverrides(classDef);
+        if (compiler_)
+        {
+            // MYT-50: missing-@Override warnings.
+            for (auto& warning : ::analysis::OverrideAnnotationChecker::check(*classDef))
+            {
+                compiler_->addWarning(std::move(warning));
+            }
+        }
         if (!interfaceRegistrar || classDef->getImplementedInterfaces().empty()) return;
         interfaceRegistrar->validateInterfaceImplementations(classDef, classNode);
     }

@@ -159,6 +159,7 @@ abstract class AbstractCollection<T> implements Collection<T> {
 
     // Ordered hash over the iteration order: 31 * h + hash(element), starting at
     // 1. AbstractSet overrides it with an order-independent sum.
+    @Override
     public function hashCode(): int {
         int hash = 1;
         Iterator<T> it = this.iterator();
@@ -169,6 +170,7 @@ abstract class AbstractCollection<T> implements Collection<T> {
     }
 
     // "[a, b, c]" in iteration order; "[]" when empty.
+    @Override
     public function toString(): string {
         string out = "[";
         bool first = true;

@@ -76,6 +76,7 @@ class Class {
     }
 
     // MYT-546: string concatenation and print show the name.
+    @Override
     public function toString(): string {
         return this.getName();
     }
@@ -969,6 +970,7 @@ class Library {
         return __reflect_getLibraryClassesWithAnnotation(this, name);
     }
 
+    @Override
     public function toString(): string {
         return this._name;
     }

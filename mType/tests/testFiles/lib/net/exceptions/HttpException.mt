@@ -7,6 +7,7 @@ class HttpException extends NetworkException {
         status = 0;
     }
 
+    @Override
     public function toString(): string {
         return "HttpException(" + status + "): " + message;
     }

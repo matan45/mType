@@ -42,8 +42,11 @@ class UnmodifiableMap<K,V> implements Map<K,V> {
     public function entries(): List<MapEntry<K, V>> { return this.inner.entries(); }
     public function iterator(): Iterator<K> { return this.inner.iterator(); }
     public function toArray(): K[] { return this.inner.toArray(); }
+    @Override
     public function hashCode(): int { return this.inner.hashCode(); }
+    @Override
     public function equals(Object other): bool { return this.inner.equals(other); }
+    @Override
     public function toString(): string { return this.inner.toString(); }
 
     // ===== Mutators: always throw =====
