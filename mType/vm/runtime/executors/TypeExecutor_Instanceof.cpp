@@ -4,6 +4,7 @@
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ValueShim.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
+#include "../../../types/BuiltinPromise.hpp"
 #include "../../../environment/registry/InterfaceDefinition.hpp"
 
 namespace vm::runtime
@@ -14,6 +15,9 @@ namespace vm::runtime
         environment::Environment* env) {
         if (val.tag() == value::ValueType::ARRAY) {
             return checkInstanceofArray(val, targetTypeName);
+        }
+        if (value::isAnyPromise(val)) {
+            return ::types::BuiltinPromise::isInstanceOf(targetTypeName, env);  // MYT-724
         }
         // MYT-208: accept STACK_OBJECT — instanceof on a stack-promoted local
         // is a routine pattern (e.g. `if (p isClassOf Point)`).

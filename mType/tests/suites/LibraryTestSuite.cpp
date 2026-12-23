@@ -3341,6 +3341,12 @@ namespace tests::testSuite
                 requireReflectConsumerPrints(interp, "libKindsAreObject", "k: true true true true true");
             });
 
+        addInterpreterCallbackTest("MYT-724 A promise is an Object parameter of a library", "",
+            [](ScriptInterpreter& interp)
+            {
+                requireReflectConsumerPrints(interp, "promiseAsLibObject", "m: [Promise:fulfilled] true");
+            });
+
         // MYT-719 canary (found by MYT-648's close-out): a main-program class
         // that extends a library class has no parent at run time, because the
         // main program is loaded before its libraries. Flip when it lands.

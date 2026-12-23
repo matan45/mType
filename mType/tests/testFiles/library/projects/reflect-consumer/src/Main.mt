@@ -36,7 +36,17 @@ class App {
         App::libObjectAsParam();
         App::libObjectInContainers();
         App::libKindsAreObject();
+        App::promiseAsLibObject();
         App::mainSubclassOfLib();
+    }
+
+    // MYT-724: a promise of this program where the library takes an Object.
+    public static function promiseAsLibObject(): void {
+        print("m: " + LibDescriber::describe(App::answer()));
+    }
+
+    public static function async answer(): Promise<LibGreeter> {
+        return new LibGreeter();
     }
 
     // Code of the library invokes a method of this program.

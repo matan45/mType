@@ -1,7 +1,7 @@
 // MYT-653: a promise records no T at run time, so every Promise mirror,
-// open or closed, accepts one; other values are not Promises. A script
-// cannot pass a Promise where Object is expected, so the promise here comes
-// from a reflective call of the async method.
+// open or closed, accepts one; other values are not Promises. The promise
+// here comes from a reflective call of the async method (one passed directly:
+// myt724PromiseGetClass).
 import * from "../../lib/reflect/Class.mt";
 
 class Done { public constructor() { } }

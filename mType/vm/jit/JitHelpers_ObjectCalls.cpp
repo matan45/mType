@@ -7,7 +7,7 @@
 #include "../../errors/RuntimeException.hpp"
 #include "../runtime/utils/BoxingUtils.hpp"
 #include "../runtime/utils/MethodResolver.hpp"
-#include "../runtime/utils/ArrayObjectMethods.hpp"
+#include "../runtime/utils/ClasslessObjectMethods.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../runtime/VirtualMachine.hpp"
 #include "../../value/ObjectInstance.hpp"
@@ -51,22 +51,22 @@ namespace vm::jit
         return true;
     }
 
-    bool tryArrayObjectMethodCall(JitContext* ctx,
+    bool tryClasslessObjectMethodCall(JitContext* ctx,
                                   const std::string& rawMethodName,
                                   size_t argCount)
     {
         const value::Value& receiver = ctx->callArgs[0];
-        if (receiver.tag() != value::ValueType::ARRAY) return false;
+        if (!vm::runtime::utils::ClasslessObjectMethods::accepts(receiver)) return false;
 
         const auto env = ctx->vm ? ctx->vm->getEnvironment() : nullptr;
         value::Value result;
-        if (!vm::runtime::utils::ArrayObjectMethods::tryInvoke(
+        if (!vm::runtime::utils::ClasslessObjectMethods::tryInvoke(
                 receiver, rawMethodName, std::span<const value::Value>(ctx->callArgs + 1, argCount), env, result))
         {
             // Unreachable from compiled code today: the compiler resolves a
-            // call on an array against Object's methods.
+            // call on an array or a promise against Object's methods.
             vm::runtime::utils::ErrorLocationHelper::throwUserException(
-                env, "RuntimeException", vm::runtime::utils::ArrayObjectMethods::notFoundMessage(rawMethodName));
+                env, "RuntimeException", vm::runtime::utils::ClasslessObjectMethods::notFoundMessage(receiver, rawMethodName));
         }
         ctx->returnValue = std::move(result);
         ctx->hasReturnValue = true;
@@ -107,10 +107,10 @@ namespace vm::jit
 
             const std::string& methodName = ctx->program->getConstantPool().getString(methodNameIndex);
 
-            // MYT-654: an array has no class to dispatch through; it answers
-            // the Object methods as the interpreter does
-            // (ObjectExecutor::invokeArrayObjectMethod).
-            if (tryArrayObjectMethodCall(ctx, methodName, argCount))
+            // MYT-654, MYT-724: an array or a promise has no class to
+            // dispatch through; it answers the Object methods as the
+            // interpreter does (ObjectExecutor::invokeClasslessObjectMethod).
+            if (tryClasslessObjectMethodCall(ctx, methodName, argCount))
             {
                 return;
             }

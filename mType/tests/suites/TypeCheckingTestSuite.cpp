@@ -829,5 +829,11 @@ namespace tests::testSuite
         // (it was 2^n: this file did not finish compiling)
         addOutputVerificationTest("Long Binary Operation Chains Compile In Linear Time",
                         passPath + "longBinaryChainCompiles.mt");
+
+        // === MYT-724: a promise is an Object, and nothing else ===
+        addTestFromFile("MYT-724 A Promise Is Not Its Result",
+                        errorPath + "myt724PromiseToOtherClass_error.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign Promise<Done> to Done");
     }
 }

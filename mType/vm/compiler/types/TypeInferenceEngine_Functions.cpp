@@ -6,6 +6,7 @@
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
+#include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::types
@@ -198,7 +199,8 @@ namespace vm::compiler::types
             }
         }
 
-        return inferExpressionClassName(objectNode);
+        // MYT-724: a promise answers Object's methods.
+        return ::types::BuiltinPromise::memberClass(inferExpressionClassName(objectNode), environment.get());
     }
 
     std::string TypeInferenceEngine::inferMethodCallClassName(ast::MethodCallNode* methodCall) const

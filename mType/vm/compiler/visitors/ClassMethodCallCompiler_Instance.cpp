@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "../validation/CompileTimeValidator.hpp"
+#include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../optimization/PrimitiveMethodOptimizer.hpp"
@@ -21,6 +22,25 @@ namespace vm::compiler::visitors
             return !baseClassName.empty() && !ctx.env->findClass(baseClassName) &&
                    ctx.env->findInterface(baseClassName) != nullptr;
         }
+
+        // MYT-724: the class to look the method up in. The built-in Promise has
+        // no class of its own: Object's methods are its only members.
+        std::string memberReceiverClass(const CompilerContext& ctx, const std::string& receiverType,
+                                        const ast::MethodCallNode& node)
+        {
+            if (!::types::BuiltinPromise::isNamedBy(receiverType, ctx.env.get()))
+            {
+                return receiverType;
+            }
+            auto objectClass = ctx.env->findClass("Object");
+            if (objectClass && objectClass->getAllInstanceMethodOverloads(node.getMethodName()).empty())
+            {
+                throw errors::TypeException("Instance method '" + node.getMethodName() +
+                                                "' not found in class 'Promise' or its parent classes",
+                                            node.getLocation());
+            }
+            return ::types::BuiltinPromise::memberClass(receiverType, ctx.env.get());
+        }
     }
 
     void ClassCompiler::compileInstanceMethodCall(ast::MethodCallNode* node)
@@ -35,7 +55,8 @@ namespace vm::compiler::visitors
             // Instance method call: object.methodName(args)
 
             // Infer the class of the object for type checking
-            std::string objectClassName = ctx.typeInference.inferExpressionClassName(node->getObject());
+            std::string objectClassName = memberReceiverClass(
+                ctx, ctx.typeInference.inferExpressionClassName(node->getObject()), *node);
 
             // Resolve method overload to get mangled name (if class known)
             std::string resolvedMethodName = methodName;

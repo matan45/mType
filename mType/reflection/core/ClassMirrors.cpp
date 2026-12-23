@@ -155,6 +155,12 @@ namespace reflection
         {
             return TypeMirrorFactory::handleFor(context, ::types::UnifiedType::lambdaType(), env);
         }
+        else if (value::isAnyPromise(v))
+        {
+            // MYT-724: always the built-in type, also when the program declares
+            // its own class Promise: this value is not one of those.
+            return context.getOrCreatePromiseHandle(::types::UnifiedType::classType(BUILTIN_PROMISE_NAME));
+        }
         ReflectionErrors::raise(env, Kind::IllegalArgument, "getClass: this value has no class");
     }
 

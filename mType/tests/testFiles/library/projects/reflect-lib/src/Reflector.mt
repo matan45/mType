@@ -104,6 +104,11 @@ value class LibPoint {
     }
 }
 
+// MYT-724: an Object parameter of the library takes a promise of the consumer.
+class LibDescriber {
+    public static function describe(Object o): string { return o.toString() + " " + o.equals(o); }
+}
+
 class LibChild extends LibGreeter {
     public constructor() : super() { }
 }

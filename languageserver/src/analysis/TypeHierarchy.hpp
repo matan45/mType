@@ -48,6 +48,7 @@ namespace mtype::lsp::analysis
     //
     // `Object` is the implicit root of every class chain. A registry `Object`
     // (declared or imported) wins; otherwise implicitObjectClass() stands in.
+    // The built-in Promise is a class under Object too (implicitPromiseClass()).
     // Interfaces do not reach Object (the compiler rejects `iface.toString()`).
     // MYT-496 — neither do arrays: any array spelling ("Foo[]", "Box<Int>[]")
     // resolves to implicitArrayClass(), a root whose only member is `length`.

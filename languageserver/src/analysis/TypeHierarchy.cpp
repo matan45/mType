@@ -2,6 +2,7 @@
 
 #include "ImplicitArrayClass.hpp"
 #include "ImplicitObjectClass.hpp"
+#include "ImplicitPromiseClass.hpp"
 #include "InterfaceHierarchyWalker.hpp"
 #include "TypeNames.hpp"
 
@@ -65,6 +66,7 @@ namespace mtype::lsp::analysis
             if (auto cls = classes_->findClass(base)) return cls;
         }
         if (base == kObjectClassName) return implicitObjectClass();
+        if (base == kPromiseClassName && !findInterface(base)) return implicitPromiseClass();
         return nullptr;
     }
 

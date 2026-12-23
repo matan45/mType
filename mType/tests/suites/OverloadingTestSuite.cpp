@@ -166,5 +166,9 @@ namespace tests::testSuite
                         errorPath + "myt608LongClassArgMismatch.mt",
                         TestType::ERROR_EXPECTED,
                         "Function 'f' parameter 1 expects Boxy<Num> but got Boxy<Tag>");
+
+        // === MYT-724: every object converts to an Object parameter, last ===
+        addOutputVerificationTest("MYT-724 Object Overload Takes What No Other Does",
+                        passPath + "myt724ObjectOverload.mt");
     }
 }

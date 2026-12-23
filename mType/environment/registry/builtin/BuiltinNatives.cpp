@@ -15,6 +15,7 @@
 #include "../../../runtime/EventLoop.hpp"
 #include "../../../vm/runtime/VirtualMachine.hpp"
 #include "../../../vm/runtime/VmToStringInvoker.hpp"
+#include "../../../vm/runtime/utils/PromiseObjectMethods.hpp"
 #include <optional>
 #include <cmath>
 #include <algorithm>
@@ -269,6 +270,8 @@ namespace environment::registry::builtin
                 return *declared;
             return ::value::hashutils::stringHash(obj->getContentHash());
         }
+        if (value::isAnyPromise(arg))
+            return vm::runtime::utils::PromiseObjectMethods::hash(arg);  // MYT-724
         return 0;
     }
 

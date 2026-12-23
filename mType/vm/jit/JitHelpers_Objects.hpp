@@ -11,12 +11,13 @@ namespace vm::jit
                                        const std::string& rawMethodName,
                                        size_t argCount);
 
-    // MYT-654: an ARRAY receiver (callArgs[0]) answers the Object methods
-    // through ArrayObjectMethods, as the interpreter does; false for any other
-    // receiver. Any other method raises the interpreter's RuntimeException.
-    // Defined in JitHelpers_ObjectCalls.cpp; jit_call_method_ic reaches it
-    // through jit_call_method (an array has no shape to cache).
-    bool tryArrayObjectMethodCall(JitContext* ctx,
-                                  const std::string& rawMethodName,
-                                  size_t argCount);
+    // MYT-654, MYT-724: an array or promise receiver (callArgs[0]) answers the
+    // Object methods through ClasslessObjectMethods, as the interpreter does;
+    // false for any other receiver. Any other method raises the interpreter's
+    // RuntimeException. Defined in JitHelpers_ObjectCalls.cpp;
+    // jit_call_method_ic reaches it through jit_call_method (such a receiver
+    // has no shape to cache).
+    bool tryClasslessObjectMethodCall(JitContext* ctx,
+                                      const std::string& rawMethodName,
+                                      size_t argCount);
 }

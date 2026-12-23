@@ -14,11 +14,13 @@
 #include "../value/ValueObject.hpp"
 #include "../value/ValueShim.hpp"
 #include "../vm/runtime/VirtualMachine.hpp"
+#include "../vm/runtime/utils/ClasslessObjectMethods.hpp"
 
 namespace reflection
 {
     using namespace value;
     using Kind = ReflectionErrors::Kind;
+    using vm::runtime::utils::ClasslessObjectMethods;
 
     std::vector<int64_t> ReflectionNatives::classHandles(NativeContext& ctx, ReflectionContext& context,
                                                          const Value& types, const std::string& funcName)
@@ -49,6 +51,22 @@ namespace reflection
         return handles;
     }
 
+    namespace
+    {
+        // MYT-724: an Object method on an array or a promise, as a compiled call answers it.
+        Value invokeClassless(environment::NativeContext& ctx, const MethodMirror& method,
+                              const BoundInvocation& bound)
+        {
+            Value result;
+            if (!ClasslessObjectMethods::tryInvoke(bound.receiver, method.methodName, bound.arguments, ctx.env, result))
+            {
+                throw errors::RuntimeException(
+                    ClasslessObjectMethods::notFoundMessage(bound.receiver, method.methodName));
+            }
+            return result;
+        }
+    }
+
     Value ReflectionNatives::invokeChecked(NativeContext& ctx, ReflectionContext& context, const MethodMirror& method,
                                            int64_t methodId, const Value& receiver, const Value& args,
                                            bool accessible, const std::string& funcName)
@@ -58,7 +76,8 @@ namespace reflection
                                                              accessible, funcName);
         // MYT-552: what the target throws arrives as an InvocationTargetException.
         return InvocationTargetWrapper::call(ctx.env, [&] {
-            return ctx.vm->invokeResolved(*bound.target, bound.receiver, bound.arguments);
+            return bound.target ? ctx.vm->invokeResolved(*bound.target, bound.receiver, bound.arguments)
+                                : invokeClassless(ctx, method, bound);
         });
     }
 

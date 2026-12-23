@@ -3,6 +3,7 @@
 #include "../VirtualMachine.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../utils/BoxingUtils.hpp"
+#include "../utils/ClasslessObjectMethods.hpp"
 #include "../utils/MethodResolver.hpp"
 #include "../utils/NativeObjectMethods.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
@@ -267,9 +268,10 @@ namespace vm::runtime
         // intercept. The compile-time path resolves these against
         // lib/Object.mt; the runtime never enters invokeInstanceMethod for
         // arrays because they have no ClassDefinition. Anything else on an
-        // array receiver throws "method not found on array".
-        if (objectValue.tag() == value::ValueType::ARRAY) {
-            invokeArrayObjectMethod(objectValue, methodName, args.span());
+        // array receiver throws "method not found on array". MYT-724: a
+        // promise is an Object without a ClassDefinition too.
+        if (utils::ClasslessObjectMethods::accepts(objectValue)) {
+            invokeClasslessObjectMethod(objectValue, methodName, args.span());
             return;
         }
 

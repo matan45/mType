@@ -339,6 +339,15 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-653 Promise isInstance", passPath + "myt653PromiseIsInstance.mt");
         addOutputVerificationTest("MYT-653 A Declared Promise Class Wins",
                                   passPath + "myt653UserPromiseClassWins.mt");
+
+        // === MYT-724, MYT-725: a promise has a mirror and is an argument ===
+        addOutputVerificationTest("MYT-724 getClass Of A Promise", passPath + "myt724PromiseGetClass.mt");
+        addMtcRoundTripTest("MYT-724 getClass Of A Promise (.mtc)", passPath + "myt724PromiseGetClass.mt");
+        addOutputVerificationTest("MYT-724 A Declared Promise Class Keeps Its Own Rules",
+                                  passPath + "myt724UserPromiseClass.mt");
+        addOutputVerificationTest("MYT-725 A Promise As An Invoke Argument", passPath + "myt725InvokePromiseArgument.mt");
+        addMtcRoundTripTest("MYT-725 A Promise As An Invoke Argument (.mtc)",
+                            passPath + "myt725InvokePromiseArgument.mt");
     }
 
     void ReflectionTestSuite::setupMyt717Tests()
