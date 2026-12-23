@@ -1,37 +1,12 @@
 import * from "primitives/Int.mt";
 import * from "primitives/String.mt";
+import * from "Twin.mt";
 import lib "TwinLib";
 
 // Shifts this program's constant pool and offsets against the library's.
 string pad1 = "p1";
 string pad2 = "p2";
 string pad3 = "p3";
-
-// The main program and the library both compile this class; each program has
-// its own constant pool, function table and code for it.
-class Twin {
-    public int n;
-    public constructor(int n) { this.n = n; }
-    public function weigh(string s): int { return this.n + s.length(); }
-    public function size(int k): int {
-        int r = 0;
-        if (k > 2) { r = this.n + k; } else { r = this.weigh("lib") + k; }
-        return r;
-    }
-    public function text(int k): string {
-        string a = "x" + this.n;
-        if (k == 1) { return a + "same"; }
-        return a + "other";
-    }
-}
-
-class TwinHelper {
-    public static function scale(int x): int {
-        int r = x;
-        if (x > 0) { r = r * 2; }
-        return r;
-    }
-}
 
 class MainShape extends LibShape {
     public constructor() : super() { }

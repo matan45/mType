@@ -38,9 +38,7 @@ namespace services
             std::make_shared<PendingAnnotationChecks>();  // MYT-719
 
         // Register classes from bytecode metadata into environment
-        // MYT-556: `program` (the classes' own) gives each its source file.
-        void registerClassesFromMetadata(const std::vector<vm::bytecode::BytecodeProgram::ClassMetadata>& classes,
-                                         const vm::bytecode::BytecodeProgram* program = nullptr);
+        void registerClassesFromMetadata(const vm::bytecode::BytecodeProgram& program);
 
         // Register interfaces from bytecode metadata into environment
         void registerInterfacesFromMetadata(const std::vector<vm::bytecode::BytecodeProgram::InterfaceMetadata>& interfaces);
@@ -56,15 +54,14 @@ namespace services
         // program declared later, a library's) is completeDefinitions'.
         void registerDefinitions(const vm::bytecode::BytecodeProgram& program);
 
-        // MYT-718: a library's class and a type of this program may share a
-        // name only when both are classes or both are interfaces.
-        void requireNoLibraryTypeOfOtherKind(const vm::bytecode::BytecodeProgram& program) const;
+        // MYT-718: a type of this program may share its name with a library's
+        // only when both are the same declaration.
+        void requireNoOtherLibraryType(const vm::bytecode::BytecodeProgram& program) const;
 
         // Helper functions for class registration
         void createClassDefinitionsFirstPass(
-            const std::vector<vm::bytecode::BytecodeProgram::ClassMetadata>& classes,
-            std::unordered_map<std::string, std::shared_ptr<runtimeTypes::klass::ClassDefinition>>& classMap,
-            const vm::bytecode::BytecodeProgram* program);
+            const vm::bytecode::BytecodeProgram& program,
+            std::unordered_map<std::string, std::shared_ptr<runtimeTypes::klass::ClassDefinition>>& classMap);
 
         void populateClassFromMetadata(
             const vm::bytecode::BytecodeProgram::ClassMetadata& classMeta,

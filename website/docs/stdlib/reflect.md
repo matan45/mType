@@ -769,7 +769,7 @@ print(helper.getLibrary() == main);                      // true
 print(helper.getSourceFile().endsWith("discovery.mt"));  // true: where it is declared
 ```
 
-`Library::load(path)` loads a `.mtcLib` at run time (its classes become visible to `Class::forName`), and `Library::unload(name)` unloads it: the classes and interfaces it registered go, with their reflection objects (a class the program had registered first, such as a copy of `Class` the library bundles, stays), and a `Library` kept from before throws `IllegalStateException`; loading the library again makes a new one. The main program cannot be unloaded. A rebuild (`ScriptInterpreter::resetForRebuild`) releases the loaded libraries too.
+`Library::load(path)` loads a `.mtcLib` at run time (its classes become visible to `Class::forName`), and `Library::unload(name)` unloads it: the classes and interfaces it registered go, with their reflection objects (a class the program or another loaded library has too, such as a copy of `Class` the library bundles, stays), and a `Library` kept from before throws `IllegalStateException`; loading the library again makes a new one. The main program cannot be unloaded. A rebuild (`ScriptInterpreter::resetForRebuild`) releases the loaded libraries too.
 
 ## Interface proxies (experimental)
 

@@ -171,6 +171,12 @@ namespace vm::compiler::types
         }
 
         auto funcDef = environment->findFunction(functionName);
+        const size_t signatureStart = functionName.find('/');
+        if (!funcDef && signatureStart != std::string::npos) {
+            // MYT-718: an overload of a linked library's function.
+            funcDef = environment->getFunctionRegistry()->findFunctionByTypeSignature(
+                functionName.substr(0, signatureStart), functionName.substr(signatureStart + 1));
+        }
         if (funcDef) {
             std::string returnClassName = funcDef->getReturnClassName();
             if (!returnClassName.empty()) {

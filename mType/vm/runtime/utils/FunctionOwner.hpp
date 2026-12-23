@@ -17,7 +17,8 @@ namespace vm::runtime::utils
 
     // The function `name` that a call in `caller` (loaded program number
     // `callerIndex`) reaches: the caller's own, else the first loaded
-    // program's. Interpreted and compiled calls both resolve with it.
+    // program's, where a library's caller looks in the main program last
+    // (MYT-718). Interpreted and compiled calls both resolve with it.
     FunctionOwner findFunctionOwner(const std::string& name,
                                     const bytecode::BytecodeProgram* caller, size_t callerIndex,
                                     const std::vector<const bytecode::BytecodeProgram*>& loadedPrograms);

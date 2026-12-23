@@ -2,19 +2,18 @@
 #include <cstddef>
 #include "../../services/LoadedAnnotations.hpp"
 #include "../../services/LoadedDefinitionFacts.hpp"
-#include "../../services/LoadedSourceFiles.hpp"
+#include "../../services/LoadedOrigins.hpp"
 #include "../../services/ParentRelinker.hpp"
 #include "../../validation/AnnotationValidator.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../environment/registry/InterfaceDefinition.hpp"
 #include "../../environment/registry/InterfaceRegistry.hpp"
+#include "../../environment/registry/TypeDeclarationClash.hpp"
 #include "../../environment/registry/TypeKindClash.hpp"
 #include "../../environment/registry/FieldDefinition.hpp"
 #include "../../environment/registry/MethodDefinition.hpp"
 #include "../../environment/registry/ConstructorDefinition.hpp"
-#include "../../environment/registry/FunctionDefinition.hpp"
 #include "../../environment/registry/ClassRegistry.hpp"
-#include "../../environment/registry/FunctionRegistry.hpp"
 #include "../../types/RecordedType.hpp"
 #include "../../types/UnifiedType.hpp"
 #include "../../value/ParameterType.hpp"
@@ -24,53 +23,40 @@ namespace project::mtclib
 {
     namespace
     {
-        value::ParameterType stringToParameterType(const std::string& typeName)
-        {
-            if (typeName == "int") return value::ParameterType(value::ValueType::INT);
-            if (typeName == "float") return value::ParameterType(value::ValueType::FLOAT);
-            if (typeName == "bool") return value::ParameterType(value::ValueType::BOOL);
-            if (typeName == "string") return value::ParameterType(value::ValueType::STRING);
-            if (typeName == "void") return value::ParameterType(value::ValueType::VOID);
-            return value::ParameterType::forClass(typeName);
-        }
-
-        value::ValueType stringToValueType(const std::string& typeName)
-        {
-            if (typeName == "int") return value::ValueType::INT;
-            if (typeName == "float") return value::ValueType::FLOAT;
-            if (typeName == "bool") return value::ValueType::BOOL;
-            if (typeName == "string") return value::ValueType::STRING;
-            if (typeName == "void") return value::ValueType::VOID;
-            return value::ValueType::OBJECT;
-        }
-
-        // The name `name` is imported as, "" when it has no alias.
-        std::string aliasOf(const std::unordered_map<std::string, std::string>& aliases, const std::string& name)
-        {
-            const auto it = aliases.find(name);
-            return it != aliases.end() ? it->second : std::string();
-        }
+        using services::LoadedOrigins;
 
         // MYT-718: throws when a name the selected definitions take is already
-        // a type of the other kind. A name taken by the same kind is not
-        // reported here: see registerClassStubs.
-        void requireKindsAgree(const vm::bytecode::BytecodeProgram& program, const environment::Environment& environment,
-                               const std::unordered_set<std::string>& filter,
-                               const std::unordered_map<std::string, std::string>& aliases,
-                               const std::string& libraryName)
+        // a type of the other kind, or the program's or another library's,
+        // declared differently.
+        void requireNamesFree(const vm::bytecode::BytecodeProgram& program, const environment::Environment& environment,
+                              const std::unordered_set<std::string>& filter,
+                              const std::unordered_map<std::string, std::string>& aliases,
+                              const std::string& libraryName)
         {
+            using environment::registry::TypeDeclarationClash;
             using environment::registry::TypeKindClash;
-            const auto check = [&](const std::string& name, TypeKindClash::Kind kind)
+            const auto check = [&](const std::string& name, TypeKindClash::Kind kind, const auto& sameKindClash)
             {
                 if (!filter.empty() && filter.find(name) == filter.end()) return;
-                const std::string alias = aliasOf(aliases, name);
-                const auto clash = TypeKindClash::find(environment, alias.empty() ? name : alias, kind);
+                const std::string alias = LibrarySymbolProvider::aliasOf(aliases, name);
+                auto clash = TypeKindClash::find(environment, alias.empty() ? name : alias, kind);
+                if (!clash && alias.empty()) clash = sameKindClash();
                 if (!clash) return;
                 throw std::runtime_error("Symbol conflict" +
                     (libraryName.empty() ? "" : " in library '" + libraryName + "'") + ": " + *clash);
             };
-            for (const auto& classMeta : program.getClasses()) check(classMeta.name, TypeKindClash::Kind::Class);
-            for (const auto& ifaceMeta : program.getInterfaces()) check(ifaceMeta.name, TypeKindClash::Kind::Interface);
+            for (const auto& meta : program.getClasses())
+            {
+                check(meta.name, TypeKindClash::Kind::Class, [&] {
+                    return TypeDeclarationClash::ofClass(environment, meta.name, LoadedOrigins::ofClass(libraryName, program, meta));
+                });
+            }
+            for (const auto& meta : program.getInterfaces())
+            {
+                check(meta.name, TypeKindClash::Kind::Interface, [&] {
+                    return TypeDeclarationClash::ofInterface(environment, meta.name, LoadedOrigins::ofInterface(libraryName, meta));
+                });
+            }
         }
 
         template <typename Definition>
@@ -78,6 +64,13 @@ namespace project::mtclib
         {
             return !libraryName.empty() && definition.getOrigin().library == libraryName;
         }
+    }
+
+    std::string LibrarySymbolProvider::aliasOf(const std::unordered_map<std::string, std::string>& aliases,
+                                               const std::string& name)
+    {
+        const auto it = aliases.find(name);
+        return it != aliases.end() ? it->second : std::string();
     }
 
     void LibrarySymbolProvider::registerLibrarySymbols(
@@ -117,7 +110,7 @@ namespace project::mtclib
         std::unordered_set<std::string> filter(selectedSymbols.begin(), selectedSymbols.end());
 
         // Before anything is registered, so a refused library leaves no trace.
-        requireKindsAgree(program, *environment, filter, aliases, libraryName);
+        requireNamesFree(program, *environment, filter, aliases, libraryName);
 
         // MYT-548: the annotation declarations first (their defaults and
         // meta-annotations), as BytecodeService does for a .mtc.
@@ -126,7 +119,7 @@ namespace project::mtclib
         // Register in order: interfaces first (classes may implement them)
         registerInterfaceStubs(program, environment, filter, aliases, libraryName);
         registerClassStubs(program, environment, filter, aliases, libraryName);
-        registerFunctionStubs(program, environment, filter, aliases);
+        registerFunctionStubs(program, environment, filter, aliases, libraryName);
     }
 
     void LibrarySymbolProvider::registerClassStubs(
@@ -151,10 +144,9 @@ namespace project::mtclib
             // Detect name collision with already-registered class from another library.
             // Design choice: selective imports (user explicitly named the symbol) throw on
             // conflict so the user gets a clear error. Wildcard imports silently skip
-            // duplicates ("first-loaded wins") because transitive stdlib classes like
-            // Object/Exception commonly appear in multiple libraries — erroring on those
-            // would break every multi-library project. A future improvement could emit a
-            // diagnostic warning for non-stdlib wildcard collisions.
+            // duplicates because transitive stdlib classes like Object/Exception commonly
+            // appear in multiple libraries. requireNamesFree has checked that they are
+            // the same declaration.
             // MYT-663: an alias avoids the collision (see the header).
             const std::string alias = aliasOf(aliases, classMeta.name);
             const auto existing = classRegistry->findClass(classMeta.name);
@@ -168,7 +160,7 @@ namespace project::mtclib
                         "Symbol conflict: class '" + classMeta.name +
                         "' is already defined. Use selective import to choose which library to use.");
                 }
-                continue;  // Wildcard import: skip silently (first-loaded wins)
+                continue;  // Wildcard import: the same class
             }
 
             // Create ClassDefinition stub (MYT-545: type parameters with their bounds)
@@ -179,8 +171,7 @@ namespace project::mtclib
             services::LoadedDefinitionFacts::applyClass(*classDef, classMeta);
             // MYT-556: only the definitions this load creates are the library's
             // (a class another program registered first is skipped above).
-            classDef->setOrigin(runtimeTypes::klass::DefinitionOrigin{
-                libraryName, services::LoadedSourceFiles::ofClass(program, classMeta)});
+            classDef->setOrigin(LoadedOrigins::ofClass(libraryName, program, classMeta));
 
             if (!classMeta.parentClassName.empty()) {
                 classDef->setParentClassName(classMeta.parentClassName);
@@ -329,8 +320,7 @@ namespace project::mtclib
                                                                 ifaceMeta.genericParameterBounds),  // MYT-545
                 ifaceMeta.extendsInterfaces);
             interfaceDef->setFinal(ifaceMeta.isFinal);
-            interfaceDef->setOrigin(runtimeTypes::klass::DefinitionOrigin{
-                libraryName, services::LoadedSourceFiles::ofInterface(ifaceMeta)});  // MYT-556
+            interfaceDef->setOrigin(LoadedOrigins::ofInterface(libraryName, ifaceMeta));
 
             for (const auto& methodMeta : ifaceMeta.methods) {
                 auto signature = services::LoadedDefinitionFacts::interfaceMethod(methodMeta);  // MYT-612
@@ -344,63 +334,6 @@ namespace project::mtclib
                 interfaceRegistry->registerInterface(ifaceMeta.name, interfaceDef);
             }
             if (!alias.empty()) interfaceRegistry->registerInterface(alias, interfaceDef);
-        }
-    }
-
-    void LibrarySymbolProvider::registerFunctionStubs(
-        const vm::bytecode::BytecodeProgram& program,
-        std::shared_ptr<environment::Environment> environment,
-        const std::unordered_set<std::string>& filter,
-        const std::unordered_map<std::string, std::string>& aliases)
-    {
-        auto functionRegistry = environment->getFunctionRegistry();
-        if (!functionRegistry) return;
-        const auto nativeRegistry = environment->getNativeRegistry();
-
-        for (const auto& [name, funcMeta] : program.getFunctions()) {
-            // Skip internal/compiler-generated functions
-            if (name.find("__") == 0) continue;
-            // A program lists the natives it was compiled against, without
-            // their parameters: a stub would hide the real `print` from a
-            // call outside a class.
-            if (funcMeta.isNative) continue;
-            // Skip if not in filter (when filter is active)
-            if (!filter.empty() && filter.find(name) == filter.end()) continue;
-            // A native the consumer has itself. The library's metadata of it has
-            // no parameter types, so as a script function it accepted no
-            // argument: `print("x")` had no matching overload (MYT-721).
-            if (funcMeta.isNative && nativeRegistry && nativeRegistry->hasNativeFunction(name)) continue;
-            // Skip if already registered (a name added twice would be an
-            // overload, and calls to it ambiguous)
-            const std::string alias = aliasOf(aliases, name);
-            const bool addName = !functionRegistry->hasFunction(name);
-            const bool addAlias = !alias.empty() && !functionRegistry->hasFunction(alias);
-            if (!addName && !addAlias) continue;
-
-            // Build parameter list with correct ParameterType for primitives
-            std::vector<std::pair<std::string, value::ParameterType>> params;
-            for (size_t i = 0; i < funcMeta.parameterTypes.size(); ++i) {
-                std::string pName = (i < funcMeta.parameterNames.size())
-                    ? funcMeta.parameterNames[i] : "p" + std::to_string(i);
-                params.emplace_back(pName, stringToParameterType(funcMeta.parameterTypes[i]));
-            }
-
-            // Create FunctionDefinition stub
-            auto funcDef = std::make_shared<runtimeTypes::global::FunctionDefinition>(
-                name, stringToValueType(funcMeta.returnType), funcMeta.returnType, params);
-            funcDef->setIsAsync(funcMeta.isAsync);
-
-            // Set generic type parameters
-            if (!funcMeta.genericTypeParameters.empty()) {
-                std::vector<ast::GenericTypeParameter> genParams;
-                for (const auto& gtp : funcMeta.genericTypeParameters) {
-                    genParams.push_back(ast::GenericTypeParameter(gtp));
-                }
-                funcDef->setGenericTypeParameters(genParams);
-            }
-
-            if (addName) functionRegistry->registerFunction(name, funcDef);
-            if (addAlias) functionRegistry->registerFunction(alias, funcDef);
         }
     }
 }

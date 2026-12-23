@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 
 namespace runtimeTypes::klass
@@ -16,11 +17,16 @@ namespace runtimeTypes::klass
      * when compiled from source; for a .mtc or .mtcLib, the debug location of
      * its first code (no format records a class's file, MYT-58); empty when
      * unknown. Paths use '/' separators.
+     *
+     * `shape` is the declaration's vm::bytecode::DeclarationShape (MYT-718),
+     * by which TypeDeclarationClash knows a second declaration of the name; 0
+     * for a type no bytecode declares (Object, a host's).
      */
     struct DefinitionOrigin
     {
         std::string library;
         std::string sourceFile;
+        uint64_t shape = 0;
 
         /// A recorded file name as a source file: '\\' to '/', the parser's
         /// "<unknown>" placeholder to empty.

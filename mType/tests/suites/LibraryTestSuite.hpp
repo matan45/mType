@@ -30,6 +30,9 @@ namespace tests::testSuite
         void setupGenericArgumentTests();  // MYT-732 (LibraryTestSuite_GenericArguments.cpp)
         void setupSharedProgramTests();  // MYT-719 (LibraryTestSuite_SharedPrograms.cpp)
         void setupKindClashTests();  // MYT-718 (LibraryTestSuite_KindClash.cpp)
+        void setupSameNameTests();  // MYT-718 (LibraryTestSuite_SameName.cpp)
+        void setupSameNameClashTests();
+        void setupSameNameLibrariesTests();  // LibraryTestSuite_SameNameLibraries.cpp
         void setupProcessStateTests();  // MYT-613 (LibraryTestSuite_ProcessState.cpp)
         void setupWorkerThreadTests();  // MYT-640 (LibraryTestSuite_WorkerThreads.cpp)
         void setupNetErrorTests();  // MYT-644 (LibraryTestSuite_NetErrors.cpp)

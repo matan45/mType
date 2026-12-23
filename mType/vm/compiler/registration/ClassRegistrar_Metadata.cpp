@@ -184,9 +184,6 @@ namespace vm::compiler::registration
             auto& target = method->getIsStatic() ? metadata.staticMethods : metadata.instanceMethods;
             target.push_back(methodMetadata(*method, className, environment));
             target.back().mutatesThis = methodsChangingThis.count(method) > 0;  // MYT-631 (.mtc v18)
-            if (method->getIsStatic()) {
-                registerStaticMethodFunction(*method, className);
-            }
         }
 
         for (const auto& ctorNode : classNode->getConstructors()) {
@@ -207,6 +204,16 @@ namespace vm::compiler::registration
             metadata.constructors.push_back(implicitCtor);
         }
         return metadata;
+    }
+
+    void ClassRegistrar::registerStaticMethodFunctions(const ast::ClassNode& classNode) const
+    {
+        for (const auto& methodNode : classNode.getMethods()) {
+            const auto* method = dynamic_cast<const ast::MethodNode*>(methodNode.get());
+            if (method && method->getIsStatic()) {
+                registerStaticMethodFunction(*method, classNode.getClassName());
+            }
+        }
     }
 
     void ClassRegistrar::registerStaticMethodFunction(const ast::MethodNode& method, const std::string& ownerClassName) const
