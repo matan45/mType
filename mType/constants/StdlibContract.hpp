@@ -158,7 +158,8 @@ namespace constants::stdlib {
     // capacity, for interpreter and JIT creation alike), SpecializedCollectionsDispatch.cpp
     // (the intercept list and dispatch every interpreter, JIT and interop path
     // shares), NativeStoreCallGate.cpp and InlineAnalysis.cpp (MYT-570),
-    // JsonSerializer*.cpp, JsonDeserializer_Collections.cpp, HashMapMarshal.cpp.
+    // NativeStoreCall.cpp (moves the entries into the fields), JsonSerializer*.cpp,
+    // JsonDeserializer_HashCollections.cpp (class name, put / add), HashMapMarshal.cpp.
     namespace hashMap {
         constexpr const char* NAME = "HashMap";
 

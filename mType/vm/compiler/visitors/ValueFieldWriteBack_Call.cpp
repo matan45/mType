@@ -100,7 +100,7 @@ namespace vm::compiler::visitors
         }
         else
         {
-            className = ::types::TypeConversionUtils::stripNullable(ctx.typeInference.inferExpressionClassName(owner));
+            className = fieldOwnerType(owner);
             className = className.substr(0, className.find('<'));
         }
         auto classDef = className.empty() ? nullptr : ctx.env->findClass(className);
@@ -125,8 +125,7 @@ namespace vm::compiler::visitors
         }
         // An element of something known to be an array (ARRAY_SET stores it).
         auto* element = dynamic_cast<ast::IndexAccessNode*>(target);
-        return element && ::types::TypeConversionUtils::hasArraySuffix(::types::TypeConversionUtils::stripNullable(
-                              ctx.typeInference.inferExpressionClassName(element->getCollection())));
+        return element && ::types::TypeConversionUtils::hasArraySuffix(typeNameOf(element->getCollection()));
     }
 
     void ValueFieldWriteBack::emitCall(ast::MethodCallNode* call, const Emit& emitCallOnReceiver)

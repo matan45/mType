@@ -143,7 +143,7 @@ namespace vm::jit
             case OpCode::AWAIT:
                 return emitAwaitOp(s);
 
-            case OpCode::GET_ITERATOR:       return emitGetIteratorOp(s);
+            case OpCode::GET_ITERATOR:       return emitGetIteratorOp(s, instr);
             case OpCode::ITERATOR_HAS_NEXT:  return emitIteratorHasNextOp(s);
             case OpCode::ITERATOR_NEXT:      return emitIteratorNextOp(s);
             case OpCode::ITERATOR_CLOSE:     return emitIteratorCloseOp(s);

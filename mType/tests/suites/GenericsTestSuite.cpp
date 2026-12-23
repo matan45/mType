@@ -1454,5 +1454,22 @@ namespace tests::testSuite
                         errorPath + "typeParameterWidensToOtherType.mt",
                         TestType::ERROR_EXPECTED,
                         "cannot assign T to Other");
+
+        // A type parameter bound to a value class names that class: a write
+        // through it changes the variable, as in C#.
+        addOutputVerificationTest("Writes Through A Value Class Bound",
+                        passPath + "valueClassBoundWrites.mt");
+        addTestFromFile("Write Through A Value Class Bound: Final Variable",
+                        errorPath + "valueClassBoundFinalParameter.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot modify a field of final variable 'kept'");
+        addTestFromFile("Write Through A Value Class Bound: Final Field",
+                        errorPath + "valueClassBoundFinalField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot modify a field of final field 'center'");
+        addTestFromFile("Write Through A Value Class Bound: Type Of The Value",
+                        errorPath + "valueClassBoundStoreType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign string to int");
     }
 }

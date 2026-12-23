@@ -1,0 +1,22 @@
+runs: 160, different from HashMap.mt: 0
+before: {k1=10, k2=20}
+first: k1 10
+put: null
+rest: k2 false 20
+after: 3: k1 k2 s1 {k1=10, k2=20, s1=11}
+get: 10 11 null
+update: 11 12 3
+grown: 60 58 59 null
+remove: true false true
+null: HashMap.put: key cannot be null
+cleared: 0 {} true
+reused: 2: k7 s7 {k7=70, s7=71}
+equal: false false
+putAll: 2: k7 s7 {k7=70, s7=71} true true true
+copy: 3 71 true
+add: true true false 2
+algebra: [k1, s1] [s1] [k1] true
+asked: false false [k3]
+linked: {s5=3, k5=2}
+linked set: true false [k5, s5]
+interfaces: {s1=1} [s1]

@@ -28,7 +28,7 @@ namespace vm::jit
 
         // Private, protected: whether the compiled code's class may access it.
         static void requireAccess(const runtime::utils::FieldBinding& field, const std::string& fieldName,
-                                  JitContext* ctx);
+                                  JitContext* ctx, size_t ip);
 
         // MYT-632: the error of a second store into a final field.
         [[noreturn]] static void throwFinalStore(const std::string& fieldName, JitContext* ctx, size_t ip);

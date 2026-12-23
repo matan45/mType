@@ -105,17 +105,17 @@ namespace vm::runtime
                 return;
             }
             auto& currentFrame = context.callStack.back();
-            if (auto* rawThis = currentFrame.getThisInstanceRaw()) {
-                // The class that declares the method around the lambda, not a
-                // subclass it runs on: it decides which private members and
-                // type parameters the body sees.
-                lambda.creatingClassName = !currentFrame.definingClassName.empty()
-                    ? currentFrame.definingClassName : rawThis->getClassDefinition()->getName();
+            auto* rawThis = currentFrame.getThisInstanceRaw();
+            if (rawThis) {
                 lambda.capturedThis = currentFrame.thisInstance;  // empty for STACK_OBJECT
-            } else if (!currentFrame.definingClassName.empty()) {
-                // Static method context - MYT-197: prefer the frame's
-                // definingClassName over re-splitting the qualified name.
+            }
+            if (!currentFrame.definingClassName.empty()) {
+                // The class whose code creates the lambda, not the class of
+                // `this`: a lambda in an inherited method may use the
+                // private members of the class that declares the method.
                 lambda.creatingClassName = currentFrame.definingClassName;
+            } else if (rawThis) {
+                lambda.creatingClassName = rawThis->getClassDefinition()->getName();
             } else {
                 const std::string& funcName = context.program->getFrameName(currentFrame.functionName);
                 size_t colonPos = funcName.find("::");

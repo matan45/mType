@@ -6,6 +6,7 @@
 #include "JitCompiler_ControlFlow.hpp"
 #include "JitCompiler_Joins.hpp"
 #include "JitCompiler.hpp"
+#include "JitCallerClass.hpp"
 #include "JitCodeCache.hpp"
 #include "JitHelpers.hpp"
 #include "../bytecode/OpCode.hpp"
@@ -294,6 +295,18 @@ namespace vm::jit
             return false;
         }
         if (callee->parameterCount != argCount)
+        {
+            recordDecision(optimization::InlineDecision::UNKNOWN_SHAPE);
+            return false;
+        }
+
+        // An inlined call checks no access: another class's method is pasted
+        // only where the call has run, and passed the check, before.
+        const std::string& callerName = s.inlineStack.empty()
+            ? s.currentCompilingFn : s.inlineStack.back().calleeMeta->name;
+        const auto* site = s.program.findCachedState(s.currentIP);
+        if (JitCallerClass::ofFunction(callerName) != JitCallerClass::ofFunction(funcName) &&
+            !(site && site->cachedFuncMetadata))
         {
             recordDecision(optimization::InlineDecision::UNKNOWN_SHAPE);
             return false;

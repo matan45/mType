@@ -18,6 +18,7 @@
 #include "DebuggerFormatUtils.hpp"
 #include "../value/ObjectInstance.hpp"
 #include "../value/NativeArray.hpp"
+#include "../value/NativeStoreCall.hpp"
 #include "../value/FlatMultiArray.hpp"
 #include "../value/SparseMultiArray.hpp"
 #include "../value/StringPool.hpp"
@@ -346,7 +347,6 @@ namespace debugger
     std::vector<DebugVariable> VMVariableInspector::getVariableChildren(
         std::shared_ptr<vm::runtime::VirtualMachine> vm, int64_t refId)
     {
-        (void)vm;
         std::vector<DebugVariable> children;
 
         try
@@ -377,6 +377,9 @@ namespace debugger
             }
             else if (value::isAnyObject(val))
             {
+                // A HashMap or HashSet may keep its entries outside its fields.
+                if (auto* object = value::asObjectInstanceRaw(val); object && vm)
+                    value::NativeStoreCall::release(*object, vm->getEnvironment().get());
                 collectObjectChildren(val, toVar, children);
             }
             else if (value::isValueObject(val))

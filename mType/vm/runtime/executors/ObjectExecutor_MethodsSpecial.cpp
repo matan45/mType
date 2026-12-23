@@ -5,6 +5,7 @@
 #include "../utils/LambdaProgram.hpp"
 #include "../context/SharedStackFramePool.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
+#include "../../../value/NativeStoreCall.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
 #include "../../../value/NativeArray.hpp"
 #include "../../../debugger/DebugHookHelper.hpp"
@@ -245,13 +246,6 @@ namespace vm::runtime
 
         auto* storage = instance->getSpecializedCollection();
         if (!storage || !storage->isSpecializedMethod(methodName, argCount)) return false;
-        // MYT-571: a null key is declined, so the .mt body runs and throws.
-        // The first argument sits argCount - 1 slots below the top.
-        if (argCount > 0 &&
-            !value::SpecializedCollectionStorage::acceptsArguments(&context.stackManager->peekRef(argCount - 1)))
-        {
-            return false;
-        }
 
         value::SmallArgsBuffer args(argCount);
         for (size_t i = argCount; i > 0; --i)
@@ -260,12 +254,19 @@ namespace vm::runtime
         }
         context.stackManager->pop();
 
-        // MYT-570: one dispatch for every path (SpecializedCollectionsDispatch.cpp);
-        // isSpecializedMethod above already checked the intercept list.
+        // MYT-570: one dispatch for every path; isSpecializedMethod above
+        // already checked the intercept list.
         value::Value result;
-        if (!storage->invokeIntercepted(methodName, args.span(), environment.get(), result))
+        if (!value::NativeStoreCall::tryInvokeIntercepted(*instance, methodName, args.span(), environment.get(),
+                                                          result))
         {
-            result = nullptr;  // unreachable: every intercepted method has a branch
+            // The script's method runs (NativeStoreCall.hpp): put the call back.
+            context.stackManager->push(std::move(objectValue));
+            for (size_t i = 0; i < argCount; ++i)
+            {
+                context.stackManager->push(std::move(args[i]));
+            }
+            return false;
         }
         context.stackManager->push(std::move(result));
         return true;

@@ -4,6 +4,7 @@
 #include <exception>
 #include <string>
 #include "../../value/ValueType.hpp"
+#include "../bytecode/BytecodeProgram.hpp"
 #include "../runtime/utils/NativeStack.hpp"
 
 // Forward declarations
@@ -11,10 +12,6 @@ namespace vm::runtime {
     class StackManager;
     class VirtualMachine;
     struct CallFrame;
-}
-
-namespace vm::bytecode {
-    class BytecodeProgram;
 }
 
 namespace environment {
@@ -50,7 +47,11 @@ namespace vm::jit
         value::Value callArgs[MAX_CALL_ARGS];
 
         vm::jit::ic::InlineCacheTable* icTable = nullptr;
+        // The class whose code runs: this name or, while it is empty, the
+        // class in the name of `callingFunction` (a handle of `program`),
+        // which is only read when an access is checked (JitCallerClass).
         std::string callingClassName;
+        vm::bytecode::FunctionNameHandle callingFunction = vm::bytecode::INVALID_FN_HANDLE;
 
         // MYT-251: per-inlined-frame caller-class override. When the JIT
         // inlines `Foo::bar`'s body inside another function's compilation,

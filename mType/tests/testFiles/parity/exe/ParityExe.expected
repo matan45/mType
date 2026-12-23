@@ -3,7 +3,7 @@ set size 2 contains a true
 map x 6 size 2 getOrDefault 9
 native size 24 get 24 24 containsKey 3 false
 user size 4 get (4,4) 39 containsKey (3,3) false
-native store: Int key true, user key false
+count field: Int key 24, user key 4
 pipeline [80, 20]
 grouped {2=[5, 8, 2], 0=[3, 9], 1=[1]}
 reduce 28

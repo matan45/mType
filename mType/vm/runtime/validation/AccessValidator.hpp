@@ -5,8 +5,11 @@
 #include "../../../environment/registry/MethodDefinition.hpp"
 #include "../../../environment/registry/ConstructorDefinition.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
+#include <cstddef>
 #include <string>
 #include <memory>
+
+namespace vm::bytecode { class BytecodeProgram; }
 
 namespace vm::runtime::validation
 {
@@ -21,7 +24,11 @@ namespace vm::runtime::validation
         bool isSameClass;                // Is calling class same as target class?
         bool isSubclass;                 // Is calling class a subclass of target class?
         bool isSetterAccess;             // Is this a setter access (for final field validation)?
-        ast::SourceLocation location;    // Source location for error reporting
+        ast::SourceLocation location;    // Set by the compiler; empty for a run-time check
+        // The instruction that makes the access. Its location is looked up only
+        // for an error: every non-public access builds a context.
+        const bytecode::BytecodeProgram* program = nullptr;
+        size_t instruction = 0;
 
         AccessContext(
             const std::string& caller,
@@ -39,6 +46,27 @@ namespace vm::runtime::validation
             , location(loc)
         {
         }
+
+        AccessContext(
+            const std::string& caller,
+            const std::string& target,
+            bool sameClass,
+            bool subclass,
+            bool setter,
+            const bytecode::BytecodeProgram* accessProgram,
+            size_t accessInstruction
+        )
+            : callingClassName(caller)
+            , targetClassName(target)
+            , isSameClass(sameClass)
+            , isSubclass(subclass)
+            , isSetterAccess(setter)
+            , program(accessProgram)
+            , instruction(accessInstruction)
+        {
+        }
+
+        ast::SourceLocation errorLocation() const;
     };
 
     /**

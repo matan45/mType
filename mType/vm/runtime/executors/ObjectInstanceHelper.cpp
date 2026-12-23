@@ -238,14 +238,13 @@ namespace vm::runtime
 
     std::string ObjectInstanceHelper::getCurrentClassName() {
         if (!context.callStack.empty()) {
+            // The class whose code runs, not the class of `this`.
+            if (!context.callStack.back().definingClassName.empty()) {
+                return context.callStack.back().definingClassName;
+            }
             // MYT-208: accept stack-promoted `this`.
             if (auto* rawThis = context.callStack.back().getThisInstanceRaw()) {
                 return rawThis->getClassDefinition()->getName();
-            }
-            // MYT-197: prefer frame.definingClassName (populated at push time)
-            // over resolving the interned handle and re-splitting.
-            if (!context.callStack.back().definingClassName.empty()) {
-                return context.callStack.back().definingClassName;
             }
             const std::string& funcName = vm->frameName(context.callStack.back());
             size_t colonPos = funcName.find("::");
@@ -301,7 +300,8 @@ namespace vm::runtime
             isSameClass,
             isSubclassCheck,
             isSetter,
-            errors::SourceLocation()
+            context.program,
+            context.instructionPointer
         );
     }
 }
