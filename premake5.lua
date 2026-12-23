@@ -53,6 +53,15 @@ function commonConfig()
 end
 
 
+-- For every executable: paths in the engine are narrow strings, which Windows
+-- reads in the process's code page. The manifest makes that UTF-8.
+function useUtf8CodePage()
+   filter "system:windows"
+      files { "mType/util/windows/Utf8CodePage.manifest" }
+   filter {}
+end
+
+
 --------------------------------------------------------------------------------
 -- Library: mtype-common
 -- Foundation types: tokens, constants, circular dependency detection,
@@ -363,6 +372,7 @@ project "mType"
    kind "ConsoleApp"
    location "mType"
    commonConfig()
+   useUtf8CodePage()
 
    includedirs { "vendor/asmjit" }
    defines { "ASMJIT_STATIC" }
@@ -413,6 +423,7 @@ project "mtype-launcher"
    kind "ConsoleApp"
    location "mType"
    commonConfig()
+   useUtf8CodePage()
 
    -- Output to the same directory as mType.exe so --build --exe can find it
    targetdir "bin/mType/%{cfg.buildcfg}/%{cfg.platform}"
@@ -461,6 +472,7 @@ project "mtype-launcher-gui"
    kind "WindowedApp"
    location "mType"
    commonConfig()
+   useUtf8CodePage()
 
    targetdir "bin/mType/%{cfg.buildcfg}/%{cfg.platform}"
 
@@ -501,6 +513,7 @@ project "mtpm"
    kind "ConsoleApp"
    location "packagemanager"
    commonConfig()
+   useUtf8CodePage()
 
    includedirs {
       "packagemanager/src",
@@ -691,6 +704,7 @@ project "mtype-language-server"
    kind "ConsoleApp"
    location "languageserver"
    lspCommonConfig()
+   useUtf8CodePage()
 
    files { "languageserver/main.cpp" }
 
@@ -704,6 +718,7 @@ project "mtype-language-server-tests"
    kind "ConsoleApp"
    location "languageserver"
    lspCommonConfig()
+   useUtf8CodePage()
 
    includedirs { "languageserver/tests" }
 

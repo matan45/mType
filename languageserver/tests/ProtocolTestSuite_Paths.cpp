@@ -156,6 +156,22 @@ void ProtocolTestSuite::registerPathTests(LspTestHarness& harness) {
         require(target.find("%C3%9Cbung/" + kFileInUri) != std::string::npos, "got " + target);
     });
 
+    harness.addTest("a package in mt_modules under a non-ASCII workspace resolves", []() {
+        UnicodeWorkspace ws;
+        ws.dir.createFile(kFolder + "/app.mtproj", "<Project Name=\"app\" Version=\"1.0.0\">\n</Project>\n");
+        const std::string package = kFolder + "/mt_modules/@shapes/";
+        ws.dir.createFile(package + "mtpkg.json", R"({"name": "shapes", "version": "1.0.0", "sourceDir": "src"})");
+        ws.dir.createFile(package + "src/" + kFile, "class Shape {}\n");
+        ws.start();
+        const std::string mainUri = ws.uri("/main.mt");
+        ws.session.open(mainUri, "import {Shape} from \"@shapes/" + kFile + "\";\nShape s = new Shape();\n");
+        ws.session.request("package", "textDocument/definition", ws.at(mainUri, 1, 1));
+        ws.session.pump();
+        requireNoDiagnostics(ws.session);
+        const std::string target = ws.session.result("package").dump();
+        require(target.find("shapes/src/" + kFileInUri) != std::string::npos, "got " + target);
+    });
+
     harness.addTest("import path completion lists non-ASCII names", []() {
         UnicodeWorkspace ws;
         ws.start();
