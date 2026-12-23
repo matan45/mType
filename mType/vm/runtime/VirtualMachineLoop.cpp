@@ -133,10 +133,16 @@ namespace vm::runtime
             }
         }
 
-        // Initialize executors (creates or refreshes the execution context)
-        ensureExecutors();
-        // The new context is in the main program. A task that awaited inside a
-        // library's function resumes in the library's.
+        // Initialize executors (creates or refreshes the execution context).
+        // Below a wait in place the loops of the waiting execution still hold
+        // the current ones.
+        if (parkedStacks.empty())
+        {
+            ensureExecutors();
+        }
+        executionCtx->program = program;
+        // A task that awaited inside a library's function resumes in the
+        // library's program.
         if (!callStack.empty() && callStack.back().programIndex != 0)
         {
             syncProgramToTopFrame();

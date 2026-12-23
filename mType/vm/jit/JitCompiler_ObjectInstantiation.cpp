@@ -357,15 +357,10 @@ namespace vm::jit
     // AWAIT is shaped like CREATE_PROMISE: TOS holds the Value to resolve,
     // helper rewrites it in place. The Phase 2a fast path inlines the
     // PROMISE_INT unwrap (the dominant bench case) so it skips both cc.invoke
-    // sites. Any non-PROMISE_INT tag falls through to the helper, which still
-    // handles fulfilled heap promises and the deopt-stash path.
-    //
-    // jit_await stashes OSRDeoptException on ctx->pendingException instead of
-    // throwing (the throw form crashed silently on Windows x64 — no PE unwind
-    // data registered for the asmjit frame). After the cc.invoke we emit a
-    // jit_has_pending_exception check and jump to the per-function deopt-exit
-    // label on hit. executeCallWithJit / executeCallFastWithJit detect the
-    // stashed exception after jitCode returns and route to the interpreter.
+    // sites. Any non-PROMISE_INT tag falls through to the helper, which
+    // handles fulfilled heap promises, waits for a pending one, and stashes a
+    // rejection on ctx->pendingException; the check after the cc.invoke then
+    // leaves through the function's exception exit.
     bool emitAwaitOp(JitEmissionState& s)
     {
         if (!s.usesBoxedTypes || s.stackDepth <= 0)

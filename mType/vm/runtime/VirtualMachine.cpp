@@ -142,7 +142,7 @@ namespace vm::runtime
 
         if (savedState.has_value())
         {
-            restoreState(savedState.value());
+            restoreState(std::move(*savedState));
             savedState.reset();
         }
         else
@@ -181,11 +181,9 @@ namespace vm::runtime
             value::Value result = interpretLoop();
 
             // Suspended: savedState has the frames now, and their stack
-            // objects. Popping the script's frame here released objects its
-            // code still used after the await.
+            // objects.
             if (savedState.has_value())
             {
-                callStack.clear();
                 return result;
             }
 
@@ -200,7 +198,16 @@ namespace vm::runtime
         }
         catch (...)
         {
-            reset();
+            if (parkedStacks.empty())
+            {
+                reset();
+            }
+            else
+            {
+                // An execution that waits in place below still uses the rest.
+                popFramesTo(0);
+                stackManager->clear();
+            }
             throw;
         }
     }
@@ -268,13 +275,13 @@ namespace vm::runtime
             // try around the native call in the caller is found by the
             // caller's loop, not here (it used to be found here, and the
             // exception returned as this call's result).
-            if (!runNestedLoop(entry.depth, /*stopOnAwait=*/true, /*countInstructions=*/true, escaped))
+            if (!runNestedLoop(entry.depth, /*countInstructions=*/true, escaped))
             {
                 std::rethrow_exception(std::move(*escaped));  // to the handlers below
             }
 
             requireFramesUnwound(entry.depth);  // MYT-636
-            if (!suspendedByAwait && stackManager->size() > frameBase)
+            if (stackManager->size() > frameBase)
             {
                 result = stackManager->pop();
             }

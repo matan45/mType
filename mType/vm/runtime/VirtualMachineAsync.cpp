@@ -1,5 +1,9 @@
 #include "VirtualMachine.hpp"
 #include <cstddef>
+#include <memory>
+#include <optional>
+#include <utility>
+#include <vector>
 #include "executors/ControlFlowExecutor.hpp"
 #include "utils/AsyncRejection.hpp"
 #include "utils/ErrorLocationHelper.hpp"
@@ -12,6 +16,8 @@
 #include "../../value/AsyncPromiseValue.hpp"
 #include "../../runtime/EventLoop.hpp"
 
+// The AWAIT instruction, and how execution waits for a promise that is still
+// pending (see AwaitMode).
 namespace vm::runtime
 {
     ::runtime::EventLoop* VirtualMachine::ensureEventLoop()
@@ -22,6 +28,57 @@ namespace vm::runtime
         }
         return eventLoop.get();
     }
+
+    // What the VM was executing when a wait began in place, set aside while
+    // the event loop runs other tasks on the same VM. The vectors are swapped
+    // out, not copied, so the native frames below keep what they point into.
+    class VirtualMachine::ParkedExecution
+    {
+    public:
+        explicit ParkedExecution(VirtualMachine& owner)
+            : vm(owner), instructionPointer(owner.instructionPointer), taskId(owner.currentTaskId),
+              finallyOffset(owner.currentFinallyOffset), pendingException(std::move(owner.pendingException)),
+              pendingFinallyOffset(owner.pendingFinallyOffset), pendingFinallyDepth(owner.pendingFinallyDepth),
+              program(owner.program), executing(owner.executionCtx ? owner.executionCtx->program : nullptr),
+              mode(owner.awaitMode, AwaitMode::SuspendTask)
+        {
+            stack.swap(vm.stackManager->getStack());
+            callStack.swap(vm.callStack);
+            vm.clearPendingException();
+            vm.currentFinallyOffset = SIZE_MAX;
+            vm.parkedStacks.push_back({&stack, &callStack});
+        }
+        ParkedExecution(const ParkedExecution&) = delete;
+        ParkedExecution& operator=(const ParkedExecution&) = delete;
+        ~ParkedExecution()
+        {
+            vm.parkedStacks.pop_back();
+            vm.stackManager->getStack().swap(stack);
+            vm.callStack.swap(callStack);
+            vm.instructionPointer = instructionPointer;
+            vm.currentTaskId = taskId;
+            vm.currentFinallyOffset = finallyOffset;
+            vm.pendingException = std::move(pendingException);
+            vm.pendingFinallyOffset = pendingFinallyOffset;
+            vm.pendingFinallyDepth = pendingFinallyDepth;
+            vm.program = program;
+            if (vm.executionCtx) vm.executionCtx->program = executing;
+        }
+
+    private:
+        VirtualMachine& vm;
+        std::vector<value::Value> stack;
+        std::vector<CallFrame> callStack;
+        size_t instructionPointer;
+        size_t taskId;
+        size_t finallyOffset;
+        std::unique_ptr<errors::UserException> pendingException;
+        size_t pendingFinallyOffset;
+        size_t pendingFinallyDepth;
+        const bytecode::BytecodeProgram* program;
+        const bytecode::BytecodeProgram* executing;
+        AwaitModeScope mode;
+    };
 
     void VirtualMachine::executeAwait()
     {
@@ -38,89 +95,78 @@ namespace vm::runtime
             return;
         }
 
-        if (!value::isPromise(promiseVal))
-        {
-            const auto* running = executionCtx ? executionCtx->program : program;
-            if (utils::isNullValue(promiseVal))
-            {
-                utils::ErrorLocationHelper::throwUserExceptionAt(
-                    running, instructionPointer, environment, "NullPointerException",
-                    utils::NullAccessMessages::await());
-            }
-            utils::ErrorLocationHelper::throwErrorAt<errors::RuntimeException>(
-                running, instructionPointer, "await can only be used on Promise values");
-        }
-
-        auto promise = value::asPromise(promiseVal);
-        if (!promise)
-        {
-            throw errors::RuntimeException("Null promise in await expression");
-        }
-
+        const auto* executing = executionCtx ? executionCtx->program : program;
+        const auto promise = requirePromise(promiseVal, executing, instructionPointer);
         if (promise->isFulfilled())
         {
             stackManager->push(promise->getValue());
             return;
         }
 
-        if (promise->isRejected())
+        if (promise->isPending())
         {
-            throwAwaitRejection(
-                PendingAwaitRejection{promise->getExceptionValue(), promise->getExceptionTypeName(),
-                                      promise->getError()},
-                executionCtx ? executionCtx->program : program, instructionPointer);
-        }
-
-        noteSuspension();
-        auto asyncPromise = std::dynamic_pointer_cast<value::AsyncPromiseValue>(promise);
-
-        // MYT-113: Async-interop mode. invokeMethod/invokeStaticMethod/invokeLambda
-        // for an async target run the body in this mode and drive resumption via
-        // a continuation chained on the awaited promise (instead of going through
-        // the event loop's task suspend/resume machinery, which can't be re-entered
-        // safely from C++ interop). We hand the awaited promise back to the inner
-        // loop and just flag suspension; the interop driver picks up from there.
-        if (inInteropAsyncMode)
-        {
-            if (!asyncPromise)
+            noteSuspension();
+            if (suspendUntilSettled(promise))
             {
-                throw errors::RuntimeException(
-                    "Cannot await non-AsyncPromiseValue inside async interop invocation");
+                return;
             }
+        }
+        stackManager->push(waitInPlace(promise, executing, instructionPointer));
+    }
+
+    std::shared_ptr<value::PromiseValue> VirtualMachine::requirePromise(
+        const value::Value& awaited, const bytecode::BytecodeProgram* prog, size_t awaitIP) const
+    {
+        auto promise = value::isPromise(awaited) ? value::asPromise(awaited) : nullptr;
+        if (promise)
+        {
+            return promise;
+        }
+        if (value::isPromise(awaited) || utils::isNullValue(awaited))
+        {
+            utils::ErrorLocationHelper::throwUserExceptionAt(
+                prog, awaitIP, environment, "NullPointerException", utils::NullAccessMessages::await());
+        }
+        utils::ErrorLocationHelper::throwErrorAt<errors::RuntimeException>(
+            prog, awaitIP, "await can only be used on Promise values");
+    }
+
+    bool VirtualMachine::suspendUntilSettled(const std::shared_ptr<value::PromiseValue>& promise)
+    {
+        auto asyncPromise = std::dynamic_pointer_cast<value::AsyncPromiseValue>(promise);
+        if (!asyncPromise)
+        {
+            return false;  // it calls nobody back; the loop can only be watched
+        }
+        if (awaitMode == AwaitMode::SuspendInvocation)
+        {
+            // MYT-113: the driver goes on from a continuation chained on the
+            // awaited promise.
             interopAwaitedPromise = asyncPromise;
             instructionPointer++;  // advance past AWAIT for clean resumption
             suspendedByAwait = true;
-            return;
+            return true;
         }
-
-        if (!eventLoop)
+        if (awaitMode == AwaitMode::SuspendTask && eventLoop && eventLoop->isRunning(currentTaskId))
         {
-            throw errors::RuntimeException(
-                "Promise is not fulfilled and no event loop is available. "
-                "Initialize an EventLoop for non-blocking async/await support.");
+            suspendTaskUntilSettled(asyncPromise);
+            return true;
         }
+        return false;
+    }
 
-        if (!asyncPromise)
-        {
-            throw errors::RuntimeException(
-                "Cannot await unfulfilled Promise without AsyncPromiseValue callback support. "
-                "Use AsyncPromiseValue for true async/await functionality.");
-        }
-
+    void VirtualMachine::suspendTaskUntilSettled(const std::shared_ptr<value::AsyncPromiseValue>& promise)
+    {
         std::weak_ptr<VirtualMachine> weakVM = weak_from_this();
         auto taskId = this->currentTaskId;
 
-        asyncPromise->then([weakVM, taskId](value::Value resolvedValue)
+        promise->then([weakVM, taskId](value::Value resolvedValue)
         {
             if (auto vm = weakVM.lock())
             {
                 if (vm->savedState.has_value())
                 {
                     vm->savedState->stack.push_back(resolvedValue);
-                }
-                else
-                {
-                    vm->stackManager->push(resolvedValue);
                 }
                 if (vm->eventLoop)
                     vm->eventLoop->resumeTask(taskId, resolvedValue);
@@ -129,8 +175,8 @@ namespace vm::runtime
 
         // Weak: the promise holds this callback, so a strong one would keep a
         // promise nobody settles, and itself, alive for good.
-        std::weak_ptr<value::PromiseValue> weakPromise = promise;
-        asyncPromise->catch_([weakVM, taskId, weakPromise](std::string error)
+        std::weak_ptr<value::AsyncPromiseValue> weakPromise = promise;
+        promise->catch_([weakVM, taskId, weakPromise](std::string error)
         {
             const auto promise = weakPromise.lock();
             const auto vm = weakVM.lock();
@@ -147,9 +193,45 @@ namespace vm::runtime
         });
 
         instructionPointer++;
-        savedState = saveState();
+        savedState = takeState();
         eventLoop->suspendCurrentTask(promise);
         suspendedByAwait = true;
+    }
+
+    value::Value VirtualMachine::waitInPlace(const std::shared_ptr<value::PromiseValue>& promise,
+                                             const bytecode::BytecodeProgram* prog, size_t awaitIP)
+    {
+        if (promise->isPending())
+        {
+            requireNativeStackForInterop();
+            ++waitsInPlace;
+            auto* loop = ensureEventLoop();
+            ParkedExecution parked(*this);
+            if (!loop->runUntil([&promise] { return !promise->isPending(); }))
+            {
+                throw errors::RuntimeException(
+                    "await would never end: nothing is left to run that could settle the promise");
+            }
+        }
+        if (promise->isRejected())
+        {
+            throwAwaitRejection(
+                PendingAwaitRejection{promise->getExceptionValue(), promise->getExceptionTypeName(),
+                                      promise->getError()},
+                prog, awaitIP);
+        }
+        return promise->getValue();
+    }
+
+    value::Value VirtualMachine::awaitFromJit(const value::Value& awaited, const bytecode::BytecodeProgram* prog,
+                                              size_t awaitIP)
+    {
+        const auto promise = requirePromise(awaited, prog, awaitIP);
+        if (promise->isPending() && prog)
+        {
+            prog->noteSuspension(awaitIP);
+        }
+        return waitInPlace(promise, prog, awaitIP);
     }
 
     void VirtualMachine::noteSuspension() const
@@ -200,19 +282,19 @@ namespace vm::runtime
         throw errors::UserException(rejection.exceptionValue, typeName, location);
     }
 
-    VirtualMachine::VMState VirtualMachine::saveState() const
+    VirtualMachine::VMState VirtualMachine::takeState()
     {
         VMState state;
         state.instructionPointer = instructionPointer;
-        state.stack = stackManager->getStack(); // Get copy of entire stack
-        state.callStack = callStack;
+        state.stack.swap(stackManager->getStack());
+        state.callStack.swap(callStack);
         return state;
     }
 
-    void VirtualMachine::restoreState(const VMState& state)
+    void VirtualMachine::restoreState(VMState state)
     {
         instructionPointer = state.instructionPointer;
-        stackManager->setStack(state.stack); // Restore entire stack
-        callStack = state.callStack;
+        stackManager->getStack().swap(state.stack);
+        callStack.swap(state.callStack);
     }
 }

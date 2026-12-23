@@ -1,0 +1,11 @@
+caught thrown 300
+main caught direct 300
+caught rejected 301
+main caught direct 301
+main caught direct 302
+caught thrown 303
+main caught direct 303
+caught rejected 304
+main caught direct 304
+main caught direct 305
+sum: 89401, entered: 612, cleaned: 306

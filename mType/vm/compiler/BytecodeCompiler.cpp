@@ -3,6 +3,7 @@
 #include "../../ast/nodes/annotations/AnnotationDeclarationNode.hpp"
 #include "../../ast/utils/ImportClosure.hpp"
 #include "../../optimizer/passes/annotation_folding/AnnotationConstantResolver.hpp"
+#include "../../environment/registry/builtin/BuiltinSignatures.hpp"
 #include "../../types/RecordedType.hpp"
 #include "../../types/TypeConversionUtils.hpp"
 #include "../../types/TypeConversionBridge.hpp"
@@ -10,6 +11,7 @@
 #include "registration/InterfaceMetadataBuilder.hpp"
 #include "validation/TypeUseBoundsPass.hpp"
 #include "visitors/GenericScopeHelper.hpp"
+#include <algorithm>
 #include <stdexcept>
 
 namespace
@@ -18,37 +20,25 @@ namespace
 
     void applyBuiltinNativeMetadata(const std::string& name, FunctionMetadata& metadata)
     {
-        if (name == "delay")
+        const auto* builtin = environment::registry::builtin::findBuiltinSignature(name);
+        if (!builtin)
         {
-            metadata.parameterCount = 1;
-            metadata.parameterNames = {"ms"};
-            metadata.parameterTypes = {"int"};
-            metadata.parameterNullable = {false};
-            metadata.returnType = "Promise<void>";
+            return;
         }
-        else if (name == "delayReject")
+        metadata.returnType = std::string(builtin->returnType);
+        // A parameter of any type has no name a script could write: the native
+        // takes the argument as it is.
+        const auto& params = builtin->params;
+        if (std::any_of(params.begin(), params.end(), [](const auto& param) { return param.first == "any"; }))
         {
-            metadata.parameterCount = 2;
-            metadata.parameterNames = {"ms", "exception"};
-            metadata.parameterTypes = {"int", "Exception"};
-            metadata.parameterNullable = {false, false};
-            metadata.returnType = "Promise<void>";
+            return;
         }
-        else if (name == "__random_nextInt")
+        metadata.parameterCount = params.size();
+        for (const auto& [type, paramName] : params)
         {
-            metadata.parameterCount = 2;
-            metadata.parameterNames = {"min", "max"};
-            metadata.parameterTypes = {"int", "int"};
-            metadata.parameterNullable = {false, false};
-            metadata.returnType = "int";
-        }
-        else if (name == "__random_nextFloat")
-        {
-            metadata.parameterCount = 2;
-            metadata.parameterNames = {"min", "max"};
-            metadata.parameterTypes = {"float", "float"};
-            metadata.parameterNullable = {false, false};
-            metadata.returnType = "float";
+            metadata.parameterTypes.push_back(type);
+            metadata.parameterNames.push_back(paramName);
+            metadata.parameterNullable.push_back(false);
         }
     }
 }

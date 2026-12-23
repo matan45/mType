@@ -829,6 +829,18 @@ namespace tests::testSuite
         addOutputVerificationTest("Long Binary Operation Chains Compile In Linear Time",
                         passPath + "longBinaryChainCompiles.mt");
 
+        // === A call to a builtin native has the native's return type ===
+        addOutputVerificationTest("Native Return Types Convert",
+                        passPath + "nativeReturnTypes.mt");
+        addTestFromFile("Native Int Result Into A String",
+                        errorPath + "nativeReturnTypeIntToString.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign int to string");
+        addTestFromFile("Native Void Result Used As A Value",
+                        errorPath + "nativeVoidResultUsed.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot use the result of 'print()' as a value: it returns void");
+
         // === MYT-724: a promise is an Object, and nothing else ===
         addTestFromFile("MYT-724 A Promise Is Not Its Result",
                         errorPath + "myt724PromiseToOtherClass_error.mt",

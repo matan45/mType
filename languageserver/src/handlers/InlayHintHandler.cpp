@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <optional>
-#include <unordered_set>
 
 #include "../../../mType/environment/registry/ClassRegistry.hpp"
 #include "../../../mType/environment/registry/FunctionRegistry.hpp"
@@ -12,6 +11,7 @@
 #include "../../../mType/environment/registry/ConstructorDefinition.hpp"
 #include "../../../mType/environment/registry/InterfaceDefinition.hpp"
 #include "../../../mType/environment/registry/MethodDefinition.hpp"
+#include "../../../mType/environment/registry/builtin/BuiltinSignatures.hpp"
 #include "../../../mType/token/TokenType.hpp"
 #include "../../../mType/types/UnifiedType.hpp"
 #include "../analysis/ReceiverTypeResolver.hpp"
@@ -197,12 +197,8 @@ InlayHintHandler::InlayHintHandler(DocumentManager* docMgr)
     : documentManager_(docMgr) {}
 
 bool InlayHintHandler::isBuiltInName(const std::string& name) {
-    // The names of analysis::builtinSignatures() (BuiltinSignatures.hpp). Per
-    // MYT-295 user choice, built-ins do not receive parameter-name hints.
-    static const std::unordered_set<std::string> kBuiltins = {
-        "print", "hashCode", "strLength", "parsePrimitive"
-    };
-    return kBuiltins.count(name) > 0;
+    // Per MYT-295 user choice, built-ins do not receive parameter-name hints.
+    return environment::registry::builtin::findBuiltinSignature(name) != nullptr;
 }
 
 bool InlayHintHandler::inRange(const Position& p, const Range& r) {
