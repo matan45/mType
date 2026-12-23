@@ -216,8 +216,7 @@ namespace vm::jit
         {
             case OpCode::NEW_ARRAY:         return emitNewArray(s, instr);
             case OpCode::NEW_ARRAY_MULTI:   return emitNewArrayMulti(s, instr);
-            case OpCode::ARRAY_GET:
-            case OpCode::ARRAY_GET_ALIAS:   return emitArrayGet(s);
+            case OpCode::ARRAY_GET:         return emitArrayGet(s);
             case OpCode::ARRAY_SET:         return emitArraySet(s);
             case OpCode::ARRAY_LENGTH:      return emitArrayLength(s);
             default:                        return false;

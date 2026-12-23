@@ -27,11 +27,6 @@ namespace value
     class PromiseValue;
 }
 
-namespace mType::value::arrays
-{
-    class FlatMultiObjectArray;
-}
-
 namespace gc
 {
     /**

@@ -81,8 +81,7 @@ namespace json
         }
         if (value::isLambda(val))
             rejectFunctionValue("");
-        // FlatMultiArray / SparseMultiArray / FlatMultiObjectArray / Promise —
-        // not representable in JSON.
+        // FlatMultiArray / SparseMultiArray / Promise — not representable in JSON.
         return JsonValue::null();
     }
 

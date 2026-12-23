@@ -2,6 +2,8 @@
 #include "LoadedAnnotations.hpp"
 #include "LoadedDefinitionFacts.hpp"
 #include "LoadedSourceFiles.hpp"
+#include "ParentRelinker.hpp"
+#include "../errors/InheritanceException.hpp"
 #include "../types/RecordedType.hpp"
 #include <cstddef>
 #include "../validation/AnnotationValidator.hpp"
@@ -41,14 +43,48 @@ namespace services
 
             auto classDef = classMap[classMeta.name];
             populateClassFromMetadata(classMeta, classDef, classMap);
-
-            ::validation::AnnotationValidator::validateClassAnnotations(classDef, environment);
-
             classRegistry->registerClass(classMeta.name, classDef);
         }
 
+        // MYT-719: classes that extend one replaced above.
+        ParentRelinker::relink(*classRegistry);
+    }
+
+    void BytecodeService::registerDefinitions(const vm::bytecode::BytecodeProgram& program)
+    {
+        registerAnnotationsFromMetadata(program.getAnnotationDeclarations());
+        registerInterfacesFromMetadata(program.getInterfaces());
+        registerClassesFromMetadata(program.getClasses(), &program);
+    }
+
+    void BytecodeService::completeDefinitions(const vm::bytecode::BytecodeProgram& program, MissingParent missingParent)
+    {
+        auto classRegistry = environment->getClassRegistry();
+        LoadedDefinitionFacts::ClassMap classMap;
+        for (const auto& classMeta : program.getClasses())
+        {
+            auto classDef = classRegistry->findClass(classMeta.name);
+            if (!classDef) continue;
+            if (missingParent == MissingParent::REJECT && classDef->hasParentClass() && !classDef->getParentClass())
+            {
+                throw errors::InheritanceException(
+                    "Class '" + classMeta.name + "' extends '" + classDef->getParentClassName() +
+                        "', but no loaded program or library defines '" + classDef->getParentClassName() + "'",
+                    classMeta.name, classDef->getParentClassName());
+            }
+            classMap[classMeta.name] = classDef;
+        }
+
         // MYT-611: with every class populated and linked.
-        LoadedDefinitionFacts::restoreTrivialConstructors(classes, classMap);
+        LoadedDefinitionFacts::restoreTrivialConstructors(program.getClasses(), classMap);
+
+        for (const auto& classMeta : program.getClasses())
+        {
+            const auto it = classMap.find(classMeta.name);
+            // What a missing parent declares cannot be checked against.
+            if (it == classMap.end() || it->second->hasUnresolvedAncestor()) continue;
+            ::validation::AnnotationValidator::validateClassAnnotations(it->second, environment);
+        }
     }
 
     void BytecodeService::registerAnnotationsFromMetadata(

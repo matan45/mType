@@ -26,6 +26,89 @@
 
 namespace project
 {
+    namespace
+    {
+        // If the project has a lockfile, prefer its pinned versions over
+        // declared ranges. Without this a .mtproj saying `^0.0.1` will
+        // not find a versioned build at the exact installed version.
+        void applyLockfilePins(const ProjectConfig& config, mtclib::LibraryLinker& linker)
+        {
+            const std::filesystem::path lockPath = std::filesystem::path(config.projectRoot) / "mtproj.lock";
+            if (!std::filesystem::exists(lockPath)) return;
+            try
+            {
+                auto lockfile = packagemanager::Lockfile::loadFromFile(lockPath.string());
+                std::unordered_map<std::string, std::string> pins;
+                for (const auto& [name, locked] : lockfile.packages)
+                {
+                    pins[name] = locked.version;
+                }
+                linker.setLockfileVersions(pins);
+            }
+            catch (const std::exception& e)
+            {
+                // A corrupt lockfile must not block the build, but
+                // swallowing the error silently leaves users debugging
+                // mystery "wrong version picked" issues. Log so the
+                // failure is visible while still falling back to
+                // declared ranges. std::bad_alloc / I/O errors will
+                // also surface here — they're rare enough that the
+                // log line is the right place to learn about them.
+                std::cerr << "Warning: failed to load lockfile at '"
+                          << lockPath.string() << "': " << e.what()
+                          << ". Falling back to declared version ranges.\n";
+            }
+        }
+
+        // Registers the classes of the project's precompiled packages, before
+        // compilation.
+        //
+        // mType supports two distribution models for <Package> deps:
+        //   (a) Source distribution via mtpm: mtpm install populates
+        //       mt_modules/@<name>/ with aliases pointing at the registry
+        //       source. The user imports through `@<name>/...` and the
+        //       compiler pulls source into the bundle the same way it
+        //       handles local imports. No bytecode artifact is needed.
+        //   (b) Pre-compiled distribution: a <name>.mtcLib file sits on a
+        //       search path; LibraryLinker deserializes it and
+        //       LibrarySymbolProvider registers its classes/interfaces.
+        //
+        // Partition the declared deps: anything with mt_modules source goes
+        // through (a) and we skip it here (the alias-driven import path
+        // does the work). Anything without falls through to (b). This is
+        // what makes `mType.exe --build` succeed after `mtpm install`
+        // without forcing a bytecode compile step — MYT-323's actual cause.
+        void linkPackages(const ProjectConfig& config, const std::shared_ptr<environment::Environment>& environment,
+                          const std::vector<std::string>& absoluteSearchPaths)
+        {
+            if (config.dependencies.packages.empty()) return;
+
+            packagemanager::MtModulesManager modulesMgr(config.projectRoot);
+            std::vector<PackageDependency> binaryOnlyDeps;
+            for (const auto& dep : config.dependencies.packages)
+            {
+                if (!modulesMgr.isInstalled(dep.name)) binaryOnlyDeps.push_back(dep);
+            }
+            if (binaryOnlyDeps.empty()) return;
+
+            ProjectConfig linkerConfig = config;
+            linkerConfig.dependencies.packages = std::move(binaryOnlyDeps);
+
+            mtclib::LibraryLinker linker(config.projectRoot);
+            for (const auto& sp : absoluteSearchPaths)
+            {
+                linker.addSearchPath(sp);
+            }
+            applyLockfilePins(config, linker);
+
+            auto libraries = linker.linkDependencies(linkerConfig);
+            for (const auto& lib : libraries)
+            {
+                mtclib::LibrarySymbolProvider::registerLibrarySymbols(lib, environment);
+            }
+        }
+    }
+
     bool ProjectBuilder::compileFile(const std::string& sourcePath,
                                       const std::string& outputPath,
                                       const ProjectConfig& config)
@@ -40,6 +123,9 @@ namespace project
                 std::filesystem::path absPath = std::filesystem::path(config.projectRoot) / searchPath;
                 absoluteSearchPaths.push_back(absPath.string());
             }
+
+            // As compileToProgram: a source can use its packages' classes.
+            linkPackages(config, interpreter.getEnvironment(), absoluteSearchPaths);
 
             interpreter.compileToFile(sourcePath, outputPath,
                                       absoluteSearchPaths,
@@ -156,87 +242,7 @@ namespace project
             environment = envBuilder.build();
         }
 
-        // Resolve library dependencies before compilation.
-        //
-        // mType supports two distribution models for <Package> deps:
-        //   (a) Source distribution via mtpm: mtpm install populates
-        //       mt_modules/@<name>/ with aliases pointing at the registry
-        //       source. The user imports through `@<name>/...` and the
-        //       compiler pulls source into the bundle the same way it
-        //       handles local imports. No bytecode artifact is needed.
-        //   (b) Pre-compiled distribution: a <name>.mtcLib file sits on a
-        //       search path; LibraryLinker deserializes it and
-        //       LibrarySymbolProvider registers its classes/interfaces.
-        //
-        // Partition the declared deps: anything with mt_modules source goes
-        // through (a) and we skip it here (the alias-driven import path
-        // does the work). Anything without falls through to (b). This is
-        // what makes `mType.exe --build` succeed after `mtpm install`
-        // without forcing a bytecode compile step — MYT-323's actual cause.
-        if (!config.dependencies.packages.empty())
-        {
-            packagemanager::MtModulesManager modulesMgr(config.projectRoot);
-
-            std::vector<PackageDependency> binaryOnlyDeps;
-            for (const auto& dep : config.dependencies.packages)
-            {
-                if (!modulesMgr.isInstalled(dep.name))
-                {
-                    binaryOnlyDeps.push_back(dep);
-                }
-            }
-
-            if (!binaryOnlyDeps.empty())
-            {
-                ProjectConfig linkerConfig = config;
-                linkerConfig.dependencies.packages = std::move(binaryOnlyDeps);
-
-                mtclib::LibraryLinker linker(config.projectRoot);
-
-                for (const auto& sp : absoluteSearchPaths)
-                {
-                    linker.addSearchPath(sp);
-                }
-
-                // If the project has a lockfile, prefer its pinned versions over
-                // declared ranges. Without this a .mtproj saying `^0.0.1` will
-                // not find a versioned build at the exact installed version.
-                std::filesystem::path lockPath =
-                    std::filesystem::path(config.projectRoot) / "mtproj.lock";
-                if (std::filesystem::exists(lockPath))
-                {
-                    try
-                    {
-                        auto lockfile = packagemanager::Lockfile::loadFromFile(lockPath.string());
-                        std::unordered_map<std::string, std::string> pins;
-                        for (const auto& [name, locked] : lockfile.packages)
-                        {
-                            pins[name] = locked.version;
-                        }
-                        linker.setLockfileVersions(pins);
-                    }
-                    catch (const std::exception& e)
-                    {
-                        // A corrupt lockfile must not block the build, but
-                        // swallowing the error silently leaves users debugging
-                        // mystery "wrong version picked" issues. Log so the
-                        // failure is visible while still falling back to
-                        // declared ranges. std::bad_alloc / I/O errors will
-                        // also surface here — they're rare enough that the
-                        // log line is the right place to learn about them.
-                        std::cerr << "Warning: failed to load lockfile at '"
-                                  << lockPath.string() << "': " << e.what()
-                                  << ". Falling back to declared version ranges.\n";
-                    }
-                }
-
-                auto libraries = linker.linkDependencies(linkerConfig);
-                for (const auto& lib : libraries)
-                {
-                    mtclib::LibrarySymbolProvider::registerLibrarySymbols(lib, environment);
-                }
-            }
-        }
+        linkPackages(config, environment, absoluteSearchPaths);
 
         lexer::Lexer lex(tempFile.string());
         parser::Parser parser(lex, std::move(importManager));

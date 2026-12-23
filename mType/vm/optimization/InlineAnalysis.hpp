@@ -62,7 +62,9 @@ namespace vm::optimization
         // inliner's codegen loop does not handle (e.g. STRING_BUILD). The
         // slow-path generic dispatch honours these opcodes via the interpreter
         // bailout, so rejecting inlining is safe and correct.
-        HAS_UNSUPPORTED_OPCODE
+        HAS_UNSUPPORTED_OPCODE,
+        // MYT-719: the callee's code is in another loaded program.
+        CALLEE_IN_OTHER_PROGRAM
     };
 
     // Size gate — callee bytecode instruction count. MYT-210: bumped from

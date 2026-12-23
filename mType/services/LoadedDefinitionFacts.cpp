@@ -73,6 +73,13 @@ namespace services
                 // parent whose default constructor is trivially empty.
                 restore(::types::TypeConversionUtils::extractBaseTypeName(classMeta.parentClassName));
 
+                // MYT-719: with an ancestor still missing the field indices are
+                // unknown, and what its constructor does too.
+                if (classDef->hasUnresolvedAncestor())
+                {
+                    return;
+                }
+
                 // As at compile time, the rule applies to a declared parent.
                 const bool parentAllows =
                     classMeta.parentClassName.empty() ||
