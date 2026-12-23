@@ -15,6 +15,7 @@
 #include "../../../runtime/EventLoop.hpp"
 #include "../../../vm/runtime/VirtualMachine.hpp"
 #include "../../../vm/runtime/VmToStringInvoker.hpp"
+#include "../../../vm/runtime/utils/NativeObjectMethods.hpp"
 #include "../../../vm/runtime/utils/PromiseObjectMethods.hpp"
 #include <optional>
 #include <cmath>
@@ -314,6 +315,17 @@ namespace environment::registry::builtin
         return Value(hashValue(arg, 0, vm));
     }
 
+    // MYT-726: Object's default equals, ignoring one the class declares.
+    static Value defaultEquals_fn(::environment::NativeContext&, std::span<const Value> args)
+    {
+        const auto* self = args.size() == 2 && value::isAnyObject(args[0]) ? value::asObjectInstanceRaw(args[0]) : nullptr;
+        if (!self)
+        {
+            throw errors::RuntimeException("__defaultEquals: expected an object and the value to compare it with");
+        }
+        return Value(vm::runtime::utils::NativeObjectMethods::defaultEquals(*self, args.subspan(1)));
+    }
+
     static Value delay_fn(::environment::NativeContext& ctx,
                           std::span<const Value> args)
     {
@@ -439,6 +451,8 @@ namespace environment::registry::builtin
         registry.registerNativeFunction("hashCode",       NativeBinder::bind(&hashCode_fn));
         registry.registerNativeFunction(::constants::call::DEFAULT_HASH_CODE_NATIVE,
                                         NativeBinder::bind(&defaultHashCode_fn));  // MYT-630
+        registry.registerNativeFunction(::constants::call::DEFAULT_EQUALS_NATIVE,
+                                        NativeBinder::bind(&defaultEquals_fn));  // MYT-726
         registry.registerNativeFunction("strLength",      NativeBinder::bind("strLength",      &strLength_fn));
         registry.registerNativeFunction("compareStrings", NativeBinder::bind("compareStrings", &compareStrings_fn));
 

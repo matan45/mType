@@ -24,6 +24,22 @@ class MainCounter extends LibCounter {
     public constructor(int start) : super(start) { }
 }
 
+// MYT-726 (ready, waits for MYT-719): the default equals of a class of this
+// program covers the fields it inherits from a library class.
+class MainNote extends LibText {
+    public int page;
+    public constructor(string text, int page) : super(text) { this.page = page; }
+}
+
+class MainMark extends LibTag {
+    public string mark;
+    public constructor(int id, string mark) : super(id) { this.mark = mark; }
+}
+
+class MainRule extends LibRule {
+    public constructor(string rule) : super(rule) { }
+}
+
 @EntryPoint
 class App {
     public static function main(string[] args): void {
@@ -38,6 +54,7 @@ class App {
         App::libKindsAreObject();
         App::promiseAsLibObject();
         App::mainSubclassOfLib();
+        App::mainSubclassEquality();
     }
 
     // MYT-724: a promise of this program where the library takes an Object.
@@ -47,6 +64,17 @@ class App {
 
     public static function async answer(): Promise<LibGreeter> {
         return new LibGreeter();
+    }
+
+    // MYT-726, waits for MYT-719 (see mainSubclassOfLib).
+    public static function mainSubclassEquality(): void {
+        MainNote note = new MainNote("a", 1);
+        MainMark mark = new MainMark(1, "a");
+        print("n: " + note.equals(new MainNote("a", 1)) + " " + note.equals(new MainNote("b", 1))
+            + " " + note.equals(new MainNote("a", 2))
+            + " / " + mark.equals(new MainMark(1, "a")) + " " + mark.equals(new MainMark(2, "a"))
+            + " " + mark.equals(new MainMark(1, "b"))
+            + " / " + new MainRule("a").equals(new MainRule("b")));
     }
 
     // Code of the library invokes a method of this program.

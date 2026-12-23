@@ -123,6 +123,9 @@ namespace tests::testSuite
         addMtcRoundTripTest("MYT-652 Imported @Data class (.mtc)",
                             passPath + "import_data_accessors_pass.mt");
 
+        addOutputVerificationTest("MYT-726 Child of an @EqualsAndHashCode class compares its own fields",
+                                  passPath + "myt726EqualsAndHashCodeParent.mt");
+
         // ===== ERROR TESTS =====
 
         addTestFromFile("@Getter on function rejected (@Target)",

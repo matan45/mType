@@ -1,10 +1,13 @@
 #include "StructuralEqualityPolicy.hpp"
 #include <cstddef>
+#include <utility>
 
 #include "../../../ast/GenericType.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
+#include "../../../environment/Environment.hpp"
+#include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../errors/InheritanceException.hpp"
 #include "../../../value/ValueType.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -52,37 +55,97 @@ namespace optimizer::passes::structural_equality
 
     namespace
     {
-        const ast::ClassNode* resolveImmediateParent(
-            const ast::ClassNode* node,
-            const ClassRegistry& registry)
+        // Bounds the walks: a cyclic `extends` is reported after this pass.
+        constexpr int MAX_ANCESTORS = 64;
+
+        // Which of the two methods one class has itself, and whether each is synthetic.
+        struct OwnPair
         {
-            if (!node->hasParentClass()) return nullptr;
+            bool hashCode = false;
+            bool equals = false;
+            bool declared = false;  // at least one is user-written
+        };
+
+        OwnPair ownPair(const ast::ClassNode* node)
+        {
+            return {StructuralEqualityPolicy::hasAnyHashCode(node), StructuralEqualityPolicy::hasAnyEquals(node),
+                    StructuralEqualityPolicy::declaresHashCode(node) || StructuralEqualityPolicy::declaresEquals(node)};
+        }
+
+        OwnPair ownPair(const runtimeTypes::klass::ClassDefinition& definition)
+        {
+            const auto hash = definition.findInstanceMethod("hashCode", 0);
+            const auto eq = definition.findInstanceMethod("equals", 1);
+            return {hash != nullptr, eq != nullptr, (hash && !hash->isSynthetic()) || (eq && !eq->isSynthetic())};
+        }
+
+        // One step of a walk up the ancestors: a class of the program (node) or
+        // a loaded one (definition).
+        struct Ancestor
+        {
+            const ast::ClassNode* node = nullptr;
+            std::shared_ptr<runtimeTypes::klass::ClassDefinition> definition;
+
+            explicit operator bool() const { return node || definition; }
+            std::string name() const { return node ? node->getClassName() : definition->getName(); }
+            std::string parentName() const
+            {
+                return node ? node->getParentClassName() : definition->getParentClassName();
+            }
+            OwnPair pair() const { return node ? ownPair(node) : ownPair(*definition); }
+        };
+
+        // Empty for Object, for no parent and for an unknown one (reported elsewhere).
+        Ancestor findParent(const std::string& declaredName, const ClassLookup& classes)
+        {
             // MYT-498: a generic parent ("Base<Tag>") is registered as Base.
-            const std::string parentName =
-                ::types::TypeConversionUtils::extractBaseTypeName(node->getParentClassName());
-            if (parentName == "Object") return nullptr;
-            auto it = registry.find(parentName);
-            if (it == registry.end()) return nullptr;
-            return it->second;
+            const std::string name = ::types::TypeConversionUtils::extractBaseTypeName(declaredName);
+            if (name.empty() || name == "Object") return {};
+            if (auto it = classes.program.find(name); it != classes.program.end()) return {it->second, nullptr};
+            return {nullptr, classes.environment ? classes.environment->findClass(name) : nullptr};
+        }
+
+        // The nearest ancestor with a user-written hashCode or equals (empty
+        // when none), and how many classes lie between it and node.
+        std::pair<Ancestor, int> findEqualityDeclaringAncestor(const ast::ClassNode* node, const ClassLookup& classes)
+        {
+            Ancestor current = findParent(node->getParentClassName(), classes);
+            for (int depth = 0; current && depth < MAX_ANCESTORS; ++depth)
+            {
+                if (current.pair().declared) return {current, depth};
+                current = findParent(current.parentName(), classes);
+            }
+            return {};
         }
     }
 
-    bool StructuralEqualityPolicy::parentHasHashCodeMethod(
-        const ast::ClassNode* node,
-        const ClassRegistry& registry)
+    bool StructuralEqualityPolicy::hasKnownParent(const ast::ClassNode* node, const ClassLookup& classes)
     {
-        const auto* parent = resolveImmediateParent(node, registry);
-        if (!parent) return false;
-        return hasAnyHashCode(parent);
+        return static_cast<bool>(findParent(node->getParentClassName(), classes));
     }
 
-    bool StructuralEqualityPolicy::parentHasEqualsMethod(
-        const ast::ClassNode* node,
-        const ClassRegistry& registry)
+    bool StructuralEqualityPolicy::inheritsSyntheticPair(const ast::ClassNode* node, const ClassLookup& classes)
     {
-        const auto* parent = resolveImmediateParent(node, registry);
-        if (!parent) return false;
-        return hasAnyEquals(parent);
+        Ancestor current = findParent(node->getParentClassName(), classes);
+        for (int depth = 0; current && depth < MAX_ANCESTORS; ++depth)
+        {
+            const OwnPair pair = current.pair();
+            if (pair.hashCode || pair.equals) return pair.hashCode && pair.equals && !pair.declared;
+            current = findParent(current.parentName(), classes);
+        }
+        return false;
+    }
+
+    bool StructuralEqualityPolicy::parentHasHashCodeMethod(const ast::ClassNode* node, const ClassLookup& classes)
+    {
+        const Ancestor parent = findParent(node->getParentClassName(), classes);
+        return parent && parent.pair().hashCode;
+    }
+
+    bool StructuralEqualityPolicy::parentHasEqualsMethod(const ast::ClassNode* node, const ClassLookup& classes)
+    {
+        const Ancestor parent = findParent(node->getParentClassName(), classes);
+        return parent && parent.pair().equals;
     }
 
     bool StructuralEqualityPolicy::allFieldsSafeForSynthesis(
@@ -137,46 +200,35 @@ namespace optimizer::passes::structural_equality
         return true;
     }
 
+    bool StructuralEqualityPolicy::inheritsDeclaredEquality(const ast::ClassNode* node, const ClassLookup& classes)
+    {
+        if (declaresHashCode(node) || declaresEquals(node)) return false;
+        if (node->hasAnnotation("Data") || node->hasAnnotation("EqualsAndHashCode")) return false;
+        if (!collectOwnInstanceFields(node).empty()) return false;
+        return static_cast<bool>(findEqualityDeclaringAncestor(node, classes).first);
+    }
+
     void StructuralEqualityPolicy::enforceParentConflictRule(
         const ast::ClassNode* node,
-        const ClassRegistry& registry)
+        const ClassLookup& classes)
     {
-        const bool childHasHash = declaresHashCode(node);
-        const bool childHasEq = declaresEquals(node);
-        if (childHasHash && childHasEq) return;  // child fully overrides — fine.
+        if (declaresHashCode(node) && declaresEquals(node)) return;  // child fully overrides — fine.
 
-        const ast::ClassNode* current = node;
-        size_t depth = 0;
-        while (current && current->hasParentClass())
-        {
-            // MYT-498: a generic parent ("Base<Tag>") is registered as Base.
-            const std::string parentName =
-                ::types::TypeConversionUtils::extractBaseTypeName(current->getParentClassName());
-            if (parentName == "Object") return;
-            auto it = registry.find(parentName);
-            if (it == registry.end()) return;  // unresolved parent — handled elsewhere.
+        const auto [parent, depth] = findEqualityDeclaringAncestor(node, classes);
+        if (!parent) return;
 
-            const auto* parent = it->second;
-            const bool parentHasHash = declaresHashCode(parent);
-            const bool parentHasEq = declaresEquals(parent);
-            if (parentHasHash || parentHasEq)
-            {
-                const std::string relation =
-                    depth == 0 ? "inherits from" : "transitively inherits from";
-                throw errors::InheritanceException(
-                    "Class '" + node->getClassName() +
-                    "' " + relation + " '" + parent->getClassName() +
-                    "' which declares its own hashCode/equals; '" +
-                    node->getClassName() +
-                    "' must override BOTH explicitly. Auto-synthesizing only "
-                    "one (or none) would silently disagree with the parent's "
-                    "equals/hashCode contract.",
-                    node->getClassName(),
-                    parent->getClassName(),
-                    node->getLocation());
-            }
-            current = parent;
-            ++depth;
-        }
+        const std::string relation =
+            depth == 0 ? "inherits from" : "transitively inherits from";
+        throw errors::InheritanceException(
+            "Class '" + node->getClassName() +
+            "' " + relation + " '" + parent.name() +
+            "' which declares its own hashCode/equals; '" +
+            node->getClassName() +
+            "' must override BOTH explicitly. Auto-synthesizing only "
+            "one (or none) would silently disagree with the parent's "
+            "equals/hashCode contract.",
+            node->getClassName(),
+            parent.name(),
+            node->getLocation());
     }
 }

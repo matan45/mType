@@ -3359,6 +3359,12 @@ namespace tests::testSuite
                     requireReflectConsumerPrints(interp, "mainSubclassOfLib",
                                                  "l: main child of lib greeter / super LibGreeter / inherited 6");
                 });
+            addInterpreterCallbackTest("MYT-726 Equality of a main-program subclass of a library class", "",
+                [](ScriptInterpreter& interp)
+                {
+                    requireReflectConsumerPrints(interp, "mainSubclassEquality",
+                                                 "n: true false false / true false false / true");
+                });
         }
         else
         {
@@ -3366,6 +3372,9 @@ namespace tests::testSuite
                            "canary: the subclass has no library parent at run time; in process, "
                            "counter.value() fails with \"Method 'MainCounter::value' has no bytecode\" "
                            "(a built exe fails earlier: \"Field 'count' not found on class 'MainCounter'\")");
+            addSkippedTest("MYT-726 Equality of a main-program subclass of a library class",
+                           "ready, waits for MYT-719: the subclass has no library parent at run time, so its "
+                           "constructor cannot set the inherited fields. Set kMyt719Fixed to enable it");
         }
     }
 

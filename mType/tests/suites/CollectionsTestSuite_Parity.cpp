@@ -174,6 +174,8 @@ namespace tests::testSuite
             addOutputVerificationTest("MYT-592 Parity Source: " + name, path);
             addMtcRoundTripTest("MYT-592 Parity .mtc: " + name, path);
         }
+        // MYT-726: keys that differ only in an inherited field.
+        addOutputVerificationTest("MYT-726 Inherited Keys", "mType/tests/testFiles/collections/pass/myt726InheritedKeys.mt");
         addExeTest("MYT-592 Parity Exe From Source", kParity + "exe/ParityExe.mtproj");
         // MYT-636: a lambda of the .mtcLib that called anything continued in
         // the consumer's program after the call returned, and the exe ended

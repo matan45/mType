@@ -1,4 +1,4 @@
-#include "ClassTestSuite.hpp"
+﻿#include "ClassTestSuite.hpp"
 
 namespace tests::testSuite
 {
@@ -794,12 +794,13 @@ namespace tests::testSuite
 
         // === MYT-726: equality covers inherited fields; super.m() finds it ===
         for (const char* fixture : {"myt726InheritedFieldEquality", "myt726ShadowedFieldEquality",
-                                    "myt726CyclicEquality", "myt726SuperMethods",
+                                    "myt726SkippedChildEquality", "myt726CyclicEquality", "myt726SuperMethods",
                                     "myt726SuperObjectLibImported"})
         {
             addOutputVerificationTest(std::string("MYT-726 ") + fixture, passPath + fixture + ".mt");
             addMtcRoundTripTest(std::string("MYT-726 ") + fixture + " (.mtc)", passPath + fixture + ".mt");
         }
+        addOutputVerificationTest("MYT-726 Inherited Equality In Hot Code", passPath + "myt726EqualityHot.mt");
         addTestFromFile("MYT-726 super Method No Ancestor Has",
                         errorPath + "myt726SuperMethodMissing.mt",
                         TestType::ERROR_EXPECTED,

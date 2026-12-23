@@ -230,8 +230,15 @@ two instances with equal fields compare equal and hash alike (suitable for
 `HashMap`/`HashSet` keys). Opting in with `@Data` / `@EqualsAndHashCode` covers
 primitive (`int`/`float`/`bool`/`string`) and object/class-typed fields —
 object fields compare via their own `equals`/`hashCode`. Parameterized-generic
-fields (e.g. `List<T>`, arrays) are not covered and fall back to reference
-equality.
+fields (e.g. `List<T>`, arrays) are not covered: such a class keeps `Object`'s
+default `equals`/`hashCode`.
+
+The default compares two objects of the same class field by field, inherited
+(also `private`) and redeclared fields included, and hashes the same fields. A
+subclass of a class with generated methods never inherits a pair that would
+ignore its own fields: it gets its own, or the default. `super.equals(other)`,
+`super.hashCode()` and `super.toString()` reach the nearest ancestor that
+declares them, or the default.
 
 ### `@Builder`
 
