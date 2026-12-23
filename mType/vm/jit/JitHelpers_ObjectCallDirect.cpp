@@ -14,13 +14,7 @@ namespace vm::jit
 {
     size_t jitProgramIndexOf(const JitContext* ctx, const bytecode::BytecodeProgram* program)
     {
-        const auto& loadedPrograms = ctx->vm->getLoadedPrograms();
-        for (size_t i = 0; i < loadedPrograms.size(); ++i)
-        {
-            if (loadedPrograms[i] == program)
-                return i;
-        }
-        return ctx->vm->getCallStack().empty() ? 0 : ctx->vm->getCallStack().back().programIndex;
+        return ctx->vm->indexOfProgram(program);
     }
 
     namespace

@@ -69,6 +69,9 @@ namespace services
 
         transitiveDependencyLoader = std::make_shared<project::mtclib::TransitiveDependencyLoader>();
         project::mtclib::LibraryNatives::registerAll(environment, transitiveDependencyLoader);
+        // MYT-719: also when the script itself loads the library.
+        transitiveDependencyLoader->setLoadedCallback(
+            [checks = bytecodeService->getPendingAnnotationChecks()](const auto& env) { checks->recheck(env); });
     }
 
     ScriptInterpreter::~ScriptInterpreter()

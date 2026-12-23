@@ -17,7 +17,7 @@ namespace vm::runtime
             utils::ErrorLocationHelper::throwRuntimeError(context, "GET_FIELD requires operand");
         }
 
-        FieldInlineCache& cache = icTable.getFieldIC(context.instructionPointer);
+        FieldInlineCache& cache = icTable.getFieldIC(context.program->siteKey(context.instructionPointer));
 
         value::Value objectValue = context.stackManager->pop();
 
@@ -115,7 +115,7 @@ namespace vm::runtime
             utils::ErrorLocationHelper::throwRuntimeError(context, "SET_FIELD requires operand");
         }
 
-        FieldInlineCache& cache = icTable.getFieldIC(context.instructionPointer);
+        FieldInlineCache& cache = icTable.getFieldIC(context.program->siteKey(context.instructionPointer));
 
         const std::string& fieldName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
         value::Value newValue = context.stackManager->pop();
@@ -223,7 +223,7 @@ namespace vm::runtime
 
         // Cached as final: the hit path checks the slot, and the site is
         // never promoted to SET_FIELD_CACHED nor inlined by the JIT.
-        FieldInlineCache& cache = icTable.getFieldIC(context.instructionPointer);
+        FieldInlineCache& cache = icTable.getFieldIC(context.program->siteKey(context.instructionPointer));
         if (cache.state != ICState::MEGAMORPHIC && !isStatic)
         {
             size_t fieldIndex = classDef->getFieldIndex(fieldName);
@@ -238,7 +238,7 @@ namespace vm::runtime
     {
         using namespace vm::jit::ic;
 
-        FieldInlineCache& cache = icTable.getFieldIC(context.instructionPointer);
+        FieldInlineCache& cache = icTable.getFieldIC(context.program->siteKey(context.instructionPointer));
 
         const std::string& fieldName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
         value::Value newValue = context.stackManager->pop();
@@ -308,7 +308,7 @@ namespace vm::runtime
         auto* instance = value::asObjectInstanceRaw(objectValue);
         auto* classDef = instance->getClassDefinitionRaw();
 
-        FieldInlineCache& cache = icTable.getFieldIC(context.instructionPointer);
+        FieldInlineCache& cache = icTable.getFieldIC(context.program->siteKey(context.instructionPointer));
 
         if (cache.state == ICState::MONOMORPHIC || cache.state == ICState::POLYMORPHIC)
         {
@@ -377,7 +377,7 @@ namespace vm::runtime
 
         // Only promote once the IC has settled to a single shape. POLY sites
         // are a future CACHED_POLY variant (out of MVP scope).
-        FieldInlineCache& cache = icTable.getFieldIC(ip);
+        FieldInlineCache& cache = icTable.getFieldIC(context.program->siteKey(ip));
         if (cache.state != ICState::MONOMORPHIC) return;
 
         auto& state = context.getOrCreateCachedState(ip);

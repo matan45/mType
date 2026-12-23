@@ -171,7 +171,7 @@ namespace vm::runtime
                         ? loadedPrograms[frame.programIndex]
                         : program;
                 const std::string& funcName = framePrg->getFrameName(frame.functionName);
-                bool justBecameHot = jitProfiler->recordEntry(funcName);
+                bool justBecameHot = jitProfiler->recordEntry(framePrg->id(), funcName);
                 if (justBecameHot && jitCompiler && jitCodeCache)
                 {
                     // MYT-314: compile against framePrg (the program owning
