@@ -4,6 +4,7 @@
 #include "VoidValueCheck.hpp"
 #include "ArrayLiteralRetype.hpp"
 #include "BoxUnboxing.hpp"
+#include "FieldAccessEmitter.hpp"
 #include "FieldStoreCheck.hpp"
 #include "InferredLocalType.hpp"
 #include "NumericWidening.hpp"
@@ -314,8 +315,6 @@ namespace vm::compiler::visitors
         }
         ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(thisSlot), node);
         ctx.emitter.emitWithLocation(bytecode::OpCode::SWAP, node);
-        size_t fieldNameIndex = ctx.program.getConstantPool().addString(name);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD,
-                                     static_cast<uint64_t>(fieldNameIndex), node);
+        FieldAccessEmitter(ctx).emit(bytecode::OpCode::SET_FIELD, name, ctx.currentClassNode->getClassName(), node);
     }
 }

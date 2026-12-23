@@ -3,6 +3,7 @@
 #include "../types/GetClassIntrinsic.hpp"
 #include "../overload/StaticMemberOwner.hpp"
 #include "ExpectedTypeScope.hpp"
+#include "FieldAccessEmitter.hpp"
 #include "FieldStoreCheck.hpp"
 #include "ValueFieldWriteBack.hpp"
 #include <cstddef>
@@ -75,8 +76,8 @@ namespace vm::compiler::visitors
                 indexAccessNode->getCollection()->accept(ctx.visitor);
                 indexAccessNode->getIndex()->accept(ctx.visitor);
 
-                size_t fieldNameIndex = ctx.program.getConstantPool().addString(memberName);
-                ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_GET_FIELD, static_cast<uint64_t>(fieldNameIndex), node);
+                FieldAccessEmitter fields(ctx);
+                fields.emit(bytecode::OpCode::ARRAY_GET_FIELD, memberName, fields.receiverType(indexAccessNode), node);
             }
             else
             {
@@ -109,61 +110,7 @@ namespace vm::compiler::visitors
                     safeJumpNull = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_NULL, node);
                 }
 
-                // MYT-212: when the receiver is a variable with a declared
-                // class type and that class declares (or inherits) the field,
-                // emit the static-binding variant so a child shadowing the
-                // field doesn't redirect the read to the most-derived slot.
-                std::string staticReceiverClass;
-                if (auto* varNode = dynamic_cast<ast::VariableNode*>(receiverNode))
-                {
-                    const std::string& varName = varNode->getName();
-                    std::string localClass = ctx.variableTracker.getLocalClassNameByName(varName);
-                    if (!localClass.empty())
-                    {
-                        staticReceiverClass = ctx.resolveGenericType(localClass);
-                    }
-                    else
-                    {
-                        std::string globalClass = ctx.globalRegistry.getClassName(varName);
-                        if (!globalClass.empty())
-                        {
-                            staticReceiverClass = ctx.resolveGenericType(globalClass);
-                        }
-                    }
-                }
-
-                bool emittedTyped = false;
-                if (!staticReceiverClass.empty())
-                {
-                    auto classRegistry = ctx.env->getClassRegistry();
-                    if (classRegistry)
-                    {
-                        std::string baseClass = staticReceiverClass;
-                        size_t lt = baseClass.find('<');
-                        if (lt != std::string::npos) baseClass = baseClass.substr(0, lt);
-
-                        auto staticDef = classRegistry->findClass(baseClass);
-                        if (staticDef && staticDef->getFieldOwnerInHierarchy(memberName, staticDef))
-                        {
-                            size_t classNameIndex = ctx.program.getConstantPool().addString(baseClass);
-                            size_t fieldNameIndex = ctx.program.getConstantPool().addString(memberName);
-                            ctx.emitter.emitWithLocation(bytecode::OpCode::GET_FIELD_TYPED,
-                                std::vector<uint64_t>{
-                                    static_cast<uint64_t>(classNameIndex),
-                                    static_cast<uint64_t>(fieldNameIndex)
-                                }, node);
-                            ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
-                            emittedTyped = true;
-                        }
-                    }
-                }
-
-                if (!emittedTyped)
-                {
-                    size_t fieldNameIndex = ctx.program.getConstantPool().addString(memberName);
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::GET_FIELD, static_cast<uint64_t>(fieldNameIndex), node);
-                    ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
-                }
+                emitFieldRead(receiverNode, memberName, node);
 
                 // MYT-374: close the safe-navigation short-circuit.
                 if (safe)
@@ -178,6 +125,27 @@ namespace vm::compiler::visitors
         }
 
         return std::monostate{};
+    }
+
+    // MYT-212: the receiver's static type picks the field, so a child that
+    // redeclares it does not redirect the read to its own slot.
+    void ClassCompiler::emitFieldRead(ast::ASTNode* receiver, const std::string& field, ast::ASTNode* site)
+    {
+        FieldAccessEmitter fields(ctx);
+        const std::string type = fields.receiverType(receiver);
+        const std::string owner = fields.declaringClass(type, field);
+        if (owner.empty() || !dynamic_cast<ast::VariableNode*>(receiver))
+        {
+            fields.emit(bytecode::OpCode::GET_FIELD, field, type, site);
+        }
+        else
+        {
+            auto& constants = ctx.program.getConstantPool();
+            ctx.emitter.emitWithLocation(bytecode::OpCode::GET_FIELD_TYPED,
+                                         static_cast<uint64_t>(constants.addString(owner)),
+                                         static_cast<uint64_t>(constants.addString(field)), site);
+        }
+        ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
     }
 
     value::Value ClassCompiler::compileMemberAssignment(ast::MemberAssignmentNode* node)
@@ -261,8 +229,7 @@ namespace vm::compiler::visitors
             indexAccessNode->getIndex()->accept(ctx.visitor);
             ctx.emitter.emitWithLocation(bytecode::OpCode::SWAP, node);
         }
-        size_t fieldNameIndex = ctx.program.getConstantPool().addString(memberName);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_SET_FIELD, static_cast<uint64_t>(fieldNameIndex), node);
+        FieldAccessEmitter(ctx).emit(bytecode::OpCode::ARRAY_SET_FIELD, memberName, receiverType, node);
     }
 
     // `object.field = value` (or `object?.field = value`) on a reference object.
@@ -287,8 +254,8 @@ namespace vm::compiler::visitors
         FieldStoreCheck(ctx).checkStore(receiverType, memberName, node->getValue(), node->getLocation());
         invalidateMemberFacts(receiverNode, memberName, safe);
 
-        size_t fieldNameIndex = ctx.program.getConstantPool().addString(memberName);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD, static_cast<uint64_t>(fieldNameIndex), node);
+        FieldAccessEmitter fields(ctx);
+        fields.emit(bytecode::OpCode::SET_FIELD, memberName, fields.receiverType(receiverNode), node);
         ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
 
         // MYT-374: close the safe-navigation short-circuit. On a null receiver

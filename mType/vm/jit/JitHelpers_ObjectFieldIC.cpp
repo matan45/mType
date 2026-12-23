@@ -2,11 +2,13 @@
 #include "ic/InlineCacheTable.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../errors/AccessViolationException.hpp"
+#include "../../errors/FieldNotFoundException.hpp"
 #include "../../errors/NullPointerException.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../runtime/VirtualMachine.hpp"
 #include "../runtime/utils/BoxingUtils.hpp"
 #include "../runtime/utils/ErrorLocationHelper.hpp"
+#include "../runtime/utils/FieldBinding.hpp"
 #include "../runtime/utils/FinalFieldStore.hpp"
 #include "../runtime/utils/NullCheckUtils.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
@@ -23,6 +25,8 @@
 // (split out of JitHelpers_ObjectFields.cpp).
 namespace vm::jit
 {
+    using vm::runtime::utils::FieldBinding;
+
     static void jitValidateFieldAccess(
         const std::string& fieldName,
         ast::AccessModifier modifier,
@@ -100,34 +104,23 @@ namespace vm::jit
             vm::runtime::utils::finalField::message(ctx->program->getConstantPool().getString(fieldNameIndex)));
     }
 
-    // MYT-632: a store by name refuses a second store into a final field.
-    // Returns the field's definition (null when the class has none).
-    static std::shared_ptr<runtimeTypes::klass::FieldDefinition> requireFinalFieldUnassigned(
-        runtimeTypes::klass::ObjectInstance* instance, const std::string& fieldName,
-        JitContext* ctx, size_t ip, uint32_t fieldNameIndex)
-    {
-        auto fieldDef = instance->getField(fieldName);
-        if (fieldDef && vm::runtime::utils::finalField::storeWouldReassign(*instance, *fieldDef, fieldName))
-            throwFinalFieldStore(ctx, ip, fieldNameIndex);
-        return fieldDef;
-    }
-
+    // The field this site means on `instance`, as the interpreter binds it.
     // Takes raw ObjectInstance* so STACK_OBJECT receivers (no shared_ptr) flow
     // through the same field-access path as OBJECT.
-    static void validateFieldAccessIfNeeded(
-        runtimeTypes::klass::ObjectInstance* instance,
-        const std::string& fieldName,
-        const runtimeTypes::klass::ClassDefinition* classDef,
-        JitContext* ctx)
+    static FieldBinding bindField(const runtimeTypes::klass::ObjectInstance& instance,
+                                  const std::string& fieldName, JitContext* ctx, size_t ip)
     {
-        auto fieldDef = instance->getField(fieldName);
-        if (fieldDef && fieldDef->getAccessModifier() != ast::AccessModifier::PUBLIC)
-        {
-            auto ownerClass = instance->getClassDefinition()
-                ->getFieldOwnerInHierarchy(fieldName, instance->getClassDefinition());
-            std::string targetClass = ownerClass ? ownerClass->getName() : classDef->getName();
-            jitValidateFieldAccess(fieldName, fieldDef->getAccessModifier(), targetClass, ctx);
-        }
+        const auto& instruction = ctx->program->getInstructions()[ip];
+        auto field = FieldBinding::resolve(
+            instance, fieldName, FieldBinding::declaringClass(*ctx->program, instruction));
+        if (!field)
+            throw errors::FieldNotFoundException(fieldName, instance.getClassDefinition()->getName());
+        return field;
+    }
+
+    static void validateFieldAccess(const FieldBinding& field, const std::string& fieldName, JitContext* ctx)
+    {
+        jitValidateFieldAccess(fieldName, field.definition->getAccessModifier(), field.owner->getName(), ctx);
     }
 
     // Per-site field IC for ValueObject receivers. ValueObject shares
@@ -217,20 +210,13 @@ namespace vm::jit
         const std::string& fieldName =
             ctx->program->getConstantPool().getString(fieldNameIndex);
 
-        validateFieldAccessIfNeeded(instance, fieldName, classDef, ctx);
+        const auto field = bindField(*instance, fieldName, ctx, bytecodeOffset);
+        validateFieldAccess(field, fieldName, ctx);
 
-        *dest = instance->getFieldValue(fieldName);
+        *dest = field.read(*instance);
 
-        if (cache.state != ICState::MEGAMORPHIC)
-        {
-            size_t fieldIndex = classDef->getFieldIndex(fieldName);
-            if (fieldIndex != SIZE_MAX)
-            {
-                if (!instance->hasFieldVector())
-                    instance->ensureFieldVector();
-                cache.addEntry(classDef, fieldIndex);
-            }
-        }
+        if (cache.state != ICState::MEGAMORPHIC && field.slot != SIZE_MAX)
+            cache.addEntry(classDef, field.slot);
         return true;
     }
 
@@ -276,9 +262,10 @@ namespace vm::jit
         const std::string& fieldName =
             ctx->program->getConstantPool().getString(fieldNameIndex);
 
-        validateFieldAccessIfNeeded(instance, fieldName, classDef, ctx);
+        const auto field = bindField(*instance, fieldName, ctx, bytecodeOffset);
+        validateFieldAccess(field, fieldName, ctx);
 
-        *dest = instance->getFieldValue(fieldName);
+        *dest = field.read(*instance);
     }
 
     // Any other receiver: a raw primitive (boxed first, as the interpreter
@@ -410,23 +397,18 @@ namespace vm::jit
 
         // MYT-632: the interpreter's rule and order (ObjectExecutor::handleSetField):
         // the final check, then the access check.
-        const auto fieldDef = requireFinalFieldUnassigned(instance, fieldName, ctx, bytecodeOffset, fieldNameIndex);
-        const bool isFinal = fieldDef && fieldDef->isFinal();
-        validateFieldAccessIfNeeded(instance, fieldName, classDef, ctx);
+        const auto field = bindField(*instance, fieldName, ctx, bytecodeOffset);
+        if (field.storeWouldReassign(*instance))
+            throwFinalFieldStore(ctx, bytecodeOffset, fieldNameIndex);
+        validateFieldAccess(field, fieldName, ctx);
 
-        instance->setField(fieldName, *newValue);
+        // The operands may alias the receiver's slot: the instance is written first.
+        const bool isFinal = field.definition->isFinal();
+        field.write(*instance, *newValue);
         *destValue = *newValue;
 
-        if (cache.state != ICState::MEGAMORPHIC && !(fieldDef && fieldDef->isStatic()))
-        {
-            size_t fieldIndex = classDef->getFieldIndex(fieldName);
-            if (fieldIndex != SIZE_MAX)
-            {
-                if (!instance->hasFieldVector())
-                    instance->ensureFieldVector();
-                cache.addEntry(classDef, fieldIndex, isFinal);
-            }
-        }
+        if (cache.state != ICState::MEGAMORPHIC && field.slot != SIZE_MAX)
+            cache.addEntry(classDef, field.slot, isFinal);
         return true;
     }
 
@@ -447,10 +429,12 @@ namespace vm::jit
         const std::string& fieldName =
             ctx->program->getConstantPool().getString(fieldNameIndex);
 
-        requireFinalFieldUnassigned(instance, fieldName, ctx, bytecodeOffset, fieldNameIndex);
-        validateFieldAccessIfNeeded(instance, fieldName, classDef, ctx);
+        const auto field = bindField(*instance, fieldName, ctx, bytecodeOffset);
+        if (field.storeWouldReassign(*instance))
+            throwFinalFieldStore(ctx, bytecodeOffset, fieldNameIndex);
+        validateFieldAccess(field, fieldName, ctx);
 
-        instance->setField(fieldName, *newValue);
+        field.write(*instance, *newValue);
         *destValue = *newValue;
     }
 

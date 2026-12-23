@@ -255,6 +255,9 @@ namespace vm::runtime
             // fires far less often per iteration than LOAD_LOCAL pairs, so
             // the residual shim cost here is acceptable.
             bytecode::BytecodeProgram::Instruction getField(OpCode::GET_FIELD, instr.inlineOperands[1]);
+            if (instr.numOperands() > 2)  // the declaring class
+                getField = bytecode::BytecodeProgram::Instruction(
+                    OpCode::GET_FIELD, instr.inlineOperands[1], instr.inlineOperands[2]);
             if (icEnabled && inlineCacheExecutor)
                 inlineCacheExecutor->handleGetFieldIC(getField);
             else

@@ -152,8 +152,10 @@ namespace vm::bytecode
         // the heap path. No operands.
         STACK_SCOPE_ENTER,
         STACK_SCOPE_LEAVE,
-        GET_FIELD,          // Get object field (operand: field name index)
-        SET_FIELD,          // Set object field (operand: field name index)
+        // The field instructions below also carry the class that declares the
+        // field when the receiver's static type is known (utils::FieldBinding).
+        GET_FIELD,          // Get object field (operands: field name index, class index?)
+        SET_FIELD,          // Set object field (operands: field name index, class index?)
         GET_FIELD_FAST,     // Get field with cached offset
         SET_FIELD_FAST,     // Set field with cached offset
         INLINE_SET_FIELD,   // Inlined trivial setter (operand: field name index, no push-back)
@@ -374,7 +376,7 @@ namespace vm::bytecode
         LOAD_LOAD_ADD_INT,        // LOAD_LOCAL s1 + LOAD_LOCAL s2 + ADD_INT   (operands: [s1, s2])
         LOAD_LOAD_SUB_INT,        // LOAD_LOCAL s1 + LOAD_LOCAL s2 + SUB_INT   (operands: [s1, s2])
         LOAD_LOAD_MUL_INT,        // LOAD_LOCAL s1 + LOAD_LOCAL s2 + MUL_INT   (operands: [s1, s2])
-        LOAD_GET_FIELD,           // LOAD_LOCAL s  + GET_FIELD name_idx        (operands: [s, name_idx])
+        LOAD_GET_FIELD,           // LOAD_LOCAL s  + GET_FIELD name_idx        (operands: [s, name_idx, class_idx?])
         LOAD_STORE_LOCAL,         // LOAD_LOCAL src + STORE_LOCAL dst          (operands: [src, dst])
         ADD_INT_STORE_LOCAL,      // ADD_INT + STORE_LOCAL dst                 (operands: [dst])
         OBJECT_TO_VALUE_CREATE_PROMISE,  // OBJECT_TO_VALUE + CREATE_PROMISE   (no operands)

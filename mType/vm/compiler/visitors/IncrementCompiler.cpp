@@ -1,6 +1,7 @@
 #include "IncrementCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
+#include "FieldAccessEmitter.hpp"
 #include "FieldStoreCheck.hpp"
 #include "ValueFieldWriteBack.hpp"
 #include "../overload/StaticMemberOwner.hpp"
@@ -10,6 +11,7 @@
 #include "../../../ast/nodes/expressions/IndexAccessNode.hpp"
 #include "../../../ast/nodes/expressions/UnaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
+#include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../errors/TypeException.hpp"
 
 namespace vm::compiler::visitors
@@ -41,7 +43,7 @@ namespace vm::compiler::visitors
         }
         if (auto* member = dynamic_cast<ast::MemberAccessNode*>(operand))
         {
-            compileMember(member);
+            compileField(member->getObject(), member->getMemberName());
             return;
         }
         if (auto* element = dynamic_cast<ast::IndexAccessNode*>(operand))
@@ -84,7 +86,11 @@ namespace vm::compiler::visitors
         const size_t localSlot = ctx.variableTracker.resolveLocal(name, frameStart());
         if (localSlot == SIZE_MAX)
         {
-            // A global, or a bare field name (`n++` in a method): MYT-632, a
+            if (compileOwnField(name))
+            {
+                return;
+            }
+            // A global, or a field where `this` is not in reach: MYT-632, a
             // final field follows the rule of `this.n++` (no field: no check).
             if (ctx.currentClassNode)
             {
@@ -104,6 +110,28 @@ namespace vm::compiler::visitors
         // MYT-215: ++/-- mutates the slot.
         ctx.variableTracker.markVariableAsMutated(localSlot + frameStart());
         compileStoreLeavesValue(OpCode::LOAD_LOCAL, OpCode::STORE_LOCAL, localSlot, nameIndex, true);
+    }
+
+    bool IncrementCompiler::compileOwnField(const std::string& name)
+    {
+        const auto current = ctx.currentClassNode ? ctx.env->findClass(ctx.currentClassNode->getClassName()) : nullptr;
+        const auto owner = current ? current->getFieldOwnerInHierarchy(name, current) : nullptr;
+        if (!owner)
+        {
+            return false;
+        }
+        if (owner->getField(name)->isStatic())
+        {
+            compileStatic(owner->getName() + "::" + name);
+            return true;
+        }
+        if (!ctx.inInstanceMethod || ctx.variableTracker.resolveLocal("this", frameStart()) == SIZE_MAX)
+        {
+            return false;
+        }
+        ast::VariableNode self("this", node->getLocation());
+        compileField(&self, name);
+        return true;
     }
 
     void IncrementCompiler::compileStatic(const std::string& qualifiedName)
@@ -148,11 +176,8 @@ namespace vm::compiler::visitors
         }
     }
 
-    void IncrementCompiler::compileMember(ast::MemberAccessNode* member)
+    void IncrementCompiler::compileField(ast::ASTNode* receiver, const std::string& fieldName)
     {
-        const std::string fieldName = member->getMemberName();
-        ast::ASTNode* receiver = member->getObject();
-
         // MYT-612: `obj.field++` writes the field, so a nullable receiver is
         // rejected as for `obj.field = v`.
         if (ctx.typeInference.inferExpressionNullable(receiver))
@@ -169,11 +194,12 @@ namespace vm::compiler::visitors
         static const std::string oldName = "__increment_old__";
         const bool keepOld = valueRead && postfix;
         const size_t oldSlot = keepOld ? declareTemporary(oldName) : 0;
-        const uint64_t fieldIndex = ctx.program.getConstantPool().addString(fieldName);
+        const FieldAccessEmitter fields(ctx);
+        const std::string receiverType = fields.receiverType(receiver);
         // [object] -> [object, changed field value]
         const auto emitChangedField = [&] {
             emit(OpCode::DUP);
-            ctx.emitter.emitWithLocation(OpCode::GET_FIELD, fieldIndex, node);
+            fields.emit(OpCode::GET_FIELD, fieldName, receiverType, node);
             if (keepOld)
             {
                 emitSlot(OpCode::STORE_LOCAL, oldSlot);  // leaves what it stored
@@ -192,7 +218,7 @@ namespace vm::compiler::visitors
             receiver->accept(ctx.visitor);
             emitChangedField();
             // SET_FIELD pops the value, then the object; it leaves the value.
-            ctx.emitter.emitWithLocation(OpCode::SET_FIELD, fieldIndex, node);
+            fields.emit(OpCode::SET_FIELD, fieldName, receiverType, node);
         }
         if (keepOld)
         {

@@ -9,6 +9,7 @@
 #include "../../../value/SparseMultiArray.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ValueShim.hpp"
+#include "FieldBinding.hpp"
 
 namespace environment { class Environment; }
 
@@ -65,14 +66,17 @@ namespace vm::runtime::utils
                                const environment::Environment* env, std::string& error);
 
         // Field `fieldName` of the object or value object stored at `index`.
-        // False when the element is neither (elementFieldError is the message).
-        static bool getElementField(const value::NativeArray& array, size_t index,
-                                    const std::string& fieldName, value::Value& out)
+        // `declaringClass` as in FieldBinding::resolve. False when the element
+        // is neither (elementFieldError is the message).
+        static bool getElementField(const value::NativeArray& array, size_t index, const std::string& fieldName,
+                                    const std::string* declaringClass, value::Value& out)
         {
             value::Value element = array.getUnchecked(index);
             if (value::isObject(element))
             {
-                out = value::asObject(element)->getFieldValue(fieldName);
+                auto& instance = *value::asObjectInstanceRaw(element);
+                const auto field = FieldBinding::resolve(instance, fieldName, declaringClass);
+                out = field ? field.read(instance) : instance.getFieldValue(fieldName);
                 return true;
             }
             if (value::isValueObject(element))
@@ -86,13 +90,17 @@ namespace vm::runtime::utils
         // Sets that field. A value object held only by this slot is changed in
         // place; one that is shared is copied, the copy changed and stored
         // back into the slot (copy on write), so other holders keep their value.
-        static bool setElementField(value::NativeArray& array, size_t index,
-                                    const std::string& fieldName, const value::Value& newValue)
+        static bool setElementField(value::NativeArray& array, size_t index, const std::string& fieldName,
+                                    const std::string* declaringClass, const value::Value& newValue)
         {
             const value::ValueType tag = array.getUnchecked(index).tag();
             if (tag == value::ValueType::OBJECT)
             {
-                value::asObject(array.getUnchecked(index))->setField(fieldName, newValue);
+                // Holds the element: the store may drop the array's last reference.
+                const value::Value element = array.getUnchecked(index);
+                auto& instance = *value::asObjectInstanceRaw(element);
+                const auto field = FieldBinding::resolve(instance, fieldName, declaringClass);
+                field ? field.write(instance, newValue) : instance.setField(fieldName, newValue);
                 return true;
             }
             if (tag == value::ValueType::VALUE_OBJECT)

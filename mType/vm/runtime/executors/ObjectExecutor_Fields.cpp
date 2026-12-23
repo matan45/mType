@@ -15,7 +15,6 @@ namespace vm::runtime
             utils::ErrorLocationHelper::throwRuntimeError(context, "GET_FIELD_TYPED requires 2 operands");
         }
 
-        const std::string& className = context.program->getConstantPool().getString(instr.inlineOperands[0]);
         const std::string& fieldName = context.program->getConstantPool().getString(instr.inlineOperands[1]);
         value::Value objectValue = context.stackManager->pop();
 
@@ -60,37 +59,12 @@ namespace vm::runtime
 
         auto* instance = value::asObjectInstanceRaw(objectValue);
 
-        auto classRegistry = environment->getClassRegistry();
-        auto staticClass = classRegistry->findClass(className);
-        if (!staticClass) {
-            value::Value fv = instance->getFieldValue(fieldName);
-            context.stackManager->push(fv);
-            return;
-        }
-
-        // Walk the named class's hierarchy for the closest ancestor that
-        // declares the field, then read its OWN slot. This is the static-
-        // binding semantics: a Parent-typed receiver sees Parent's slot,
-        // even when the runtime instance is a Child that shadows the field.
-        auto owner = staticClass->getFieldOwnerInHierarchy(fieldName, staticClass);
-        if (!owner) {
-            throw errors::FieldNotFoundException(fieldName, className);
-        }
-
-        auto fieldDef = owner->getField(fieldName);
-        if (fieldDef) {
-            auto accessContext = createAccessContext(owner->getName(), false);
-            validation::AccessValidator::validateFieldAccess(fieldName, fieldDef->getAccessModifier(), accessContext);
-        }
-
-        size_t slot = owner->getOwnFieldIndex(fieldName);
-        if (slot == SIZE_MAX) {
-            value::Value fv = instance->getFieldValue(fieldName);
-            context.stackManager->push(fv);
-            return;
-        }
-
-        context.stackManager->push(instance->getFieldByIndex(slot));
+        // Static binding: a Parent-typed receiver sees Parent's slot, even when
+        // the runtime instance is a Child that shadows the field.
+        const auto field = bindField(instr, *instance, fieldName);
+        auto accessContext = createAccessContext(field.owner->getName(), false);
+        validation::AccessValidator::validateFieldAccess(fieldName, field.definition->getAccessModifier(), accessContext);
+        context.stackManager->push(field.read(*instance));
     }
 
     void ObjectExecutor::handleSetFieldTyped(const bytecode::BytecodeProgram::Instruction& instr) {
@@ -100,7 +74,6 @@ namespace vm::runtime
             utils::ErrorLocationHelper::throwRuntimeError(context, "SET_FIELD_TYPED requires 2 operands");
         }
 
-        const std::string& className = context.program->getConstantPool().getString(instr.inlineOperands[0]);
         const std::string& fieldName = context.program->getConstantPool().getString(instr.inlineOperands[1]);
         value::Value newValue = context.stackManager->pop();
         value::Value objectValue = context.stackManager->pop();
@@ -144,47 +117,15 @@ namespace vm::runtime
 
         auto* instance = value::asObjectInstanceRaw(objectValue);
 
-        auto classRegistry = environment->getClassRegistry();
-        auto staticClass = classRegistry->findClass(className);
-        if (!staticClass) {
-            instance->setField(fieldName, newValue);
-            context.stackManager->push(newValue);
-            return;
+        const auto field = bindField(instr, *instance, fieldName);
+        // MYT-632: SET_FIELD's rule. An inline initializer is the slot's first
+        // write and succeeds.
+        if (field.storeWouldReassign(*instance)) {
+            utils::ErrorLocationHelper::throwRuntimeError(context, utils::finalField::message(fieldName));
         }
-
-        auto owner = staticClass->getFieldOwnerInHierarchy(fieldName, staticClass);
-        if (!owner) {
-            throw errors::FieldNotFoundException(fieldName, className);
-        }
-
-        auto fieldDef = owner->getField(fieldName);
-        if (fieldDef && fieldDef->isFinal()) {
-            // Mirror SET_FIELD's instance-final guard: reject if the slot is
-            // already non-void on this instance. Inline initializers are the
-            // first write into the slot and must succeed.
-            if (!fieldDef->isStatic()) {
-                size_t finalSlot = owner->getOwnFieldIndex(fieldName);
-                if (finalSlot != SIZE_MAX) {
-                    if (!value::isVoid(instance->getFieldByIndex(finalSlot))) {
-                        utils::ErrorLocationHelper::throwRuntimeError(context,
-                            "Cannot assign to final field '" + fieldName + "'");
-                    }
-                }
-            }
-        }
-
-        if (fieldDef) {
-            auto accessContext = createAccessContext(owner->getName(), true);
-            validation::AccessValidator::validateFieldAccess(fieldName, fieldDef->getAccessModifier(), accessContext);
-        }
-
-        size_t slot = owner->getOwnFieldIndex(fieldName);
-        if (slot == SIZE_MAX) {
-            instance->setField(fieldName, newValue);
-        } else {
-            instance->setFieldByIndex(slot, newValue);
-        }
-
+        auto accessContext = createAccessContext(field.owner->getName(), true);
+        validation::AccessValidator::validateFieldAccess(fieldName, field.definition->getAccessModifier(), accessContext);
+        field.write(*instance, newValue);
         context.stackManager->push(newValue);
     }
 }

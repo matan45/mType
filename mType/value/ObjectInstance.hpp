@@ -85,6 +85,8 @@ namespace runtimeTypes::klass
             return classDefinition.get();
         }
         void setField(const std::string& fieldName, const Value& value);
+        // Stores into a static field reached through an object.
+        static void setStaticField(FieldDefinition& field, const Value& value);
 
         // Get all field values (for debugging/inspection)
         std::vector<std::pair<std::string, Value>> getAllFields() const;

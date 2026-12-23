@@ -172,6 +172,15 @@ namespace vm::bytecode
                 overflow.reset();
             }
 
+            // Take another instruction's operands; opcode and flags stay.
+            void copyOperandsFrom(const Instruction& other) {
+                const OpCode ownOpcode = opcode;
+                const uint8_t ownFlags = flags;
+                *this = other;
+                opcode = ownOpcode;
+                flags = ownFlags;
+            }
+
             // Mutate operand[0] in place. Used by jump patching (target rewrite)
             // and peephole jump-threading. Operand 0 is always inline.
             void setOperand0(uint64_t v) noexcept {

@@ -805,6 +805,12 @@ namespace tests::testSuite
             addMtcRoundTripTest(std::string("MYT-726 ") + fixture + " (.mtc)", passPath + fixture + ".mt");
         }
         addOutputVerificationTest("MYT-726 Inherited Equality In Hot Code", passPath + "myt726EqualityHot.mt");
+        // === A redeclared field: each class reads and writes its own slot ===
+        for (const char* fixture : {"redeclaredFieldSlots", "redeclaredFieldKinds", "redeclaredFieldSlotsHot"})
+        {
+            addOutputVerificationTest(fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest(std::string(fixture) + " (.mtc)", passPath + fixture + ".mt");
+        }
         addTestFromFile("MYT-726 super Method No Ancestor Has",
                         errorPath + "myt726SuperMethodMissing.mt",
                         TestType::ERROR_EXPECTED,

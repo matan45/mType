@@ -173,7 +173,9 @@ namespace vm::runtime
 
             // MYT-611: the rule the JIT shares.
             value::Value fieldValue;
-            if (!utils::NativeArrayAccess::getElementField(*array, arrayIndex, fieldName, fieldValue)) {
+            if (!utils::NativeArrayAccess::getElementField(
+                    *array, arrayIndex, fieldName,
+                    utils::FieldBinding::declaringClass(*context.program, instr), fieldValue)) {
                 utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
                     context, utils::NativeArrayAccess::elementFieldError(false, fieldName));
             }
@@ -195,7 +197,9 @@ namespace vm::runtime
             size_t arrayIndex = static_cast<size_t>(index);
 
             // MYT-611: the rule the JIT shares (a value object is written back).
-            if (!utils::NativeArrayAccess::setElementField(*array, arrayIndex, fieldName, valueToSet)) {
+            if (!utils::NativeArrayAccess::setElementField(
+                    *array, arrayIndex, fieldName,
+                    utils::FieldBinding::declaringClass(*context.program, instr), valueToSet)) {
                 utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
                     context, utils::NativeArrayAccess::elementFieldError(true, fieldName));
             }
