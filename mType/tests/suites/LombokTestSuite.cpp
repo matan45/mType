@@ -125,6 +125,10 @@ namespace tests::testSuite
 
         addOutputVerificationTest("Generated equals in a hot loop agrees with the interpreter",
                                   passPath + "equalsInHotLoop.mt");
+        addOutputVerificationTest("Generated members of primitive fields need no imports",
+                                  passPath + "primitiveFieldsWithoutImports.mt");
+        addMtcRoundTripTest("Generated members of primitive fields need no imports (.mtc)",
+                            passPath + "primitiveFieldsWithoutImports.mt");
         addOutputVerificationTest("MYT-726 Child of an @EqualsAndHashCode class compares its own fields",
                                   passPath + "myt726EqualsAndHashCodeParent.mt");
 

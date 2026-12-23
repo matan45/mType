@@ -217,10 +217,10 @@ namespace optimizer::passes::structural_equality
                 vt == ::value::ValueType::OBJECT;
             if (!supported) return false;
 
-            // The codegen's null-guard path is OBJECT-only (STRING classifies
-            // as OBJECT for codegen). A nullable INT/FLOAT/BOOL would slip
-            // through the fast `!=` / arithmetic path with no null handling,
-            // so keep those unsupported.
+            // The codegen's null-guard path is OBJECT-only. A nullable
+            // INT/FLOAT/BOOL would slip through the fast `!=` / arithmetic
+            // path with no null handling, so keep those unsupported; `!=` and
+            // the hash of a string take null.
             if (genericType->isNullable() &&
                 vt != ::value::ValueType::OBJECT && vt != ::value::ValueType::STRING)
             {

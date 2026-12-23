@@ -28,5 +28,14 @@ namespace constants {
         // Whether two values are objects of one runtime class: the first test
         // of a generated equals (StructuralEqualityCodegen).
         constexpr const char* SAME_CLASS_NATIVE = "__sameClass";
+
+        // The hash of a primitive, as its box class gives it: a generated
+        // hashCode needs no import of the box class.
+        constexpr const char* VALUE_HASH_NATIVE = "__valueHash";
+
+        // `__builtin__indexOf` is the native `indexOf`, also in a program with
+        // a function indexOf: standard library source calls it by this name
+        // there (LibraryNativeCalls). NativeRegistry resolves the prefix.
+        constexpr const char* BUILTIN_PREFIX = "__builtin__";
     }
 }

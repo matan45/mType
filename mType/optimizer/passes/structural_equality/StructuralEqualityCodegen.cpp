@@ -39,15 +39,8 @@ namespace optimizer::passes::structural_equality
     {
         // ---- Type classification helpers --------------------------------
 
-        // True iff the field is a primitive that supports direct == and direct
-        // hash component (no .hashCode() call needed).
-        bool isPrimitiveValueType(ValueType vt)
-        {
-            return vt == ValueType::INT || vt == ValueType::FLOAT || vt == ValueType::BOOL;
-        }
-
         // Resolves a field's GenericType into a coarse "kind" for codegen.
-        enum class FieldKind { INT, FLOAT, BOOL, OBJECT };
+        enum class FieldKind { INT, PRIMITIVE, OBJECT };
 
         FieldKind classifyField(const FieldNode* field)
         {
@@ -62,8 +55,10 @@ namespace optimizer::passes::structural_equality
             }
             ValueType vt = genericType->getConcreteType();
             if (vt == ValueType::INT) return FieldKind::INT;
-            if (vt == ValueType::FLOAT) return FieldKind::FLOAT;
-            if (vt == ValueType::BOOL) return FieldKind::BOOL;
+            if (vt == ValueType::FLOAT || vt == ValueType::BOOL || vt == ValueType::STRING)
+            {
+                return FieldKind::PRIMITIVE;
+            }
             return FieldKind::OBJECT;
         }
 
@@ -144,10 +139,6 @@ namespace optimizer::passes::structural_equality
 
         // Given a field, returns the AST that produces its hash int.
         // Caller composes it as `result = 31 * result + <component>`.
-        // NOTE: BOOL/FLOAT branches below are unreachable in Phase 1 —
-        // StructuralEqualityPolicy::allFieldsSafeForSynthesis gates non-INT
-        // primitives out today. Pre-staged so codegen is ready when the
-        // gate relaxes in Phase 1.5+.
         std::unique_ptr<ASTNode> makeHashComponent(const FieldNode* field)
         {
             FieldKind kind = classifyField(field);
@@ -157,20 +148,13 @@ namespace optimizer::passes::structural_equality
             {
                 return thisField;
             }
-            if (kind == FieldKind::BOOL)
+            if (kind == FieldKind::PRIMITIVE)
             {
-                // Phase 1.5+: ternary unavailable cleanly here without
-                // complicating the op budget; emit `(this.f ? 1231 : 1237)`
-                // via inline expansion would need TernaryExpNode + extra
-                // ops. Cheaper: call .hashCode() through Bool wrapper.
-                // The protocol fast path handles Bool.hashCode in the JIT.
-                return makeMethodCall(std::move(thisField), "hashCode");
-            }
-            if (kind == FieldKind::FLOAT)
-            {
-                // Phase 1.5+: same reasoning as BOOL — Float wrapper
-                // protocol fast path.
-                return makeMethodCall(std::move(thisField), "hashCode");
+                // A native, not `.hashCode()`: that boxes the value, which
+                // needs the box class to be imported.
+                std::vector<std::unique_ptr<ASTNode>> args;
+                args.push_back(std::move(thisField));
+                return std::make_unique<FunctionCallNode>(constants::call::VALUE_HASH_NATIVE, std::move(args));
             }
             // OBJECT: the caller null-guards a nullable field (makeNullableHashStmt).
             return makeMethodCall(std::move(thisField), "hashCode");
@@ -302,17 +286,13 @@ namespace optimizer::passes::structural_equality
         }
 
         // For each field, emit `if (<this.f != o.f>) return false;`.
-        // NOTE: FLOAT/BOOL fall into the same fast `!=` branch below but
-        // are unreachable in Phase 1 (Policy gates them out). Pre-staged
-        // for Phase 1.5+ so this path doesn't need a follow-up edit when
-        // the gate relaxes.
         std::unique_ptr<ASTNode> makeFieldInequalityEarlyOut(
             const FieldNode* field, const ClassNode* owner, const std::string& castedLocal)
         {
             FieldKind kind = classifyField(field);
             std::unique_ptr<ASTNode> condition;
 
-            if (kind == FieldKind::INT || kind == FieldKind::FLOAT || kind == FieldKind::BOOL)
+            if (kind != FieldKind::OBJECT)
             {
                 // condition: this.f != o.f
                 condition = makeBinary(
