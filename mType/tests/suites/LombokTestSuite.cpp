@@ -225,5 +225,7 @@ namespace tests::testSuite
                         errorPath + "myt728_null_to_non_null_field_error.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot pass nullable value to non-nullable constructor parameter 1. Parameter type is 'Apple'");
+        addOutputVerificationTest("Generated equality with nullable wrapper fields",
+                                  passPath + "data_nullable_box_equality_pass.mt");
     }
 }

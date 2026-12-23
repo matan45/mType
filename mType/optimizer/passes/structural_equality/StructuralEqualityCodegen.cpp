@@ -272,6 +272,7 @@ namespace optimizer::passes::structural_equality
                     //   if (this.f == null) {
                     //       if (o.f != null) return false;
                     //   } else {
+                    //       if (o.f == null) return false;
                     //       if (!this.f.equals(o.f)) return false;
                     //   }
                     auto thisIsNull = makeBinary(
@@ -304,7 +305,20 @@ namespace optimizer::passes::structural_equality
                         std::move(notEq),
                         std::make_unique<BlockNode>(std::move(innerElseThenStmts)));
 
+                    // A class's own equals(T other) need not take null
+                    // (Int's reads other.value).
+                    auto otherIsNull = makeBinary(
+                        makeOtherField(castedLocal, field->getName()),
+                        TokenType::EQUALS,
+                        std::make_unique<NullNode>());
+                    std::vector<std::unique_ptr<ASTNode>> otherNullStmts;
+                    otherNullStmts.push_back(std::make_unique<ReturnNode>(
+                        std::make_unique<BoolNode>(false)));
+
                     std::vector<std::unique_ptr<ASTNode>> elseStmts;
+                    elseStmts.push_back(std::make_unique<IfNode>(
+                        std::move(otherIsNull),
+                        std::make_unique<BlockNode>(std::move(otherNullStmts))));
                     elseStmts.push_back(std::move(elseIf));
 
                     return std::make_unique<IfNode>(
