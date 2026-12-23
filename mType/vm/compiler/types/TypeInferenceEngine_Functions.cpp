@@ -2,6 +2,7 @@
 #include "UnqualifiedCallTarget.hpp"
 #include "GetClassIntrinsic.hpp"
 #include "BoxOperatorPlan.hpp"
+#include "ObjectEqualsFallback.hpp"
 #include "ObjectMethodFallback.hpp"
 #include "../../../ast/GenericType.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
@@ -206,7 +207,11 @@ namespace vm::compiler::types
         {
             if (varNode->getName() == "this" && currentClassNode && inInstanceMethod)
             {
-                return currentClassNode->getClassName();
+                const std::string own = currentClassNode->getClassName();
+                return environment ? ObjectEqualsFallback::receiverTypeOf(*environment, *this, own,
+                                                                          methodCall->getMethodName(),
+                                                                          methodCall->getArguments())
+                                   : own;
             }
         }
 
@@ -222,8 +227,10 @@ namespace vm::compiler::types
             // `"ab".length()` is the box's method, as the call is emitted.
             receiverType = boxOfPrimitive(inferExpressionType(objectNode));
         }
-        return ObjectMethodFallback::receiverTypeOf(*environment, receiverType,
-                                                    methodCall->getMethodName(), methodCall->getArgumentCount());
+        receiverType = ObjectMethodFallback::receiverTypeOf(*environment, receiverType, methodCall->getMethodName(),
+                                                            methodCall->getArgumentCount());
+        return ObjectEqualsFallback::receiverTypeOf(*environment, *this, receiverType, methodCall->getMethodName(),
+                                                    methodCall->getArguments());
     }
 
     std::string TypeInferenceEngine::inferMethodCallClassName(ast::MethodCallNode* methodCall) const

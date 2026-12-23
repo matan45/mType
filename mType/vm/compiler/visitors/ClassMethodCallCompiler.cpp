@@ -9,6 +9,7 @@
 #include "ValueFieldWriteBack.hpp"
 #include "../types/BoxOperatorPlan.hpp"
 #include "../types/DeclaredMethods.hpp"
+#include "../types/ObjectEqualsFallback.hpp"
 #include "../types/ObjectMethodFallback.hpp"
 #include "../validation/CompileTimeValidator.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
@@ -155,6 +156,11 @@ namespace vm::compiler::visitors
         types::ObjectMethodFallback::requireArgumentCount(*ctx.env, {boxClass}, methodName, arguments.size(),
                                                           node->getLocation());
         validateReceiverMethodExists(boxClass, methodName, arguments.size(), node->getLocation());
+        if (types::ObjectEqualsFallback::receiverTypeOf(*ctx.env, ctx.typeInference, boxClass, methodName,
+                                                        arguments) != boxClass)
+        {
+            return;  // Object's equals, which takes any object
+        }
         const std::string resolved = overloadResolver->resolveInstanceMethodOverload(
             boxClass, methodName, arguments, node->getLocation(),
             node->hasGenericTypeArguments(), node->getGenericTypeArguments().size());

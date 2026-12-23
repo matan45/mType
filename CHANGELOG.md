@@ -59,6 +59,7 @@ Filed: MYT-736 (language server and `.mtcLib` files), MYT-737 (classes that diff
 |---|---|---|---|
 | Executables of `--build --exe` | ran in the interpreter, without JIT and inline caches | run with the JIT, as `mType script.mt` does. `MTYPE_NO_JIT=1` in the environment turns it off | MYT-733 |
 | A primitive where an `Object` is expected | refused for variables, arguments, returns and fields, but accepted in an array literal (`Object[] a = [1, 2]`), an element store (`a[0] = 5`) and `o.equals(5)` | refused everywhere; only the box class converts: `new Int(5)`. **Behaviour change** | MYT-734 |
+| `p.equals(o)` where `P` declares `equals(P)` and `o` is an `Object` or another class | refused: "expects P but got Object" | `Object`'s `equals` takes it, as in Java: `equals(P)` answers when `o` holds a `P`, otherwise the result is false. The same for `Int`, `String` and the other boxes | MYT-734 follow-up |
 | Element store into an array of any class | `Dog[] a; a[0] = 5` stored the int | an error. **Behaviour change** | MYT-734 |
 | A class or interface with a one-letter name | `I i = 5` compiled: `I` was taken for a type parameter | an error | MYT-734 |
 | For-each over an array | the elements were not checked: `for (Dog d : cats)`, `for (string s : ints)` compiled. `for (float f : ints)` held an int, so `f / 4` failed at run time | checked as an assignment; an int element becomes a float, a box its primitive. **Behaviour change** | MYT-734 |

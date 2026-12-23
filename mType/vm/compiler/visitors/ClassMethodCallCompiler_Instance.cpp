@@ -12,6 +12,7 @@
 #include "../optimization/PrimitiveMethodOptimizer.hpp"
 #include "../types/SupertypeProjector.hpp"
 #include "../types/ReflectForwarderIntrinsic.hpp"
+#include "../types/ObjectEqualsFallback.hpp"
 #include "../types/ObjectMethodFallback.hpp"
 #include "GenericScopeHelper.hpp"
 #include "../../../errors/TypeException.hpp"
@@ -62,6 +63,8 @@ namespace vm::compiler::visitors
             requirePromiseMember(ctx, receiverType, *node);
             std::string objectClassName = types::ObjectMethodFallback::receiverTypeOf(
                 *ctx.env, receiverType, methodName, arguments.size());
+            objectClassName = types::ObjectEqualsFallback::receiverTypeOf(
+                *ctx.env, ctx.typeInference, objectClassName, methodName, arguments);
 
             // Resolve method overload to get mangled name (if class known)
             std::string resolvedMethodName = objectClassName.empty()

@@ -3,6 +3,7 @@
 #include "ObjectEqualsArgument.hpp"
 #include "ParameterValidator.hpp"
 #include "TypedArgumentCompiler.hpp"
+#include "../types/ObjectEqualsFallback.hpp"
 #include "../types/SupertypeProjector.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -11,10 +12,12 @@ namespace vm::compiler::visitors
 {
     std::string ImplicitReceiverCall::compileArguments(CompilerContext& ctx,
                                                        overload::OverloadResolutionHelper& overloads,
-                                                       const std::string& receiverType, const std::string& name,
+                                                       const std::string& declaredReceiver, const std::string& name,
                                                        const Arguments& arguments,
                                                        const ast::SourceLocation& location)
     {
+        const std::string receiverType = types::ObjectEqualsFallback::receiverTypeOf(
+            *ctx.env, ctx.typeInference, declaredReceiver, name, arguments);
         ObjectEqualsArgument::require(ctx, receiverType.empty() ? "Object" : receiverType, name, arguments, location);
         const auto receiver = ctx.env->findClass(::types::TypeConversionUtils::extractBaseTypeName(receiverType));
         const std::string resolved = receiver

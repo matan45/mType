@@ -36,6 +36,11 @@ namespace tests::testSuite
         addTestFromFile("MYT-734 Equals Generated", errorPath + "myt734EqualsGenerated.mt",
                         TestType::ERROR_EXPECTED,
                         "Method 'equals' parameter 1 expects Object but got string");
+        addOutputVerificationTest("MYT-734 Equals Falls Back To Object",
+                        passPath + "myt734EqualsFallsBackToObject.mt");
+        addTestFromFile("MYT-734 Equals Own Overload", errorPath + "myt734EqualsOwnOverload.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'equals' parameter 1 expects P but got int");
         addTestFromFile("MYT-734 Equals Type Parameter", errorPath + "myt734EqualsTypeParameter.mt",
                         TestType::ERROR_EXPECTED,
                         "Method 'equals' parameter 1 expects Object but got int");
