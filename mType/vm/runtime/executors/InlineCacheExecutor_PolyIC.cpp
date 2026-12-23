@@ -42,7 +42,7 @@ namespace vm::runtime
         for (uint8_t i = 0; i < cache.entryCount; ++i)
         {
             const auto& e = cache.entries[i];
-            if (e.receiverIsValueObject) return;
+            if (e.receiverIsValueObject || e.checksArgument) return;
             if (e.protocolFastKind != MethodProtocolFastKind::NONE) return;
             auto* fm = static_cast<const bytecode::BytecodeProgram::FunctionMetadata*>(e.funcMetadata);
             if (!fm || fm->isNative || fm->startOffset == 0) return;

@@ -1,6 +1,7 @@
 #include "InlineCacheExecutor.hpp"
 #include "ObjectExecutor.hpp"
 #include "../VirtualMachine.hpp"
+#include "../utils/EqualsOverload.hpp"
 #include "../utils/MethodResolver.hpp"
 #include "../../../value/HashUtils.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
@@ -251,7 +252,9 @@ namespace vm::runtime
         // (500 today) before OSR tiers up, and dispatchDirectFromCachedTarget
         // is ObjectInstance-only by design. The critical bit of Stage C is
         // the populate path in slowMethodLookup — not this hit path.
-        if (entry->receiverIsValueObject || receiverIsValueObject)
+        const bool argumentUnchecked = entry->checksArgument &&
+            utils::EqualsOverload::classOf(context.stackManager->peek(0)) != entry->argumentClass;
+        if (entry->receiverIsValueObject || receiverIsValueObject || argumentUnchecked)
         {
             objectExecutor->handleCallMethod(instr);
             return true;
@@ -329,6 +332,11 @@ namespace vm::runtime
         // Stage C: record the receiver kind so the JIT speculative inliner sees
         // the same IC data whether population happened here or in jit_call_method_ic.
         entry.receiverIsValueObject = receiverIsValueObject;
+        entry.checksArgument = utils::EqualsOverload::needsArgumentCheck(rawMethodName, *lookupResult.method);
+        if (entry.checksArgument)
+        {
+            entry.argumentClass = utils::EqualsOverload::parameterClass(*lookupResult.method, *vm->getEnvironment());
+        }
         entry.protocolFastKind = classifyPrimitiveProtocolFastKind(
             classDef, simpleMethodName, argCount,
             lookupResult.definingClassName);

@@ -889,5 +889,7 @@ namespace tests::testSuite
                         passPath + "nullFieldContentEqualityHot.mt");
         addOutputVerificationTest("String Method On A Plain String When Hot",
                         passPath + "stringReceiverEqualsHot.mt");
+        addOutputVerificationTest("Equals Overload Runs For Its Own Type Only",
+                        passPath + "equalsOverloadArgument.mt");
     }
 }

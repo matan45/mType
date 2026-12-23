@@ -3,6 +3,7 @@
 #include "../VirtualMachine.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../utils/BoxingUtils.hpp"
+#include "../utils/EqualsOverload.hpp"
 #include "../utils/MethodResolver.hpp"
 #include "../utils/NativeObjectMethods.hpp"
 #include "../utils/LambdaObjectMethods.hpp"
@@ -89,6 +90,7 @@ namespace vm::runtime
         // The compiler already resolved the correct overload.
         std::string qualifiedName = methodName;
         std::string definingClassName = classDef->getName();
+        bool runsObjectEquals = false;
 
         if (methodName.find('/') == std::string::npos && methodName.find("::") == std::string::npos) {
             // Legacy path: methodName is just "add" without class or signature.
@@ -102,6 +104,7 @@ namespace vm::runtime
 
             definingClassName = lookupResult.definingClassName;
             qualifiedName = lookupResult.qualifiedName;
+            runsObjectEquals = utils::EqualsOverload::rejects(methodName, lookupResult.method.get(), args, environment);
 
             validateDispatchedMethodAccess(*this, *environment, simpleMethodName, methodName, argCount, lookupResult);
         } else {
@@ -116,12 +119,13 @@ namespace vm::runtime
                 validateDispatchedMethodAccess(*this, *environment, simpleMethodName, methodName, argCount, lookupResult);
 
                 qualifiedName = lookupResult.qualifiedName;
+                runsObjectEquals = utils::EqualsOverload::rejects(methodName, lookupResult.method.get(), args, environment);
             }
         }
 
         auto resolution = utils::MethodResolver::resolve(
             qualifiedName, definingClassName, simpleMethodName, context, *vm);
-        auto funcMetadata = resolution.funcMetadata;
+        auto funcMetadata = runsObjectEquals ? nullptr : resolution.funcMetadata;
         size_t targetProgramIndex = resolution.programIndex;
         const bytecode::BytecodeProgram* targetProgram = resolution.program;
         qualifiedName = resolution.qualifiedName;

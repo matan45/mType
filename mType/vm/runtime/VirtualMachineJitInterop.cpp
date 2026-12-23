@@ -7,6 +7,7 @@
 #include "../../value/ValueShim.hpp"
 #include "../../value/ObjectInstancePool.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
+#include "utils/EqualsOverload.hpp"
 #include "utils/NativeObjectMethods.hpp"
 
 namespace vm::runtime
@@ -133,8 +134,9 @@ namespace vm::runtime
         size_t argCount = args.size();
 
         auto lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount);
-        const auto* funcMetadata = lookupResult.method
-            ? program->getFunction(lookupResult.qualifiedName) : nullptr;
+        const auto* funcMetadata =
+            lookupResult.method && !utils::EqualsOverload::rejects(methodName, lookupResult.method.get(), args, environment)
+                ? program->getFunction(lookupResult.qualifiedName) : nullptr;
         if (!funcMetadata)
         {
             value::Value native;
@@ -174,8 +176,9 @@ namespace vm::runtime
             size_t argCount = args.size();
 
             auto lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount);
-            const auto* funcMetadata = lookupResult.method
-                ? program->getFunction(lookupResult.qualifiedName) : nullptr;
+            const auto* funcMetadata =
+                lookupResult.method && !utils::EqualsOverload::rejects(methodName, lookupResult.method.get(), args, environment)
+                    ? program->getFunction(lookupResult.qualifiedName) : nullptr;
             if (!funcMetadata)
             {
                 value::Value native;

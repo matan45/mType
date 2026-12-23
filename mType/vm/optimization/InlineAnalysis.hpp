@@ -64,7 +64,10 @@ namespace vm::optimization
         // bailout, so rejecting inlining is safe and correct.
         HAS_UNSUPPORTED_OPCODE,
         // MYT-719: the callee's code is in another loaded program.
-        CALLEE_IN_OTHER_PROGRAM
+        CALLEE_IN_OTHER_PROGRAM,
+        // An `equals(Point other)` reached through Object or a type
+        // parameter: the argument's class is checked per call.
+        ARGUMENT_NEEDS_CHECK
     };
 
     // Size gate — callee bytecode instruction count. MYT-210: bumped from

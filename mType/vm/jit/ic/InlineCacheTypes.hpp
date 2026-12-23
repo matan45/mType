@@ -141,6 +141,12 @@ namespace vm::jit::ic
         // JIT code MUST zero this slot (see BytecodeProgram::clearMethodICCachedJit
         // and InlineCacheExecutor::deoptAndReprocess / deoptPolyAndReprocess).
         const void* cachedJit = nullptr;
+        // The target is an `equals(Point other)` chosen for a call through
+        // Object or a type parameter (utils::EqualsOverload): only an argument
+        // of exactly `argumentClass` may take a fast path. Null sends every
+        // argument to the generic call.
+        bool checksArgument = false;
+        const runtimeTypes::klass::ClassDefinition* argumentClass = nullptr;
     };
 
     // Phase 2c wider mega-IC tier. Once the inline POLY cache overflows we

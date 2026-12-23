@@ -365,6 +365,10 @@ namespace vm::optimization
         if (entry.program && entry.program != &program)
             return InlineDecision::CALLEE_IN_OTHER_PROGRAM;
 
+        // An inlined body has no place for the argument's class check.
+        if (entry.checksArgument)
+            return InlineDecision::ARGUMENT_NEEDS_CHECK;
+
         const auto* callee = static_cast<const BytecodeProgram::FunctionMetadata*>(
             entry.funcMetadata);
 
@@ -488,6 +492,7 @@ namespace vm::optimization
             case InlineDecision::CALLEE_NOT_FOUND:           return "CALLEE_NOT_FOUND";
             case InlineDecision::HAS_UNSUPPORTED_OPCODE:     return "HAS_UNSUPPORTED_OPCODE";
             case InlineDecision::CALLEE_IN_OTHER_PROGRAM:    return "CALLEE_IN_OTHER_PROGRAM";
+            case InlineDecision::ARGUMENT_NEEDS_CHECK:       return "ARGUMENT_NEEDS_CHECK";
         }
         return "UNKNOWN";
     }

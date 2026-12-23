@@ -106,7 +106,7 @@ print(shelf.store(new Basket<Apple>()));   // apples
 - **A static method** may not have the name and parameter types of an inherited instance method, nor an instance method those of an inherited static one: `static function toString(): string` is a compile error. A static method may hide an inherited static one.
 - A generic method may rename its type parameters: `<A> m(A x)` overrides `<T> m(T x)`.
 
-The rules cover methods of every ancestor. `toString`, `equals` and `hashCode` may be overloaded freely: `equals(Point other)` stands beside `Object`'s `equals`.
+The rules cover methods of every ancestor. `toString`, `equals` and `hashCode` may be overloaded freely: `equals(Point other)` stands beside `Object`'s `equals`. A call that knows its argument only as an `Object` or a type parameter (a `HashMap` comparing keys) runs `equals(Point other)` for a `Point` and `Object`'s `equals` for anything else.
 
 ## Overloading
 

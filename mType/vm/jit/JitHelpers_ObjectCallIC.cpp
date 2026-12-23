@@ -1,4 +1,5 @@
 #include "JitHelpers.hpp"
+#include "../runtime/utils/EqualsOverload.hpp"
 #include "../runtime/utils/NullCheckUtils.hpp"
 #include "../runtime/utils/ErrorLocationHelper.hpp"
 #include "JitHelpers_Objects.hpp"
@@ -267,6 +268,13 @@ namespace vm::jit
                     jit_call_method(ctx, methodNameIndex, argCount);
                     return;
                 }
+                const bool argumentUnchecked = entry && entry->checksArgument &&
+                    vm::runtime::utils::EqualsOverload::classOf(ctx->callArgs[1]) != entry->argumentClass;
+                if (argumentUnchecked)
+                {
+                    jit_call_method(ctx, methodNameIndex, argCount);
+                    return;
+                }
                 if (entry && entry->funcMetadata)
                 {
                     // Pre-resolved funcMetadata skips the findInstanceMethodInHierarchy
@@ -375,6 +383,13 @@ namespace vm::jit
                         // InlineAnalysis::scanCalleeOpcodes consumes this to
                         // apply the read-only restriction for value-class sites.
                         entry.receiverIsValueObject = receiverIsValueObject;
+                        entry.checksArgument = vm::runtime::utils::EqualsOverload::needsArgumentCheck(
+                            rawMethodName, *lookupResult.method);
+                        if (entry.checksArgument && ctx->vm)
+                        {
+                            entry.argumentClass = vm::runtime::utils::EqualsOverload::parameterClass(
+                                *lookupResult.method, *ctx->vm->getEnvironment());
+                        }
                         entry.protocolFastKind = classifyPrimitiveProtocolFastKind(
                             classDef, simpleMethodName, argCount,
                             lookupResult.definingClassName);

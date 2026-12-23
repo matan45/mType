@@ -94,7 +94,7 @@ namespace vm::runtime
 
         // ValueObject receivers use the MYT-167 temp-materialisation path in
         // jit_call_method; CACHED fast-dispatch is ObjectInstance-only for MVP.
-        if (entry.receiverIsValueObject) return;
+        if (entry.receiverIsValueObject || entry.checksArgument) return;
         // Protocol fast leaves are consumed by the method IC/JIT helper. Do
         // not rewrite them to CALL_METHOD_CACHED, whose hot path dispatches
         // through the generic bytecode mini-interpreter.

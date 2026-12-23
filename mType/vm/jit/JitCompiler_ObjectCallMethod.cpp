@@ -113,7 +113,7 @@ namespace vm::jit
     const void* resolveCachedJit(JitEmissionState& s,
                                   const ic::MethodICEntry& entry)
     {
-        if (entry.receiverIsValueObject) return nullptr;
+        if (entry.receiverIsValueObject || entry.checksArgument) return nullptr;
         const auto* funcMeta = static_cast<const bytecode::BytecodeProgram::FunctionMetadata*>(
             entry.funcMetadata);
         if (!funcMeta || !entry.program) return nullptr;
