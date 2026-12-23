@@ -21,7 +21,7 @@ Imports every public symbol from the target file.
 import { Calculator, divide, subtract } from "selective_import_utils.mt";
 ```
 
-Imports only the named symbols.
+Imports only the named symbols. A name the file does not declare is a compile error.
 
 ## Aliased
 
@@ -81,6 +81,8 @@ The same rule applies to private symbols: even if `B.mt` imports a private symbo
 - The path string is resolved against the project's import search paths (`<importPaths>` in `.mtproj`).
 - The default search root is the project's source directory; `lib/...` paths resolve against the bundled standard library.
 - Imports always target a single `.mt` file. There are no package-style multi-file imports.
+
+- The one import the compiler adds itself is that of `lib/reflect`, for a program that calls `getClass()`: see [Reflection](../stdlib/reflect.md#getclass-without-an-import).
 
 ## Cycles
 

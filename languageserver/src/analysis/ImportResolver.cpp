@@ -20,6 +20,7 @@
 #include "../../../mType/ast/nodes/expressions/StringNode.hpp"
 #include "../../../mType/ast/nodes/functions/FunctionNode.hpp"
 #include "../../../mType/ast/nodes/statements/AssignmentNode.hpp"
+#include "../../../mType/ast/utils/ReflectionDeclarations.hpp"
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -240,6 +241,7 @@ ImportSummary ImportResolver::resolveImports(Document* doc, bool astIsCurrent) {
         complete = mergeImport(spec, docPath, target, visited) && complete;
     }
     summary.complete = complete;
+    mergeImplicitReflection(*doc, astIsCurrent, target, visited, summary);
     return summary;
 }
 
@@ -324,6 +326,11 @@ std::optional<ImportResolver::FileEntry> ImportResolver::parseEntry(const std::s
         entry.locations = visitor.getSymbolLocations();
         collectDeclaredTypeNames(program.get(), entry.typeNames);
         scanTopLevel(program.get(), entry.declaredNames, entry.closureOpaque);
+        if (const auto* parsed = asProgram(program.get())) {
+            entry.getClassCall = parsed->getFirstGetClassCall();
+            entry.reflectionLibrary = ast::utils::declaresReflectionClass(*parsed);
+            entry.types = ast::utils::declaredTypes(*parsed);
+        }
 
         for (const auto& spec : collectImportSpecs(program.get())) {
             entry.typeNames.insert(spec.names.begin(), spec.names.end());

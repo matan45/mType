@@ -8,10 +8,48 @@
 #include "../../environment/registry/AnnotationParamSchema.hpp"
 #include "../../environment/registry/AnnotationRegistry.hpp"
 #include "../../errors/TypeException.hpp"
+#include <algorithm>
 #include <stdexcept>
 
 namespace vm::compiler
 {
+    namespace
+    {
+        // Annotations have no visibility and are not in the export registry.
+        bool declaresAnnotation(ast::ASTNode* importedAST, const std::string& name)
+        {
+            const auto* imported = dynamic_cast<const ast::ProgramNode*>(importedAST);
+            if (!imported) return false;
+            const auto& statements = imported->getStatements();
+            return std::any_of(statements.begin(), statements.end(), [&name](const auto& statement) {
+                const auto* declaration = dynamic_cast<const ast::AnnotationDeclarationNode*>(statement.get());
+                return declaration && declaration->getName() == name;
+            });
+        }
+
+        // Every name a selective import lists must be a public symbol of the file.
+        void requireExportedSymbols(const ast::ImportNode& node, ast::ASTNode* importedAST,
+                                    const std::string& resolvedPath, ImportHelper& importHelper,
+                                    const std::shared_ptr<environment::registry::ExportRegistry>& exportRegistry)
+        {
+            if (!node.isSelective() || !exportRegistry) return;
+
+            importHelper.collectExportedSymbols(importedAST, resolvedPath, exportRegistry);
+            for (const auto& symbolName : node.getImportedSymbols()) {
+                if (declaresAnnotation(importedAST, symbolName)) continue;
+                const std::string prefix = "Cannot import '" + symbolName + "' from '" + node.getFilePath() + "': ";
+                if (!exportRegistry->symbolExists(resolvedPath, symbolName)) {
+                    throw errors::TypeException(prefix + "Symbol not found", node.getLocation());
+                }
+                if (!exportRegistry->isSymbolExported(resolvedPath, symbolName)) {
+                    throw errors::TypeException(
+                        prefix + "Symbol is private and not exported. Only public symbols can be imported.",
+                        node.getLocation());
+                }
+            }
+        }
+    }
+
     value::Value BytecodeCompiler::visitImportNode(ast::ImportNode* node)
     {
         // Library imports are resolved by LibraryLinker at project build time, not here
@@ -34,8 +72,12 @@ namespace vm::compiler
         // Resolve the import path (relative to current file)
         std::string resolvedPath = importManager->resolvePath(filePath);
 
-        // Skip re-compilation if already compiled
+        // Skip re-compilation if already compiled. Its symbol list is checked
+        // all the same: `import { Nope }` used to pass when another import had
+        // compiled the file (MYT-718).
         if (compiledImports.find(resolvedPath) != compiledImports.end()) {
+            requireExportedSymbols(*node, importManager->parseAndCacheAST(filePath), resolvedPath,
+                                   importHelper, environment->getExportRegistry());
             return std::monostate{};
         }
 
@@ -59,34 +101,7 @@ namespace vm::compiler
                 visitImportNode(node);
             });
 
-            // Validate selective imports - check that imported symbols are public
-            if (node->isSelective()) {
-                auto exportRegistry = environment->getExportRegistry();
-                if (exportRegistry) {
-                    // Collect exported symbols from the imported file
-                    importHelper.collectExportedSymbols(importedAST, resolvedPath, exportRegistry);
-
-                    // Validate each requested symbol
-                    const auto& requestedSymbols = node->getImportedSymbols();
-                    for (const auto& symbolName : requestedSymbols) {
-                        if (!exportRegistry->symbolExists(resolvedPath, symbolName)) {
-                            throw errors::TypeException(
-                                "Cannot import '" + symbolName + "' from '" + filePath + "': " +
-                                "Symbol not found",
-                                node->getLocation()
-                            );
-                        }
-
-                        if (!exportRegistry->isSymbolExported(resolvedPath, symbolName)) {
-                            throw errors::TypeException(
-                                "Cannot import '" + symbolName + "' from '" + filePath + "': " +
-                                "Symbol is private and not exported. Only public symbols can be imported.",
-                                node->getLocation()
-                            );
-                        }
-                    }
-                }
-            }
+            requireExportedSymbols(*node, importedAST, resolvedPath, importHelper, environment->getExportRegistry());
 
             // IMPORTANT: Register classes and interfaces AFTER nested imports
             // so parent classes from nested imports are available.

@@ -15,6 +15,7 @@ namespace mtype::lsp {
 bool ProjectConfigProvider::loadFromWorkspace(const std::string& workspaceRoot)
 {
     loaded_ = false;
+    ignoredOutsidePaths_ = false;
     searchPaths_.clear();
     aliases_.clear();
     projectRoot_.clear();
@@ -69,7 +70,8 @@ std::string ProjectConfigProvider::findMtproj(const std::string& startDir) const
         for (const auto& entry : fs::recursive_directory_iterator(
             startDir, fs::directory_options::skip_permission_denied))
         {
-            if (!entry.is_regular_file()) continue;
+            std::error_code status;  // a socket or a locked file is not a project
+            if (!entry.is_regular_file(status)) continue;
 
             const auto& path = entry.path();
             // libstdc++/libc++ correctly return "" for path(".mtproj").extension()
@@ -128,6 +130,7 @@ void ProjectConfigProvider::parseMtproj(const std::string& filePath)
                 }
                 else
                 {
+                    ignoredOutsidePaths_ = true;
                     std::cerr << "[mType LSP] Ignoring search path outside workspace: " << normalized << std::endl;
                 }
             }
@@ -152,6 +155,7 @@ void ProjectConfigProvider::parseMtproj(const std::string& filePath)
                 }
                 else
                 {
+                    ignoredOutsidePaths_ = true;
                     std::cerr << "[mType LSP] Ignoring alias outside workspace: " << aliasName << " -> " << normalized << std::endl;
                 }
             }
@@ -184,6 +188,7 @@ void ProjectConfigProvider::mergeMtModulesAliases()
             // same workspace-containment check used for <Alias> entries.
             if (!isWithinWorkspace(path, workspaceRoot_))
             {
+                ignoredOutsidePaths_ = true;
                 std::cerr << "[mType LSP] Ignoring mt_modules alias outside workspace: "
                           << name << " -> " << path << std::endl;
                 continue;
