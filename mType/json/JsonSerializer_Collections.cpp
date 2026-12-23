@@ -1,10 +1,10 @@
 #include "JsonSerializer.hpp"
+#include "JsonError.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../value/ObjectInstance.hpp"
 #include "../value/NativeArray.hpp"
 #include "../value/ValueShim.hpp"
-#include "../errors/RuntimeException.hpp"
 #include "../constants/StdlibContract.hpp"
 
 namespace
@@ -16,19 +16,19 @@ namespace
         if constexpr (std::is_same_v<T, int64_t>)
         {
             if (!value::isInt(val))
-                throw errors::RuntimeException("Unexpected value type while " + context);
+                throw json::JsonError("Unexpected value type while " + context);
             return value::asInt(val);
         }
         else if constexpr (std::is_same_v<T, std::shared_ptr<value::NativeArray>>)
         {
             if (!value::isNativeArray(val))
-                throw errors::RuntimeException("Unexpected value type while " + context);
+                throw json::JsonError("Unexpected value type while " + context);
             return value::asNativeArray(val);
         }
         else if constexpr (std::is_same_v<T, std::shared_ptr<runtimeTypes::klass::ObjectInstance>>)
         {
             if (!value::isObject(val))
-                throw errors::RuntimeException("Unexpected value type while " + context);
+                throw json::JsonError("Unexpected value type while " + context);
             return value::asObject(val);
         }
         else

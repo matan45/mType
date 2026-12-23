@@ -1,9 +1,11 @@
 #include "TestRunner.hpp"
 #include <cstddef>
+#include <cstdint>
 #include <iostream>
 #include <iomanip>
 #include <sstream>
 #include <string>
+#include "../../vm/jit/JitJoinState.hpp"
 
 namespace tests::testFramework
 {
@@ -35,7 +37,13 @@ namespace tests::testFramework
         log(ss.str());
         std::cout.flush();
         
+        const uint64_t inconsistentJoins = vm::jit::inconsistentJoinCount();
         testCase.execute();
+        if (vm::jit::inconsistentJoinCount() != inconsistentJoins)
+        {
+            testCase.failPassed("The JIT found paths that reach one instruction with different operand stacks "
+                                "(JitCompiler_Joins.cpp, refuseInconsistentJoin).");
+        }
         executedTests.push_back(&testCase);
         
         results.totalTests++;

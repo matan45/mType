@@ -179,6 +179,7 @@ namespace vm::jit
             // number of CALL sites lowered to a tail-loop, NOT the number of
             // dynamic iterations the loop runs.
             if (s.tailCallsOptimized) (*s.tailCallsOptimized)++;
+            s.unreachable = true;
             return true;
         }
 

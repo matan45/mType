@@ -19,6 +19,11 @@ namespace vm::jit
 
         const auto& supported = getSupportedOpcodes();
         size_t endOffset = meta.startOffset + meta.instructionCount;
+        if (endOffset > meta.startOffset && program.suspendsWithin(meta.startOffset, endOffset - 1))
+        {
+            if (outOpcode) *outOpcode = OpCode::AWAIT;
+            return false;
+        }
 
         // MYT-291 workaround: asmjit's cc.finalize() crashes (0xC0000005)
         // when a non-OSR function combines a regular loop (LOOP_START +
@@ -67,6 +72,11 @@ namespace vm::jit
                                          const bytecode::BytecodeProgram& program,
                                          OpCode* outOpcode) const
     {
+        if (program.suspendsWithin(loopStartOffset, loopEndOffset))
+        {
+            if (outOpcode) *outOpcode = OpCode::AWAIT;
+            return false;
+        }
         const auto& supported = getSupportedOpcodes();
         for (size_t ip = loopStartOffset; ip <= loopEndOffset; ++ip)
         {

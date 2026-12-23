@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <utility>
 #include "../../value/ValueType.hpp"
 #include "../../types/UnifiedType.hpp"
 
@@ -20,6 +21,10 @@ namespace runtimeTypes::global
         // FieldDefinition). Populated by SymbolRegistrationVisitor from the
         // local-decl / for-each / parameter declared type.
         ::types::UnifiedTypePtr unifiedType;
+
+        // MYT-730: the declared type of a script's global as written ("int",
+        // "Item?", "int[]"), for a store of the host; empty when not known.
+        std::string declaredType;
 
     public:
         const std::string& getName() const { return name; }
@@ -48,6 +53,9 @@ namespace runtimeTypes::global
 
         const std::string& getClassName() const;
         void setClassName(const std::string& clsName);
+
+        const std::string& getDeclaredType() const { return declaredType; }
+        void setDeclaredType(std::string typeName) { declaredType = std::move(typeName); }
 
         // MYT-359: unified type accessors mirror FieldDefinition's API.
         ::types::UnifiedTypePtr getUnifiedType() const { return unifiedType; }

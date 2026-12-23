@@ -116,6 +116,17 @@ void registerSummaryTests(LspTestHarness& harness) {
         require(doc.importSummary.typeNames.count("Circle") == 1, "original listed");
     });
 
+    harness.addTest("two aliases of one symbol are both listed", []() {
+        TempDir dir;
+        writeShapes(dir);
+        const std::string src = "import { Circle as Round, Circle as Disc } from \"./shapes/Circle.mt\";\n";
+        dir.createFile("main.mt", src);
+        DocumentManager docMgr;
+        Document& doc = openAndParse(docMgr, dir, "main.mt", src);
+        require(doc.importSummary.typeNames.count("Round") == 1, "first alias listed");
+        require(doc.importSummary.typeNames.count("Disc") == 1, "second alias listed");
+    });
+
     harness.addTest("import cycle terminates and stays complete", []() {
         TempDir dir;
         dir.createFile("A.mt", "import { B } from \"./B.mt\";\nclass A {}\n");

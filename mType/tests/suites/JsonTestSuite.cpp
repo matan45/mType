@@ -134,6 +134,7 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-661 Redeclared Field Of Another Type",
                                   passPath + "deserializeShadowedFieldTypes.mt");
         setupMyt661And662Tests();
+        setupFieldTypeTests();
 
         // === CANARIES (MYT-388: DESERIALIZATION IGNORES FIELD TYPES) ===
         // JsonDeserializer sets fields directly from the parsed value without
@@ -145,6 +146,56 @@ namespace tests::testSuite
                         errorPath + "typeMismatchJson.mt",
                         TestType::ERROR_EXPECTED,
                         "JSON deserialization type mismatch");
+    }
+
+    void JsonTestSuite::setupFieldTypeTests()
+    {
+        // === ARRAYS CARRY THEIR ELEMENT TYPE ===
+        addOutputVerificationTest("Array Element Types", passPath + "jsonArrayElementTypes.mt");
+        addMtcRoundTripTest("Array Element Types (.mtc)", passPath + "jsonArrayElementTypes.mt");
+        addTestFromFile("Top Level Array Element", errorPath + "jsonTopLevelArrayElement.mt",
+                        TestType::ERROR_EXPECTED, "type mismatch: expected int, got string");
+
+        // === ARRAYS OF ARRAYS ===
+        addOutputVerificationTest("Nested Arrays", passPath + "jsonNestedArrays.mt");
+        addMtcRoundTripTest("Nested Arrays (.mtc)", passPath + "jsonNestedArrays.mt");
+        addTestFromFile("Nested Array Element", errorPath + "jsonNestedArrayElement.mt", TestType::ERROR_EXPECTED,
+                        "type mismatch for field 'cells': expected int[], got int");
+
+        // === A FIELD'S DECLARED TYPE ARGUMENTS ===
+        addOutputVerificationTest("Declared Type Arguments", passPath + "jsonDeclaredTypeArguments.mt");
+        addMtcRoundTripTest("Declared Type Arguments (.mtc)", passPath + "jsonDeclaredTypeArguments.mt");
+
+        // === "__type" MUST FIT THE DECLARED TYPE ===
+        addOutputVerificationTest("Type Fits Field", passPath + "jsonTypeFitsField.mt");
+        addTestFromFile("Type Of Another Class", errorPath + "jsonTypeOfOtherClass.mt", TestType::ERROR_EXPECTED,
+                        "type mismatch for field 'item': expected Item, got Cat");
+        addTestFromFile("Type Of Another Collection", errorPath + "jsonTypeOfOtherCollection.mt",
+                        TestType::ERROR_EXPECTED, "type mismatch for field 'items': expected List, got HashSet");
+
+        // === AN INT TAKES A WHOLE NUMBER IN ITS RANGE ===
+        addOutputVerificationTest("Integer Range", passPath + "jsonIntegerRange.mt");
+        addTestFromFile("Float Into Int", errorPath + "jsonFloatIntoInt.mt", TestType::ERROR_EXPECTED,
+                        "type mismatch for field 'n': expected int, got float 3.7");
+        addTestFromFile("Integer Too Large", errorPath + "jsonIntegerTooLarge.mt", TestType::ERROR_EXPECTED,
+                        "type mismatch for field 'n': expected int, got float 9.22337203685478e+18");
+        addTestFromFile("Integer Too Small", errorPath + "jsonIntegerTooSmall.mt", TestType::ERROR_EXPECTED,
+                        "type mismatch for field 'n': expected int, got float -1e+30");
+        addTestFromFile("Float In Int Array", errorPath + "jsonFloatInIntArray.mt", TestType::ERROR_EXPECTED,
+                        "type mismatch for field 'list': expected int, got float 2.5");
+        addTestFromFile("Float Into Box", errorPath + "jsonFloatIntoBox.mt", TestType::ERROR_EXPECTED,
+                        "type mismatch for field 'box': expected Int, got float 3.7");
+        addTestFromFile("Float In List", errorPath + "jsonFloatInList.mt", TestType::ERROR_EXPECTED,
+                        "type mismatch for field 'items': expected Int, got float 7.5");
+        addTestFromFile("Number Too Large", errorPath + "jsonNumberTooLarge.mt", TestType::ERROR_EXPECTED,
+                        "JSON parse error at position 5: Number too large");
+
+        // === ERRORS ARE EXCEPTIONS A SCRIPT CAN CATCH ===
+        addOutputVerificationTest("Errors Are Catchable", passPath + "jsonErrorsAreCatchable.mt");
+        addMtcRoundTripTest("Errors Are Catchable (.mtc)", passPath + "jsonErrorsAreCatchable.mt");
+        addOutputVerificationTest("Keys With Values Of Another Type", passPath + "jsonWrongKeys.mt");
+        addTestFromFile("Type Key Not A String", errorPath + "jsonTypeKeyNotString.mt", TestType::ERROR_EXPECTED,
+                        "type mismatch for key '__type' of field 'item': expected string, got int");
     }
 
     void JsonTestSuite::setupMyt661And662Tests()

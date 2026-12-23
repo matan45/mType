@@ -6,7 +6,7 @@
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
-#include "../../../value/StringPool.hpp"
+#include "../../../value/StringValue.hpp"
 #include "../../../constants/StdlibContract.hpp"
 
 namespace vm::runtime {
@@ -195,13 +195,7 @@ void PrimitiveMethodExecutor::handleInvokeStringConcat() {
     std::string arg = unboxStringFromValue(argValue, Operand::Argument);
     std::string receiver = unboxStringFromValue(receiverValue);
     std::string result = std::move(receiver) + arg;
-    // Try the global StringPool first.
-    value::InternedString interned = value::StringPool::getInstance().intern(result);
-    if (!interned.empty()) {
-        context.stackManager->push(value::Value(std::move(interned)));
-    } else {
-        context.stackManager->push(value::Value(std::move(result)));
-    }
+    context.stackManager->push(value::stringValue(std::move(result)));
 }
 
 } // namespace vm::runtime

@@ -273,7 +273,8 @@ namespace services
             throw errors::FinalModificationException(variableName);
         }
 
-        varDef->setValue(value);
+        varDef->setValue(reflection::FieldAccessor::convertForVariable(
+            environment, variableName, varDef->getDeclaredType(), value));
     }
 
     value::Value ScriptAPI::getField(const value::Value& object, const std::string& fieldName)
