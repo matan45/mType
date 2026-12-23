@@ -10,9 +10,11 @@
 #include "../../value/SparseMultiArray.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../errors/TypeException.hpp"
+#include "../../errors/UserException.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../bytecode/OpCode.hpp"
 #include "../runtime/VirtualMachine.hpp"
+#include "../runtime/utils/AsyncRejection.hpp"
 #include "../runtime/utils/ErrorLocationHelper.hpp"
 #include "../runtime/utils/UserThrow.hpp"
 
@@ -178,6 +180,25 @@ namespace vm::jit
             vm::runtime::utils::throwUserValue(*ctx->vm, ctx->program,
                                                static_cast<std::size_t>(ip), *exception);
         });
+    }
+
+    void jit_reject_async(JitContext* ctx)
+    {
+        if (!ctx->pendingException) return;
+        try
+        {
+            std::rethrow_exception(ctx->pendingException);
+        }
+        catch (const errors::UserException& e)
+        {
+            ctx->returnValue = vm::runtime::utils::rejectedPromiseFor(e);
+            ctx->hasReturnValue = true;
+        }
+        catch (...)
+        {
+            return;
+        }
+        ctx->pendingException = nullptr;
     }
 
     int64_t jit_raise_runtime_message(JitContext* ctx, uint64_t ip, const std::string& message)

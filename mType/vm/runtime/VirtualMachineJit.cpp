@@ -47,6 +47,8 @@ namespace vm::runtime
         // interpreted body calls escaped past that body's own `catch`.
         auto result = exceptionHandler->handleUserException(
             e, instructionPointer, currentFinallyOffset, savedCallStackDepth);
+        if (!result.handled && callStack.size() > savedCallStackDepth)
+            return rejectAsyncFrame(e);
         if (!result.handled || callStack.size() <= savedCallStackDepth)
             return false;
 

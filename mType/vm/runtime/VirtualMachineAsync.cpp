@@ -1,5 +1,7 @@
 #include "VirtualMachine.hpp"
 #include <cstddef>
+#include "executors/ControlFlowExecutor.hpp"
+#include "utils/AsyncRejection.hpp"
 #include "utils/ErrorLocationHelper.hpp"
 #include "utils/ExceptionHandler.hpp"
 #include "../../value/ValueShim.hpp"
@@ -194,6 +196,19 @@ namespace vm::runtime
         suspendedByAwait = true;
     }
 
+    bool VirtualMachine::rejectAsyncFrame(const errors::UserException& e)
+    {
+        if (callStack.empty()) return false;
+        const auto* running = executionCtx && executionCtx->program ? executionCtx->program : program;
+        const auto* function = running->getFunctionMeta(callStack.back().functionName);
+        if (!function || !function->isAsync) return false;
+
+        controlFlowExecutor->handleReturn();
+        stackManager->push(utils::rejectedPromiseFor(e));
+        instructionPointer++;
+        return true;
+    }
+
     void VirtualMachine::throwAwaitRejection(const PendingAwaitRejection& rejection,
                                              const bytecode::BytecodeProgram* prog,
                                              size_t awaitIP) const
@@ -295,6 +310,12 @@ namespace vm::runtime
                 {
                     auto handlerResult = exceptionHandler->handleUserException(
                         e, instructionPointer, currentFinallyOffset);
+                    // An async function the body called: its own promise is
+                    // rejected, the body goes on.
+                    if (!handlerResult.handled && callStack.size() > targetDepth + 1 && rejectAsyncFrame(e))
+                    {
+                        continue;
+                    }
                     if (!handlerResult.handled || callStack.size() < targetDepth)
                     {
                         throw;  // Caught below, will reject outerPromise.

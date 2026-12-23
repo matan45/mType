@@ -184,6 +184,9 @@ namespace vm::runtime
         // exception in the wrong frame (found by MYT-572, whose stream
         // terminals close their source in a finally).
         void enterFinallyWithPending(const errors::UserException& e, size_t finallyIP);
+        // No handler took `e`. When the top frame is an async function's, the
+        // function returns a promise rejected with it; false otherwise.
+        bool rejectAsyncFrame(const errors::UserException& e);
         void clearPendingException() noexcept;
         bool ownsPendingException() const noexcept
         {
@@ -645,7 +648,8 @@ namespace vm::runtime
                                            bool switchedProgram);
 
         // MYT-254 in-scope UserException dispatch path. Returns true if a
-        // frame above savedCallStackDepth handles the exception (caller
+        // frame above savedCallStackDepth handles the exception, or is an
+        // async function's that now returns a rejected promise (caller
         // should `continue` the loop); false if the exception must unwind
         // past the mini-interpret frame.
         bool tryDispatchInScopeJitUserException(

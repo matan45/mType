@@ -248,6 +248,7 @@ namespace vm::jit
         bool unreachable = false;
         // The compiled function returns void: callers discard its result.
         bool returnsVoid = false;
+        bool isAsyncFunction = false;
 
         // MYT-251 step 2: constants widened (64 → 256, 32 → 96) alone, with
         // the MYT-248/249/250 workaround (s.currentCompilingFn.empty() bail

@@ -139,6 +139,10 @@ namespace vm::jit
     int64_t jit_raise_runtime_error(JitContext* ctx, uint64_t ip, uint32_t kind);
     // MYT-625: THROW of the boxed Value at `exception`; always returns kJitFault.
     int64_t jit_throw_value(JitContext* ctx, const value::Value* exception, uint64_t ip);
+    // At every exit of a compiled async function: a script exception still
+    // pending becomes the function's result, a rejected promise, as in the
+    // interpreter. Other pending exceptions (an AWAIT deopt) stay pending.
+    void jit_reject_async(JitContext* ctx);
     // MYT-609: stores the interpreter's RuntimeException(message) at ip as the
     // pending exception; returns kJitFault.
     int64_t jit_raise_runtime_message(JitContext* ctx, uint64_t ip, const std::string& message);

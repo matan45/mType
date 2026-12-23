@@ -293,6 +293,7 @@ namespace vm::jit
             s.joinFacts = &joinFacts;
             s.backwardTargets = collectBackwardTargets(program, startOffset, startOffset + instrCount);
             s.returnsVoid = funcMeta.returnType == "void";
+            s.isAsyncFunction = funcMeta.isAsync;
 
             // MYT-207: expose the FuncNode's entry label so non-tail self-
             // recursive CALL sites can `cc.invoke(label, sig)` directly,
