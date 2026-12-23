@@ -1,4 +1,5 @@
 #include "ArrayCompiler.hpp"
+#include "NullableValueCheck.hpp"
 #include "VoidValueCheck.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -292,6 +293,7 @@ namespace vm::compiler::visitors
                 ::types::TypeConversionUtils::stringToValueType(elementType), "",
                 valueType, ctx.typeInference.inferExpressionClassName(node->getValue()),
                 ctx.typeInference.isEffectivelyNullLiteral(node->getValue()), node->getLocation());
+            NullableValueCheck::requireNonNull(ctx, node->getValue(), elementType, node->getLocation());
             return;
         }
         // MYT-600: a row of `Num[][]` is an array; rows are

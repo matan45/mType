@@ -251,7 +251,13 @@ namespace vm::compiler::visitors
             return true; // declared `?`, bound to `X?`, or declaration unknown
         }
         // MYT-280: `T item` may hold null when T may be instantiated nullable.
-        return typeParamNullability(target.owner->getGenericParameters(), target.declaredName) == 1;
+        // MYT-735: not where the receiver binds T, as `Box<Num>` does.
+        if (typeParamNullability(target.owner->getGenericParameters(), target.declaredName) != 1)
+        {
+            return false;
+        }
+        return isTypeParamInScope(ctx, target.typeName) ? typeParamInScopeMayBeNullable(ctx, target.typeName)
+                                                        : target.typeName == target.declaredName;
     }
 
     std::string FieldStoreCheck::substituteOwnerParameters(const std::string& receiverType,

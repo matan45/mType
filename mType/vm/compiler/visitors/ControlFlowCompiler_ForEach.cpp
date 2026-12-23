@@ -186,6 +186,8 @@ namespace vm::compiler::visitors
             }
         }
 
+        foreachSource::requireNonNullElement(ctx, collectionClassNameForFastPath, *node);
+
         if (isArrayType) {
             // === ARRAY FAST PATH ===
             // Counter-based iteration with ARRAY_GET.

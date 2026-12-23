@@ -1,7 +1,10 @@
 #include "ForEachSource.hpp"
 
+#include <optional>
 #include "GenericScopeHelper.hpp"
+#include "NullableValueCheck.hpp"
 #include "../../../ast/ASTNode.hpp"
+#include "../../../ast/nodes/statements/ForEachNode.hpp"
 #include "../../../ast/nodes/expressions/IndexAccessNode.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../constants/StdlibContract.hpp"
@@ -70,5 +73,25 @@ namespace vm::compiler::visitors::foreachSource
             "Type error: Cannot use for-each loop on type '" + sourceType + "' - the type parameter '" + name +
             "' is not bound to an Iterable. Declare it as '" + name + " extends Iterable<...>'",
             node->getLocation());
+    }
+
+    void requireNonNullElement(CompilerContext& ctx, const std::string& sourceType, const ast::ForEachNode& loop)
+    {
+        using ::types::TypeConversionUtils;
+        const auto& variable = loop.getVariableTypeInfo();
+        if (variable.isNullable || sourceType.empty())
+        {
+            return;
+        }
+        const std::string source = TypeConversionUtils::stripNullable(sourceType);
+        const auto element = TypeConversionUtils::hasArraySuffix(source)
+            ? std::optional<std::string>(source.substr(0, source.size() - 2))
+            : ctx.typeValidator.projectedIterableElement(source);
+        if (element)
+        {
+            NullableValueCheck::requireNonNullType(
+                ctx, *element, variable.className.empty() ? variable.toString() : variable.className,
+                loop.getLocation());
+        }
     }
 }

@@ -11,6 +11,7 @@
 #include "analysis/LibraryNativeCalls.hpp"
 #include "analysis/NestedReferenceCollector.hpp"
 #include "registration/InterfaceMetadataBuilder.hpp"
+#include "validation/DefiniteAssignmentPass.hpp"
 #include "validation/TypeUseBoundsPass.hpp"
 #include "visitors/GenericScopeHelper.hpp"
 #include <algorithm>
@@ -168,6 +169,9 @@ namespace vm::compiler
 
         // MYT-731: bounds need every class and its parents, imported ones too.
         validation::TypeUseBoundsPass::requireBounds(*environment, root);
+
+        // MYT-735: `A a;` holds null until it is assigned.
+        validation::DefiniteAssignmentPass::requireAssigned(root);
 
         // Fifth, validate field initialization dependencies (detect circular references)
         fieldInitValidator->validateFieldInitializations(root);

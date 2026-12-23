@@ -1,6 +1,5 @@
 #include "FunctionCallHelper.hpp"
 #include "ArrayLiteralRetype.hpp"
-#include "NullableValueCheck.hpp"
 #include "../types/NullableSpelling.hpp"
 #include "ParameterValidator.hpp"
 #include "../../../environment/registry/TypeCatalog.hpp"
@@ -292,8 +291,8 @@ namespace vm::compiler::visitors
             value::ValueType argType = ctx.typeInference.inferExpressionType(arguments[i].get());
 
             // Skip if type inference failed (expression is void or unknown).
-            const bool nullBranch = NullableValueCheck::isNullBranchIntoPrimitive(arguments[i].get(), expectedType);
-            if (argType == value::ValueType::VOID && !nullBranch)
+            const bool argIsNullable = ctx.typeInference.inferExpressionNullable(arguments[i].get());
+            if (argType == value::ValueType::VOID && !argIsNullable)
             {
                 continue;
             }
@@ -307,8 +306,7 @@ namespace vm::compiler::visitors
             if (!expectedIsNullable)
             {
                 bool isGenericParam = ::types::TypeConversionUtils::isGenericTypeParameter(expectedType);
-                if (!isGenericParam &&
-                    (nullBranch || ctx.typeInference.inferExpressionNullable(arguments[i].get())))
+                if (!isGenericParam && argIsNullable)
                 {
                     throw errors::TypeException(
                         "Cannot pass nullable value to non-nullable parameter " + std::to_string(i + 1) +
@@ -319,6 +317,10 @@ namespace vm::compiler::visitors
                 }
             }
 
+            if (argType == value::ValueType::VOID)
+            {
+                continue;
+            }
             std::string argTypeStr = ::types::TypeConversionUtils::getTypeDisplayName(argType);
 
             if (expectedType != "int" && expectedType != "float" &&

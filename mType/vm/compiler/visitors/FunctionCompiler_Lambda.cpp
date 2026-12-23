@@ -2,11 +2,13 @@
 #include "ExpectedTypeScope.hpp"
 #include "LambdaTarget.hpp"
 #include "../types/NullConditionFacts.hpp"
+#include "../validation/ReturnPathValidator.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 #include "../analysis/LambdaCaptureStability.hpp"
 #include "../analysis/NestedReferenceCollector.hpp"
 #include "../../../constants/SecurityConstants.hpp"
@@ -354,6 +356,7 @@ namespace vm::compiler::visitors
         }
         else
         {
+            requireLambdaResult(node);
             // New scope for the body so it can shadow captured variables.
             ctx.variableTracker.beginScope();
             body->accept(ctx.visitor);
@@ -366,6 +369,20 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::CREATE_PROMISE, node);
         }
         ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, node);
+    }
+
+    // MYT-735: a block that can end without a `return` gives null.
+    void FunctionCompiler::requireLambdaResult(const ast::LambdaNode* node) const
+    {
+        const std::string returnType = effectiveReturnType();
+        if (!returnType.empty() && returnType != "void" &&
+            !::types::TypeConversionUtils::isNullableType(ctx.functionFrameManager.currentFrame().returnType) &&
+            !::types::TypeConversionUtils::isNullableType(returnType))
+        {
+            validation::ReturnPathValidator::validateMethodReturns(
+                node->getBody(), value::ValueType::OBJECT, returnType, returnType, node->getLocation(),
+                "Lambda returning");
+        }
     }
 
     void FunctionCompiler::compileLambdaResult(ast::ASTNode* node, ast::ASTNode* result)

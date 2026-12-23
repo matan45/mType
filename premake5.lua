@@ -664,6 +664,12 @@ project "mtype-language-server-lib"
       "mType/vm/compiler/types/GenericBoundChecker.cpp",
       "mType/vm/compiler/validation/TypeUseBoundsPass.cpp",
 
+      -- MYT-735: the definite-assignment check, shared the same way.
+      "mType/vm/compiler/analysis/ClosureAssignmentScan.cpp",
+      "mType/vm/compiler/types/TypeParameterNullability.cpp",
+      "mType/vm/compiler/validation/DefiniteAssignmentPass.cpp",
+      "mType/vm/compiler/validation/DefiniteAssignmentPass_Flow.cpp",
+
       "mType/environment/registry/FunctionDefinition.cpp",
       "mType/environment/registry/VariableDefinition.cpp",
       "mType/environment/registry/ClassDefinition.cpp",

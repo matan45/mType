@@ -23,10 +23,25 @@ namespace vm::compiler::visitors
         {
             return;
         }
-        if (!ctx.typeInference.inferExpressionNullable(value) && !isNullBranchIntoPrimitive(value, target))
+        if (ctx.typeInference.inferExpressionNullable(value))
         {
-            return;
+            reject(target, location);
         }
+    }
+
+    void NullableValueCheck::requireNonNullType(CompilerContext& ctx, const std::string& valueTypeName,
+                                                const std::string& targetTypeName,
+                                                const ast::SourceLocation& location)
+    {
+        if (::types::TypeConversionUtils::isNullableType(valueTypeName) &&
+            !typeParamInScopeMayBeNullable(ctx, targetTypeName))
+        {
+            reject(targetTypeName, location);
+        }
+    }
+
+    void NullableValueCheck::reject(const std::string& target, const ast::SourceLocation& location)
+    {
         // A primitive cannot be declared `?` (MT-E0005), so that advice is left out.
         const bool primitive = types::NullableSpelling::isPrimitive(target);
         throw errors::TypeException(
@@ -34,11 +49,5 @@ namespace vm::compiler::visitors
             (primitive ? std::string("Add a null check first.")
                        : "Add a null check, or use '" + target + "?' to make it nullable."),
             location);
-    }
-
-    bool NullableValueCheck::isNullBranchIntoPrimitive(ast::ASTNode* value, const std::string& targetTypeName)
-    {
-        return types::NullableSpelling::isPrimitive(targetTypeName) &&
-               types::TypeInferenceEngine::hasNullLiteralBranch(value);
     }
 }

@@ -1,6 +1,8 @@
 #include "TypeInferenceEngine.hpp"
 #include "DeclaredParent.hpp"
+#include "NullConditionFacts.hpp"
 #include "NullFactKey.hpp"
+#include "NullableSpelling.hpp"
 #include "GetClassIntrinsic.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
@@ -17,6 +19,7 @@
 #include "../../../ast/nodes/expressions/AwaitExpression.hpp"
 #include "../../../ast/nodes/expressions/IndexAccessNode.hpp"
 #include "../../../ast/nodes/expressions/ArrayLiteralNode.hpp"
+#include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
 #include "../../../ast/nodes/classes/NewNode.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
@@ -311,6 +314,50 @@ namespace vm::compiler::types
         return "this." + key;
     }
 
+    bool TypeInferenceEngine::inferFunctionCallNullable(ast::FunctionCallNode* funcCall) const
+    {
+        if (auto* onThis = callOnThis(funcCall))
+        {
+            return inferMethodCallNullable(onThis);
+        }
+        const auto* funcMeta = program.getFunction(callNameInContext(funcCall));
+        if (!funcMeta || funcMeta->returnType.empty())
+        {
+            return false;
+        }
+        // `T` returned by `id<Apple?>(x)` is an `Apple?`.
+        const auto bound = substituteCallTypeArguments(
+            funcMeta->returnType, funcMeta->genericTypeParameters, funcCall->getGenericTypeArguments());
+        return ::types::TypeConversionUtils::isNullableType(bound.value_or(funcMeta->returnType));
+    }
+
+    bool TypeInferenceEngine::inferCastNullable(ast::CastExpression* castExpr) const
+    {
+        const auto* target = castExpr->getTargetType();
+        if (target && target->isNullable())
+        {
+            return true;
+        }
+        // `(int) null` is not a null: the cast itself fails.
+        return !(target && NullableSpelling::isPrimitive(target->toString())) &&
+               inferExpressionNullable(castExpr->getExpression());
+    }
+
+    bool TypeInferenceEngine::inferTernaryNullable(ast::nodes::expressions::TernaryExpNode* ternary) const
+    {
+        const NullConditionFacts facts = analyzeNullCondition(ternary->getCondition());
+        const auto armNullable = [this](ast::ASTNode* arm, const std::vector<std::string>& nonNull) {
+            if (!nullNarrowingTracker)
+            {
+                return inferExpressionNullable(arm);
+            }
+            ScopedNullNarrowing narrowing(*nullNarrowingTracker, nonNull);
+            return inferExpressionNullable(arm);
+        };
+        return armNullable(ternary->getTrueExpression(), facts.whenTrueNonNull) ||
+               armNullable(ternary->getFalseExpression(), facts.whenFalseNonNull);
+    }
+
     bool TypeInferenceEngine::inferExpressionNullable(ast::ASTNode* node) const
     {
         if (!node) return false;
@@ -352,36 +399,19 @@ namespace vm::compiler::types
             return inferVariableNullable(varNode);
         }
 
-        // MYT-220: a cast cannot launder a literal null into a non-nullable
-        // value; the literal-null path must always report nullable.
         if (auto* castExpr = dynamic_cast<ast::CastExpression*>(node))
         {
-            if (isEffectivelyNullLiteral(castExpr))
-            {
-                return true;
-            }
-            if (castExpr->getTargetType())
-            {
-                return castExpr->getTargetType()->isNullable();
-            }
-            return false;
+            return inferCastNullable(castExpr);
+        }
+
+        if (auto* ternary = dynamic_cast<ast::nodes::expressions::TernaryExpNode*>(node))
+        {
+            return inferTernaryNullable(ternary);
         }
 
         if (auto* funcCall = dynamic_cast<ast::FunctionCallNode*>(node))
         {
-            if (auto* onThis = callOnThis(funcCall))
-            {
-                return inferMethodCallNullable(onThis);
-            }
-            const auto* funcMeta = program.getFunction(callNameInContext(funcCall));
-            if (funcMeta && !funcMeta->returnType.empty())
-            {
-                // `T` returned by `id<Apple?>(x)` is an `Apple?`.
-                const auto bound = substituteCallTypeArguments(
-                    funcMeta->returnType, funcMeta->genericTypeParameters, funcCall->getGenericTypeArguments());
-                return ::types::TypeConversionUtils::isNullableType(bound.value_or(funcMeta->returnType));
-            }
-            return false;
+            return inferFunctionCallNullable(funcCall);
         }
 
         if (auto* methodCall = dynamic_cast<ast::MethodCallNode*>(node))

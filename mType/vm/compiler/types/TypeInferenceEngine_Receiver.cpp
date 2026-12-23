@@ -246,27 +246,18 @@ namespace vm::compiler::types
     std::vector<bool> TypeInferenceEngine::interfaceMethodParametersTakeNull(
         const std::string& receiverType, const std::string& methodName, size_t argCount) const
     {
-        const InterfaceMethod method =
-            findInterfaceMethod(::types::TypeConversionUtils::stripNullable(receiverType), methodName, argCount);
+        const std::string receiver = ::types::TypeConversionUtils::stripNullable(receiverType);
+        const InterfaceMethod method = findInterfaceMethod(receiver, methodName, argCount);
         std::vector<bool> takesNull;
         if (!method.signature)
         {
             return takesNull;
         }
-        std::unordered_set<std::string> typeParameters;
-        for (const auto& param : method.owner->getGenericParameters())
-        {
-            typeParameters.insert(param.name);
-        }
-        for (const auto& param : method.signature->genericParameters)
-        {
-            typeParameters.insert(param.name);
-        }
         for (size_t i = 0; i < method.signature->parameters.size(); ++i)
         {
             const auto& type = method.signature->parameters[i].second;
             takesNull.push_back(method.signature->isParameterNullable(i) ||
-                                (type && typeParameters.count(type->toString()) > 0));
+                                (type && memberTypeNullable(type->toString(), receiver, method.owner->getName())));
         }
         return takesNull;
     }

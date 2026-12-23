@@ -10,6 +10,7 @@
 #include "../../../ast/nodes/expressions/IndexAccessNode.hpp"
 #include "../../../ast/nodes/expressions/ArrayLiteralNode.hpp"
 #include "../../../ast/nodes/expressions/ArrayCreationNode.hpp"
+#include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
 #include "../../../ast/nodes/classes/NewNode.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
@@ -392,7 +393,14 @@ namespace vm::compiler::types
         std::string trueClassName = inferExpressionClassName(ternary->getTrueExpression());
         std::string falseClassName = inferExpressionClassName(ternary->getFalseExpression());
 
-        if (!trueClassName.empty() && trueClassName == falseClassName) {
+        if (trueClassName == falseClassName) {
+            return trueClassName;
+        }
+        // MYT-735: null beside a class or an array.
+        if (dynamic_cast<ast::NullNode*>(ternary->getTrueExpression())) {
+            return falseClassName;
+        }
+        if (dynamic_cast<ast::NullNode*>(ternary->getFalseExpression())) {
             return trueClassName;
         }
 

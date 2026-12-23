@@ -359,10 +359,7 @@ namespace vm::compiler::types
             return std::nullopt;
         }
         const auto arguments = ::types::TypeSubstitutionService().extractTypeArguments(*projected);
-        // MYT-499: the element of an `Iterable<Apple?>` is typed Apple; for-each
-        // does not check elements for null.
-        return arguments.empty() ? std::string("Object")
-                                 : ::types::TypeConversionUtils::stripNullable(arguments.front());
+        return arguments.empty() ? std::string("Object") : arguments.front();
     }
 
     void TypeValidator::requireIterableByName(
@@ -456,7 +453,9 @@ namespace vm::compiler::types
 
         std::string elementType;
         if (auto projected = projectedIterableElement(sourceType)) {
-            elementType = *projected;
+            // MYT-499: the element of an `Iterable<Apple?>` is typed Apple.
+            // Whether it may be null is foreachSource::requireNonNullElement's.
+            elementType = ::types::TypeConversionUtils::stripNullable(*projected);
         } else {
             // A raw generic type (`ArrayList` without arguments) has no
             // projection; it keeps the by-name rules.

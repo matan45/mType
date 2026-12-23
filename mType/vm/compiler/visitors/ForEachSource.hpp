@@ -48,4 +48,9 @@ namespace vm::compiler::visitors::foreachSource
     // was the bound one.
     std::string iterableBoundOfTypeParameter(CompilerContext& ctx, const std::string& sourceType,
                                              ast::ASTNode* node);
+
+    // MYT-735: the elements of an `Iterable<Apple?>` may be null, so the loop
+    // variable must be declared `Apple?`. `sourceType` is an array type or an
+    // Iterable's; an unknown one is not checked.
+    void requireNonNullElement(CompilerContext& ctx, const std::string& sourceType, const ast::ForEachNode& loop);
 }

@@ -144,10 +144,9 @@ namespace vm::compiler::types
             const std::string& receiverType, const std::string& methodName, size_t argCount) const;
 
         // MYT-615: whether each parameter of that same interface method takes
-        // null: it is declared `?`, or its declared type is a bare type
-        // parameter (`T item`), which a class receiver does not check either
-        // (ParameterValidator::validateGenericParameter). Empty when the
-        // receiver is not an interface or has no such method.
+        // null: it is declared `?`, or it is a type parameter the receiver
+        // binds to a nullable type (`T item` of a `Sink<Apple?>`). Empty when
+        // the receiver is not an interface or has no such method.
         std::vector<bool> interfaceMethodParametersTakeNull(
             const std::string& receiverType, const std::string& methodName, size_t argCount) const;
 
@@ -179,12 +178,9 @@ namespace vm::compiler::types
         // nullable target — null-assignment validation must see through them.
         static bool isEffectivelyNullLiteral(ast::ASTNode* node);
 
-        // MYT-720: `node` is a ternary with a literal null in a branch, at any
-        // depth (`c ? null : 1`), so it cannot go into a primitive.
-        static bool hasNullLiteralBranch(ast::ASTNode* node);
-
-        // Set null narrowing tracker for smart cast awareness
-        void setNullNarrowingTracker(const NullNarrowingTracker* tracker);
+        // Set null narrowing tracker for smart cast awareness. Inference opens
+        // and closes scopes in it (the arms of a conditional expression).
+        void setNullNarrowingTracker(NullNarrowingTracker* tracker);
 
         // Set generic type bindings stack (reference to context's stack)
         void setGenericTypeBindingsStack(const std::vector<std::unordered_map<std::string, std::string>>* stack);
@@ -213,7 +209,7 @@ namespace vm::compiler::types
         std::shared_ptr<environment::Environment> environment;
         const variables::VariableTracker& variableTracker;
         const variables::GlobalVariableRegistry& globalRegistry;
-        const NullNarrowingTracker* nullNarrowingTracker = nullptr;
+        NullNarrowingTracker* nullNarrowingTracker = nullptr;
         const std::vector<std::unordered_map<std::string, std::string>>* genericTypeBindingsStack = nullptr;
         const std::unordered_map<const ast::ASTNode*, std::string>* resolvedFunctionCallTypes = nullptr;  // PHASE 3
         ast::ClassNode* currentClassNode = nullptr;  // Current class context for field lookup
@@ -455,6 +451,11 @@ namespace vm::compiler::types
                                                           ast::MethodCallNode* methodCall) const;
         bool inferMethodCallNullable(ast::MethodCallNode* methodCall) const;
         bool inferMemberAccessNullable(ast::MemberAccessNode* memberAccess) const;
+        bool inferFunctionCallNullable(ast::FunctionCallNode* funcCall) const;
+        // MYT-735: a cast changes the class of a value, not whether it is null.
+        bool inferCastNullable(ast::CastExpression* castExpr) const;
+        // MYT-735: null in either arm, each under what the condition checked.
+        bool inferTernaryNullable(ast::nodes::expressions::TernaryExpNode* ternary) const;
 
         // MYT-727: a member of type `T` may be null on a `Holder<Apple?>`. The
         // declared type is read through the receiver (applyReceiverTypeArguments);

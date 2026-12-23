@@ -12,7 +12,6 @@
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../ast/nodes/functions/ReturnNode.hpp"
 #include "ArrayLiteralRetype.hpp"
-#include "NullableValueCheck.hpp"
 #include "../types/NullableSpelling.hpp"
 #include "BoxUnboxing.hpp"
 #include "ExpectedTypeScope.hpp"
@@ -89,15 +88,6 @@ namespace vm::compiler::visitors
             }
         }
 
-        // A lambda may give null for an object: Map.computeIfPresent removes
-        // the key then, and its function type does not say `V?`.
-        if (ctx.functionFrameManager.isInLambda())
-        {
-            const value::ValueType resultType = declaredTypeToValueType(validationReturnType);
-            returnTypeNullable = returnTypeNullable || resultType == value::ValueType::OBJECT ||
-                resultType == value::ValueType::ARRAY;
-        }
-
         if (returnValue)
         {
             // MYT-613: `return <value>;` where there is nothing to return to.
@@ -125,8 +115,7 @@ namespace vm::compiler::visitors
                 ::types::TypeConversionUtils::isGenericTypeParameter(expectedReturnType)
                 && isGenericParamWithPossiblyNullableInstantiation(expectedReturnType);
             if (!returnTypeNullable && !skipForGeneric &&
-                (ctx.typeInference.inferExpressionNullable(returnValue) ||
-                 NullableValueCheck::isNullBranchIntoPrimitive(returnValue, validationReturnType)))
+                ctx.typeInference.inferExpressionNullable(returnValue))
             {
                 throw errors::TypeException(
                     "Cannot return nullable value from function with non-nullable return type '" +
