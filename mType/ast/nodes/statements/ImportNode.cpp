@@ -71,14 +71,14 @@ namespace ast::nodes::statements
         libraryName = name;
     }
 
-    const std::unordered_map<std::string, std::string>& ImportNode::getSymbolAliases() const
+    const std::vector<std::pair<std::string, std::string>>& ImportNode::getSymbolAliases() const
     {
         return symbolAliases;
     }
 
     void ImportNode::addSymbolAlias(const std::string& original, const std::string& alias)
     {
-        symbolAliases[original] = alias;
+        symbolAliases.emplace_back(original, alias);
     }
 
     ASTNode* ImportNode::getImportedAST() const

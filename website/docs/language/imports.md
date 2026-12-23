@@ -33,6 +33,7 @@ Gives the imported class, interface or function another name in this file.
 
 - The alias belongs to the file that imports it. Other files do not see it, and at run time the class keeps its own name: `getClass().getName()` answers `Int`, and `Class.forName("MyInt")` finds nothing.
 - Write the import above the first use of the alias.
+- One list can give a symbol several names: `import { Int, Int as MyInt, Int as Whole } from "lib/primitives/Int.mt";`. All of them mean the same class.
 - A class, interface, annotation, function or type parameter of the file cannot take the alias's name.
 - An alias avoids a clash with a name of your own, not a clash between two libraries: a program holds one class of a name, so importing `Vector2` from two libraries is an error, with or without aliases.
 
