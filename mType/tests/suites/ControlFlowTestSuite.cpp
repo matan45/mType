@@ -552,5 +552,6 @@ namespace tests::testSuite
         addTestFromFile("MYT-667 Error Location Inside A Long Chain",
                         errorPath + "longChainErrorLocation.mt", TestType::ERROR_EXPECTED,
                         "longChainErrorLocation.mt:155:");
+        addChainCompileTimeTests();
     }
 }
