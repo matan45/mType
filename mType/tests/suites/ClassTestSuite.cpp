@@ -891,5 +891,7 @@ namespace tests::testSuite
                         passPath + "stringReceiverEqualsHot.mt");
         addOutputVerificationTest("Equals Overload Runs For Its Own Type Only",
                         passPath + "equalsOverloadArgument.mt");
+        addOutputVerificationTest("Generated Equality With Values That Are No Objects",
+                        passPath + "generatedEqualsOtherKinds.mt");
     }
 }

@@ -141,7 +141,7 @@ namespace vm::jit
 
         int64_t h = 1;
 
-        if (auto* raw = value::asObjectInstanceRaw(*receiver))
+        if (auto* raw = value::isAnyObject(*receiver) ? value::asObjectInstanceRaw(*receiver) : nullptr)
         {
             if (!raw->hasFieldVector()) return h;
             for (uint64_t i = 0; i < fieldCount; ++i)
@@ -175,7 +175,8 @@ namespace vm::jit
                               const uint64_t* slots)
     {
         if (!thisVal || !otherVal || !className) return 0;
-        if (value::isNullType(*otherVal)) return 0;
+        // A value object, an array or a lambda has no ObjectInstance to read.
+        if (!value::isAnyObject(*otherVal) || !value::isAnyObject(*thisVal)) return 0;
 
         auto* thisRaw = value::asObjectInstanceRaw(*thisVal);
         auto* otherRaw = value::asObjectInstanceRaw(*otherVal);

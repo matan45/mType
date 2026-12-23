@@ -150,7 +150,7 @@ namespace vm::runtime
         // Hot path is ObjectInstance (heap); ValueObject is secondary for
         // value-class receivers (none in Phase 1's gate, but cheap to support
         // for future-proofing).
-        auto* objRaw = value::asObjectInstanceRaw(receiverValue);
+        auto* objRaw = value::isAnyObject(receiverValue) ? value::asObjectInstanceRaw(receiverValue) : nullptr;
         if (objRaw && objRaw->hasFieldVector())
         {
             for (size_t i = 0; i < fieldCount; ++i)
@@ -197,8 +197,10 @@ namespace vm::runtime
         value::Value thisValue = context.stackManager->pop();
 
         // Null other → not equal. Class-mismatch → not equal. The synthesized
-        // body's `isClassOf <Owner>` guard collapses into this check.
-        if (value::isNullType(otherValue))
+        // body's `isClassOf <Owner>` guard collapses into this check. A value
+        // object, an array or a lambda is no instance of Owner either, and
+        // has no ObjectInstance to read.
+        if (!value::isAnyObject(otherValue) || !value::isAnyObject(thisValue))
         {
             context.stackManager->push(value::Value(false));
             return;
