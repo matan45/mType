@@ -1,8 +1,8 @@
-// MYT-716 canary (skipped until fixed; found by MYT-659, MYT-686 AC1): an
+// MYT-716 (found by MYT-659, MYT-686 AC1): an
 // async method invoked reflectively from a script function suspends on a
-// pending await and is resumed later by the event loop. Expected: it resumes
+// pending await and is resumed later by the event loop. It resumes
 // with its own arguments, and the caller's await gets its value, as for a
-// direct call of the same method. Today it never resumes (HEAD) or resumes
+// direct call of the same method. It never resumed, or resumed
 // with a wrong local (no Method.invoke frame since MYT-659).
 import * from "../../lib/reflect/Class.mt";
 import { Int } from "../../lib/primitives/Int.mt";

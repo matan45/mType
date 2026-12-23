@@ -428,7 +428,7 @@ namespace tests::testSuite
         constexpr bool kMyt551Fixed = true;   // closed generic construction
         constexpr bool kMyt554Fixed = true;   // annotation API completeness
         constexpr bool kMyt647Fixed = true;   // async invoke result is a Promise of a Promise
-        constexpr bool kMyt716Fixed = false;  // async invoke that suspends on a pending await
+        constexpr bool kMyt716Fixed = true;   // async invoke that suspends on a pending await
 
         addCanary(kMyt543Fixed, "MYT-543 Mirror Identity getClass", "mirrorIdentityGetClass.mt",
                   "every forName/getClass call builds a new Class wrapper, so == is false");
