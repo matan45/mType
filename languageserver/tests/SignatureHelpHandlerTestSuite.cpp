@@ -388,6 +388,21 @@ void SignatureHelpHandlerTestSuite::registerTests(LspTestHarness& harness) {
     registerConstructorTests(harness);
     registerMethodTests(harness);
     registerSelectionTests(harness);
+
+    harness.addTest("MYT-718 bare call of an inherited method, before a function of that name", []() {
+        const std::string source =
+            "class Box<T> {\n"
+            "    public function put(T value): void {}\n"
+            "}\n"
+            "class Num {}\n"
+            "function put(string text): void {}\n"
+            "class NumBox extends Box<Num> {\n"
+            "    public function run(): void { put(new Num()); }\n"
+            "    public static function top(): void { put(\"\"); }\n"
+            "}\n";
+        requireOnly(helpAt(source, 6, 38), "public Box::put(Num value) : void", "in an instance method");
+        requireOnly(helpAt(source, 7, 45), "function put(string text) : void", "in a static method");
+    });
 }
 
 } // namespace mtype::lsp::test

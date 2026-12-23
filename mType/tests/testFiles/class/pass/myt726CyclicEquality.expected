@@ -1,0 +1,4 @@
+itself: true true
+self cycles: true false
+same hash: true
+pairs: true false

@@ -129,6 +129,6 @@ namespace vm::jit
     {
         if (!s.typeFeedback) return false;
         auto& table = s.typeFeedback->getICTable();
-        return table.hasTypeFeedback(s.currentIP) && table.getTypeFeedback(s.currentIP).specialized;
+        return table.hasTypeFeedback(s.program.siteKey(s.currentIP)) && table.getTypeFeedback(s.program.siteKey(s.currentIP)).specialized;
     }
 }

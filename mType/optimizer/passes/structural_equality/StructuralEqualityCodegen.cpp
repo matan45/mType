@@ -12,15 +12,16 @@
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/BoolNode.hpp"
 #include "../../../ast/nodes/expressions/CastExpression.hpp"
-#include "../../../ast/nodes/expressions/InstanceOfExpression.hpp"
 #include "../../../ast/nodes/expressions/IntegerNode.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../ast/nodes/expressions/UnaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
+#include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../ast/nodes/functions/ReturnNode.hpp"
 #include "../../../ast/nodes/statements/AssignmentNode.hpp"
 #include "../../../ast/nodes/statements/BlockNode.hpp"
 #include "../../../ast/nodes/statements/IfNode.hpp"
+#include "../../../constants/CallConstants.hpp"
 #include "../../../token/TokenType.hpp"
 #include "../../../value/ValueType.hpp"
 
@@ -242,6 +243,64 @@ namespace optimizer::passes::structural_equality
 
         // ---- equals component synthesis ---------------------------------
 
+        // The early-out of a reference field that may be null on either side.
+        std::unique_ptr<ASTNode> makeNullGuardedInequality(const FieldNode* field, const std::string& castedLocal)
+        {
+            // If both null, equal (skip early-out). If one null,
+            // not equal (emit return false). Else compare via
+            // .equals(). To keep op count down we lower this as:
+            //   if (this.f == null) {
+            //       if (o.f != null) return false;
+            //   } else {
+            //       if (o.f == null) return false;
+            //       if (!this.f.equals(o.f)) return false;
+            //   }
+            // Without the second test an equals(Int) got the null.
+            auto thisIsNull = makeBinary(
+                makeThisField(field->getName()),
+                TokenType::EQUALS,
+                std::make_unique<NullNode>());
+            auto otherNotNull = makeBinary(
+                makeOtherField(castedLocal, field->getName()),
+                TokenType::NOT_EQUALS,
+                std::make_unique<NullNode>());
+
+            std::vector<std::unique_ptr<ASTNode>> innerThenStmts;
+            innerThenStmts.push_back(std::make_unique<ReturnNode>(
+                std::make_unique<BoolNode>(false)));
+            auto thenIf = std::make_unique<IfNode>(
+                std::move(otherNotNull),
+                std::make_unique<BlockNode>(std::move(innerThenStmts)));
+
+            std::vector<std::unique_ptr<ASTNode>> thenStmts;
+            thenStmts.push_back(std::move(thenIf));
+
+            auto eqCall = makeMethodCall1Arg(
+                makeThisField(field->getName()), "equals",
+                makeOtherField(castedLocal, field->getName()));
+            auto notEq = std::make_unique<UnaryExpNode>(TokenType::NOT, std::move(eqCall));
+            std::vector<std::unique_ptr<ASTNode>> innerElseThenStmts;
+            innerElseThenStmts.push_back(std::make_unique<ReturnNode>(
+                std::make_unique<BoolNode>(false)));
+            auto elseIf = std::make_unique<IfNode>(
+                std::move(notEq),
+                std::make_unique<BlockNode>(std::move(innerElseThenStmts)));
+
+            std::vector<std::unique_ptr<ASTNode>> otherNullStmts;
+            otherNullStmts.push_back(std::make_unique<ReturnNode>(std::make_unique<BoolNode>(false)));
+            std::vector<std::unique_ptr<ASTNode>> elseStmts;
+            elseStmts.push_back(std::make_unique<IfNode>(
+                makeBinary(makeOtherField(castedLocal, field->getName()), TokenType::EQUALS,
+                           std::make_unique<NullNode>()),
+                std::make_unique<BlockNode>(std::move(otherNullStmts))));
+            elseStmts.push_back(std::move(elseIf));
+
+            return std::make_unique<IfNode>(
+                std::move(thisIsNull),
+                std::make_unique<BlockNode>(std::move(thenStmts)),
+                std::make_unique<BlockNode>(std::move(elseStmts)));
+        }
+
         // For each field, emit `if (<this.f != o.f>) return false;`.
         // NOTE: FLOAT/BOOL fall into the same fast `!=` branch below but
         // are unreachable in Phase 1 (Policy gates them out). Pre-staged
@@ -266,65 +325,7 @@ namespace optimizer::passes::structural_equality
                 // OBJECT: !(this.f.equals(o.f)) — but null-guard if nullable.
                 if (isFieldNullable(field, owner))
                 {
-                    // If both null, equal (skip early-out). If one null,
-                    // not equal (emit return false). Else compare via
-                    // .equals(). To keep op count down we lower this as:
-                    //   if (this.f == null) {
-                    //       if (o.f != null) return false;
-                    //   } else {
-                    //       if (o.f == null) return false;
-                    //       if (!this.f.equals(o.f)) return false;
-                    //   }
-                    auto thisIsNull = makeBinary(
-                        makeThisField(field->getName()),
-                        TokenType::EQUALS,
-                        std::make_unique<NullNode>());
-                    auto otherNotNull = makeBinary(
-                        makeOtherField(castedLocal, field->getName()),
-                        TokenType::NOT_EQUALS,
-                        std::make_unique<NullNode>());
-
-                    std::vector<std::unique_ptr<ASTNode>> innerThenStmts;
-                    innerThenStmts.push_back(std::make_unique<ReturnNode>(
-                        std::make_unique<BoolNode>(false)));
-                    auto thenIf = std::make_unique<IfNode>(
-                        std::move(otherNotNull),
-                        std::make_unique<BlockNode>(std::move(innerThenStmts)));
-
-                    std::vector<std::unique_ptr<ASTNode>> thenStmts;
-                    thenStmts.push_back(std::move(thenIf));
-
-                    auto eqCall = makeMethodCall1Arg(
-                        makeThisField(field->getName()), "equals",
-                        makeOtherField(castedLocal, field->getName()));
-                    auto notEq = std::make_unique<UnaryExpNode>(TokenType::NOT, std::move(eqCall));
-                    std::vector<std::unique_ptr<ASTNode>> innerElseThenStmts;
-                    innerElseThenStmts.push_back(std::make_unique<ReturnNode>(
-                        std::make_unique<BoolNode>(false)));
-                    auto elseIf = std::make_unique<IfNode>(
-                        std::move(notEq),
-                        std::make_unique<BlockNode>(std::move(innerElseThenStmts)));
-
-                    // A class's own equals(T other) need not take null
-                    // (Int's reads other.value).
-                    auto otherIsNull = makeBinary(
-                        makeOtherField(castedLocal, field->getName()),
-                        TokenType::EQUALS,
-                        std::make_unique<NullNode>());
-                    std::vector<std::unique_ptr<ASTNode>> otherNullStmts;
-                    otherNullStmts.push_back(std::make_unique<ReturnNode>(
-                        std::make_unique<BoolNode>(false)));
-
-                    std::vector<std::unique_ptr<ASTNode>> elseStmts;
-                    elseStmts.push_back(std::make_unique<IfNode>(
-                        std::move(otherIsNull),
-                        std::make_unique<BlockNode>(std::move(otherNullStmts))));
-                    elseStmts.push_back(std::move(elseIf));
-
-                    return std::make_unique<IfNode>(
-                        std::move(thisIsNull),
-                        std::make_unique<BlockNode>(std::move(thenStmts)),
-                        std::make_unique<BlockNode>(std::move(elseStmts)));
+                    return makeNullGuardedInequality(field, castedLocal);
                 }
                 // Non-nullable object: !this.f.equals(o.f)
                 auto eqCall = makeMethodCall1Arg(
@@ -339,6 +340,36 @@ namespace optimizer::passes::structural_equality
             return std::make_unique<IfNode>(
                 std::move(condition),
                 std::make_unique<BlockNode>(std::move(thenStmts)));
+        }
+
+        // ---- equals class guard -----------------------------------------
+
+        // if (!super.equals(other)) return false;, or at the root of the chain
+        // if (!__sameClass(this, other)) return false;
+        // The same runtime class on both sides, as Object's default asks: with
+        // `other isClassOf Owner` an A equalled a B extends A with the same
+        // fields, and the B did not equal the A. A parent's pair is generated
+        // too (enforceParentConflictRule), so super.equals has asked already.
+        std::unique_ptr<ASTNode> makeClassGuard(bool composeWithSuper)
+        {
+            std::vector<std::unique_ptr<ASTNode>> guardArgs;
+            std::unique_ptr<ASTNode> guard;
+            if (composeWithSuper)
+            {
+                guardArgs.push_back(std::make_unique<VariableNode>("other"));
+                guard = std::make_unique<SuperMethodCallNode>("equals", std::move(guardArgs));
+            }
+            else
+            {
+                guardArgs.push_back(std::make_unique<VariableNode>("this"));
+                guardArgs.push_back(std::make_unique<VariableNode>("other"));
+                guard = std::make_unique<FunctionCallNode>(constants::call::SAME_CLASS_NATIVE, std::move(guardArgs));
+            }
+            std::vector<std::unique_ptr<ASTNode>> earlyFalseStmts;
+            earlyFalseStmts.push_back(std::make_unique<ReturnNode>(std::make_unique<BoolNode>(false)));
+            return std::make_unique<IfNode>(
+                std::make_unique<UnaryExpNode>(TokenType::NOT, std::move(guard)),
+                std::make_unique<BlockNode>(std::move(earlyFalseStmts)));
         }
     } // anonymous namespace
 
@@ -407,39 +438,7 @@ namespace optimizer::passes::structural_equality
         const std::string castedLocal = "__o";
         std::vector<std::unique_ptr<ASTNode>> stmts;
 
-        // if (!(other isClassOf <Owner>)) return false;
-        auto ownerType = std::make_shared<GenericType>(owner->getClassName());
-        auto instanceCheck = std::make_unique<InstanceOfExpression>(
-            std::make_unique<VariableNode>("other"), ownerType);
-        auto notInstance = std::make_unique<UnaryExpNode>(
-            TokenType::NOT, std::move(instanceCheck));
-
-        std::vector<std::unique_ptr<ASTNode>> earlyFalseStmts;
-        earlyFalseStmts.push_back(std::make_unique<ReturnNode>(
-            std::make_unique<BoolNode>(false)));
-        stmts.push_back(std::make_unique<IfNode>(
-            std::move(notInstance),
-            std::make_unique<BlockNode>(std::move(earlyFalseStmts))));
-
-        // if (composeWithSuper) { if (!super.equals(other)) return false; }
-        // The parent's synthesized equals already checks `other isClassOf
-        // Parent` (which any Owner instance satisfies, since Owner extends
-        // Parent), then compares the parent's own fields. This composes
-        // child checks on top.
-        if (composeWithSuper)
-        {
-            std::vector<std::unique_ptr<ASTNode>> superArgs;
-            superArgs.push_back(std::make_unique<VariableNode>("other"));
-            auto superCall = std::make_unique<SuperMethodCallNode>("equals", std::move(superArgs));
-            auto notSuper = std::make_unique<UnaryExpNode>(
-                TokenType::NOT, std::move(superCall));
-            std::vector<std::unique_ptr<ASTNode>> superFalseStmts;
-            superFalseStmts.push_back(std::make_unique<ReturnNode>(
-                std::make_unique<BoolNode>(false)));
-            stmts.push_back(std::make_unique<IfNode>(
-                std::move(notSuper),
-                std::make_unique<BlockNode>(std::move(superFalseStmts))));
-        }
+        stmts.push_back(makeClassGuard(composeWithSuper));
 
         // <Owner> __o = (<Owner>)other;
         auto castType = selfType(owner);

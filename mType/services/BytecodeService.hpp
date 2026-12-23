@@ -5,6 +5,7 @@
 #include <unordered_map>
 #include "../environment/Environment.hpp"
 #include "../vm/bytecode/BytecodeProgram.hpp"
+#include "PendingAnnotationChecks.hpp"
 
 namespace vm::runtime
 {
@@ -33,6 +34,8 @@ namespace services
         OptimizationService* optimizationService;
         std::shared_ptr<vm::runtime::VirtualMachine> vm;
         ScriptAPI* scriptAPI;  // For updating bytecode program reference
+        std::shared_ptr<PendingAnnotationChecks> pendingAnnotationChecks =
+            std::make_shared<PendingAnnotationChecks>();  // MYT-719
 
         // Register classes from bytecode metadata into environment
         // MYT-556: `program` (the classes' own) gives each its source file.
@@ -52,6 +55,10 @@ namespace services
         // and interfaces first. What needs every definition (a class of this
         // program declared later, a library's) is completeDefinitions'.
         void registerDefinitions(const vm::bytecode::BytecodeProgram& program);
+
+        // MYT-718: a library's class and a type of this program may share a
+        // name only when both are classes or both are interfaces.
+        void requireNoLibraryTypeOfOtherKind(const vm::bytecode::BytecodeProgram& program) const;
 
         // Helper functions for class registration
         void createClassDefinitionsFirstPass(
@@ -92,8 +99,9 @@ namespace services
         void compileToFile(const std::string& sourceFile, const std::string& outputFile,
                           const ImportConfig& importConfig);
 
-        // Load and execute bytecode file
-        void runCompiledBytecode(const std::string& bytecodeFile);
+        // Load and execute a bytecode file. The caller keeps the returned program
+        // alive: the VM and the ScriptAPI call into it after the run.
+        std::unique_ptr<vm::bytecode::BytecodeProgram> runCompiledBytecode(const std::string& bytecodeFile);
 
         // Load bytecode file and register classes without executing
         std::unique_ptr<vm::bytecode::BytecodeProgram> loadCompiledBytecodeWithoutExecuting(const std::string& bytecodeFile);
@@ -105,7 +113,8 @@ namespace services
                                                                        bool librariesFollow = false);
 
         // MYT-719: a parent no loaded program defines. ACCEPT: the script may
-        // still load the library itself (loadLibrary).
+        // still load the library itself (loadLibrary); the annotation checks
+        // that need it wait (getPendingAnnotationChecks).
         enum class MissingParent { ACCEPT, REJECT };
 
         // MYT-719: the second half of loading, once every definition the
@@ -113,6 +122,12 @@ namespace services
         // constructors and checks the annotations (@Override, @Throw,
         // annotation types), as both need the parents and libraries.
         void completeDefinitions(const vm::bytecode::BytecodeProgram& program, MissingParent missingParent);
+
+        // To recheck after each library load.
+        const std::shared_ptr<PendingAnnotationChecks>& getPendingAnnotationChecks() const
+        {
+            return pendingAnnotationChecks;
+        }
 
         // Load and execute an already-deserialized bytecode program
         std::unique_ptr<vm::bytecode::BytecodeProgram> runFromProgram(vm::bytecode::BytecodeProgram program);

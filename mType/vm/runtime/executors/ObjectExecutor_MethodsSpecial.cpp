@@ -1,7 +1,7 @@
 #include "ObjectExecutor.hpp"
 #include "../VirtualMachine.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
-#include "../utils/ArrayObjectMethods.hpp"
+#include "../utils/ClasslessObjectMethods.hpp"
 #include "../utils/LambdaProgram.hpp"
 #include "../context/SharedStackFramePool.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
@@ -207,20 +207,20 @@ namespace vm::runtime
         invokeInstanceMethod(value::Value(tempInstance), methodName, args, argCount);
     }
 
-    void ObjectExecutor::invokeArrayObjectMethod(
-        const value::Value& arr,
+    void ObjectExecutor::invokeClasslessObjectMethod(
+        const value::Value& receiver,
         const std::string& methodName,
         std::span<const value::Value> args)
     {
-        // MYT-654: the four Object methods on an array are answered by
-        // ArrayObjectMethods, which the JIT shares (jit_call_method), so both
+        // MYT-654, MYT-724: the four Object methods on an array or a promise are
+        // answered by ClasslessObjectMethods, which the JIT shares (jit_call_method), so both
         // tiers give the same result. The name may be class-qualified
         // ("Object::toString") when the receiver's static type is Object.
         value::Value result;
-        if (!utils::ArrayObjectMethods::tryInvoke(arr, methodName, args, environment, result))
+        if (!utils::ClasslessObjectMethods::tryInvoke(receiver, methodName, args, environment, result))
         {
             utils::ErrorLocationHelper::throwUserException(context, environment, "RuntimeException",
-                utils::ArrayObjectMethods::notFoundMessage(methodName));
+                utils::ClasslessObjectMethods::notFoundMessage(receiver, methodName));
         }
         context.stackManager->push(std::move(result));
     }

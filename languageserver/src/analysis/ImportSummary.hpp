@@ -28,7 +28,8 @@ struct ImportSummary {
     std::unordered_set<std::string> typeNames;
     // MYT-718 — why getClass() cannot use lib/reflect here (no library found,
     // a type with a reflection class's name, two libraries): the compiler's
-    // error, placed in this document. At most one.
+    // error, placed in this document. At most one. Without one, the types
+    // declared twice across the files of this document.
     std::vector<diagnostics::Diagnostic> problems;
 };
 

@@ -120,7 +120,7 @@ namespace vm::jit
         if (entry.cachedJit) return entry.cachedJit;
         if (!s.codeCache) return nullptr;
         return reinterpret_cast<const void*>(
-            s.codeCache->lookup(entry.qualifiedName));
+            s.codeCache->lookup(entry.program->id(), entry.qualifiedName));
     }
 
     // Shared by tryEmitDirectMethodCall and the POLY inliner's rejected-arm
@@ -188,9 +188,9 @@ namespace vm::jit
     {
         if (!s.typeFeedback) return false;
         auto& icTable = s.typeFeedback->getICTable();
-        if (!icTable.hasMethodIC(s.currentIP)) return false;
+        if (!icTable.hasMethodIC(s.program.siteKey(s.currentIP))) return false;
 
-        auto& cache = icTable.getMethodIC(s.currentIP);
+        auto& cache = icTable.getMethodIC(s.program.siteKey(s.currentIP));
         if (cache.state != ic::ICState::MONOMORPHIC &&
             cache.state != ic::ICState::POLYMORPHIC)
             return false;
@@ -303,10 +303,10 @@ namespace vm::jit
     {
         if (!s.typeFeedback) return false;
         auto& icTable = s.typeFeedback->getICTable();
-        if (!icTable.hasMethodIC(s.currentIP)) return false;
+        if (!icTable.hasMethodIC(s.program.siteKey(s.currentIP))) return false;
         const std::string& rawMethodName =
             s.program.getConstantPool().getString(static_cast<uint32_t>(instr.inlineOperands[0]));
-        return siteMayReachNativeStore(icTable.getMethodIC(s.currentIP), rawMethodName,
+        return siteMayReachNativeStore(icTable.getMethodIC(s.program.siteKey(s.currentIP)), rawMethodName,
                                        instr.inlineOperands[1]);
     }
 

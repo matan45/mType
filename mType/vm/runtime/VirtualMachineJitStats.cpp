@@ -4,6 +4,7 @@
 #include <iostream>
 #include "../jit/JitCodeCache.hpp"
 #include "../jit/JitCompiler.hpp"
+#include "../jit/JitJoinState.hpp"
 #include "../jit/JitProfiler.hpp"
 #include "../jit/LoopProfiler.hpp"
 #include "../jit/OSRManager.hpp"
@@ -40,10 +41,10 @@ namespace vm::runtime
         std::cout << "  Hot threshold:          " << jitProfiler->getHotThreshold() << " calls\n";
         const auto& hotFuncs = jitProfiler->getHotFunctions();
         std::cout << "  Hot functions:          " << hotFuncs.size() << "\n";
-        for (const auto& name : hotFuncs)
+        for (const auto& [programId, name] : hotFuncs)
         {
-            uint32_t calls = jitProfiler->getInvocationCount(name);
-            bool compiled = jitCodeCache && jitCodeCache->contains(name);
+            uint32_t calls = jitProfiler->getInvocationCount(programId, name);
+            bool compiled = jitCodeCache && jitCodeCache->contains(programId, name);
             std::cout << "    - " << name << " (" << calls << " calls)"
                       << (compiled ? " [compiled]" : " [bailout]") << "\n";
         }
@@ -56,6 +57,10 @@ namespace vm::runtime
         {
             std::cout << "  Successful compiles:    " << jitCompiler->getCompileCount() << "\n";
             std::cout << "  Bailouts:               " << jitCompiler->getBailoutCount() << "\n";
+            // Zero unless the emitter has a bug: two paths reached one
+            // instruction with different operand stacks.
+            if (const uint64_t joins = jit::inconsistentJoinCount(); joins != 0)
+                std::cout << "  Inconsistent joins:     " << joins << "\n";
             auto printOpcodeBailouts = [](const char* label,
                                           const std::array<uint64_t, 256>& counts)
             {
@@ -174,7 +179,7 @@ namespace vm::runtime
         for (const auto& [id, profile] : profiles)
         {
             if (!profile.osrFailed) continue;
-            std::cout << "    - offset 0x" << std::hex << id.jumpBackOffset
+            std::cout << "    - offset 0x" << std::hex << id.offset()
                       << std::dec << ": "
                       << jit::osrBailoutReasonName(profile.bailoutReason);
             if (profile.bailoutReason == jit::OSRBailoutReason::UNSUPPORTED_OPCODE ||

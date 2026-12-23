@@ -1,4 +1,5 @@
 #include "LibraryStubConsumer.hpp"
+#include "TestTempDir.hpp"
 
 #include <exception>
 #include <filesystem>
@@ -24,7 +25,7 @@ namespace tests::testFramework
     vm::bytecode::BytecodeProgram compiledLibrary(const std::string& source)
     {
         if (!fs::exists(source)) throw std::runtime_error("library source not found at: " + source);
-        const fs::path dir = fs::temp_directory_path() / ("library_stubs_" + fs::path(source).stem().string());
+        const fs::path dir = TestTempDir::path() / ("library_stubs_" + fs::path(source).stem().string());
         const RemoveOnExit cleanup{{dir}};
         fs::create_directories(dir);
         const std::string mtcPath = (dir / "library.mtc").string();

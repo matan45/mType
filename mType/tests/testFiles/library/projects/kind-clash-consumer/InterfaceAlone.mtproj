@@ -1,0 +1,6 @@
+<Project Name="InterfaceAlone" Version="1.0.0">
+  <Source>
+    <Include>src/InterfaceClash.mt</Include>
+  </Source>
+  <Output Directory="build" />
+</Project>

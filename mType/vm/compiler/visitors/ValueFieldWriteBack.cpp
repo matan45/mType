@@ -1,4 +1,5 @@
 #include "ValueFieldWriteBack.hpp"
+#include "FieldAccessEmitter.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -97,7 +98,7 @@ namespace vm::compiler::visitors
             // leaves the field's new value.
             target->accept(ctx.visitor);
             emitFieldValue();
-            emitSetField(field, site);
+            emitSetField(field, site, FieldAccessEmitter(ctx).receiverType(target));
             return {};
         }
         if (auto* member = dynamic_cast<ast::MemberAccessNode*>(target))
@@ -106,7 +107,7 @@ namespace vm::compiler::visitors
             const std::string outer = member->getMemberName();
             FieldPath path = emitWrite(member->getObject(), outer, [&] {
                 ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, site);
-                emitGetField(outer, site);
+                emitGetField(outer, site, FieldAccessEmitter(ctx).receiverType(member->getObject()));
                 emitFieldValue();
                 emitSetField(field, site);
             }, site, keep);
@@ -143,10 +144,10 @@ namespace vm::compiler::visitors
             size_t thisSlot = ctx.variableTracker.resolveLocal("this", frameStart());
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(thisSlot), site);
             ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, site);
-            emitGetField(name, site);
+            emitGetField(name, site, ctx.currentClassNode->getClassName());
             emitFieldValue();
             emitSetField(field, site);
-            emitSetField(name, site);
+            emitSetField(name, site, ctx.currentClassNode->getClassName());
             return {field};
         }
         variable->accept(ctx.visitor);
@@ -237,17 +238,17 @@ namespace vm::compiler::visitors
         return ctx.functionFrameManager.isInFunction() ? ctx.functionFrameManager.currentFrame().localStartSlot : 0;
     }
 
-    void ValueFieldWriteBack::emitSetField(const std::string& field, ast::ASTNode* site)
+    void ValueFieldWriteBack::emitSetField(const std::string& field, ast::ASTNode* site,
+                                           const std::string& receiverType)
     {
-        const size_t fieldNameIndex = ctx.program.getConstantPool().addString(field);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD, static_cast<uint64_t>(fieldNameIndex), site);
+        FieldAccessEmitter(ctx).emit(bytecode::OpCode::SET_FIELD, field, receiverType, site);
         ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
     }
 
-    void ValueFieldWriteBack::emitGetField(const std::string& field, ast::ASTNode* site)
+    void ValueFieldWriteBack::emitGetField(const std::string& field, ast::ASTNode* site,
+                                           const std::string& receiverType)
     {
-        const size_t fieldNameIndex = ctx.program.getConstantPool().addString(field);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::GET_FIELD, static_cast<uint64_t>(fieldNameIndex), site);
+        FieldAccessEmitter(ctx).emit(bytecode::OpCode::GET_FIELD, field, receiverType, site);
         ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
     }
 }

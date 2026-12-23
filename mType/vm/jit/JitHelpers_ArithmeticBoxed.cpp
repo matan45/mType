@@ -4,7 +4,7 @@
 #include <string>
 #include "../../errors/RuntimeException.hpp"
 #include "../../value/ObjectInstance.hpp"
-#include "../../value/StringPool.hpp"
+#include "../../value/StringValue.hpp"
 #include "../../value/ValueObject.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../runtime/utils/CheckedArithmetic.hpp"
@@ -45,7 +45,7 @@ namespace vm::jit
                 std::optional<vm::runtime::VmToStringInvoker> invoker;
                 if (ctx->vm) invoker.emplace(*ctx->vm);
                 const auto* calls = invoker ? &*invoker : nullptr;
-                *result = value::StringPool::getInstance().intern(
+                *result = value::stringValue(
                     vm::runtime::utils::ValueConcat::toString(*left, calls) +
                     vm::runtime::utils::ValueConcat::toString(*right, calls));
                 return kJitOk;

@@ -1,9 +1,12 @@
 #pragma once
 
 #include "../../../ast/NodeClassesDeclaration.hpp"
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
+
+namespace environment { class Environment; }
 
 namespace optimizer::passes::structural_equality
 {
@@ -21,14 +24,30 @@ namespace optimizer::passes::structural_equality
     //     no instance field -> the child inherits the parent's pair
     //   - Parent declares hashCode or equals but child does not declare BOTH
     //     -> hard error: InheritanceException
-    //   - Cross-module parent (parent name not in this program's class registry)
-    //     -> soft skip: synthesis declines, native fallback stays in effect.
+    //
+    // A parent from a loaded library has no AST: the environment's definition of
+    // it answers the same questions (MYT-726), so a subclass gets the same
+    // equality whether its parent comes as source or as a .mtcLib.
 
     using ClassRegistry = std::unordered_map<std::string, ast::ClassNode*>;
+
+    // The program's classes, and the definitions already loaded.
+    struct ClassLookup
+    {
+        ClassRegistry program;
+        std::shared_ptr<environment::Environment> environment;
+    };
 
     class StructuralEqualityPolicy
     {
     public:
+        // Whether the class has a parent other than Object that is known.
+        static bool hasKnownParent(const ast::ClassNode* node, const ClassLookup& classes);
+
+        // MYT-726: whether `node` would inherit both methods from an ancestor
+        // whose pair is synthetic, so that they ignore `node`'s own fields.
+        static bool inheritsSyntheticPair(const ast::ClassNode* node, const ClassLookup& classes);
+
         // True iff the class declares a USER-WRITTEN hashCode/0 (synthetic
         // methods are ignored). Used for parent-conflict detection: a parent
         // that this same pass synthesized doesn't count as "the parent has
@@ -81,22 +100,19 @@ namespace optimizer::passes::structural_equality
         // class's own fields would miss.
         static bool ancestorsHaveNoInstanceFields(
             const ast::ClassNode* node,
-            const ClassRegistry& registry);
+            const ClassLookup& classes);
 
         // True iff the immediate parent (if any) directly defines hashCode
-        // (user-declared OR previously-synthesized). mType's `super.X()`
-        // resolves only against the direct parent's own methods — it does
-        // NOT walk further up to find an inherited Object.X. So if the
-        // parent has no own hashCode (e.g. it was skipped from synthesis
-        // because of a string field), `super.hashCode()` would throw at
-        // runtime. The synthesis driver checks this gate before emitting a
-        // super-compose path.
+        // (user-declared OR previously-synthesized). A parent without its own
+        // (e.g. skipped from synthesis because of a string field) inherits one
+        // that does not cover its fields, so the synthesis driver checks this
+        // gate before emitting a super-compose path.
         static bool parentHasHashCodeMethod(
             const ast::ClassNode* node,
-            const ClassRegistry& registry);
+            const ClassLookup& classes);
         static bool parentHasEqualsMethod(
             const ast::ClassNode* node,
-            const ClassRegistry& registry);
+            const ClassLookup& classes);
 
         // True iff an ancestor declares hashCode or equals and the class adds
         // nothing they could miss: no instance field, neither method, no
@@ -104,14 +120,13 @@ namespace optimizer::passes::structural_equality
         // inherits the pair, so there is nothing to synthesize or to reject.
         static bool inheritsDeclaredEquality(
             const ast::ClassNode* node,
-            const ClassRegistry& registry);
+            const ClassLookup& classes);
 
         // Throws InheritanceException if any ancestor declares hashCode or
         // equals while the immediate child does not declare BOTH. Walks up
-        // to (excluding) the Object root. Classes that pass
-        // inheritsDeclaredEquality are not subject to it.
+        // to (excluding) the Object root.
         static void enforceParentConflictRule(
             const ast::ClassNode* node,
-            const ClassRegistry& registry);
+            const ClassLookup& classes);
     };
 }

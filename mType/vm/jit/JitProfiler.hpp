@@ -3,11 +3,13 @@
 #include <unordered_map>
 #include <vector>
 #include <cstdint>
+#include "ProgramFunctionKey.hpp"
 
 namespace vm::jit
 {
     /**
-     * Tracks function invocation counts and identifies hot functions
+     * Tracks function invocation counts and identifies hot functions, per
+     * program (BytecodeProgram::id, MYT-719),
      * for JIT compilation. Activated via PROFILE_ENTER/PROFILE_EXIT opcodes.
      */
     class JitProfiler
@@ -16,16 +18,16 @@ namespace vm::jit
         explicit JitProfiler(uint32_t hotThreshold = 100);
 
         // Record a function entry — returns true if function just became hot
-        bool recordEntry(const std::string& functionName);
+        bool recordEntry(uint32_t programId, const std::string& functionName);
 
         // Check if a function has reached the hot threshold
-        bool isHot(const std::string& functionName) const;
+        bool isHot(uint32_t programId, const std::string& functionName) const;
 
         // Get the invocation count for a function
-        uint32_t getInvocationCount(const std::string& functionName) const;
+        uint32_t getInvocationCount(uint32_t programId, const std::string& functionName) const;
 
         // Get all functions that have been marked as hot
-        const std::vector<std::string>& getHotFunctions() const;
+        const std::vector<ProgramFunctionKey>& getHotFunctions() const;
 
         // Reset profiling data
         void reset();
@@ -36,7 +38,7 @@ namespace vm::jit
 
     private:
         uint32_t hotThreshold;
-        std::unordered_map<std::string, uint32_t> invocationCounts;
-        std::vector<std::string> hotFunctions;
+        std::unordered_map<ProgramFunctionKey, uint32_t, ProgramFunctionHash, ProgramFunctionEqual> invocationCounts;
+        std::vector<ProgramFunctionKey> hotFunctions;
     };
 }

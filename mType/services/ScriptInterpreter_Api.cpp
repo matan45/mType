@@ -148,7 +148,7 @@ namespace services
 
     void ScriptInterpreter::runCompiledBytecode(const std::string& bytecodeFile)
     {
-        bytecodeService->runCompiledBytecode(bytecodeFile);
+        cachedBytecodeProgram = bytecodeService->runCompiledBytecode(bytecodeFile);
     }
 
     void ScriptInterpreter::loadCompiledBytecode(const std::string& bytecodeFile)
@@ -182,6 +182,7 @@ namespace services
             libraryLoader = std::make_unique<vm::runtime::LibraryLoader>();
         }
         libraryLoader->loadLibrary(mtcLibPath, *vm, environment);
+        bytecodeService->getPendingAnnotationChecks()->recheck(environment);
     }
 
     void ScriptInterpreter::unloadLibrary(const std::string& libraryName)

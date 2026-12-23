@@ -25,6 +25,8 @@ namespace services
      * it is compiled into the .mtc, .mtcLib or executable, which then runs
      * without the library.
      *
+     * Also reports a @Proxyable interface without lib/reflect's Proxy.mt.
+     *
      * Runs once the program's imports are resolved and before the optimizer
      * and the compiler. A program with no getClass() call is not changed, and
      * no library is looked for.
@@ -34,7 +36,8 @@ namespace services
     public:
         /// @throws errors::TypeException when no library is found, when a type
         ///         of the program has the name of a reflection class, or when
-        ///         the program mixes two copies of the library
+        ///         the program mixes two copies of the library, or when a
+        ///         proxy class is generated without reflect/Proxy.mt
         static void apply(ast::ASTNode* root, ImportManager& imports, const environment::Environment& environment);
     };
 }

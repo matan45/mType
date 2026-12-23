@@ -64,6 +64,11 @@ namespace tests::testSuite
         addOutputVerificationTest("StringPool String Wrapper Identity",
                                   stringPoolPath + "string_pool_wrapper_identity.mt");
 
+        addOutputVerificationTest("Strings Longer Than The Pool Takes",
+                                  stringPoolPath + "pass/longStrings.mt");
+        addMtcRoundTripTest("Strings Longer Than The Pool Takes (.mtc)",
+                            stringPoolPath + "pass/longStrings.mt");
+
         // === ERROR TESTS ===
         addTestFromFile("Substring Out Of Range",
                         errorPath + "string_substring_out_of_range_error.mt",

@@ -139,9 +139,15 @@ namespace vm::jit
     int64_t jit_raise_runtime_error(JitContext* ctx, uint64_t ip, uint32_t kind);
     // MYT-625: THROW of the boxed Value at `exception`; always returns kJitFault.
     int64_t jit_throw_value(JitContext* ctx, const value::Value* exception, uint64_t ip);
+    // At every exit of a compiled async function: a script exception still
+    // pending becomes the function's result, a rejected promise, as in the
+    // interpreter. Other pending exceptions (an AWAIT deopt) stay pending.
+    void jit_reject_async(JitContext* ctx);
     // MYT-609: stores the interpreter's RuntimeException(message) at ip as the
     // pending exception; returns kJitFault.
     int64_t jit_raise_runtime_message(JitContext* ctx, uint64_t ip, const std::string& message);
+    // The NullPointerException of an access through null (NullAccessMessages).
+    int64_t jit_raise_null_pointer(JitContext* ctx, uint64_t ip, const std::string& message);
     // MYT-611: the same for the interpreter's TypeException(message).
     int64_t jit_raise_type_message(JitContext* ctx, uint64_t ip, const std::string& message);
     // MYT-609: the unbox of a typed arithmetic op's (ADD_INT, MUL_FLOAT, ...)
@@ -275,7 +281,7 @@ namespace vm::jit
 
     // MYT-322: minimum callee instruction count required to take the direct
     // JIT-to-JIT function dispatch path through jit_call_function_direct.
-    // Smaller callees stay on callFunctionFromJitDirect's mini-interpret path:
+    // Smaller callees stay on callFunctionFromJit's mini-interpret path:
     // their bodies fit in a handful of opcodes and the per-call cost is
     // dominated by asmjit's cc.new_stack prologue (the cause of the original
     // MYT-321 +56% generic_dispatch_hot.mt regression). Tuned against
@@ -321,7 +327,6 @@ namespace vm::jit
                                 const uint64_t* slots);
     int64_t jit_struct_eq_int(const value::Value* thisVal,
                               const value::Value* otherVal,
-                              const char* className,
                               uint64_t fieldCount,
                               const uint64_t* slots);
 
@@ -335,13 +340,13 @@ namespace vm::jit
     // MYT-208: DECLARE_VAR — registers a new global with the value popped
     // from the operand stack. Used in the JIT emitter for the rare-but-real
     // case where a function's metadata range trails into top-level globals.
-    void jit_declare_var(JitContext* ctx, uint32_t nameIndex,
+    void jit_declare_var(JitContext* ctx, uint32_t nameIndex, uint32_t typeIndex,
                          const value::Value* val, uint8_t isFinal);
 
     // MYT-147: iterator protocol helpers. Receiver is marshalled into
     // ctx->callArgs[0] by the emitter before each call. Methods that return a
     // value (get/has_next/next) write the result into *dest.
-    void jit_iterator_get     (value::Value* dest, JitContext* ctx);
+    void jit_iterator_get     (value::Value* dest, JitContext* ctx, uint64_t ip);
     void jit_iterator_has_next(value::Value* dest, JitContext* ctx);
     void jit_iterator_next    (value::Value* dest, JitContext* ctx);
     void jit_iterator_close   (JitContext* ctx);
@@ -418,6 +423,9 @@ namespace vm::jit
     // x64 the throw silently terminated the process because the asmjit
     // JIT frame has no PE x64 unwind data registered.
     void jit_await(JitContext* ctx, value::Value* val, uint64_t bytecodeOffset);
+    // The first half of jit_await, for OSR loops: 0 when `val` is not a
+    // settled value, untouched. The loop then leaves for the interpreter.
+    int64_t jit_await_settled(JitContext* ctx, value::Value* val);
 
     extern "C" {
         void jit_osr_write_local(JitContext* ctx, size_t slot, const value::Value* val);
@@ -440,12 +448,12 @@ namespace vm::jit
     // the receiver was dereferenced unchecked).
     int64_t jit_get_field_ic(value::Value* dest, const value::Value* object,
                              JitContext* ctx, size_t bytecodeOffset,
-                             uint32_t fieldNameIndex, uint8_t flags = 0);
+                             uint32_t fieldNameIndex);
 
     int64_t jit_set_field_ic(value::Value* destValue, const value::Value* object,
                              const value::Value* newValue,
                              JitContext* ctx, size_t bytecodeOffset,
-                             uint32_t fieldNameIndex, uint8_t flags = 0);
+                             uint32_t fieldNameIndex);
 
     // MYT-346: speculative-inline value-class temp materialisation. Used by
     // emitInlineLocalCopy when the inlined callee body writes its own field(s)

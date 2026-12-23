@@ -1,6 +1,7 @@
 #include "ImplicitReflectionImport.hpp"
 
 #include "ImportManager.hpp"
+#include "../ast/nodes/classes/InterfaceNode.hpp"
 #include "../ast/nodes/statements/ImportNode.hpp"
 #include "../ast/nodes/statements/ProgramNode.hpp"
 #include "../ast/utils/ReflectionDeclarations.hpp"
@@ -8,6 +9,7 @@
 #include "../environment/Environment.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../errors/TypeException.hpp"
+#include "../optimizer/passes/proxy/ProxyPolicy.hpp"
 #include "../optimizer/passes/shared/ImportClosure.hpp"
 #include "../util/ReflectionLibraryErrors.hpp"
 #include "../util/StandardLibraryRoots.hpp"
@@ -29,6 +31,7 @@ namespace services
         using ast::nodes::statements::ProgramNode;
         using errors::SourceLocation;
         using errors::TypeException;
+        using optimizer::passes::proxy::ProxyPolicy;
         using optimizer::passes::shared::collectProgramClosure;
         using Closure = std::vector<ProgramNode*>;
 
@@ -82,10 +85,25 @@ namespace services
             throw TypeException(clash->message(siteOf(call)), SourceLocation(at.file, at.line, at.column));
         }
 
+        // Where `program` imports the file `imported`, directly or not.
+        SourceLocation importOf(const ProgramNode& program, const ProgramNode* imported)
+        {
+            for (const auto& statement : program.getStatements())
+            {
+                const auto* import = dynamic_cast<const ImportNode*>(statement.get());
+                auto* target = import ? dynamic_cast<ProgramNode*>(import->getImportedAST()) : nullptr;
+                if (!target) continue;
+                const Closure closure = collectProgramClosure(target);
+                if (std::find(closure.begin(), closure.end(), imported) != closure.end()) return import->getLocation();
+            }
+            return program.getLocation();
+        }
+
         // A linked .mtcLib may declare a class with the name of a mirror class.
         // The first definition wins there, so lib/reflect would compile
-        // against the wrong one.
-        void rejectLinkedClash(const environment::Environment& environment, const SourceLocation& call)
+        // against the wrong one. `user` is what needs lib/reflect, at `at`.
+        void rejectLinkedClash(const environment::Environment& environment, const std::string& user,
+                               const SourceLocation& at)
         {
             for (const auto& type : constants::stdlib::CLASSES)
             {
@@ -98,7 +116,7 @@ namespace services
                 });
                 if (genuine) continue;
                 throw TypeException("class '" + std::string(type.name) + "' of library '" + linked->getOrigin().library
-                    + "' has the name of a class of the reflection library that getClass() needs: rename it there", call);
+                    + "' has the name of a class of the reflection library that " + user + " needs: rename it there", at);
             }
         }
 
@@ -112,6 +130,24 @@ namespace services
             search.projectRoot = imports.getProjectRoot();
             search.locations = util::StandardLibraryLocations::current();
             return search;
+        }
+
+        // The class generated for a @Proxyable interface uses reflect/Proxy.mt.
+        // It is not imported here, as Class.mt is: only a script that names
+        // Proxy and InvocationHandler itself can use a proxy.
+        void requireProxyLibrary(const Closure& closure, const ImportManager& imports,
+                                 const environment::Environment& environment)
+        {
+            const auto* iface = ProxyPolicy::firstProxied({closure.begin(), closure.end()});
+            if (!iface || environment.findClass(constants::stdlib::reflect::PROXY)) return;
+            const auto types = typesOf(closure, {});
+            const bool imported = std::any_of(types.begin(), types.end(), [](const util::DeclaredType& type)
+            {
+                return type.name == constants::stdlib::reflect::INVOCATION_HANDLER;
+            });
+            if (imported) return;
+            const SourceLocation& at = iface->getLocation();
+            throw TypeException(util::missingProxyLibrary(searchFor(imports), at.getFilename()).message, at);
         }
 
         // The import of `library`'s Class.mt, resolved; null when that file is
@@ -134,12 +170,19 @@ namespace services
         auto* program = dynamic_cast<ProgramNode*>(root);
         if (!program) return;
         const Closure closure = collectProgramClosure(program);
+        requireProxyLibrary(closure, imports, environment);
+        const ProgramNode* reflection = reflectionProgramIn(closure);
         const SourceLocation* firstCall = firstGetClassCall(closure);
-        if (!firstCall) return;
+        if (!firstCall)
+        {
+            // Class::forName, or any other use of a written import.
+            if (reflection) rejectLinkedClash(environment, "this import", importOf(*program, reflection));
+            return;
+        }
         const SourceLocation call = *firstCall;
 
-        rejectLinkedClash(environment, call);
-        if (const ProgramNode* reflection = reflectionProgramIn(closure))
+        rejectLinkedClash(environment, "getClass()", call);
+        if (reflection)
         {
             rejectClash(closure, reflection, call, /*importWasWritten=*/true);
             return;

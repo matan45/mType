@@ -1,0 +1,7 @@
+final: 1 2 2
+static against instance: 5 500 / 11 11
+value class: 22 2 8
+generic: 1 one
+generic: 2 3 one
+generic: 4 one
+float: 3 9.5

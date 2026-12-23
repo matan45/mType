@@ -37,6 +37,19 @@ namespace validation
             std::shared_ptr<Environment> environment);
 
         /**
+         * @brief MYT-719: whether validateClassAnnotations needs a definition
+         * that no loaded program has: an annotation type, an exception class
+         * a `@Throw` names (or its ancestor), or an interface an `@Override`
+         * could implement
+         *
+         * True for a compiled program whose library is not loaded yet; the
+         * compiler has checked its annotations.
+         */
+        static bool needsUnloadedDefinition(
+            const ClassDefinition& classDefinition,
+            const Environment& environment);
+
+        /**
          * @brief MYT-545: validate the annotations on an interface declaration
          *
          * Each is checked as a CLASS-target use (an interface is a type, as in
@@ -160,6 +173,11 @@ namespace validation
             const char* hostKindLabel);
 
     private:
+        // needsUnloadedDefinition for the annotations of one declaration.
+        static bool namesUnloadedDefinition(
+            const std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>& annotations,
+            const Environment& environment);
+
         // One parameter's annotations: duplicates, then each as a PARAMETER use.
         static void validateParameterAnnotations(
             const std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>& annotations,

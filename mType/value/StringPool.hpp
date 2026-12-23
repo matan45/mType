@@ -88,6 +88,8 @@ namespace value
         friend class InternedString;
         friend class mType::value::arrays::StringArray;
 
+        // For StringArray, which keeps ids only.
+        InternedString internAnyLength(const std::string& str);
         void incrementRef(size_t id);
         void decrementRef(size_t id);
         const std::string& getStringById(size_t id) const;
@@ -112,7 +114,8 @@ namespace value
         /**
          * @brief Intern a string (lvalue reference)
          * @param str String to intern
-         * @return InternedString handle (or empty if string shouldn't be interned)
+         * @return InternedString handle (or empty if string shouldn't be
+         * interned: value::stringValue makes a script string of any length)
          */
         InternedString intern(const std::string& str);
 

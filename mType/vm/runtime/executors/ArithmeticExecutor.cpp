@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
-#include "../../../value/StringPool.hpp"
+#include "../../../value/StringValue.hpp"
 
 namespace vm::runtime
 {
@@ -31,8 +31,7 @@ namespace vm::runtime
             result += utils::ValueConcat::toString(seg, invoker ? &*invoker : nullptr);
         }
 
-        auto& pool = value::StringPool::getInstance();
-        context.stackManager->push(pool.intern(std::move(result)));
+        context.stackManager->push(value::stringValue(std::move(result)));
     }
 
     value::Value ArithmeticExecutor::performBinaryOp(const value::Value& left, const value::Value& right, bytecode::OpCode op) {
@@ -69,11 +68,10 @@ namespace vm::runtime
         // MYT-611: string concatenation by the rule and formatter the JIT
         // shares (utils::ValueConcat).
         if (op == OpCode::ADD && utils::ValueConcat::concatenates(left, right)) {
-            auto& pool = value::StringPool::getInstance();
             std::optional<VmToStringInvoker> invoker;  // MYT-612: a declared toString() is called
             if (vm) invoker.emplace(*vm);
             const VmToStringInvoker* calls = invoker ? &*invoker : nullptr;
-            return pool.intern(utils::ValueConcat::toString(left, calls) + utils::ValueConcat::toString(right, calls));
+            return value::stringValue(utils::ValueConcat::toString(left, calls) + utils::ValueConcat::toString(right, calls));
         }
 
         throw errors::RuntimeException("Invalid binary operation");

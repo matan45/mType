@@ -1,0 +1,8 @@
+[Promise:fulfilled]
+[Promise:fulfilled]
+text: [Promise:fulfilled] / [Promise:fulfilled]
+equals: true true false false
+hash: true true
+inline: [Promise:fulfilled] true
+contract: true
+safe call: true

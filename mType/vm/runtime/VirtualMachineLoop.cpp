@@ -60,6 +60,7 @@ namespace vm::runtime
         typeExecutor = std::make_unique<TypeExecutor>(*executionCtx, environment);
         arrayExecutor = std::make_unique<ArrayExecutor>(*executionCtx, environment);
         objectExecutor = std::make_unique<ObjectExecutor>(*executionCtx, environment, this);
+        arrayExecutor->setObjectExecutor(objectExecutor.get());
         lambdaExecutor = std::make_unique<LambdaExecutor>(*executionCtx);
         exceptionExecutor = std::make_unique<ExceptionExecutor>(*executionCtx, this);
         primitiveMethodExecutor = std::make_unique<PrimitiveMethodExecutor>(*executionCtx, environment);
@@ -269,66 +270,12 @@ namespace vm::runtime
                     // No matching catch. Check for async-function rejected-
                     // promise propagation — the async body swallows the
                     // exception and returns a rejected promise.
-                    bool asyncRejected = false;
-                    if (!callStack.empty())
-                    {
-                        const CallFrame& currentFrame = callStack.back();
-                        auto funcMetadata = program->getFunctionMeta(currentFrame.functionName);
-
-                        if (funcMetadata && funcMetadata->isAsync)
-                        {
-                            std::string errorMsg = e.getExceptionTypeName();
-                            if (value::isObject(e.getExceptionValue()))
-                            {
-                                auto objInstance = value::asObject(e.getExceptionValue());
-                                if (objInstance)
-                                {
-                                    try
-                                    {
-                                        value::Value msgValue = objInstance->getFieldValue("msg");
-                                        // MYT-317: SSO-aware error-message extraction.
-                                        if (value::isAnyString(msgValue))
-                                        {
-                                            errorMsg += ": ";
-                                            errorMsg += value::asStringView(msgValue);
-                                        }
-                                    }
-                                    catch (...)
-                                    {
-                                        try
-                                        {
-                                            value::Value messageValue = objInstance->getFieldValue("message");
-                                            if (value::isAnyString(messageValue))
-                                            {
-                                                errorMsg += ": ";
-                                                errorMsg += value::asStringView(messageValue);
-                                            }
-                                        }
-                                        catch (...)
-                                        {
-                                            // Neither field exists; keep the type name
-                                        }
-                                    }
-                                }
-                            }
-
-                            auto rejectedPromise = std::make_shared<value::PromiseValue>();
-                            rejectedPromise->rejectWithException(e.getExceptionValue(), e.getExceptionTypeName(), errorMsg);
-
-                            controlFlowExecutor->handleReturn();
-                            stackManager->push(std::static_pointer_cast<value::PromiseValue>(rejectedPromise));
-
-                            instructionPointer++;
-                            stats.instructionsExecuted++;
-                            asyncRejected = true;
-                        }
-                    }
-
-                    if (!asyncRejected)
+                    if (!rejectAsyncFrame(e))
                     {
                         // Not in an async function, or no call stack — escape.
                         throw;
                     }
+                    stats.instructionsExecuted++;
                     // Async-rejection path: fall through, outer while re-enters.
                 }
                 else

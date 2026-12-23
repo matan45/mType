@@ -19,8 +19,8 @@
 #include "../net/NetNatives.hpp"
 #include "../plugin/PluginLoader.hpp"
 #include "../project/mtclib/LibraryNatives.hpp"
+#include "../project/ImportManagerConfig.hpp"
 #include "../project/ProjectConfigParser.hpp"
-#include "MtModulesManager.hpp"
 #include "../parser/Parser.hpp"
 #include "../lexer/Lexer.hpp"
 #include "../environment/EnvironmentBuilder.hpp"
@@ -52,8 +52,6 @@ namespace services
         optimizationService = std::make_unique<OptimizationService>();
         nativeRegistry = std::make_unique<NativeFunctionRegistry>(environment);
         importResolver = std::make_unique<ImportResolver>(environment);
-        // Always skip strict validation since optimizations may have removed unused methods.
-        compiler = std::make_unique<vm::compiler::BytecodeCompiler>(environment, true);
         vm = std::make_shared<vm::runtime::VirtualMachine>(environment);
 
         // ScriptAPI is initialized with VM support; program is set later when bytecode is loaded.
@@ -62,13 +60,25 @@ namespace services
         // BytecodeService needs the ScriptAPI reference so it can update program during execution.
         bytecodeService = std::make_unique<BytecodeService>(environment, optimizationService.get(), vm, scriptAPI.get());
 
-        executionStrategy = std::make_unique<BytecodeExecutionStrategy>(compiler.get(), vm, importResolver.get(), scriptAPI.get());
+        createCompiler();
 
         reflection::ReflectionNatives::registerAll(environment);
         net::NetNatives::registerAll(environment);
 
         transitiveDependencyLoader = std::make_shared<project::mtclib::TransitiveDependencyLoader>();
         project::mtclib::LibraryNatives::registerAll(environment, transitiveDependencyLoader);
+        // MYT-719: also when the script itself loads the library.
+        transitiveDependencyLoader->setLoadedCallback(
+            [checks = bytecodeService->getPendingAnnotationChecks()](const auto& env) { checks->recheck(env); });
+    }
+
+    void ScriptInterpreter::createCompiler()
+    {
+        // The strategy uses the compiler: it goes first.
+        executionStrategy.reset();
+        // Always skip strict validation since optimizations may have removed unused methods.
+        compiler = std::make_unique<vm::compiler::BytecodeCompiler>(environment, true);
+        executionStrategy = std::make_unique<BytecodeExecutionStrategy>(compiler.get(), vm, importResolver.get(), scriptAPI.get());
     }
 
     ScriptInterpreter::~ScriptInterpreter()
@@ -112,30 +122,8 @@ namespace services
 
             auto config = projParser.parse(*mtprojPath);
 
-            // Mirror ProjectBuilder::buildMergedAliases precedence
-            // (mt_modules first, <Alias> entries override on collision).
-            // Inlined because buildMergedAliases is a private member.
-            std::unordered_map<std::string, std::string> merged;
-            try
-            {
-                packagemanager::MtModulesManager modulesMgr(config->projectRoot);
-                for (const auto& [name, p] : modulesMgr.getAliases())
-                {
-                    merged[name] = p;
-                }
-            }
-            catch (const std::exception&)
-            {
-                // A broken mt_modules/ must not block scripts that don't
-                // actually depend on installed packages.
-            }
-            for (const auto& [name, p] : config->imports.aliases)
-            {
-                merged[name] = p;
-            }
-
             applyImportConfig(config->imports.searchPaths,
-                              merged,
+                              project::mergedAliases(*config),
                               config->projectRoot);
             return true;
         }
@@ -177,17 +165,6 @@ namespace services
         }
     }
 
-    void ScriptInterpreter::allowDeclaredSearchPaths(ImportManager& importManager) const
-    {
-        // MYT-718: a search path the .mtproj names may lie outside the project
-        // root, as in ProjectBuilder::compileToProgram.
-        if (pendingProjectRoot_.empty()) return;
-        for (const auto& directory : importManager.searchDirectories())
-        {
-            importManager.addAllowedRoot(directory);
-        }
-    }
-
     std::pair<std::unique_ptr<ast::ASTNode>, std::unique_ptr<ImportManager>>
     ScriptInterpreter::parseScriptFile(const std::string& filename)
     {
@@ -211,11 +188,14 @@ namespace services
         if (!pendingSearchPaths_.empty())
         {
             importManager->setSearchPaths(pendingSearchPaths_);
-            allowDeclaredSearchPaths(*importManager);
         }
         if (!pendingAliases_.empty())
         {
             importManager->setPathAliases(pendingAliases_);
+        }
+        if (!pendingProjectRoot_.empty())
+        {
+            importManager->allowDeclaredDirectories();
         }
 
         // Anchor imports in the main file to its own resolved location.
@@ -295,6 +275,10 @@ namespace services
         {
             scriptAPI->setBytecodeProgram(nullptr);
         }
+
+        // The names, globals and imports the compiler collected belong to the
+        // definitions cleared above.
+        createCompiler();
     }
 
     void ScriptInterpreter::cleanupRegistries()

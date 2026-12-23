@@ -1,4 +1,5 @@
 #include "PluginTestSuite.hpp"
+#include "../testFramework/TestTempDir.hpp"
 
 #include "../../environment/EnvironmentBuilder.hpp"
 #include "../../environment/Environment.hpp"
@@ -271,6 +272,26 @@ namespace tests::testSuite
             api.setStaticField("FieldHolder", "maybeMascot", dog);
             api.setStaticField("FieldHolder", "maybeMascot", Value(nullptr));
             require(::value::isNullType(api.getStaticField("FieldHolder", "maybeMascot")), "maybeMascot takes null");
+        }
+
+        constexpr const char* VARIABLE_BOOTSTRAP = "mType/tests/testFiles/plugin/hostVariables_bootstrap.mt";
+
+        /* The host's API on what `interpreter` ran. */
+        services::ScriptAPI apiOf(services::ScriptInterpreter& interpreter)
+        {
+            const auto machine = interpreter.getVM();
+            return services::ScriptAPI(interpreter.getEnvironment(), machine.get(), machine->getProgram());
+        }
+
+        /* MYT-730: a store into a global of the host that must fail with
+         * `message` and leave the value alone. */
+        void requireVariableRejected(services::ScriptAPI& api, const char* name, const ::value::Value& v,
+                                     const std::string& message)
+        {
+            const std::string before = stringOf(api.callFunction("describe", {}));
+            requireContains(errorOf([&] { api.setVariable(name, v); }),
+                            std::string("Cannot set variable ") + name + " of type " + message);
+            require(stringOf(api.callFunction("describe", {})) == before, std::string(name) + " must keep its value");
         }
 
         /* MYT-663: whether the host's makeObject makes a `className`. */
@@ -1230,7 +1251,7 @@ namespace tests::testSuite
                 auto env = ::environment::EnvironmentBuilder().build();
                 auto vm = std::make_shared<::vm::runtime::VirtualMachine>(env);
 
-                fs::path tmp = fs::temp_directory_path() / "_mtype_garbage_plugin.dll";
+                fs::path tmp = tests::testFramework::TestTempDir::path() / "_mtype_garbage_plugin.dll";
                 {
                     std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
                     f << "this is definitely not a shared library";
@@ -1392,7 +1413,7 @@ namespace tests::testSuite
             "",
             [](services::ScriptAPI&) {
                 RemoveOnExit cleanup;
-                const auto root = std::filesystem::temp_directory_path() / "mtype_myt663_plugin";
+                const auto root = tests::testFramework::TestTempDir::path() / "mtype_myt663_plugin";
                 cleanup.paths.push_back(root);
                 const auto path = installLibrary(
                     "mType/tests/testFiles/reflection/discovery/shapes/DiscoveryShapes.mtproj", root, cleanup);
@@ -1736,6 +1757,83 @@ namespace tests::testSuite
                 requireStaticRejected(api, "total", Value(std::string("x")), "of type int to");
                 require(::value::asInt(api.callFunction("sumTotal", { Value(int64_t{20000}) })) == 20000,
                         "a refused store changes nothing");
+            });
+
+        addInterpreterCallbackTest("MYT-730 setVariable converts the value as setField does", "",
+            [](services::ScriptInterpreter& interpreter) {
+                interpreter.runScript(VARIABLE_BOOTSTRAP);
+                services::ScriptAPI api = apiOf(interpreter);
+                api.setVariable("total", Value(int64_t{3}));
+                api.setVariable("rate", Value(int64_t{2}));
+                require(::value::isFloat(api.getVariable("rate")), "int should widen to float");
+                api.setVariable("title", Value(std::string("new")));
+                api.setVariable("boxed", Value(int64_t{4}));
+                api.setVariable("maybeBoxed", Value(int64_t{4}));
+                api.setVariable("pet", api.callFunction("newDog", {}));
+                api.setVariable("maybePet", api.callFunction("newDog", {}));
+                api.setVariable("numbers", api.callFunction("newInts", {}));
+                api.setVariable("grid", api.callFunction("newGrid", {}));
+                api.setVariable("list", api.callFunction("newList", {}));
+                api.setVariable("any", api.callFunction("newInts", {}));
+                const std::string all = stringOf(api.callFunction("describe", {}));
+                require(all == "3 1 new 4 dog 3 3 false false false 0 5", "stored values: " + all);
+                api.setVariable("maybePet", Value(nullptr));
+                api.setVariable("maybeBoxed", Value());
+                require(::value::isNullType(api.getVariable("maybeBoxed")), "VOID counts as null");
+                requireContains(stringOf(api.callFunction("describe", {})), "true true false");
+            });
+
+        addInterpreterCallbackTest("MYT-730 setVariable refuses a value of another type", "",
+            [](services::ScriptInterpreter& interpreter) {
+                interpreter.runScript(VARIABLE_BOOTSTRAP);
+                services::ScriptAPI api = apiOf(interpreter);
+                requireVariableRejected(api, "total", Value(std::string("x")), "int to string");
+                requireVariableRejected(api, "total", Value(1.5), "int to float");
+                requireVariableRejected(api, "total", Value(nullptr), "int to null");
+                requireVariableRejected(api, "total", Value(), "int to null");
+                requireVariableRejected(api, "title", Value(nullptr), "string to null");
+                requireVariableRejected(api, "boxed", Value(nullptr), "Int to null");
+                requireVariableRejected(api, "maybeBoxed", Value(true), "Int to bool");
+                requireVariableRejected(api, "pet", Value(int64_t{1}), "VarPet to");
+                requireVariableRejected(api, "pet", api.getVariable("boxed"), "VarPet to Int");
+                requireVariableRejected(api, "maybePet", api.getVariable("list"), "VarPet to ArrayList");
+                requireVariableRejected(api, "numbers", api.callFunction("newFloats", {}), "int[] to array");
+                requireVariableRejected(api, "grid", api.callFunction("newInts", {}), "int[][] to array");
+                requireVariableRejected(api, "list", api.callFunction("newDog", {}), "ArrayList to VarDog");
+                requireContains(errorOf([&] { api.setVariable("LIMIT", Value(int64_t{6})); }), "LIMIT");
+                require(::value::asInt(api.getVariable("LIMIT")) == 5, "LIMIT must keep 5");
+            });
+
+        addInterpreterCallbackTest("MYT-730 a hot script loop reads the variable the host stored", "",
+            [](services::ScriptInterpreter& interpreter) {
+                interpreter.runScript(VARIABLE_BOOTSTRAP);
+                services::ScriptAPI api = apiOf(interpreter);
+                const std::vector<Value> rounds{ Value(int64_t{20000}) };
+                require(::value::asInt(api.callFunction("sumTotal", rounds)) == 20000, "total starts at 1");
+                /* An Int is stored unboxed: compiled code reads the variable as an int. */
+                api.setVariable("total", api.getVariable("boxed"));
+                require(::value::isInt(api.getVariable("total")), "Int should unbox to int");
+                api.setVariable("total", Value(int64_t{2}));
+                require(::value::asInt(api.callFunction("sumTotal", rounds)) == 40000, "total is 2");
+                requireVariableRejected(api, "total", Value(std::string("x")), "int to string");
+                require(::value::asInt(api.callFunction("sumTotal", rounds)) == 40000, "a refused store changes nothing");
+            });
+
+        addInterpreterCallbackTest("MYT-730 setVariable checks a variable of a .mtc file", "",
+            [](services::ScriptInterpreter& interpreter) {
+                const auto compiled = std::filesystem::temp_directory_path() / "mtype_host_variables.mtc";
+                services::ScriptInterpreter(interpreter.getExecutionMode())
+                    .compileToFile(VARIABLE_BOOTSTRAP, compiled.string());
+                interpreter.runCompiledBytecode(compiled.string());
+                std::filesystem::remove(compiled);
+                services::ScriptAPI api = apiOf(interpreter);
+                requireVariableRejected(api, "total", Value(std::string("x")), "int to string");
+                requireVariableRejected(api, "numbers", Value(nullptr), "int[] to null");
+                api.setVariable("rate", Value(int64_t{2}));
+                require(::value::isFloat(api.getVariable("rate")), "int should widen to float");
+                api.setVariable("maybePet", Value(nullptr));
+                /* The program stays loaded after the run, as after runScript. */
+                requireContains(stringOf(api.callFunction("describe", {})), "1 1 t 1 cat 2 2 true true false 0 5");
             });
 
         addCallbackTest("MYT-658 a bad receiver keeps its status and raises nothing", FIELD_BOOTSTRAP,

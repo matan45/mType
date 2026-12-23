@@ -1,0 +1,4 @@
+same: x/y x/y true true
+own differs: x/y z/y false false
+parent's differs: x/y x/z false false
+swapped: x/y y/x false false

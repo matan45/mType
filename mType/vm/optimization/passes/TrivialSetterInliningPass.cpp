@@ -25,7 +25,7 @@ namespace vm::optimization::passes
 
         // Phase 1: Detect trivial setter methods
         // Pattern: LOAD_LOCAL 0, LOAD_LOCAL 1, SET_FIELD X, PUSH_NULL, RETURN_VALUE
-        std::unordered_map<std::string, uint64_t> trivialSetters;
+        std::unordered_map<std::string, bytecode::BytecodeProgram::Instruction> trivialSetters;  // its field instruction
 
         for (const auto& [name, meta] : functions)
         {
@@ -47,7 +47,7 @@ namespace vm::optimization::passes
                 i3.opcode == OpCode::PUSH_NULL &&
                 i4.opcode == OpCode::RETURN_VALUE)
             {
-                trivialSetters[name] = i2.inlineOperands[0];
+                trivialSetters[name] = i2;
             }
         }
 
@@ -122,7 +122,7 @@ namespace vm::optimization::passes
 
             auto& mutableInstr = program.getMutableInstruction(ip);
             mutableInstr.opcode = OpCode::INLINE_SET_FIELD;
-            mutableInstr.setSingleOperand(it->second);
+            mutableInstr.copyOperandsFrom(it->second);  // [field, declaring class?]
             recordTransformation();
             context.setModified(true);
         }

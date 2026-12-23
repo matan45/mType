@@ -4,6 +4,7 @@
 #include "VoidValueCheck.hpp"
 #include "ArrayLiteralRetype.hpp"
 #include "BoxUnboxing.hpp"
+#include "FieldAccessEmitter.hpp"
 #include "FieldStoreCheck.hpp"
 #include "InferredLocalType.hpp"
 #include "NumericWidening.hpp"
@@ -18,6 +19,31 @@
 
 namespace vm::compiler::visitors
 {
+    namespace
+    {
+        // MYT-730: the declared type DECLARE_VAR records ("int", "Item?",
+        // "int[]"), or "auto" when it is not known.
+        std::string declaredTypeOf(const ast::AssignmentNode& node)
+        {
+            std::string name = node.getClassName();
+            if (name.empty())
+            {
+                switch (node.getVariableType())
+                {
+                case value::ValueType::INT:
+                case value::ValueType::FLOAT:
+                case value::ValueType::BOOL:
+                case value::ValueType::STRING:
+                    name = ::types::TypeConversionUtils::getTypeDisplayName(node.getVariableType());
+                    break;
+                default:
+                    return "auto";
+                }
+            }
+            return node.isNullableType() && !name.ends_with('?') ? name + "?" : name;
+        }
+    }
+
     // MYT-608/609: the value of `name = value` is checked against the
     // variable's declared type, primitives included (`int x = 1; x = "s";`
     // and `x += 0.5` on an int are rejected, as in Java and C#), and a Box
@@ -134,7 +160,7 @@ namespace vm::compiler::visitors
         ctx.program.registerGlobalVariable(globalMeta);
 
         size_t nameIndex = ctx.program.getConstantPool().addString(name);
-        size_t typeIndex = ctx.program.getConstantPool().addString("auto");
+        size_t typeIndex = ctx.program.getConstantPool().addString(declaredTypeOf(*node));
         uint32_t isFinal = node->getIsFinal() ? 1 : 0;
 
         ctx.emitter.emitWithLocation(bytecode::OpCode::DECLARE_VAR,
@@ -235,6 +261,8 @@ namespace vm::compiler::visitors
     {
         const std::string& name = node->getVariableName();
         const size_t scope = name.rfind("::");
+        FieldStoreCheck(ctx).checkStaticAccessFromGlobalScope(name.substr(0, scope), name.substr(scope + 2),
+                                                              node->getLocation());
         FieldStoreCheck(ctx).checkStore(name.substr(0, scope), name.substr(scope + 2),
                                         node->getValue(), node->getLocation());
         // MYT-608: write where the field is declared (`Sub::COUNT` is Base's).
@@ -314,8 +342,6 @@ namespace vm::compiler::visitors
         }
         ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(thisSlot), node);
         ctx.emitter.emitWithLocation(bytecode::OpCode::SWAP, node);
-        size_t fieldNameIndex = ctx.program.getConstantPool().addString(name);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD,
-                                     static_cast<uint64_t>(fieldNameIndex), node);
+        FieldAccessEmitter(ctx).emit(bytecode::OpCode::SET_FIELD, name, ctx.currentClassNode->getClassName(), node);
     }
 }

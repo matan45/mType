@@ -1,0 +1,22 @@
+constructors: 3 3 3 / 4 4
+set: 10 10 10 / 4 4
+bare set: 11 11 11 / 4 4
+compound: 15 15 15 / 4 4
+steps 15 17 17 15
+after steps: 15 15 15 / 4 4
+lambda 20
+after lambda: 20 20 20 / 4 4
+child's set: 20 20 20 / 40 40
+private: base child
+private: changed child
+through Base: 102 102 102 / 40 40
+102 102 40
+through Child: 102 102 102 / 41 41
+member chain: 200
+after member chain: 200 200 200 / 41 41
+element: 300
+element: 42
+after elements: 300 300 300 / 42 42
+call result: 400
+after call result: 400 400 400 / 42 42
+leaf 10 7 7

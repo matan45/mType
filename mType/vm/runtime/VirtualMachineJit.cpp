@@ -19,8 +19,7 @@ namespace vm::runtime
         size_t savedIP,
         size_t savedCallStackDepth,
         size_t savedStackSize,
-        const bytecode::BytecodeProgram* savedProgram,
-        bool switchedProgram)
+        const bytecode::BytecodeProgram* savedProgram)
     {
         popFramesTo(savedCallStackDepth);
         instructionPointer = savedIP;
@@ -29,41 +28,23 @@ namespace vm::runtime
             stackManager->pop();
         }
         // MYT-182: restore the pre-call program on exception too.
-        if (switchedProgram)
-        {
-            executionCtx->program = savedProgram;
-        }
+        executionCtx->program = savedProgram;
     }
 
     bool VirtualMachine::tryDispatchInScopeJitUserException(
         errors::UserException& e,
-        size_t savedCallStackDepth,
-        const bytecode::BytecodeProgram* jitCurrentProgram)
+        size_t savedCallStackDepth)
     {
-        // MYT-254: only dispatch when the top frame has a covering handler
-        // entry. handleUserException can pop frames as it searches; without
-        // this gate we could lose the mini-interpret entry frame and turn a
-        // handlable in-function throw into an uncaught escape
-        // (try_catch_finally_hot regression).
-        bool dispatchInScope = false;
-        if (!callStack.empty() && callStack.size() > savedCallStackDepth)
-        {
-            auto* funcMeta = jitCurrentProgram->getFunctionMeta(
-                callStack.back().functionName);
-            if (funcMeta && funcMeta->exceptionTable.size() > 0)
-            {
-                const auto* handler = funcMeta->exceptionTable.findHandler(
-                    instructionPointer,
-                    e.getExceptionTypeName(),
-                    e.getExceptionValue());
-                if (handler) dispatchInScope = true;
-            }
-        }
-        if (!dispatchInScope || !exceptionHandler) return false;
+        if (!exceptionHandler) return false;
 
-        // MYT-643: never below the mini-interpreter's entry frame.
+        // MYT-643: the search covers every frame this loop runs, never the
+        // mini-interpreter's entry depth or below. It used to look at the top
+        // frame only, so an exception thrown by a function that the
+        // interpreted body calls escaped past that body's own `catch`.
         auto result = exceptionHandler->handleUserException(
             e, instructionPointer, currentFinallyOffset, savedCallStackDepth);
+        if (!result.handled && callStack.size() > savedCallStackDepth)
+            return rejectAsyncFrame(e);
         if (!result.handled || callStack.size() <= savedCallStackDepth)
             return false;
 
@@ -79,8 +60,7 @@ namespace vm::runtime
         size_t savedIP,
         size_t savedCallStackDepth,
         size_t savedStackSize,
-        const bytecode::BytecodeProgram* savedProgram,
-        bool switchedProgram)
+        const bytecode::BytecodeProgram* savedProgram)
     {
         // This function runs its own interpreter loop on the native C++
         // stack so it contributes to native recursion depth. Caller has
@@ -94,8 +74,7 @@ namespace vm::runtime
         {
             const std::string message = nativeStackExhaustedMessage();  // names the pushed frame
             restoreJitMiniInterpretState(savedIP, savedCallStackDepth,
-                                          savedStackSize, savedProgram,
-                                          switchedProgram);
+                                          savedStackSize, savedProgram);
             throw errors::RuntimeException(message);
         }
 
@@ -111,8 +90,7 @@ namespace vm::runtime
         {
             --jitNativeDepth;
             restoreJitMiniInterpretState(savedIP, savedCallStackDepth,
-                                          savedStackSize, savedProgram,
-                                          switchedProgram);
+                                          savedStackSize, savedProgram);
             std::rethrow_exception(std::move(*escaped));
         }
 
@@ -123,8 +101,7 @@ namespace vm::runtime
             const std::string message = ranPastEndMessage(savedCallStackDepth);
             --jitNativeDepth;
             restoreJitMiniInterpretState(savedIP, savedCallStackDepth,
-                                          savedStackSize, savedProgram,
-                                          switchedProgram);
+                                          savedStackSize, savedProgram);
             throw errors::RuntimeException(message);
         }
 
@@ -143,13 +120,10 @@ namespace vm::runtime
 
         instructionPointer = savedIP;
 
-        // MYT-182: restore the pre-call program. The mini-interpret loop
-        // exits on frame-depth check rather than running a RETURN handler,
-        // so restore explicitly here.
-        if (switchedProgram)
-        {
-            executionCtx->program = savedProgram;
-        }
+        // MYT-182: restore the pre-call program. The callee's RETURN left the
+        // program of the frame below, which is not always the one that was
+        // executing: compiled code of a library runs above it (MYT-719).
+        executionCtx->program = savedProgram;
 
         return result;
     }

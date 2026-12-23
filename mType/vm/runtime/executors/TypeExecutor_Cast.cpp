@@ -3,6 +3,7 @@
 #include "../utils/NullCheckUtils.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../utils/CastCompatibility.hpp"
+#include "../../../types/BuiltinPromise.hpp"
 #include "../../../value/ValueObject.hpp"
 #include "../../../value/ValueShim.hpp"
 
@@ -149,6 +150,15 @@ namespace vm::runtime
                 return val;
             }
             throwIncompatibleCastError(fullType, targetTypeName);
+        }
+
+        // MYT-724: a promise is an Object; it records no T, so a cast to
+        // Promise<X> takes any promise, as `isClassOf` does.
+        if (value::isAnyPromise(val)) {
+            if (!::types::BuiltinPromise::isInstanceOf(targetTypeName, environment.get())) {
+                throwCastError("Cannot cast Promise to " + targetTypeName);
+            }
+            return val;
         }
 
         // MYT-208: accept STACK_OBJECT — `(Point) p` on a stack-promoted local

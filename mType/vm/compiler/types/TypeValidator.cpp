@@ -3,6 +3,7 @@
 #include <cstddef>
 #include "NullableSpelling.hpp"
 #include "../../../errors/TypeException.hpp"
+#include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 #include <vector>
@@ -71,6 +72,11 @@ namespace vm::compiler::types
         }
 
         if (derivedBaseName == baseBaseName) {
+            return true;
+        }
+
+        // MYT-724: a promise is an Object (it has no class to walk up from).
+        if (baseBaseName == "Object" && ::types::BuiltinPromise::isNamedBy(derivedBaseName, environment.get())) {
             return true;
         }
 

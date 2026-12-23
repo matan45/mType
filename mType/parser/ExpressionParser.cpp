@@ -120,7 +120,7 @@ namespace parser
             TokenType opType = tokenStream.current().type;
             SourceLocation assignmentLocation = tokenStream.current().location;
             tokenStream.advance();
-            auto rightExpr = parseAssignment();
+            auto rightExpr = parseAssignedValue(assignmentLocation);
 
             if (superMemberAccessNode)
             {
@@ -141,6 +141,15 @@ namespace parser
         }
 
         return expr;
+    }
+
+    std::unique_ptr<ASTNode> ExpressionParser::parseAssignedValue(const SourceLocation& assignmentLocation)
+    {
+        // Right-associative: `a = b = c = ...` recurses once per `=`.
+        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState(), assignmentLocation);
+        auto value = parseAssignment();
+        context.getContextState().growTree(ParserContextState::EXPRESSION_WEIGHT, assignmentLocation);
+        return value;
     }
 
     std::unique_ptr<ASTNode> ExpressionParser::parseLambda()
@@ -192,6 +201,7 @@ namespace parser
             auto trueExpr = parseTernary();
             expectToken(TokenType::COLON);
             auto falseExpr = parseTernary();
+            context.getContextState().growTree(ParserContextState::EXPRESSION_WEIGHT, questionLocation);
             return std::make_unique<TernaryExpNode>(std::move(expr), std::move(trueExpr), std::move(falseExpr),
                                                     questionLocation);
         }
@@ -261,6 +271,7 @@ namespace parser
 
         while (tokenStream.check(TokenType::ISCLASSOF))
         {
+            context.getContextState().growTree(ParserContextState::EXPRESSION_WEIGHT, tokenStream.current().location);
             left = parseInstanceOfExpression(std::move(left));
         }
 
@@ -303,7 +314,7 @@ namespace parser
         std::exception_ptr failure;
         try
         {
-            return ParserUtils::parseBinaryOperators(tokenStream, parseNext, operators);
+            return ParserUtils::parseBinaryOperators(tokenStream, context.getContextState(), parseNext, operators);
         }
         catch (const ParseException&)
         {
@@ -350,6 +361,7 @@ namespace parser
             }
 
             auto expression = parseUnary();
+            context.getContextState().growTree(ParserContextState::EXPRESSION_WEIGHT, awaitLocation);
             return std::make_unique<AwaitExpression>(std::move(expression), awaitLocation);
         }
 
@@ -366,6 +378,7 @@ namespace parser
                 SourceLocation opLocation = tokenStream.current().location;
                 tokenStream.advance();
                 auto operand = parseUnary();
+                context.getContextState().growTree(ParserContextState::EXPRESSION_WEIGHT, opLocation);
                 return std::make_unique<UnaryExpNode>(op, std::move(operand), UnaryPosition::PREFIX, opLocation);
             }
         default:
@@ -637,6 +650,7 @@ namespace parser
         expectToken(TokenType::RPAREN);
 
         auto expr = parseUnary();
+        context.getContextState().growTree(ParserContextState::EXPRESSION_WEIGHT, startLoc);
 
         return std::make_unique<CastExpression>(
             std::move(expr),
@@ -716,6 +730,8 @@ namespace parser
             {
                 break;
             }
+
+            context.getContextState().growTree(ParserContextState::POSTFIX_WEIGHT, expr->getLocation());
         }
 
         return expr;
@@ -751,6 +767,12 @@ namespace parser
             }
 
             std::vector<std::unique_ptr<ASTNode>> arguments = parseArgumentsWithParentheses();
+            // `getClass()` in an instance method is `this.getClass()`.
+            if (funcName == constants::stdlib::reflect::GET_CLASS && arguments.empty() && genericTypeArguments.empty() &&
+                context.getContextState().isInsideInstanceMember())
+            {
+                context.noteGetClassCall(callLocation);
+            }
             auto call = std::make_unique<FunctionCallNode>(funcName, std::move(arguments), genericTypeArguments,
                                                            tokenStream.current().location);
             call->setImportedName(tokenStream.importAliases().resolve(funcName));
@@ -1124,6 +1146,7 @@ namespace parser
         auto makePlus = [&](std::unique_ptr<ASTNode> left, std::unique_ptr<ASTNode> right)
         {
             hasConcatenation = true;
+            context.getContextState().growTree(ParserContextState::EXPRESSION_WEIGHT, tokenStream.current().location);
             return std::make_unique<BinaryExpNode>(
                 std::move(left), TokenType::PLUS, std::move(right), location);
         };

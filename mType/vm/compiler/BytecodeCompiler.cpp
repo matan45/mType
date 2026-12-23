@@ -61,8 +61,8 @@ namespace vm::compiler
         , emitter(program)
         , typeInference(program, env, variableTracker, globalRegistry)
         , typeValidator(env)
-        , interfaceRegistrar(env, typeSubstitutionService)
-        , classRegistrar(env, program, &interfaceRegistrar)
+        , interfaceRegistrar(env, typeSubstitutionService, typeDeclarations)
+        , classRegistrar(env, program, typeDeclarations, &interfaceRegistrar)
         , functionRegistrar(env, program)
         , compileTimeValidator(std::make_unique<validation::CompileTimeValidator>(env, program))
         , fieldInitValidator(std::make_unique<validation::FieldInitializationValidator>(env))
@@ -118,6 +118,11 @@ namespace vm::compiler
         if (!root) {
             throw std::runtime_error("Cannot compile null AST root");
         }
+
+        // The AST compiled before is freed: nothing may still name its nodes.
+        typeDeclarations.forgetNodes();
+        classRegistrar.beginProgram();
+        context.resolvedFunctionCallTypes.clear();
 
         // First, register all native functions from the environment
         auto nativeFunctionNames = environment->getNativeRegistry()->getAllNativeFunctionNames();

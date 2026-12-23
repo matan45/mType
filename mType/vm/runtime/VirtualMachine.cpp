@@ -138,6 +138,7 @@ namespace vm::runtime
         }
         program = &bytecodeProgram;
         bytecodeProgram.markTakenByVm();  // MYT-645
+        enterMainProgram(program);
 
         if (savedState.has_value())
         {

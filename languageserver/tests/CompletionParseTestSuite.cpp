@@ -12,10 +12,15 @@
 #include "../../mType/ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../mType/ast/nodes/statements/ProgramNode.hpp"
 #include "../../mType/diagnostics/SourceFileCache.hpp"
+#include "../../mType/lexer/Lexer.hpp"
+#include "../../mType/parser/Parser.hpp"
+#include "../../mType/services/ImportManager.hpp"
+#include "../src/utils/MemoryFileReader.hpp"
 #include "CompletionTestHelpers.hpp"
 
 #include <algorithm>
 #include <chrono>
+#include <functional>
 #include <future>
 #include <iostream>
 #include <memory>
@@ -100,41 +105,74 @@ std::string largeFixture(const std::string& tail) {
     return source;
 }
 
-double medianMs(std::vector<double> samples) {
+double elapsedMs(const std::function<void()>& work) {
+    const auto start = std::chrono::steady_clock::now();
+    work();
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+}
+
+// One lexer and parser run over `text`: the unit completion is measured in.
+void parseOnce(const std::string& text) {
+    auto reader = std::make_unique<MemoryFileReader>();
+    reader->setContent("file:///test/reference.mt", text);
+    lexer::Lexer lexer("file:///test/reference.mt", std::move(reader));
+    parser::Parser parser(lexer, std::make_unique<services::ImportManager>(), parser::ImportAliasMode::AsWritten);
+    require(parser.parseProgram() != nullptr, "the reference text should parse");
+}
+
+double median(std::vector<double> samples) {
     std::sort(samples.begin(), samples.end());
     return samples[samples.size() / 2];
 }
 
-// Median wall time of a full completion request at the caret of
-// `brokenMarked`, each on a fresh handler (no completion-parse cache hit),
-// after a warm-up. The editor flow: the document last parsed as the complete
-// large fixture, then the user typed the broken tail. Each answer must list
-// `expectedLabel`.
-double completionMedianMs(const std::string& brokenMarked, const std::string& expectedLabel = "bark") {
+// How long a full completion request at the caret of `brokenMarked` takes, in
+// parses of the document. Each run times one parse and then one request, so
+// both meet the same clock speed and load, and the median of the runs' ratios
+// drops the ones the system interrupted. Runs are added while the median is
+// over `budget`: noise averages out, a regression stays. Each request has a
+// fresh handler (no completion-parse cache hit).
+//
+// The editor flow: the document last parsed as the complete large fixture,
+// then the user typed the broken tail. Each answer must list `expectedLabel`.
+double completionParses(const std::string& brokenMarked, double budget, const std::string& expectedLabel = "bark") {
     const auto source = withCaret(brokenMarked);
-    auto docMgr = makeDocManager("file:///test/large.mt", largeFixture("    p.bark();"));
+    const std::string complete = largeFixture("    p.bark();");
+    auto docMgr = makeDocManager("file:///test/large.mt", complete);
     require(docMgr->updateDocument("file:///test/large.mt", source.text, 2) == UpdateResult::Applied,
         "the broken edit should apply");
-    std::vector<double> samples;
-    for (int run = 0; run < 6; ++run) {
+    std::vector<double> ratios;
+    while (ratios.size() < 15 || (ratios.size() < 75 && median(ratios) > budget)) {
+        const double parseMs = elapsedMs([&]() { parseOnce(complete); });
         CompletionHandler handler(docMgr.get());
-        const auto start = std::chrono::steady_clock::now();
-        auto items = handler.handleCompletion("file:///test/large.mt", source.caret);
-        const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        std::vector<CompletionItem> items;
+        ratios.push_back(elapsedMs([&]() {
+            items = handler.handleCompletion("file:///test/large.mt", source.caret);
+        }) / parseMs);
         require(hasItemWithLabel(items, expectedLabel), "the large fixture's answer should list " + expectedLabel);
-        if (run > 0) samples.push_back(ms);  // run 0 warms up
     }
-    return medianMs(samples);
+    return median(ratios);
 }
 
-// Measured on the scratch Release build (2026-11-28): ~19 ms for `p.` and
-// ~37 ms for the unclosed `foo(p.` (four parses + one lex). The Release
-// budget is ~3x the worst case; Debug (unmeasured, not run in CI) is loose.
-#ifdef NDEBUG
-constexpr double kCompletionBudgetMs = 120.0;
-#else
-constexpr double kCompletionBudgetMs = 3000.0;
-#endif
+// The watchdog thread may outlive the test, so it owns its results; a failed
+// require inside it is carried out as text, never thrown across the thread
+// boundary.
+void requireLatency(const std::string& what, const std::string& brokenMarked, double budget,
+                    const std::string& expectedLabel = "bark") {
+    struct Outcome { double parses = 0; std::string error; };
+    auto outcome = std::make_shared<Outcome>();
+    const bool finished = finishesWithin(std::chrono::seconds(60), [=]() {
+        try {
+            outcome->parses = completionParses(brokenMarked, budget, expectedLabel);
+        } catch (const std::exception& e) {
+            outcome->error = e.what();
+        }
+    });
+    require(finished, "completion on the large fixture did not finish within 60 s");
+    require(outcome->error.empty(), outcome->error);
+    const std::string measured = what + " took the time of " + std::to_string(outcome->parses) + " parses of the document (budget " + std::to_string(budget) + ")";
+    std::cout << "    [latency] 3,000 lines: " << measured << "\n";
+    require(outcome->parses < budget, measured);
+}
 
 void registerVariantTests(LspTestHarness& harness) {
     harness.addTest("MYT-427 `d.` at the end of a line parses with a `;` as a member of d", []() {
@@ -313,47 +351,20 @@ void registerSideEffectTests(LspTestHarness& harness) {
     });
 }
 
+// The budgets leave room for less than one more parse of the document. A
+// release build takes 3.1 to 3.4 parses for `p.` (two parses of the text with
+// the placeholder, and the lookup), 5.4 to 6.0 for the unclosed call (four
+// parses, some up to the caret, and a lexer run) and 1.6 to 1.8 for `extends`.
 void registerLatencyTests(LspTestHarness& harness) {
     harness.addTest("MYT-427 completion on a 3,000-line document stays within the latency budget", []() {
-        // The watchdog thread may outlive this test, so it owns its results;
-        // a failed require inside it is carried out as text, never thrown
-        // across the thread boundary.
-        struct Timings { double semicolonMs = 0; double cutAndCloseMs = 0; std::string error; };
-        auto timings = std::make_shared<Timings>();
-        const bool finished = finishesWithin(std::chrono::seconds(60), [timings]() {
-            try {
-                timings->semicolonMs = completionMedianMs(largeFixture("    p.|"));
-                timings->cutAndCloseMs = completionMedianMs(largeFixture("    foo(p.|"));
-            } catch (const std::exception& e) {
-                timings->error = e.what();
-            }
-        });
-        require(finished, "completion on the large fixture did not finish within 60 s");
-        require(timings->error.empty(), timings->error);
-        std::cout << "    [latency] 3,000 lines: `p.` " << timings->semicolonMs << " ms, unclosed `foo(p.` "
-                  << timings->cutAndCloseMs << " ms (budget " << kCompletionBudgetMs << " ms)\n";
-        require(timings->semicolonMs < kCompletionBudgetMs,
-            "`p.` took " + std::to_string(timings->semicolonMs) + " ms");
-        require(timings->cutAndCloseMs < kCompletionBudgetMs,
-            "`foo(p.` took " + std::to_string(timings->cutAndCloseMs) + " ms");
+        requireLatency("`p.`", largeFixture("    p.|"), 4.0);
+        requireLatency("unclosed `foo(p.`", largeFixture("    foo(p.|"), 6.6);
     });
 
     // MYT-533 — `extends |` builds its environment from parseCurrentText
     // (LineBlanked: one whole-text parse plus the overlay), never contextAt.
     harness.addTest("MYT-533 extends on a 3,000-line broken document stays within the latency budget", []() {
-        auto result = std::make_shared<std::pair<double, std::string>>(0.0, std::string{});
-        const bool finished = finishesWithin(std::chrono::seconds(60), [result]() {
-            try {
-                result->first = completionMedianMs(largeFixture("    p.bark();") + "class B extends |", "Dog");
-            } catch (const std::exception& e) {
-                result->second = e.what();
-            }
-        });
-        require(finished, "extends completion on the large fixture did not finish within 60 s");
-        require(result->second.empty(), result->second);
-        std::cout << "    [latency] 3,000 lines: `extends ` " << result->first << " ms (budget "
-                  << kCompletionBudgetMs << " ms)\n";
-        require(result->first < kCompletionBudgetMs, "`extends ` took " + std::to_string(result->first) + " ms");
+        requireLatency("`extends `", largeFixture("    p.bark();") + "class B extends |", 2.2, "Dog");
     });
 }
 

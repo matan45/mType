@@ -1,4 +1,5 @@
 #include "BytecodeCompiler.hpp"
+#include "types/UnqualifiedCallTarget.hpp"
 #include "visitors/VoidValueCheck.hpp"
 #include "../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../ast/nodes/classes/NewNode.hpp"
@@ -149,6 +150,12 @@ namespace vm::compiler
     {
         // MYT-612: an argument that is a void call has no value.
         visitors::VoidValueCheck::requireArguments(context, node->getArguments());
+        // MYT-718: a bare call of an inherited method is `this.m(...)`.
+        if (auto* onThis = types::UnqualifiedCallTarget::inheritedCall(context.currentClassNode, context.inInstanceMethod,
+                                                                       *context.env, *node))
+        {
+            return classCompiler.compileMethodCall(onThis);
+        }
         return functionCompiler.compileFunctionCall(node);
     }
 

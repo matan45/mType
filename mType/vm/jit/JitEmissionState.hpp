@@ -1,5 +1,6 @@
 #pragma once
 #include "SlotType.hpp"
+#include "JitJoinState.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "JitContext.hpp"
@@ -8,6 +9,7 @@
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../bytecode/OpCode.hpp"
 #include <asmjit/x86.h>
+#include <map>
 #include <vector>
 #include <unordered_map>
 #include <unordered_set>
@@ -43,6 +45,8 @@ namespace vm::jit
         // consult the top-of-stack frame's map before falling back to the
         // outer function's s.labels / onExit path.
         std::unordered_map<size_t, asmjit::Label> localJumpLabels;
+        // As JitEmissionState::backwardTargets, for the callee.
+        std::unordered_set<size_t> backwardTargets;
     };
 
     // MYT-211: virtual-register operand-stack cache. The interpreter's JIT
@@ -70,6 +74,9 @@ namespace vm::jit
         bool isXmm = false;            // value is in xmm (FLOAT) rather than gp
         bool isConstant = false;       // constValue holds the slot's value
     };
+
+    struct JitEmissionState;
+    using ExitHandler = std::function<void(JitEmissionState& s, size_t target)>;
 
     struct JitEmissionState
     {
@@ -230,12 +237,20 @@ namespace vm::jit
         // unaffected and the field default-inits to nullptr.
         JitCodeCache* codeCache = nullptr;
 
-        // Short-circuit merges (JUMP_IF_FALSE_OR_POP / JUMP_IF_TRUE_OR_POP):
-        // target IP -> slot type the jump path leaves on the stack (the raw
-        // condition). reconcileShortCircuitMerge() makes the fall-through path
-        // agree before the label is bound. Appended last, like codeCache, so
-        // the positional brace-init at the construction sites is unaffected.
-        std::unordered_map<size_t, SlotType> shortCircuitMergeTypes;
+        // Control-flow joins (JitCompiler_Joins.hpp): what the jumps emitted so
+        // far left for their targets, and the operand types that labels which
+        // are jumped back to were bound with. `unreachable`: the code above
+        // ended in a jump, a return or a throw. Appended last, like codeCache.
+        std::map<JoinKey, JitJoinState> pendingJoins;
+        std::map<JoinKey, std::vector<SlotType>> boundJoins;
+        std::unordered_set<size_t> backwardTargets;
+        JitJoinFacts* joinFacts = nullptr;
+        bool unreachable = false;
+        // The compiled function returns void: callers discard its result.
+        bool returnsVoid = false;
+        bool isAsyncFunction = false;
+        // OSR only: leaves the loop for the interpreter at a bytecode offset.
+        const ExitHandler* osrExit = nullptr;
 
         // MYT-251 step 2: constants widened (64 → 256, 32 → 96) alone, with
         // the MYT-248/249/250 workaround (s.currentCompilingFn.empty() bail
@@ -321,18 +336,10 @@ namespace vm::jit
     // writes a slot's memory without publishing the register it came from.
     void dropDeadHints(JitEmissionState& s);
 
-    // Call right before binding the label at `ip` (every codegen loop does).
-    // When `ip` is the target of a short-circuit jump, the stack top was left
-    // by two paths: the jump path (the raw BOOL/INT condition, in stackBase)
-    // and the fall-through path (the right operand). If the right operand is a
-    // boxed value, unbox it into stackBase and retype the slot, so code after
-    // the label reads the same representation on both paths. Without this, a
-    // jump path read the boxed slot's stale Value: `return this.count <
-    // this.max && this.flag;` returned the old boxed `count` (truthy) when the
-    // comparison was false (found by MYT-572, LimitingIterator.hasNext).
-    void reconcileShortCircuitMerge(JitEmissionState& s, size_t ip);
     void clearSlotHint(JitEmissionState& s, int stackIdx);
-    // MYT-646: PUSH_NULL's emission (boxed mode: a boxed null; unboxed: int 0).
+    // MYT-646: PUSH_NULL's emission: a boxed null. The unboxed operand stack
+    // has no null; there it is an int 0 that must be discarded (a POP, the
+    // return of a void function), and any other use needs boxed mode.
     // Also the result of a call to a void function: the bytecode contract is
     // that every call leaves one value (a void body ends PUSH_NULL;
     // RETURN_VALUE, and a call statement is followed by POP).
@@ -404,7 +411,6 @@ namespace vm::jit
     bool emitArithmeticOps(JitEmissionState& s,
                            const bytecode::BytecodeProgram::Instruction& instr);
 
-    using ExitHandler = std::function<void(JitEmissionState& s, size_t target)>;
     bool emitControlFlowOps(JitEmissionState& s,
                             const bytecode::BytecodeProgram::Instruction& instr,
                             const ExitHandler& onExit);
@@ -415,6 +421,7 @@ namespace vm::jit
     bool emitObjectOps(JitEmissionState& s,
                        const bytecode::BytecodeProgram::Instruction& instr);
 
+    void emitOsrPushSlot(JitEmissionState& s, int slot, SlotType type);
     void emitValueDestroy(JitEmissionState& s, int slotOffset);
     void emitReturnValueCopyBoxed(JitEmissionState& s);
     asmjit::x86::Gp emitGetBoxedValueAddr(JitEmissionState& s, int stackIdx, SlotType valType);
@@ -495,6 +502,6 @@ namespace vm::jit
                         asmjit::x86::Gp boxedBase, size_t boxedCount);
 
     bool finalizeAndStore(asmjit::x86::Compiler& cc, asmjit::CodeHolder& code,
-                          JitCodeCache& codeCache, const std::string& key,
+                          JitCodeCache& codeCache, uint32_t programId, const std::string& key,
                           size_t& compileCount, size_t& bailoutCount);
 }

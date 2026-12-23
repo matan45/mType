@@ -68,6 +68,13 @@ namespace tests::testFramework
         return tc;
     }
 
+    void TestCase::failPassed(const std::string& reason)
+    {
+        if (status != TestStatus::PASSED) return;
+        status = TestStatus::FAILED;
+        errorMessage = reason;
+    }
+
     void TestCase::execute()
     {
         if (status == TestStatus::SKIPPED)

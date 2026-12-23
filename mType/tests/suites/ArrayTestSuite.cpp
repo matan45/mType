@@ -632,11 +632,11 @@ namespace tests::testSuite
         addTestFromFile("MYT-611 JIT Element Field Read On Unset Element",
                         errorPath + "myt611JitArrayFieldOnUnsetElement.mt",
                         TestType::ERROR_EXPECTED,
-                        "Cannot access field 'value' on non-object array element");
+                        "Cannot access field 'value' on null object");
         addTestFromFile("MYT-611 JIT Element Field Write On Unset Element",
                         errorPath + "myt611JitArrayFieldSetOnUnsetElement.mt",
                         TestType::ERROR_EXPECTED,
-                        "Cannot set field 'value' on non-object array element");
+                        "Cannot set field 'value' on null object");
         addOutputVerificationTest("MYT-611 Array Store Of Instance With Unknown Type Arguments",
                         passPath + "myt611ArrayStoreUnknownTypeArguments.mt");
 
@@ -750,5 +750,9 @@ namespace tests::testSuite
                         errorPath + "myt723UnknownArrayMethod.mt",
                         TestType::ERROR_EXPECTED,
                         "Instance method 'nope' not found");
+        // LocalArrayFusionPass fused the load on one path with a length that
+        // both paths reach.
+        addOutputVerificationTest("Length Of An Array Chosen By A Ternary",
+                        passPath + "lengthOfChosenArray.mt");
     }
 }

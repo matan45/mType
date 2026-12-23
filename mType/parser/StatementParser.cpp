@@ -1,7 +1,7 @@
 #include "StatementParser.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <exception>
-#include <unordered_map>
 #include <unordered_set>
 #include "ExpressionParser.hpp"
 #include "TypeParser.hpp"
@@ -63,13 +63,6 @@ namespace parser
     using namespace errors;
     using namespace parser::utilities;
 
-    namespace
-    {
-        // Units of MAX_PARSER_RECURSION_DEPTH per nested statement: at most 512
-        // levels, twice what the optimizer accepts (MAX_OPTIMIZER_DEPTH).
-        constexpr std::size_t STATEMENT_DEPTH_COST = 2;
-    }
-
     // ============================================================
     // Construction and BaseParser-equivalent helpers
     // ============================================================
@@ -118,9 +111,18 @@ namespace parser
 
     std::unique_ptr<ASTNode> StatementParser::parseStatement()
     {
+        // Kept for the error: not every statement node has a location.
+        const SourceLocation location = tokenStream.current().location;
         ParserContextState::RecursionDepthGuard depthGuard(
-            context.getContextState(), tokenStream.current().location, STATEMENT_DEPTH_COST);
+            context.getContextState(), location, ParserContextState::STATEMENT_WEIGHT);
 
+        auto statement = dispatchStatement();
+        context.getContextState().growTree(ParserContextState::STATEMENT_WEIGHT, location);
+        return statement;
+    }
+
+    std::unique_ptr<ASTNode> StatementParser::dispatchStatement()
+    {
         StatementType type = StatementTypeDetector::detectStatementType(tokenStream);
 
         switch (type)
@@ -1086,53 +1088,8 @@ namespace parser
     {
         expectToken(TokenType::LBRACE);
 
-        std::vector<std::string> symbols;
-        std::unordered_map<std::string, std::string> aliases;
-
-        while (!tokenStream.check(TokenType::RBRACE))
-        {
-            if (!tokenStream.check(TokenType::IDENTIFIER))
-            {
-                throw ParseException("Expected identifier in import list", tokenStream.current().location);
-            }
-
-            std::string symbolName = std::string(tokenStream.current().stringValue);
-            SourceLocation symbolLocation = tokenStream.current().location;
-
-            NameValidator::validateIdentifierName(symbolName, "Import symbol", symbolLocation);
-
-            symbols.push_back(symbolName);
-            tokenStream.advance();
-
-            if (tokenStream.check(TokenType::IDENTIFIER) &&
-                tokenStream.current().stringValue == "as")
-            {
-                tokenStream.advance();
-
-                if (!tokenStream.check(TokenType::IDENTIFIER))
-                {
-                    throw ParseException("Expected alias name after 'as'", tokenStream.current().location);
-                }
-
-                std::string aliasName = std::string(tokenStream.current().stringValue);
-                NameValidator::validateIdentifierName(aliasName, "Import alias", tokenStream.current().location);
-                aliases[symbolName] = aliasName;
-                tokenStream.advance();
-            }
-
-            if (tokenStream.check(TokenType::COMMA))
-            {
-                tokenStream.advance();
-            }
-            else if (!tokenStream.check(TokenType::RBRACE))
-            {
-                throw ParseException("Expected ',', 'as', or '}' in import list", tokenStream.current().location);
-            }
-        }
-
-        expectToken(TokenType::RBRACE);
-
-        if (symbols.empty())
+        const std::vector<ImportedName> names = parseImportedNames("import list", "Import symbol");
+        if (names.empty())
         {
             throw ParseException("Import list cannot be empty", loc);
         }
@@ -1151,24 +1108,70 @@ namespace parser
 
         expectToken(TokenType::SEMICOLON);
 
-        auto node = std::make_unique<ImportNode>(filePath, ImportType::SELECTIVE, symbols, loc);
-        addImportedNames(*node, symbols, aliases, "", loc);
+        auto node = std::make_unique<ImportNode>(filePath, ImportType::SELECTIVE, loc);
+        addImportedNames(*node, names, "", loc);
         return node;
     }
 
-    void StatementParser::addImportedNames(ImportNode& node, const std::vector<std::string>& symbols,
-                                           const std::unordered_map<std::string, std::string>& aliases,
+    // The names up to and including `}`: `A, B as C`. `listName` and
+    // `symbolKind` word the errors.
+    std::vector<StatementParser::ImportedName> StatementParser::parseImportedNames(const std::string& listName,
+                                                                                   const std::string& symbolKind)
+    {
+        std::vector<ImportedName> names;
+        while (!tokenStream.check(TokenType::RBRACE))
+        {
+            if (!tokenStream.check(TokenType::IDENTIFIER))
+            {
+                throw ParseException("Expected identifier in " + listName, tokenStream.current().location);
+            }
+
+            ImportedName imported{std::string(tokenStream.current().stringValue), ""};
+            NameValidator::validateIdentifierName(imported.symbol, symbolKind, tokenStream.current().location);
+            tokenStream.advance();
+
+            if (tokenStream.check(TokenType::IDENTIFIER) && tokenStream.current().stringValue == "as")
+            {
+                tokenStream.advance();
+                if (!tokenStream.check(TokenType::IDENTIFIER))
+                {
+                    throw ParseException("Expected alias name after 'as'", tokenStream.current().location);
+                }
+                imported.alias = std::string(tokenStream.current().stringValue);
+                NameValidator::validateIdentifierName(imported.alias, "Import alias", tokenStream.current().location);
+                tokenStream.advance();
+            }
+            names.push_back(std::move(imported));
+
+            if (tokenStream.check(TokenType::COMMA))
+            {
+                tokenStream.advance();
+            }
+            else if (!tokenStream.check(TokenType::RBRACE))
+            {
+                throw ParseException("Expected ',', 'as', or '}' in " + listName, tokenStream.current().location);
+            }
+        }
+        expectToken(TokenType::RBRACE);
+        return names;
+    }
+
+    void StatementParser::addImportedNames(ImportNode& node, const std::vector<ImportedName>& names,
                                            const std::string& library, const SourceLocation& loc)
     {
-        for (const auto& symbol : symbols)
+        for (const auto& [symbol, alias] : names)
         {
-            const auto alias = aliases.find(symbol);
-            const std::string& name = alias != aliases.end() ? alias->second : symbol;
-            tokenStream.importAliases().add(name, symbol, library, loc);
-        }
-        for (const auto& [symbol, alias] : aliases)
-        {
-            node.addSymbolAlias(symbol, alias);
+            tokenStream.importAliases().add(alias.empty() ? symbol : alias, symbol, library, loc);
+            // `{ A, A as B, A as C }` imports A once, under three names.
+            const auto& known = node.getImportedSymbols();
+            if (std::find(known.begin(), known.end(), symbol) == known.end())
+            {
+                node.addImportedSymbol(symbol);
+            }
+            if (!alias.empty())
+            {
+                node.addSymbolAlias(symbol, alias);
+            }
         }
     }
 
@@ -1197,51 +1200,8 @@ namespace parser
         {
             expectToken(TokenType::LBRACE);
 
-            std::vector<std::string> symbols;
-            std::unordered_map<std::string, std::string> aliases;
-
-            while (!tokenStream.check(TokenType::RBRACE))
-            {
-                if (!tokenStream.check(TokenType::IDENTIFIER))
-                {
-                    throw ParseException("Expected identifier in library import list", tokenStream.current().location);
-                }
-
-                std::string symbolName = std::string(tokenStream.current().stringValue);
-                SourceLocation symbolLocation = tokenStream.current().location;
-                NameValidator::validateIdentifierName(symbolName, "Library import symbol", symbolLocation);
-                symbols.push_back(symbolName);
-                tokenStream.advance();
-
-                if (tokenStream.check(TokenType::IDENTIFIER) &&
-                    tokenStream.current().stringValue == "as")
-                {
-                    tokenStream.advance();
-
-                    if (!tokenStream.check(TokenType::IDENTIFIER))
-                    {
-                        throw ParseException("Expected alias name after 'as'", tokenStream.current().location);
-                    }
-
-                    std::string aliasName = std::string(tokenStream.current().stringValue);
-                    NameValidator::validateIdentifierName(aliasName, "Import alias", tokenStream.current().location);
-                    aliases[symbolName] = aliasName;
-                    tokenStream.advance();
-                }
-
-                if (tokenStream.check(TokenType::COMMA))
-                {
-                    tokenStream.advance();
-                }
-                else if (!tokenStream.check(TokenType::RBRACE))
-                {
-                    throw ParseException("Expected ',', 'as', or '}' in library import list", tokenStream.current().location);
-                }
-            }
-
-            expectToken(TokenType::RBRACE);
-
-            if (symbols.empty())
+            const std::vector<ImportedName> names = parseImportedNames("library import list", "Library import symbol");
+            if (names.empty())
             {
                 throw ParseException("Library import list cannot be empty", loc);
             }
@@ -1263,9 +1223,9 @@ namespace parser
 
             expectToken(TokenType::SEMICOLON);
 
-            auto node = std::make_unique<ImportNode>(libraryName, ImportType::LIBRARY_SELECTIVE, symbols, loc);
+            auto node = std::make_unique<ImportNode>(libraryName, ImportType::LIBRARY_SELECTIVE, loc);
             node->setLibraryName(libraryName);
-            addImportedNames(*node, symbols, aliases, libraryName, loc);
+            addImportedNames(*node, names, libraryName, loc);
             return node;
         }
 

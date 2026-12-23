@@ -39,6 +39,18 @@ namespace vm::compiler::types
                                                      const std::string& name,
                                                      size_t argCount);
 
+        // MYT-718: `this.name(args)` when an unqualified call in an instance
+        // method names an inherited one: the nearest ancestor that declares
+        // `name` with this arity (private methods are not inherited), one of
+        // Object's methods, or the built-in getClass(). It then compiles and is
+        // typed as that call, so it wins over a free function of the same name,
+        // as an inherited field does over a global. nullptr otherwise, also for
+        // the class's own methods (instanceMethod above).
+        static ast::MethodCallNode* inheritedCall(const ast::ClassNode* classNode,
+                                                  bool inInstanceMethod,
+                                                  const environment::Environment& env,
+                                                  ast::FunctionCallNode& call);
+
         // The name `call` compiles under: "S::name" for a static method call,
         // the written name for an instance method of the class, otherwise the
         // free function's own name (an import alias is replaced by it).

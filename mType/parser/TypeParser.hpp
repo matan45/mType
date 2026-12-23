@@ -111,5 +111,10 @@ namespace parser
     private:
         // Helper for qualified name parsing (Class::member)
         static std::string parseQualifiedName(TokenStream& stream);
+
+        // `nesting` counts the `<...>` and `[]` of the whole type: the code
+        // that walks a type recurses once per level.
+        static std::shared_ptr<ast::GenericType> parseNestedGenericType(TokenStream& stream, int& nesting);
+        static void countNesting(const TokenStream& stream, int& nesting);
     };
 }

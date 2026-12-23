@@ -1,5 +1,14 @@
 #include "ProtocolTestSuite.hpp"
 #include "LspSession.hpp"
+#include "TempDir.hpp"
+#include "../src/analysis/WorkspaceSymbolIndex.hpp"
+#include "../src/utils/UriUtils.hpp"
+#include "../../mType/diagnostics/SourceFileCache.hpp"
+#include <vector>
+#include <thread>
+#include <string>
+#include <chrono>
+#include <algorithm>
 
 #include <functional>
 #include <stdexcept>
@@ -165,16 +174,23 @@ void ProtocolTestSuite::registerErrorReplyTests(LspTestHarness& harness) {
         };
         const std::string parentheses = "int a = " + repeated("(", 5000) + "1" + repeated(")", 5000) + ";\n";
         const std::string statements = repeated("if (true) { ", 5000) + repeated("}", 5000) + "\n";
+        const std::string operators = "int a = 1" + repeated(" + 1", 20000) + ";\n";
+        const std::string calls = "Item a = b" + repeated(".me()", 20000) + ";\n";
+        const std::string type = "function f(int" + repeated("[]", 20000) + " x): void {}\n";
         LspSession session;
         startWithDocument(session);
         session.open("file:///test/parentheses.mt", parentheses);
         session.open("file:///test/statements.mt", statements);
+        session.open("file:///test/operators.mt", operators);
+        session.open("file:///test/calls.mt", calls);
+        session.open("file:///test/type.mt", type);
         session.pump();
+        const std::vector<std::string> expected = {"Parser recursion depth exceeded", "Parser recursion depth exceeded",
+            "chained or nested too deeply", "chained or nested too deeply", "at most 255 array dimensions"};
         const auto published = session.notifications("textDocument/publishDiagnostics");
-        require(published.size() == 3, "expected 3 publishes, got " + std::to_string(published.size()));
-        for (std::size_t i = 1; i < published.size(); ++i) {
-            require(published[i].dump().find("Parser recursion depth exceeded") != std::string::npos,
-                "got " + published[i].dump());
+        require(published.size() == expected.size() + 1, "publishes: " + std::to_string(published.size()));
+        for (std::size_t i = 0; i < expected.size(); ++i) {
+            require(published[i + 1].dump().find(expected[i]) != std::string::npos, "got " + published[i + 1].dump());
         }
         requireAlive(session);
     });
@@ -259,6 +275,51 @@ void ProtocolTestSuite::registerLifecycleTests(LspTestHarness& harness) {
         LspSession cut;
         cut.initialize();
         require(cut.exitCode() == 1, "the input ended without shutdown");
+    });
+
+    // Work left behind crashed the process when it ran while main() returned.
+    // The lexer publishes every source it reads to the SourceFileCache, which
+    // shows whether anything still parses.
+    harness.addTest("no queued reindex outlives the server", []() {
+        const std::string uri = "file:///test/outlives.mt";
+        auto& cache = diagnostics::SourceFileCache::instance();
+        {
+            LspSession session;
+            session.initialize();
+            session.open(uri, "class A {}\n");
+            session.change(uri, "class B {}\n", 2);
+            session.pump();
+            require(cache.getLineCount(uri) == 1, "the open document is parsed");
+        }
+        cache.invalidate(uri);
+        std::this_thread::sleep_for(std::chrono::milliseconds(400));  // the debounce window is 250 ms
+        require(cache.getLineCount(uri) == 0, "a reindex ran after the server was gone");
+    });
+
+    harness.addTest("no workspace scan outlives the server", []() {
+        TempDir dir;
+        std::vector<std::string> uris;
+        for (int i = 0; i < 400; ++i) {
+            const std::string name = "f" + std::to_string(i) + ".mt";
+            dir.createFile(name, "class C" + std::to_string(i) + " {}\n");
+            uris.push_back(UriUtils::filePathToUri(dir.path() + "/" + name));
+        }
+        const auto parsed = [&uris]() {
+            return std::count_if(uris.begin(), uris.end(), [](const std::string& uri) {
+                return diagnostics::SourceFileCache::instance().getLineCount(uri) > 0;
+            });
+        };
+        analysis::WorkspaceSymbolIndex().buildFromWorkspace(dir.path());
+        require(parsed() == 400, "a scan parses every file, got " + std::to_string(parsed()));
+        for (const std::string& uri : uris) diagnostics::SourceFileCache::instance().invalidate(uri);
+
+        {
+            LspSession session;
+            session.initialize({{"rootUri", UriUtils::filePathToUri(dir.path())}, {"capabilities", json::object()}});
+        }
+        const auto atExit = parsed();
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        require(parsed() == atExit, "the scan went on after the server was gone");
     });
 
     harness.addTest("the last of several full-text changes wins", []() {

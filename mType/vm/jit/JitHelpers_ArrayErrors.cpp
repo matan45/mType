@@ -10,10 +10,14 @@
 #include "../../value/SparseMultiArray.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../errors/TypeException.hpp"
+#include "../../errors/UserException.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../bytecode/OpCode.hpp"
 #include "../runtime/VirtualMachine.hpp"
+#include "../runtime/utils/AsyncRejection.hpp"
 #include "../runtime/utils/ErrorLocationHelper.hpp"
+#include "../runtime/utils/NullAccessMessages.hpp"
+#include "../runtime/utils/NullCheckUtils.hpp"
 #include "../runtime/utils/UserThrow.hpp"
 
 // MYT-608: errors raised by compiled code. Each helper builds exactly the
@@ -102,13 +106,24 @@ namespace vm::jit
             return false;
         }
 
+        [[noreturn]] void throwNullPointerAt(const JitContext* ctx, uint64_t ip, const std::string& message)
+        {
+            vm::runtime::utils::ErrorLocationHelper::throwUserExceptionAt(
+                ctx->program, static_cast<size_t>(ip), ctx->vm ? ctx->vm->getEnvironment() : nullptr,
+                "NullPointerException", message);
+        }
+
         [[noreturn]] void throwArrayError(const JitContext* ctx, const value::Value& array,
                                           int64_t index, uint64_t ip)
         {
             size_t size = 0;
             size_t rank = 1;
             std::string kind;
-            if (!describeArray(array, size, rank, kind))
+            const bool isArray = describeArray(array, size, rank, kind);
+            if (!isArray && vm::runtime::utils::isNullValue(array) && ctx->program)
+                throwNullPointerAt(ctx, ip, vm::runtime::utils::NullAccessMessages::array(
+                    ctx->program->getInstructions()[static_cast<size_t>(ip)]));
+            if (!isArray)
                 throwRuntimeAt(ctx, ip, arrayOpName(ctx, ip) + ": Invalid array type");
 
             if (index < 0 || static_cast<uint64_t>(index) >= size)
@@ -180,9 +195,33 @@ namespace vm::jit
         });
     }
 
+    void jit_reject_async(JitContext* ctx)
+    {
+        if (!ctx->pendingException) return;
+        try
+        {
+            std::rethrow_exception(ctx->pendingException);
+        }
+        catch (const errors::UserException& e)
+        {
+            ctx->returnValue = vm::runtime::utils::rejectedPromiseFor(e);
+            ctx->hasReturnValue = true;
+        }
+        catch (...)
+        {
+            return;
+        }
+        ctx->pendingException = nullptr;
+    }
+
     int64_t jit_raise_runtime_message(JitContext* ctx, uint64_t ip, const std::string& message)
     {
         return storePending(ctx, [&] { throwRuntimeAt(ctx, ip, message); });
+    }
+
+    int64_t jit_raise_null_pointer(JitContext* ctx, uint64_t ip, const std::string& message)
+    {
+        return storePending(ctx, [&] { throwNullPointerAt(ctx, ip, message); });
     }
 
     int64_t jit_raise_type_message(JitContext* ctx, uint64_t ip, const std::string& message)

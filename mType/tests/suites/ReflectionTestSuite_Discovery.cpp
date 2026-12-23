@@ -1,4 +1,5 @@
 #include "ReflectionTestSuite.hpp"
+#include "../testFramework/TestTempDir.hpp"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -139,7 +140,7 @@ namespace tests::testSuite
         void checkUnloadRemovesAliases(services::ScriptInterpreter& interp)
         {
             RemoveOnExit cleanup;
-            const fs::path root = fs::temp_directory_path() / "mtype_myt663_unload";
+            const fs::path root = tests::testFramework::TestTempDir::path() / "mtype_myt663_unload";
             cleanup.paths.push_back(root);
             const fs::path library = installLibrary(kDiscovery + "shapes/DiscoveryShapes.mtproj", root, cleanup);
             interp.loadLibraryWithDependencies(library.string());

@@ -4,6 +4,7 @@
 #include <unordered_set>
 #include "JitCompiler_Objects.hpp"
 #include "JitCompiler_ControlFlow.hpp"
+#include "JitCompiler_Joins.hpp"
 #include "JitCompiler.hpp"
 #include "JitCodeCache.hpp"
 #include "JitHelpers.hpp"
@@ -213,29 +214,16 @@ namespace vm::jit
             push->set_arg(1, nameReg);
         }
 
-        for (size_t ip = callee.startOffset;
-             ip < callee.startOffset + callee.instructionCount && !s.compileFailed;
-             ++ip)
+        const size_t calleeEnd = callee.startOffset + callee.instructionCount;
+        s.inlineStack.back().backwardTargets =
+            collectBackwardTargets(s.program, callee.startOffset, calleeEnd);
+        for (size_t ip = callee.startOffset; ip < calleeEnd && !s.compileFailed; ++ip)
         {
             if (!checkOpStackFloor(s)) break;  // MYT-646
-            auto& topFrame = s.inlineStack.back();
-            auto lit = topFrame.localJumpLabels.find(ip);
-            if (lit != topFrame.localJumpLabels.end())
-            {
-                // Match emitCodegenLoop / emitOSRCodegenLoop's behavior: flush
-                // hints, bind, invalidate hints, clear arrayInfoCache when not
-                // a back-edge target. Do NOT touch stackDepth/slotTypes — the
-                // bytecode-compiler emits jumps that converge to a consistent
-                // depth on both paths. Resetting them broke short-circuit
-                // operators (JUMP_IF_TRUE_OR_POP / JUMP_IF_FALSE_OR_POP target
-                // labels land mid-expression with one value still on stack;
-                // the reset drove stackDepth negative).
-                reconcileShortCircuitMerge(s, ip);
-                flushAllHints(s);
-                cc.bind(lit->second);
-                invalidateAllHints(s);
-                s.arrayInfoCache.clear();
-            }
+            const auto& jumpLabels = s.inlineStack.back().localJumpLabels;
+            auto lit = jumpLabels.find(ip);
+            if (lit != jumpLabels.end()) bindJoin(s, ip, lit->second);
+            if (s.unreachable) continue;
 
             dropDeadHints(s);
             const auto& cinstr = s.program.getInstruction(ip);
@@ -250,6 +238,8 @@ namespace vm::jit
             else { emitObjectOps(s, cinstr); handled = true; }
             (void)handled;
         }
+
+        s.unreachable = false;  // the caller goes on after the callee
 
         // Fall-through pop (paired with the push above). Reachable only when
         // the body has no terminating RETURN_VALUE — a degenerate case whose
@@ -477,7 +467,7 @@ namespace vm::jit
             && !s.currentCompilingFn.empty()
             && s.codeCache)
         {
-            s.codeCache->registerInlineEdge(calleeHandle, s.currentCompilingFn);
+            s.codeCache->registerInlineEdge(s.program.id(), calleeHandle, s.currentCompilingFn);
         }
         return true;
     }

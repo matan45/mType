@@ -16,6 +16,11 @@ namespace ast::nodes::functions
     class FunctionNode;
 }
 
+namespace ast::nodes::statements
+{
+    class ProgramNode;
+}
+
 namespace optimizer::passes::proxy
 {
     /// MYT-561: one method a proxy class forwards, and the interface that
@@ -52,6 +57,11 @@ namespace optimizer::passes::proxy
         /// outside version 1.
         static std::optional<std::vector<ProxyMethod>> methodsToForward(
             const ast::nodes::classes::InterfaceNode& iface, const InterfaceMap& interfaces);
+
+        /// The first interface of `programs` that gets a proxy class, which
+        /// needs reflect/Proxy.mt; null when there is none.
+        static const ast::nodes::classes::InterfaceNode* firstProxied(
+            const std::vector<const ast::nodes::statements::ProgramNode*>& programs);
 
     private:
         static bool collect(const ast::nodes::classes::InterfaceNode& iface, const InterfaceMap& interfaces,

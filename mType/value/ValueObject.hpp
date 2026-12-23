@@ -63,6 +63,10 @@ namespace value
 
         // Type info
         std::shared_ptr<runtimeTypes::klass::ClassDefinition> getClassDefinition() const;
+        const runtimeTypes::klass::ClassDefinition* getClassDefinitionRaw() const noexcept
+        {
+            return classDefinition.get();
+        }
         const std::string& getClassName() const;
 
         // Generic type bindings

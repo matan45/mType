@@ -1,5 +1,7 @@
 #include "ObjectExecutor.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
+#include "../utils/NullAccessMessages.hpp"
+#include "../utils/SameClassEquality.hpp"
 #include "../../../value/ObjectInstancePool.hpp"
 #include "../../../constants/StdlibContract.hpp"
 
@@ -11,7 +13,11 @@ namespace vm::runtime
     {
         value::Value collectionValue = context.stackManager->pop();
 
-        utils::checkNullReceiver(instr, collectionValue, context, environment, "get iterator from", "collection");
+        // Whatever the compiler marked: an unassigned field is null.
+        if (utils::isNullValue(collectionValue)) {
+            utils::ErrorLocationHelper::throwUserException(context, environment, "NullPointerException",
+                                                           utils::NullAccessMessages::iteration());
+        }
 
         // Arrays get a built-in ArrayIteratorHelper instance.
         if (value::isNativeArray(collectionValue)) {
@@ -150,7 +156,7 @@ namespace vm::runtime
         // Hot path is ObjectInstance (heap); ValueObject is secondary for
         // value-class receivers (none in Phase 1's gate, but cheap to support
         // for future-proofing).
-        auto* objRaw = value::isAnyObject(receiverValue) ? value::asObjectInstanceRaw(receiverValue) : nullptr;
+        auto* objRaw = value::asObjectInstanceRaw(receiverValue);
         if (objRaw && objRaw->hasFieldVector())
         {
             for (size_t i = 0; i < fieldCount; ++i)
@@ -177,16 +183,14 @@ namespace vm::runtime
     }
 
     // STRUCT_EQ_INT operand layout: [ownerClassNameIdx, fieldCount, slot0, slot1, ...].
-    // Pops `other` (Object), pops `this`. Push false if other is null or
-    // not an instance of ownerClass. Otherwise compare each int field
-    // pairwise; push false on mismatch, true when all match.
+    // Pops `other` (Object), pops `this`. Pushes whether both are objects of
+    // one class with equal int fields. The owner's name is for the reader.
     void ObjectExecutor::handleStructEqInt(const bytecode::BytecodeProgram::Instruction& instr)
     {
         if (instr.numOperands() < 2)
         {
             utils::ErrorLocationHelper::throwRuntimeError(context, "STRUCT_EQ_INT requires owner-class name and fieldCount");
         }
-        const std::string& ownerClassName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
         const size_t fieldCount = static_cast<size_t>(instr.inlineOperands[1]);
         if (instr.numOperands() < 2 + fieldCount)
         {
@@ -196,48 +200,8 @@ namespace vm::runtime
         value::Value otherValue = context.stackManager->pop();
         value::Value thisValue = context.stackManager->pop();
 
-        // Null other → not equal. Class-mismatch → not equal. The synthesized
-        // body's `isClassOf <Owner>` guard collapses into this check. A value
-        // object, an array or a lambda is no instance of Owner either, and
-        // has no ObjectInstance to read.
-        if (!value::isAnyObject(otherValue) || !value::isAnyObject(thisValue))
-        {
-            context.stackManager->push(value::Value(false));
-            return;
-        }
-
-        auto* otherRaw = value::asObjectInstanceRaw(otherValue);
-        auto* thisRaw = value::asObjectInstanceRaw(thisValue);
-        if (!otherRaw || !thisRaw || !otherRaw->hasFieldVector() || !thisRaw->hasFieldVector())
-        {
-            context.stackManager->push(value::Value(false));
-            return;
-        }
-
-        // Class compatibility: `other` must be an instance of ownerClassName
-        // (the class on which the synthesized equals lives). isSubclass
-        // covers the same-class case (subclass-of-self == true).
-        const std::string& otherClassName = otherRaw->getClassDefinition()->getName();
-        if (otherClassName != ownerClassName && !isSubclass(otherClassName, ownerClassName))
-        {
-            context.stackManager->push(value::Value(false));
-            return;
-        }
-
-        for (size_t i = 0; i < fieldCount; ++i)
-        {
-            const size_t slot = static_cast<size_t>(instr.operandAt(2 + i));
-            const value::Value& a = thisRaw->getFieldByIndex(slot);
-            const value::Value& b = otherRaw->getFieldByIndex(slot);
-            const int64_t ai = value::isInt(a) ? value::asInt(a) : 0;
-            const int64_t bi = value::isInt(b) ? value::asInt(b) : 0;
-            if (ai != bi)
-            {
-                context.stackManager->push(value::Value(false));
-                return;
-            }
-        }
-
-        context.stackManager->push(value::Value(true));
+        context.stackManager->push(value::Value(utils::SameClassEquality::equalInts(
+            thisValue, otherValue, fieldCount,
+            [&instr](size_t i) { return static_cast<size_t>(instr.operandAt(2 + i)); })));
     }
 }

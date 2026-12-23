@@ -4,15 +4,30 @@
 #include "ObjectMethodFallback.hpp"
 #include "../../../ast/GenericType.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
-#include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
+#include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::types
 {
+    ast::MethodCallNode* TypeInferenceEngine::callOnThis(ast::FunctionCallNode* funcCall) const
+    {
+        if (!environment) {
+            return nullptr;
+        }
+        if (UnqualifiedCallTarget::instanceMethod(currentClassNode, inInstanceMethod, funcCall->getFunctionName(),
+                                                  funcCall->getArgumentCount())) {
+            return &funcCall->asCallOnThis();
+        }
+        return UnqualifiedCallTarget::inheritedCall(currentClassNode, inInstanceMethod, *environment, *funcCall);
+    }
+
     value::ValueType TypeInferenceEngine::inferFunctionCallType(ast::FunctionCallNode* funcCall) const
     {
+        if (auto* onThis = callOnThis(funcCall)) {
+            return inferMethodCallType(onThis);
+        }
         const auto* funcMetadata = findCallMetadata(
             callNameInContext(funcCall),
             funcCall->getArgumentCount(),
@@ -39,13 +54,8 @@ namespace vm::compiler::types
     bool TypeInferenceEngine::isVoidCall(ast::ASTNode* node) const
     {
         if (auto* funcCall = dynamic_cast<ast::FunctionCallNode*>(node)) {
-            // MYT-611: a bare `m()` that is `this.m()`; it has no metadata
-            // under its bare name, so it was never seen as a void call.
-            if (const auto* target = UnqualifiedCallTarget::instanceMethod(
-                    currentClassNode, inInstanceMethod, funcCall->getFunctionName(), funcCall->getArgumentCount())) {
-                const auto declared = target->getGenericReturnType();
-                return target->getReturnType() == value::ValueType::VOID &&
-                       (!declared || declared->toString() == "void");
+            if (auto* onThis = callOnThis(funcCall)) {
+                return isVoidCall(onThis);
             }
             const auto* metadata = findCallMetadata(
                 callNameInContext(funcCall), funcCall->getArgumentCount(), funcCall->getArguments());
@@ -199,7 +209,8 @@ namespace vm::compiler::types
             }
         }
 
-        // MYT-723: Object, for its methods on an interface or array receiver.
+        // MYT-723, MYT-724: Object, for its methods on an interface, array or
+        // promise receiver.
         if (!environment)
         {
             return inferExpressionClassName(objectNode);
