@@ -76,6 +76,10 @@ public class Mid extends Base { }   // importers of B see Mid (and its inherited
 
 The same rule applies to private symbols: even if `B.mt` imports a private symbol from `A.mt` directly, no third file can reach it through `B`.
 
+### One name, one declaration
+
+A program may declare a class or interface name only once, across all the files it imports. A second class, a class and an interface with one name, or two different interfaces with one name are a duplicate-declaration error. (An interface that repeats the first one exactly is accepted.)
+
 ## Resolution
 
 - The path string is resolved against the project's import search paths (`<importPaths>` in `.mtproj`).

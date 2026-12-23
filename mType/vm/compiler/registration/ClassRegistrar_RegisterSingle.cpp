@@ -25,7 +25,8 @@ namespace vm::compiler::registration
 
         // Diamond-import vs redefinition: same physical node seen twice is
         // legitimate (A imports B, A imports C, both import D); a different
-        // node with the same name is a real redefinition.
+        // node with the same name is a real redefinition, also when it is an
+        // interface (MYT-718): each use of the name would pick one of the two.
         if (const auto* first = typeDeclarations.find(className))
         {
             if (first->node == classNode) {
@@ -35,7 +36,8 @@ namespace vm::compiler::registration
                 "class",
                 className,
                 first->location,
-                classNode->getLocation()
+                classNode->getLocation(),
+                first->kind
             );
         }
 

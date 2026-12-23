@@ -65,7 +65,8 @@ namespace vm::compiler::registration
                 "interface",
                 interfaceName,
                 first->location,
-                interfaceNode->getLocation()
+                interfaceNode->getLocation(),
+                first->kind
             );
         }
 

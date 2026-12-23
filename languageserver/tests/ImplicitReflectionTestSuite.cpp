@@ -241,6 +241,43 @@ void registerClashTests(LspTestHarness& harness) {
     });
 }
 
+// The compiler rejects these across files as the parser does within one.
+void registerDuplicateTypeTests(LspTestHarness& harness) {
+    const std::string interfaceText = "interface Shape { function area(): int; }\n";
+    const std::string classText = "class Shape { public constructor() {} }\n";
+
+    harness.addTest("MYT-718 a class named like an imported interface", [interfaceText, classText]() {
+        Workspace ws;
+        ws.dir.createFile("ShapeInterface.mt", interfaceText);
+        ws.open("main.mt", "import * from \"ShapeInterface.mt\";\n" + classText);
+        const Diagnostic error = ws.onlyError();
+        requireMessage(error, "duplicate class declaration: 'Shape'");
+        requireRange(error, 1, 6, 7);
+        require(error.relatedInformation.size() == 1
+                && error.relatedInformation[0].message == "first declared here as an interface",
+            "the interface should be named as the first declaration");
+    });
+
+    harness.addTest("MYT-718 a class and an interface with one name in two imports", [interfaceText, classText]() {
+        Workspace ws;
+        ws.dir.createFile("A.mt", classText);
+        ws.dir.createFile("B.mt", "import * from \"ShapeInterface.mt\";\n");
+        ws.dir.createFile("ShapeInterface.mt", interfaceText);
+        ws.open("main.mt", "import * from \"A.mt\";\nimport * from \"B.mt\";\nprint(1);\n");
+        const Diagnostic error = ws.onlyError();
+        requireMessage(error, "duplicate interface declaration: 'Shape'");
+        require(error.range.start.line == 1, "expected at the import that brings the second one");
+    });
+
+    harness.addTest("MYT-718 no duplicate: one file imported twice, an interface repeated", [interfaceText]() {
+        Workspace ws;
+        ws.dir.createFile("ShapeInterface.mt", interfaceText);
+        ws.dir.createFile("Again.mt", "import * from \"ShapeInterface.mt\";\n");
+        ws.open("main.mt", "import * from \"Again.mt\";\nimport * from \"ShapeInterface.mt\";\n" + interfaceText);
+        ws.requireClean("the compiler accepts this");
+    });
+}
+
 void registerOrganizeTests(LspTestHarness& harness) {
     harness.addTest("MYT-718 Organize Imports keeps the import getClass() uses", []() {
         Workspace ws;
@@ -258,6 +295,7 @@ void ImplicitReflectionTestSuite::registerTests(LspTestHarness& harness) {
     registerCompletionTests(harness);
     registerMissingLibraryTests(harness);
     registerClashTests(harness);
+    registerDuplicateTypeTests(harness);
     registerOrganizeTests(harness);
 }
 
