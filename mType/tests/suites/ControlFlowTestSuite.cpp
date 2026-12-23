@@ -501,10 +501,35 @@ namespace tests::testSuite
 
         // === MYT-572: JIT short-circuit merge with a boxed right operand ===
         // `count < max && this.flag` returned the stale boxed slot on the jump
-        // path after tier-up (JitCompiler_ControlFlow.cpp
-        // reconcileShortCircuitMerge). Found through LimitingIterator.hasNext.
+        // path after tier-up (JitCompiler_Joins.cpp). Found through
+        // LimitingIterator.hasNext.
         addOutputVerificationTest("MYT-572 Short-Circuit With Boxed Right Operand HotLoop",
                                   passPath + "shortCircuitBoxedOperandHot.mt");
+
+        // === Joins in compiled code (JitCompiler_Joins.cpp) ===
+        // After an unconditional jump the JIT went on with the operand stack
+        // of the other path, so `a + (c ? x : y)` read the wrong slot once
+        // the function was compiled.
+        addOutputVerificationTest("JIT Joins: Ternary In Every Operand Position",
+                                  passPath + "jitJoinTernaryPositions.mt");
+        addOutputVerificationTest("JIT Joins: Arms Of Different Representations",
+                                  passPath + "jitJoinMixedTypes.mt");
+        addOutputVerificationTest("JIT Joins: Before And Inside Hot Loops",
+                                  passPath + "jitJoinHotLoops.mt");
+        addOutputVerificationTest("JIT Joins: Inlined Callees, Calls And Exceptions In Arms",
+                                  passPath + "jitJoinInlinedCalleesAndExceptions.mt");
+        addOutputVerificationTest("JIT Joins: Match, Switch, Short-Circuit And Null Tests",
+                                  passPath + "jitJoinStatements.mt");
+        addOutputVerificationTest("JIT Joins: Async Functions And Lambdas",
+                                  passPath + "jitJoinAsyncAndLambdas.mt");
+
+        addOutputVerificationTest("Statements Leave No Value On The Stack",
+                                  passPath + "unusedValuesInHotLoops.mt");
+
+        // An exception from a function that an interpreted callee of compiled
+        // code calls skipped that callee's own catch.
+        addOutputVerificationTest("JIT Calls Keep The Inner Catch",
+                                  passPath + "jitCallsKeepInnerCatch.mt");
 
         // === MYT-637: deep recursion under the JIT stays on the native stack ===
         // The JIT bounded its native recursion by a frame count (256), not by

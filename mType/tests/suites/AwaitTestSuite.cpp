@@ -351,5 +351,9 @@ namespace tests::testSuite
                         errorPath + "myt724PromiseUnknownMember.mt",
                         TestType::ERROR_EXPECTED,
                         "Instance method 'then' not found in class 'Promise'");
+        addOutputVerificationTest("Async Pending Await In Hot Loops",
+                        passPath + "asyncPendingAwaitInHotLoops.mt");
+        addOutputVerificationTest("Async Exception Becomes A Rejected Promise",
+                        passPath + "asyncExceptionBecomesRejection.mt");
     }
 }

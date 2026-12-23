@@ -331,28 +331,30 @@ namespace vm::jit
     void emitDeclareVar(JitEmissionState& s,
                         const bytecode::BytecodeProgram::Instruction& instr)
     {
-        if (!s.usesBoxedTypes) { s.compileFailed = true; return; }
+        if (!s.usesBoxedTypes || instr.numOperands() < 3) { s.compileFailed = true; return; }
         flushAllHints(s);
         auto& cc = s.cc;
         uint32_t nameIndex = static_cast<uint32_t>(instr.inlineOperands[0]);
-        // operand[1] is the type-name index (currently unused at JIT level).
-        uint8_t isFinal = (instr.numOperands() >= 3 && instr.inlineOperands[2] != 0) ? 1 : 0;
+        uint8_t isFinal = instr.inlineOperands[2] != 0 ? 1 : 0;
 
         SlotType valType = topType(s);
         Gp valAddr = emitGetBoxedValueAddr(s, s.stackDepth - 1, valType);
         Gp niReg = cc.new_gp64();
         cc.mov(niReg, static_cast<int64_t>(nameIndex));
+        Gp typeReg = cc.new_gp64();
+        cc.mov(typeReg, static_cast<int64_t>(instr.inlineOperands[1]));
         Gp finalReg = cc.new_gp64();
         cc.mov(finalReg, static_cast<int64_t>(isFinal));
 
         InvokeNode* inv;
         cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_declare_var),
-                  FuncSignature::build<void, JitContext*, uint32_t,
+                  FuncSignature::build<void, JitContext*, uint32_t, uint32_t,
                                         const value::Value*, uint8_t>());
         inv->set_arg(0, s.ctxPtr);
         inv->set_arg(1, niReg);
-        inv->set_arg(2, valAddr);
-        inv->set_arg(3, finalReg);
+        inv->set_arg(2, typeReg);
+        inv->set_arg(3, valAddr);
+        inv->set_arg(4, finalReg);
 
         if (isBoxedSlotType(valType))
         {

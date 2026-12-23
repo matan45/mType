@@ -107,6 +107,14 @@ namespace reflection
         return check;
     }
 
+    ParameterCheck InvocationPlan::forDeclaredType(const std::string& typeName, const EnvPtr& env)
+    {
+        const bool nullable = typeName.ends_with('?');
+        ParameterCheck check = forArrayElement(nullable ? typeName.substr(0, typeName.size() - 1) : typeName, env);
+        check.nullable = nullable;
+        return check;
+    }
+
     std::shared_ptr<InvocationPlan> InvocationPlan::forField(ReflectionContext& context, const FieldMirror& field,
                                                              const EnvPtr& env)
     {

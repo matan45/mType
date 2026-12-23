@@ -7,7 +7,7 @@
 #include "../../gc/GC.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/ValueObject.hpp"
-#include "../../value/StringPool.hpp"
+#include "../../value/StringValue.hpp"
 #include "../runtime/utils/NumericCompare.hpp"
 #include "../runtime/utils/ValueEquality.hpp"
 #include "../../errors/RuntimeException.hpp"
@@ -308,18 +308,10 @@ namespace vm::jit
             return;
         }
         std::string result = std::move(a) + b;
-        // Mirror the interpreter handler: try to intern. For cycling concat
-        // patterns the pool collapses repeated allocations into refcount bumps.
-        value::InternedString interned = value::StringPool::getInstance().intern(result);
+        // As the interpreter's handler: for cycling concat patterns the pool
+        // collapses repeated allocations into refcount bumps.
         std::destroy_at(dest);  // safe: receiver/arg payloads already copied into a/b above
-        if (!interned.empty())
-        {
-            new (dest) value::Value(std::move(interned));
-        }
-        else
-        {
-            new (dest) value::Value(std::move(result));
-        }
+        new (dest) value::Value(value::stringValue(std::move(result)));
     }
 
     void jit_create_promise(JitContext* ctx, value::Value* val)
@@ -380,19 +372,19 @@ namespace vm::jit
     // catch handler runs. The stash convention (used by every other JIT
     // helper, see JitContext.hpp:82-85) avoids unwinding through asmjit
     // entirely.
-    void jit_await(JitContext* ctx, value::Value* val, uint64_t bytecodeOffset)
+    int64_t jit_await_settled(JitContext* ctx, value::Value* val)
     {
         // Skip when an earlier CALL helper stashed an exception — *val may
         // be garbage (the JIT body emits a "push return value" after every
         // cc.invoke regardless of hasReturnValue, and isPromise/isPromiseInt
         // could match by accident on uninitialized memory and crash on a
         // bogus shared_ptr deref).
-        if (ctx && ctx->pendingException) return;
+        if (ctx && ctx->pendingException) return 1;
 
         if (value::isPromiseInt(*val))
         {
             *val = value::Value(value::asPromiseIntValue(*val));
-            return;
+            return 1;
         }
 
         if (value::isPromise(*val))
@@ -401,11 +393,15 @@ namespace vm::jit
             if (promise && promise->isFulfilled())
             {
                 *val = promise->getValue();
-                return;
+                return 1;
             }
         }
+        return 0;
+    }
 
-        if (ctx)
+    void jit_await(JitContext* ctx, value::Value* val, uint64_t bytecodeOffset)
+    {
+        if (!jit_await_settled(ctx, val) && ctx)
             ctx->pendingException = std::make_exception_ptr(
                 OSRDeoptException(static_cast<size_t>(bytecodeOffset)));
     }

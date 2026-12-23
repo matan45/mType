@@ -1,4 +1,5 @@
 #include "JsonSerializer.hpp"
+#include "JsonError.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../value/ObjectInstance.hpp"
@@ -7,8 +8,8 @@
 #include "../value/NativeArray.hpp"
 #include "../value/ValueObject.hpp"
 #include "../value/ValueShim.hpp"
-#include "../errors/RuntimeException.hpp"
 #include "../vm/runtime/utils/ErrorLocationHelper.hpp"
+#include "../vm/runtime/utils/NativeArrayAccess.hpp"
 #include <stdexcept>
 #include "../constants/StdlibContract.hpp"
 
@@ -18,7 +19,7 @@ namespace
     {
         if (fieldName.size() >= 2 && fieldName[0] == '_' && fieldName[1] == '_')
         {
-            throw errors::RuntimeException(
+            throw json::JsonError(
                 "Cannot serialize class '" + className + "': field '" + fieldName
                 + "' conflicts with reserved JSON metadata prefix '__'");
         }
@@ -79,9 +80,13 @@ namespace json
             auto p = value::asNativeArray(val);
             return p ? serializeArray(p) : JsonValue::null();
         }
+        if (value::isFlatMultiArray(val))
+            return serializeMultiArray(value::asFlatMultiArray(val));
+        if (value::isSparseMultiArray(val))
+            return serializeMultiArray(value::asSparseMultiArray(val));
         if (value::isLambda(val))
             rejectFunctionValue("");
-        // FlatMultiArray / SparseMultiArray / Promise — not representable in JSON.
+        // A Promise has no JSON form.
         return JsonValue::null();
     }
 
@@ -100,7 +105,7 @@ namespace json
         const void* ptr = obj.get();
         if (visitedObjects.count(ptr))
         {
-            throw errors::RuntimeException("Circular reference detected while serializing object of type '"
+            throw json::JsonError("Circular reference detected while serializing object of type '"
                                             + obj->getTypeName() + "'");
         }
         CycleGuard cycleGuard(visitedObjects, ptr);
@@ -184,6 +189,20 @@ namespace json
         return jsonArr;
     }
 
+    template<typename Multi>
+    std::shared_ptr<JsonValue> JsonSerializer::serializeMultiArray(const std::shared_ptr<Multi>& arr)
+    {
+        DepthGuard guard(*this);
+
+        auto jsonArr = JsonValue::array();
+        for (size_t i = 0; i < arr->size(); ++i)
+        {
+            // A row, or the element of a one-dimensional view.
+            jsonArr->addToArray(serializeValue(vm::runtime::utils::NativeArrayAccess::multiArrayElement(arr, i)));
+        }
+        return jsonArr;
+    }
+
     void JsonSerializer::addStaticFields(
         const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
         std::shared_ptr<JsonValue>& jsonObj)
@@ -223,7 +242,7 @@ namespace json
     {
         if (serializer.currentDepth >= serializer.options.maxDepth)
         {
-            throw errors::RuntimeException(
+            throw json::JsonError(
                 "Maximum serialization depth (" + std::to_string(serializer.options.maxDepth)
                 + ") exceeded. Possible circular reference or deeply nested structure.");
         }

@@ -2,15 +2,49 @@
 #include <cstddef>
 #include "JsonSerializer.hpp"
 #include "JsonDeserializer.hpp"
+#include "JsonError.hpp"
 #include "JsonParser.hpp"
 #include "FileWriteNative.hpp"
 #include "../services/FileReader.hpp"
+#include "../errors/FileException.hpp"
 #include "../errors/RuntimeException.hpp"
+#include "../vm/runtime/utils/ErrorLocationHelper.hpp"
 #include "../value/ValueType.hpp"
-#include <stdexcept>
+#include <filesystem>
 
 namespace json
 {
+    namespace
+    {
+        [[noreturn]] void raise(const environment::NativeContext& ctx, const std::string& message)
+        {
+            vm::runtime::utils::ErrorLocationHelper::throwUserException(ctx.env, "RuntimeException", message);
+        }
+
+        // Runs `work`; what is wrong with the JSON or the file becomes an
+        // exception the script can catch: a RuntimeException.
+        template<typename Work>
+        value::Value catchable(const environment::NativeContext& ctx, Work&& work)
+        {
+            try
+            {
+                return work();
+            }
+            catch (const JsonError& e)
+            {
+                raise(ctx, e.what());
+            }
+            catch (const errors::FileException& e)
+            {
+                raise(ctx, e.getMessage());
+            }
+            catch (const std::filesystem::filesystem_error& e)
+            {
+                raise(ctx, e.what());
+            }
+        }
+    }
+
     void JsonNatives::registerAll(std::shared_ptr<environment::Environment> env)
     {
         auto registry = env->getNativeRegistry();
@@ -39,8 +73,7 @@ namespace json
         opts.prettyPrint = true;
         opts.includeStaticFields = false;
 
-        JsonSerializer serializer(ctx.env, opts);
-        return serializer.serialize(args[0]);
+        return catchable(ctx, [&] { return JsonSerializer(ctx.env, opts).serialize(args[0]); });
     }
 
     value::Value JsonNatives::__json_serializeWithOptions(void* userData, NativeContext& ctx, std::span<const value::Value> args)
@@ -51,8 +84,7 @@ namespace json
         opts.includeStaticFields = extractBool(args[1], "__json_serializeWithOptions");
         opts.prettyPrint = extractBool(args[2], "__json_serializeWithOptions");
 
-        JsonSerializer serializer(ctx.env, opts);
-        return serializer.serialize(args[0]);
+        return catchable(ctx, [&] { return JsonSerializer(ctx.env, opts).serialize(args[0]); });
     }
 
     // ========== Deserialization ==========
@@ -62,8 +94,7 @@ namespace json
         validateArgCount(args, 1, "__json_deserialize");
         const std::string jsonStr = extractString(args[0], "__json_deserialize");
 
-        JsonDeserializer deserializer(ctx.env);
-        return deserializer.deserialize(jsonStr);
+        return catchable(ctx, [&] { return JsonDeserializer(ctx.env).deserialize(jsonStr); });
     }
 
     value::Value JsonNatives::__json_deserializeAs(void* userData, NativeContext& ctx, std::span<const value::Value> args)
@@ -72,8 +103,7 @@ namespace json
         const std::string jsonStr = extractString(args[0], "__json_deserializeAs");
         const std::string className = extractString(args[1], "__json_deserializeAs");
 
-        JsonDeserializer deserializer(ctx.env);
-        return deserializer.deserializeAs(jsonStr, className);
+        return catchable(ctx, [&] { return JsonDeserializer(ctx.env).deserializeAs(jsonStr, className); });
     }
 
     // ========== JSON String Operations ==========
@@ -83,8 +113,7 @@ namespace json
         validateArgCount(args, 1, "__json_format");
         const std::string jsonStr = extractString(args[0], "__json_format");
 
-        auto parsed = JsonParser::parse(jsonStr);
-        return parsed->toJsonString(true);
+        return catchable(ctx, [&] { return JsonParser::parse(jsonStr)->toJsonString(true); });
     }
 
     value::Value JsonNatives::__json_stringify(void* userData, NativeContext& ctx, std::span<const value::Value> args)
@@ -96,8 +125,7 @@ namespace json
         opts.prettyPrint = pretty;
         opts.includeStaticFields = false;
 
-        JsonSerializer serializer(ctx.env, opts);
-        return serializer.serialize(args[0]);
+        return catchable(ctx, [&] { return JsonSerializer(ctx.env, opts).serialize(args[0]); });
     }
 
     // ========== File I/O ==========
@@ -107,8 +135,7 @@ namespace json
         validateArgCount(args, 1, "__json_readFile");
         const std::string filePath = extractString(args[0], "__json_readFile");
 
-        lexer::FileReader reader;
-        return reader.readFile(filePath);
+        return catchable(ctx, [&] { return lexer::FileReader().readFile(filePath); });
     }
 
     value::Value JsonNatives::__json_writeFile(void* userData, NativeContext& ctx, std::span<const value::Value> args)
@@ -117,8 +144,11 @@ namespace json
         const std::string filePath = extractString(args[0], "__json_writeFile");
         const std::string content = extractString(args[1], "__json_writeFile");
 
-        FileWriteNative::writeFile(filePath, content);
-        return std::monostate{};
+        return catchable(ctx, [&]
+        {
+            FileWriteNative::writeFile(filePath, content);
+            return value::Value(std::monostate{});
+        });
     }
 
     // ========== Helpers ==========

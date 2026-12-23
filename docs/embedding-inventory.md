@@ -28,6 +28,7 @@ Status words:
 | `isInstanceOf(value, typeName)` | `ScriptAPI.hpp:172` | `ScriptAPI_Reflection.cpp:83` (`TypeExecutor::checkInstanceOfByName`, the INSTANCEOF opcode's routine) | VM |
 | `getField` / `setField` | `ScriptAPI.hpp:74-75` | `ScriptAPI.cpp:277,295` (`VirtualMachine::getField/setField`) | VM |
 | `getStaticField` / `setStaticField` | `ScriptAPI.hpp:80-81` | `ScriptAPI.cpp:197,220` (the set converts the value as `setField` does, `FieldAccessor::convertForStaticStore`) | VM |
+| `getVariable` / `setVariable` | `ScriptAPI.hpp` | `ScriptAPI.cpp` (the set converts the value to the variable's declared type as `setField` does, `FieldAccessor::convertForVariable`) | direct |
 | `isObjectOfClass(value, name)` | `ScriptAPI.hpp:99` | `ScriptAPI.cpp:332` (exact class-name compare, no subclass) | direct |
 | `getObjectClassName(value)` | `ScriptAPI.hpp:100` | `ScriptAPI.cpp:349` | direct |
 
