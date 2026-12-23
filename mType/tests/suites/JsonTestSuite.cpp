@@ -134,6 +134,7 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-661 Redeclared Field Of Another Type",
                                   passPath + "deserializeShadowedFieldTypes.mt");
         setupMyt661And662Tests();
+        setupFieldTypeTests();
 
         // === CANARIES (MYT-388: DESERIALIZATION IGNORES FIELD TYPES) ===
         // JsonDeserializer sets fields directly from the parsed value without
@@ -145,6 +146,15 @@ namespace tests::testSuite
                         errorPath + "typeMismatchJson.mt",
                         TestType::ERROR_EXPECTED,
                         "JSON deserialization type mismatch");
+    }
+
+    void JsonTestSuite::setupFieldTypeTests()
+    {
+        // === ARRAYS CARRY THEIR ELEMENT TYPE ===
+        addOutputVerificationTest("Array Element Types", passPath + "jsonArrayElementTypes.mt");
+        addMtcRoundTripTest("Array Element Types (.mtc)", passPath + "jsonArrayElementTypes.mt");
+        addTestFromFile("Top Level Array Element", errorPath + "jsonTopLevelArrayElement.mt",
+                        TestType::ERROR_EXPECTED, "type mismatch: expected int, got string");
     }
 
     void JsonTestSuite::setupMyt661And662Tests()

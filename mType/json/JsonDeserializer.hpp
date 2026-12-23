@@ -27,9 +27,11 @@ namespace json
         value::Value deserializeObjectAs(const std::shared_ptr<JsonValue>& json,
                                           const std::string& className);
 
+        // An array of `elementType` ("int", "Item", "int[]"; "Object" when it
+        // is not known).
         value::Value deserializeArray(const std::shared_ptr<JsonValue>& json,
-                                       const std::string& elementType = "",
-                                       const std::string& context = "");
+                                       const std::string& elementType,
+                                       const std::string& context);
 
         void populateInstanceFields(
             std::shared_ptr<runtimeTypes::klass::ObjectInstance>& instance,

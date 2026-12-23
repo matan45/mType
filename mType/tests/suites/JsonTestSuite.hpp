@@ -15,5 +15,6 @@ namespace tests::testSuite
 
     private:
         void setupMyt661And662Tests();
+        void setupFieldTypeTests();
     };
 }

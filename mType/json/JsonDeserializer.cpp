@@ -61,15 +61,15 @@ namespace json
             return std::nullopt;
         }
 
+        constexpr const char* OBJECT_TYPE = "Object";
+
         // `type` as convertToFieldType reads it: "int[]" for an array (its
-        // name is only "Array"). The elements of an Object[] are read as the
-        // JSON types them, so it stays "Array".
+        // name is only "Array").
         std::string spellingOf(const ::types::UnifiedType& type)
         {
             if (!type.isArray()) return ::types::TypeConversionUtils::stripNullable(type.getName());
             const auto element = type.getElementType();
-            const std::string name = element ? spellingOf(*element) : "Object";
-            return name == "Object" ? "Array" : name + "[]";
+            return (element ? spellingOf(*element) : OBJECT_TYPE) + "[]";
         }
 
         // What `classDef`'s extends clauses give the type parameter
@@ -110,6 +110,8 @@ namespace json
         currentDepth = 0;
         auto jsonVal = JsonParser::parse(jsonString);
 
+        if (className.ends_with("[]"))
+            return convertToFieldType(jsonVal, className);
         if (jsonVal->isObject())
             return deserializeObjectAs(jsonVal, className);
 
@@ -132,7 +134,7 @@ namespace json
             case JsonType::STRING:
                 return value::StringPool::getInstance().intern(json->asString());
             case JsonType::ARRAY:
-                return deserializeArray(json);
+                return deserializeArray(json, OBJECT_TYPE, "");
             case JsonType::OBJECT:
                 return deserializeObject(json);
             default:
@@ -202,17 +204,16 @@ namespace json
     {
         DepthGuard guard(*this);
 
+        // As NEW_ARRAY makes one: `int[]` holds ints, `int[][]` holds int[]s.
         const auto& arr = json->asArray();
-        auto nativeArr = std::make_shared<value::NativeArray>(arr.size());
+        auto nativeArr = std::make_shared<value::NativeArray>(
+            arr.size(), ::types::TypeConversionUtils::stringToValueType(elementType), elementType);
 
+        // The elements of an Object[] are read as the JSON types them.
+        const bool untyped = elementType == OBJECT_TYPE;
         for (size_t i = 0; i < arr.size(); ++i)
         {
-            value::Value elem;
-            if (!elementType.empty())
-                elem = convertToFieldType(arr[i], elementType, context);
-            else
-                elem = fromJsonValue(arr[i]);
-            nativeArr->set(i, elem);
+            nativeArr->set(i, untyped ? fromJsonValue(arr[i]) : convertToFieldType(arr[i], elementType, context));
         }
 
         return nativeArr;
@@ -304,7 +305,7 @@ namespace json
         const auto& parameters = owner->getGenericParameters();
         const bool unbound = std::any_of(parameters.begin(), parameters.end(),
                                          [&](const auto& parameter) { return parameter.name == bound; });
-        if (unbound && !brackets.empty()) return "Array" + brackets.substr(2);
+        if (unbound && !brackets.empty()) return OBJECT_TYPE + brackets;
         return bound + brackets;
     }
 
@@ -313,6 +314,12 @@ namespace json
         const std::string& targetType,
         const std::string& context)
     {
+        if (targetType.ends_with('?'))  // a type argument: `Num?`
+        {
+            if (!json || json->isNull()) return nullptr;
+            return convertToFieldType(json, targetType.substr(0, targetType.size() - 1), context);
+        }
+
         const PrimitiveTypeTag primitive = primitiveTagOf(targetType);
         if (!json || json->isNull())
         {
@@ -332,17 +339,10 @@ namespace json
         }
 
         // Array types (e.g., "int[]", "Person[]").
-        if (targetType.size() > 2 && targetType.substr(targetType.size() - 2) == "[]")
-        {
-            std::string elemType = targetType.substr(0, targetType.size() - 2);
-            if (json->isArray())
-                return deserializeArray(json, elemType, context);
-            throwTypeMismatch(json, targetType, context);
-        }
-        if (targetType == "Array" || targetType == "array")
+        if (targetType.ends_with("[]"))
         {
             if (json->isArray())
-                return deserializeArray(json);
+                return deserializeArray(json, targetType.substr(0, targetType.size() - 2), context);
             throwTypeMismatch(json, targetType, context);
         }
 
@@ -375,7 +375,7 @@ namespace json
             case value::ValueType::BOOL:   return "bool";
             case value::ValueType::STRING: return "string";
             case value::ValueType::OBJECT: return "Object";
-            case value::ValueType::ARRAY:  return "Array";
+            case value::ValueType::ARRAY:  return "Object[]";
             default: return "Object";
         }
     }

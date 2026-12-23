@@ -1,0 +1,25 @@
+ints int[]
+floats float[]
+bools bool[]
+strings string[]
+boxes Int[]
+items Item[]
+any Object[]
+static int[]
+true
+false
+3
+true
+24
+9
+6
+x
+72000
+bound by extends Item[]
+bound by __generics Int[]
+top level int[]
+7
+top level Item[]
+6
+untyped Object[]
+2
