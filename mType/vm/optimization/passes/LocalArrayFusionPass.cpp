@@ -35,7 +35,9 @@ namespace vm::optimization::passes
                 if (instr.opcode == OpCode::LOAD_LOCAL && ip + 1 < end)
                 {
                     const auto& next = program.getInstruction(ip + 1);
-                    if (next.opcode == OpCode::ARRAY_LENGTH)
+                    // A jump to the ARRAY_LENGTH brings its own array
+                    // (`(c ? a : b).length`), so the pair is no pair.
+                    if (next.opcode == OpCode::ARRAY_LENGTH && !program.isFusionUnsafeTarget(ip + 1))
                     {
                         uint64_t localIdx = instr.inlineOperands[0];
                         auto& mLoad = program.getMutableInstruction(ip);

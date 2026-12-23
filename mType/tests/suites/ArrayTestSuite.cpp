@@ -742,5 +742,10 @@ namespace tests::testSuite
                         passPath + "myt655ElementKinds.mt");
         addOutputVerificationTest("MYT-655 Rows Of A Multi-Dimensional Array Start Null",
                         passPath + "myt655MultiDimensionalRows.mt");
+
+        // LocalArrayFusionPass fused the load on one path with a length that
+        // both paths reach.
+        addOutputVerificationTest("Length Of An Array Chosen By A Ternary",
+                        passPath + "lengthOfChosenArray.mt");
     }
 }
