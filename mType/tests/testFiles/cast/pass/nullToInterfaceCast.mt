@@ -2,7 +2,7 @@
 interface I {}
 
 I? obj = null;
-I casted = (I)obj;
+I? casted = (I)obj;
 print(casted == null);
 
 // Expected output:

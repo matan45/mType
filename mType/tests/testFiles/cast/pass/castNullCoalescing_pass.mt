@@ -44,7 +44,7 @@ print(result3.getFinalPrice());
 
 // Nullable cast chain with fallback
 Product nullable1 = new DiscountedProduct("Promo", 100.0, 0.5);
-DiscountedProduct discounted = nullable1 != null ? (DiscountedProduct)(Product)nullable1 : null;
+DiscountedProduct? discounted = nullable1 != null ? (DiscountedProduct)(Product)nullable1 : null;
 float finalPrice = discounted != null ? discounted.getFinalPrice() : 0.0;
 print(finalPrice);
 

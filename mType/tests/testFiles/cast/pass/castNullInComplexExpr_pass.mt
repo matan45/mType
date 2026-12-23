@@ -38,7 +38,7 @@ print(result2);
 // Nested cast with null
 Derived d = new Derived(42);
 Base b = (Base)d;
-Derived d2 = b != null ? (Derived)(Base)b : null;
+Derived? d2 = b != null ? (Derived)(Base)b : null;
 print(d2 != null);
 
 // Expected output:

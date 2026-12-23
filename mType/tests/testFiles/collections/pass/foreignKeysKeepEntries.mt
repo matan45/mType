@@ -113,8 +113,9 @@ for (int i = 3; i < 60; i++) { m.put(key(i, i % 2 == 0), i); }
 print("grown: " + m.size() + " " + m.get(new SubKey(58)) + " " + m.get(new Key(59)) + " " + m.get(new Key(58)));
 
 print("remove: " + m.remove(new SubKey(1)) + " " + m.remove(new SubKey(1)) + " " + m.containsKey(new Key(1)));
-Map<Key, Int> nullable = m;
-try { nullable.put(null, 1); } catch (IllegalArgumentException e) { print("null: " + e.getMessage()); }
+Map<Key, Int> asMap = m;
+Key[] unset = new Key[1];
+try { asMap.put(unset[0], 1); } catch (IllegalArgumentException e) { print("null: " + e.getMessage()); }
 m.clear();
 print("cleared: " + m.size() + " " + m + " " + m.isEmpty());
 m.put(new Key(7), 70);

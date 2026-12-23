@@ -1,7 +1,8 @@
 // MYT-604 (1): a literal null may be stored into a field declared `?`
 // (through obj.f, this.f, an unqualified write and an initializer), and into
 // a bare type-parameter field whose parameter is unbounded (MYT-280: T may
-// be instantiated with a nullable type), also through a substituted receiver.
+// be instantiated with a nullable type), also through a receiver that does
+// so (MYT-735: a Box<Num> takes no null).
 
 class Num {
     public int v;
@@ -28,7 +29,7 @@ Holder h = new Holder();
 h.n = new Num(1);
 h.n = null;
 h.reset();
-Box<Num> b = new Box<Num>(new Num(2));
+Box<Num?> b = new Box<Num?>(new Num(2));
 b.v = null;
 b.clear();
 print(h.n == null);

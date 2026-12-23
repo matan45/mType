@@ -1,5 +1,5 @@
 // MYT-659: a null receiver typed Method, Field or Constructor (an unset
-// array element, a cast null) raises the NullPointerException a method call
+// array element, a cast one) raises the NullPointerException a method call
 // on null raises, with the same message, though the call now runs the native
 // directly.
 import * from "../../lib/reflect/Class.mt";
@@ -44,8 +44,8 @@ try {
 } catch (NullPointerException e) {
     print("newInstance: " + e.getMessage());
 }
-Object? nothing = null;
-Method cast = (Method) nothing;
+Object[] nothing = new Object[1];
+Method cast = (Method) nothing[0];
 try {
     cast.invoke(new Target(), none);
 } catch (NullPointerException e) {

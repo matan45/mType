@@ -4,6 +4,7 @@
 // slots, or crashed.
 import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/reflect/Class.mt";
+import * from "../../lib/exceptions/NullPointerException.mt";
 
 class Worker {
     public constructor() { }
@@ -27,6 +28,7 @@ class Starter {
         args[1] = 7;
         Object? started = Class::forName("Worker").getMethod("work", 2).invoke(new Worker(), args);
         print("started " + (p1 + p2 + p3));
+        if (started == null) { throw new NullPointerException("work gave no promise"); }
         return (Promise<Int>) started;
     }
     public static function deeper(int a): Promise<Int> {

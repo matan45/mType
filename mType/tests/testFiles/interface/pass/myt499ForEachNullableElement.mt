@@ -1,4 +1,5 @@
-// MYT-499: for-each over an Iterable<Apple?> keeps its element type.
+// MYT-499: for-each over an Iterable<Apple?> keeps its element type. The loop
+// variable is an Apple? too (MYT-735).
 import * from "../../lib/Iterable.mt";
 import * from "../../lib/Iterator.mt";
 class Apple {
@@ -19,8 +20,8 @@ class Basket implements Iterable<Apple?> {
     public function toArray(): Apple[] { return new Apple[0]; }
 }
 
-for (Apple a : new Basket()) {
-    print(a.grams);
+for (Apple? a : new Basket()) {
+    if (a != null) { print(a.grams); }
 }
 
 // Expected output:

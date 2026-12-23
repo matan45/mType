@@ -17,10 +17,11 @@ import * from "../../lib/exceptions/IllegalArgumentException.mt";
 import * from "../../lib/exceptions/IndexOutOfBoundsException.mt";
 import * from "../../lib/exceptions/NoSuchElementException.mt";
 
-ArrayList<Int> al = new ArrayList<Int>();
-LinkedList<Int> ll = new LinkedList<Int>();
-Stack<Int> st = new Stack<Int>();
-ArrayQueue<Int> aq = new ArrayQueue<Int>();
+// Of Int?, so that null gets past the compiler (MYT-735) to the library's check.
+ArrayList<Int?> al = new ArrayList<Int?>();
+LinkedList<Int?> ll = new LinkedList<Int?>();
+Stack<Int?> st = new Stack<Int?>();
+ArrayQueue<Int?> aq = new ArrayQueue<Int?>();
 
 // --- NoSuchElementException on empty collections ---
 try { al.first(); } catch (NoSuchElementException e) { print("ArrayList.first: " + e.getMessage()); }
@@ -50,19 +51,19 @@ try { ll.set(2, new Int(5)); } catch (IndexOutOfBoundsException e) { print("Link
 try { ll.removeAt(-1); } catch (IndexOutOfBoundsException e) { print("LinkedList.removeAt(-1): " + e.getMessage()); }
 try { ll.add(3, new Int(5)); } catch (IndexOutOfBoundsException e) { print("LinkedList.add(3): " + e.getMessage()); }
 
-// --- IllegalArgumentException on null (reachable through interface receivers) ---
-List<Int> li = al;
-Deque<Int> dq = st;
-Queue<Int> qu = aq;
+// --- IllegalArgumentException on null ---
+List<Int?> li = al;
+Deque<Int?> dq = st;
+Queue<Int?> qu = aq;
 try { li.add(null); } catch (IllegalArgumentException e) { print("List.add(null): " + e.getMessage()); }
 try { li.contains(null); } catch (IllegalArgumentException e) { print("List.contains(null): " + e.getMessage()); }
 try { dq.push(null); } catch (IllegalArgumentException e) { print("Deque.push(null): " + e.getMessage()); }
 try { qu.enqueue(null); } catch (IllegalArgumentException e) { print("Queue.enqueue(null): " + e.getMessage()); }
-List<Int> ln = ll;
+List<Int?> ln = ll;
 try { ln.indexOf(null); } catch (IllegalArgumentException e) { print("LinkedList.indexOf(null): " + e.getMessage()); }
 
 // --- NoSuchElementException from iterators past the end ---
-Iterator<Int> it = al.iterator();
+Iterator<Int?> it = al.iterator();
 it.next();
 try { it.next(); } catch (NoSuchElementException e) { print("ListIterator.next: " + e.getMessage()); }
 
