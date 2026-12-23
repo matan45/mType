@@ -25,6 +25,7 @@ namespace runtimeTypes::global
         std::shared_ptr<ASTNode> body;
         std::vector<ast::GenericTypeParameter> genericTypeParameters;  // Generic type parameters like <T, U>
         bool isAsync;  // NEW: Flag to indicate async function
+        bool fromLibrary = false;  // MYT-718: a linked library's, not the program's
         std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>> annotations;  // NEW: Annotations for this function
 
         // MYT-110: per-parameter annotations, parallel to `parameters`.
@@ -89,6 +90,9 @@ namespace runtimeTypes::global
         // NEW: Async support
         bool getIsAsync() const { return isAsync; }
         void setIsAsync(bool async) { isAsync = async; }
+
+        bool isFromLibrary() const { return fromLibrary; }
+        void setFromLibrary(bool library) { fromLibrary = library; }
 
         // NEW: Annotation methods
         const std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>& getAnnotations() const { return annotations; }

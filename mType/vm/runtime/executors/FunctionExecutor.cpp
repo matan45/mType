@@ -114,8 +114,12 @@ namespace vm::runtime
             funcMetadata = context.program->getFunction(functionName);
 
             if (!funcMetadata) {
+                // MYT-718: a library's call names another library's function;
+                // the main program (index 0) may have its own of that name.
                 const auto& loaded = vm->getLoadedPrograms();
-                for (size_t i = 0; i < loaded.size(); ++i) {
+                const size_t first = targetProgramIndex == 0 ? 0 : 1;
+                for (size_t n = 0; n < loaded.size(); ++n) {
+                    const size_t i = (first + n) % loaded.size();
                     auto libFunc = loaded[i]->getFunction(functionName);
                     if (libFunc) {
                         funcMetadata = libFunc;

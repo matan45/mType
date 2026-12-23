@@ -32,6 +32,9 @@ namespace environment::registry
 
         // Core registration and lookup methods
         void registerFunction(const std::string& name, std::shared_ptr<FunctionDefinition> functionDefinition);
+        // MYT-718: drops `libraryFunction`, which the program declares too: the
+        // program's own function answers its calls.
+        void removeOverload(const std::string& name, const FunctionDefinition& libraryFunction);
         std::shared_ptr<FunctionDefinition> findFunction(const std::string& name) const;
         bool hasFunction(const std::string& name) const;
 
