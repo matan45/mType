@@ -569,5 +569,13 @@ namespace tests::testSuite
                         errorPath + "myt611CastFloatBoxToInt.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot cast Float to int");
+
+        // === (string) null fails like the other primitives ===
+        addOutputVerificationTest("Cast Null To string Throws, Hot",
+                        passPath + "castNullToStringThrows.mt");
+        addTestFromFile("Cast Null To string",
+                        errorPath + "castNullToString.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot cast null to string");
     }
 }

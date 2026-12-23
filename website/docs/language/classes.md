@@ -170,7 +170,8 @@ is not an instance of the target:
   a `Box<Tag>` cannot be cast to `Box<Num>`.
 - A cast to a primitive unwraps a matching box held in an `Object`:
   `(int) o` yields the `int` of an `Int`; any other object is an error
-  (`Cannot cast Dog to int`). A cast to the box class (`(Int) o`) keeps the box.
+  (`Cannot cast Dog to int`), and so is `null` (`Cannot cast null to string`).
+  A cast to the box class (`(Int) o`) keeps the box.
 
 ## Nullable Types
 
