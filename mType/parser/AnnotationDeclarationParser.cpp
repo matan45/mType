@@ -84,6 +84,7 @@ namespace parser
 
         std::string annotationName = std::string(tokenStream.current().stringValue);
         SourceLocation nameLocation = tokenStream.current().location;
+        tokenStream.importAliases().requireNotAlias(annotationName, nameLocation);
         tokenStream.advance();
 
         if (context.isTypeDeclared(annotationName))
@@ -278,7 +279,7 @@ namespace parser
         {
             if (tok.type != TokenType::IDENTIFIER)
                 throw ParseException("Expected class identifier as default value", tok.location);
-            std::string v = std::string(tok.stringValue);
+            std::string v = tokenStream.typeName();
             tokenStream.advance();
             return TypedAnnotationValue::makeClassRef(std::move(v));
         }
@@ -294,7 +295,7 @@ namespace parser
                 {
                     throw ParseException("Expected class identifier in Class[] default", tokenStream.current().location);
                 }
-                entries.push_back(std::string(tokenStream.current().stringValue));
+                entries.push_back(tokenStream.typeName());
                 tokenStream.advance();
                 if (tokenStream.check(TokenType::COMMA)) tokenStream.advance();
                 else if (!tokenStream.check(TokenType::RBRACKET))

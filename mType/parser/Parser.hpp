@@ -37,7 +37,8 @@ namespace parser
         std::unique_ptr<AnnotationDeclarationParser> annotationDeclarationParser;
 
     public:
-        explicit Parser(Lexer& lex, std::unique_ptr<services::ImportManager> manager);
+        explicit Parser(Lexer& lex, std::unique_ptr<services::ImportManager> manager,
+                        ImportAliasMode aliasMode = ImportAliasMode::Resolve);
         ~Parser() = default;
 
         std::unique_ptr<services::ImportManager> getImportManager();

@@ -132,7 +132,7 @@ namespace parser
                 throw ParseException("Expected type name after ':'", tokenStream.current().location);
             }
 
-            std::string typeName = std::string(tokenStream.current().stringValue);
+            std::string typeName = tokenStream.typeName();
             tokenStream.advance();
 
             // Create a simple type - this should be enhanced later for complex types

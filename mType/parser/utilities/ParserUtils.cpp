@@ -76,7 +76,7 @@ namespace parser
                 throw ParseException(message, stream.location());
             }
 
-            std::string interfaceName = std::string(stream.current().stringValue);
+            std::string interfaceName = stream.typeName();
             stream.advance();
 
             if (stream.current().type == TokenType::LESS)
@@ -166,7 +166,8 @@ namespace parser
         switch (stream.current().type)
         {
         case TokenType::IDENTIFIER:
-            result += std::string(stream.current().stringValue);
+            // The name after `::` is a member of the type before it.
+            result += result.ends_with(':') ? std::string(stream.current().stringValue) : stream.typeName();
             break;
         case TokenType::COMMA:
             result += ",";

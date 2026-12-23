@@ -7,15 +7,91 @@
 #include "../environment/registry/FieldDefinition.hpp"
 #include "../value/NativeArray.hpp"
 #include "../value/ObjectInstancePool.hpp"
-#include "../value/ValueObject.hpp"
+#include "../value/PrimitiveTypeTag.hpp"
 #include "../value/StringPool.hpp"
 #include "../value/ValueShim.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../types/UnifiedType.hpp"
+#include "../types/TypeConversionUtils.hpp"
+#include "../reflection/core/DefaultedInstance.hpp"
 #include "../reflection/core/MemberLookup.hpp"
+#include "../reflection/core/ReflectedValues.hpp"
+#include <algorithm>
+#include <optional>
 
 namespace json
 {
+    namespace
+    {
+        using value::PrimitiveTypeTag;
+
+        // The primitive type `typeName` names, NONE for a class or an array.
+        // MYT-662, MYT-720: JSON null fits every type but these.
+        PrimitiveTypeTag primitiveTagOf(const std::string& typeName)
+        {
+            if (typeName == "int") return PrimitiveTypeTag::INT;
+            if (typeName == "float") return PrimitiveTypeTag::FLOAT;
+            if (typeName == "bool") return PrimitiveTypeTag::BOOL;
+            if (typeName == "string") return PrimitiveTypeTag::STRING;
+            return PrimitiveTypeTag::NONE;
+        }
+
+        // `json` as a raw value of the primitive `tag`; nothing when it is
+        // of another type (or `tag` is NONE).
+        std::optional<value::Value> scalarAs(const JsonValue& json, PrimitiveTypeTag tag)
+        {
+            switch (tag)
+            {
+                case PrimitiveTypeTag::INT:
+                    if (json.isNumber()) return value::Value(json.asInt());
+                    break;
+                case PrimitiveTypeTag::FLOAT:
+                    if (json.isNumber()) return value::Value(json.asFloat());
+                    break;
+                case PrimitiveTypeTag::BOOL:
+                    if (json.isBool()) return value::Value(json.asBool());
+                    break;
+                case PrimitiveTypeTag::STRING:
+                    if (json.isString())
+                        return value::Value(value::StringPool::getInstance().intern(json.asString()));
+                    break;
+                default:
+                    break;
+            }
+            return std::nullopt;
+        }
+
+        // `type` as convertToFieldType reads it: "int[]" for an array (its
+        // name is only "Array"). The elements of an Object[] are read as the
+        // JSON types them, so it stays "Array".
+        std::string spellingOf(const ::types::UnifiedType& type)
+        {
+            if (!type.isArray()) return ::types::TypeConversionUtils::stripNullable(type.getName());
+            const auto element = type.getElementType();
+            const std::string name = element ? spellingOf(*element) : "Object";
+            return name == "Object" ? "Array" : name + "[]";
+        }
+
+        // What `classDef`'s extends clauses give the type parameter
+        // `parameter` of its ancestor `owner`; `parameter` itself when they
+        // do not say.
+        std::string boundByExtendsClauses(const runtimeTypes::klass::ClassDefinition& classDef,
+                                          const runtimeTypes::klass::ClassDefinition& owner,
+                                          const std::string& parameter)
+        {
+            const auto levels = classDef.ancestorTypeBindings();
+            size_t level = 0;
+            for (auto parent = classDef.getParentClass(); parent && level < levels.size();
+                 parent = parent->getParentClass(), ++level)
+            {
+                if (parent.get() != &owner) continue;
+                const auto bound = levels[level].find(parameter);
+                return bound != levels[level].end() ? bound->second : parameter;
+            }
+            return parameter;
+        }
+    }
+
     JsonDeserializer::JsonDeserializer(std::shared_ptr<environment::Environment> env)
         : environment(std::move(env))
     {
@@ -95,6 +171,8 @@ namespace json
             throw errors::RuntimeException(
                 "Unknown class '" + className + "' during JSON deserialization");
         }
+        if (classDef->isAbstract())
+            throw errors::RuntimeException("Cannot deserialize abstract class '" + className + "'");
 
         auto instance = value::ObjectInstancePool::getInstance().acquire(classDef);
 
@@ -110,22 +188,17 @@ namespace json
 
         // Value classes need ValueObject, not ObjectInstance.
         if (classDef->isValueClass())
-        {
-            auto valueObj = std::make_shared<value::ValueObject>(classDef);
-            const auto& fieldIndexMap = classDef->getFieldIndexMap();
-            for (const auto& [name, index] : fieldIndexMap)
-                valueObj->setFieldByIndex(index, instance->getFieldValue(name));
-            for (const auto& [param, type] : instance->getGenericTypeBindings())
-                valueObj->setGenericTypeBinding(param, type);
-            return valueObj;
-        }
+            return instance->toValueObject();
 
+        // MYT-662: as after `new`, so a cycle the script makes is collected.
+        instance->registerWithGC();
         return instance;
     }
 
     value::Value JsonDeserializer::deserializeArray(
         const std::shared_ptr<JsonValue>& json,
-        const std::string& elementType)
+        const std::string& elementType,
+        const std::string& context)
     {
         DepthGuard guard(*this);
 
@@ -136,7 +209,7 @@ namespace json
         {
             value::Value elem;
             if (!elementType.empty())
-                elem = convertToFieldType(arr[i], elementType);
+                elem = convertToFieldType(arr[i], elementType, context);
             else
                 elem = fromJsonValue(arr[i]);
             nativeArr->set(i, elem);
@@ -151,18 +224,25 @@ namespace json
         const std::shared_ptr<JsonValue>& json)
     {
         // MYT-559: the reflection core's instance fields: own first, then
-        // each ancestor's. A name declared at two levels is written twice, by
-        // name (the most-derived slot), the farther level last.
+        // each ancestor's. MYT-661: each is written once, in its declaring
+        // class's slot; a name declared at two levels sets the nearest one.
+        // MYT-662: every other field gets the value it has before a
+        // constructor runs.
         reflection::MemberLookup::forEachInstanceField(classDef,
-            [&](const auto&, const std::shared_ptr<runtimeTypes::klass::FieldDefinition>& fieldDef,
+            [&](const auto& owner, const std::shared_ptr<runtimeTypes::klass::FieldDefinition>& fieldDef,
                 const std::string& name)
             {
-                if (!json->hasProperty(name)) return;
+                const size_t slot = owner->getOwnFieldIndex(name);
+                const bool nearest = slot == classDef->getFieldIndex(name);
+                if (!nearest || !json->hasProperty(name))
+                {
+                    instance->setFieldByIndex(slot, reflection::DefaultedInstance::initialValueOf(*fieldDef));
+                    return;
+                }
 
-                auto fieldJson = json->getProperty(name);
-                std::string fieldType = resolveFieldType(fieldDef, instance);
-                value::Value val = convertToFieldType(fieldJson, fieldType, "field '" + name + "'");
-                instance->setField(name, val);
+                const std::string fieldType = resolveFieldType(fieldDef, owner, classDef, instance);
+                instance->setFieldByIndex(
+                    slot, convertToFieldType(json->getProperty(name), fieldType, "field '" + name + "'"));
             });
     }
 
@@ -176,6 +256,9 @@ namespace json
         for (const auto& hit : reflection::MemberLookup::fields(classDef, true))
         {
             if (!hit.definition->isStatic() || !staticJson->hasProperty(hit.name)) continue;
+            // MYT-662: a static final keeps its value, as with Field.set.
+            // Skipped, not refused: serializeWithOptions writes it.
+            if (hit.definition->isFinal()) continue;
 
             auto fieldJson = staticJson->getProperty(hit.name);
             std::string fieldType = resolveFieldTypeFromDef(hit.definition);
@@ -199,24 +282,30 @@ namespace json
 
     std::string JsonDeserializer::resolveFieldType(
         const std::shared_ptr<runtimeTypes::klass::FieldDefinition>& field,
+        const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& owner,
+        const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
         const std::shared_ptr<runtimeTypes::klass::ObjectInstance>& instance)
     {
-        auto uType = field->getUnifiedType();
-        if (uType)
-        {
-            // If it's a generic parameter (T, E, etc.), resolve via instance bindings.
-            if (uType->isGenericParameter())
-            {
-                std::string paramName = uType->getName();
-                std::string resolved = instance->resolveGenericType(paramName);
-                if (!resolved.empty() && resolved != paramName)
-                    return resolved;
-            }
-            return uType->getName();
-        }
+        std::string type = resolveFieldTypeFromDef(field);
+        if (!owner->isGeneric()) return type;
 
-        // Fallback: use ValueType.
-        return valueTypeToString(field->getType());
+        // `T` or `T[]`: the parameter, then its brackets.
+        std::string brackets;
+        while (::types::TypeConversionUtils::hasArraySuffix(type))
+        {
+            type.resize(type.size() - 2);
+            brackets += "[]";
+        }
+        // MYT-661: an ancestor's parameter is named by the extends clauses
+        // first (`QH extends Holder<Q>`), then by the instance's bindings.
+        if (owner != classDef) type = boundByExtendsClauses(*classDef, *owner, type);
+        const std::string bound = ::types::TypeConversionUtils::stripNullable(instance->resolveGenericType(type));
+        // Nothing binds the parameter: the elements are read as an Object[]'s.
+        const auto& parameters = owner->getGenericParameters();
+        const bool unbound = std::any_of(parameters.begin(), parameters.end(),
+                                         [&](const auto& parameter) { return parameter.name == bound; });
+        if (unbound && !brackets.empty()) return "Array" + brackets.substr(2);
+        return bound + brackets;
     }
 
     value::Value JsonDeserializer::convertToFieldType(
@@ -224,29 +313,22 @@ namespace json
         const std::string& targetType,
         const std::string& context)
     {
+        const PrimitiveTypeTag primitive = primitiveTagOf(targetType);
         if (!json || json->isNull())
+        {
+            if (primitive != PrimitiveTypeTag::NONE) throwTypeMismatch(json, targetType, context);
             return nullptr;
-
-        if (targetType == "int")
+        }
+        if (primitive != PrimitiveTypeTag::NONE)
         {
-            if (json->isNumber()) return json->asInt();
+            if (auto scalar = scalarAs(*json, primitive)) return *scalar;
             throwTypeMismatch(json, targetType, context);
         }
-        if (targetType == "float")
+        // MYT-662: a plain 5 for an Int (as an assignment boxes it), next to
+        // the {"__type": "Int", ...} the serializer writes.
+        if (auto scalar = scalarAs(*json, value::classNameToPrimitiveTag(targetType)))
         {
-            if (json->isNumber()) return json->asFloat();
-            throwTypeMismatch(json, targetType, context);
-        }
-        if (targetType == "bool")
-        {
-            if (json->isBool()) return json->asBool();
-            throwTypeMismatch(json, targetType, context);
-        }
-        if (targetType == "string")
-        {
-            if (json->isString())
-                return value::Value(value::StringPool::getInstance().intern(json->asString()));
-            throwTypeMismatch(json, targetType, context);
+            if (auto box = reflection::ReflectedValues::boxed(*scalar, environment)) return *box;
         }
 
         // Array types (e.g., "int[]", "Person[]").
@@ -254,7 +336,7 @@ namespace json
         {
             std::string elemType = targetType.substr(0, targetType.size() - 2);
             if (json->isArray())
-                return deserializeArray(json, elemType);
+                return deserializeArray(json, elemType, context);
             throwTypeMismatch(json, targetType, context);
         }
         if (targetType == "Array" || targetType == "array")
@@ -280,7 +362,7 @@ namespace json
     {
         auto uType = field->getUnifiedType();
         if (uType)
-            return uType->getName();
+            return spellingOf(*uType);
         return valueTypeToString(field->getType());
     }
 

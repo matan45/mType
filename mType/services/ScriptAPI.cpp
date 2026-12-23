@@ -13,6 +13,7 @@
 #include "../errors/FieldNotFoundException.hpp"
 #include "../errors/FinalModificationException.hpp"
 #include "../errors/RuntimeException.hpp"
+#include "../reflection/core/FieldAccessor.hpp"
 #include "../vm/runtime/VirtualMachine.hpp"
 #include "../vm/runtime/utils/FinalFieldStore.hpp"
 #include "../vm/bytecode/BytecodeProgram.hpp"
@@ -245,7 +246,7 @@ namespace services
             throw errors::FinalModificationException(fieldName, className);
         }
 
-        field->setValue(value);
+        field->setValue(reflection::FieldAccessor::convertForStaticStore(environment, classDef, fieldName, value));
     }
 
     value::Value ScriptAPI::getVariable(const std::string& variableName)
@@ -316,7 +317,7 @@ namespace services
             throw errors::FinalModificationException(fieldName, instance->getClassDefinition()->getName());
         }
 
-        instance->setField(fieldName, value);
+        instance->setField(fieldName, reflection::FieldAccessor::convertForStore(environment, object, fieldName, value));
     }
 
     value::Value ScriptAPI::createObject(const std::string& className,

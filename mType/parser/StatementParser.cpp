@@ -371,7 +371,7 @@ namespace parser
                 }
                 else if (isTypePatternStart())
                 {
-                    std::string typeName = std::string(tokenStream.current().stringValue);
+                    std::string typeName = tokenStream.typeName();
                     tokenStream.advance();
 
                     std::string bindingName = std::string(tokenStream.current().stringValue);
@@ -1003,6 +1003,7 @@ namespace parser
         std::string funcName = std::string(tokenStream.current().stringValue);
         auto funcLocation = tokenStream.current().location;
         validateFunctionName(funcName);
+        tokenStream.importAliases().requireNotAlias(funcName, funcLocation);
         tokenStream.advance();
 
         auto paramDecls = ParameterParser::parseGenericParameterDeclList(tokenStream, true);
@@ -1151,10 +1152,24 @@ namespace parser
         expectToken(TokenType::SEMICOLON);
 
         auto node = std::make_unique<ImportNode>(filePath, ImportType::SELECTIVE, symbols, loc);
-        for (const auto& [original, alias] : aliases) {
-            node->addSymbolAlias(original, alias);
-        }
+        addImportedNames(*node, symbols, aliases, "", loc);
         return node;
+    }
+
+    void StatementParser::addImportedNames(ImportNode& node, const std::vector<std::string>& symbols,
+                                           const std::unordered_map<std::string, std::string>& aliases,
+                                           const std::string& library, const SourceLocation& loc)
+    {
+        for (const auto& symbol : symbols)
+        {
+            const auto alias = aliases.find(symbol);
+            const std::string& name = alias != aliases.end() ? alias->second : symbol;
+            tokenStream.importAliases().add(name, symbol, library, loc);
+        }
+        for (const auto& [symbol, alias] : aliases)
+        {
+            node.addSymbolAlias(symbol, alias);
+        }
     }
 
     std::unique_ptr<ASTNode> StatementParser::parseWildcardImport(const SourceLocation& loc)
@@ -1250,9 +1265,7 @@ namespace parser
 
             auto node = std::make_unique<ImportNode>(libraryName, ImportType::LIBRARY_SELECTIVE, symbols, loc);
             node->setLibraryName(libraryName);
-            for (const auto& [original, alias] : aliases) {
-                node->addSymbolAlias(original, alias);
-            }
+            addImportedNames(*node, symbols, aliases, libraryName, loc);
             return node;
         }
 

@@ -30,7 +30,12 @@ namespace project::mtclib
             const std::vector<std::string>& selectedSymbols);
 
         // Register with aliases: import lib {Vector2 as Vec2} from "lib"
-        // aliases maps original name -> alias name
+        // aliases maps original name -> alias name.
+        // MYT-663: an alias is a second name. The definition is registered
+        // under its own name too, which it reports (getName) and which the
+        // library's bytecode uses. When that name is already taken by a
+        // definition of the same library, the alias names that one; when it
+        // is another library's, the new definition has its alias only.
         static void registerLibrarySymbols(
             const MtcLibProgram& library,
             std::shared_ptr<environment::Environment> environment,
