@@ -283,7 +283,8 @@ namespace tests::testSuite
         // An alias is replaced by the imported name while its file is parsed,
         // so nothing in the bytecode depends on it.
         const std::string aliasPass = "mType/tests/testFiles/import/pass/alias/";
-        for (const char* script : {"aliasEverywhere", "aliasFunctions", "aliasOwnInEachFile"})
+        for (const char* script : {"aliasEverywhere", "aliasFunctions", "aliasOwnInEachFile",
+                                   "aliasIsNoInheritedMethod"})
         {
             const std::string path = aliasPass + script + ".mt";
             addOutputVerificationTest(std::string("Import Alias - ") + script, path);
