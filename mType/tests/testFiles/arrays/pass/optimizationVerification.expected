@@ -52,7 +52,7 @@ All optimization modes verified:
   [✓] SIMD for int/float/bool arrays (size >= 16)
   [✓] StringPool for string arrays (size >= 16)
   [✓] SoA for object arrays (size >= 16)
-  [✓] FlatMultiObjectArray for multi-dimensional objects
+  [✓] Flat storage for multi-dimensional objects
   [✓] Threshold-based optimization selection
   [✓] Multi-dimensional array optimizations (2D, 3D)
   [✓] Mixed workload handling

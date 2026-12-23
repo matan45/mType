@@ -63,8 +63,7 @@ namespace debugger
             || (value::isAnyObject(val) && !isWrapper)
             || (value::isValueObject(val) && !isWrapper)
             || value::isFlatMultiArray(val)
-            || value::isSparseMultiArray(val)
-            || value::isFlatMultiObjectArray(val);
+            || value::isSparseMultiArray(val);
 
         int64_t refId = 0;
         if (expandable)

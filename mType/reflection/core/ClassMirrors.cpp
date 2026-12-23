@@ -10,7 +10,6 @@
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/ValueObject.hpp"
 #include "../../value/ValueShim.hpp"
-#include "../../value/arrays/object/FlatMultiObjectArray.hpp"
 #include "../../vm/runtime/executors/TypeExecutor.hpp"
 
 namespace reflection
@@ -94,21 +93,6 @@ namespace reflection
             const auto& native = value::asNativeArray(array);
             const std::string& element = native->getElementTypeName();
             return (element.empty() ? std::string(elementName(native->getElementType())) : element) + "[]";
-        }
-        if (value::isFlatMultiObjectArray(array))
-        {
-            const auto& objects = value::asFlatMultiObjectArray(array);
-            auto classDef = objects->getClassDefinition();
-            if (!classDef)
-            {
-                return std::string();
-            }
-            std::string name = classDef->getName();
-            for (size_t i = 0; i < objects->getRank(); ++i)
-            {
-                name += "[]";
-            }
-            return name;
         }
         return vm::runtime::TypeExecutor::reconstructMultiArrayTypeName(array);  // int[][] and alike
     }

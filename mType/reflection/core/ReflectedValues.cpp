@@ -64,7 +64,7 @@ namespace reflection
         if (isAnyString(v)) return "string";
         if (isLambda(v)) return "lambda";
         if (const ClassDefinition* classDef = classOf(v)) return classDef->getName();
-        if (isNativeArray(v) || isFlatMultiArray(v) || isSparseMultiArray(v) || isFlatMultiObjectArray(v))
+        if (isNativeArray(v) || isFlatMultiArray(v) || isSparseMultiArray(v))
         {
             return "array";
         }
