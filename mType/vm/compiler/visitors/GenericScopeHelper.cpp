@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <unordered_set>
 #include <vector>
 #include "../../bytecode/OpCode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -106,33 +107,64 @@ namespace vm::compiler::visitors
 
     namespace
     {
-        const ast::GenericTypeParameter* findTypeParam(const std::vector<ast::GenericTypeParameter>& params,
-                                                       const std::string& name)
+        // Adds the bounds of `name`, if the list declares it. Several bounds
+        // are written by repeating the parameter: `<T extends A, T extends B>`.
+        bool collectConstraints(const std::vector<ast::GenericTypeParameter>& params, const std::string& name,
+                                std::vector<std::string>& out)
         {
+            bool declared = false;
             for (const auto& p : params)
             {
-                if (p.name == name) return &p;
+                if (p.name == name)
+                {
+                    declared = true;
+                    out.insert(out.end(), p.constraints.begin(), p.constraints.end());
+                }
             }
-            return nullptr;
+            return declared;
         }
     }
 
     std::vector<std::string> typeParamConstraintsInScope(const CompilerContext& ctx, const std::string& name)
     {
-        const ast::GenericTypeParameter* param = nullptr;
-        if (ctx.currentFunctionNode)
+        // Innermost scope first: it hides an outer parameter of the same name.
+        std::vector<std::string> constraints;
+        if (ctx.currentFunctionNode &&
+            collectConstraints(ctx.currentFunctionNode->getGenericTypeParameters(), name, constraints))
         {
-            param = findTypeParam(ctx.currentFunctionNode->getGenericTypeParameters(), name);
+            return constraints;
         }
-        if (!param && ctx.currentMethodNode)
+        if (ctx.currentMethodNode &&
+            collectConstraints(ctx.currentMethodNode->getGenericTypeParameters(), name, constraints))
         {
-            param = findTypeParam(ctx.currentMethodNode->getGenericTypeParameters(), name);
+            return constraints;
         }
-        if (!param && ctx.currentClassNode)
+        if (ctx.currentClassNode)
         {
-            param = findTypeParam(ctx.currentClassNode->getGenericParameters(), name);
+            collectConstraints(ctx.currentClassNode->getGenericParameters(), name, constraints);
         }
-        return param ? param->constraints : std::vector<std::string>{};
+        return constraints;
+    }
+
+    std::vector<std::string> typeParamBoundsInScope(const CompilerContext& ctx, const std::string& name)
+    {
+        std::vector<std::string> bounds;
+        std::unordered_set<std::string> visited{name};
+        std::vector<std::string> pending = typeParamConstraintsInScope(ctx, name);
+        for (size_t next = 0; next < pending.size(); ++next)
+        {
+            const std::string constraint = ::types::TypeConversionUtils::stripNullable(pending[next]);
+            if (!isTypeParamInScope(ctx, constraint))
+            {
+                bounds.push_back(constraint);
+            }
+            else if (visited.insert(constraint).second)
+            {
+                const auto own = typeParamConstraintsInScope(ctx, constraint);
+                pending.insert(pending.end(), own.begin(), own.end());
+            }
+        }
+        return bounds;
     }
 
     bool mentionsTypeParamInScope(const CompilerContext& ctx, const std::string& typeText)

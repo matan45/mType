@@ -86,6 +86,8 @@ Useful when you need to pass a primitive by reference into a closure or generic 
 | `Int` → `int` | `boxed.getValue()`. |
 | anything → `string` | string interpolation `$"{value}"` or `+` concatenation. |
 
+A cast of `null` to a wrapper gives `null`, as for any class: `(Int) null`. A cast of `null` to a primitive is an error. A method that neither a primitive nor its wrapper has (`count.nope()`) is a compile error.
+
 ## Increment and decrement
 
 `++` and `--` change an `int` or `float` variable, field or array element by one. The postfix form yields the value before the change, the prefix form the value after it:

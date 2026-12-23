@@ -9,6 +9,7 @@
 #include "GenericScopeHelper.hpp"
 #include "NumericWidening.hpp"
 #include "../../../ast/nodes/expressions/ArrayLiteralNode.hpp"
+#include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../errors/AccessViolationException.hpp"
@@ -134,11 +135,12 @@ namespace vm::compiler::visitors
                                                                const std::string& fieldName,
                                                                ast::ASTNode* value) const
     {
-        if (!dynamic_cast<ast::nodes::expressions::ArrayLiteralNode*>(value))
+        if (!dynamic_cast<ast::nodes::expressions::ArrayLiteralNode*>(value) &&
+            !dynamic_cast<ast::nodes::expressions::LambdaNode*>(value))
         {
             return types::ExpectedTypeContext::none();
         }
-        return ExpectedTypeScope::forArrayLiteral(value, fieldTypeName(receiverType, fieldName));
+        return ExpectedTypeScope::forLiteral(value, fieldTypeName(receiverType, fieldName));
     }
 
     void FieldStoreCheck::validateStore(const std::string& receiverType,

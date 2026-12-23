@@ -13,6 +13,7 @@ class InstantiationException extends ReflectiveOperationException {
     }
 
     // Convert to string
+    @Override
     public function toString(): string {
         return "InstantiationException: " + message;
     }

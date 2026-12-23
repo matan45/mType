@@ -1,5 +1,6 @@
 #include "ExpressionCompiler.hpp"
 #include "FieldAccessEmitter.hpp"
+#include "FieldExistenceCheck.hpp"
 #include "IncrementCompiler.hpp"
 #include "NumericWidening.hpp"
 #include "../types/NullConditionFacts.hpp"
@@ -103,6 +104,7 @@ namespace vm::compiler::visitors
         // Check if this is a qualified static access. MYT-608: `Sub::COUNT`
         // reads the field where it is declared (`Base::COUNT`).
         if (name.find("::") != std::string::npos) {
+            FieldExistenceCheck(ctx).staticField(name, node->getLocation());
             size_t nameIndex = ctx.program.getConstantPool().addString(
                 overload::StaticMemberOwner::qualifiedStaticField(*ctx.env, name));
             ctx.emitter.emitWithLocation(bytecode::OpCode::GET_STATIC, static_cast<uint64_t>(nameIndex), node);

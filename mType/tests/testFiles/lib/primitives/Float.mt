@@ -103,10 +103,12 @@ public value class Float implements Comparable<Float> {
     }
 
     // Utility methods (Object interface)
+    @Override
     public function toString(): string {
         return parsePrimitive(this.value);
     }
 
+    @Override
     public function hashCode(): int {
         return hashCode(this.value);
     }

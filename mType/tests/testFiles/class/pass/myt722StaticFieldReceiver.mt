@@ -39,6 +39,6 @@ print(Heir::shared.length());
 print(fromFunction());
 print(new Caller().fromMethod());
 print(Caller::fromStatic());
-Reader r = n -> Holder::shared.toUpperCase();
+Reader r = n -> Holder::shared.toUpperCase().getValue();
 print(r.read(1));
 print(Holder::shared.toUpperCase().length());

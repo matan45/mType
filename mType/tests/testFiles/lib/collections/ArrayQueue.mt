@@ -72,11 +72,13 @@ class ArrayQueue<T> extends AbstractCollection<T> implements Queue<T> {
         return this.data[this.front];
     }
 
+    @Override
     public function size(): int {
         return this.count;
     }
 
     // Vacated slots are cleared so the queue does not keep removed elements alive.
+    @Override
     public function clear(): void {
         for (int i = 0; i < this.count; i++) {
             this.data[(this.front + i) % this.capacity] = null;
@@ -86,6 +88,7 @@ class ArrayQueue<T> extends AbstractCollection<T> implements Queue<T> {
         this.count = 0;
     }
 
+    @Override
     public function contains(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("ArrayQueue.contains: element cannot be null");
@@ -99,6 +102,7 @@ class ArrayQueue<T> extends AbstractCollection<T> implements Queue<T> {
         return false;
     }
 
+    @Override
     public function toArray(): T[] {
         T[] result = new T[this.count];
         for (int i = 0; i < this.count; i++) {
@@ -108,10 +112,12 @@ class ArrayQueue<T> extends AbstractCollection<T> implements Queue<T> {
         return result;
     }
 
+    @Override
     public function iterator(): Iterator<T> {
         return new QueueIterator<T>(this.data, this.front, this.rear, this.capacity, this.count);
     }
 
+    @Override
     public function add(T item): bool {
         this.enqueue(item);
         return true;
@@ -119,6 +125,7 @@ class ArrayQueue<T> extends AbstractCollection<T> implements Queue<T> {
 
     // Removes the first occurrence from the front and closes the gap, keeping
     // FIFO order (MYT-571; it used to return false always).
+    @Override
     public function remove(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("ArrayQueue.remove: element cannot be null");

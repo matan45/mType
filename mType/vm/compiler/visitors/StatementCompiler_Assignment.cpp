@@ -123,7 +123,7 @@ namespace vm::compiler::visitors
         // the target's element type (`a = [new Dog()]` on an Animal[]).
         const types::ExpectedTypeContext expected = varType != value::ValueType::VOID
             ? types::ExpectedTypeContext(varType, targetClassName)
-            : ExpectedTypeScope::forArrayLiteral(value, reassignmentTargetType(node, isReassignment,
+            : ExpectedTypeScope::forLiteral(value, reassignmentTargetType(node, isReassignment,
                                                                               existingClassName));
         ExpectedTypeScope scope(ctx, expected);
         value->accept(ctx.visitor);

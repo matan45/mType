@@ -28,6 +28,7 @@ class IndexOutOfBoundsException extends RuntimeException {
     }
 
     // Convert to string
+    @Override
     public function toString(): string {
         return "IndexOutOfBoundsException: " + message;
     }

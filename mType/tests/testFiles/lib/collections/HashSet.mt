@@ -65,6 +65,7 @@ class HashSet<T> extends AbstractSet<T> implements Set<T> {
         this.count = 0;
     }
 
+    @Override
     public function add(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("HashSet.add: element cannot be null");
@@ -91,6 +92,7 @@ class HashSet<T> extends AbstractSet<T> implements Set<T> {
         return true;
     }
 
+    @Override
     public function contains(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("HashSet.contains: element cannot be null");
@@ -109,6 +111,7 @@ class HashSet<T> extends AbstractSet<T> implements Set<T> {
         return false;
     }
 
+    @Override
     public function remove(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("HashSet.remove: element cannot be null");
@@ -152,10 +155,12 @@ class HashSet<T> extends AbstractSet<T> implements Set<T> {
         return false;
     }
 
+    @Override
     public function size(): int {
         return this.count;
     }
 
+    @Override
     public function clear(): void {
         for (int i = 0; i < this.capacity; i++) {
             this.elements[i] = null;
@@ -163,6 +168,7 @@ class HashSet<T> extends AbstractSet<T> implements Set<T> {
         this.count = 0;
     }
 
+    @Override
     public function toArray(): T[] {
         T[] result = new T[this.count];
         int index = 0;
@@ -175,11 +181,13 @@ class HashSet<T> extends AbstractSet<T> implements Set<T> {
         return result;
     }
 
+    @Override
     public function iterator(): Iterator<T> {
         return new HashSetIterator<T>(this.toArray());
     }
 
     // For the set algebra in AbstractSet (union, intersection, difference).
+    @Override
     protected function newEmptySet(): Set<T> {
         return new HashSet<T>();
     }

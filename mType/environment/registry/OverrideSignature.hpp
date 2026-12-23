@@ -1,10 +1,12 @@
 #pragma once
 
+#include <memory>
 #include <string>
 #include <unordered_map>
 
 namespace runtimeTypes::klass
 {
+    class ClassDefinition;
     class MethodDefinition;
 
     /**
@@ -26,6 +28,17 @@ namespace runtimeTypes::klass
         // class, as a subclass binds them) applied.
         static std::string of(const MethodDefinition& method, const Bindings& bindings = {});
 
+        // Whether `method` overrides `inherited`, a method of an ancestor whose
+        // type parameters are bound as in `bindings` (see
+        // ClassDefinition::ancestorTypeBindings). Names are not compared.
+        static bool overrides(const MethodDefinition& method, const MethodDefinition& inherited,
+                              const Bindings& bindings);
+
+        // The method of the nearest ancestor of `owner` that `method`, one of its
+        // own, overrides; null when it overrides none. It may be private.
+        static std::shared_ptr<MethodDefinition> findOverridden(const MethodDefinition& method,
+                                                                const ClassDefinition& owner);
+
         // "Two<T, T>,int" with the types bound, one parameter at a time.
         static std::string bind(const std::string& typeSignature, const Bindings& bindings);
 
@@ -39,5 +52,10 @@ namespace runtimeTypes::klass
         // `method`'s own type parameters -> "#0", "#1". Empty for a method that
         // has none, or was loaded without their names.
         static Bindings positions(const MethodDefinition& method);
+
+    private:
+        // "Bag<T>,int" as declared, without the `this` that a compiled
+        // instance method has and one the language server read has not.
+        static std::string declared(const MethodDefinition& method);
     };
 }

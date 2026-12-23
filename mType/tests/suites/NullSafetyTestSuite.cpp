@@ -326,6 +326,12 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-615 Nullable Interface Parameters And Null Receivers",
                         passPath + "myt615NullThroughInterface.mt");
 
+        // === A cast keeps null and drops the `?` ===
+        addOutputVerificationTest("Cast Null, Then A Field",
+                        passPath + "castNullThenField.mt");
+        addMtcRoundTripTest("Cast Null, Then A Field (.mtc)",
+                        passPath + "castNullThenField.mt");
+
         // === Every null dereference is a NullPointerException a catch takes ===
         addOutputVerificationTest("Null Dereferences Are Caught",
                         passPath + "nullDereferenceCaught.mt");

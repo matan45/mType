@@ -42,6 +42,7 @@ class LinkedList<T> extends AbstractList<T> implements List<T>, Deque<T> {
         this.count = 0;
     }
 
+    @Override
     public function add(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("LinkedList.add: element cannot be null");
@@ -92,6 +93,7 @@ class LinkedList<T> extends AbstractList<T> implements List<T>, Deque<T> {
     }
 
     // Inserts at index, shifting later elements right; index == size() appends.
+    @Override
     public function add(int index, T item): void {
         if (item == null) {
             throw new IllegalArgumentException("LinkedList.add: element cannot be null");
@@ -122,6 +124,7 @@ class LinkedList<T> extends AbstractList<T> implements List<T>, Deque<T> {
         }
     }
 
+    @Override
     public function get(int index): T {
         if (index < 0 || index >= this.count) {
             throw new IndexOutOfBoundsException("Index " + index + " out of bounds for size " + this.count);
@@ -134,6 +137,7 @@ class LinkedList<T> extends AbstractList<T> implements List<T>, Deque<T> {
         return null;
     }
 
+    @Override
     public function set(int index, T item): void {
         if (index < 0 || index >= this.count) {
             throw new IndexOutOfBoundsException("Index " + index + " out of bounds for size " + this.count);
@@ -150,6 +154,7 @@ class LinkedList<T> extends AbstractList<T> implements List<T>, Deque<T> {
     }
 
     // Removes and returns the element at index (MYT-583: was bool).
+    @Override
     public function removeAt(int index): T {
         Node<T>? nodeToRemove = this.getNodeAt(index);
         if (nodeToRemove == null) {
@@ -160,6 +165,7 @@ class LinkedList<T> extends AbstractList<T> implements List<T>, Deque<T> {
         return removed;
     }
 
+    @Override
     public function remove(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("LinkedList.remove: element cannot be null");
@@ -196,6 +202,7 @@ class LinkedList<T> extends AbstractList<T> implements List<T>, Deque<T> {
         return data;
     }
 
+    @Override
     public function contains(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("LinkedList.contains: element cannot be null");
@@ -211,16 +218,19 @@ class LinkedList<T> extends AbstractList<T> implements List<T>, Deque<T> {
         return false;
     }
 
+    @Override
     public function size(): int {
         return this.count;
     }
 
+    @Override
     public function clear(): void {
         this.head = null;
         this.tail = null;
         this.count = 0;
     }
 
+    @Override
     public function first(): T {
         if (this.head == null) {
             throw new NoSuchElementException("LinkedList.first: list is empty");
@@ -228,6 +238,7 @@ class LinkedList<T> extends AbstractList<T> implements List<T>, Deque<T> {
         return this.head.data;
     }
 
+    @Override
     public function last(): T {
         if (this.tail == null) {
             throw new NoSuchElementException("LinkedList.last: list is empty");
@@ -235,6 +246,7 @@ class LinkedList<T> extends AbstractList<T> implements List<T>, Deque<T> {
         return this.tail.data;
     }
 
+    @Override
     public function toArray(): T[] {
         T[] result = new T[this.count];
         Node<T>? current = this.head;
@@ -251,6 +263,7 @@ class LinkedList<T> extends AbstractList<T> implements List<T>, Deque<T> {
         return result;
     }
 
+    @Override
     public function reverse(): void {
         if (this.count <= 1) {
             return;
@@ -293,11 +306,13 @@ class LinkedList<T> extends AbstractList<T> implements List<T>, Deque<T> {
         return removedCount;
     }
 
+    @Override
     public function iterator(): Iterator<T> {
         return new LinkedListIterator<T>(this.head);
     }
 
     // For subList in AbstractList (see AbstractList.newEmptyList).
+    @Override
     protected function newEmptyList(): List<T> {
         return new LinkedList<T>();
     }

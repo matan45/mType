@@ -63,25 +63,8 @@ namespace vm::compiler::visitors
                 *ctx.env, receiverType, methodName, arguments.size());
 
             // Resolve method overload to get mangled name (if class known)
-            std::string resolvedMethodName = methodName;
-            if (!objectClassName.empty())
-            {
-                resolvedMethodName = overloadResolver->resolveInstanceMethodOverload(
-                    objectClassName, methodName, arguments, node->getLocation(),
-                    node->hasGenericTypeArguments(), node->getGenericTypeArguments().size());
-
-                const std::string receiverName = ::types::TypeConversionUtils::stripNullable(objectClassName);
-                const bool isTypeParameter = isTypeParamInScope(ctx, receiverName);
-                const std::vector<std::string> receiverTypes = isTypeParameter
-                    ? typeParamConstraintsInScope(ctx, receiverName) : std::vector<std::string>{receiverName};
-                types::ObjectMethodFallback::requireArgumentCount(*ctx.env, receiverTypes, methodName,
-                                                                  arguments.size(), node->getLocation());
-                if (isTypeParameter)
-                {
-                    resolvedMethodName = types::ObjectMethodFallback::callNameOnTypeParameter(
-                        *ctx.env, receiverTypes, methodName, arguments.size());
-                }
-            }
+            std::string resolvedMethodName = objectClassName.empty()
+                ? methodName : resolveInstanceCallName(node, objectClassName);
 
             // Extract generic type bindings from objectClassName if it's a generic instantiation
             // E.g., "Box<String>" -> push {T: String} onto the binding stack
@@ -392,6 +375,10 @@ namespace vm::compiler::visitors
 
             // Validate instance method exists at compile time
             validateReceiverMethodExists(objectClassName, methodName, arguments.size(), node->getLocation());
+            if (objectClassName.empty())
+            {
+                validatePrimitiveReceiverMethod(node);
+            }
 
             // Validate parameter count and types for instance methods
             if (!objectClassName.empty())

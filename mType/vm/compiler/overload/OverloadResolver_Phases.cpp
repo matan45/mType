@@ -1,6 +1,6 @@
 #include "OverloadResolver.hpp"
 #include <cstddef>
-#include "../../../environment/registry/TypeCatalog.hpp"
+#include "../../../environment/Environment.hpp"
 #include <climits>
 
 namespace vm::compiler::overload
@@ -9,7 +9,7 @@ namespace vm::compiler::overload
     CandidateMatch OverloadResolver::matchCandidate(
         const std::shared_ptr<T>& candidate,
         const std::vector<value::ParameterType>& argumentTypes,
-        const environment::registry::TypeCatalog& catalog,
+        const environment::Environment& environment,
         const TypeParameterNames* typeParameters)
     {
         CandidateMatch match;
@@ -28,7 +28,7 @@ namespace vm::compiler::overload
 
         match.conversions.reserve(argumentTypes.size());
         for (size_t i = 0; i < argumentTypes.size(); ++i) {
-            auto conversion = analyzeParameterConversion(argumentTypes[i], parameters[i].second, catalog, &declared);
+            auto conversion = analyzeParameterConversion(argumentTypes[i], parameters[i].second, environment, &declared);
             match.conversions.push_back(conversion);
         }
 
@@ -40,13 +40,13 @@ namespace vm::compiler::overload
     std::vector<std::pair<std::shared_ptr<T>, CandidateMatch>> OverloadResolver::filterViableCandidates(
         const std::vector<std::shared_ptr<T>>& candidates,
         const std::vector<value::ParameterType>& argumentTypes,
-        const environment::registry::TypeCatalog& catalog,
+        const environment::Environment& environment,
         const TypeParameterNames* typeParameters)
     {
         std::vector<std::pair<std::shared_ptr<T>, CandidateMatch>> viableMatches;
 
         for (const auto& candidate : candidates) {
-            CandidateMatch match = matchCandidate(candidate, argumentTypes, catalog, typeParameters);
+            CandidateMatch match = matchCandidate(candidate, argumentTypes, environment, typeParameters);
             // Viable = valid conversions AND parameter count matched (totalScore != INT_MAX).
             if (match.isViable() && match.totalScore != INT_MAX) {
                 viableMatches.emplace_back(candidate, match);
@@ -120,10 +120,10 @@ namespace vm::compiler::overload
         const std::vector<std::shared_ptr<runtimeTypes::klass::MethodDefinition>>& candidates,
         const std::vector<value::ParameterType>& argumentTypes,
         const ast::SourceLocation& sourceLocation,
-        const environment::registry::TypeCatalog& catalog,
+        const environment::Environment& environment,
         const TypeParameterNames* typeParameters)
     {
-        auto viableMatches = filterViableCandidates(candidates, argumentTypes, catalog, typeParameters);
+        auto viableMatches = filterViableCandidates(candidates, argumentTypes, environment, typeParameters);
         return selectBestCandidate(viableMatches);
     }
 
@@ -131,7 +131,7 @@ namespace vm::compiler::overload
         const std::vector<std::shared_ptr<runtimeTypes::klass::MethodDefinition>>& candidates,
         const std::vector<std::string>& argumentTypeNames,
         const ast::SourceLocation& sourceLocation,
-        const environment::registry::TypeCatalog& catalog,
+        const environment::Environment& environment,
         const TypeParameterNames* typeParameters)
     {
         std::vector<value::ParameterType> argumentTypes;
@@ -140,17 +140,17 @@ namespace vm::compiler::overload
             argumentTypes.push_back(typeNameToParameterType(typeName));
         }
 
-        return resolveMethodOverload(candidates, argumentTypes, sourceLocation, catalog, typeParameters);
+        return resolveMethodOverload(candidates, argumentTypes, sourceLocation, environment, typeParameters);
     }
 
     OverloadResolutionResult<runtimeTypes::global::FunctionDefinition> OverloadResolver::resolveFunctionOverload(
         const std::vector<std::shared_ptr<runtimeTypes::global::FunctionDefinition>>& candidates,
         const std::vector<value::ParameterType>& argumentTypes,
         const ast::SourceLocation& sourceLocation,
-        const environment::registry::TypeCatalog& catalog,
+        const environment::Environment& environment,
         const TypeParameterNames* typeParameters)
     {
-        auto viableMatches = filterViableCandidates(candidates, argumentTypes, catalog, typeParameters);
+        auto viableMatches = filterViableCandidates(candidates, argumentTypes, environment, typeParameters);
         return selectBestCandidate(viableMatches);
     }
 
@@ -158,7 +158,7 @@ namespace vm::compiler::overload
         const std::vector<std::shared_ptr<runtimeTypes::global::FunctionDefinition>>& candidates,
         const std::vector<std::string>& argumentTypeNames,
         const ast::SourceLocation& sourceLocation,
-        const environment::registry::TypeCatalog& catalog,
+        const environment::Environment& environment,
         const TypeParameterNames* typeParameters)
     {
         std::vector<value::ParameterType> argumentTypes;
@@ -167,7 +167,7 @@ namespace vm::compiler::overload
             argumentTypes.push_back(typeNameToParameterType(typeName));
         }
 
-        return resolveFunctionOverload(candidates, argumentTypes, sourceLocation, catalog, typeParameters);
+        return resolveFunctionOverload(candidates, argumentTypes, sourceLocation, environment, typeParameters);
     }
 
 } // namespace vm::compiler::overload

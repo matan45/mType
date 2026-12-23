@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "../utils/ErrorLocationHelper.hpp"
+#include "../utils/NullCheckUtils.hpp"
 #include "../utils/TypeArgResolution.hpp"
 #include "../../../value/ValueShim.hpp"
 
@@ -159,6 +160,10 @@ namespace vm::runtime
         // box class as a target (below) keeps the box.
         if (auto unboxed = unboxForPrimitiveCast(val, targetTypeName)) {
             return *unboxed;
+        }
+        // `(Int) null` is null, as for any class; `(int) null` failed above.
+        if (utils::isNullValue(val)) {
+            return val;
         }
         if (targetTypeName == "Int" || targetTypeName == "int") {
             return castToInt(val);

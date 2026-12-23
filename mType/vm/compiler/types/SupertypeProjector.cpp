@@ -62,6 +62,44 @@ namespace vm::compiler::types
         return std::nullopt;
     }
 
+    std::optional<SupertypeProjector::Supertype> SupertypeProjector::farthest(
+        const std::string& sourceType,
+        const std::string& targetBase) const
+    {
+        std::unordered_set<std::string> path;
+        return farthestFrom(sourceType, targetBase, path);
+    }
+
+    std::optional<SupertypeProjector::Supertype> SupertypeProjector::farthestFrom(
+        const std::string& sourceType,
+        const std::string& targetBase,
+        std::unordered_set<std::string>& path) const
+    {
+        const std::string baseName = substitution.extractBaseTypeName(sourceType);
+        if (baseName == targetBase)
+        {
+            return Supertype{sourceType, 0};
+        }
+        if (path.size() >= MAX_DEPTH || !path.insert(baseName).second)
+        {
+            return std::nullopt;
+        }
+
+        const auto bindings = bindParameters(baseName, substitution.extractTypeArguments(sourceType));
+        std::optional<Supertype> result;
+        for (const auto& supertype : substitutedSupertypes(baseName, bindings.value_or(
+                 std::unordered_map<std::string, std::string>{})))
+        {
+            auto found = farthestFrom(supertype, targetBase, path);
+            if (found && (!result || found->steps + 1 > result->steps))
+            {
+                result = Supertype{found->type, found->steps + 1};
+            }
+        }
+        path.erase(baseName);
+        return result;
+    }
+
     std::vector<std::string> SupertypeProjector::substitutedSupertypes(
         const std::string& baseName,
         const std::unordered_map<std::string, std::string>& bindings) const

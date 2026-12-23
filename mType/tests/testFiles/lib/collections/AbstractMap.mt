@@ -185,6 +185,7 @@ abstract class AbstractMap<K,V> implements Map<K,V> {
 
     // Sum of the key hashes plus the sum of the value hashes. Independent of the
     // order of the entries, so equal maps hash alike.
+    @Override
     public function hashCode(): int {
         int hash = 0;
         K[] entryKeys = this.getKeys();
@@ -199,6 +200,7 @@ abstract class AbstractMap<K,V> implements Map<K,V> {
     }
 
     // Equal to any Map with the same keys mapped to equal values.
+    @Override
     public function equals(Object other): bool {
         if (other == null || !(other isClassOf Map)) {
             return false;
@@ -226,6 +228,7 @@ abstract class AbstractMap<K,V> implements Map<K,V> {
     }
 
     // "{k=v, k2=v2}" in the order of getKeys(); "{}" when empty.
+    @Override
     public function toString(): string {
         K[] entryKeys = this.getKeys();
         V[] entryValues = this.getValues();

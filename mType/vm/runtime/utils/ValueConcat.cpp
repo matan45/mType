@@ -1,4 +1,5 @@
 #include "ValueConcat.hpp"
+#include "NullCheckUtils.hpp"
 #include "PromiseObjectMethods.hpp"
 #include <cstddef>
 #include <sstream>
@@ -158,7 +159,7 @@ namespace vm::runtime::utils
         if (value::isAnyString(val)) {
             return std::string(value::asStringView(val));
         }
-        if (value::isNullType(val)) {
+        if (isNullValue(val)) {  // JIT code pushes a null of its own
             return "null";
         }
         std::string text;

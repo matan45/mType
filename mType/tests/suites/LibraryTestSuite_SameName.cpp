@@ -129,6 +129,7 @@ namespace tests::testSuite
             {"Overloads", "library pick int, library pick string\nlibrary kind, 2\n"},
             {"Functions",
              "program helper, program pick float, library pick string, 6\n"
+             "program judge\n"
              "library helper, library pick int, library pick string, library kind\n"
              "library helper, library kind\n"
              "300000 1 3000 300000\n"},

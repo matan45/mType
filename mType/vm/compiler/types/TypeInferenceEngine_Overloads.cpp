@@ -98,15 +98,14 @@ namespace vm::compiler::types
         using Overloads = std::vector<std::shared_ptr<runtimeTypes::global::FunctionDefinition>>;
         const std::string& name = funcCall->getImportedName();
         const auto registry = environment->getFunctionRegistry();
-        const auto catalog = environment->getTypeCatalog();
         const Overloads declared = registry ? registry->getAllFunctionOverloads(name) : Overloads{};
-        if (declared.size() < 2 || !catalog)
+        if (declared.size() < 2)
         {
             return name;
         }
         const Overloads overloads = overload::OwnFunctionOverloads::forCall(
             declared, [&] { return inferArgumentParameterTypes(funcCall->getArguments()); },
-            funcCall->getLocation(), *catalog);
+            funcCall->getLocation(), *environment);
         const size_t explicitTypeArguments = funcCall->getGenericTypeArguments().size();
         Overloads preferred;
         Overloads generic;
@@ -126,7 +125,7 @@ namespace vm::compiler::types
         for (const auto& candidates : {preferred, generic})
         {
             const auto result = overload::OverloadResolver::resolveFunctionOverload(
-                candidates, argumentTypes, funcCall->getLocation(), *catalog);
+                candidates, argumentTypes, funcCall->getLocation(), *environment);
             if (result.isAmbiguous)
             {
                 return name;  // the call itself is reported when it compiles
@@ -182,8 +181,7 @@ namespace vm::compiler::types
     int TypeInferenceEngine::objectArgumentScore(const std::string& argClassName, const std::string& paramType) const
     {
         constexpr int UNKNOWN = 10;
-        const auto catalog = environment ? environment->getTypeCatalog() : nullptr;
-        if (argClassName.empty() || !catalog)
+        if (argClassName.empty() || !environment)
         {
             return UNKNOWN;
         }
@@ -191,7 +189,7 @@ namespace vm::compiler::types
         {
             return 100;
         }
-        const auto conversion = overload::OverloadResolver::analyzeParameterConversion(argClassName, paramType, *catalog);
+        const auto conversion = overload::OverloadResolver::analyzeParameterConversion(argClassName, paramType, *environment);
         switch (conversion.conversionType)
         {
         case overload::ConversionType::EXACT_MATCH:
@@ -372,12 +370,6 @@ namespace vm::compiler::types
             return nullptr;
         }
 
-        auto catalog = environment->getTypeCatalog();
-        if (!catalog)
-        {
-            return nullptr;
-        }
-
         std::vector<value::ParameterType> argTypes = inferArgumentParameterTypes(methodCall->getArguments());
         // MYT-608: the same type-parameter scope the compiler resolves with.
         const auto typeParameters = overload::OverloadResolver::classTypeParameters(classDef);
@@ -385,7 +377,7 @@ namespace vm::compiler::types
             overloads,
             argTypes,
             methodCall->getLocation(),
-            *catalog,
+            *environment,
             &typeParameters);
 
         if (!result.isAmbiguous && result.selectedOverload)

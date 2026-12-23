@@ -51,6 +51,8 @@ namespace value
         void destroy() noexcept override;
 
     private:
+        void destroyNow() noexcept;
+
         BridgeKind kind_;
     };
 

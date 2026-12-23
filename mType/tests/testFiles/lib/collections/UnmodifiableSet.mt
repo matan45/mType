@@ -34,8 +34,11 @@ class UnmodifiableSet<T> implements Set<T> {
     public function stream(): Stream<T> { return this.inner.stream(); }
     public function iterator(): Iterator<T> { return this.inner.iterator(); }
     public function toArray(): T[] { return this.inner.toArray(); }
+    @Override
     public function hashCode(): int { return this.inner.hashCode(); }
+    @Override
     public function equals(Object other): bool { return this.inner.equals(other); }
+    @Override
     public function toString(): string { return this.inner.toString(); }
     public function union(Set<T> other): Set<T> { return this.inner.union(other); }
     public function intersection(Set<T> other): Set<T> { return this.inner.intersection(other); }

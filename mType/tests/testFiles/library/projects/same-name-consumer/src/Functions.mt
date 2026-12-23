@@ -10,6 +10,8 @@ function later(): int { int five = kind("a"); return five + 1; }
 
 function helper(int a): string { return "program helper"; }
 function pick(float a): string { return "program pick float"; }
+// Reached over two steps: StrictLibRule extends LibRule, which implements Rule.
+function judge(Rule rule): string { return "program judge"; }
 function kind(string a): int { return 5; }
 function step(int a): int {
     int r = a;
@@ -26,6 +28,7 @@ function once(): int { return step(1); }
 class App {
     public static function main(string[] args): void {
         print(helper(1) + ", " + pick(1) + ", " + pick("a") + ", " + later());
+        print(judge(new StrictLibRule()));
         print(LibUser::calls());
         print(SecondUser::calls());
         // Both sides hot: compiled code is found by program and name.

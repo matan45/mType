@@ -62,5 +62,8 @@ namespace tests::testSuite
         // (gc::GCEdge). It counted per Value and freed live doubly linked nodes.
         addOutputVerificationTest("MYT-573 Live Doubly Linked List Survives Cycle Collection",
                                   passPath + "doublyLinkedListSurvivesCollection.mt");
+
+        addOutputVerificationTest("Release Of A Long Chain",
+                        passPath + "longChainRelease.mt");
     }
 }

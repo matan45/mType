@@ -28,6 +28,9 @@ namespace vm::compiler::types
         // Whether this context is active/valid
         bool isActive;
 
+        // Set on an inactive context that hides the one around it.
+        bool hidesOuter = false;
+
         // Default constructor - creates inactive context
         ExpectedTypeContext()
             : expectedType(value::ValueType::VOID)
@@ -48,6 +51,15 @@ namespace vm::compiler::types
         static ExpectedTypeContext none()
         {
             return ExpectedTypeContext();
+        }
+
+        // Nothing is known here, whatever the expression around it is
+        // expected to be.
+        static ExpectedTypeContext unknown()
+        {
+            ExpectedTypeContext context;
+            context.hidesOuter = true;
+            return context;
         }
 
         // Factory method for creating context from type name

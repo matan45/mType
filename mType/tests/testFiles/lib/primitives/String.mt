@@ -55,10 +55,12 @@ public value class String implements Comparable<String> {
     }
 
     // Utility methods (Object interface)
+    @Override
     public function toString(): string {
         return this.value;
     }
 
+    @Override
     public function hashCode(): int {
         return hashCode(this.value);
     }

@@ -46,8 +46,11 @@ class UnmodifiableList<T> implements List<T> {
     public function stream(): Stream<T> { return this.inner.stream(); }
     public function iterator(): Iterator<T> { return this.inner.iterator(); }
     public function toArray(): T[] { return this.inner.toArray(); }
+    @Override
     public function hashCode(): int { return this.inner.hashCode(); }
+    @Override
     public function equals(Object other): bool { return this.inner.equals(other); }
+    @Override
     public function toString(): string { return this.inner.toString(); }
 
     // A read-only view of the copied range.

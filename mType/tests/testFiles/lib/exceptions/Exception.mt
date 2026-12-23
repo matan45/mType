@@ -48,6 +48,7 @@ class Exception {
     }
 
     // Convert exception to string
+    @Override
     public function toString(): string {
         return "Exception: " + message;
     }

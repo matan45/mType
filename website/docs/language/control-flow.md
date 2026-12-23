@@ -132,6 +132,19 @@ Methods that throw checked exceptions should declare them with `@Throw`:
 public function validate(string input): bool { ... }
 ```
 
+## Returning a value
+
+Every path through a function, method or block lambda with a return type must end in a `return` or a `throw`; a missing one is a compile error. An endless loop without a `break` (`while (true)`, `for (;;)`) and a `match` whose arms all return count as such an end.
+
+```mtype
+function sign(int n): int {
+    if (n < 0) {
+        return -1;
+    }
+    return n == 0 ? 0 : 1;   // without this line: a compile error
+}
+```
+
 ## See Also
 
 - [Pattern Matching](pattern-matching.md)

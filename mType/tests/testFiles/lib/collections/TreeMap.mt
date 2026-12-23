@@ -73,6 +73,7 @@ class TreeMap<K,V> extends AbstractMap<K,V> implements SortedMap<K,V> {
 
     // ===== Map =====
 
+    @Override
     public function put(K key, V value): V {
         if (key == null) {
             throw new IllegalArgumentException("TreeMap.put: key cannot be null");
@@ -82,6 +83,7 @@ class TreeMap<K,V> extends AbstractMap<K,V> implements SortedMap<K,V> {
         return this.replaced;
     }
 
+    @Override
     public function get(K key): V {
         TreeNode<K, V>? node = this.find(key, "TreeMap.get");
         if (node == null) {
@@ -90,10 +92,12 @@ class TreeMap<K,V> extends AbstractMap<K,V> implements SortedMap<K,V> {
         return node.value;
     }
 
+    @Override
     public function containsKey(K key): bool {
         return this.find(key, "TreeMap.containsKey") != null;
     }
 
+    @Override
     public function remove(K key): bool {
         if (key == null) {
             throw new IllegalArgumentException("TreeMap.remove: key cannot be null");
@@ -103,16 +107,19 @@ class TreeMap<K,V> extends AbstractMap<K,V> implements SortedMap<K,V> {
         return this.removedFlag;
     }
 
+    @Override
     public function size(): int {
         return this.count;
     }
 
+    @Override
     public function clear(): void {
         this.root = null;
         this.count = 0;
     }
 
     // Keys in ascending order.
+    @Override
     public function getKeys(): K[] {
         K[] keys = new K[this.count];
         V[] values = new V[this.count];
@@ -121,6 +128,7 @@ class TreeMap<K,V> extends AbstractMap<K,V> implements SortedMap<K,V> {
     }
 
     // Values in the order of their keys.
+    @Override
     public function getValues(): V[] {
         K[] keys = new K[this.count];
         V[] values = new V[this.count];
@@ -128,11 +136,13 @@ class TreeMap<K,V> extends AbstractMap<K,V> implements SortedMap<K,V> {
         return values;
     }
 
+    @Override
     public function toArray(): K[] {
         return this.getKeys();
     }
 
     // Over a snapshot of the keys, in ascending order.
+    @Override
     public function iterator(): Iterator<K> {
         return new ArrayIteratorHelper<K>(this.getKeys());
     }

@@ -120,6 +120,8 @@ namespace lexer
         // Token creation helpers
         Token tryParseOperator();
         Token tryParseSpacedOperator();
+        // Whether an operand follows: `+ +` is then a sign after an operator.
+        bool operandStartsAt(size_t position) const;
         TokenType findKeywordType(std::string_view identifier) const;
 
         // State management for peeking

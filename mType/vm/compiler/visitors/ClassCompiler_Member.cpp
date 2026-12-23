@@ -1,9 +1,11 @@
 #include "ClassCompiler.hpp"
 #include "../types/NullFactKey.hpp"
+#include "../types/BoxOperatorPlan.hpp"
 #include "../types/GetClassIntrinsic.hpp"
 #include "../overload/StaticMemberOwner.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "FieldAccessEmitter.hpp"
+#include "FieldExistenceCheck.hpp"
 #include "FieldStoreCheck.hpp"
 #include "ValueFieldWriteBack.hpp"
 #include <cstddef>
@@ -29,6 +31,7 @@ namespace vm::compiler::visitors
             } else {
                 qualifiedName = memberName;
             }
+            FieldExistenceCheck(ctx).staticField(qualifiedName, node->getLocation());
             // MYT-608: read where the field is declared.
             size_t fieldNameIndex = ctx.program.getConstantPool().addString(
                 overload::StaticMemberOwner::qualifiedStaticField(*ctx.env, qualifiedName));
@@ -44,9 +47,15 @@ namespace vm::compiler::visitors
             // TypeInferenceEngine::inferMemberAccessType asks the same question.
             // Checked BEFORE the element-field path because array[index].length
             // must work for nested arrays, and .length is not a field.
-            if (memberName == "length" &&
+            const bool isLength = memberName == "length" &&
                 ctx.typeInference.staticArrayShape(node->getObject()) !=
-                    types::TypeInferenceEngine::ArrayShape::NotArray)
+                    types::TypeInferenceEngine::ArrayShape::NotArray &&
+                types::boxOfPrimitive(ctx.typeInference.inferExpressionType(node->getObject())).empty();
+            if (!isLength)
+            {
+                FieldExistenceCheck(ctx).instanceField(node->getObject(), memberName, node->getLocation());
+            }
+            if (isLength)
             {
                 node->getObject()->accept(ctx.visitor);
                 // MYT-374: arr?.length short-circuits to null on a null array
@@ -152,6 +161,7 @@ namespace vm::compiler::visitors
     {
         const std::string memberName = node->getMemberName();
         const bool safe = node->getIsSafe();
+        FieldExistenceCheck(ctx).instanceField(node->getObject(), memberName, node->getLocation());
 
         // array[index].field = value — one instruction, ARRAY_SET_FIELD.
         // Safe-nav targets (arr[i]?.field = value) fall through to the regular

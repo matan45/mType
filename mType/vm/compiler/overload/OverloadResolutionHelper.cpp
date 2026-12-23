@@ -1,5 +1,6 @@
 #include "OverloadResolutionHelper.hpp"
 #include <cstddef>
+#include <cstdint>
 #include "OverloadResolver.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../errors/NoMatchingOverloadException.hpp"
@@ -223,7 +224,7 @@ namespace vm::compiler::overload
         // candidates' parameter types; any class (`Bx`) is compared as a class.
         const auto typeParameters = OverloadResolver::classTypeParameters(classDef);
         auto result = OverloadResolver::resolveMethodOverload(filteredOverloads, argTypes, location,
-                                                              *ctx.env->getTypeCatalog(), &typeParameters);
+                                                              *ctx.env, &typeParameters);
 
         if (result.isAmbiguous)
         {
@@ -258,7 +259,14 @@ namespace vm::compiler::overload
         if (!result.hasViableCandidates || !result.selectedOverload)
         {
             result.selectedOverload = soleOverloadWithArity(filteredOverloads, argTypes.size(),
-                [](const runtimeTypes::klass::MethodDefinition& m) { return m.getUnifiedParameters().size(); });
+                [](const runtimeTypes::klass::MethodDefinition& m) {
+                    // The built-in Object.equals(Object) records no unified
+                    // parameters: `p.equals()` chose it for having none.
+                    const auto& params = m.getParametersWithTypes();
+                    const bool countsThis = !params.empty() && params[0].first == "this";
+                    const size_t declared = m.getUnifiedParameters().size();
+                    return declared + (countsThis ? 1 : 0) == params.size() ? declared : SIZE_MAX;
+                });
         }
 
         if (!result.selectedOverload)

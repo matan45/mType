@@ -55,6 +55,10 @@ namespace vm::compiler::visitors
     // scope, or has no bound.
     std::vector<std::string> typeParamConstraintsInScope(const CompilerContext& ctx, const std::string& name);
 
+    // The bounds of a type parameter that are classes or interfaces: a bound
+    // that is a type parameter itself (`U extends T`) is replaced by its own.
+    std::vector<std::string> typeParamBoundsInScope(const CompilerContext& ctx, const std::string& name);
+
     // MYT-603: true if any identifier of `typeText` ("T", "T[]", "Bx<T>",
     // "Pair<T, Tag>") is a type parameter in scope.
     bool mentionsTypeParamInScope(const CompilerContext& ctx, const std::string& typeText);

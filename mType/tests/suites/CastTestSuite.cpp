@@ -577,5 +577,11 @@ namespace tests::testSuite
                         errorPath + "castNullToString.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot cast null to string");
+
+        // === (Int) null is null, as (Pet) null ===
+        addOutputVerificationTest("Cast Null To A Box Class",
+                        passPath + "castNullToBoxClass.mt");
+        addMtcRoundTripTest("Cast Null To A Box Class (.mtc)",
+                        passPath + "castNullToBoxClass.mt");
     }
 }

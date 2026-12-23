@@ -70,6 +70,23 @@ class SortedList<T extends Comparable<T>> {
 }
 ```
 
+A value of type `T` has the methods its bound declares or inherits, and those of
+`Object` (`toString()`, `equals()`, `hashCode()`, `getClass()`). Any other call is
+a compile error, also when every type argument in the program has the method:
+
+```mtype
+function <T> talk(T one): string {
+    return one.speak(); // error: Method 'speak' not found on type parameter 'T' (bound: Object)
+}
+
+function <T extends Animal> talk(T one): string {
+    return one.speak(); // fine
+}
+```
+
+To call a method that only some type arguments have, test and cast first:
+`if (one isClassOf Animal) { Animal a = (Animal) one; ... }`.
+
 Every type written in a program is checked against the bounds of the class or interface it instantiates: `extends` and `implements` clauses, `new`, casts, and member, parameter, return and variable types.
 
 ```mtype

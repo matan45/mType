@@ -5,6 +5,7 @@
 #include "ArrayLiteralRetype.hpp"
 #include "BoxUnboxing.hpp"
 #include "FieldAccessEmitter.hpp"
+#include "FieldExistenceCheck.hpp"
 #include "FieldStoreCheck.hpp"
 #include "InferredLocalType.hpp"
 #include "NumericWidening.hpp"
@@ -261,6 +262,7 @@ namespace vm::compiler::visitors
     {
         const std::string& name = node->getVariableName();
         const size_t scope = name.rfind("::");
+        FieldExistenceCheck(ctx).staticField(name, node->getLocation());
         FieldStoreCheck(ctx).checkStaticAccessFromGlobalScope(name.substr(0, scope), name.substr(scope + 2),
                                                               node->getLocation());
         FieldStoreCheck(ctx).checkStore(name.substr(0, scope), name.substr(scope + 2),
