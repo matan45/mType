@@ -6,7 +6,7 @@ namespace parser
 {
     using namespace errors;
 
-    TokenStream::TokenStream(Lexer& lex) : lexer(lex)
+    TokenStream::TokenStream(Lexer& lex, ImportAliasMode aliasMode) : lexer(lex), aliases(aliasMode)
     {
         // Initialize with first token
         try

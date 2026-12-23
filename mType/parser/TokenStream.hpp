@@ -2,6 +2,7 @@
 #include "../token/Token.hpp"
 #include "../token/TokenType.hpp"
 #include "../lexer/Lexer.hpp"
+#include "ImportAliases.hpp"
 #include <array>
 #include <cstddef>
 
@@ -19,6 +20,7 @@ namespace parser
         static constexpr std::size_t LOOKAHEAD_CAPACITY = 8;
 
         Lexer& lexer;
+        ImportAliases aliases;
         Token currentToken;
         // Fixed-capacity ring of tokens already pulled from the Lexer but not
         // yet exposed to the parser as currentToken. peek(n) hits this ring in
@@ -31,7 +33,7 @@ namespace parser
         bool hasRightShiftPending = false;  // Track if we have a pending > from splitting >>
 
     public:
-        explicit TokenStream(Lexer& lex);
+        explicit TokenStream(Lexer& lex, ImportAliasMode aliasMode = ImportAliasMode::Resolve);
         ~TokenStream() = default;
 
         /// @brief Get current token without advancing
@@ -39,6 +41,13 @@ namespace parser
 
         /// @brief Get current token location
         [[nodiscard]] const SourceLocation& location() const noexcept { return currentToken.location; }
+
+        /// @brief The current identifier read as the name of a type or an
+        /// annotation: an import alias gives the imported symbol's name.
+        [[nodiscard]] std::string typeName() const { return aliases.resolve(currentToken.stringValue); }
+
+        /// @brief The import aliases of the file this stream reads
+        [[nodiscard]] ImportAliases& importAliases() noexcept { return aliases; }
 
         /// @brief Advance to next token
         void advance();

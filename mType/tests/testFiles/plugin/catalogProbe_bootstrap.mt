@@ -1,5 +1,5 @@
-// Bootstrap for the MYT-559 catalog tests in PluginTestSuite: the import
-// alias registers Int a second time, under MyInt. Loaded with
+// Bootstrap for the MYT-559 catalog tests in PluginTestSuite: Int is imported
+// under an alias, which is a name of this file only. Loaded with
 // parseAndRegisterClasses, so no top-level code runs.
 import {Int as MyInt} from "../lib/primitives/Int.mt";
 

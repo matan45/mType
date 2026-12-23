@@ -79,27 +79,23 @@ namespace vm::compiler::types
     std::string TypeInferenceEngine::callNameInContext(ast::FunctionCallNode* funcCall) const
     {
         const std::string& name = funcCall->getFunctionName();
-        if (environment)
+        if (!environment)
         {
-            if (auto qualified = UnqualifiedCallTarget::staticCall(currentClassNode, inInstanceMethod, inStaticMethod,
-                                                                   *environment, name, funcCall->getArgumentCount()))
-            {
-                return *qualified;
-            }
-            // The class's own instance method is not a free function.
-            if (!UnqualifiedCallTarget::instanceMethod(currentClassNode, inInstanceMethod, name,
-                                                       funcCall->getArgumentCount()))
-            {
-                return freeFunctionOverloadName(funcCall);
-            }
+            return funcCall->getImportedName();
         }
-        return name;
+        const std::string target = UnqualifiedCallTarget::nameOf(*funcCall, currentClassNode, inInstanceMethod,
+                                                                 inStaticMethod, *environment);
+        // A static method, or the class's own instance method: not a free function.
+        const bool method = target.find("::") != std::string::npos ||
+                            UnqualifiedCallTarget::instanceMethod(currentClassNode, inInstanceMethod, name,
+                                                                  funcCall->getArgumentCount());
+        return method ? target : freeFunctionOverloadName(funcCall);
     }
 
     std::string TypeInferenceEngine::freeFunctionOverloadName(ast::FunctionCallNode* funcCall) const
     {
         using Overloads = std::vector<std::shared_ptr<runtimeTypes::global::FunctionDefinition>>;
-        const std::string& name = funcCall->getFunctionName();
+        const std::string& name = funcCall->getImportedName();
         const auto registry = environment->getFunctionRegistry();
         const auto catalog = environment->getTypeCatalog();
         const Overloads overloads = registry ? registry->getAllFunctionOverloads(name) : Overloads{};

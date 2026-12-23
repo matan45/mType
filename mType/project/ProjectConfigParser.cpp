@@ -1,4 +1,5 @@
 #include "ProjectConfigParser.hpp"
+#include "ProjectDiscovery.hpp"
 #include "../services/FileReader.hpp"
 #include <stdexcept>
 #include <algorithm>
@@ -44,16 +45,9 @@ namespace project
 
         while (true)
         {
-            for (const auto& entry : std::filesystem::directory_iterator(current))
+            if (auto projectFile = fileWithExtension(current, ".mtproj"))
             {
-                if (entry.is_regular_file())
-                {
-                    std::string filename = entry.path().filename().string();
-                    if (filename.size() > 7 && filename.substr(filename.size() - 7) == ".mtproj")
-                    {
-                        return entry.path().string();
-                    }
-                }
+                return projectFile;
             }
 
             auto parent = current.parent_path();

@@ -2,6 +2,8 @@
 #include "../../gc/GC.hpp"
 #include "../../json/JsonNatives.hpp"
 #include "../../reflection/ReflectionNatives.hpp"
+#include "../../util/StandardLibraryLocations.hpp"
+#include <filesystem>
 
 namespace tests::testFramework
 {
@@ -24,5 +26,11 @@ namespace tests::testFramework
         }
         json::JsonNatives::cleanup();
         gc::GC::reset();
+
+        // MYT-718: the release layout, the library beside the program, whatever
+        // this machine's MTYPE_LIB or build folder holds.
+        util::StandardLibraryLocations locations;
+        locations.besideExecutable = std::filesystem::absolute("mType/tests/testFiles/lib").string();
+        util::StandardLibraryLocations::replaceForTests(std::move(locations));
     }
 }

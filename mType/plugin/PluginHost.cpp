@@ -336,7 +336,7 @@ namespace plugin
         {
             if (!ctx || !ctx->env || !className) return 0;
             // MYT-559: answered by the reflection core, as script reflection
-            // is: an import alias counts, a compiler-internal name does not.
+            // is: a script's import alias and a compiler-internal name do not count.
             return ::reflection::ProgramCatalog::findClass(ctx->env, className) ? 1 : 0;
         }
         int hostHasFunction(::MTypeContext* ctx, const char* funcName)

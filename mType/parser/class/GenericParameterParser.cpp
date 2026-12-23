@@ -64,6 +64,7 @@ namespace parser
         std::string paramName = std::string(tokenStream.current().stringValue);
         auto location = tokenStream.current().location;
         validateGenericParameterName(paramName);
+        tokenStream.importAliases().requireNotAlias(paramName, location);
         tokenStream.advance();
 
         // Parse optional constraints (extends/implements SomeInterface)
@@ -79,7 +80,7 @@ namespace parser
                                      tokenStream.current().location);
             }
 
-            std::string constraintName = std::string(tokenStream.current().stringValue);
+            std::string constraintName = tokenStream.typeName();
             tokenStream.advance();
 
             // Handle generic parameters in constraints (e.g., Comparable<T>)

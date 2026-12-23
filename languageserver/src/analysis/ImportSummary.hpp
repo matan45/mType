@@ -1,7 +1,10 @@
 #pragma once
 
+#include "../../../mType/diagnostics/Diagnostic.hpp"
+
 #include <string>
 #include <unordered_set>
+#include <vector>
 
 namespace mtype::lsp {
 
@@ -23,6 +26,10 @@ namespace mtype::lsp {
 struct ImportSummary {
     bool complete = false;
     std::unordered_set<std::string> typeNames;
+    // MYT-718 — why getClass() cannot use lib/reflect here (no library found,
+    // a type with a reflection class's name, two libraries): the compiler's
+    // error, placed in this document. At most one.
+    std::vector<diagnostics::Diagnostic> problems;
 };
 
 } // namespace mtype::lsp
