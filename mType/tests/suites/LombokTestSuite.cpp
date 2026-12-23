@@ -144,10 +144,21 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED,
                         "getCents");
 
-        addTestFromFile("Abstract class skipped — getter not generated",
-                        errorPath + "abstract_class_skip_error.mt",
+        // Abstract classes were skipped; only a builder cannot work for one.
+        addOutputVerificationTest("Getter of an abstract class",
+                                  passPath + "abstract_class_getter_pass.mt");
+        addOutputVerificationTest("Members of an abstract class",
+                                  passPath + "abstract_class_members_pass.mt");
+        addMtcRoundTripTest("Members of an abstract class (.mtc)",
+                            passPath + "abstract_class_members_pass.mt");
+        addTestFromFile("@Builder on an abstract class",
+                        errorPath + "abstract_class_builder_error.mt",
                         TestType::ERROR_EXPECTED,
-                        "getSides");
+                        "Class 'Shape' is marked with @Builder but is abstract");
+        addTestFromFile("@Builder on an abstract generic class",
+                        errorPath + "abstract_class_builder_generic_error.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class 'Holder' is marked with @Builder but is abstract");
 
         addTestFromFile("Setter skips final field — no setter generated",
                         errorPath + "setter_final_skip_error.mt",

@@ -47,8 +47,9 @@ namespace optimizer::passes::structural_equality
 
     bool StructuralEqualityPolicy::isShapeSkippable(const ast::ClassNode* node)
     {
-        // MYT-728: a generic class gets equality only when it asks for it.
-        return shared::isSkippableShape(node) || (node->isGeneric() && !requestsEquality(node));
+        // MYT-728: a generic or abstract class gets equality only when it asks for it.
+        return shared::isSkippableShape(node) ||
+               ((node->isGeneric() || node->isAbstract()) && !requestsEquality(node));
     }
 
     std::vector<const ast::FieldNode*>
@@ -72,6 +73,21 @@ namespace optimizer::passes::structural_equality
             if (it == registry.end()) return nullptr;
             return it->second;
         }
+    }
+
+    bool StructuralEqualityPolicy::ancestorsHaveNoInstanceFields(
+        const ast::ClassNode* node,
+        const ClassRegistry& registry)
+    {
+        const ast::ClassNode* current = node;
+        while (const auto* parent = resolveImmediateParent(current, registry))
+        {
+            if (!collectOwnInstanceFields(parent).empty()) return false;
+            current = parent;
+        }
+        // An unknown parent may have fields.
+        return !current->hasParentClass() ||
+               ::types::TypeConversionUtils::extractBaseTypeName(current->getParentClassName()) == "Object";
     }
 
     bool StructuralEqualityPolicy::parentHasHashCodeMethod(

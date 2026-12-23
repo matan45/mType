@@ -92,6 +92,8 @@ Apple? a = h.get();
 if (a != null) { print(a.grams); }
 ```
 
+The same holds for the type arguments of a call: `id<Apple?>(null)` is an `Apple?`.
+
 With `Holder<Apple>`, `h.set(null)` is a compile error. A for-each over an `Iterable<Apple?>` still accepts a loop variable declared `Apple`: declare it `Apple?` to have it checked.
 
 The `?` is a compile-time check only: `Holder<Apple?>` and `Holder<Apple>` are the same class at run time, and one can be assigned to the other.

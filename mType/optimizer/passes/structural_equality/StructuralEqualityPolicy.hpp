@@ -13,9 +13,8 @@ namespace optimizer::passes::structural_equality
     // should hash / compare (own + inherited instance fields).
     //
     // Skip rules (any one disqualifies):
-    //   - Abstract classes (no instances)
     //   - Value classes (already covered by primitive-protocol JIT fast path)
-    //   - Generic classes without @Data / @EqualsAndHashCode
+    //   - Generic and abstract classes without @Data / @EqualsAndHashCode
     //   - Class with zero instance fields after walking parents
     //   - Class already declares the method (handled per-method, independently)
     //   - Parent declares hashCode or equals, child declares neither and adds
@@ -49,7 +48,7 @@ namespace optimizer::passes::structural_equality
         // True iff the class asks for equality: @Data or @EqualsAndHashCode.
         static bool requestsEquality(const ast::ClassNode* node);
 
-        // Skip-by-class-shape: abstract / value / generic without a request.
+        // Skip-by-class-shape: value, or abstract / generic without a request.
         static bool isShapeSkippable(const ast::ClassNode* node);
 
         // Returns the class's own declared instance (non-static) fields, in
@@ -77,6 +76,12 @@ namespace optimizer::passes::structural_equality
         static bool allFieldsSafeForSynthesis(
             const std::vector<const ast::FieldNode*>& ownFields,
             bool annotationRequested);
+
+        // True iff no ancestor up to Object holds state that equality over the
+        // class's own fields would miss.
+        static bool ancestorsHaveNoInstanceFields(
+            const ast::ClassNode* node,
+            const ClassRegistry& registry);
 
         // True iff the immediate parent (if any) directly defines hashCode
         // (user-declared OR previously-synthesized). mType's `super.X()`

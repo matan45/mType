@@ -93,13 +93,17 @@ namespace optimizer::passes
             // fields, and two child instances with same own-fields but
             // different parent-fields would wrongly compare equal. Better
             // to fall back to the slow-but-correct Object native on both.
+            // A class that asks for equality gets it when its ancestors
+            // (an abstract base with methods only) have no field to miss.
             // MYT-498: a generic parent ("Base<Tag>") is registered as Base.
             const std::string parentName =
                 ::types::TypeConversionUtils::extractBaseTypeName(classNode->getParentClassName());
             const bool hasInProgramParent = classNode->hasParentClass() &&
                 parentName != "Object" &&
                 registry.find(parentName) != registry.end();
-            if (hasInProgramParent && (!composeHashWithSuper || !composeEqWithSuper))
+            const bool eqRequested = StructuralEqualityPolicy::requestsEquality(classNode);
+            if (hasInProgramParent && (!composeHashWithSuper || !composeEqWithSuper) &&
+                !(eqRequested && StructuralEqualityPolicy::ancestorsHaveNoInstanceFields(classNode, registry)))
             {
                 return {false, false};
             }
@@ -117,7 +121,6 @@ namespace optimizer::passes
             // automatic synthesis so their value-equality semantics are
             // unchanged. Parameterized-generic fields fall back to the slow
             // Object native in both tiers.
-            const bool eqRequested = StructuralEqualityPolicy::requestsEquality(classNode);
             if (!StructuralEqualityPolicy::allFieldsSafeForSynthesis(ownFields, eqRequested))
             {
                 return {false, false};
