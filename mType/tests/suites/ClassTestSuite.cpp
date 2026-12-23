@@ -831,5 +831,25 @@ namespace tests::testSuite
                         errorPath + "unknownStaticMethodOneLetterClass.mt",
                         TestType::ERROR_EXPECTED,
                         "Static method 'nope' not found in class 'A'");
+
+        // === Object's methods take their own number of arguments ===
+        addOutputVerificationTest("Overloads Of Object's Methods With Other Arities",
+                        passPath + "objectMethodOwnArity.mt");
+        addTestFromFile("Object equals() Without An Argument On A Class",
+                        errorPath + "objectMethodArityEquals.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'equals' expects 1 parameter(s) but got 0");
+        addTestFromFile("Object toString() With An Argument On A Class",
+                        errorPath + "objectMethodArityToString.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'toString' expects 0 parameter(s) but got 1");
+        addTestFromFile("Object hashCode() With An Argument On A Class",
+                        errorPath + "objectMethodArityHashCode.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'hashCode' expects 0 parameter(s) but got 1");
+        addTestFromFile("Object equals() Without An Argument On A Type Parameter",
+                        errorPath + "objectMethodArityTypeParameter.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'equals' expects 1 parameter(s) but got 0");
     }
 }

@@ -27,11 +27,14 @@ namespace vm::compiler::types
         static std::string receiverTypeOf(const environment::Environment& env, const std::string& receiverType,
                                           const std::string& methodName, size_t argCount);
 
-        // Throws when Object declares `methodName`, but not with `argCount`
-        // parameters. Its built-in definition has no function metadata, so the
-        // ordinary check does not see such a call.
-        static void requireArgumentCount(const environment::Environment& env, const std::string& methodName,
-                                         size_t argCount, const ast::SourceLocation& location);
+        // Throws when `methodName` on such a receiver is Object's and does not
+        // take `argCount` arguments. `receiverTypes` is the receiver's type, or
+        // the bounds of its type parameter. Object's built-in definition has no
+        // function metadata, so the ordinary check does not see such a call.
+        static void requireArgumentCount(const environment::Environment& env,
+                                         const std::vector<std::string>& receiverTypes,
+                                         const std::string& methodName, size_t argCount,
+                                         const ast::SourceLocation& location);
 
         // The name to call on a receiver typed by a type parameter with these
         // bounds: "Object::<name>" for an Object method no bound declares,

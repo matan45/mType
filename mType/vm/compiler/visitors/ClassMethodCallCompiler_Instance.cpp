@@ -51,15 +51,15 @@ namespace vm::compiler::visitors
                     node->hasGenericTypeArguments(), node->getGenericTypeArguments().size());
 
                 const std::string receiverName = ::types::TypeConversionUtils::stripNullable(objectClassName);
-                if (receiverName == "Object")
-                {
-                    types::ObjectMethodFallback::requireArgumentCount(*ctx.env, methodName, arguments.size(),
-                                                                      node->getLocation());
-                }
-                if (isTypeParamInScope(ctx, receiverName))
+                const bool isTypeParameter = isTypeParamInScope(ctx, receiverName);
+                const std::vector<std::string> receiverTypes = isTypeParameter
+                    ? typeParamConstraintsInScope(ctx, receiverName) : std::vector<std::string>{receiverName};
+                types::ObjectMethodFallback::requireArgumentCount(*ctx.env, receiverTypes, methodName,
+                                                                  arguments.size(), node->getLocation());
+                if (isTypeParameter)
                 {
                     resolvedMethodName = types::ObjectMethodFallback::callNameOnTypeParameter(
-                        *ctx.env, typeParamConstraintsInScope(ctx, receiverName), methodName, arguments.size());
+                        *ctx.env, receiverTypes, methodName, arguments.size());
                 }
             }
 

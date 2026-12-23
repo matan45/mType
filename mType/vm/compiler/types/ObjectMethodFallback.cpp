@@ -64,6 +64,27 @@ namespace vm::compiler::types
             }
             return result;
         }
+
+        // Whether a type other than Object gives the method a meaning of its
+        // own, with any argument count. True for an unknown type.
+        bool declaresOwn(const environment::Environment& env, const std::string& type, const std::string& methodName)
+        {
+            const std::string base = ::types::TypeConversionUtils::extractBaseTypeName(
+                ::types::TypeConversionUtils::stripNullable(type));
+            auto classDef = env.findClass(base);
+            if (!classDef)
+            {
+                return !env.findInterface(base) || declaredByInterface(env, base, methodName, 0) != Declared::No;
+            }
+            for (; classDef; classDef = classDef->getParentClass())
+            {
+                if (classDef->getName() != OBJECT && !classDef->getAllInstanceMethodOverloads(methodName).empty())
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
     }
 
     std::string ObjectMethodFallback::receiverTypeOf(const environment::Environment& env,
@@ -88,12 +109,20 @@ namespace vm::compiler::types
     }
 
     void ObjectMethodFallback::requireArgumentCount(const environment::Environment& env,
+                                                    const std::vector<std::string>& receiverTypes,
                                                     const std::string& methodName, size_t argCount,
                                                     const ast::SourceLocation& location)
     {
         if (declaredByObject(env, methodName, argCount) != Declared::OtherArity)
         {
             return;
+        }
+        for (const auto& type : receiverTypes)
+        {
+            if (declaresOwn(env, type, methodName))
+            {
+                return;  // checked against that declaration
+            }
         }
         const auto overloads = env.findClass(OBJECT)->getAllInstanceMethodOverloads(methodName);
         throw errors::EnvironmentException(
