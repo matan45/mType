@@ -142,6 +142,7 @@ namespace vm::compiler::visitors
         }
         ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL,
             static_cast<uint64_t>(relativeMatchSlot), node);
+        ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);  // STORE_LOCAL keeps the value
 
         const auto& cases = node->getCases();
         std::vector<size_t> endJumps;
@@ -180,9 +181,10 @@ namespace vm::compiler::visitors
                         static_cast<uint64_t>(relativeMatchSlot), matchCase);
                     ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL,
                         static_cast<uint64_t>(relBindSlot), matchCase);
+                    ctx.emitter.emitWithLocation(bytecode::OpCode::POP, matchCase);
 
                     // Compile body
-                    matchCase->getBody()->accept(ctx.visitor);
+                    statementCleanup::compileStatement(ctx, matchCase->getBody());
 
                     ctx.variableTracker.endScope();
 
@@ -200,7 +202,7 @@ namespace vm::compiler::visitors
 
                     size_t jumpToNext = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
 
-                    matchCase->getBody()->accept(ctx.visitor);
+                    statementCleanup::compileStatement(ctx, matchCase->getBody());
 
                     endJumps.push_back(ctx.emitter.emitJump(bytecode::OpCode::JUMP));
                     ctx.emitter.patchJump(jumpToNext);
@@ -215,7 +217,7 @@ namespace vm::compiler::visitors
 
                     size_t jumpToNext = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
 
-                    matchCase->getBody()->accept(ctx.visitor);
+                    statementCleanup::compileStatement(ctx, matchCase->getBody());
 
                     endJumps.push_back(ctx.emitter.emitJump(bytecode::OpCode::JUMP));
                     ctx.emitter.patchJump(jumpToNext);
@@ -223,7 +225,7 @@ namespace vm::compiler::visitors
             }
             else if (auto* defaultCase = dynamic_cast<MatchDefaultNode*>(cases[i].get())) {
                 // DEFAULT: default ->
-                defaultCase->getBody()->accept(ctx.visitor);
+                statementCleanup::compileStatement(ctx, defaultCase->getBody());
                 endJumps.push_back(ctx.emitter.emitJump(bytecode::OpCode::JUMP));
             }
         }

@@ -506,6 +506,9 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-572 Short-Circuit With Boxed Right Operand HotLoop",
                                   passPath + "shortCircuitBoxedOperandHot.mt");
 
+        addOutputVerificationTest("Statements Leave No Value On The Stack",
+                                  passPath + "unusedValuesInHotLoops.mt");
+
         // === MYT-637: deep recursion under the JIT stays on the native stack ===
         // The JIT bounded its native recursion by a frame count (256), not by
         // bytes; ~4 KB frames overflowed a 1 MB stack from depth ~250 and the
