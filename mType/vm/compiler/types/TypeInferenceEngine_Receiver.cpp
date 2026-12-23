@@ -246,8 +246,8 @@ namespace vm::compiler::types
     std::vector<bool> TypeInferenceEngine::interfaceMethodParametersTakeNull(
         const std::string& receiverType, const std::string& methodName, size_t argCount) const
     {
-        const std::string receiver = ::types::TypeConversionUtils::stripNullable(receiverType);
-        const InterfaceMethod method = findInterfaceMethod(receiver, methodName, argCount);
+        const InterfaceMethod method =
+            findInterfaceMethod(::types::TypeConversionUtils::stripNullable(receiverType), methodName, argCount);
         std::vector<bool> takesNull;
         if (!method.signature)
         {
@@ -265,13 +265,8 @@ namespace vm::compiler::types
         for (size_t i = 0; i < method.signature->parameters.size(); ++i)
         {
             const auto& type = method.signature->parameters[i].second;
-            const std::string declared = type ? type->toString() : "";
-            // MYT-727: a parameter of type T takes null when the receiver binds
-            // T to `X?`, or leaves it unbound.
-            const std::string seen = applyReceiverTypeArguments(declared, receiver, method.owner->getName());
             takesNull.push_back(method.signature->isParameterNullable(i) ||
-                                ::types::TypeConversionUtils::isNullableType(seen) ||
-                                (seen == declared && typeParameters.count(declared) > 0));
+                                (type && typeParameters.count(type->toString()) > 0));
         }
         return takesNull;
     }

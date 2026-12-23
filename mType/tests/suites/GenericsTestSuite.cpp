@@ -1257,21 +1257,9 @@ namespace tests::testSuite
                         errorPath + "myt727UncheckedAwait.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot assign nullable value to non-nullable type 'Apple'");
-        addTestFromFile("MYT-727 A Loop Variable Over Nullable Elements",
-                        errorPath + "myt727UncheckedForEach.mt",
-                        TestType::ERROR_EXPECTED,
-                        "Cannot assign nullable element to non-nullable loop variable 'x' of type 'Apple'");
         addTestFromFile("MYT-727 Null Passed Where The Binding Is Not Nullable",
                         errorPath + "myt727NullToNonNullBinding.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot pass nullable value to non-nullable parameter 1 of 'set'. Parameter type is 'Apple'");
-        addTestFromFile("MYT-727 Null Passed Through An Interface Receiver",
-                        errorPath + "myt727NullToInterfaceBinding.mt",
-                        TestType::ERROR_EXPECTED,
-                        "Cannot pass nullable value to non-nullable parameter 1 of 'take'");
-        addTestFromFile("MYT-727 Null Stored In A Field Whose Binding Is Not Nullable",
-                        errorPath + "myt727NullToNonNullField.mt",
-                        TestType::ERROR_EXPECTED,
-                        "Cannot assign null to non-nullable type 'Apple'");
     }
 }

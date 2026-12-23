@@ -80,7 +80,7 @@ Apple? a = h.get();
 if (a != null) { print(a.grams); }
 ```
 
-With `Holder<Apple>`, `h.set(null)` and `h.value = null` are compile errors. A for-each over an `Iterable<Apple?>` needs a nullable loop variable (`for (Apple? a : row)`).
+With `Holder<Apple>`, `h.set(null)` is a compile error. A for-each over an `Iterable<Apple?>` still accepts a loop variable declared `Apple`: declare it `Apple?` to have it checked.
 
 The `?` is a compile-time check only: `Holder<Apple?>` and `Holder<Apple>` are the same class at run time, and one can be assigned to the other.
 

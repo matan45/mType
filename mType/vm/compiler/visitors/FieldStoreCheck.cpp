@@ -229,11 +229,6 @@ namespace vm::compiler::visitors
         {
             return true; // declared `?`, bound to `X?`, or declaration unknown
         }
-        // MYT-727: the receiver says what T is (`Holder<Apple> h; h.v = null`).
-        if (target.typeName != target.declaredName && !mentionsTypeParameter(target.typeName, nullptr))
-        {
-            return false;
-        }
         // MYT-280: `T item` may hold null when T may be instantiated nullable.
         return typeParamNullability(target.owner->getGenericParameters(), target.declaredName) == 1;
     }
