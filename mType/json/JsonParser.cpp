@@ -2,6 +2,7 @@
 #include "JsonError.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 #include <cstdlib>
@@ -74,7 +75,7 @@ namespace json
             skipWhitespace();
             expect(':');
             auto value = parseValue();
-            obj->setProperty(key, std::move(value));
+            obj->setProperty(std::move(key), std::move(value));
 
             skipWhitespace();
             if (peek() == '}')
@@ -211,8 +212,10 @@ namespace json
     std::string JsonParser::parseRawString()
     {
         expect('"');
-        std::string result;
-        result.reserve(32);
+        // Most strings have no escape: one copy, no growing.
+        const size_t plainEnd = std::min(input.find_first_of("\"\\", pos), input.size());
+        std::string result = input.substr(pos, plainEnd - pos);
+        pos = plainEnd;
 
         while (!isAtEnd())
         {

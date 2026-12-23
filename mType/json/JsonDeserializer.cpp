@@ -214,27 +214,48 @@ namespace json
         const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
         const std::shared_ptr<JsonValue>& json)
     {
+        // MYT-661: each field is written once, in its declaring class's slot;
+        // a name declared at two levels sets the nearest one. MYT-662: every
+        // other field gets the value it has before a constructor runs.
+        const auto& properties = json->asObject();
+        for (const FieldPlan& field : planFor(classDef))
+        {
+            const auto property = field.nearest ? properties.find(*field.name) : properties.end();
+            if (property == properties.end())
+            {
+                instance->setFieldByIndex(field.slot, reflection::DefaultedInstance::initialValueOf(*field.definition));
+                continue;
+            }
+            instance->setFieldByIndex(field.slot, field.owner->isGeneric()
+                ? convertToFieldType(property->second, resolveFieldType(field.type, field.owner, classDef, instance),
+                                     field.context)
+                : convertToFieldType(property->second, field.type, field.context));
+        }
+    }
+
+    const std::vector<JsonDeserializer::FieldPlan>& JsonDeserializer::planFor(
+        const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef)
+    {
+        for (const auto& plan : classPlans)
+        {
+            if (plan->classDef == classDef.get()) return plan->fields;
+        }
+
+        auto plan = std::make_unique<ClassPlan>();
+        plan->classDef = classDef.get();
+        plan->fields.reserve(classDef->getTotalFieldCount());
         // MYT-559: the reflection core's instance fields: own first, then
-        // each ancestor's. MYT-661: each is written once, in its declaring
-        // class's slot; a name declared at two levels sets the nearest one.
-        // MYT-662: every other field gets the value it has before a
-        // constructor runs.
+        // each ancestor's.
         reflection::MemberLookup::forEachInstanceField(classDef,
-            [&](const auto& owner, const std::shared_ptr<runtimeTypes::klass::FieldDefinition>& fieldDef,
+            [&](const auto& owner, const std::shared_ptr<runtimeTypes::klass::FieldDefinition>& field,
                 const std::string& name)
             {
                 const size_t slot = owner->getOwnFieldIndex(name);
-                const bool nearest = slot == classDef->getFieldIndex(name);
-                if (!nearest || !json->hasProperty(name))
-                {
-                    instance->setFieldByIndex(slot, reflection::DefaultedInstance::initialValueOf(*fieldDef));
-                    return;
-                }
-
-                const std::string fieldType = resolveFieldType(fieldDef, owner, classDef, instance);
-                instance->setFieldByIndex(
-                    slot, convertToFieldType(json->getProperty(name), fieldType, "field '" + name + "'"));
+                plan->fields.push_back({field, owner, &name, "field '" + name + "'", resolveFieldTypeFromDef(field),
+                                        slot, slot == classDef->getFieldIndex(name)});
             });
+        classPlans.push_back(std::move(plan));
+        return classPlans.back()->fields;
     }
 
     void JsonDeserializer::populateStaticFields(

@@ -11,7 +11,7 @@ namespace json
         static std::shared_ptr<JsonValue> parse(const std::string& jsonString);
 
     private:
-        std::string input;
+        const std::string& input;  // parse()'s argument, which outlives the parser
         size_t pos;
         // Arrays and objects open at `pos`. Each level is a native call.
         size_t depth = 0;

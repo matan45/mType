@@ -109,8 +109,9 @@ namespace json
         }
 
         const auto classDef = instance->getClassDefinition();
+        if (!classDef->isGeneric()) return;
         const auto declared = TypeSubstitutionService().extractTypeArguments(declaredType);
-        if (declared.empty() || !classDef->isGeneric()) return;
+        if (declared.empty()) return;
 
         const std::string base = TypeConversionUtils::extractBaseTypeName(declaredType);
         const auto seen = argumentsAs(*classDef, base, *environment);
@@ -127,14 +128,11 @@ namespace json
     }
 
     std::string JsonDeserializer::resolveFieldType(
-        const std::shared_ptr<runtimeTypes::klass::FieldDefinition>& field,
+        const std::string& type,
         const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& owner,
         const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
         const std::shared_ptr<runtimeTypes::klass::ObjectInstance>& instance)
     {
-        const std::string type = resolveFieldTypeFromDef(field);
-        if (!owner->isGeneric()) return type;
-
         // MYT-661: an ancestor's parameter is named by the extends clauses
         // first (`QH extends Holder<Q>`), then by the instance's bindings.
         const TypeSubstitutionService substitution;
