@@ -10,6 +10,7 @@
 #include "../../../value/SmallArgsBuffer.hpp"
 #include "../../../value/ValueShim.hpp"
 #include "../VirtualMachine.hpp"
+#include "../utils/ErrorLocationHelper.hpp"
 #include "../../profiler/ProfilerHookHelper.hpp"
 
 namespace vm::runtime
@@ -286,16 +287,16 @@ namespace vm::runtime
         std::string currentClassName;
         if (!context.callStack.empty())
         {
+            if (!context.callStack.back().definingClassName.empty())
+            {
+                // The class whose code runs, not the class of `this`: an
+                // inherited method may call its own class's private methods.
+                currentClassName = context.callStack.back().definingClassName;
+            }
             // MYT-208: accept stack-promoted `this`.
-            if (auto* rawThis = context.callStack.back().getThisInstanceRaw())
+            else if (auto* rawThis = context.callStack.back().getThisInstanceRaw())
             {
                 currentClassName = rawThis->getClassDefinition()->getName();
-            }
-            else if (!context.callStack.back().definingClassName.empty())
-            {
-                // MYT-197: prefer frame.definingClassName (already set at push
-                // time) over resolving + splitting the interned function-name handle.
-                currentClassName = context.callStack.back().definingClassName;
             }
             else
             {
@@ -314,19 +315,13 @@ namespace vm::runtime
             {
                 std::string callingFrom = currentClassName.empty() ? "global scope" : currentClassName;
 
-                errors::SourceLocation location(
-                    context.currentSourceFile,
-                    context.currentSourceLine,
-                    1
-                );
-
                 throw errors::AccessViolationException(
                     methodName,
                     "method",
                     ast::AccessModifier::PRIVATE,
                     className,
                     callingFrom,
-                    location
+                    utils::ErrorLocationHelper::getSourceLocation(context).value_or(errors::SourceLocation())
                 );
             }
         }
@@ -356,19 +351,13 @@ namespace vm::runtime
                 {
                     std::string callingFrom = currentClassName.empty() ? "global scope" : currentClassName;
 
-                    errors::SourceLocation location(
-                        context.currentSourceFile,
-                        context.currentSourceLine,
-                        1
-                    );
-
                     throw errors::AccessViolationException(
                         methodName,
                         "method",
                         ast::AccessModifier::PROTECTED,
                         className,
                         callingFrom,
-                        location
+                        utils::ErrorLocationHelper::getSourceLocation(context).value_or(errors::SourceLocation())
                     );
                 }
             }

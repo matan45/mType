@@ -3,6 +3,7 @@
 #include "../runtime/utils/ErrorLocationHelper.hpp"
 #include "JitHelpers_Objects.hpp"
 #include "JitCodeCache.hpp"
+#include "JitMethodAccess.hpp"
 #include "guards/DeoptimizationHandler.hpp"
 #include "ic/InlineCacheTable.hpp"
 #include "../../value/ValueShim.hpp"
@@ -328,7 +329,9 @@ namespace vm::jit
                 }
             }
 
-            // Miss — defer to the generic helper.
+            // Miss — check the access, then defer to the generic helper.
+            JitMethodAccess::requireInstance(*classDef, ctx->program->getConstantPool().getString(methodNameIndex),
+                                             argCount, ctx, bytecodeOffset);
             jit_call_method(ctx, methodNameIndex, argCount);
             if (ctx->pendingException)
                 return;

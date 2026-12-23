@@ -275,19 +275,14 @@ namespace vm::runtime
         // abstract bases under every collection).
         bool isSubclassCheck = !isSameClass && isSubclass(currentClassName, targetClassName);
 
-        errors::SourceLocation location(
-            context.currentSourceFile,
-            context.currentSourceLine,
-            1  // Column information not currently tracked
-        );
-
         return validation::AccessContext(
             currentClassName,
             targetClassName,
             isSameClass,
             isSubclassCheck,
             isSetter,
-            location
+            context.program,
+            context.instructionPointer
         );
     }
 }

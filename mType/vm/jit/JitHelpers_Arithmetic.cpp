@@ -4,7 +4,9 @@
 #include <sstream>
 #include <variant>
 #include <vector>
+#include "JitCallerClass.hpp"
 #include "JitCodeCache.hpp"
+#include "JitMethodAccess.hpp"
 #include "guards/DeoptimizationHandler.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../runtime/VirtualMachine.hpp"
@@ -82,7 +84,7 @@ namespace vm::jit
         nestedCtx.vm = ctx->vm;
         nestedCtx.jitCodeCache = ctx->jitCodeCache;
         nestedCtx.icTable = ctx->icTable;
-        nestedCtx.callingClassName = ctx->callingClassName;
+        nestedCtx.callingClassName = JitCallerClass::ofFunction(ctx->program->getFrameName(frameName));
 
         // MYT-268: jit_await stashes OSRDeoptException on
         // nestedCtx.pendingException instead of throwing (the throw form
@@ -312,6 +314,7 @@ namespace vm::jit
                 owner = ownerOf(ctx, funcName);
             }
             const auto* funcMeta = owner.metadata;
+            JitMethodAccess::requireStatic(funcName, argCount, ctx, bytecodeOffset);
 
             // MYT-322: probe JitCodeCache exactly once per IP. Native delegates
             // are never JIT-dispatched; skip the lookup when nativeFn is set.

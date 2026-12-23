@@ -53,7 +53,7 @@ namespace vm::jit
             ctx->program->getConstantPool().getString(fieldNameIndex);
         const auto field = JitFieldAccess::bind(valueObj, fieldName, ctx, bytecodeOffset);
         if (!vm::runtime::utils::FieldBinding::isBoxPayload(valueObj, fieldName))
-            JitFieldAccess::requireAccess(field, fieldName, ctx);
+            JitFieldAccess::requireAccess(field, fieldName, ctx, bytecodeOffset);
         if (cache && field.slot != SIZE_MAX)
             cache->addEntry(classDef, field.slot);
         *dest = valueObj.getFieldValue(fieldName);
@@ -92,7 +92,7 @@ namespace vm::jit
             ctx->program->getConstantPool().getString(fieldNameIndex);
 
         const auto field = JitFieldAccess::bind(*instance, fieldName, ctx, bytecodeOffset);
-        JitFieldAccess::requireAccess(field, fieldName, ctx);
+        JitFieldAccess::requireAccess(field, fieldName, ctx, bytecodeOffset);
 
         *dest = field.read(*instance);
 
@@ -143,7 +143,7 @@ namespace vm::jit
             ctx->program->getConstantPool().getString(fieldNameIndex);
 
         const auto field = JitFieldAccess::bind(*instance, fieldName, ctx, bytecodeOffset);
-        JitFieldAccess::requireAccess(field, fieldName, ctx);
+        JitFieldAccess::requireAccess(field, fieldName, ctx, bytecodeOffset);
 
         *dest = field.read(*instance);
     }

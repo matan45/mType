@@ -1,8 +1,46 @@
 ﻿#include "ClassTestSuite.hpp"
+#include <fstream>
+#include <stdexcept>
+#include <string>
+#include "../../errors/AccessViolationException.hpp"
+#include "../../services/ScriptInterpreter.hpp"
 
 namespace tests::testSuite
 {
     using namespace testFramework;
+
+    namespace
+    {
+        // The number of the line marked "// here".
+        int markedLine(const std::string& file)
+        {
+            std::ifstream in(file);
+            std::string text;
+            for (int line = 1; std::getline(in, text); ++line)
+            {
+                if (text.find("// here") != std::string::npos) return line;
+            }
+            throw std::runtime_error("no marked line in " + file);
+        }
+
+        // Running `file` must end with an access error on its marked line.
+        void requireAccessErrorAtMark(services::ScriptInterpreter& interpreter, const std::string& file)
+        {
+            try
+            {
+                interpreter.runScript(file);
+            }
+            catch (const errors::AccessViolationException& error)
+            {
+                const int line = static_cast<int>(error.getLocation().getLine());
+                if (line == markedLine(file) && error.getLocation().getFilename().find(".mt") != std::string::npos) return;
+                throw std::runtime_error("access error reported at line " + std::to_string(line) + " of '" +
+                                         error.getLocation().getFilename() + "', expected line " +
+                                         std::to_string(markedLine(file)));
+            }
+            throw std::runtime_error("the access was not refused: " + file);
+        }
+    }
 
     void ClassTestSuite::setupTests()
     {
@@ -977,5 +1015,19 @@ namespace tests::testSuite
                         errorPath + "staticToString.mt",
                         TestType::ERROR_EXPECTED,
                         "Static method 'toString' in class 'Label' cannot replace the instance method of 'Object'");
+
+        // === Access errors at run time name the line of the access, in both tiers ===
+        addOutputVerificationTest("Private And Protected Calls In Compiled Code",
+                        passPath + "accessInCompiledCode.mt");
+        for (const std::string fixture : {
+                 "locationPrivateFieldRead", "locationPrivateFieldReadHot", "locationPrivateFieldWriteHot",
+                 "locationPrivateMethod", "locationPrivateMethodHot", "locationPrivateStaticMethod",
+                 "locationPrivateStaticMethodHot", "locationPrivateStaticField", "locationPrivateElementField",
+                 "locationProtectedField"})
+        {
+            const std::string file = errorPath + fixture + ".mt";
+            addInterpreterCallbackTest("Access Error Location: " + fixture, "",
+                [file](services::ScriptInterpreter& interpreter) { requireAccessErrorAtMark(interpreter, file); });
+        }
     }
 }
