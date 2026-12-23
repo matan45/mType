@@ -5,6 +5,7 @@
 #include <fstream>
 #include <random>
 #include <string>
+#include <system_error>
 
 namespace mtype::lsp::test {
 
@@ -13,16 +14,19 @@ namespace fs = std::filesystem;
 class TempDir {
 public:
     TempDir() {
+        // create_directory claims the name: another test process that started
+        // in the same second must not share (and delete) this directory.
         static std::atomic<int> counter{0};
-        path_ = fs::temp_directory_path() / ("mtype_test_" + std::to_string(++counter)
-                + "_" + std::to_string(std::random_device{}()));
-        fs::create_directories(path_);
+        do {
+            path_ = fs::temp_directory_path() / ("mtype_test_" + std::to_string(++counter)
+                    + "_" + std::to_string(std::random_device{}()));
+        } while (!fs::create_directory(path_));
     }
 
     ~TempDir() {
-        if (fs::exists(path_)) {
-            fs::remove_all(path_);
-        }
+        // A destructor that throws ends the process.
+        std::error_code ignored;
+        fs::remove_all(path_, ignored);
     }
 
     TempDir(const TempDir&) = delete;

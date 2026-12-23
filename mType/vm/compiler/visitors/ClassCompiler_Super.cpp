@@ -2,6 +2,7 @@
 #include "FieldStoreCheck.hpp"
 #include "ImplicitReceiverCall.hpp"
 #include "../overload/ConstructorSelector.hpp"
+#include "../types/ObjectMethodFallback.hpp"
 #include "../types/DeclaredParent.hpp"
 #include "../types/SupertypeProjector.hpp"
 #include "../validation/CompileTimeValidator.hpp"
@@ -111,9 +112,13 @@ namespace vm::compiler::visitors
         }
 
         const auto& arguments = node->getArguments();
+        const std::string parentType = ctx.currentClassNode ? ctx.currentClassNode->getParentClassName() : "";
+        const std::string receiverType = parentType.empty() ? "Object" : parentType;
+        types::ObjectMethodFallback::requireArgumentCount(*ctx.env, {receiverType}, methodName, arguments.size(),
+                                                          node->getLocation());
+        validateReceiverMethodExists(receiverType, methodName, arguments.size(), node->getLocation());
         const std::string callName = ImplicitReceiverCall::compileArguments(
-            ctx, *overloadResolver, ctx.currentClassNode ? ctx.currentClassNode->getParentClassName() : "",
-            methodName, arguments, node->getLocation());
+            ctx, *overloadResolver, parentType, methodName, arguments, node->getLocation());
 
         std::string currentClassName = ctx.currentClassNode ? ctx.currentClassNode->getClassName() : "";
         size_t classNameIndex = ctx.program.getConstantPool().addString(currentClassName);

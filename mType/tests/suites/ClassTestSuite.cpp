@@ -814,7 +814,7 @@ namespace tests::testSuite
         addTestFromFile("MYT-726 super Method No Ancestor Has",
                         errorPath + "myt726SuperMethodMissing.mt",
                         TestType::ERROR_EXPECTED,
-                        "Method not found in parent class Top: nope with 1 arguments");
+                        "Instance method 'nope' not found in class 'Top'");
         // === MYT-722: a method call on a primitive static or bare field ===
         addOutputVerificationTest("MYT-722 Method Call On A Static Primitive Field",
                         passPath + "myt722StaticFieldReceiver.mt");
@@ -904,5 +904,14 @@ namespace tests::testSuite
             addTestFromFile(std::string("Field Access Refused: ") + fixture,
                             errorPath + fixture + ".mt", TestType::ERROR_EXPECTED, message);
         }
+
+        addTestFromFile("Unknown Method Through super",
+                        errorPath + "unknownSuperMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'nope' not found in class 'Base'");
+        addTestFromFile("Object equals() Without An Argument Through super",
+                        errorPath + "objectMethodAritySuper.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'equals' expects 1 parameter(s) but got 0");
     }
 }

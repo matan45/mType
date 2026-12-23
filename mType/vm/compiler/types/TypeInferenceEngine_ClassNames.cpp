@@ -143,7 +143,7 @@ namespace vm::compiler::types
             funcCall->getArgumentCount(),
             funcCall->getArguments());
 
-        if (funcMetadata && !funcMetadata->returnType.empty() && !isUnboundGenericReturn(funcMetadata)) {
+        if (funcMetadata && !funcMetadata->returnType.empty()) {
             if (funcMetadata->returnType != "int" && funcMetadata->returnType != "float" &&
                 funcMetadata->returnType != "string" && funcMetadata->returnType != "bool" &&
                 funcMetadata->returnType != "void" && funcMetadata->returnType != "object") {
@@ -156,10 +156,12 @@ namespace vm::compiler::types
                     returnType = *substituted;
                 }
                 std::string resolved = ::types::TypeConversionUtils::stripNullable(resolveGenericType(returnType));
+                // Not the parameter's name either: `<A> pick(A a): A` has no
+                // class A to offer, also when the program declares one.
                 if (mentionsUnboundTypeParameter(resolved, funcMetadata->genericTypeParameters)) {
                     return "";
                 }
-                return resolved;
+                return classNameUnlessPrimitive(resolved);
             }
         }
 
