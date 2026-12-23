@@ -1,4 +1,5 @@
 #include "LibraryTestSuite.hpp"
+#include "../testFramework/TestTempDir.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -68,7 +69,7 @@ namespace tests::testSuite
             std::string mtcPath;
 
             explicit CompiledFixture(const char* source = kSource)
-                : dir(fs::temp_directory_path() / ("format_v16_" + fs::path(source).stem().string()))
+                : dir(tests::testFramework::TestTempDir::path() / ("format_v16_" + fs::path(source).stem().string()))
             {
                 require(fs::exists(source), std::string("fixture not found at: ") + source);
                 fs::create_directories(dir);
@@ -420,7 +421,7 @@ namespace tests::testSuite
             [](ScriptAPI&) {
                 const char* const source = "mType/tests/testFiles/library/pass/myt612LambdaManyLocals.mt";
                 require(fs::exists(source), std::string("fixture not found at: ") + source);
-                const fs::path dir = fs::temp_directory_path() / "myt612_lambda_mtc";
+                const fs::path dir = tests::testFramework::TestTempDir::path() / "myt612_lambda_mtc";
                 fs::create_directories(dir);
                 const std::string mtcPath = (dir / "myt612LambdaManyLocals.mtc").string();
                 {

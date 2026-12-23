@@ -3,6 +3,7 @@
 #include <atomic>
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <string>
 
 namespace mtype::lsp::test {
@@ -14,7 +15,7 @@ public:
     TempDir() {
         static std::atomic<int> counter{0};
         path_ = fs::temp_directory_path() / ("mtype_test_" + std::to_string(++counter)
-                + "_" + std::to_string(std::time(nullptr)));
+                + "_" + std::to_string(std::random_device{}()));
         fs::create_directories(path_);
     }
 

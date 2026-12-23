@@ -1,4 +1,5 @@
 #include "LibraryTestSuite.hpp"
+#include "../testFramework/TestTempDir.hpp"
 #include "../testFramework/LauncherSearchPaths.hpp"
 #include "../testFramework/InProcessLibraryConsumer.hpp"
 #include <cstddef>
@@ -492,7 +493,7 @@ namespace tests::testSuite
                 require(fs::exists(sourcePath),
                     "fixture not found at: " + sourcePath);
 
-                fs::path tempDir = fs::temp_directory_path() / "myt286";
+                fs::path tempDir = tests::testFramework::TestTempDir::path() / "myt286";
                 fs::create_directories(tempDir);
                 std::string outPath = (tempDir / "rtsCameraStyleEmptyCtor.mtc").string();
                 if (fs::exists(outPath)) fs::remove(outPath);
@@ -900,7 +901,7 @@ namespace tests::testSuite
                 require(fs::exists(sourcePath),
                     "fixture not found at: " + sourcePath);
 
-                fs::path tempDir = fs::temp_directory_path() / "myt368";
+                fs::path tempDir = tests::testFramework::TestTempDir::path() / "myt368";
                 fs::create_directories(tempDir);
                 std::string outPath = (tempDir / "rtsHudStyleManyFieldsCtor.mtc").string();
                 if (fs::exists(outPath)) fs::remove(outPath);
@@ -1369,7 +1370,7 @@ namespace tests::testSuite
             "",
             [](ScriptAPI&) {
                 namespace fs = std::filesystem;
-                fs::path tempRegistry = fs::temp_directory_path() / "_mtype_resolver_test_registry";
+                fs::path tempRegistry = tests::testFramework::TestTempDir::path() / "_mtype_resolver_test_registry";
                 if (fs::exists(tempRegistry)) fs::remove_all(tempRegistry);
                 fs::create_directories(tempRegistry / "myt323_demolib" / "1.2.3");
 
@@ -1397,7 +1398,7 @@ namespace tests::testSuite
             "",
             [](ScriptAPI&) {
                 namespace fs = std::filesystem;
-                fs::path tempRegistry = fs::temp_directory_path() / "_mtype_resolver_test_range";
+                fs::path tempRegistry = tests::testFramework::TestTempDir::path() / "_mtype_resolver_test_range";
                 if (fs::exists(tempRegistry)) fs::remove_all(tempRegistry);
                 fs::create_directories(tempRegistry / "myt323_demolib" / "1.2.3");
 
@@ -1423,7 +1424,7 @@ namespace tests::testSuite
             "",
             [](ScriptAPI&) {
                 namespace fs = std::filesystem;
-                fs::path tempRegistry = fs::temp_directory_path() / "_mtype_resolver_test_highest";
+                fs::path tempRegistry = tests::testFramework::TestTempDir::path() / "_mtype_resolver_test_highest";
                 if (fs::exists(tempRegistry)) fs::remove_all(tempRegistry);
 
                 // Three versions on disk; resolve() with no constraint should pick 2.0.0
@@ -1454,7 +1455,7 @@ namespace tests::testSuite
             "",
             [](ScriptAPI&) {
                 namespace fs = std::filesystem;
-                fs::path tempDir = fs::temp_directory_path() / "_mtype_resolver_test_flat";
+                fs::path tempDir = tests::testFramework::TestTempDir::path() / "_mtype_resolver_test_flat";
                 if (fs::exists(tempDir)) fs::remove_all(tempDir);
                 fs::create_directories(tempDir);
 
@@ -1482,7 +1483,7 @@ namespace tests::testSuite
             "",
             [](ScriptAPI&) {
                 namespace fs = std::filesystem;
-                fs::path tempProject = fs::temp_directory_path() / "_mtype_linker_test_missing";
+                fs::path tempProject = tests::testFramework::TestTempDir::path() / "_mtype_linker_test_missing";
                 if (fs::exists(tempProject)) fs::remove_all(tempProject);
                 fs::create_directories(tempProject);
 
@@ -1533,7 +1534,7 @@ namespace tests::testSuite
             "",
             [](ScriptAPI&) {
                 namespace fs = std::filesystem;
-                fs::path proj = fs::temp_directory_path() / "_mtype_pb_test_mtmod_skip";
+                fs::path proj = tests::testFramework::TestTempDir::path() / "_mtype_pb_test_mtmod_skip";
                 if (fs::exists(proj)) fs::remove_all(proj);
                 fs::create_directories(proj / "mt_modules" / "@myt323_srcdep");
                 fs::create_directories(proj / "src");
@@ -1585,7 +1586,7 @@ namespace tests::testSuite
             "",
             [](ScriptAPI&) {
                 namespace fs = std::filesystem;
-                fs::path proj = fs::temp_directory_path() / "_mtype_pb_test_mtmod_miss";
+                fs::path proj = tests::testFramework::TestTempDir::path() / "_mtype_pb_test_mtmod_miss";
                 if (fs::exists(proj)) fs::remove_all(proj);
                 fs::create_directories(proj / "src");
                 // NO mt_modules → dep falls through to LibraryLinker.
@@ -1638,7 +1639,7 @@ namespace tests::testSuite
                 // Without the pin, resolution would target the range. With the
                 // pin, it lands on 0.0.1 — failure mode at deserialize is OK; we
                 // only need to assert which path was attempted.
-                fs::path tempRegistry = fs::temp_directory_path() / "_mtype_linker_test_pin";
+                fs::path tempRegistry = tests::testFramework::TestTempDir::path() / "_mtype_linker_test_pin";
                 if (fs::exists(tempRegistry)) fs::remove_all(tempRegistry);
                 fs::create_directories(tempRegistry / "myt323_lockedlib" / "0.0.1");
 

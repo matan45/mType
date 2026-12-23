@@ -1,6 +1,7 @@
 // MYT-469: XML entity decoding, single-quoted attribute values and the
 // quote-aware tag scan in the .mtproj / .mtworkspace parser.
 #include "WorkspaceTestSuite.hpp"
+#include "../testFramework/TestTempDir.hpp"
 #include "../../project/ProjectConfigParser.hpp"
 #include "../../project/XmlEntityCodec.hpp"
 #include "../../project/XmlParser.hpp"
@@ -382,7 +383,7 @@ namespace tests::testSuite
         });
 
         addCallbackTest("ProjectConfigParser rejects .mtproj with a bare '&'", "", [](services::ScriptAPI&) {
-            const auto tempPath = std::filesystem::temp_directory_path() / "_myt469_bare_amp.mtproj";
+            const auto tempPath = tests::testFramework::TestTempDir::path() / "_myt469_bare_amp.mtproj";
             {
                 std::ofstream out(tempPath);
                 out << "<Project Name=\"R&D\" Version=\"1.0.0\"><Source><Include>*.mt</Include></Source></Project>";

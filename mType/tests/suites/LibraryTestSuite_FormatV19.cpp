@@ -1,4 +1,5 @@
 #include "LibraryTestSuite.hpp"
+#include "../testFramework/TestTempDir.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -80,7 +81,7 @@ namespace tests::testSuite
             fs::path dir;
             std::string mtcPath;
 
-            CompiledFixture() : dir(fs::temp_directory_path() / "format_v19_myt545")
+            CompiledFixture() : dir(tests::testFramework::TestTempDir::path() / "format_v19_myt545")
             {
                 require(fs::exists(kSource), std::string("fixture not found at: ") + kSource);
                 fs::create_directories(dir);
