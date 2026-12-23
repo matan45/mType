@@ -1,0 +1,22 @@
+\u0041\u007a -> Az true 2
+caf\u00e9 -> café true 5
+\u07FF\u0800 -> ߿ࠀ true 5
+\u65e5\u672C\u8a9e -> 日本語 true 9
+\uFFFD -> � true 3
+a\uD83D\uDE00b -> a😀b true 6
+\ud800\udc00 \uDBFF\uDFFF -> 𐀀 􏿿 true 9
+true
+{
+    "__type": "Doc",
+    "text": "€𝄞"
+}
+true
+by key
+\uD83D: JSON parse error at position 15: Invalid unicode escape: high surrogate without a low surrogate after it
+\uD83Dx: JSON parse error at position 15: Invalid unicode escape: high surrogate without a low surrogate after it
+\uD83D\n: JSON parse error at position 15: Invalid unicode escape: high surrogate without a low surrogate after it
+\uD83D\u0041: JSON parse error at position 21: Invalid unicode escape: high surrogate without a low surrogate after it
+\uD83D\uD83D: JSON parse error at position 21: Invalid unicode escape: high surrogate without a low surrogate after it
+\uDE00: JSON parse error at position 15: Invalid unicode escape: low surrogate without a high surrogate before it
+\uD83D\uDE0: JSON parse error at position 17: Invalid unicode escape
+\u12G4: JSON parse error at position 11: Invalid unicode escape

@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace project::mtclib
@@ -104,13 +105,21 @@ namespace project::mtclib
         void removeLibrary(size_t index, vm::runtime::VirtualMachine& vm,
                            const std::shared_ptr<environment::Environment>& env);
 
-        // Runs the initializers that have not run, dependencies first; throws
-        // with the name of the library whose initializer fails.
-        void initializeLibraries(vm::runtime::VirtualMachine& vm) const;
+        // Runs the initializers of the library that have not run, after those
+        // of its dependencies; throws with the name of the library whose
+        // initializer fails, or waits in another task. `visited`: the
+        // libraries dealt with.
+        void initializeLibrary(const std::string& libraryName, vm::runtime::VirtualMachine& vm,
+                               std::unordered_set<std::string>& visited) const;
 
-        // Loads the library and what it depends on; returns what it loaded.
-        std::vector<std::string> loadWithDependencies(const std::string& path, vm::runtime::VirtualMachine& vm,
-                                                      const std::shared_ptr<environment::Environment>& env);
+        // Loads the library and what it depends on, unless they are loaded.
+        struct LoadResult
+        {
+            std::string library;              // its name
+            std::vector<std::string> loaded;  // what this call loaded
+        };
+        LoadResult loadWithDependencies(const std::string& path, vm::runtime::VirtualMachine& vm,
+                                        const std::shared_ptr<environment::Environment>& env);
 
         // Collect a library and its transitive deps into the map (by name)
         void collectDependencies(

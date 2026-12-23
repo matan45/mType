@@ -244,11 +244,9 @@ namespace tests::testSuite
                         passPath + "asyncPendingAwaitInLoop.mt");
 
         // MYT-265: JIT-warmed variants. Each calls a hot async function 200x
-        // (> JIT threshold = 100), so jit_await observes a pending promise,
-        // throws OSRDeoptException, and the interpreter resumes through
-        // executeAwait's suspend branch. Pins the JIT-AWAIT deopt route
-        // explicitly rather than relying on incidental coverage from the
-        // suite's default JIT-on pass.
+        // (> JIT threshold = 100), so jit_await observes a pending promise and
+        // waits in place, below the compiled code's native frames
+        // (VirtualMachine::awaitFromJit).
         addOutputVerificationTest("Async Pending Await Suspend (JIT-warmed)",
                         passPath + "asyncPendingAwaitSuspendJitWarmed.mt");
         addOutputVerificationTest("Async Pending Await Rejection (JIT-warmed)",
@@ -281,8 +279,8 @@ namespace tests::testSuite
 
         // === EXPANDED ASYNC COVERAGE: PENDING-PROMISE TIMING ===
         // Tests forcing executeAwait's suspend branch and (for the
-        // JIT-warmed twins) the OSRDeoptException -> interpreter
-        // recovery path beyond the MYT-265 trinity.
+        // JIT-warmed twins) the wait in place below compiled code, beyond
+        // the MYT-265 trinity.
         addOutputVerificationTest("Async Pending Two Delays Summed",
                         passPath + "asyncPendingTwoDelaysSummed.mt");
         addOutputVerificationTest("Async Pending Two Delays Summed (JIT-warmed)",
@@ -361,5 +359,32 @@ namespace tests::testSuite
                         passPath + "asyncPendingAwaitInHotLoops.mt");
         addOutputVerificationTest("Async Exception Becomes A Rejected Promise",
                         passPath + "asyncExceptionBecomesRejection.mt");
+
+        // === A WAIT BELOW NATIVE FRAMES ===
+        // The first pending promise turns up after the callers were compiled,
+        // or below a native that called back into the script: the wait must
+        // give its value there, and no effect may happen twice.
+        addOutputVerificationTest("Wait Starts Late: Direct Calls",
+                        passPath + "lateWaitDirectCalls.mt");
+        addOutputVerificationTest("Wait Starts Late: Methods Interfaces Lambdas Constructors",
+                        passPath + "lateWaitReceivers.mt");
+        addOutputVerificationTest("Wait Starts Late: Rejections And Exceptions",
+                        passPath + "lateWaitRejections.mt");
+        addOutputVerificationTest("Wait Starts Late: Hot Loops",
+                        passPath + "lateWaitHotLoops.mt");
+        addOutputVerificationTest("Wait Below A Native Callback",
+                        passPath + "waitBelowNativeCallback.mt");
+        addOutputVerificationTest("Wait In Finally Below A Native Callback",
+                        passPath + "waitInFinallyBelowNative.mt");
+        addOutputVerificationTest("Reflective Wait Resumed At Another Depth",
+                        passPath + "reflectiveWaitOtherDepth.mt");
+        addOutputVerificationTest("Reflective Waits Nested",
+                        passPath + "reflectiveWaitsNested.mt");
+        addOutputVerificationTest("Wait Keeps Top Level Objects",
+                        passPath + "waitKeepsTopLevelObjects.mt");
+        addTestFromFile("Wait That Would Never End",
+                        errorPath + "waitWouldNeverEnd.mt",
+                        TestType::ERROR_EXPECTED,
+                        "await would never end: nothing is left to run that could settle the promise");
     }
 }

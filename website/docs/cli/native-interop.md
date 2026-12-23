@@ -34,6 +34,8 @@ void registerBuiltins(NativeRegistry& registry) {
 }
 ```
 
+List a native that scripts call by name in `mType/environment/registry/builtin/BuiltinSignatures.hpp` with its parameters and return type. The compiler types a call from that table, so `strLength(s) + 1.5` converts the `int` to a `float` and `string t = strLength(s)` is a compile error, and the language server shows the same signature. The result of a native that is not listed has no type until it runs: assign it to a typed variable or cast it before you mix number types.
+
 For functions that need direct access to the runtime (e.g. to allocate objects or schedule async work), pass a `NativeFunction` taking `(NativeContext, args)` directly:
 
 ```cpp

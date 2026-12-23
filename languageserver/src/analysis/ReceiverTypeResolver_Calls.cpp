@@ -14,6 +14,7 @@
 
 #include "../../../mType/environment/Environment.hpp"
 #include "../../../mType/environment/registry/FunctionDefinition.hpp"
+#include "../../../mType/environment/registry/builtin/BuiltinSignatures.hpp"
 
 namespace mtype::lsp {
 
@@ -82,9 +83,10 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolveFunctionCall(
             return analysis::substituteTypeArgs(hit.declaredReturn, hit.typeArgs);
         }
     }
-    auto func = env_->findFunction(name);
-    if (!func) return nullptr;
-    return func->getUnifiedReturnType();
+    if (auto func = env_->findFunction(name)) return func->getUnifiedReturnType();
+    // The compiler types a call to a builtin native from the same table.
+    const auto* builtin = environment::registry::builtin::findBuiltinSignature(name);
+    return builtin ? analysis::unifiedTypeFromTypeName(std::string(builtin->returnType)) : nullptr;
 }
 
 // MYT-428 — `super.m()` calls the parent's method with the `extends`

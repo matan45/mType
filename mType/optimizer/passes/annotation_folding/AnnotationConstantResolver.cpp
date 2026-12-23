@@ -13,9 +13,7 @@
 #include "../../../value/ValueType.hpp"
 
 #include "../../../ast/GenericType.hpp"
-#include "../../../ast/nodes/statements/ProgramNode.hpp"
-#include "../../../ast/nodes/statements/BlockNode.hpp"
-#include "../../../ast/nodes/statements/ImportNode.hpp"
+#include "../../../ast/utils/ImportClosure.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/nodes/classes/InterfaceNode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
@@ -43,7 +41,6 @@ namespace optimizer::passes::annotation_folding
     {
         namespace expr = ast::nodes::expressions;
         namespace cls = ast::nodes::classes;
-        namespace stmt = ast::nodes::statements;
         namespace ann = ast::nodes::annotations;
         using ann::TypedAnnotationValue;
         using ann::AnnotationValueType;
@@ -77,8 +74,12 @@ namespace optimizer::passes::annotation_folding
         public:
             void run(ast::ASTNode* root)
             {
-                collectConstants(root);
-                resolveAnnotations(root);
+                ast::utils::forEachStatementInClosure(root, [this](ast::ASTNode* statement) {
+                    collectConstants(statement);
+                });
+                ast::utils::forEachStatementInClosure(root, [this](ast::ASTNode* statement) {
+                    resolveAnnotations(statement);
+                });
             }
 
         private:
@@ -89,24 +90,6 @@ namespace optimizer::passes::annotation_folding
             // ---- Phase 1: gather candidate static-final constants ----------
             void collectConstants(ast::ASTNode* node)
             {
-                if (!node) return;
-
-                if (auto* program = dynamic_cast<stmt::ProgramNode*>(node))
-                {
-                    for (const auto& s : program->getStatements()) collectConstants(s.get());
-                    return;
-                }
-                if (auto* block = dynamic_cast<stmt::BlockNode*>(node))
-                {
-                    for (const auto& s : block->getStatements()) collectConstants(s.get());
-                    return;
-                }
-                if (auto* import = dynamic_cast<stmt::ImportNode*>(node))
-                {
-                    if (import->isResolved() && import->getImportedAST())
-                        collectConstants(import->getImportedAST());
-                    return;
-                }
                 if (auto* classNode = dynamic_cast<cls::ClassNode*>(node))
                 {
                     for (const auto& f : classNode->getFields())
@@ -404,24 +387,6 @@ namespace optimizer::passes::annotation_folding
 
             void resolveAnnotations(ast::ASTNode* node)
             {
-                if (!node) return;
-
-                if (auto* program = dynamic_cast<stmt::ProgramNode*>(node))
-                {
-                    for (const auto& s : program->getStatements()) resolveAnnotations(s.get());
-                    return;
-                }
-                if (auto* block = dynamic_cast<stmt::BlockNode*>(node))
-                {
-                    for (const auto& s : block->getStatements()) resolveAnnotations(s.get());
-                    return;
-                }
-                if (auto* import = dynamic_cast<stmt::ImportNode*>(node))
-                {
-                    if (import->isResolved() && import->getImportedAST())
-                        resolveAnnotations(import->getImportedAST());
-                    return;
-                }
                 if (auto* classNode = dynamic_cast<cls::ClassNode*>(node))
                 {
                     foldAll(classNode->getAnnotations());

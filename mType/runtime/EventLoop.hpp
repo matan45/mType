@@ -209,6 +209,25 @@ namespace runtime {
         bool tick();
 
         /**
+         * @brief Run the loop until `done` holds, from inside a running task
+         *
+         * For a wait that cannot suspend its task, because native frames
+         * (compiled code, a native that called back into the script) stand
+         * between the task and the wait. The calling task goes on afterwards
+         * as the current one; other tasks and timers run meanwhile.
+         *
+         * @return false when `done` does not hold and nothing is left to run
+         *         that could change it
+         */
+        bool runUntil(const std::function<bool()>& done);
+
+        /**
+         * @brief Whether `taskId` is the task being executed, so that
+         *        suspendCurrentTask() suspends that one
+         */
+        bool isRunning(size_t taskId) const;
+
+        /**
          * @brief Stop the event loop gracefully
          */
         void stop();
@@ -252,6 +271,9 @@ namespace runtime {
         void moveReadyDelayedTasks();
         std::shared_ptr<Task> selectNextTask();
         void cleanupCompletedTasks();
+        // Something is ready, due later, or expected from a background
+        // thread. Suspended tasks alone are not: they wait for one of these.
+        bool canProgress() const;
 
         // What background threads hand to the loop: the only state of the
         // loop another thread touches, always under `mutex`. Shared with the

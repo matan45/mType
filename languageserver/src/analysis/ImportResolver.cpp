@@ -82,6 +82,7 @@ std::vector<ImportSpec> collectImportSpecs(const ast::ASTNode* root) {
         ImportSpec spec;
         spec.path = importNode->getFilePath();
         spec.library = importNode->isLibraryImport();
+        spec.location = importNode->getLocation();
         spec.names = importNode->getImportedSymbols();
         // The compiler registers both the original and the alias.
         for (const auto& originalToAlias : importNode->getSymbolAliases()) {
@@ -346,7 +347,7 @@ std::optional<ImportResolver::FileEntry> ImportResolver::parseEntry(const std::s
             if (nested.empty()) {
                 entry.selfComplete = false;
             } else {
-                entry.nestedImports.push_back({nested, spec.path});
+                entry.nestedImports.push_back({nested, spec.path, spec.location});
             }
         }
         return entry;

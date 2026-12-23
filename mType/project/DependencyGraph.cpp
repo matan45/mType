@@ -85,6 +85,23 @@ namespace project
         return entries;
     }
 
+    std::vector<std::string> DependencyGraph::roots() const
+    {
+        std::vector<std::string> roots = entryPoints();
+        for (const auto& cycle : findCycles())
+        {
+            const std::unordered_set<std::string> files(cycle.begin(), cycle.end());
+            const bool importedFromOutside = std::any_of(cycle.begin(), cycle.end(), [&](const std::string& file) {
+                const auto dependents = getDependents(file);
+                return std::any_of(dependents.begin(), dependents.end(),
+                                   [&](const DependencyEdge& reversed) { return files.count(reversed.to) == 0; });
+            });
+            if (!importedFromOutside) roots.push_back(*std::min_element(cycle.begin(), cycle.end()));
+        }
+        std::sort(roots.begin(), roots.end());
+        return roots;
+    }
+
     // Kahn's algorithm
     std::vector<std::string> DependencyGraph::topologicalOrder() const
     {

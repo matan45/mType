@@ -100,6 +100,7 @@ namespace vm::runtime
             if (frame.programIndex > removed) --frame.programIndex;
         };
         std::for_each(callStack.begin(), callStack.end(), correct);
+        for (const auto& parked : parkedStacks) std::for_each(parked.frames->begin(), parked.frames->end(), correct);
         if (savedState) std::for_each(savedState->callStack.begin(), savedState->callStack.end(), correct);
         savedCallStacks.forEachFrame(correct);
         bumpProgramTag();  // MYT-549
@@ -124,9 +125,13 @@ namespace vm::runtime
 
     bool VirtualMachine::isProgramRunning(const bytecode::BytecodeProgram* prog) const
     {
-        return std::any_of(callStack.begin(), callStack.end(), [&](const CallFrame& frame) {
-            return frame.programIndex < loadedPrograms.size() && loadedPrograms[frame.programIndex] == prog;
-        });
+        const auto runs = [&](const std::vector<CallFrame>& frames) {
+            return std::any_of(frames.begin(), frames.end(), [&](const CallFrame& frame) {
+                return frame.programIndex < loadedPrograms.size() && loadedPrograms[frame.programIndex] == prog;
+            });
+        };
+        return runs(callStack) || std::any_of(parkedStacks.begin(), parkedStacks.end(),
+                                              [&](const auto& parked) { return runs(*parked.frames); });
     }
 
     void VirtualMachine::abandonCallsInto(const bytecode::BytecodeProgram& prog, const std::string& library)

@@ -87,6 +87,9 @@ namespace project::mtclib
         {
             const std::string refused = "Cannot unload library '" + libraryName + "': ";
             if (!program) return;
+            if (vm.isInitializationUnfinished(*program)) {
+                throw std::runtime_error(refused + "its static initializers have not finished");
+            }
             if (vm.isProgramRunning(program)) {
                 throw std::runtime_error(refused + "its code is running");
             }
@@ -253,37 +256,47 @@ namespace project::mtclib
         vm::runtime::VirtualMachine& vm,
         std::shared_ptr<environment::Environment> env)
     {
-        const std::vector<std::string> loaded = loadWithDependencies(path, vm, env);
+        const LoadResult result = loadWithDependencies(path, vm, env);
         std::string failure;
         try {
-            initializeLibraries(vm);
+            std::unordered_set<std::string> visited;
+            initializeLibrary(result.library, vm, visited);
             return;
         }
         catch (const std::exception& e) {
             failure = e.what();
         }
         // After the catch: the exception may be an object of the library.
-        discardLibraries(loaded, vm, env);
+        discardLibraries(result.loaded, vm, env);
         throw std::runtime_error(failure);
     }
 
-    void TransitiveDependencyLoader::initializeLibraries(vm::runtime::VirtualMachine& vm) const
+    void TransitiveDependencyLoader::initializeLibrary(const std::string& libraryName,
+                                                       vm::runtime::VirtualMachine& vm,
+                                                       std::unordered_set<std::string>& visited) const
     {
-        while (const auto* program = vm.nextUninitializedLibrary()) {
-            try {
-                vm.runStaticInitializers(*program);
-            }
-            catch (const std::exception& e) {
-                std::string name;
-                for (const auto& [library, loaded] : vmProgramPointers) {
-                    if (loaded == program) name = " of library '" + library + "'";
-                }
-                throw std::runtime_error("a static initializer" + name + " failed: " + describe(e));
-            }
+        const auto index = findOwned(libraryName);
+        if (!index || !visited.insert(libraryName).second) return;
+        // Names, and a copy: an initializer may load libraries, or wait while
+        // another task does.
+        std::vector<std::string> dependencies;
+        for (const auto& dependency : ownedPrograms[*index]->dependencies) dependencies.push_back(dependency.name);
+        const auto& program = ownedPrograms[*index]->bytecodeProgram;
+        for (const auto& dependency : dependencies) initializeLibrary(dependency, vm, visited);
+
+        if (vm.isInitializationWaiting(program)) {
+            throw std::runtime_error("library '" + libraryName +
+                                     "' is not ready: another task loads it and waits in its static initializers");
+        }
+        try {
+            vm.runStaticInitializers(program);
+        }
+        catch (const std::exception& e) {
+            throw std::runtime_error("a static initializer of library '" + libraryName + "' failed: " + describe(e));
         }
     }
 
-    std::vector<std::string> TransitiveDependencyLoader::loadWithDependencies(
+    TransitiveDependencyLoader::LoadResult TransitiveDependencyLoader::loadWithDependencies(
         const std::string& path,
         vm::runtime::VirtualMachine& vm,
         const std::shared_ptr<environment::Environment>& env)
@@ -300,7 +313,7 @@ namespace project::mtclib
         // Copy the name before moving — the reference would dangle after std::move
         const std::string libName = lib.metadata.name;
         if (env->isLibraryLoaded(libName)) {
-            return {};
+            return {libName, {}};
         }
 
         // Collect this library and all transitive dependencies
@@ -312,7 +325,7 @@ namespace project::mtclib
         }
 
         // Load everything in topological order
-        return loadInOrder(collected, vm, env);
+        return {libName, loadInOrder(collected, vm, env)};
     }
 
     void TransitiveDependencyLoader::loadLibrariesWithDependencies(

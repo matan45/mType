@@ -25,34 +25,35 @@ void ImportResolver::reportCircularImport(const Document& doc, const std::string
     if (!program) return;
 
     std::vector<NestedImport> imports;
-    std::vector<errors::SourceLocation> places;
     for (const auto& statement : program->getStatements()) {
         const auto* import = dynamic_cast<const ImportNode*>(statement.get());
         if (!import || import->isLibraryImport()) continue;
         const std::string path = resolveTarget(docPath, import->getFilePath());
         if (path.empty()) continue;
-        imports.push_back({path, import->getFilePath()});
-        places.push_back(import->getLocation());
+        imports.push_back({path, import->getFilePath(), import->getLocation()});
     }
 
     ImportWalk walk{docPath, imports, {}, {}};
-    for (std::size_t i = 0; i < imports.size(); ++i) {
-        const auto closing = circularImportBelow(imports[i], walk);
+    for (const auto& import : imports) {
+        const auto closing = circularImportBelow(import, walk);
         if (!closing) continue;
+        const bool inDocument = closing->location.getFilename() == import.location.getFilename();
         // The compiler stops here, before it sees any other problem.
         summary.problems.clear();
-        summary.problems.push_back(diagnostics::DiagnosticBuilder(diagnostics::codes::InternalError)
-            .withMessage(util::circularImportMessage(*closing))
-            .withPrimary(places[i])
-            .withSourceException("ImportResolver")
-            .build());
+        diagnostics::DiagnosticBuilder problem(diagnostics::codes::ImportCircularDependency);
+        problem.withMessage(util::circularImportMessage(closing->written))
+            .withPrimary(inDocument ? closing->location : import.location)
+            .withSourceException("CircularImportException");
+        // The compiler's place, if the document only leads there.
+        if (!inDocument) problem.withSecondary(closing->location, "this import closes the circle");
+        summary.problems.push_back(std::move(problem).build());
         return;
     }
 }
 
-// The import that closes a circle at or below `import`, as written.
-std::optional<std::string> ImportResolver::circularImportBelow(const NestedImport& import, ImportWalk& walk) {
-    if (walk.open.count(import.path) > 0) return import.written;
+// The import that closes a circle at or below `import`.
+std::optional<ImportResolver::NestedImport> ImportResolver::circularImportBelow(const NestedImport& import, ImportWalk& walk) {
+    if (walk.open.count(import.path) > 0) return import;
     if (walk.done.count(import.path) > 0) return std::nullopt;
 
     const std::vector<NestedImport>* nested = &walk.docImports;

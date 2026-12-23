@@ -201,6 +201,9 @@ namespace vm::compiler
         // Import tracking (to avoid recompiling the same file)
         std::unordered_set<std::string> compiledImports;
 
+        // The interface declarations whose metadata the program already has
+        std::unordered_set<const ast::ASTNode*> interfacesInProgram;
+
         // Validation control
         bool skipStrictValidation;
 

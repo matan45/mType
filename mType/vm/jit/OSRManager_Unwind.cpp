@@ -3,7 +3,6 @@
 #include <iostream>
 #include <typeinfo>
 #include "JitHelpers.hpp"
-#include "guards/DeoptimizationHandler.hpp"
 #include "../runtime/VirtualMachine.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../errors/ScriptException.hpp"
@@ -15,8 +14,7 @@ namespace vm::jit
     namespace
     {
         // MYT-608: a script error (UserException / RuntimeException) raised
-        // through a JIT helper, as opposed to an internal helper failure or
-        // an AWAIT deopt (OSRDeoptException).
+        // through a JIT helper, as opposed to an internal helper failure.
         bool isScriptException(const std::exception_ptr& ep)
         {
             try
@@ -113,20 +111,6 @@ namespace vm::jit
 
             // Loop function returned without setting osrExited.
             return false;
-        }
-        catch (const OSRDeoptException& e)
-        {
-            guards::DeoptState deoptState;
-            deoptState.reason = guards::DeoptReason::EXCEPTION_THROWN;
-            deoptState.bytecodeOffset = e.bytecodeOffset;
-            deoptState.locals = std::move(outputLocals);
-
-            guards::DeoptimizationHandler::handleDeopt(deoptState, state, context);
-
-            lastResult.success = false;
-            lastResult.deoptimized = true;
-            lastResult.resumeIP = e.bytecodeOffset;
-            return true;
         }
         catch (const std::exception& e)
         {

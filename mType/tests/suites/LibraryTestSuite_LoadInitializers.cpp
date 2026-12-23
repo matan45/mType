@@ -291,6 +291,21 @@ namespace tests::testSuite
             requireRun(interp, Start::Script, projects.program(source, "ParentLib"), "failed 8");
         }
 
+        // 21, after 40 ms.
+        std::string slowSource()
+        {
+            return "import * from \"primitives/Int.mt\";\n"
+                   "class Slow {\n  public static int value = Slow::make();\n"
+                   "  public static function make(): int { Promise<Int> p = Slow::later(); return 21; }\n"
+                   "  public static function async later(): Promise<Int> { await delay(40); return new Int(1); }\n}\n";
+        }
+
+        value::Value countRun(void* userData, environment::NativeContext&, std::span<const value::Value>)
+        {
+            ++*static_cast<int*>(userData);
+            return std::monostate{};
+        }
+
         value::Value sharedPromise(void* userData, environment::NativeContext&, std::span<const value::Value>)
         {
             const auto& promise = *static_cast<std::shared_ptr<value::AsyncPromiseValue>*>(userData);
@@ -306,14 +321,24 @@ namespace tests::testSuite
             return slot;
         }
 
-        // An initializer cannot wait: its library would be used before it is
-        // ready. The script's own frames stay where they are.
-        void checkAwaitInInitializer(ScriptInterpreter& interp, Start start)
+        // An initializer that awaits waits: loadLibrary returns when the
+        // library is ready.
+        void checkWait(ScriptInterpreter& interp, Start start)
+        {
+            TempProjects projects("init_wait");
+            const fs::path library = projects.library("SlowLib", slowSource());
+            const std::string source = app(start, "    int before = 2;\n    " + load(library) + "\n"
+                "    return \"\" + before * Slow::value;\n", "import lib \"SlowLib\";\n");
+            requireRun(interp, start, projects.program(source, "SlowLib"), "42");
+        }
+
+        // Nothing can settle the promise: an error that names the place in the
+        // library, and the library loads when the promise is settled.
+        void checkEndlessWait(ScriptInterpreter& interp, Start start)
         {
             std::shared_ptr<value::AsyncPromiseValue> promise;
             registerPromise(interp, promise);
-            interp.getVM()->ensureEventLoop();
-            TempProjects projects("init_await");
+            TempProjects projects("init_endless");
             const fs::path library = projects.library("WaitLib",
                 "import * from \"primitives/Int.mt\";\n"
                 "class Wait {\n  public static Promise<Int> value = Wait::make();\n"
@@ -321,14 +346,59 @@ namespace tests::testSuite
                 "    await __native__myt719_wait();\n    return new Int(1);\n  }\n}\n");
             requireRun(interp, start, projects.program(app(start, tryLoad(library))),
                        "loadLibrary failed: a static initializer of library 'WaitLib' failed: Runtime error: "
-                       "Static initializer of class 'Wait' awaits a promise that is not settled");
-            // The error names the place in the library, not the caller's.
-            const value::Value again = interp.callStaticMethod("App", "run", {});
-            const std::string text = value::isAnyString(again) ? std::string(value::asStringView(again)) : "no string";
+                       "await would never end: nothing is left to run that could settle the promise");
+            const auto again = [&interp] {
+                const value::Value result = interp.callStaticMethod("App", "run", {});
+                return value::isAnyString(result) ? std::string(value::asStringView(result)) : "no string";
+            };
+            const std::string text = again();
             require(text.find("WaitLib_libs") != std::string::npos && text.find("Source.mt:5:") != std::string::npos,
                     "the error should name the await, got: " + text);
             requireGone(interp, "WaitLib", "Wait");
             promise->resolve(std::monostate{});
+            require(again() == "loaded", "the library should load when the promise is settled");
+        }
+
+        // While an initializer waits, another task runs. It cannot use or
+        // unload what is not ready, and can load and unload other libraries.
+        void checkOtherTask(ScriptInterpreter& interp, Start start)
+        {
+            TempProjects projects("init_task");
+            const fs::path tick = projects.library("TickLib", kTickSource);
+            const fs::path base = projects.library("BaseLib", kBaseSource);
+            const fs::path slow = projects.library("SlowLib", slowSource());
+            const fs::path top = projects.library("TopLib",
+                "import lib \"SlowLib\";\nclass Top { public static int value = Slow::value * 2; }\n", "libs", "SlowLib");
+            const fs::path user = projects.library("UserLib",
+                "import lib \"SlowLib\";\nclass User { public static int value = Slow::value; }\n", "libs", "SlowLib");
+            interp.addLibrarySearchPath(slow.parent_path().string());
+            std::string attempts;
+            for (const std::string& attempt : {load(slow), load(top), load(user), std::string("unloadLibrary(\"SlowLib\");"),
+                                               std::string("unloadLibrary(\"TopLib\");"), load(base),
+                                               std::string("unloadLibrary(\"TickLib\");")})
+            {
+                attempts += "    try { " + attempt + " App::log = App::log + \"done\\n\"; }\n"
+                            "    catch (Exception e) { App::log = App::log + e.getMessage() + \"\\n\"; }\n";
+            }
+            const std::string source = app(start,
+                "    Class::forName(\"Other\").getMethod(\"work\", 0).invoke(null, new Object[0]);\n"
+                "    " + load(tick) + "\n    " + load(top) + "\n"
+                "    return App::log + Top::value;\n",
+                "import * from \"reflect/Class.mt\";\nimport lib \"TopLib\";\n"
+                "class Other {\n  public static function async work(): Promise<void> {\n    await delay(5);\n" +
+                attempts + "  }\n}\n");
+            std::string withLog = source;
+            withLog.replace(withLog.find("class App {\n"), 12, "class App {\n  public static string log = \"\";\n");
+            const std::string notReady = "loadLibrary failed: library 'SlowLib' is not ready: "
+                                         "another task loads it and waits in its static initializers\n";
+            requireRun(interp, start, projects.program(withLog, "TopLib"),
+                       notReady + notReady + notReady +
+                       "unloadLibrary failed: Cannot unload library 'SlowLib': library 'TopLib' depends on it\n"
+                       "unloadLibrary failed: Cannot unload library 'TopLib': its static initializers have not finished\n"
+                       "done\ndone\n42");
+            require(value::asInt(interp.callStaticMethod("Base", "get", {})) == 7, "BaseLib should be ready");
+            requireGone(interp, "TickLib", "Tick");
+            requireGone(interp, "UserLib", "User");
         }
 
         // An async call the failed initializer began waits still; it is
@@ -337,16 +407,19 @@ namespace tests::testSuite
         {
             std::shared_ptr<value::AsyncPromiseValue> promise;
             registerPromise(interp, promise);
+            int runs = 0;
+            interp.getEnvironment()->getNativeRegistry()->registerNativeFunction("__native__myt719_ran", {&runs, countRun});
             TempProjects projects("init_async");
             const fs::path library = projects.library("BeginLib", "import * from \"reflect/Class.mt\";\n" + failingSource("Begin",
                 "Class::forName(\"Task\").getMethod(\"work\", 0).invoke(null, new Object[0]);") +
                 "class Task {\n  public static function async work(): Promise<void> {\n"
-                "    await __native__myt719_wait();\n    print(\"must not run\");\n  }\n}\n");
+                "    await __native__myt719_wait();\n    __native__myt719_ran();\n  }\n}\n");
             const std::string error = "loadLibrary failed: a static initializer of library 'BeginLib' failed: "
                                       "BeginError: no value today";
             requireRun(interp, Start::Exe, projects.program(app(Start::Exe, tryLoad(library))), error);
             requireGone(interp, "BeginLib", "Task");
             promise->resolve(std::monostate{});
+            require(runs == 0, "the call of the unloaded library should not go on");
             requireRun(interp, Start::Exe, projects.program(app(Start::Exe, tryLoad(library))), error);
         }
 
@@ -378,7 +451,9 @@ namespace tests::testSuite
             {"A class of the main program keeps its state", checkSharedClass},
             {"A shared class of a linked library", checkSharedLinkedClass},
             {"One that loads libraries", checkNestedLoad},
-            {"One that awaits", checkAwaitInInitializer},
+            {"One that awaits", checkWait},
+            {"One that awaits for ever", checkEndlessWait},
+            {"Another task while one waits", checkOtherTask},
             {"In compiled code", checkCompiledCaller},
         };
         for (const auto& [name, check] : both)

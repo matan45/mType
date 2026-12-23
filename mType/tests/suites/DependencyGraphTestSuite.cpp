@@ -445,6 +445,42 @@ namespace tests::testSuite
                     "Tree output should contain project name");
         });
 
+        // a.mt is a helper, b and c, y and z import each other, s imports itself.
+        addCallbackTest("Tree formatter shows files that are all in or below cycles", "",
+            [](services::ScriptAPI&)
+        {
+            std::ostringstream out;
+            project::DependencyGraphFormatter::renderTree(buildGraphFromDir("onlyCycles"), out, false);
+            const std::string expected =
+                "TestProject (6 files, 7 edges)\n"
+                "├── s.mt\n"
+                "│   └── s.mt  (*)\n"
+                "└── y.mt\n"
+                "    └── z.mt\n"
+                "        ├── a.mt\n"
+                "        ├── b.mt\n"
+                "        │   └── c.mt\n"
+                "        │       └── b.mt  (*)\n"
+                "        └── y.mt  (*)\n";
+            if (out.str() != expected)
+                throw std::runtime_error("Expected\n" + expected + "got\n" + out.str());
+        });
+
+        addCallbackTest("Why formatter finds the chain from a cycle", "",
+            [](services::ScriptAPI&)
+        {
+            std::ostringstream out;
+            project::DependencyGraphFormatter::renderWhy(buildGraphFromDir("onlyCycles"), "c.mt", out, false);
+            const std::string expected =
+                "Import chains to c.mt:\n\n"
+                "  y.mt\n"
+                "      ├── z.mt\n"
+                "          ├── b.mt\n"
+                "              └── c.mt\n\n";
+            if (out.str() != expected)
+                throw std::runtime_error("Expected\n" + expected + "got\n" + out.str());
+        });
+
         addCallbackTest("DOT formatter produces valid output", "",
             [](services::ScriptAPI&)
         {

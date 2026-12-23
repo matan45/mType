@@ -69,15 +69,22 @@ namespace tests::testSuite
             throw std::runtime_error("expected \"" + expected + "\" from " + command + ", got: " + output);
         }
 
-        void requireCircular(const std::string& name, const Files& files, const std::string& import)
+        // `at` is the place of the import that closes the circle.
+        void requireCircular(const std::string& name, const Files& files, const std::string& import,
+                             const std::string& at)
         {
             const TempProject project(name, files);
-            const std::string expected = "Circular import detected: " + import;
+            const auto check = [&](const std::string& options, const std::string& file) {
+                const std::string output = project.mType(options, file);
+                requireText(output, "Circular import detected: " + import, "mType " + options);
+                requireText(output, at + ":", "mType " + options);
+                return output;
+            };
             for (const std::string options : {"", "--no-jit", "--compile"})
-                requireText(project.mType(options, "main.mt"), expected, "mType " + options);
+                requireText(check(options, "main.mt"), "error[MT-E7001]", "mType " + options);
             if (project.has("main.mtc")) throw std::runtime_error("--compile left a main.mtc");
             for (const std::string options : {"--build", "--build --lib", "--build --exe"})
-                requireText(project.mType(options, "app.mtproj"), expected, "mType " + options);
+                check(options, "app.mtproj");
             requireText(project.mType("--deps --cycles", "app.mtproj"), "Circular dependencies detected: 1",
                         "mType --deps --cycles");
         }
@@ -98,22 +105,22 @@ namespace tests::testSuite
     {
         addCallbackTest("Exe - Circular Import: Two Files (MYT-667)", "", [](auto&) {
             requireCircular("two", {{"main.mt", "import {B} from \"./b.mt\";\n" + classIn("A") + kPrintA},
-                                    {"b.mt", "import {A} from \"./main.mt\";\n" + classIn("B")}}, "./b.mt");
+                                    {"b.mt", "import {A} from \"./main.mt\";\n" + classIn("B")}}, "./b.mt", "main.mt:1");
         });
         addCallbackTest("Exe - Circular Import: Three Files Below The Script (MYT-667)", "", [](auto&) {
             requireCircular("three", {{"main.mt", "import {A} from \"./a.mt\";\n" + kPrintA},
                                       {"a.mt", "import {B} from \"./b.mt\";\n" + classIn("A")},
                                       {"b.mt", "import {C} from \"./c.mt\";\n" + classIn("B")},
-                                      {"c.mt", "import {A} from \"./a.mt\";\n" + classIn("C")}}, "./a.mt");
+                                      {"c.mt", "import {A} from \"./a.mt\";\n" + classIn("C")}}, "./a.mt", "c.mt:1");
         });
         addCallbackTest("Exe - Circular Import: A Script That Imports Itself (MYT-667)", "", [](auto&) {
             requireCircular("self", {{"main.mt", "import {A} from \"./main.mt\";\n" + classIn("A") + kPrintA}},
-                            "./main.mt");
+                            "./main.mt", "main.mt:1");
         });
         addCallbackTest("Exe - Circular Import: Through A Library Folder (MYT-667)", "", [](auto&) {
             requireCircular("library", {{"main.mt", "import {A} from \"A.mt\";\n" + kPrintA},
                                         {"library/A.mt", "import {B} from \"B.mt\";\n" + classIn("A")},
-                                        {"library/B.mt", "import {A} from \"A.mt\";\n" + classIn("B")}}, "A.mt");
+                                        {"library/B.mt", "import {A} from \"A.mt\";\n" + classIn("B")}}, "A.mt", "B.mt:1");
         });
         addCallbackTest("Exe - Circular Import: Through mt_modules (MYT-667)", "", [](auto&) {
             requireCircular("modules", {{"main.mt", "import {A} from \"@one/A.mt\";\n" + kPrintA},
@@ -123,7 +130,7 @@ namespace tests::testSuite
                                          R"({"name": "two", "version": "1.0.0", "sourceDir": "src"})"},
                                         {"mt_modules/@one/src/A.mt", "import {B} from \"@two/B.mt\";\n" + classIn("A")},
                                         {"mt_modules/@two/src/B.mt", "import {A} from \"@one/A.mt\";\n" + classIn("B")}},
-                            "@one/A.mt");
+                            "@one/A.mt", "B.mt:1");
         });
         addCallbackTest("Exe - A Diamond Is Not A Circular Import (MYT-667)", "", [](auto&) {
             requireRuns({"diamond", {{"main.mt", "import {L} from \"./l.mt\";\nimport {A} from \"./a.mt\";\n"

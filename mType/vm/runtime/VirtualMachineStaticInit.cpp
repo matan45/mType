@@ -38,6 +38,47 @@ namespace vm::runtime
         };
     }
 
+    // The program's entry in runningInitializers.
+    class VirtualMachine::RunningScope
+    {
+    public:
+        RunningScope(std::vector<RunningInitializer>& all, const bytecode::BytecodeProgram* program, size_t parked)
+            : running(all) { running.push_back({program, std::string(), parked}); }
+        ~RunningScope() { running.pop_back(); }
+        RunningScope(const RunningScope&) = delete;
+        RunningScope& operator=(const RunningScope&) = delete;
+
+    private:
+        std::vector<RunningInitializer>& running;
+    };
+
+    bool VirtualMachine::isInitializationWaiting(const bytecode::BytecodeProgram& prog) const
+    {
+        return std::any_of(runningInitializers.begin(), runningInitializers.end(), [&](const auto& running) {
+            return running.program == &prog && running.parkedBelow < parkedStacks.size();
+        });
+    }
+
+    bool VirtualMachine::isInitializationUnfinished(const bytecode::BytecodeProgram& prog) const
+    {
+        return !runningInitializers.empty() &&
+            (staticInitializedPrograms.count(&prog) == 0 ||
+             std::any_of(runningInitializers.begin(), runningInitializers.end(),
+                         [&](const auto& running) { return running.program == &prog; }));
+    }
+
+    void VirtualMachine::requireNotWaiting(const std::string& initializerName) const
+    {
+        for (const auto& running : runningInitializers)
+        {
+            if (running.name == initializerName && running.parkedBelow < parkedStacks.size())
+            {
+                throw errors::RuntimeException("class '" + classOfInitializer(initializerName) +
+                                               "' is not ready: another task waits in its static initializer");
+            }
+        }
+    }
+
     void VirtualMachine::runStaticInitializers(const bytecode::BytecodeProgram& bytecodeProgram)
     {
         bytecodeProgram.markTakenByVm();  // MYT-645
@@ -57,8 +98,11 @@ namespace vm::runtime
         // Now, not at the end: an initializer that loads a library comes here
         // again for every program that is not initialized yet.
         staticInitializedPrograms.insert(&bytecodeProgram);
+        const RunningScope running(runningInitializers, &bytecodeProgram, parkedStacks.size());
         for (const auto& initializerName : bytecodeProgram.getStaticInitializerFunctions())
         {
+            if (executedStaticInitializers.count(initializerName) > 0) requireNotWaiting(initializerName);
+            runningInitializers.back().name = initializerName;
             // MYT-325: skip duplicates when the same class lives in multiple
             // loaded programs (e.g. embedded main bytecode plus a sidecar
             // .mtcLib that also defines the class). The synthetic name is
@@ -114,14 +158,10 @@ namespace vm::runtime
         const RestoreOnExit programRestorer(program);
         if (!program) program = &bytecodeProgram;
 
-        // An await of a pending promise stops the loop below, instead of
-        // suspending the script the initializer runs on top of.
-        const RestoreOnExit modeRestorer(inInteropAsyncMode);
-        inInteropAsyncMode = true;
         (void)utils::runInteropCall(*this, [&](const NestedEntry& entry, std::optional<std::exception_ptr>& escaped) {
             requireNativeStackForInterop();  // MYT-642
             enterResolvedFrame(target, nullptr, {}, entry.ip);
-            if (!runInitializerFrame(entry.depth, target.definingClassName, escaped))
+            if (!runInitializerFrame(entry.depth, escaped))
             {
                 std::rethrow_exception(std::move(*escaped));  // to the interop call's handlers
             }
@@ -130,20 +170,12 @@ namespace vm::runtime
         });
     }
 
-    bool VirtualMachine::runInitializerFrame(size_t depth, const std::string& className,
-                                             std::optional<std::exception_ptr>& escaped)
+    bool VirtualMachine::runInitializerFrame(size_t depth, std::optional<std::exception_ptr>& escaped)
     {
         try
         {
-            if (!runNestedLoop(depth, /*stopOnAwait=*/true, /*countInstructions=*/true, escaped)) return false;
-            if (suspendedByAwait)
-            {
-                suspendedByAwait = false;
-                interopAwaitedPromise = nullptr;
-                --instructionPointer;  // the AWAIT advanced it
-                throw errors::RuntimeException("Static initializer of class '" + className +
-                                               "' awaits a promise that is not settled");
-            }
+            // An await in it waits here, while other tasks run.
+            if (!runNestedLoop(depth, /*countInstructions=*/true, escaped)) return false;
             requireFramesUnwound(depth);  // MYT-636
             return true;
         }

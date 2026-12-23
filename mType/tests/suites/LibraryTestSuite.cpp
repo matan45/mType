@@ -164,6 +164,7 @@ namespace tests::testSuite
         setupFormatV19Tests();
         setupFormatV20Tests();
         setupMainExtendsLibTests();
+        setupWaitTests();
         setupGenericArgumentTests();
         setupSharedProgramTests();
         setupAsyncUnloadTests();

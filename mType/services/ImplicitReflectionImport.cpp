@@ -10,7 +10,7 @@
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../errors/TypeException.hpp"
 #include "../optimizer/passes/proxy/ProxyPolicy.hpp"
-#include "../optimizer/passes/shared/ImportClosure.hpp"
+#include "../ast/utils/ImportClosure.hpp"
 #include "../util/ReflectionLibraryErrors.hpp"
 #include "../util/StandardLibraryRoots.hpp"
 #include "../vm/compiler/types/GetClassIntrinsic.hpp"
@@ -32,7 +32,7 @@ namespace services
         using errors::SourceLocation;
         using errors::TypeException;
         using optimizer::passes::proxy::ProxyPolicy;
-        using optimizer::passes::shared::collectProgramClosure;
+        using ast::utils::collectProgramClosure;
         using Closure = std::vector<ProgramNode*>;
 
         // The root's own call first: that is the file the user is looking at.

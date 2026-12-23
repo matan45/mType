@@ -1,8 +1,9 @@
 #include "BytecodeCompiler.hpp"
 #include <cstddef>
 #include "../../ast/nodes/annotations/AnnotationDeclarationNode.hpp"
-#include "../../ast/nodes/statements/ImportNode.hpp"
+#include "../../ast/utils/ImportClosure.hpp"
 #include "../../optimizer/passes/annotation_folding/AnnotationConstantResolver.hpp"
+#include "../../environment/registry/builtin/BuiltinSignatures.hpp"
 #include "../../types/RecordedType.hpp"
 #include "../../types/TypeConversionUtils.hpp"
 #include "../../types/TypeConversionBridge.hpp"
@@ -10,6 +11,7 @@
 #include "registration/InterfaceMetadataBuilder.hpp"
 #include "validation/TypeUseBoundsPass.hpp"
 #include "visitors/GenericScopeHelper.hpp"
+#include <algorithm>
 #include <stdexcept>
 
 namespace
@@ -18,37 +20,25 @@ namespace
 
     void applyBuiltinNativeMetadata(const std::string& name, FunctionMetadata& metadata)
     {
-        if (name == "delay")
+        const auto* builtin = environment::registry::builtin::findBuiltinSignature(name);
+        if (!builtin)
         {
-            metadata.parameterCount = 1;
-            metadata.parameterNames = {"ms"};
-            metadata.parameterTypes = {"int"};
-            metadata.parameterNullable = {false};
-            metadata.returnType = "Promise<void>";
+            return;
         }
-        else if (name == "delayReject")
+        metadata.returnType = std::string(builtin->returnType);
+        // A parameter of any type has no name a script could write: the native
+        // takes the argument as it is.
+        const auto& params = builtin->params;
+        if (std::any_of(params.begin(), params.end(), [](const auto& param) { return param.first == "any"; }))
         {
-            metadata.parameterCount = 2;
-            metadata.parameterNames = {"ms", "exception"};
-            metadata.parameterTypes = {"int", "Exception"};
-            metadata.parameterNullable = {false, false};
-            metadata.returnType = "Promise<void>";
+            return;
         }
-        else if (name == "__random_nextInt")
+        metadata.parameterCount = params.size();
+        for (const auto& [type, paramName] : params)
         {
-            metadata.parameterCount = 2;
-            metadata.parameterNames = {"min", "max"};
-            metadata.parameterTypes = {"int", "int"};
-            metadata.parameterNullable = {false, false};
-            metadata.returnType = "int";
-        }
-        else if (name == "__random_nextFloat")
-        {
-            metadata.parameterCount = 2;
-            metadata.parameterNames = {"min", "max"};
-            metadata.parameterTypes = {"float", "float"};
-            metadata.parameterNullable = {false, false};
-            metadata.returnType = "float";
+            metadata.parameterTypes.push_back(type);
+            metadata.parameterNames.push_back(paramName);
+            metadata.parameterNullable.push_back(false);
         }
     }
 }
@@ -119,6 +109,7 @@ namespace vm::compiler
         // The AST compiled before is freed: nothing may still name its nodes.
         typeDeclarations.forgetNodes();
         classRegistrar.beginProgram();
+        interfacesInProgram.clear();
         context.resolvedFunctionCallTypes.clear();
 
         // First, register all native functions from the environment
@@ -246,37 +237,13 @@ namespace vm::compiler
 
     void BytecodeCompiler::preRegisterAnnotationDeclarations(ast::ASTNode* node)
     {
-        if (!node) return;
-
-        if (auto* declNode = dynamic_cast<ast::AnnotationDeclarationNode*>(node))
-        {
-            visitAnnotationDeclarationNode(declNode);
-            return;
-        }
-
-        // Recurse through container nodes that may hold top-level declarations
-        // (the annotation keyword is only legal at top level).
-        if (auto programNode = dynamic_cast<ast::ProgramNode*>(node))
-        {
-            for (const auto& statement : programNode->getStatements())
+        // The annotation keyword is only legal at top level.
+        ast::utils::forEachStatementInClosure(node, [this](ast::ASTNode* statement) {
+            if (auto* declaration = dynamic_cast<ast::AnnotationDeclarationNode*>(statement))
             {
-                preRegisterAnnotationDeclarations(statement.get());
+                visitAnnotationDeclarationNode(declaration);
             }
-        }
-        else if (auto blockNode = dynamic_cast<ast::BlockNode*>(node))
-        {
-            for (const auto& statement : blockNode->getStatements())
-            {
-                preRegisterAnnotationDeclarations(statement.get());
-            }
-        }
-        else if (auto importNode = dynamic_cast<ast::nodes::statements::ImportNode*>(node))
-        {
-            if (importNode->isResolved() && importNode->getImportedAST())
-            {
-                preRegisterAnnotationDeclarations(importNode->getImportedAST());
-            }
-        }
+        });
     }
 
     void BytecodeCompiler::registerClassesForBytecode(ast::ASTNode* node)
@@ -292,32 +259,14 @@ namespace vm::compiler
 
     void BytecodeCompiler::extractInterfaceMetadata(ast::ASTNode* node)
     {
-        if (!node) return;
-
-        if (auto interfaceNode = dynamic_cast<ast::nodes::classes::InterfaceNode*>(node))
-        {
-            program.addInterface(registration::interfaceMetadata(*interfaceNode, environment));
-            return;
-        }
-
-        if (auto programNode = dynamic_cast<ast::ProgramNode*>(node))
-        {
-            for (const auto& statement : programNode->getStatements()) {
-                extractInterfaceMetadata(statement.get());
+        ast::utils::forEachStatementInClosure(node, [this](ast::ASTNode* statement) {
+            const auto* interfaceNode = dynamic_cast<const ast::nodes::classes::InterfaceNode*>(statement);
+            // Its file is reached again when that is compiled.
+            if (interfaceNode && interfacesInProgram.insert(interfaceNode).second)
+            {
+                program.addInterface(registration::interfaceMetadata(*interfaceNode, environment));
             }
-        }
-        else if (auto blockNode = dynamic_cast<ast::BlockNode*>(node))
-        {
-            for (const auto& statement : blockNode->getStatements()) {
-                extractInterfaceMetadata(statement.get());
-            }
-        }
-        else if (auto importNode = dynamic_cast<ast::nodes::statements::ImportNode*>(node))
-        {
-            if (importNode->isResolved() && importNode->getImportedAST()) {
-                extractInterfaceMetadata(importNode->getImportedAST());
-            }
-        }
+        });
     }
 
     void BytecodeCompiler::linkParentClasses(ast::ASTNode* node)

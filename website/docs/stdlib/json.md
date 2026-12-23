@@ -115,6 +115,8 @@ try {
 
 Arrays and objects may be nested 1000 levels deep in a text.
 
+In a string, `\uXXXX` is the character with that code, as UTF-8. A character above `\uFFFF` is written as a surrogate pair, `\uD83D\uDE00` for 😀; one half of a pair without the other is an error.
+
 ## File I/O
 
 ```mtype

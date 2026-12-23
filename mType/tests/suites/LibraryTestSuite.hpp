@@ -27,6 +27,7 @@ namespace tests::testSuite
         void setupFormatV19Tests();  // MYT-545 (LibraryTestSuite_FormatV19.cpp)
         void setupFormatV20Tests();  // MYT-651 (LibraryTestSuite_FormatV20.cpp)
         void setupMainExtendsLibTests();  // MYT-719 (LibraryTestSuite_MainExtendsLib.cpp)
+        void setupWaitTests();            // LibraryTestSuite_Waits.cpp
         void setupGenericArgumentTests();  // MYT-732 (LibraryTestSuite_GenericArguments.cpp)
         void setupSharedProgramTests();  // MYT-719 (LibraryTestSuite_SharedPrograms.cpp)
         void setupAsyncUnloadTests();  // MYT-719 (LibraryTestSuite_AsyncUnload.cpp)

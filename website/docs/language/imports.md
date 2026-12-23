@@ -100,13 +100,14 @@ Functions may share a name with a library's. A call in the program runs the prog
 
 ## Cycles
 
-A file may not import itself, directly or through other files. The error names the import that closes the circle:
+A file may not import itself, directly or through other files. The error is at the import that closes the circle:
 
 ```text
-Circular import detected: ./b.mt
+error[MT-E7001]: Circular import detected: ./a.mt
+  --> b.mt:1:1
 ```
 
-It is the same error whether the program is run, compiled with `--compile` or built with `--build`, and the language server shows it at the import that leads into the circle. To see every file of the circle, use `mType --deps --cycles` with a project. Move what the files share into a file of its own to break it.
+It is the same error whether the program is run, compiled with `--compile` or built with `--build`, and the language server reports it too. If the import that closes the circle is in another file, the editor marks the import that leads there and links to the closing one. To see every file of the circle, use `mType --deps --cycles` with a project. Move what the files share into a file of its own to break it.
 
 Two files that import the same third file are not circular: each file is compiled once.
 
