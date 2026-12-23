@@ -28,7 +28,8 @@ namespace json
                                           const std::string& className);
 
         value::Value deserializeArray(const std::shared_ptr<JsonValue>& json,
-                                       const std::string& elementType = "");
+                                       const std::string& elementType = "",
+                                       const std::string& context = "");
 
         void populateInstanceFields(
             std::shared_ptr<runtimeTypes::klass::ObjectInstance>& instance,
@@ -43,8 +44,12 @@ namespace json
             std::shared_ptr<runtimeTypes::klass::ObjectInstance>& instance,
             const std::shared_ptr<JsonValue>& json);
 
+        // The type `field`, which `owner` (`classDef` or an ancestor)
+        // declares, has in `instance`: its type parameters replaced.
         std::string resolveFieldType(
             const std::shared_ptr<runtimeTypes::klass::FieldDefinition>& field,
+            const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& owner,
+            const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
             const std::shared_ptr<runtimeTypes::klass::ObjectInstance>& instance);
 
         value::Value convertToFieldType(
