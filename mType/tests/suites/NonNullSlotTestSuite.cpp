@@ -148,6 +148,8 @@ namespace tests::testSuite
                  returned("Red"));
         addError("Cast: As An Argument", "myt735CastNullableArgument.mt",
                  passed("weigh", "Apple"));
+        addError("Cast: To A Class With A One-Letter Name", "myt735CastNullableOneLetterClass.mt",
+                 passed("weigh", "A"));
         addError("Cast: A Field Of It", "myt735CastNullableMember.mt",
                  "Cannot access field 'grams' on nullable receiver");
         addAllowed("Casts Of Narrowed Values And To Nullable Targets", "myt735CastKeepsNullable.mt");

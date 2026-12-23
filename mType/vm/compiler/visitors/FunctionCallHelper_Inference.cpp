@@ -305,7 +305,9 @@ namespace vm::compiler::visitors
             expectedType = ::types::TypeConversionUtils::stripNullable(expectedType);
             if (!expectedIsNullable)
             {
-                bool isGenericParam = ::types::TypeConversionUtils::isGenericTypeParameter(expectedType);
+                // Not a class that is called `A`.
+                const bool isGenericParam = ::types::TypeConversionUtils::isGenericTypeParameter(expectedType) &&
+                    !ctx.env->findClass(expectedType) && !ctx.env->findInterface(expectedType);
                 if (!isGenericParam && argIsNullable)
                 {
                     throw errors::TypeException(
