@@ -10,8 +10,8 @@ namespace value
     /**
      * @brief Interface for multi-dimensional array types
      *
-     * Provides a polymorphic interface for FlatMultiArray, SparseMultiArray,
-     * and FlatMultiObjectArray, eliminating the need for type-checking with
+     * Provides a polymorphic interface for FlatMultiArray and
+     * SparseMultiArray, eliminating the need for type-checking with
      * std::holds_alternative and std::get throughout the evaluator.
      *
      * Design Principles:

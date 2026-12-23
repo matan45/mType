@@ -22,7 +22,7 @@ sidebar_position: 8
 | `Library` | A loaded `.mtcLib`, or the main program: its classes and interfaces, classes by annotation; `load(path)` and `unload(name)`. |
 | `Array` | Arrays of a type known at run time: `newInstance`, `getLength`, `get`, `set` (`lib/reflect/Array.mt`). |
 
-`import * from "lib/reflect/Class.mt";` is enough: `Class.mt` holds `Class`, `Field`, `Method`, `Constructor`, `Parameter`, `Annotation` and `Library` (they name each other, and an import cycle is an error), and it imports `AccessibleObject`, `Modifier` and the exceptions reflection throws. `Field.mt`, `Method.mt`, `Constructor.mt`, `Parameter.mt`, `Annotation.mt` and `Library.mt` import it, so importing any of them works too; `Array` is in `Array.mt`, which imports `Class.mt`. A primitive literal is not an `Object` in mType: pass a box (`new Int(5)`) or an `Object[]` element where a reflection method takes an `Object`.
+A program that only calls `getClass()` needs no import: the compiler [brings the library in](#getclass-without-an-import). To name the other types, or to call `Class::forName`, `import * from "lib/reflect/Class.mt";` is enough: `Class.mt` holds `Class`, `Field`, `Method`, `Constructor`, `Parameter`, `Annotation` and `Library` (they name each other, and an import cycle is an error), and it imports `AccessibleObject`, `Modifier` and the exceptions reflection throws. `Field.mt`, `Method.mt`, `Constructor.mt`, `Parameter.mt`, `Annotation.mt` and `Library.mt` import it, so importing any of them works too; `Array` is in `Array.mt`, which imports `Class.mt`. A primitive literal is not an `Object` in mType: pass a box (`new Int(5)`) or an `Object[]` element where a reflection method takes an `Object`.
 
 ## Getting a Class
 
@@ -56,7 +56,7 @@ if (element != null) {
 }
 ```
 
-Every value answers `getClass()` with its runtime class, whatever its static type: an object or value object its class (closed for a generic instance), a raw `int`, `float`, `bool` or `string` its box class, an array its array `Class`, a lambda the one `lambda` class. `getClass()` is built in (it compiles to one native call; `Object.getClass()` is final) and needs the `Class.mt` import.
+Every value answers `getClass()` with its runtime class, whatever its static type: an object or value object its class (closed for a generic instance), a raw `int`, `float`, `bool` or `string` its box class, an array its array `Class`, a lambda the one `lambda` class. `getClass()` is built in: it compiles to one native call, and `Object.getClass()` is final.
 
 ```mtype fixture=reflect/getClassOfValues.mt
 import * from "lib/reflect/Class.mt";
@@ -80,6 +80,23 @@ print(s.getClass() == Class::forName("Square"));        // true: one Class per t
 print(counts.getClass().getName());                     // int[]
 print(n.getClass().getName());                          // Int: a raw int's box class
 ```
+
+### getClass() without an import
+
+When a program (or a file it imports) calls `getClass()` with no arguments and imports `lib/reflect` nowhere, the compiler adds the import of `Class.mt` itself, as if it stood at the top of the main file. All of its names are then usable, `Class c = x.getClass();` included. A program without such a call is not affected. The library is looked for in this order:
+
+1. the library folder of a standard library file the program already imports,
+2. the project's search paths, then its aliases by name,
+3. the folder in the environment variable `MTYPE_LIB`,
+4. the `lib` folder beside the `mType` executable (the release archives have one).
+
+A library folder holds `reflect/Class.mt` or, as mTypeLib does, `core/reflect/Class.mt`. The library is compiled in: a `.mtc`, a `.mtcLib` and a `--build --exe` program run without it.
+
+| Error | Fix |
+|---|---|
+| `getClass() returns a Class: import lib/reflect/Class.mt to use it (...)` | No library was found. The text in parentheses is the import to add when there is a library folder above the file, else what was searched. |
+| `class 'Field' has the name of a class of the reflection library (...)` | The library's classes are ordinary classes, so a program that calls `getClass()` cannot declare its own `Class`, `Field`, `Method`, `Exception`, ... Rename it. |
+| `two standard libraries in one program: ...` | Files of two copies of the library are imported. Import everything from one. |
 
 ## Kinds and assignability
 

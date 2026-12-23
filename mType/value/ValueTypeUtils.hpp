@@ -28,7 +28,7 @@ namespace value {
          * and multi-dimensional arrays.
          *
          * Special handling for:
-         * - Multi-dimensional arrays (FlatMultiArray, SparseMultiArray, FlatMultiObjectArray)
+         * - Multi-dimensional arrays (FlatMultiArray, SparseMultiArray)
          * - Lambda values (both LambdaValue and BytecodeLambda)
          * - Promise values (treated as OBJECT type)
          * - Null values (nullptr_t mapped to NULL_TYPE)

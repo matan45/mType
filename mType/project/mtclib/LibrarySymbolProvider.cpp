@@ -3,6 +3,7 @@
 #include "../../services/LoadedAnnotations.hpp"
 #include "../../services/LoadedDefinitionFacts.hpp"
 #include "../../services/LoadedSourceFiles.hpp"
+#include "../../services/ParentRelinker.hpp"
 #include "../../validation/AnnotationValidator.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../environment/registry/InterfaceDefinition.hpp"
@@ -264,6 +265,10 @@ namespace project::mtclib
                 });
         }
 
+        // MYT-719: classes registered before this library that extend its
+        // classes (the main program's) get their parent now.
+        services::ParentRelinker::relink(*classRegistry);
+
         // MYT-611: with every stub populated and linked.
         services::LoadedDefinitionFacts::restoreTrivialConstructors(program.getClasses(), classMap);
 
@@ -328,6 +333,10 @@ namespace project::mtclib
         for (const auto& [name, funcMeta] : program.getFunctions()) {
             // Skip internal/compiler-generated functions
             if (name.find("__") == 0) continue;
+            // A program lists the natives it was compiled against, without
+            // their parameters: a stub would hide the real `print` from a
+            // call outside a class.
+            if (funcMeta.isNative) continue;
             // Skip if not in filter (when filter is active)
             if (!filter.empty() && filter.find(name) == filter.end()) continue;
             // Skip if already registered (a name added twice would be an

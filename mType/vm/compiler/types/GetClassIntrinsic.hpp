@@ -2,6 +2,7 @@
 
 #include <memory>
 #include "../../../ast/NodeClassesDeclaration.hpp"
+#include "../../../constants/StdlibContract.hpp"
 #include "../../../errors/SourceLocation.hpp"
 
 namespace environment
@@ -24,13 +25,14 @@ namespace vm::compiler::types
      * lib/Object.mt is imported. Object.getClass() is final, so no class can
      * declare its own (0-argument) getClass.
      *
-     * The script must import lib/reflect/Class.mt; otherwise the call does
-     * not compile.
+     * The program needs lib/reflect's Class. When it does not import it,
+     * services::ImplicitReflectionImport adds the import before compilation,
+     * or reports that no standard library was found (MYT-718).
      */
     class GetClassIntrinsic
     {
     public:
-        static constexpr const char* METHOD = "getClass";
+        static constexpr const char* METHOD = constants::stdlib::reflect::GET_CLASS;
         static constexpr const char* NATIVE = "__reflect_getClassMirror";
         static constexpr const char* RESULT_CLASS = "Class";
 
@@ -43,6 +45,7 @@ namespace vm::compiler::types
         static bool reflectionLibraryLoaded(const environment::Environment& env);
 
         /// Throws the compile error for a getClass() call without lib/reflect.
+        /// Reached only when BytecodeCompiler is driven without the import step.
         static void requireReflectionLibrary(const environment::Environment& env, const errors::SourceLocation& location);
     };
 }

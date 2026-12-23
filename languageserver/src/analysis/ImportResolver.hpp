@@ -7,6 +7,8 @@
 #include <unordered_map>
 #include <memory>
 #include "../../../mType/environment/Environment.hpp"
+#include "../../../mType/errors/SourceLocation.hpp"
+#include "../../../mType/util/ReflectionLibraryErrors.hpp"
 #include "../DocumentManager.hpp"
 #include "../utils/ProjectConfigProvider.hpp"
 #include "ImportSummary.hpp"
@@ -121,6 +123,11 @@ private:
         // imports' names and aliases; and whether it is opaque (see above).
         std::unordered_set<std::string> declaredNames;
         bool closureOpaque = false;
+        // MYT-718 — its first getClass() call, whether it is lib/reflect's
+        // Class.mt, and the classes and interfaces it declares.
+        std::optional<errors::SourceLocation> getClassCall;
+        bool reflectionLibrary = false;
+        std::vector<util::DeclaredType> types;
     };
 
     bool collectVisibleNames(const std::string& path, std::unordered_set<std::string>& names,
@@ -138,6 +145,20 @@ private:
     bool mergeFile(const std::string& path, MergeTarget& target,
                    std::unordered_set<std::string>& visited);
     const FileEntry* loadEntry(const std::string& path);
+
+    // MYT-718 — ImportResolver_Reflection.cpp. The compiler's
+    // services::ImplicitReflectionImport for a document: when it or a merged
+    // file calls getClass() and no import brings lib/reflect, merges the
+    // library's Class.mt too.
+    void mergeImplicitReflection(const Document& doc, bool astIsCurrent, MergeTarget& target,
+                                 std::unordered_set<std::string>& visited, ImportSummary& summary);
+    std::optional<errors::SourceLocation> importedGetClassCall(const std::unordered_set<std::string>& visited) const;
+    std::string importedReflectionLibrary(const std::unordered_set<std::string>& visited) const;
+    std::optional<util::LibraryNameClash> reflectionClash(const Document& doc, const std::string& classFile,
+                                                          const std::unordered_set<std::string>& visited);
+    void collectClosure(const std::string& path, std::unordered_set<std::string>& closure);
+    util::StandardLibrarySearch librarySearch(const std::string& docPath,
+                                              const std::unordered_set<std::string>& visited) const;
     std::optional<FileEntry> parseEntry(const std::string& path) const;
     bool readSource(const std::string& path, std::string& out) const;
     std::string resolveTarget(const std::string& fromFilePath,

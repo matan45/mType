@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <iostream>
 #include "BytecodeExecutor.hpp"
+#include "ImplicitReflectionImport.hpp"
 #include "ImportManager.hpp"
 #include "OptimizationService.hpp"
 #include "ScriptAPI.hpp"
@@ -28,47 +29,7 @@ namespace services
 
     void BytecodeService::compileToFile(const std::string& sourceFile, const std::string& outputFile)
     {
-        using namespace lexer;
-        using namespace parser;
-        using namespace vm::compiler;
-
-        Lexer lexer(sourceFile);
-        auto importManager = std::make_unique<ImportManager>();
-        std::filesystem::path scriptPath(sourceFile);
-        std::string baseDir = scriptPath.parent_path().string();
-        importManager->setBaseDirectory(baseDir);
-
-        // Anchor imports in the main file to its own resolved location.
-        std::string canonicalPath = std::filesystem::canonical(sourceFile).string();
-        importManager->setCurrentFilePath(canonicalPath);
-
-        ImportManager* importMgrPtr = importManager.get();
-
-        Parser parser(lexer, std::move(importManager));
-        auto ast = parser.parseProgram();
-
-        environment->setImportManager(importMgrPtr);
-        importMgrPtr->resolveAllImports(ast.get());
-
-        ast = optimizationService->applyOptimizations(std::move(ast), environment);
-
-        // Skip strict validation: the AST optimizer may have removed unused methods.
-        BytecodeCompiler bytecodeCompiler(environment, true);
-        auto program = bytecodeCompiler.compile(ast.get());
-
-        program.setSourceFilePath(sourceFile);
-
-        std::ofstream outFile(outputFile, std::ios::binary);
-        if (!outFile)
-        {
-            throw std::runtime_error("Could not open output file: " + outputFile);
-        }
-        program.serialize(outFile);
-        outFile.close();
-
-        std::cout << "Successfully compiled to " << outputFile << "\n";
-        std::cout << "  Instructions: " << program.getInstructionCount() << "\n";
-        std::cout << "  Classes: " << program.getClasses().size() << "\n";
+        compileToFile(sourceFile, outputFile, ImportConfig{});
     }
 
     void BytecodeService::compileToFile(const std::string& sourceFile, const std::string& outputFile,
@@ -87,6 +48,7 @@ namespace services
         importManager->setSearchPaths(importConfig.searchPaths);
         importManager->setPathAliases(importConfig.aliases);
 
+        // Anchor imports in the main file to its own resolved location.
         std::string canonicalPath = std::filesystem::canonical(sourceFile).string();
         importManager->setCurrentFilePath(canonicalPath);
 
@@ -97,9 +59,11 @@ namespace services
 
         environment->setImportManager(importMgrPtr);
         importMgrPtr->resolveAllImports(ast.get());
+        ImplicitReflectionImport::apply(ast.get(), *importMgrPtr, *environment);
 
         ast = optimizationService->applyOptimizations(std::move(ast), environment);
 
+        // Skip strict validation: the AST optimizer may have removed unused methods.
         BytecodeCompiler bytecodeCompiler(environment, true);
         auto program = bytecodeCompiler.compile(ast.get());
 
@@ -161,9 +125,8 @@ namespace services
             : std::make_unique<BytecodeProgram>(BytecodeProgram::deserialize(inFile));
         inFile.close();
 
-        registerAnnotationsFromMetadata(program->getAnnotationDeclarations());
-        registerClassesFromMetadata(program->getClasses(), program.get());
-        registerInterfacesFromMetadata(program->getInterfaces());
+        registerDefinitions(*program);
+        completeDefinitions(*program, MissingParent::ACCEPT);
 
         if (vm)
         {
@@ -183,9 +146,8 @@ namespace services
     {
         auto result = std::make_unique<vm::bytecode::BytecodeProgram>(std::move(program));
 
-        registerAnnotationsFromMetadata(result->getAnnotationDeclarations());
-        registerClassesFromMetadata(result->getClasses(), result.get());
-        registerInterfacesFromMetadata(result->getInterfaces());
+        registerDefinitions(*result);
+        completeDefinitions(*result, MissingParent::ACCEPT);
 
         if (vm)
         {
@@ -215,13 +177,15 @@ namespace services
     }
 
     std::unique_ptr<vm::bytecode::BytecodeProgram> BytecodeService::loadFromProgram(
-        vm::bytecode::BytecodeProgram program)
+        vm::bytecode::BytecodeProgram program, bool librariesFollow)
     {
         auto result = std::make_unique<vm::bytecode::BytecodeProgram>(std::move(program));
 
-        registerAnnotationsFromMetadata(result->getAnnotationDeclarations());
-        registerClassesFromMetadata(result->getClasses(), result.get());
-        registerInterfacesFromMetadata(result->getInterfaces());
+        registerDefinitions(*result);
+        if (!librariesFollow)
+        {
+            completeDefinitions(*result, MissingParent::ACCEPT);
+        }
 
         if (vm)
         {

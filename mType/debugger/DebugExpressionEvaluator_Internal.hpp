@@ -12,7 +12,6 @@
 #include "../value/SparseMultiArray.hpp"
 #include "../value/StringPool.hpp"
 #include "../value/ValueShim.hpp"
-#include "../value/arrays/object/FlatMultiObjectArray.hpp"
 #include "../vm/runtime/utils/CheckedArithmetic.hpp"
 
 namespace debugger::detail
@@ -272,11 +271,6 @@ namespace debugger::detail
         {
             auto arr = value::asSparseMultiArray(receiver);
             return arr->get(index);
-        }
-        if (value::isFlatMultiObjectArray(receiver))
-        {
-            auto arr = value::asFlatMultiObjectArray(receiver);
-            return arr->getLinear(index);
         }
 
         throw std::runtime_error("Index access requires an array receiver");

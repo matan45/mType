@@ -20,7 +20,6 @@
 #include "../value/NativeArray.hpp"
 #include "../value/FlatMultiArray.hpp"
 #include "../value/SparseMultiArray.hpp"
-#include "../value/arrays/object/FlatMultiObjectArray.hpp"
 #include "../value/StringPool.hpp"
 #include "../value/ValueShim.hpp"
 
@@ -138,12 +137,6 @@ namespace debugger
                 if (!arr) return std::string{"[null]"};
                 return formatDimsLabel(arr->getDimensions(), "sparse");
             }
-            if (value::isFlatMultiObjectArray(val))
-            {
-                auto arr = value::asFlatMultiObjectArray(val);
-                if (!arr) return std::string{"[null]"};
-                return formatDimsLabel(arr->getDimensions(), "objects");
-            }
             if (value::isPromise(val) || value::isPromiseInt(val))
             {
                 return std::string{"<promise>"};
@@ -190,10 +183,6 @@ namespace debugger
             if (value::isSparseMultiArray(val))
             {
                 return std::string{"SparseArray"};
-            }
-            if (value::isFlatMultiObjectArray(val))
-            {
-                return std::string{"ObjectArray"};
             }
             return std::nullopt;
         }
@@ -385,11 +374,6 @@ namespace debugger
             else if (value::isSparseMultiArray(val))
             {
                 collectSparseMultiArrayChildren(val, toVar, children);
-            }
-            else if (value::isFlatMultiObjectArray(val))
-            {
-                collectFlatMultiChildren(value::asFlatMultiObjectArray(val),
-                                         "FlatMultiObjectArray", toVar, children);
             }
             else if (value::isAnyObject(val))
             {

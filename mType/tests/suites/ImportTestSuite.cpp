@@ -358,5 +358,13 @@ namespace tests::testSuite
         addTestFromFile("Import Circular Via Interface Extends Error",
                         "mType/tests/testFiles/import/error/importCircularViaInterfaceExtends.mt",
                         TestType::ERROR_EXPECTED);
+
+        // MYT-718: a selective import is checked when its file is already compiled.
+        addTestFromFile("MYT-718 Missing Symbol In A Second Import",
+                        "mType/tests/testFiles/import/error/myt718MissingSymbolSecondImport.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot import 'Nope' from '../pass/myt718/Annotations.mt': Symbol not found");
+        addOutputVerificationTest("MYT-718 Selective Import Of An Annotation",
+                        "mType/tests/testFiles/import/pass/myt718SelectiveAnnotation.mt");
     }
 }

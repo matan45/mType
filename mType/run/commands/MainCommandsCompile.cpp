@@ -48,6 +48,8 @@ namespace runMain::commands
             std::cout << "Compiling " << sourceFile << " to " << outputFile << "...\n";
 
             services::ScriptInterpreter interpreter(constants::ExecutionMode::BYTECODE_VM);
+            // The .mtproj a direct run of the file would use (MYT-718).
+            interpreter.tryLoadAmbientProject(sourceFile);
             interpreter.compileToFile(sourceFile, outputFile);
             return 0;
         }

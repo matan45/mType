@@ -54,6 +54,9 @@ namespace services
         std::unique_ptr<ScriptAPI> scriptAPI;
         std::unique_ptr<ExecutionStrategy> executionStrategy;
         std::unique_ptr<vm::bytecode::BytecodeProgram> cachedBytecodeProgram;  // Keep compiled program alive for C++ API calls
+        // MYT-719: loadFromProgram(p, false) registered the program; its
+        // definitions are completed once its libraries are loaded.
+        bool definitionsPending = false;
         std::unique_ptr<vm::runtime::LibraryLoader> libraryLoader;  // Library loading support
         std::shared_ptr<project::mtclib::TransitiveDependencyLoader> transitiveDependencyLoader;
 
@@ -62,6 +65,7 @@ namespace services
 
         // Script parsing and setup helpers
         std::pair<std::unique_ptr<ast::ASTNode>, std::unique_ptr<ImportManager>> parseScriptFile(const std::string& filename);
+        void allowDeclaredSearchPaths(ImportManager& importManager) const;
         value::Value executeScriptAST(std::unique_ptr<ast::ASTNode> ast);
 
         // Constructor helper
@@ -98,7 +102,8 @@ namespace services
         bool tryLoadAmbientProject(const std::string& scriptPath);
         void parseAndRegisterClasses(const std::string& filename);
 
-        // Bytecode compilation and execution
+        // Bytecode compilation and execution. The first form also resolves
+        // imports through the project tryLoadAmbientProject() found, if any.
         void compileToFile(const std::string& sourceFile, const std::string& outputFile);
         void compileToFile(const std::string& sourceFile, const std::string& outputFile,
                           const std::vector<std::string>& searchPaths,
@@ -106,7 +111,8 @@ namespace services
         void runCompiledBytecode(const std::string& bytecodeFile);
         void loadCompiledBytecode(const std::string& bytecodeFile);  // Load without executing
         void loadFromProgram(vm::bytecode::BytecodeProgram program,
-                             bool runStaticInitializers = true);  // Load from in-memory program
+                             bool runStaticInitializers = true);  // Load from in-memory program; false: libraries
+                                                                  // follow, then runStaticInitializersForLoadedPrograms()
         void runFromProgram(vm::bytecode::BytecodeProgram program);   // Load and execute in-memory program
         void loadLibrary(const std::string& mtcLibPath);             // Load a .mtcLib library
         void loadLibraryWithDependencies(const std::string& mtcLibPath);  // Load with transitive deps

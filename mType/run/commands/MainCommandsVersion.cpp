@@ -37,6 +37,7 @@ namespace runMain::commands
         std::cout << "  " << argv[0] << " --profile=full <script.mt> - Run with full profiler (timing + call graph + opcodes)\n";
         std::cout << "  " << argv[0] << " --profile-output=json      - Output profiler report as JSON\n";
         std::cout << "  " << argv[0] << " --no-color                 - Disable colored diagnostic output (also: NO_COLOR env var)\n";
+        std::cout << "  MTYPE_LIB env var            - Standard library folder for getClass() without an import\n";
         std::cout << "  " << argv[0] << " --color=always|auto|never  - Force color mode (default: auto / TTY-detect)\n";
         std::cout << "  " << argv[0] << " --compile <script.mt>      - Compile to bytecode file (.mtc)\n";
         std::cout << "  " << argv[0] << " --run-cached <file.mtc>    - Run pre-compiled bytecode file\n";

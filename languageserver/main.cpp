@@ -32,10 +32,13 @@ int main(int argc, char* argv[]) {
     #endif
 
     try {
-        mtype::lsp::MTypeLanguageServer server;
-        server.run();
+        mtype::lsp::MTypeLanguageServer server(std::cin, std::cout);
+        return server.run();
     } catch (const std::exception& e) {
         std::cerr << "Fatal error: " << e.what() << std::endl;
+        return 1;
+    } catch (...) {
+        std::cerr << "Fatal error: unknown exception" << std::endl;
         return 1;
     }
 

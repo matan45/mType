@@ -3,6 +3,8 @@
 #include "../imports/ImportOrganizer.hpp"
 #include "../utils/TokenOffsets.hpp"
 
+#include "../../../mType/ast/nodes/statements/ProgramNode.hpp"
+#include "../../../mType/constants/StdlibContract.hpp"
 #include "../../../mType/token/TokenType.hpp"
 
 #include <unordered_set>
@@ -43,6 +45,14 @@ bool isReferenced(const std::unordered_set<std::string>& used, const imports::Im
     return used.count(name.name) > 0 || (!name.alias.empty() && used.count(name.alias) > 0);
 }
 
+// MYT-718 — getClass() needs lib/reflect's Class without naming it. An import
+// of it that was written stays: it may be the only way to the library.
+bool callsGetClass(const Document& doc) {
+    const auto* program = doc.ast.empty() ? nullptr
+        : dynamic_cast<const ast::nodes::statements::ProgramNode*>(doc.ast.front().get());
+    return program && program->getFirstGetClassCall().has_value();
+}
+
 } // namespace
 
 CodeAction CodeActionHandler::organizeImportsAction(const std::string& uri) {
@@ -59,6 +69,7 @@ CodeAction CodeActionHandler::organizeImportsAction(const std::string& uri) {
         std::unordered_set<std::string> used;
         if (canRemoveImports(*doc)) {
             used = referencedNames(*doc, statements);
+            if (callsGetClass(*doc)) used.insert(constants::stdlib::reflect::CLASS);
             options.removeStatement = [this, &uri, &used](const imports::ImportStatement& st) {
                 for (const auto& name : st.names) {
                     if (isReferenced(used, name)) return false;

@@ -86,8 +86,7 @@ const char* kDogClass =
     "}\n";
 
 // A 3,000-line document: Dog plus 100 thirty-line functions (101 top-level
-// statements, well under Parser::parseProgram's 1000-statement cap). The
-// last function ends with `tail` as its final statement line.
+// statements). The last function ends with `tail` as its final statement line.
 std::string largeFixture(const std::string& tail) {
     std::string source = kDogClass;
     for (int f = 0; f < 100; ++f) {

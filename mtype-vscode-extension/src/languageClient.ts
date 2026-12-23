@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 import {
     LanguageClient,
     LanguageClientOptions,
+    RevealOutputChannelOn,
     ServerOptions,
     TransportKind
 } from 'vscode-languageclient/node';
@@ -144,7 +145,11 @@ export function activateLanguageServer(context: vscode.ExtensionContext): void {
                 vscode.workspace.createFileSystemWatcher('**/mt_modules/**/mtpkg.json')
             ]
         },
-        outputChannel
+        outputChannel,
+        // The server answers a failed request with an error (MYT-667). Requests
+        // like completion run on every keystroke, so log them to the channel
+        // instead of also raising a popup each time.
+        revealOutputChannelOn: RevealOutputChannelOn.Never
     };
 
     // Create the language client

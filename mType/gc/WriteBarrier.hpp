@@ -31,7 +31,6 @@ namespace gc
             if (value::isNativeArray(val))           return value::asNativeArray(val).get();
             if (value::isFlatMultiArray(val))        return value::asFlatMultiArray(val).get();
             if (value::isSparseMultiArray(val))      return value::asSparseMultiArray(val).get();
-            if (value::isFlatMultiObjectArray(val))  return value::asFlatMultiObjectArray(val).get();
             return nullptr;
         case value::ValueType::LAMBDA:
             return value::asLambda(val).get();

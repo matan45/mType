@@ -3,6 +3,7 @@
 #include "ParseContext.hpp"
 #include "../services/ImportManager.hpp"
 #include "../ast/nodes/statements/ProgramNode.hpp"
+#include "../errors/ParseException.hpp"
 
 namespace parser
 {
@@ -34,23 +35,23 @@ namespace parser
     {
         auto program = std::make_unique<ProgramNode>(tokenStream->location());
 
-        int iterationCount = 0;
         while (!tokenStream->isAtEnd())
         {
-            iterationCount++;
-
-            if (iterationCount > 1000)
-            {
-                break;
-            }
-
+            const SourceLocation start = tokenStream->location();
             auto statement = parseStatement();
             if (statement)
             {
                 program->addStatement(std::move(statement));
             }
+            else if (tokenStream->location().getLine() == start.getLine() &&
+                     tokenStream->location().getColumn() == start.getColumn() && !tokenStream->isAtEnd())
+            {
+                // Every statement consumes a token; looping here would never end.
+                throw ParseException("Unexpected token", start);
+            }
         }
 
+        program->setFirstGetClassCall(context->getFirstGetClassCall());
         return program;
     }
 

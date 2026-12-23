@@ -2,7 +2,7 @@
 
 #include <string>
 #include <nlohmann/json.hpp>
-#include <sstream>
+#include <ostream>
 
 using json = nlohmann::json;
 
@@ -40,31 +40,6 @@ public:
         return formatMessage(notification);
     }
 
-    static std::string readMessage(std::istream& in) {
-        std::string line;
-        int contentLength = 0;
-
-        // Read headers
-        while (std::getline(in, line)) {
-            if (line == "\r" || line.empty()) {
-                break;
-            }
-            if (line.find("Content-Length: ") == 0) {
-                contentLength = std::stoi(line.substr(16));
-            }
-        }
-
-        if (contentLength == 0) {
-            return "";
-        }
-
-        // Read content
-        std::string content(contentLength, '\0');
-        in.read(&content[0], contentLength);
-
-        return content;
-    }
-
     static void writeMessage(std::ostream& out, const std::string& message) {
         out << "Content-Length: " << message.length() << "\r\n\r\n";
         out << message;
@@ -73,7 +48,9 @@ public:
 
 private:
     static std::string formatMessage(const json& j) {
-        return j.dump();
+        // Invalid UTF-8 (a path or source text in another encoding) becomes
+        // U+FFFD: throwing here would lose the reply.
+        return j.dump(-1, ' ', false, json::error_handler_t::replace);
     }
 };
 

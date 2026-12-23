@@ -1,5 +1,6 @@
 #include "ExpressionParser.hpp"
 #include <cstddef>
+#include <exception>
 #include "LambdaParser.hpp"
 #include "TypeParser.hpp"
 #include "utilities/ParserUtils.hpp"
@@ -30,6 +31,7 @@
 #include "../ast/nodes/statements/AssignmentNode.hpp"
 #include "../ast/nodes/statements/IndexAssignmentNode.hpp"
 #include "../ast/nodes/statements/MemberAssignmentNode.hpp"
+#include "../constants/StdlibContract.hpp"
 #include "../errors/MissingSemicolonException.hpp"
 #include "../errors/ParseException.hpp"
 
@@ -176,7 +178,7 @@ namespace parser
 
     std::unique_ptr<ASTNode> ExpressionParser::parseTernary()
     {
-        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState());
+        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState(), tokenStream.current().location);
 
         auto expr = parseLogicalOr();
 
@@ -290,21 +292,26 @@ namespace parser
         std::function<std::unique_ptr<ASTNode>()> parseNext,
         const std::vector<TokenType>& operators)
     {
-        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState());
+        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState(), tokenStream.current().location);
 
+        // Thrown only after the handler has ended: MSVC keeps the native stack
+        // of a handler that throws, and with ten of these levels per
+        // parenthesis the depth limit's own error overflowed it.
+        std::exception_ptr failure;
         try
         {
             return ParserUtils::parseBinaryOperators(tokenStream, parseNext, operators);
         }
         catch (const ParseException&)
         {
-            throw;
+            failure = std::current_exception();
         }
         catch (const std::exception& e)
         {
-            throw ParseException("Binary operator parsing failed: " + std::string(e.what()),
-                                 tokenStream.current().location);
+            failure = std::make_exception_ptr(ParseException(
+                "Binary operator parsing failed: " + std::string(e.what()), tokenStream.current().location));
         }
+        std::rethrow_exception(failure);
     }
 
     // ============================================================
@@ -313,7 +320,7 @@ namespace parser
 
     std::unique_ptr<ASTNode> ExpressionParser::parseUnary()
     {
-        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState());
+        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState(), tokenStream.current().location);
 
         if (canParseCast())
         {
@@ -651,7 +658,7 @@ namespace parser
 
     std::unique_ptr<ASTNode> ExpressionParser::parsePostfix()
     {
-        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState());
+        ParserContextState::RecursionDepthGuard depthGuard(context.getContextState(), tokenStream.current().location);
 
         auto expr = parsePrimary();
         return parsePostfixOperations(std::move(expr));
@@ -780,6 +787,10 @@ namespace parser
             }
 
             expectToken(TokenType::RPAREN);
+            if (memberName == constants::stdlib::reflect::GET_CLASS && arguments.empty() && genericTypeArguments.empty())
+            {
+                context.noteGetClassCall(location);
+            }
             return std::make_unique<MethodCallNode>(std::move(object), memberName, std::move(arguments),
                                                     false, genericTypeArguments, location, isSafe);
         }
@@ -1072,6 +1083,10 @@ namespace parser
             if (tokenStream.check(TokenType::LPAREN))
             {
                 std::vector<std::unique_ptr<ASTNode>> arguments = parseArgumentsWithParentheses();
+                if (memberName == constants::stdlib::reflect::GET_CLASS && arguments.empty())
+                {
+                    context.noteGetClassCall(superLocation);
+                }
 
                 return std::make_unique<SuperMethodCallNode>(
                     memberName, std::move(arguments), superLocation);

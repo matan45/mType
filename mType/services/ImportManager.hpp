@@ -38,6 +38,10 @@ namespace services
         // are added for workspace member projects.
         std::vector<std::string> allowedRoots;
 
+        // MYT-718: the standard library folders the compiler itself imports
+        // from. Accepted beside allowedRoots, but never turn containment on.
+        std::vector<std::string> trustedDirectories;
+
         // Current file being processed (for resolving relative imports)
         std::string currentFilePath;
 
@@ -69,6 +73,19 @@ namespace services
         // workspace builds to allow cross-project imports between member
         // projects while maintaining path-traversal protection.
         void addAllowedRoot(const std::string& root);
+
+        // MYT-718: accept imports from the standard library folder the
+        // compiler chose. Unlike addAllowedRoot, does not opt an ad-hoc script
+        // in to containment.
+        void trustDirectory(const std::string& directory);
+
+        // The project root imports must stay inside; empty without containment.
+        std::string getProjectRoot() const;
+
+        // The search paths in order and the alias targets by alias name, as
+        // directories resolved against the base directory.
+        std::vector<std::string> searchDirectories() const;
+        std::vector<std::string> aliasDirectories() const;
 
         // Get/Set current file path (for nested import resolution)
         std::string getCurrentFilePath() const;
