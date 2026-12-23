@@ -210,5 +210,10 @@ namespace tests::testSuite
         // The chosen constructor and overload survive the .mtc form.
         addMtcRoundTripTest("MYT-721 Most Specific Constructor Runs (.mtc)", passPath + "myt721ConstructorChoice.mt");
         addMtcRoundTripTest("MYT-721 super(...), this(...) And super.m(...) (.mtc)", passPath + "myt721SuperAndThis.mt");
+
+        addOutputVerificationTest("MYT-721 Free Overloads With Different Return Types",
+                        passPath + "myt721FreeOverloadReturnTypes.mt");
+        addMtcRoundTripTest("MYT-721 Free Overloads With Different Return Types (.mtc)",
+                        passPath + "myt721FreeOverloadReturnTypes.mt");
     }
 }
