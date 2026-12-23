@@ -9,6 +9,7 @@
 #include "../../../errors/SourceLocation.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
+#include "../utils/EqualsOverload.hpp"
 #include "../utils/NativeObjectMethods.hpp"
 
 namespace vm::runtime
@@ -86,11 +87,14 @@ namespace vm::runtime
 
         const auto [method, ownerName] = findSuperMethod(*classDef, methodName, argCount);
 
-        const MethodBody body = method ? findMethodBody(*method, ownerName) : MethodBody{};
+        // An `equals(Point other)` does not run on another object (EqualsOverload).
+        const bool runsObjectEquals = utils::EqualsOverload::rejects(
+            methodName, {method, ownerName, std::string()}, *instanceRaw, args.span(), environment);
+        const MethodBody body = method && !runsObjectEquals ? findMethodBody(*method, ownerName) : MethodBody{};
 
         // MYT-726: Object's own toString / equals / hashCode run natively, as a
         // call on the object does (lib/Object.mt's bodies when it is imported).
-        if (!body.function && (!method || ownerName == "Object")) {
+        if (!body.function && (!method || runsObjectEquals || ownerName == "Object")) {
             value::Value result;
             if (utils::NativeObjectMethods::tryInvoke(thisValue, *instanceRaw,
                                                       runtimeTypes::klass::SignatureUtils::extractSimpleName(methodName),

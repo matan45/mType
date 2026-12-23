@@ -2,13 +2,14 @@
 #include <memory>
 #include <span>
 #include <string>
+#include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../value/ValueType.hpp"
 
 namespace environment { class Environment; }
 namespace runtimeTypes::klass
 {
-    class ClassDefinition;
     class MethodDefinition;
+    class ObjectInstance;
 }
 
 namespace vm::runtime::utils
@@ -17,7 +18,8 @@ namespace vm::runtime::utils
      * A class with `equals(Point other)` and no `equals(Object)` runs the
      * former for a call through Object or a type parameter. It must not when
      * the argument is no Point: the body reads Point's fields. Object's own
-     * equals answers then.
+     * equals answers then. For `equals(T other)` the argument must be what
+     * the receiver binds T to, or else T's bound.
      */
     class EqualsOverload
     {
@@ -27,17 +29,21 @@ namespace vm::runtime::utils
         [[nodiscard]] static bool needsArgumentCheck(const std::string& callName,
                                                      const runtimeTypes::klass::MethodDefinition& method);
 
-        // Whether `method`, found for `callName`, must not run on `args`.
-        [[nodiscard]] static bool rejects(const std::string& callName,
-                                          const runtimeTypes::klass::MethodDefinition* method,
+        using Found = runtimeTypes::klass::ClassDefinition::MethodLookupResult;
+
+        // Whether the method `found` for `callName` must not run on `args`.
+        [[nodiscard]] static bool rejects(const std::string& callName, const Found& found,
+                                          const runtimeTypes::klass::ObjectInstance& receiver,
                                           std::span<const value::Value> args,
                                           const std::shared_ptr<environment::Environment>& env);
 
-        // The class the parameter names, null for an interface or a primitive.
+        // The class the parameter names, null for an interface, a primitive or
+        // a type parameter: what that stands for differs between receivers.
         [[nodiscard]] static const runtimeTypes::klass::ClassDefinition* parameterClass(
-            const runtimeTypes::klass::MethodDefinition& method, const environment::Environment& env);
+            const Found& found, const environment::Environment& env);
 
-        // The class of an object argument, null for any other value.
-        [[nodiscard]] static const runtimeTypes::klass::ClassDefinition* classOf(const value::Value& argument);
+        // Whether `argument` is an object of exactly `argumentClass`.
+        [[nodiscard]] static bool isExactly(const value::Value& argument,
+                                            const runtimeTypes::klass::ClassDefinition* argumentClass);
     };
 }

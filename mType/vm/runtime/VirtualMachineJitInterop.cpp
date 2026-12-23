@@ -134,7 +134,7 @@ namespace vm::runtime
 
         auto lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount);
         const bool runs = lookupResult.method &&
-            !utils::EqualsOverload::rejects(methodName, lookupResult.method.get(), args, environment);
+            !utils::EqualsOverload::rejects(methodName, lookupResult, *instance, args, environment);
         const auto owner = runs ? methodOwner(lookupResult.qualifiedName) : utils::FunctionOwner{};
         if (!owner.metadata)
         {
@@ -176,7 +176,7 @@ namespace vm::runtime
 
             auto lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount);
             const bool runs = lookupResult.method &&
-                !utils::EqualsOverload::rejects(methodName, lookupResult.method.get(), args, environment);
+                !utils::EqualsOverload::rejects(methodName, lookupResult, *raw, args, environment);
             const auto owner = runs ? methodOwner(lookupResult.qualifiedName) : utils::FunctionOwner{};
             if (!owner.metadata)
             {

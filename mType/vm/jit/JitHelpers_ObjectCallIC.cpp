@@ -269,7 +269,7 @@ namespace vm::jit
                     return;
                 }
                 const bool argumentUnchecked = entry && entry->checksArgument &&
-                    vm::runtime::utils::EqualsOverload::classOf(ctx->callArgs[1]) != entry->argumentClass;
+                    !vm::runtime::utils::EqualsOverload::isExactly(ctx->callArgs[1], entry->argumentClass);
                 if (argumentUnchecked)
                 {
                     jit_call_method(ctx, methodNameIndex, argCount);
@@ -388,7 +388,7 @@ namespace vm::jit
                         if (entry.checksArgument && ctx->vm)
                         {
                             entry.argumentClass = vm::runtime::utils::EqualsOverload::parameterClass(
-                                *lookupResult.method, *ctx->vm->getEnvironment());
+                                lookupResult, *ctx->vm->getEnvironment());
                         }
                         entry.protocolFastKind = classifyPrimitiveProtocolFastKind(
                             classDef, simpleMethodName, argCount,

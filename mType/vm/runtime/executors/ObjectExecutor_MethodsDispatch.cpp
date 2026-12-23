@@ -104,7 +104,7 @@ namespace vm::runtime
 
             definingClassName = lookupResult.definingClassName;
             qualifiedName = lookupResult.qualifiedName;
-            runsObjectEquals = utils::EqualsOverload::rejects(methodName, lookupResult.method.get(), args, environment);
+            runsObjectEquals = utils::EqualsOverload::rejects(methodName, lookupResult, *instance, args, environment);
 
             validateDispatchedMethodAccess(*this, *environment, simpleMethodName, methodName, argCount, lookupResult);
         } else {
@@ -119,7 +119,7 @@ namespace vm::runtime
                 validateDispatchedMethodAccess(*this, *environment, simpleMethodName, methodName, argCount, lookupResult);
 
                 qualifiedName = lookupResult.qualifiedName;
-                runsObjectEquals = utils::EqualsOverload::rejects(methodName, lookupResult.method.get(), args, environment);
+                runsObjectEquals = utils::EqualsOverload::rejects(methodName, lookupResult, *instance, args, environment);
             }
         }
 

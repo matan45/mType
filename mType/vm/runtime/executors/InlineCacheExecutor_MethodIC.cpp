@@ -253,7 +253,7 @@ namespace vm::runtime
         // is ObjectInstance-only by design. The critical bit of Stage C is
         // the populate path in slowMethodLookup — not this hit path.
         const bool argumentUnchecked = entry->checksArgument &&
-            utils::EqualsOverload::classOf(context.stackManager->peek(0)) != entry->argumentClass;
+            !utils::EqualsOverload::isExactly(context.stackManager->peek(0), entry->argumentClass);
         if (entry->receiverIsValueObject || receiverIsValueObject || argumentUnchecked)
         {
             objectExecutor->handleCallMethod(instr);
@@ -335,7 +335,7 @@ namespace vm::runtime
         entry.checksArgument = utils::EqualsOverload::needsArgumentCheck(rawMethodName, *lookupResult.method);
         if (entry.checksArgument)
         {
-            entry.argumentClass = utils::EqualsOverload::parameterClass(*lookupResult.method, *vm->getEnvironment());
+            entry.argumentClass = utils::EqualsOverload::parameterClass(lookupResult, *vm->getEnvironment());
         }
         entry.protocolFastKind = classifyPrimitiveProtocolFastKind(
             classDef, simpleMethodName, argCount,
