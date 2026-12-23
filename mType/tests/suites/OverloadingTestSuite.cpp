@@ -185,6 +185,9 @@ namespace tests::testSuite
                         errorPath + "myt721AmbiguousConstructor.mt",
                         TestType::ERROR_EXPECTED,
                         "ambiguous call to 'Pick'");
+        addTestFromFile("A Primitive Argument Is No Object For An Overload",
+                        errorPath + "primitiveIsNoObjectArgument.mt",
+                        TestType::ERROR_EXPECTED, "no matching overload for call to 'f'");
         addTestFromFile("MYT-721 No Constructor Accepts The Argument",
                         errorPath + "myt721NoMatchingConstructor.mt",
                         TestType::ERROR_EXPECTED,

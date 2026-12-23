@@ -99,7 +99,7 @@ Animal pet = new Dog();
 new Report(pet);         // animal: the declared type of `pet` decides
 ```
 
-A call that fits no constructor, or two equally well, is a compile error.
+A call that fits no constructor, or two equally well, is a compile error. A primitive converts to its own wrapper only, not on to `Object`: `f(5)` does not fit `f(Object o)`, overloaded or not; write `f(new Int(5))`.
 
 ## Final
 
