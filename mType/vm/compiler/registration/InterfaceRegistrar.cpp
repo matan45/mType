@@ -9,6 +9,7 @@
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../ast/utils/InterfaceShape.hpp"
+#include "../../../environment/registry/TypeKindClash.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../errors/RuntimeException.hpp"
 #include "../../../errors/InheritanceException.hpp"
@@ -73,6 +74,11 @@ namespace vm::compiler::registration
         // compiled metadata) keeps the silent skip, as built-in classes do.
         if (interfaceRegistry->hasInterface(interfaceName)) {
             return;
+        }
+        // A linked library's class (MYT-718): both would answer to the name.
+        if (const auto clash = environment::registry::TypeKindClash::withLibrary(
+                *environment, interfaceName, environment::registry::TypeKindClash::Kind::Interface)) {
+            throw errors::TypeException(*clash, interfaceNode->getLocation());
         }
         typeDeclarations.add(interfaceName, { "interface", interfaceNode, interfaceNode->getLocation(),
                                               ast::utils::InterfaceShape::of(*interfaceNode) });

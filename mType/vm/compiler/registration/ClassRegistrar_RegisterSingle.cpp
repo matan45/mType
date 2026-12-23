@@ -8,6 +8,7 @@
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../../errors/DuplicateDeclarationException.hpp"
 #include "../../../errors/DuplicateSignatureException.hpp"
+#include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeConversionBridge.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
@@ -15,6 +16,7 @@
 #include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../environment/registry/ConstructorDefinition.hpp"
 #include "../../../environment/registry/FieldDefinition.hpp"
+#include "../../../environment/registry/TypeKindClash.hpp"
 #include <stdexcept>
 
 namespace vm::compiler::registration
@@ -45,6 +47,12 @@ namespace vm::compiler::registration
         // typeDeclarations; preserve the original silent skip for those.
         if (environment->findClass(className)) {
             return;
+        }
+
+        // A linked library's interface (MYT-718): both would answer to the name.
+        if (const auto clash = environment::registry::TypeKindClash::withLibrary(
+                *environment, className, environment::registry::TypeKindClash::Kind::Class)) {
+            throw errors::TypeException(*clash, classNode->getLocation());
         }
 
         typeDeclarations.add(className, { "class", classNode, classNode->getLocation() });

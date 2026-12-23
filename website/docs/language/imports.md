@@ -83,7 +83,7 @@ The same rule applies to private symbols: even if `B.mt` imports a private symbo
 
 ### One name, one declaration
 
-A program may declare a class or interface name only once, across all the files it imports. A second class, a class and an interface with one name, or two different interfaces with one name are a duplicate-declaration error. (An interface that repeats the first one exactly is accepted.)
+A program may declare a class or interface name only once, across all the files it imports. A second class, a class and an interface with one name, or two different interfaces with one name are a duplicate-declaration error. (An interface that repeats the first one exactly is accepted.) A class of the program and an interface of a linked `.mtcLib`, or the reverse, may not share a name either; the error names the library.
 
 ## Resolution
 
