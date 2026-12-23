@@ -68,6 +68,10 @@ namespace project
         // Entry points: nodes with in-degree 0
         [[nodiscard]] std::vector<std::string> entryPoints() const;
 
+        // Files that together lead to every file: the entry points, and the
+        // first file of each cycle that no file outside it imports
+        [[nodiscard]] std::vector<std::string> roots() const;
+
         // Stats
         size_t nodeCount() const;
         size_t edgeCount() const;

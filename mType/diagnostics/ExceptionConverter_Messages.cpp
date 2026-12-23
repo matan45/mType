@@ -272,6 +272,11 @@ namespace diagnostics::detail
         return plainFromScript(e, codes::FileError, "FileException");
     }
 
+    Diagnostic convertCircularImport(const errors::CircularImportException& e)
+    {
+        return plainFromScript(e, codes::ImportCircularDependency, "CircularImportException");
+    }
+
     Diagnostic convertArgument(const errors::ArgumentException& e)
     {
         return plainFromScript(e, codes::ArgumentError, "ArgumentException");

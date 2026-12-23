@@ -51,8 +51,5 @@ namespace vm::compiler::validation
             std::unordered_set<std::string>& recursionStack,
             std::vector<std::string>& path
         );
-
-        // Traverse AST to find all classes
-        void findAllClasses(ast::ASTNode* node, std::vector<ast::nodes::classes::ClassNode*>& classes);
     };
 }
