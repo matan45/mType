@@ -239,6 +239,7 @@ namespace vm::jit
         // for the (unreachable from here) code that follows.
         popType(s);
         s.stackDepth--;
+        s.unreachable = true;
         return true;
     }
 

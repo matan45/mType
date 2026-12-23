@@ -1,6 +1,7 @@
 #include "JitCompiler_ControlFlow.hpp"
 #include <cstddef>
 #include <cstdint>
+#include "JitCompiler_Joins.hpp"
 #include "JitHelpers.hpp"
 #include "../bytecode/OpCode.hpp"
 #include "../../gc/GCConfig.hpp"
@@ -11,22 +12,6 @@ namespace vm::jit
     using namespace asmjit;
     using namespace asmjit::x86;
     using OpCode = bytecode::OpCode;
-
-    void reconcileShortCircuitMerge(JitEmissionState& s, size_t ip)
-    {
-        auto it = s.shortCircuitMergeTypes.find(ip);
-        if (it == s.shortCircuitMergeTypes.end()) return;
-        const SlotType jumpType = it->second;
-        s.shortCircuitMergeTypes.erase(it);
-        if (s.stackDepth <= 0 || s.slotTypes.empty() || isBoxedSlotType(jumpType)) return;
-
-        const SlotType fallType = s.slotTypes.back();
-        if (!isBoxedSlotType(fallType)) return;
-        // Fall-through left a boxed operand: write its payload to stackBase,
-        // where the jump path left the condition, and type the slot as raw.
-        emitEnsureUnboxed(s, s.stackDepth - 1, fallType, jumpType);
-        s.slotTypes.back() = jumpType;
-    }
 
     void emitInlineGcSafepoint(JitEmissionState& s)
     {
@@ -162,6 +147,8 @@ namespace vm::jit
                 // memory. flushAllHints writes any dirty register-cached slot
                 // back; cheap no-op when the cache is already empty.
                 flushAllHints(s);
+                noteJump(s, target);
+                s.unreachable = true;
                 if (auto* lbl = findInlineJumpLabel(s, target))
                 {
                     cc.jmp(*lbl);
@@ -187,6 +174,7 @@ namespace vm::jit
                 // call its register is set on one path only), so its hint is
                 // dropped here, as POP drops its slot's.
                 dropDeadHints(s);
+                noteJump(s, target);
                 Gp cond = cc.new_gp64();
                 cc.mov(cond, Mem(s.stackBase, s.stackDepth * 8));
                 cc.test(cond, cond);
@@ -215,6 +203,7 @@ namespace vm::jit
                 s.stackDepth--;
                 popType(s);
                 dropDeadHints(s);  // MYT-611: as JUMP_IF_FALSE
+                noteJump(s, target);
                 Gp cond = cc.new_gp64();
                 cc.mov(cond, Mem(s.stackBase, s.stackDepth * 8));
                 cc.test(cond, cond);
@@ -248,14 +237,11 @@ namespace vm::jit
                 size_t target = instr.inlineOperands[0];
                 bool jumpOnZero = (instr.opcode == OpCode::JUMP_IF_FALSE_OR_POP);
 
-                // The jump path leaves the raw condition as the expression's
-                // value; the label's bind reconciles the other path with it.
-                s.shortCircuitMergeTypes[target] = topType(s);
-
                 // MYT-211: short-circuit needs the value preserved past the
                 // jump on the taken path, so we flush the cache (memory must
                 // hold the value) before testing.
                 flushAllHints(s);
+                noteShortCircuitJump(s, target);
                 Gp cond = cc.new_gp64();
                 cc.mov(cond, Mem(s.stackBase, (s.stackDepth - 1) * 8));
                 cc.test(cond, cond);
@@ -296,8 +282,10 @@ namespace vm::jit
                 // every cc.bind), so we must flush before the jmp too — the
                 // back-edge target reads stack memory.
                 flushAllHints(s);
-                emitInlineGcSafepoint(s);
                 size_t target = instr.inlineOperands[0];
+                noteJump(s, target);
+                s.unreachable = true;
+                emitInlineGcSafepoint(s);
                 if (auto* lbl = findInlineJumpLabel(s, target))
                     cc.jmp(*lbl);
                 else
@@ -318,15 +306,17 @@ namespace vm::jit
                 }
                 else
                 {
-                    emitCleanup(s);
                     cc.mov(byte_ptr(s.ctxPtr, offsetof(JitContext, hasReturnValue)), 0);
+                    emitCleanup(s);
                     cc.ret();
                 }
+                s.unreachable = true;
                 return true;
             }
 
             case OpCode::RETURN_VALUE:
                 emitReturnValueOp(s, onExit);
+                s.unreachable = true;
                 return true;
 
             case OpCode::CALL:

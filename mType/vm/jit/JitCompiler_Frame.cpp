@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include "JitCompiler_Joins.hpp"
 #include "JitEmissionState.hpp"
 #include "JitHelpers.hpp"
 #include <asmjit/x86.h>
@@ -154,7 +155,7 @@ namespace vm::jit
         CompilationFrame setupCompilationFrame(
             Compiler& cc, const bytecode::BytecodeProgram& program,
             const bytecode::BytecodeProgram::FunctionMetadata& funcMeta,
-            size_t localCount)
+            size_t localCount, bool needsBoxedMode)
         {
             // MYT-251: use the single source of truth in JitEmissionState so
             // all three setup paths (here, OSR, and the emitters' bounds
@@ -170,8 +171,8 @@ namespace vm::jit
             // mode to fire.
             const std::string& selfFnName = funcMeta.mangledName.empty()
                 ? funcMeta.name : funcMeta.mangledName;
-            bool usesBoxedTypes = scanOpcodesForBoxedTypes(program, funcMeta.startOffset, scanEnd,
-                                                            selfFnName);
+            bool usesBoxedTypes = needsBoxedMode ||
+                scanOpcodesForBoxedTypes(program, funcMeta.startOffset, scanEnd, selfFnName);
             if (!usesBoxedTypes)
             {
                 for (const auto& t : funcMeta.parameterTypes)
@@ -229,20 +230,8 @@ namespace vm::jit
             {
                 if (!checkOpStackFloor(s)) break;  // MYT-646
                 auto labelIt = s.labels.find(ip);
-                if (labelIt != s.labels.end())
-                {
-                    // MYT-211: ensure memory is coherent for the fall-through
-                    // path before binding (any dirty hint from the previous
-                    // emit must hit memory now). After bind, drop hints — a
-                    // forward jump arriving here may have its own register
-                    // state.
-                    reconcileShortCircuitMerge(s, ip);
-                    flushAllHints(s);
-                    s.cc.bind(labelIt->second);
-                    invalidateAllHints(s);
-                    if (s.backEdgeTargets.find(ip) == s.backEdgeTargets.end())
-                        s.arrayInfoCache.clear();
-                }
+                if (labelIt != s.labels.end()) bindJoin(s, ip, labelIt->second);
+                if (s.unreachable) continue;
 
                 dropDeadHints(s);
                 const auto& instr = program.getInstruction(ip);
@@ -264,7 +253,8 @@ namespace vm::jit
                                ic::TypeFeedbackCollector* typeFeedback,
                                JitCodeCache* codeCache,  // MYT-315
                                asmjit::Label selfFuncCallLabel,
-                               const JitCompileMetrics& metrics)
+                               const JitCompileMetrics& metrics,
+                               JitJoinFacts& joinFacts)
         {
             emitArgumentUnboxing(cc, ctxPtr, frame.localsBase, funcMeta,
                                  frame.usesBoxedTypes, frame.localStride, frame.localTypes);
@@ -300,6 +290,9 @@ namespace vm::jit
             s.tailCallsOptimized = metrics.tailCallsOptimized;
             s.selfDirectCalls = metrics.selfDirectCalls;
             s.codeCache = codeCache;  // MYT-315: fresh JIT lookup at compile time
+            s.joinFacts = &joinFacts;
+            s.backwardTargets = collectBackwardTargets(program, startOffset, startOffset + instrCount);
+            s.returnsVoid = funcMeta.returnType == "void";
 
             // MYT-207: expose the FuncNode's entry label so non-tail self-
             // recursive CALL sites can `cc.invoke(label, sig)` directly,
@@ -329,11 +322,11 @@ namespace vm::jit
 
             emitCodegenLoop(s, startOffset, instrCount, program);
 
-            if (s.compileFailed)
+            if (s.compileFailed || joinFacts.changed)
                 return false;
 
-            emitCleanup(s);
             cc.mov(byte_ptr(ctxPtr, offsetof(JitContext, hasReturnValue)), 0);
+            emitCleanup(s);
 
             // MYT-268: bind the per-function deopt-exit label after the
             // normal epilogue. emitAwaitOp emits cc.jnz to this label after
@@ -348,12 +341,54 @@ namespace vm::jit
             {
                 cc.ret();
                 cc.bind(s.functionDeoptExitLabel);
-                emitCleanup(s);
                 cc.mov(byte_ptr(ctxPtr, offsetof(JitContext, hasReturnValue)), 0);
+                emitCleanup(s);
                 cc.ret();
             }
             return true;
         }
+    }
+
+    bool JitCompiler::compileFunctionOnce(const std::string& functionName,
+                                          const bytecode::BytecodeProgram::FunctionMetadata& funcMeta,
+                                          size_t localCount,
+                                          const bytecode::BytecodeProgram& program,
+                                          JitCodeCache& codeCache,
+                                          ic::TypeFeedbackCollector* typeFeedback,
+                                          JitJoinFacts& joinFacts)
+    {
+        joinFacts.changed = false;
+        const EmissionCounters before = emissionCounters();
+
+        CodeHolder code;
+        code.init(codeCache.getRuntime().environment());
+        Compiler cc(&code);
+
+        FuncNode* func = cc.add_func(FuncSignature::build<void, JitContext*>());
+        Gp ctxPtr = cc.new_gp64("ctx");
+        func->set_arg(0, ctxPtr);
+
+        auto frame = setupCompilationFrame(cc, program, funcMeta, localCount, joinFacts.needsBoxedMode);
+
+        JitCompileMetrics metrics{
+            &inlineFieldICHits, &inlineFieldICMisses,
+            &inlineFieldSetICHits, &inlineFieldSetICMisses,
+            &inlineDecisions,
+            &tailCallsOptimized, &selfDirectCalls,
+        };
+
+        if (!emitFunctionBody(cc, ctxPtr, program, funcMeta, frame, typeFeedback,
+                               &codeCache, func->label(), metrics, joinFacts))
+        {
+            if (joinFacts.changed)
+                restoreEmissionCounters(before);
+            else
+                bailoutCount++;
+            return false;
+        }
+
+        cc.end_func();
+        return finalizeAndStore(cc, code, codeCache, functionName, compileCount, bailoutCount);
     }
 
     bool JitCompiler::compile(const std::string& functionName,
@@ -388,34 +423,12 @@ namespace vm::jit
             return false;
         }
 
-        CodeHolder code;
-        code.init(codeCache.getRuntime().environment());
-        Compiler cc(&code);
-
-        FuncNode* func = cc.add_func(FuncSignature::build<void, JitContext*>());
-        Gp ctxPtr = cc.new_gp64("ctx");
-        func->set_arg(0, ctxPtr);
-
-        auto frame = setupCompilationFrame(cc, program, *funcMeta, localCount);
-
-        JitCompileMetrics metrics{
-            &inlineFieldICHits, &inlineFieldICMisses,
-            &inlineFieldSetICHits, &inlineFieldSetICMisses,
-            &inlineDecisions,
-            &tailCallsOptimized, &selfDirectCalls,
-        };
-
-        if (!emitFunctionBody(cc, ctxPtr, program, *funcMeta, frame, typeFeedback,
-                               &codeCache, func->label(), metrics))
+        JitJoinFacts joinFacts;
+        while (!compileFunctionOnce(functionName, *funcMeta, localCount, program, codeCache,
+                                    typeFeedback, joinFacts))
         {
-            bailoutCount++;
-            return false;
+            if (!joinFacts.changed) return false;
         }
-
-        cc.end_func();
-        if (!finalizeAndStore(cc, code, codeCache, functionName,
-                              compileCount, bailoutCount))
-            return false;
 
         // Phase 2: populate the index-keyed fast-path slot so
         // jit_call_function_fast can skip the name-hashmap lookup. Using
