@@ -17,7 +17,10 @@
 #include "../reflection/core/MemberLookup.hpp"
 #include "../reflection/core/ReflectedValues.hpp"
 #include <algorithm>
+#include <cmath>
+#include <iomanip>
 #include <optional>
+#include <sstream>
 
 namespace json
 {
@@ -36,6 +39,18 @@ namespace json
             return PrimitiveTypeTag::NONE;
         }
 
+        // `json` as an int: a whole number in the range of one, however it is
+        // written (3, 3.0, 3e0).
+        std::optional<int64_t> integerOf(const JsonValue& json)
+        {
+            if (json.isInt()) return json.asInt();
+            if (!json.isFloat()) return std::nullopt;
+            constexpr double LIMIT = 9223372036854775808.0;  // 2^63, the first one too large
+            const double number = json.asFloat();
+            if (number < -LIMIT || number >= LIMIT || std::trunc(number) != number) return std::nullopt;
+            return static_cast<int64_t>(number);
+        }
+
         // `json` as a raw value of the primitive `tag`; nothing when it is
         // of another type (or `tag` is NONE).
         std::optional<value::Value> scalarAs(const JsonValue& json, PrimitiveTypeTag tag)
@@ -43,7 +58,7 @@ namespace json
             switch (tag)
             {
                 case PrimitiveTypeTag::INT:
-                    if (json.isNumber()) return value::Value(json.asInt());
+                    if (const auto integer = integerOf(json)) return value::Value(*integer);
                     break;
                 case PrimitiveTypeTag::FLOAT:
                     if (json.isNumber()) return value::Value(json.asFloat());
@@ -142,7 +157,8 @@ namespace json
         }
     }
 
-    value::Value JsonDeserializer::deserializeObject(const std::shared_ptr<JsonValue>& json)
+    value::Value JsonDeserializer::deserializeObject(const std::shared_ptr<JsonValue>& json,
+                                                      const std::string& context)
     {
         if (!json->hasProperty("__type"))
         {
@@ -155,17 +171,18 @@ namespace json
         auto typeProp = json->getProperty("__type");
         std::string className = typeProp->asString();
 
-        return deserializeObjectAs(json, className);
+        return deserializeObjectAs(json, className, context);
     }
 
     value::Value JsonDeserializer::deserializeObjectAs(
         const std::shared_ptr<JsonValue>& json,
-        const std::string& className)
+        const std::string& className,
+        const std::string& context)
     {
         DepthGuard guard(*this);
 
         if (json->hasProperty("__collection"))
-            return deserializeCollection(json, className);
+            return deserializeCollection(json, className, context);
 
         auto classDef = environment->findClass(className);
         if (!classDef)
@@ -350,8 +367,8 @@ namespace json
         if (json->isObject())
         {
             if (json->hasProperty("__type"))
-                return deserializeObject(json);
-            return deserializeObjectAs(json, targetType);
+                return deserializeObject(json, context);
+            return deserializeObjectAs(json, targetType, context);
         }
 
         throwTypeMismatch(json, targetType, context);
@@ -380,14 +397,20 @@ namespace json
         }
     }
 
-    std::string JsonDeserializer::jsonTypeToString(JsonType type)
+    std::string JsonDeserializer::describe(const JsonValue& json)
     {
-        switch (type)
+        switch (json.getType())
         {
             case JsonType::NULL_VALUE: return "null";
             case JsonType::BOOLEAN:    return "bool";
             case JsonType::INTEGER:    return "int";
-            case JsonType::FLOAT:      return "float";
+            case JsonType::FLOAT:
+            {
+                // The number says why it is no int: 3.7, 1e+30.
+                std::ostringstream number;
+                number << "float " << std::setprecision(15) << json.asFloat();
+                return number.str();
+            }
             case JsonType::STRING:     return "string";
             case JsonType::ARRAY:      return "array";
             case JsonType::OBJECT:     return "object";
@@ -404,7 +427,7 @@ namespace json
         if (!context.empty())
             message += " for " + context;
         message += ": expected " + targetType + ", got ";
-        message += json ? jsonTypeToString(json->getType()) : "null";
+        message += json ? describe(*json) : "null";
         throw errors::RuntimeException(message);
     }
 

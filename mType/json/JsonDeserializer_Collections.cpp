@@ -43,17 +43,18 @@ namespace json
     namespace stdlib = ::constants::stdlib;
 
     value::Value JsonDeserializer::deserializeCollection(
-        const std::shared_ptr<JsonValue>& json, const std::string& className)
+        const std::shared_ptr<JsonValue>& json, const std::string& className,
+        const std::string& context)
     {
         std::string collType = json->getProperty("__collection")->asString();
 
         value::Value collection;
         if (collType == "list")
-            collection = deserializeListCollection(json, className);
+            collection = deserializeListCollection(json, className, context);
         else if (collType == "map")
-            collection = deserializeHashMapCollection(json);
+            collection = deserializeHashMapCollection(json, context);
         else if (collType == "set")
-            collection = deserializeHashSetCollection(json);
+            collection = deserializeHashSetCollection(json, context);
         else
             throw errors::RuntimeException(
                 "Unknown collection type '" + collType + "' during JSON deserialization");
@@ -62,11 +63,18 @@ namespace json
         return collection;
     }
 
+    value::Value JsonDeserializer::elementOf(const std::shared_ptr<JsonValue>& json, const std::string& type,
+                                              const std::string& context)
+    {
+        return type.empty() ? fromJsonValue(json) : convertToFieldType(json, type, context);
+    }
+
     value::Value JsonDeserializer::deserializeListCollection(
-        const std::shared_ptr<JsonValue>& json, const std::string& className)
+        const std::shared_ptr<JsonValue>& json, const std::string& className,
+        const std::string& context)
     {
         if (className == stdlib::linkedList::NAME)
-            return deserializeLinkedListCollection(json);
+            return deserializeLinkedListCollection(json, context);
 
         auto classDef = environment->findClass(className);
         if (!classDef)
@@ -92,9 +100,7 @@ namespace json
         auto dataArr = std::make_shared<value::NativeArray>(elements.size());
         for (size_t i = 0; i < elements.size(); ++i)
         {
-            value::Value elem = elemType.empty()
-                ? fromJsonValue(elements[i])
-                : convertToFieldType(elements[i], elemType);
+            value::Value elem = elementOf(elements[i], elemType, context);
             dataArr->set(i, elem);
         }
 
@@ -123,7 +129,7 @@ namespace json
     }
 
     value::Value JsonDeserializer::deserializeLinkedListCollection(
-        const std::shared_ptr<JsonValue>& json)
+        const std::shared_ptr<JsonValue>& json, const std::string& context)
     {
         auto classDef = environment->findClass(stdlib::linkedList::NAME);
         if (!classDef)
@@ -172,9 +178,7 @@ namespace json
             if (!elemType.empty())
                 node->setGenericTypeBinding(stdlib::ELEMENT_TYPE_PARAM, elemType);
 
-            value::Value elemVal = elemType.empty()
-                ? fromJsonValue(elements[i])
-                : convertToFieldType(elements[i], elemType);
+            value::Value elemVal = elementOf(elements[i], elemType, context);
 
             node->setField(stdlib::node::DATA, elemVal);
             node->setField(stdlib::node::NEXT, nullptr);
@@ -238,7 +242,7 @@ namespace json
     }
 
     value::Value JsonDeserializer::deserializeHashMapCollection(
-        const std::shared_ptr<JsonValue>& json)
+        const std::shared_ptr<JsonValue>& json, const std::string& context)
     {
         auto classDef = environment->findClass(stdlib::hashMap::NAME);
         if (!classDef)
@@ -272,12 +276,8 @@ namespace json
                 for (size_t e = 0; e < entries.size(); ++e)
                 {
                     auto entry = entries[e];
-                    value::Value key = keyType.empty()
-                        ? fromJsonValue(entry->getProperty("key"))
-                        : convertToFieldType(entry->getProperty("key"), keyType);
-                    value::Value val = valType.empty()
-                        ? fromJsonValue(entry->getProperty("value"))
-                        : convertToFieldType(entry->getProperty("value"), valType);
+                    value::Value key = elementOf(entry->getProperty("key"), keyType, context);
+                    value::Value val = elementOf(entry->getProperty("value"), valType, context);
                     value::Value oldValue;
                     storage->put(key, val, oldValue);
                 }
@@ -337,12 +337,8 @@ namespace json
         for (size_t e = 0; e < entries.size(); ++e)
         {
             auto entry = entries[e];
-            value::Value key = keyType.empty()
-                ? fromJsonValue(entry->getProperty("key"))
-                : convertToFieldType(entry->getProperty("key"), keyType);
-            value::Value val = valType.empty()
-                ? fromJsonValue(entry->getProperty("value"))
-                : convertToFieldType(entry->getProperty("value"), valType);
+            value::Value key = elementOf(entry->getProperty("key"), keyType, context);
+            value::Value val = elementOf(entry->getProperty("value"), valType, context);
 
             int64_t rawHash = computeHashCode(key);
             int64_t idx = rawHash & mask;
@@ -365,7 +361,7 @@ namespace json
     }
 
     value::Value JsonDeserializer::deserializeHashSetCollection(
-        const std::shared_ptr<JsonValue>& json)
+        const std::shared_ptr<JsonValue>& json, const std::string& context)
     {
         auto classDef = environment->findClass(stdlib::hashSet::NAME);
         if (!classDef)
@@ -396,9 +392,7 @@ namespace json
                 auto* storage = instance->getSpecializedCollection();
                 for (size_t e = 0; e < elementsJson.size(); ++e)
                 {
-                    value::Value elem = elemType.empty()
-                        ? fromJsonValue(elementsJson[e])
-                        : convertToFieldType(elementsJson[e], elemType);
+                    value::Value elem = elementOf(elementsJson[e], elemType, context);
                     storage->add(elem);
                 }
             }
@@ -444,9 +438,7 @@ namespace json
         const int64_t mask = capacity - 1;
         for (size_t e = 0; e < elementsJson.size(); ++e)
         {
-            value::Value elem = elemType.empty()
-                ? fromJsonValue(elementsJson[e])
-                : convertToFieldType(elementsJson[e], elemType);
+            value::Value elem = elementOf(elementsJson[e], elemType, context);
 
             int64_t rawHash = computeHashCode(elem);
             int64_t idx = rawHash & mask;

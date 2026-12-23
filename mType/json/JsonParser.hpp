@@ -21,6 +21,7 @@ namespace json
         std::shared_ptr<JsonValue> parseArray();
         std::shared_ptr<JsonValue> parseString();
         std::shared_ptr<JsonValue> parseNumber();
+        double toDouble(const std::string& number) const;
         std::shared_ptr<JsonValue> parseLiteral();
 
         void skipWhitespace();

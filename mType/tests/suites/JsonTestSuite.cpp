@@ -161,6 +161,23 @@ namespace tests::testSuite
         addMtcRoundTripTest("Nested Arrays (.mtc)", passPath + "jsonNestedArrays.mt");
         addTestFromFile("Nested Array Element", errorPath + "jsonNestedArrayElement.mt", TestType::ERROR_EXPECTED,
                         "type mismatch for field 'cells': expected int[], got int");
+
+        // === AN INT TAKES A WHOLE NUMBER IN ITS RANGE ===
+        addOutputVerificationTest("Integer Range", passPath + "jsonIntegerRange.mt");
+        addTestFromFile("Float Into Int", errorPath + "jsonFloatIntoInt.mt", TestType::ERROR_EXPECTED,
+                        "type mismatch for field 'n': expected int, got float 3.7");
+        addTestFromFile("Integer Too Large", errorPath + "jsonIntegerTooLarge.mt", TestType::ERROR_EXPECTED,
+                        "type mismatch for field 'n': expected int, got float 9.22337203685478e+18");
+        addTestFromFile("Integer Too Small", errorPath + "jsonIntegerTooSmall.mt", TestType::ERROR_EXPECTED,
+                        "type mismatch for field 'n': expected int, got float -1e+30");
+        addTestFromFile("Float In Int Array", errorPath + "jsonFloatInIntArray.mt", TestType::ERROR_EXPECTED,
+                        "type mismatch for field 'list': expected int, got float 2.5");
+        addTestFromFile("Float Into Box", errorPath + "jsonFloatIntoBox.mt", TestType::ERROR_EXPECTED,
+                        "type mismatch for field 'box': expected Int, got float 3.7");
+        addTestFromFile("Float In List", errorPath + "jsonFloatInList.mt", TestType::ERROR_EXPECTED,
+                        "type mismatch for field 'items': expected Int, got float 7.5");
+        addTestFromFile("Number Too Large", errorPath + "jsonNumberTooLarge.mt", TestType::ERROR_EXPECTED,
+                        "JSON parse error at position 5: Number too large");
     }
 
     void JsonTestSuite::setupMyt661And662Tests()

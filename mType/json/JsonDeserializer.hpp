@@ -23,9 +23,11 @@ namespace json
 
         value::Value fromJsonValue(const std::shared_ptr<JsonValue>& json);
 
-        value::Value deserializeObject(const std::shared_ptr<JsonValue>& json);
+        value::Value deserializeObject(const std::shared_ptr<JsonValue>& json,
+                                        const std::string& context = "");
         value::Value deserializeObjectAs(const std::shared_ptr<JsonValue>& json,
-                                          const std::string& className);
+                                          const std::string& className,
+                                          const std::string& context = "");
 
         // An array of `elementType` ("int", "Item", "int[]"; "Object" when it
         // is not known).
@@ -62,20 +64,30 @@ namespace json
         std::string resolveFieldTypeFromDef(
             const std::shared_ptr<runtimeTypes::klass::FieldDefinition>& field);
         static std::string valueTypeToString(value::ValueType type);
-        static std::string jsonTypeToString(JsonType type);
+        static std::string describe(const JsonValue& json);
         [[noreturn]] static void throwTypeMismatch(
             const std::shared_ptr<JsonValue>& json,
             const std::string& targetType,
             const std::string& context);
 
-        // Collection deserialization
+        // Collection deserialization. `context` names the field that holds
+        // the collection, for the error of an element.
         value::Value deserializeCollection(const std::shared_ptr<JsonValue>& json,
-                                            const std::string& className);
+                                            const std::string& className,
+                                            const std::string& context);
         value::Value deserializeListCollection(const std::shared_ptr<JsonValue>& json,
-                                                const std::string& className);
-        value::Value deserializeLinkedListCollection(const std::shared_ptr<JsonValue>& json);
-        value::Value deserializeHashMapCollection(const std::shared_ptr<JsonValue>& json);
-        value::Value deserializeHashSetCollection(const std::shared_ptr<JsonValue>& json);
+                                                const std::string& className,
+                                                const std::string& context);
+        value::Value deserializeLinkedListCollection(const std::shared_ptr<JsonValue>& json,
+                                                      const std::string& context);
+        value::Value deserializeHashMapCollection(const std::shared_ptr<JsonValue>& json,
+                                                   const std::string& context);
+        value::Value deserializeHashSetCollection(const std::shared_ptr<JsonValue>& json,
+                                                   const std::string& context);
+        // An element of a collection whose type argument is `type` (empty
+        // when it is not known: read as the JSON types it).
+        value::Value elementOf(const std::shared_ptr<JsonValue>& json, const std::string& type,
+                                const std::string& context);
         int64_t computeHashCode(const value::Value& val);
         int64_t computeBucketIndex(int64_t hash, int64_t capacity);
 

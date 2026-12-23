@@ -1,6 +1,7 @@
 #include "JsonParser.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <cmath>
 #include <stdexcept>
 #include <cstdlib>
 
@@ -160,7 +161,7 @@ namespace json
         std::string numStr = input.substr(start, pos - start);
 
         if (isFloat)
-            return JsonValue::floating(std::stod(numStr));
+            return JsonValue::floating(toDouble(numStr));
 
         try
         {
@@ -169,8 +170,15 @@ namespace json
         }
         catch (const std::out_of_range&)
         {
-            return JsonValue::floating(std::stod(numStr));
+            return JsonValue::floating(toDouble(numStr));
         }
+    }
+
+    double JsonParser::toDouble(const std::string& number) const
+    {
+        const double parsed = std::strtod(number.c_str(), nullptr);
+        if (std::isinf(parsed)) error("Number too large");
+        return parsed;
     }
 
     std::shared_ptr<JsonValue> JsonParser::parseLiteral()
