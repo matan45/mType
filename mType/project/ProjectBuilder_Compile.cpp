@@ -4,6 +4,7 @@
 #include <fstream>
 #include <iostream>
 #include "../services/ScriptInterpreter.hpp"
+#include "../services/ImplicitReflectionImport.hpp"
 #include "../services/ImportManager.hpp"
 #include "../services/OptimizationService.hpp"
 #include "../lexer/Lexer.hpp"
@@ -301,6 +302,8 @@ namespace project
 
         environment->setImportManager(importMgrPtr);
         importMgrPtr->resolveAllImports(ast.get());
+        // The linked libraries are registered by now: one may bring lib/reflect.
+        services::ImplicitReflectionImport::apply(ast.get(), *importMgrPtr, *environment);
 
         services::OptimizationService optimizationService;
         ast = optimizationService.applyOptimizations(std::move(ast), environment);

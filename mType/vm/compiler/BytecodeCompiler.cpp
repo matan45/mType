@@ -279,14 +279,7 @@ namespace vm::compiler
         // Register interfaces FIRST so classes can validate against them
         interfaceRegistrar.registerInterfaces(node);
 
-        // Apply aliases after interfaces registered (so "implements Cmp" works)
-        applyImportAliases(node);
-
-        // Register classes (may reference aliased interfaces)
         classRegistrar.registerClasses(node);
-
-        // Apply aliases again after classes registered (so "MyInt" class alias works)
-        applyImportAliases(node);
 
         // Extract interface metadata for bytecode serialization
         extractInterfaceMetadata(node);
@@ -328,59 +321,5 @@ namespace vm::compiler
         // MYT-594/595/732: the override and implements checks need every parent link and its
         // type substitutions in place, including for imported classes.
         classRegistrar.validateInheritedContracts(node);
-    }
-
-    void BytecodeCompiler::applyImportAliases(ast::ASTNode* node)
-    {
-        if (!node) return;
-
-        if (auto importNode = dynamic_cast<ast::nodes::statements::ImportNode*>(node))
-        {
-            if ((importNode->isSelective() || importNode->isLibrarySelective())
-                && !importNode->getSymbolAliases().empty())
-            {
-                auto classRegistry = environment->getClassRegistry();
-                auto ifaceRegistry = environment->getInterfaceRegistry();
-                auto funcRegistry = environment->getFunctionRegistry();
-
-                for (const auto& [original, alias] : importNode->getSymbolAliases()) {
-                    // Register alias as additional name (keep original for bytecode lookup)
-                    if (classRegistry) {
-                        auto classDef = classRegistry->findClass(original);
-                        if (classDef) {
-                            classRegistry->registerClass(alias, classDef);
-                        }
-                    }
-                    if (ifaceRegistry && ifaceRegistry->hasInterface(original)) {
-                        auto ifaceDef = ifaceRegistry->findInterface(original);
-                        if (ifaceDef) {
-                            ifaceRegistry->registerInterface(alias, ifaceDef);
-                        }
-                    }
-                    if (funcRegistry && funcRegistry->hasFunction(original)) {
-                        auto funcDef = funcRegistry->findFunction(original);
-                        if (funcDef) {
-                            funcRegistry->registerFunction(alias, funcDef);
-                        }
-                    }
-                }
-            }
-
-            if (importNode->isResolved() && importNode->getImportedAST()) {
-                applyImportAliases(importNode->getImportedAST());
-            }
-            return;
-        }
-
-        // Recurse into child nodes
-        if (auto programNode = dynamic_cast<ast::ProgramNode*>(node)) {
-            for (const auto& stmt : programNode->getStatements()) {
-                applyImportAliases(stmt.get());
-            }
-        } else if (auto blockNode = dynamic_cast<ast::BlockNode*>(node)) {
-            for (const auto& stmt : blockNode->getStatements()) {
-                applyImportAliases(stmt.get());
-            }
-        }
     }
 }

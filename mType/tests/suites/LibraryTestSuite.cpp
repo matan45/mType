@@ -67,6 +67,32 @@ namespace tests::testSuite
             if (!cond) throw std::runtime_error(msg);
         }
 
+        // MYT-663: another library with a Vector2 and a Measurable of its own:
+        // `lib`, registered in `env` first, keeps the names, and the aliases
+        // name the other library's definitions.
+        void requireAliasKeepsLibrariesApart(const project::mtclib::MtcLibProgram& lib,
+                                             const std::shared_ptr<environment::Environment>& env)
+        {
+            using Provider = project::mtclib::LibrarySymbolProvider;
+            const std::string other = "OtherMath";
+            Provider::registerLibrarySymbols(lib.bytecodeProgram, env, {"Vector2"}, {{"Vector2", "OtherVector"}}, other);
+            const auto otherVector = env->findClass("OtherVector");
+            require(otherVector != nullptr && otherVector != env->findClass("Vector2"),
+                    "OtherVector should be OtherMath's class");
+            require(otherVector->getOrigin().library == other &&
+                        env->findClass("Vector2")->getOrigin().library == lib.metadata.name,
+                    "Vector2 should stay the first library's");
+
+            Provider::registerLibrarySymbols(lib, env, {"Measurable"}, {{"Measurable", "Sized"}});
+            Provider::registerLibrarySymbols(lib.bytecodeProgram, env, {"Measurable"}, {{"Measurable", "OtherSized"}},
+                                             other);
+            const auto measurable = env->findInterface("Measurable");
+            require(measurable != nullptr && measurable == env->findInterface("Sized"),
+                    "Measurable and Sized should be one interface");
+            require(env->findInterface("OtherSized") != nullptr && env->findInterface("OtherSized") != measurable,
+                    "OtherSized should be OtherMath's interface");
+        }
+
         // MYT-549: a resolved target names its program by index. An empty
         // program is loaded before ReflectLib (so the library is program 2),
         // LibGreeter.greet is resolved, the empty program is unloaded (the
@@ -1797,7 +1823,7 @@ namespace tests::testSuite
                 fs::remove_all(outputDir);
             });
 
-        addCallbackTest("Import with alias registers under alias name",
+        addCallbackTest("Import with alias registers under both names",
             "",
             [](ScriptAPI&) {
                 namespace fs = std::filesystem;
@@ -1835,9 +1861,10 @@ namespace tests::testSuite
                 require(env->findClass("Vec2") != nullptr, "Vec2 (alias for Vector2) should be registered");
                 require(env->findClass("Math") != nullptr, "Math (alias for MathUtils) should be registered");
 
-                // Original names should NOT be registered
-                require(env->findClass("Vector2") == nullptr, "Vector2 should NOT be registered (aliased to Vec2)");
-                require(env->findClass("MathUtils") == nullptr, "MathUtils should NOT be registered (aliased to Math)");
+                // MYT-663: and under its own name, the one the class reports
+                // and the library's own bytecode uses: one definition.
+                require(env->findClass("Vector2") == env->findClass("Vec2"), "Vector2 and Vec2 should be one class");
+                require(env->findClass("MathUtils") == env->findClass("Math"), "MathUtils and Math should be one class");
 
                 // Cleanup
                 fs::remove(libPath);
@@ -1881,8 +1908,12 @@ namespace tests::testSuite
                 require(env->findClass("MathVector") != nullptr, "MathVector should be registered");
                 require(env->findClass("PhysicsVector") != nullptr, "PhysicsVector should be registered");
 
-                // Original name should NOT exist
-                require(env->findClass("Vector2") == nullptr, "Vector2 original should NOT be registered");
+                // MYT-663: one library, so one class under three names
+                require(env->findClass("Vector2") != nullptr, "Vector2 should be registered");
+                require(env->findClass("Vector2") == env->findClass("MathVector") &&
+                            env->findClass("Vector2") == env->findClass("PhysicsVector"),
+                        "the aliases should name the one Vector2");
+                requireAliasKeepsLibrariesApart(lib, env);
 
                 // Cleanup
                 fs::remove(libPath);

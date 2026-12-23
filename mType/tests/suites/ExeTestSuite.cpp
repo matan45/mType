@@ -103,5 +103,9 @@ namespace tests::testSuite
         // to a standalone .exe and is still readable via reflection at runtime.
         addExeTest("Exe - Annotation Const Fold (MYT-376)",
                    basePath + "annotation-const/AnnotationConstExe.mtproj");
+
+        // ===== MYT-718: the same through a written import and a <SearchPath> =====
+        addExeTest("Exe - Annotation Const Fold, Imported Reflection (MYT-718)",
+                   basePath + "annotation-const-import/AnnotationConstImportExe.mtproj");
     }
 }

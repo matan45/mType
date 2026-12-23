@@ -1,9 +1,7 @@
-// MYT-559: pins how deserializing treats a field name declared in both a
-// superclass and a subclass. Each declaration has its own slot (MYT-212), but
-// the deserializer writes by name: the subclass's slot receives the value
-// (converted again with the superclass's declared type) and the superclass's
-// slot stays unset (it reads null). This is today's behaviour, kept on purpose by
-// MYT-559 ("behaviour unchanged"); the double write is MYT-661.
+// MYT-559 / MYT-661: a field name declared in both a superclass and a
+// subclass. Each declaration has its own slot (MYT-212); JSON has one key,
+// which sets the nearest declaration. The superclass's slot gets its type's
+// default, as a field the JSON leaves out does (MYT-662).
 
 import * from "../../lib/json/Json.mt";
 

@@ -358,7 +358,7 @@ namespace vm::compiler::types
 
         if (auto* funcCall = dynamic_cast<ast::FunctionCallNode*>(node))
         {
-            const std::string& funcName = funcCall->getFunctionName();
+            const std::string funcName = callNameInContext(funcCall);
             const auto* funcMeta = program.getFunction(funcName);
             if (funcMeta && !funcMeta->returnType.empty())
             {

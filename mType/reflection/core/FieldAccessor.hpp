@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include "../../value/ValueType.hpp"
@@ -8,6 +9,11 @@ namespace environment
 {
     class Environment;
     struct NativeContext;
+}
+
+namespace runtimeTypes::klass
+{
+    class ClassDefinition;
 }
 
 namespace reflection
@@ -67,7 +73,18 @@ namespace reflection
                                             const value::Value& self, const std::string& name,
                                             const value::Value& newValue);
 
+        /**
+         * @brief MYT-730: the same for the static field `name` that `cls`
+         * declares (VirtualMachine::setStaticField, ScriptAPI)
+         */
+        static value::Value convertForStaticStore(const std::shared_ptr<environment::Environment>& env,
+                                                  const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& cls,
+                                                  const std::string& name, const value::Value& newValue);
+
     private:
+        static value::Value convertForClass(const std::shared_ptr<environment::Environment>& env,
+                                            ReflectionContext& context, int64_t classHandle,
+                                            const std::string& name, const value::Value& newValue);
         static const InvocationPlan& planOf(environment::NativeContext& ctx, ReflectionContext& context,
                                             const FieldMirror& field);
         static void requireAccess(environment::NativeContext& ctx, const FieldMirror& field, bool accessible);

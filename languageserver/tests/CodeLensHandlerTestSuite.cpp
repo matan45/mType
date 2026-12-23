@@ -55,6 +55,20 @@ void CodeLensHandlerTestSuite::registerTests(LspTestHarness& harness) {
         }
     });
 
+    // The arguments were percent-decoded, and `+` read as a space, so the
+    // client's peek view opened another path (a`#` even cut it short).
+    harness.addTest("MYT-667 lens URIs keep the client's spelling", []() {
+        const std::string uri = "file:///c%3A/a%23b+c%20d/x.mt";
+        auto docMgr = makeDocManager(uri, "class Foo {}\nFoo a = new Foo();\n");
+        CodeLensHandler handler(docMgr.get());
+        const auto lenses = handler.handleCodeLens(uri);
+        require(lenses.size() == 1 && lenses[0].command.has_value(), "expected one lens");
+        const json arguments = lenses[0].command->toJson().at("arguments");
+        require(arguments.at(0) == uri, "document uri, got " + arguments.dump());
+        require(!arguments.at(2).empty() && arguments.at(2)[0].at("uri") == uri,
+            "reference uri, got " + arguments.dump());
+    });
+
     harness.addTest("null document returns empty lenses", []() {
         DocumentManager docMgr;
         CodeLensHandler handler(&docMgr);

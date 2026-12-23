@@ -5,6 +5,7 @@
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../environment/registry/NativeRegistry.hpp"
 #include "../vm/runtime/VirtualMachine.hpp"
+#include <filesystem>
 
 namespace services
 {
@@ -118,7 +119,21 @@ namespace services
 
     void ScriptInterpreter::compileToFile(const std::string& sourceFile, const std::string& outputFile)
     {
-        bytecodeService->compileToFile(sourceFile, outputFile);
+        ImportConfig config;
+        if (!pendingProjectRoot_.empty())
+        {
+            // MYT-718: the root itself comes first, as a direct run resolves
+            // from it too. The source file's folder still wins over both, and
+            // --compile keeps accepting imports from outside the project.
+            const std::filesystem::path root(pendingProjectRoot_);
+            config.searchPaths.push_back(root.string());
+            for (const auto& path : pendingSearchPaths_)
+            {
+                config.searchPaths.push_back((root / path).string());
+            }
+            config.aliases = pendingAliases_;
+        }
+        bytecodeService->compileToFile(sourceFile, outputFile, config);
     }
 
     void ScriptInterpreter::compileToFile(const std::string& sourceFile, const std::string& outputFile,

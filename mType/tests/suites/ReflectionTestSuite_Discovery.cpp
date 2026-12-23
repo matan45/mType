@@ -12,6 +12,7 @@
 #include "../testFramework/ParityRun.hpp"
 #include "../../environment/Environment.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
+#include "../../environment/registry/InterfaceRegistry.hpp"
 #include "../../services/ScriptAPI.hpp"
 #include "../../services/ScriptInterpreter.hpp"
 #include "../../value/NativeArray.hpp"
@@ -133,6 +134,29 @@ namespace tests::testSuite
                                                   "libraries: 1\n", output);
         }
 
+        // MYT-663: an import alias is a second registry name of the library's
+        // definition, and goes with it.
+        void checkUnloadRemovesAliases(services::ScriptInterpreter& interp)
+        {
+            RemoveOnExit cleanup;
+            const fs::path root = fs::temp_directory_path() / "mtype_myt663_unload";
+            cleanup.paths.push_back(root);
+            const fs::path library = installLibrary(kDiscovery + "shapes/DiscoveryShapes.mtproj", root, cleanup);
+            interp.loadLibraryWithDependencies(library.string());
+            auto env = interp.getEnvironment();
+            env->registerClass("Disc", env->findClass("Circle"));
+            env->getInterfaceRegistry()->registerInterface("Sized", env->findInterface("Measured"));
+            interp.unloadLibrary("DiscoveryShapes");
+            for (const char* name : { "Circle", "Disc" })
+            {
+                check(!env->findClass(name), std::string("MYT-663: ") + name + " should be gone after the unload");
+            }
+            for (const char* name : { "Measured", "Sized" })
+            {
+                check(!env->findInterface(name), std::string("MYT-663: ") + name + " should be gone after the unload");
+            }
+        }
+
         // `script` compiled afresh by an interpreter of its own, as a host
         // rebuilds (ScriptApiNativeTestSuite's MYT-370 test).
         vm::bytecode::BytecodeProgram compiledAfresh(const std::string& script)
@@ -193,6 +217,7 @@ namespace tests::testSuite
         // === MYT-556: libraries without sources, unload, rebuild (AC5, AC6) ===
         addInterpreterCallbackTest("MYT-556 Discovery Without Sources And After Unload", "", checkWithoutSources);
         addInterpreterCallbackTest("MYT-556 Unload Keeps Bundled Classes", "", checkUnloadKeepsBundled);
+        addInterpreterCallbackTest("MYT-663 Unload Removes Aliases", "", checkUnloadRemovesAliases);
         addInterpreterCallbackTest("MYT-556 Discovery After resetForRebuild", "", checkRebuild);
 
         // === MYT-556: errors ===

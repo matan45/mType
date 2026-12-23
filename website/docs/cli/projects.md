@@ -17,6 +17,8 @@ A project file declares:
 - `<importAliases>` — short names mapped to longer paths.
 - `<dependencies>` — package dependencies with name, version range, and git source.
 
+A search path may lie outside the project's folder (`<SearchPath>../shared/lib</SearchPath>`). `--build`, `--compile` and a direct run of a script below the `.mtproj` all use it.
+
 ### Escaping special characters
 
 Project and workspace files follow standard XML escaping. Attribute values may use double or single quotes. Inside attribute values and element text:

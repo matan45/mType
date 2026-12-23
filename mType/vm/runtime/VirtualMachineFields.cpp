@@ -127,7 +127,10 @@ namespace vm::runtime
                 throw errors::RuntimeException("Cannot assign to final static field '" + fieldName + "'");
             }
 
-            fieldDef->setValue(value);
+            // MYT-730: checked as setField's value is; compiled code reads the
+            // slot by its declared type.
+            fieldDef->setValue(
+                reflection::FieldAccessor::convertForStaticStore(environment, classDef, fieldName, value));
         }
         catch (errors::ScriptException& e)
         {

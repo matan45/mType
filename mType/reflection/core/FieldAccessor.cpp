@@ -150,18 +150,33 @@ namespace reflection
         return *stored;
     }
 
-    Value FieldAccessor::convertForStore(const std::shared_ptr<environment::Environment>& env, const Value& self,
-                                         const std::string& name, const Value& newValue)
+    Value FieldAccessor::convertForClass(const std::shared_ptr<environment::Environment>& env,
+                                         ReflectionContext& context, int64_t classHandle, const std::string& name,
+                                         const Value& newValue)
     {
         const Value value = isVoid(newValue) ? Value(nullptr) : newValue;
-        auto& context = ReflectionContext::install(*env);
-        const FieldMirror* field = context.fieldForStore(env, ClassMirrors::handleOfValue(context, env, self), name);
+        const FieldMirror* field = context.fieldForStore(env, classHandle, name);
         if (!field)
         {
             return value;
         }
         environment::NativeContext ctx{env, nullptr};
         return converted(ctx, planOf(ctx, context, *field), value);
+    }
+
+    Value FieldAccessor::convertForStore(const std::shared_ptr<environment::Environment>& env, const Value& self,
+                                         const std::string& name, const Value& newValue)
+    {
+        auto& context = ReflectionContext::install(*env);
+        return convertForClass(env, context, ClassMirrors::handleOfValue(context, env, self), name, newValue);
+    }
+
+    Value FieldAccessor::convertForStaticStore(const std::shared_ptr<environment::Environment>& env,
+                                               const std::shared_ptr<ClassDefinition>& cls, const std::string& name,
+                                               const Value& newValue)
+    {
+        auto& context = ReflectionContext::install(*env);
+        return convertForClass(env, context, context.getOrCreateClassHandle(cls), name, newValue);
     }
 
     Value FieldAccessor::read(environment::NativeContext& ctx, ReflectionContext& context, const FieldMirror& field,

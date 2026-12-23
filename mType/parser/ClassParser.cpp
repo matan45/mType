@@ -361,6 +361,7 @@ namespace parser
         std::string className = std::string(tokenStream.current().stringValue);
         SourceLocation classNameLocation = tokenStream.current().location;
         validateClassName(className, classNameLocation);
+        tokenStream.importAliases().requireNotAlias(className, classNameLocation);
         tokenStream.advance();
 
         std::vector<ast::GenericTypeParameter> genericParameters;
@@ -484,7 +485,7 @@ namespace parser
     std::string ClassParser::parseQualifiedClassName()
     {
         std::vector<std::string> qualifiedParts;
-        qualifiedParts.push_back(std::string(tokenStream.current().stringValue));
+        qualifiedParts.push_back(tokenStream.typeName());
         tokenStream.advance();
 
         while (tokenStream.current().type == TokenType::SCOPE)
@@ -514,7 +515,7 @@ namespace parser
 
     std::string ClassParser::parseGenericInterfaceName()
     {
-        std::string interfaceName = std::string(tokenStream.current().stringValue);
+        std::string interfaceName = tokenStream.typeName();
         tokenStream.advance();
 
         if (tokenStream.check(TokenType::LESS))
@@ -890,7 +891,7 @@ namespace parser
     std::string ClassParser::parseClassNameWithGenerics()
     {
         std::vector<std::string> qualifiedParts;
-        qualifiedParts.push_back(std::string(tokenStream.current().stringValue));
+        qualifiedParts.push_back(tokenStream.typeName());
         tokenStream.advance();
 
         while (tokenStream.current().type == TokenType::SCOPE)

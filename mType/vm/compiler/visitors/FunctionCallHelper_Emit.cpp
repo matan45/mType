@@ -281,8 +281,10 @@ namespace vm::compiler::visitors
             }
         }
 
+        // A function imported under an alias is never the class's own static.
+        const bool callsImport = node->getImportedName() != node->getFunctionName();
         bool isStaticMethodOfCurrentClass = false;
-        if (ctx.currentClassNode)
+        if (ctx.currentClassNode && !callsImport)
         {
             std::string currentClassName = ctx.currentClassNode->getClassName();
             auto classRegistry = ctx.env->getClassRegistry();

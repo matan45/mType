@@ -27,7 +27,7 @@ Status words:
 | `isInstanceOf(value, Class)` | `ScriptAPI.hpp:180` | `ScriptAPI_Reflection.cpp:93` (`Assignability::isInstance`) | core |
 | `isInstanceOf(value, typeName)` | `ScriptAPI.hpp:172` | `ScriptAPI_Reflection.cpp:83` (`TypeExecutor::checkInstanceOfByName`, the INSTANCEOF opcode's routine) | VM |
 | `getField` / `setField` | `ScriptAPI.hpp:74-75` | `ScriptAPI.cpp:277,295` (`VirtualMachine::getField/setField`) | VM |
-| `getStaticField` / `setStaticField` | `ScriptAPI.hpp:80-81` | `ScriptAPI.cpp:197,220` | VM |
+| `getStaticField` / `setStaticField` | `ScriptAPI.hpp:80-81` | `ScriptAPI.cpp:197,220` (the set converts the value as `setField` does, `FieldAccessor::convertForStaticStore`) | VM |
 | `isObjectOfClass(value, name)` | `ScriptAPI.hpp:99` | `ScriptAPI.cpp:332` (exact class-name compare, no subclass) | direct |
 | `getObjectClassName(value)` | `ScriptAPI.hpp:100` | `ScriptAPI.cpp:349` | direct |
 
@@ -58,7 +58,7 @@ so no bump). Implementations are in `mType/plugin/PluginHost.cpp`.
 
 | Entry | Declared | Path |
 |---|---|---|
-| `hasClass` | `:143` | core since MYT-559 (`ProgramCatalog::findClass`): an import alias counts, a compiler-internal name does not |
+| `hasClass` | `:143` | core since MYT-559 (`ProgramCatalog::findClass`): a script's import alias (a name of its file only) and a compiler-internal name do not count |
 | `listClasses` | `:153` | core since MYT-559 (`ProgramCatalog::classNames`): what `Library.getClasses` lists |
 | `hasFunction` / `listFunctions` | `:144,154` | core since MYT-657 (`ProgramCatalog::hasFunction` / `functionNames`): one byte-order list of functions and natives, internal names left out except `__native__` ones |
 | `makeObject` | `:105` | VM (`VirtualMachine::createObject`, no constructor arguments); with no program loaded, a bare instance with no constructor run |

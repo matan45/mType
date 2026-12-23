@@ -53,6 +53,8 @@ Build outputs:
 
 - Server: `bin/mtype-language-server/Release/x64/mtype-language-server[.exe]`
 - Tests: `bin/mtype-language-server-tests/Release/x64/mtype-language-server-tests[.exe]`
+  (`--suite protocol` runs only the wire-level tests: scripted JSON-RPC sessions
+  through the server's message loop, see `tests/LspSession.hpp`)
 
 ## Installation
 
