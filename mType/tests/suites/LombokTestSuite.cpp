@@ -123,6 +123,8 @@ namespace tests::testSuite
         addMtcRoundTripTest("MYT-652 Imported @Data class (.mtc)",
                             passPath + "import_data_accessors_pass.mt");
 
+        addOutputVerificationTest("Generated equals in a hot loop agrees with the interpreter",
+                                  passPath + "equalsInHotLoop.mt");
         addOutputVerificationTest("MYT-726 Child of an @EqualsAndHashCode class compares its own fields",
                                   passPath + "myt726EqualsAndHashCodeParent.mt");
 

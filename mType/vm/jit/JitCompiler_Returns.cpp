@@ -181,6 +181,9 @@ namespace vm::jit
                       FuncSignature::build<void, value::Value*, const value::Value*>());
             cpInv->set_arg(0, destAddr);
             cpInv->set_arg(1, retAddr);
+            // JUMP_IF_FALSE and NOT read a bool from the primitive stack, also
+            // that of a native, whose return type is not known here.
+            emitMirrorBoxedPayload(s, s.stackDepth);
             s.slotTypes.push_back(SlotType::BOXED);
         }
         s.stackDepth++;
