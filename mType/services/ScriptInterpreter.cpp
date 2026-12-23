@@ -52,8 +52,6 @@ namespace services
         optimizationService = std::make_unique<OptimizationService>();
         nativeRegistry = std::make_unique<NativeFunctionRegistry>(environment);
         importResolver = std::make_unique<ImportResolver>(environment);
-        // Always skip strict validation since optimizations may have removed unused methods.
-        compiler = std::make_unique<vm::compiler::BytecodeCompiler>(environment, true);
         vm = std::make_shared<vm::runtime::VirtualMachine>(environment);
 
         // ScriptAPI is initialized with VM support; program is set later when bytecode is loaded.
@@ -62,13 +60,22 @@ namespace services
         // BytecodeService needs the ScriptAPI reference so it can update program during execution.
         bytecodeService = std::make_unique<BytecodeService>(environment, optimizationService.get(), vm, scriptAPI.get());
 
-        executionStrategy = std::make_unique<BytecodeExecutionStrategy>(compiler.get(), vm, importResolver.get(), scriptAPI.get());
+        createCompiler();
 
         reflection::ReflectionNatives::registerAll(environment);
         net::NetNatives::registerAll(environment);
 
         transitiveDependencyLoader = std::make_shared<project::mtclib::TransitiveDependencyLoader>();
         project::mtclib::LibraryNatives::registerAll(environment, transitiveDependencyLoader);
+    }
+
+    void ScriptInterpreter::createCompiler()
+    {
+        // The strategy uses the compiler: it goes first.
+        executionStrategy.reset();
+        // Always skip strict validation since optimizations may have removed unused methods.
+        compiler = std::make_unique<vm::compiler::BytecodeCompiler>(environment, true);
+        executionStrategy = std::make_unique<BytecodeExecutionStrategy>(compiler.get(), vm, importResolver.get(), scriptAPI.get());
     }
 
     ScriptInterpreter::~ScriptInterpreter()
@@ -294,6 +301,10 @@ namespace services
         {
             scriptAPI->setBytecodeProgram(nullptr);
         }
+
+        // The names, globals and imports the compiler collected belong to the
+        // definitions cleared above.
+        createCompiler();
     }
 
     void ScriptInterpreter::cleanupRegistries()

@@ -22,10 +22,12 @@ namespace vm::compiler::registration
 {
     InterfaceRegistrar::InterfaceRegistrar(
         std::shared_ptr<environment::Environment> environment,
-        ::types::TypeSubstitutionService& typeSubstitutionService
+        ::types::TypeSubstitutionService& typeSubstitutionService,
+        TypeDeclarations& typeDeclarations
     )
         : environment(environment)
         , typeSubstitutionService(typeSubstitutionService)
+        , typeDeclarations(typeDeclarations)
     {
     }
 
@@ -51,19 +53,18 @@ namespace vm::compiler::registration
         // first says changes nothing and stays accepted: many scripts declare
         // their own `Comparable<T>` and also import a primitive, which
         // imports the standard library's.
-        auto seenIt = firstInterfaceNodeByName.find(interfaceName);
-        if (seenIt != firstInterfaceNodeByName.end()) {
-            if (seenIt->second == interfaceNode) {
+        if (const auto* first = typeDeclarations.find(interfaceName)) {
+            if (first->node == interfaceNode) {
                 return;
             }
-            auto first = interfaceRegistry->findInterface(interfaceName);
-            if (first && sameShape(*first, *describeInterface(interfaceNode))) {
+            auto registered = interfaceRegistry->findInterface(interfaceName);
+            if (registered && sameShape(*registered, *describeInterface(interfaceNode))) {
                 return;
             }
             throw errors::DuplicateDeclarationException(
                 "interface",
                 interfaceName,
-                seenIt->second->getLocation(),
+                first->location,
                 interfaceNode->getLocation()
             );
         }
@@ -73,7 +74,7 @@ namespace vm::compiler::registration
         if (interfaceRegistry->hasInterface(interfaceName)) {
             return;
         }
-        firstInterfaceNodeByName[interfaceName] = interfaceNode;
+        typeDeclarations.add(interfaceName, { "interface", interfaceNode, interfaceNode->getLocation() });
 
         // Validate generic parameter count (limit to 20)
         const auto& genericParams = interfaceNode->getGenericParameters();

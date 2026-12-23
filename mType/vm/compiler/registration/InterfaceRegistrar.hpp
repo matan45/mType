@@ -7,6 +7,7 @@
 #include "../../../environment/registry/InterfaceDefinition.hpp"
 #include "../../../environment/registry/MethodDefinition.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
+#include "TypeDeclarations.hpp"
 #include <memory>
 #include <optional>
 #include <string>
@@ -26,7 +27,8 @@ namespace vm::compiler::registration
     public:
         InterfaceRegistrar(
             std::shared_ptr<environment::Environment> environment,
-            ::types::TypeSubstitutionService& typeSubstitutionService
+            ::types::TypeSubstitutionService& typeSubstitutionService,
+            TypeDeclarations& typeDeclarations
         );
 
         ~InterfaceRegistrar() = default;
@@ -94,11 +96,8 @@ namespace vm::compiler::registration
         };
 
         std::shared_ptr<environment::Environment> environment;
-        // MYT-598: the declaration that registered each interface name, as
-        // ClassRegistrar keeps for classes. The same node seen again is a
-        // diamond import; a different node with the name is a redefinition.
-        std::unordered_map<std::string, ast::nodes::classes::InterfaceNode*> firstInterfaceNodeByName;
         ::types::TypeSubstitutionService& typeSubstitutionService;
+        TypeDeclarations& typeDeclarations;  // MYT-598, shared with ClassRegistrar
 
         // Implements-check helpers (InterfaceRegistrar_Implements.cpp)
         RequiredInterface resolveImplementsEntry(

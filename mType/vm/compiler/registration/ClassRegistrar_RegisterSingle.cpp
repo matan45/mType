@@ -26,27 +26,26 @@ namespace vm::compiler::registration
         // Diamond-import vs redefinition: same physical node seen twice is
         // legitimate (A imports B, A imports C, both import D); a different
         // node with the same name is a real redefinition.
-        auto seenIt = firstClassNodeByName.find(className);
-        if (seenIt != firstClassNodeByName.end())
+        if (const auto* first = typeDeclarations.find(className))
         {
-            if (seenIt->second == classNode) {
+            if (first->node == classNode) {
                 return;
             }
             throw errors::DuplicateDeclarationException(
                 "class",
                 className,
-                seenIt->second->getLocation(),
+                first->location,
                 classNode->getLocation()
             );
         }
 
         // Built-in classes (e.g. Object) are pre-registered without entries in
-        // firstClassNodeByName; preserve the original silent skip for those.
+        // typeDeclarations; preserve the original silent skip for those.
         if (environment->findClass(className)) {
             return;
         }
 
-        firstClassNodeByName[className] = classNode;
+        typeDeclarations.add(className, { "class", classNode, classNode->getLocation() });
 
         auto classRegistry = environment->getClassRegistry();
         if (!classRegistry) {

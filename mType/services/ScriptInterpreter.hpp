@@ -67,6 +67,7 @@ namespace services
 
         // Constructor helper
         void initializeServices();
+        void createCompiler();
 
         // MYT-310 — cached so parseScriptFile() can configure the
         // per-script ImportManager with the same search paths / aliases
