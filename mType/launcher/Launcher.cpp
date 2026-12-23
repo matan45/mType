@@ -23,6 +23,7 @@
 #include "../plugin/PluginLoader.hpp"
 #include "../util/ExecutablePath.hpp"
 
+#include <cstdlib>
 #include <iostream>
 #include <fstream>
 #include <sstream>
@@ -96,6 +97,15 @@ static std::vector<char> readAppendedBytecode(const std::string& exePath)
     }
 
     return blob;
+}
+
+// MYT-733: a built program runs with the JIT, as `mType script.mt` does.
+// MTYPE_NO_JIT (any value but "" and "0") turns it off, like --no-jit: a
+// variable, because every argument belongs to the program.
+static bool jitWanted()
+{
+    const char* value = std::getenv("MTYPE_NO_JIT");
+    return !value || std::string(value).empty() || std::string(value) == "0";
 }
 
 static void loadSidecarLibraries(
@@ -181,6 +191,7 @@ int main(int argc, char* argv[])
 
         // Boot interpreter: load main program; defer static init until sidecars are loaded.
         services::ScriptInterpreter interpreter;
+        interpreter.getVM()->setJitEnabled(jitWanted());
         interpreter.loadFromProgram(std::move(program), false);
 
         // Load .mtcLib files from libs/ directory next to the exe

@@ -93,7 +93,7 @@ Source files compile through Lexer → Parser → AST → Optimizer → Bytecode
 
 ### Native Executables
 
-`mType --build --exe [project.mtproj]` builds a standalone executable by embedding the compiled bytecode into a launcher binary (`mtype-launcher`). The result runs without a separate `mType` install on the same OS/arch.
+`mType --build --exe [project.mtproj]` builds a standalone executable by embedding the compiled bytecode into a launcher binary (`mtype-launcher`). The result runs without a separate `mType` install on the same OS/arch. It uses the JIT; set the environment variable `MTYPE_NO_JIT=1` to run it in the interpreter only (every command-line argument goes to the program).
 
 ### Package Manager (`mtpm`)
 

@@ -504,6 +504,15 @@ namespace tests::testFramework
 
             // Step 4: Run the exe as a subprocess and capture stdout
             std::string command = "\"" + exePath + "\" 2>&1";
+            if (!jitEnabled)
+            {
+                // MYT-733: built executables use the JIT unless told not to.
+#ifdef _WIN32
+                command = "set \"MTYPE_NO_JIT=1\" && " + command;
+#else
+                command = "MTYPE_NO_JIT=1 " + command;
+#endif
+            }
 #ifdef _WIN32
             FILE* pipe = _popen(command.c_str(), "r");
 #else
