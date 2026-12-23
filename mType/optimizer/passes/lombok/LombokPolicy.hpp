@@ -19,8 +19,7 @@ namespace optimizer::passes::lombok
     class LombokPolicy
     {
     public:
-        // Skip-by-class-shape: abstract / value / generic. Matches MYT-274;
-        // codegen for these shapes is out of Phase 1 scope.
+        // Skip-by-class-shape: value classes, out of Phase 1 scope.
         static bool isShapeSkippable(const ast::ClassNode* node);
 
         // True iff the class already declares ANY method named `name` with the

@@ -227,7 +227,8 @@ namespace vm::compiler::visitors
 
         const std::string declaredName = ::types::TypeConversionUtils::stripNullable(
             field->getUnifiedType()->toCanonicalString());
-        const std::string declared = substituteOwnerParameters(receiver, owner, declaredName);
+        const std::string bound = substituteOwnerParameters(receiver, owner, declaredName);
+        const std::string declared = ::types::TypeConversionUtils::stripNullable(bound);
         // The value type comes from the declared name: a field loaded from
         // library (.mtcLib) metadata can report OBJECT for an `int` field.
         // Arrays and classes are OBJECT here; validateAssignment recognizes
@@ -237,14 +238,15 @@ namespace vm::compiler::visitors
         {
             return std::nullopt;
         }
-        return FieldTarget{type, declared, owner, declaredName, field->getDeclaredNullability()};
+        return FieldTarget{type, declared, owner, declaredName, field->getDeclaredNullability(),
+                           ::types::TypeConversionUtils::isNullableType(bound)};
     }
 
     bool FieldStoreCheck::acceptsNull(const FieldTarget& target) const
     {
-        if (target.nullability != runtimeTypes::klass::FieldNullability::NonNull)
+        if (target.nullability != runtimeTypes::klass::FieldNullability::NonNull || target.boundNullable)
         {
-            return true; // declared `?`, or declaration unknown
+            return true; // declared `?`, bound to `X?`, or declaration unknown
         }
         // MYT-280: `T item` may hold null when T may be instantiated nullable.
         return typeParamNullability(target.owner->getGenericParameters(), target.declaredName) == 1;

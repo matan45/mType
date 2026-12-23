@@ -42,9 +42,16 @@ namespace optimizer::passes::structural_equality
         return findMethod(node, "equals", 1, /*skipSynthetic*/ false) != nullptr;
     }
 
+    bool StructuralEqualityPolicy::requestsEquality(const ast::ClassNode* node)
+    {
+        return node->hasAnnotation("Data") || node->hasAnnotation("EqualsAndHashCode");
+    }
+
     bool StructuralEqualityPolicy::isShapeSkippable(const ast::ClassNode* node)
     {
-        return shared::isSkippableShape(node);
+        // MYT-728: a generic or abstract class gets equality only when it asks for it.
+        return shared::isSkippableShape(node) ||
+               ((node->isGeneric() || node->isAbstract()) && !requestsEquality(node));
     }
 
     std::vector<const ast::FieldNode*>
@@ -92,6 +99,11 @@ namespace optimizer::passes::structural_equality
             {
                 return node ? node->getParentClassName() : definition->getParentClassName();
             }
+            bool hasInstanceFields() const
+            {
+                return node ? !StructuralEqualityPolicy::collectOwnInstanceFields(node).empty()
+                            : definition->getIndexedFieldCount() != 0;
+            }
             OwnPair pair() const { return node ? ownPair(node) : ownPair(*definition); }
         };
 
@@ -117,6 +129,24 @@ namespace optimizer::passes::structural_equality
             }
             return {};
         }
+    }
+
+    bool StructuralEqualityPolicy::ancestorsHaveNoInstanceFields(const ast::ClassNode* node, const ClassLookup& classes)
+    {
+        std::string parentName = node->getParentClassName();
+        for (int depth = 0; depth < MAX_ANCESTORS; ++depth)
+        {
+            const Ancestor parent = findParent(parentName, classes);
+            if (!parent)
+            {
+                // An unknown parent may have fields.
+                const std::string base = ::types::TypeConversionUtils::extractBaseTypeName(parentName);
+                return base.empty() || base == "Object";
+            }
+            if (parent.hasInstanceFields()) return false;
+            parentName = parent.parentName();
+        }
+        return false;
     }
 
     bool StructuralEqualityPolicy::hasKnownParent(const ast::ClassNode* node, const ClassLookup& classes)
@@ -203,7 +233,7 @@ namespace optimizer::passes::structural_equality
     bool StructuralEqualityPolicy::inheritsDeclaredEquality(const ast::ClassNode* node, const ClassLookup& classes)
     {
         if (declaresHashCode(node) || declaresEquals(node)) return false;
-        if (node->hasAnnotation("Data") || node->hasAnnotation("EqualsAndHashCode")) return false;
+        if (requestsEquality(node)) return false;
         if (!collectOwnInstanceFields(node).empty()) return false;
         return static_cast<bool>(findEqualityDeclaringAncestor(node, classes).first);
     }

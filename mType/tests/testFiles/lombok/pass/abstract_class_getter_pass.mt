@@ -1,6 +1,4 @@
-// Abstract classes are skipped by Lombok synthesis, so @Getter on Shape never
-// generates getSides(); calling it on a concrete subclass instance fails to
-// resolve (the subclass declares no @Getter of its own).
+// @Getter on an abstract class: every concrete subclass inherits getSides().
 @Getter
 abstract class Shape {
     protected int sides;

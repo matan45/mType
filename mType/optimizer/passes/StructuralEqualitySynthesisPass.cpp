@@ -59,8 +59,12 @@ namespace optimizer::passes
             // ignore parent fields, and two child instances with same own-fields
             // but different parent-fields would wrongly compare equal. Better
             // to fall back to the slow-but-correct Object native on both.
+            // A class that asks for equality gets it when its ancestors (an
+            // abstract base with methods only) have no field to miss.
+            const bool eqRequested = StructuralEqualityPolicy::requestsEquality(classNode);
             if (StructuralEqualityPolicy::hasKnownParent(classNode, classes) &&
-                (!composeHashWithSuper || !composeEqWithSuper))
+                (!composeHashWithSuper || !composeEqWithSuper) &&
+                !(eqRequested && StructuralEqualityPolicy::ancestorsHaveNoInstanceFields(classNode, classes)))
             {
                 return false;
             }
@@ -75,8 +79,6 @@ namespace optimizer::passes
             // automatic synthesis so their value-equality semantics are
             // unchanged. Parameterized-generic fields fall back to the slow
             // Object native in both tiers.
-            const bool eqRequested = classNode->hasAnnotation("Data") ||
-                                     classNode->hasAnnotation("EqualsAndHashCode");
             return StructuralEqualityPolicy::allFieldsSafeForSynthesis(ownFields, eqRequested);
         }
 

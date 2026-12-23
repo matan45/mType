@@ -80,6 +80,37 @@ class Derived extends Base {
 - `super.name(...)` calls the method the nearest ancestor has, however far up. `toString`, `equals` and `hashCode` are always there: `Object`'s, when no ancestor writes its own.
 - A field a subclass declares again under the same name is a second field, not an override. The static type of the receiver picks one, for a read and for a write: `this.n` in the parent's code is the parent's, `super.n` in the child is too, and `base.n = 1` through a `Base` variable leaves the child's `n` alone.
 
+## Overriding
+
+A method overrides the inherited method with the same name and the same parameter types. For a generic parent, the types are the ones the `extends` clause gives:
+
+```mtype
+class Apple { }
+class Gala extends Apple { }
+class Basket<T> { }
+
+class Shelf<T> {
+    public function store(Basket<T> basket): string { return "shelf"; }
+    public function sample(): T? { return null; }
+}
+
+class AppleShelf extends Shelf<Apple> {
+    public function store(Basket<Apple> basket): string { return "apples"; }
+    public function sample(): Gala { return new Gala(); }
+}
+
+Shelf<Apple> shelf = new AppleShelf();
+print(shelf.store(new Basket<Apple>()));   // apples
+```
+
+- **Parameters** must match exactly. A method with the same name and number of parameters but other types (`store(Basket<Pear> basket)`) is a compile error, unless the class also overrides the inherited one: then it is an overload. A `?` inside type arguments (`Basket<Apple?>`) is not compared.
+- **The return type** may be a subtype, also inside a `Promise`. It may be nullable only if the inherited one is.
+- **Access** may not be narrowed, and a `final` method may not be overridden.
+- **A static method** may not have the name and parameter types of an inherited instance method, nor an instance method those of an inherited static one: `static function toString(): string` is a compile error. A static method may hide an inherited static one.
+- A generic method may rename its type parameters: `<A> m(A x)` overrides `<T> m(T x)`.
+
+The rules cover methods of every ancestor. `toString`, `equals` and `hashCode` may be overloaded freely: `equals(Point other)` stands beside `Object`'s `equals`.
+
 ## Overloading
 
 A class can declare several constructors, or several methods of one name, with different parameter types. The compiler picks one from the static types of the arguments, for `new`, `super(...)`, `this(...)`, `super.m(...)` and method calls alike. For each argument, from best to worst: the same type, `int` to `float`, a primitive to its wrapper, a class to its nearest superclass or an interface, a wrapper to its primitive.

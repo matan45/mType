@@ -172,8 +172,10 @@ namespace vm::compiler::visitors
             emitConstructorArgument(arguments[i].get(), i, constructor, genericTypeBindings);
         }
 
-        // Store the FULL class name including generics (e.g., "Box<Int>")
-        size_t classNameIndex = ctx.program.getConstantPool().addString(fullClassName);
+        // Store the FULL class name including generics (e.g., "Box<Int>"),
+        // without a nested `?`: `Box<Int?>` is no other type at run time.
+        size_t classNameIndex = ctx.program.getConstantPool().addString(
+            ::types::TypeConversionUtils::eraseNullableArguments(fullClassName));
 
         std::string baseClassName = fullClassName;
         size_t genStart = fullClassName.find('<');

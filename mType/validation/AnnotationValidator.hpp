@@ -113,6 +113,17 @@ namespace validation
             const SourceLocation& location);
 
         /**
+         * @brief Validate @Builder annotation on a class
+         *
+         * The class must not be abstract: `build()` creates one.
+         *
+         * @throws TypeException if the class is abstract
+         */
+        static void validateBuilderAnnotation(
+            const ClassDefinition& classDefinition,
+            const SourceLocation& location);
+
+        /**
          * @brief Validate @Throw annotation on a method or function
          *
          * Checks that:

@@ -350,14 +350,12 @@ namespace vm::jit
     int64_t jit_instanceof(const value::Value* val, JitContext* ctx,
                            const vm::bytecode::BytecodeProgram* prog,
                            uint32_t typeIndex);
-    // MYT-228 / MYT-601: INSTANCEOF_TYPEPARAM JIT helper. Resolves the
-    // type-param name with the interpreter's call-stack walk
-    // (TypeExecutor::resolveTypeParameter), then runs the interpreter's
-    // name-based instanceof. An unbound parameter stashes the interpreter's
+    // MYT-228 / MYT-601: INSTANCEOF_TYPEPARAM JIT helper: the interpreter's
+    // TypeExecutor::isInstanceOfBoundType. An unbound parameter stashes the interpreter's
     // error on ctx->pendingException.
     int64_t jit_instanceof_typeparam(const value::Value* val,
                                       JitContext* ctx,
-                                      uint32_t paramNameIndex);
+                                      uint32_t typeIndex);
     // MYT-608: kJitOk, or kJitFault with the interpreter's cast error pending.
     int64_t jit_cast(value::Value* dest, const value::Value* src, JitContext* ctx,
                      const vm::bytecode::BytecodeProgram* prog, uint32_t typeIndex,

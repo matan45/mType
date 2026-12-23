@@ -83,7 +83,9 @@ namespace vm::compiler::visitors
             std::string promiseInnerType;
             if (unwrapAsyncPromiseReturn(expectedReturnType, promiseInnerType))
             {
-                validationReturnType = promiseInnerType;
+                // MYT-727: `return null` in a `Promise<Apple?>` function.
+                returnTypeNullable = returnTypeNullable || ::types::TypeConversionUtils::isNullableType(promiseInnerType);
+                validationReturnType = ::types::TypeConversionUtils::stripNullable(promiseInnerType);
             }
         }
 

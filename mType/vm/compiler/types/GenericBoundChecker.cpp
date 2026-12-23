@@ -1,0 +1,176 @@
+#include "GenericBoundChecker.hpp"
+#include <cstddef>
+#include "../../../ast/GenericTypeParameter.hpp"
+#include "../../../environment/registry/ClassDefinition.hpp"
+#include "../../../environment/registry/InterfaceDefinition.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
+
+namespace vm::compiler::types
+{
+    namespace
+    {
+        using ::types::TypeConversionUtils;
+
+        // The form two types are compared in: no `?`, no space after ','.
+        std::string comparable(const std::string& type)
+        {
+            return TypeConversionUtils::canonicalTypeName(
+                TypeConversionUtils::eraseNullableArguments(TypeConversionUtils::stripNullable(type)));
+        }
+    }
+
+    std::string BoundViolation::message() const
+    {
+        return "Type argument '" + argument + "' of '" + type + "' does not satisfy '" + parameter + " extends " +
+               bound + "'";
+    }
+
+    GenericBoundChecker::GenericBoundChecker(const environment::Environment& environment)
+        : environment(environment), projector(environment)
+    {
+    }
+
+    std::optional<BoundViolation> GenericBoundChecker::check(const std::string& type, const Scope& scope) const
+    {
+        const std::string element = TypeConversionUtils::arrayElementTypeName(type);
+        const auto arguments = substitution.extractTypeArguments(element);
+        if (arguments.empty())
+        {
+            return std::nullopt;
+        }
+        if (auto violation = checkArguments(element, arguments, scope))
+        {
+            return violation;
+        }
+        for (const auto& argument : arguments)
+        {
+            if (auto violation = check(argument, scope))
+            {
+                return violation;
+            }
+        }
+        return std::nullopt;
+    }
+
+    std::optional<std::string> GenericBoundChecker::unknownName(const std::string& type, const Scope& scope) const
+    {
+        static const std::unordered_set<std::string> builtIn{"Object", "Promise", "Array", "int",
+                                                             "float",  "bool",    "string"};
+        for (const auto& name : TypeConversionUtils::typeIdentifiers(type))
+        {
+            if (scope.count(name) == 0 && builtIn.count(name) == 0 && !parametersOf(name))
+            {
+                return name;
+            }
+        }
+        return std::nullopt;
+    }
+
+    std::optional<BoundViolation> GenericBoundChecker::checkArguments(
+        const std::string& type, const std::vector<std::string>& arguments, const Scope& scope) const
+    {
+        const std::string baseName = substitution.extractBaseTypeName(type);
+        const auto* parameters = parametersOf(baseName);
+        const auto bindings = projector.bindParameters(baseName, arguments);
+        if (!parameters || !bindings)
+        {
+            return std::nullopt; // unknown type, or a wrong number of arguments
+        }
+        for (size_t i = 0; i < arguments.size(); ++i)
+        {
+            for (const auto& bound : (*parameters)[i].constraints)
+            {
+                std::unordered_set<std::string> visited;
+                if (!satisfies(arguments[i], substitution.resolveGenericType(bound, *bindings), scope, visited))
+                {
+                    return BoundViolation{arguments[i], type, (*parameters)[i].name, bound};
+                }
+            }
+        }
+        return std::nullopt;
+    }
+
+    const std::vector<ast::GenericTypeParameter>* GenericBoundChecker::parametersOf(const std::string& baseName) const
+    {
+        if (auto classDef = environment.findClass(baseName))
+        {
+            return &classDef->getGenericParameters();
+        }
+        auto interfaceDef = environment.findInterface(baseName);
+        return interfaceDef ? &interfaceDef->getGenericParameters() : nullptr;
+    }
+
+    bool GenericBoundChecker::satisfies(const std::string& argument, const std::string& bound, const Scope& scope,
+                                        std::unordered_set<std::string>& visited) const
+    {
+        const std::string actual = comparable(argument);
+        const std::string expected = comparable(bound);
+        const std::string expectedBase = substitution.extractBaseTypeName(expected);
+        if (actual == expected || expectedBase == "Object")
+        {
+            return true;
+        }
+        if (auto parameter = scope.find(actual); parameter != scope.end())
+        {
+            if (!visited.insert(actual).second)
+            {
+                return false; // `T extends U, U extends T`
+            }
+            for (const auto& own : parameter->second)
+            {
+                if (satisfies(own, expected, scope, visited))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (scope.count(expectedBase) == 0 && !parametersOf(expectedBase))
+        {
+            return true; // an unknown bound
+        }
+        if (TypeConversionUtils::hasArraySuffix(actual))
+        {
+            return false; // an array is only an Object
+        }
+        std::unordered_set<std::string> seen;
+        const Reach reach = reaches(substitution.extractBaseTypeName(actual), expectedBase, seen);
+        if (reach != Reach::Yes)
+        {
+            return reach == Reach::Unknown;
+        }
+        const auto projected = projector.project(actual, expectedBase);
+        return !projected || substitution.extractTypeArguments(expected).empty() || comparable(*projected) == expected;
+    }
+
+    GenericBoundChecker::Reach GenericBoundChecker::reaches(const std::string& baseName, const std::string& targetBase,
+                                                            std::unordered_set<std::string>& visited) const
+    {
+        if (baseName == targetBase)
+        {
+            return Reach::Yes;
+        }
+        if (!parametersOf(baseName))
+        {
+            return Reach::Unknown;
+        }
+        Reach result = Reach::No;
+        if (!visited.insert(baseName).second)
+        {
+            return result;
+        }
+        for (const auto& supertype : projector.substitutedSupertypes(baseName, {}))
+        {
+            const Reach step = reaches(substitution.extractBaseTypeName(supertype), targetBase, visited);
+            if (step == Reach::Yes)
+            {
+                return step;
+            }
+            if (step == Reach::Unknown)
+            {
+                result = step;
+            }
+        }
+        return result;
+    }
+}
