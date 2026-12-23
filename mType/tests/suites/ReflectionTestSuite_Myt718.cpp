@@ -207,21 +207,24 @@ namespace tests::testSuite
             requireOutput("after a decoy", "P\n", runDirect(script, jit));
         }
 
-        // A <SearchPath> outside the project, on every way to run it.
-        void checkSearchPathOutsideProject(services::ScriptInterpreter& interp)
+        // A library folder outside the project that the .mtproj names in
+        // `imports`, on every way to run it. `classFile` is how a script
+        // imports from it.
+        void checkOutsideProject(services::ScriptInterpreter& interp, const std::string& imports,
+                                 const std::string& classFile)
         {
             const bool jit = interp.getVM()->isJitEnabled();
             const ScopedStandardLibraryLocations scope(nowhere());
             const TempFolder temp;
             const std::string file = temp.write(
-                "app/P.mtproj", project("P", "<Imports><SearchPath>" + libraryPath() + "</SearchPath></Imports>\n"));
+                "app/P.mtproj", project("P", "<Imports>" + imports + "</Imports>\n"));
             const std::string free = temp.write("app/src/Free.mt", kPrintName);
             const std::string written =
-                temp.write("app/src/Written.mt", "import * from \"reflect/Class.mt\";\n"
+                temp.write("app/src/Written.mt", "import * from \"" + classFile + "\";\n"
                                                  "class Q { public constructor() {} }\n"
                                                  "print(new Q().getClass().getName());\n");
             requireOutput("direct run, no import", "P\n", runDirect(free, jit));
-            requireOutput("direct run, import by search path", "Q\n", runDirect(written, jit));
+            requireOutput("direct run, written import", "Q\n", runDirect(written, jit));
 
             for (const auto& [script, name] : {std::pair{free, "P\n"}, std::pair{written, "Q\n"}})
             {
@@ -240,6 +243,40 @@ namespace tests::testSuite
                 requireOutput("--compile", name, stripMtcLoaderBanner(output.str()));
             }
             project::ProjectBuilder().compileToProgram(*project::ProjectConfigParser().parse(file));
+        }
+
+        void checkSearchPathOutsideProject(services::ScriptInterpreter& interp)
+        {
+            checkOutsideProject(interp, "<SearchPath>" + libraryPath() + "</SearchPath>", "reflect/Class.mt");
+        }
+
+        void checkAliasOutsideProject(services::ScriptInterpreter& interp)
+        {
+            checkOutsideProject(interp, "<Alias Name=\"@std\" Path=\"" + libraryPath() + "\" />",
+                                "@std/reflect/Class.mt");
+        }
+
+        // An alias opens its own folder, not the ones beside it.
+        void checkAliasStaysContained(services::ScriptInterpreter& interp)
+        {
+            const TempFolder temp;
+            const std::string file = temp.write(
+                "app/P.mtproj", project("P", "<Imports><Alias Name=\"@shared\" Path=\"../shared\" /></Imports>\n"));
+            const std::string script = temp.write(
+                "app/src/Main.mt", "import * from \"@shared/Tool.mt\";\nprint(Tool::name());\n");
+            temp.write("shared/Tool.mt",
+                       "class Tool { public static function name(): string { return \"tool\"; } }\n");
+            requireOutput("a relative alias", "tool\n", runDirect(script, interp.getVM()->isJitEnabled()));
+            const auto built = project::ProjectBuilder().build(*project::ProjectConfigParser().parse(file));
+            if (!built.success) throw std::runtime_error("--build: a relative alias means the project's folder");
+
+            temp.write("shared/Tool.mt", "import * from \"../beside/Other.mt\";\nclass Tool {}\n");
+            temp.write("beside/Other.mt", "class Other {}\n");
+            const std::string escapes = "Import path escapes project root: ../beside/Other.mt";
+            requireError("direct run", escapes, [&] { runDirect(script, false); });
+            requireError("--build", escapes, [&] {
+                project::ProjectBuilder().compileToProgram(*project::ProjectConfigParser().parse(file));
+            });
         }
 
         // === no library ===
@@ -427,6 +464,8 @@ namespace tests::testSuite
         addInterpreterCallbackTest("MYT-718 Library Search Order", "", checkRootOrder);
         addInterpreterCallbackTest("MYT-718 Library Layouts And Decoy", "", checkLayoutsAndDecoy);
         addInterpreterCallbackTest("MYT-718 SearchPath Outside The Project", "", checkSearchPathOutsideProject);
+        addInterpreterCallbackTest("MYT-718 Alias Outside The Project", "", checkAliasOutsideProject);
+        addInterpreterCallbackTest("MYT-718 Alias Opens Only Its Folder", "", checkAliasStaysContained);
 
         // === MYT-718: errors ===
         addInterpreterCallbackTest("MYT-718 No Library Found", "", checkMissingLibrary);

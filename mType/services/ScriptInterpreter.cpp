@@ -19,8 +19,8 @@
 #include "../net/NetNatives.hpp"
 #include "../plugin/PluginLoader.hpp"
 #include "../project/mtclib/LibraryNatives.hpp"
+#include "../project/ImportManagerConfig.hpp"
 #include "../project/ProjectConfigParser.hpp"
-#include "MtModulesManager.hpp"
 #include "../parser/Parser.hpp"
 #include "../lexer/Lexer.hpp"
 #include "../environment/EnvironmentBuilder.hpp"
@@ -119,30 +119,8 @@ namespace services
 
             auto config = projParser.parse(*mtprojPath);
 
-            // Mirror ProjectBuilder::buildMergedAliases precedence
-            // (mt_modules first, <Alias> entries override on collision).
-            // Inlined because buildMergedAliases is a private member.
-            std::unordered_map<std::string, std::string> merged;
-            try
-            {
-                packagemanager::MtModulesManager modulesMgr(config->projectRoot);
-                for (const auto& [name, p] : modulesMgr.getAliases())
-                {
-                    merged[name] = p;
-                }
-            }
-            catch (const std::exception&)
-            {
-                // A broken mt_modules/ must not block scripts that don't
-                // actually depend on installed packages.
-            }
-            for (const auto& [name, p] : config->imports.aliases)
-            {
-                merged[name] = p;
-            }
-
             applyImportConfig(config->imports.searchPaths,
-                              merged,
+                              project::mergedAliases(*config),
                               config->projectRoot);
             return true;
         }
@@ -184,17 +162,6 @@ namespace services
         }
     }
 
-    void ScriptInterpreter::allowDeclaredSearchPaths(ImportManager& importManager) const
-    {
-        // MYT-718: a search path the .mtproj names may lie outside the project
-        // root, as in ProjectBuilder::compileToProgram.
-        if (pendingProjectRoot_.empty()) return;
-        for (const auto& directory : importManager.searchDirectories())
-        {
-            importManager.addAllowedRoot(directory);
-        }
-    }
-
     std::pair<std::unique_ptr<ast::ASTNode>, std::unique_ptr<ImportManager>>
     ScriptInterpreter::parseScriptFile(const std::string& filename)
     {
@@ -218,11 +185,14 @@ namespace services
         if (!pendingSearchPaths_.empty())
         {
             importManager->setSearchPaths(pendingSearchPaths_);
-            allowDeclaredSearchPaths(*importManager);
         }
         if (!pendingAliases_.empty())
         {
             importManager->setPathAliases(pendingAliases_);
+        }
+        if (!pendingProjectRoot_.empty())
+        {
+            importManager->allowDeclaredDirectories();
         }
 
         // Anchor imports in the main file to its own resolved location.

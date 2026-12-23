@@ -93,6 +93,12 @@ namespace services
         return directories;
     }
 
+    void ImportManager::allowDeclaredDirectories()
+    {
+        for (const auto& directory : searchDirectories()) addAllowedRoot(directory);
+        for (const auto& directory : aliasDirectories()) addAllowedRoot(directory);
+    }
+
     std::string ImportManager::getCurrentFilePath() const
     {
         return currentFilePath;

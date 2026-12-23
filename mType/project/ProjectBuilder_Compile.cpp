@@ -11,6 +11,7 @@
 #include "../parser/Parser.hpp"
 #include "../vm/compiler/BytecodeCompiler.hpp"
 #include "../environment/EnvironmentBuilder.hpp"
+#include "ImportManagerConfig.hpp"
 #include "mtclib/LibraryLinker.hpp"
 #include "mtclib/LibrarySymbolProvider.hpp"
 #include "MtModulesManager.hpp"
@@ -42,7 +43,7 @@ namespace project
 
             interpreter.compileToFile(sourcePath, outputPath,
                                       absoluteSearchPaths,
-                                      buildMergedAliases(config));
+                                      mergedAliases(config, workspaceAliases));
             return true;
         }
         catch (const std::exception& e)
@@ -98,50 +99,6 @@ namespace project
         return outputStr;
     }
 
-    std::unordered_map<std::string, std::string> ProjectBuilder::buildMergedAliases(
-        const ProjectConfig& config) const
-    {
-        // Precedence (lowest -> highest; later writes win via operator[]):
-        //   1. workspace aliases
-        //   2. mt_modules/ aliases (populated by `mtpm install`)
-        //   3. project <Alias> entries
-        auto merged = workspaceAliases;
-
-        try
-        {
-            packagemanager::MtModulesManager modulesMgr(config.projectRoot);
-            for (const auto& [name, path] : modulesMgr.getAliases())
-            {
-                merged[name] = path;
-            }
-        }
-        catch (const std::exception&)
-        {
-            // A broken mt_modules/ (permission denied, symlink loop) must not
-            // kill builds that don't depend on installed packages.
-        }
-
-        for (const auto& [name, path] : config.imports.aliases)
-        {
-            merged[name] = path;
-        }
-        return merged;
-    }
-
-    void ProjectBuilder::configureImportManager(services::ImportManager& importManager,
-                                                 const ProjectConfig& config)
-    {
-        importManager.setBaseDirectory(config.projectRoot);
-        importManager.setProjectRoot(config.projectRoot); // SECURITY: enforce containment
-
-        for (const auto& root : workspaceAdditionalRoots)
-        {
-            importManager.addAllowedRoot(root);
-        }
-
-        importManager.setPathAliases(buildMergedAliases(config));
-    }
-
     vm::bytecode::BytecodeProgram ProjectBuilder::compileToProgram(
         const ProjectConfig& config,
         std::shared_ptr<environment::Environment> environment)
@@ -188,23 +145,8 @@ namespace project
         }
 
         auto importManager = std::make_unique<services::ImportManager>();
-        importManager->setBaseDirectory(config.projectRoot);
-        importManager->setProjectRoot(config.projectRoot);
-
-        for (const auto& root : workspaceAdditionalRoots)
-        {
-            importManager->addAllowedRoot(root);
-        }
-
-        importManager->setSearchPaths(absoluteSearchPaths);
-        importManager->setPathAliases(buildMergedAliases(config));
+        configureImportManager(*importManager, config, workspaceAliases, workspaceAdditionalRoots);
         importManager->setCurrentFilePath(tempFile.string());
-
-        // Allow imports from search path directories — they may live outside project root.
-        for (const auto& absSearchPath : absoluteSearchPaths)
-        {
-            importManager->addAllowedRoot(absSearchPath);
-        }
 
         services::ImportManager* importMgrPtr = importManager.get();
 
