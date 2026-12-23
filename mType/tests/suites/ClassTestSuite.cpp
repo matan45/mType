@@ -327,10 +327,14 @@ namespace tests::testSuite
         // Error tests (expected to fail)
         addTestFromFile("Synth Parent Declares Equals Child Does Not (MYT-274)",
                         errorPath + "synthParentDeclaresEqualsChildDoesNot.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Class 'Derived' inherits from 'Base'");
         addTestFromFile("Synth Grandparent Declares Equals Child Does Not (MYT-274)",
                         errorPath + "synthGrandparentDeclaresEqualsChildDoesNot.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Class 'Leaf' transitively inherits from 'Base'");
+        addOutputVerificationTest("Subclass Without State Inherits Declared Equality (MYT-274)",
+                                  passPath + "subclassInheritsDeclaredEquality.mt");
         addTestFromFile("Null Pointer Access Error",
                         errorPath + "nullPointerAccess.mt",
                         TestType::ERROR_EXPECTED);

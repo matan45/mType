@@ -60,6 +60,11 @@ namespace optimizer::passes
             const bool needsEq = !StructuralEqualityPolicy::hasAnyEquals(classNode);
             if (!needsHash && !needsEq) return {false, false};
 
+            if (StructuralEqualityPolicy::inheritsDeclaredEquality(classNode, registry))
+            {
+                return {false, false};
+            }
+
             // Parent-conflict detection considers ONLY user-declared parent
             // methods (synthetic-skipping); a parent that this same pass
             // synthesized doesn't count as a hand-written contract.
