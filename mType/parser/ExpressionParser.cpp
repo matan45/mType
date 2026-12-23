@@ -30,6 +30,7 @@
 #include "../ast/nodes/statements/AssignmentNode.hpp"
 #include "../ast/nodes/statements/IndexAssignmentNode.hpp"
 #include "../ast/nodes/statements/MemberAssignmentNode.hpp"
+#include "../constants/StdlibContract.hpp"
 #include "../errors/MissingSemicolonException.hpp"
 #include "../errors/ParseException.hpp"
 
@@ -778,6 +779,10 @@ namespace parser
             }
 
             expectToken(TokenType::RPAREN);
+            if (memberName == constants::stdlib::reflect::GET_CLASS && arguments.empty() && genericTypeArguments.empty())
+            {
+                context.noteGetClassCall(location);
+            }
             return std::make_unique<MethodCallNode>(std::move(object), memberName, std::move(arguments),
                                                     false, genericTypeArguments, location, isSafe);
         }
@@ -1069,6 +1074,10 @@ namespace parser
             if (tokenStream.check(TokenType::LPAREN))
             {
                 std::vector<std::unique_ptr<ASTNode>> arguments = parseArgumentsWithParentheses();
+                if (memberName == constants::stdlib::reflect::GET_CLASS && arguments.empty())
+                {
+                    context.noteGetClassCall(superLocation);
+                }
 
                 return std::make_unique<SuperMethodCallNode>(
                     memberName, std::move(arguments), superLocation);

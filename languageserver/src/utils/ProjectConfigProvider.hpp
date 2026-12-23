@@ -53,6 +53,13 @@ public:
     bool isLoaded() const { return loaded_; }
 
     /**
+     * MYT-718 — the .mtproj names a search path or alias outside the
+     * workspace. The compiler reads it and the language server doesn't, so
+     * "not found" is not certain here.
+     */
+    bool ignoredOutsidePaths() const { return ignoredOutsidePaths_; }
+
+    /**
      * Try to resolve an import path using search paths and aliases.
      * Returns the resolved absolute path, or empty string if not found.
      * @param baseDir Directory of the file performing the import
@@ -88,6 +95,7 @@ private:
     std::vector<std::string> searchPaths_;
     std::unordered_map<std::string, std::string> aliases_;
     bool loaded_ = false;
+    bool ignoredOutsidePaths_ = false;
 };
 
 } // namespace mtype::lsp

@@ -62,6 +62,7 @@ namespace services
 
         // Script parsing and setup helpers
         std::pair<std::unique_ptr<ast::ASTNode>, std::unique_ptr<ImportManager>> parseScriptFile(const std::string& filename);
+        void allowDeclaredSearchPaths(ImportManager& importManager) const;
         value::Value executeScriptAST(std::unique_ptr<ast::ASTNode> ast);
 
         // Constructor helper
@@ -98,7 +99,8 @@ namespace services
         bool tryLoadAmbientProject(const std::string& scriptPath);
         void parseAndRegisterClasses(const std::string& filename);
 
-        // Bytecode compilation and execution
+        // Bytecode compilation and execution. The first form also resolves
+        // imports through the project tryLoadAmbientProject() found, if any.
         void compileToFile(const std::string& sourceFile, const std::string& outputFile);
         void compileToFile(const std::string& sourceFile, const std::string& outputFile,
                           const std::vector<std::string>& searchPaths,

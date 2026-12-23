@@ -24,7 +24,7 @@ Full flag list of the `mType` executable, grouped by purpose. Output is captured
 
 | Flag | Description |
 |---|---|
-| `--compile <script.mt>` | Compile to a `.mtc` bytecode file. |
+| `--compile <script.mt>` | Compile to a `.mtc` bytecode file. Uses the search paths and aliases of the `.mtproj` above the script, as a direct run does. |
 | `--run-cached <file.mtc>` | Run pre-compiled bytecode. |
 
 ## Build
@@ -90,6 +90,13 @@ Full flag list of the `mType` executable, grouped by purpose. Output is captured
 |---|---|
 | `--help` | Print this help. |
 | `--version`, `-v` | Print the version. |
+
+## Environment
+
+| Variable | Description |
+|---|---|
+| `MTYPE_LIB` | The standard library folder (it holds `reflect/Class.mt` or `core/reflect/Class.mt`) used by [`getClass()` without an import](../stdlib/reflect.md#getclass-without-an-import) when the program's own imports and project name none. The `lib` folder beside the executable comes last. |
+| `NO_COLOR` | Disable colored output. |
 
 ## Examples
 

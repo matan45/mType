@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <vector>
 #include <memory>
+#include <optional>
 
 namespace ast::nodes::statements
 {
@@ -10,6 +11,7 @@ namespace ast::nodes::statements
     {
     private:
         std::vector<std::unique_ptr<ASTNode>> statements;
+        std::optional<SourceLocation> firstGetClassCall;
 
     public:
         explicit ProgramNode(const SourceLocation& loc = SourceLocation());
@@ -22,7 +24,15 @@ namespace ast::nodes::statements
 
         void setStatements(std::vector<std::unique_ptr<ASTNode>> stmts);
 
+        /// Puts `statement` before every other one.
+        void prependStatement(std::unique_ptr<ASTNode> statement);
+
         size_t getStatementCount() const;
+
+        /// MYT-718: the file's first built-in `x.getClass()` call, recorded by
+        /// the parser: the program then needs lib/reflect's Class.
+        const std::optional<SourceLocation>& getFirstGetClassCall() const;
+        void setFirstGetClassCall(std::optional<SourceLocation> location);
 
         Value accept(ASTVisitor<Value>& visitor) override;
 

@@ -80,6 +80,14 @@ private:
         const Diagnostic& diagnostic
     );
 
+    // The files that declare `identifier`, best first, each once: the one
+    // the diagnostic names (`data["importFile"]`), then the index's matches.
+    std::vector<std::string> declaringFiles(
+        const std::string& uri,
+        const Diagnostic& diagnostic,
+        const std::string& identifier
+    ) const;
+
     // MYT-360 — primitive type used in a generic argument
     // (e.g. `Predicate<int>`). Triggered when the diagnostic carries
     // `data["exceptionType"] == "PrimitiveInGenericException"`. Rewrites

@@ -10,6 +10,9 @@ import that O1 would add costs about 15 ms per process start and only runs in pr
 reflection. Compiled programs (`.mtc`, `.mtcLib`, `--build --exe`) already need no library at
 run time. Follow-up story text at the end (filed as MYT-718).
 
+**Status:** implemented for `getClass()` by MYT-718, which also searches the library folder of files
+the program already imports, before the project's search paths. `T::class` waits for MYT-43.
+
 ## What is true today (checked in the source)
 
 The ticket's evidence was written on 2026-11-28; parts of it are stale.

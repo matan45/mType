@@ -50,6 +50,7 @@
 #include "ImportResolverTestSuite.hpp"
 #include "ImportEditsTestSuite.hpp"
 #include "OrganizeImportsTestSuite.hpp"
+#include "ImplicitReflectionTestSuite.hpp"
 #include "FormattingCorpusTestSuite.hpp"
 #include "UnresolvedTypeAnalyzerTestSuite.hpp"
 #include "UnresolvedTypeSweepTestSuite.hpp"
@@ -57,6 +58,8 @@
 
 // Phase 6: Server smoke test
 #include "MTypeLanguageServerTestSuite.hpp"
+
+#include "../../mType/util/StandardLibraryLocations.hpp"
 
 #include <cstring>
 #include <iostream>
@@ -80,6 +83,10 @@ int main(int argc, char* argv[]) {
     }
 
     int totalFailures = 0;
+
+    // MYT-718 — neither this machine's MTYPE_LIB nor the build folder may
+    // change a result; a test that needs a library sets one.
+    util::StandardLibraryLocations::replaceForTests(util::StandardLibraryLocations{});
 
     auto shouldRun = [&](const std::string& name) {
         return suiteFilter.empty() || name == suiteFilter;
@@ -135,6 +142,7 @@ int main(int argc, char* argv[]) {
     RUN_SUITE("importresolver", "ImportResolver Tests", ImportResolverTestSuite)
     RUN_SUITE("importedits", "Import Edits Tests", ImportEditsTestSuite)
     RUN_SUITE("organizeimports", "Organize Imports Tests", OrganizeImportsTestSuite)
+    RUN_SUITE("implicitreflection", "Implicit Reflection Tests", ImplicitReflectionTestSuite)
     RUN_SUITE("formattingcorpus", "Formatting Corpus Tests", FormattingCorpusTestSuite)
     RUN_SUITE("unresolvedtypes", "Unresolved Type Diagnostics Tests", UnresolvedTypeAnalyzerTestSuite)
     RUN_SUITE("unresolvedtypesweep", "Unresolved Type Sweep Tests", UnresolvedTypeSweepTestSuite)

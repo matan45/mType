@@ -3,6 +3,7 @@
 #include "TypeRegistry.hpp"
 #include "ParserContextState.hpp"
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,7 @@ namespace parser
 
         TypeRegistry typeRegistry;
         ParserContextState contextState;
+        std::optional<errors::SourceLocation> firstGetClassCall;
 
     public:
         explicit ParseContext(Parser* p) : parser(p) {}
@@ -31,6 +33,14 @@ namespace parser
         [[nodiscard]] std::unique_ptr<ASTNode> parseInterface();
         [[nodiscard]] std::unique_ptr<ASTNode> parseAnnotationDeclaration();
         [[nodiscard]] std::unique_ptr<ASTNode> parseNewExpression();
+
+        // MYT-718: the first call that needs lib/reflect's Class. parseProgram
+        // puts it on the ProgramNode.
+        void noteGetClassCall(const errors::SourceLocation& location)
+        {
+            if (!firstGetClassCall) firstGetClassCall = location;
+        }
+        [[nodiscard]] const std::optional<errors::SourceLocation>& getFirstGetClassCall() const { return firstGetClassCall; }
 
         // Context state delegation (delegates to ParserContextState)
         [[nodiscard]] bool isInsideAsyncFunction() const { return contextState.isInsideAsyncFunction(); }

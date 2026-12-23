@@ -4,6 +4,7 @@
 #include "LifecycleCodegen.hpp"
 #include "../analysis/WorkspaceSymbolIndex.hpp"
 #include "../imports/ImportEditBuilder.hpp"
+#include "../utils/ImportPathResolver.hpp"
 #include "../utils/ProjectConfigProvider.hpp"
 #include "../utils/UriUtils.hpp"
 #include "../../../mType/ast/nodes/classes/ClassNode.hpp"
@@ -588,7 +589,6 @@ std::vector<CodeAction> CodeActionHandler::generateMissingImportFixes(
     const Diagnostic& diagnostic
 ) {
     std::vector<CodeAction> actions;
-    if (!workspaceIndex_) return actions;
 
     auto doc = documentManager_->getDocument(uri);
     if (!doc) return actions;
@@ -596,28 +596,11 @@ std::vector<CodeAction> CodeActionHandler::generateMissingImportFixes(
     const std::string identifier = missingIdentifier(doc->content, diagnostic);
     if (identifier.empty()) return actions;
 
-    // Short-block until the initial workspace scan is populated. Without
-    // this, an early code action that fires before the async scan
-    // finishes would see an empty index and offer no quick fix.
-    workspaceIndex_->waitForReady(std::chrono::milliseconds(50));
-
-    // MYT-441 — nearest declaration first, ranked before the cap.
-    auto matches = workspaceIndex_->findByName(identifier, /*maxResults=*/5, uri);
-    if (matches.empty()) return actions;
-
     // MYT-441 — one builder for every import edit: alias spelling, merging
     // into an existing import of the same file, nothing when already visible.
     const imports::ImportEditBuilder builder(*doc, projectConfig_);
-    const std::string referencingPath = UriUtils::uriToFilePath(uri);
-
-    for (const auto& match : matches)
+    for (const auto& symbolPath : declaringFiles(uri, diagnostic, identifier))
     {
-        const std::string symbolPath = UriUtils::uriToFilePath(match.fileUri);
-        if (symbolPath == referencingPath)
-        {
-            continue; // self-import would be nonsense
-        }
-
         auto importEdits = builder.edits({identifier}, symbolPath);
         if (importEdits.empty()) continue;
 
@@ -634,6 +617,41 @@ std::vector<CodeAction> CodeActionHandler::generateMissingImportFixes(
     }
 
     return actions;
+}
+
+std::vector<std::string> CodeActionHandler::declaringFiles(
+    const std::string& uri,
+    const Diagnostic& diagnostic,
+    const std::string& identifier
+) const {
+    std::vector<std::string> files;
+    const std::string referencingPath = UriUtils::uriToFilePath(uri);
+    const auto add = [&](const std::string& path) {
+        const std::string normalized = utils::normalizeImportPath(path);
+        const bool known = std::any_of(files.begin(), files.end(), [&normalized](const std::string& file) {
+            return utils::normalizeImportPath(file) == normalized;
+        });
+        if (!known && path != referencingPath) files.push_back(path); // self-import would be nonsense
+    };
+
+    // MYT-718 — the file the diagnostic itself names (it may lie outside the
+    // workspace the index covers).
+    if (diagnostic.data && diagnostic.data->is_object()) {
+        const std::string named = diagnostic.data->value("importFile", "");
+        if (!named.empty()) add(named);
+    }
+    if (!workspaceIndex_) return files;
+
+    // Short-block until the initial workspace scan is populated. Without
+    // this, an early code action that fires before the async scan
+    // finishes would see an empty index and offer no quick fix.
+    workspaceIndex_->waitForReady(std::chrono::milliseconds(50));
+
+    // MYT-441 — nearest declaration first, ranked before the cap.
+    for (const auto& match : workspaceIndex_->findByName(identifier, /*maxResults=*/5, uri)) {
+        add(UriUtils::uriToFilePath(match.fileUri));
+    }
+    return files;
 }
 
 std::vector<CodeAction> CodeActionHandler::generatePrimitiveInGenericFixes(

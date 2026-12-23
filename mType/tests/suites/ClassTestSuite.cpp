@@ -643,10 +643,8 @@ namespace tests::testSuite
                         errorPath + "getClassOnNull.mt",
                         TestType::ERROR_EXPECTED);
         // === MYT-547: getClass() is built in and final ===
-        addTestFromFile("MYT-547 getClass Without Reflect Lib",
-                        errorPath + "getClassWithoutReflectLib.mt",
-                        TestType::ERROR_EXPECTED,
-                        "getClass() returns a Class: import lib/reflect/Class.mt");
+        // MYT-718: an error only where no library is found; getClassWithoutReflectLib.mt
+        // is checked in ReflectionTestSuite_Myt718.cpp.
         addTestFromFile("MYT-547 getClass Override Final",
                         errorPath + "getClassOverrideFinal.mt",
                         TestType::ERROR_EXPECTED,

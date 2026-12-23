@@ -1,20 +1,21 @@
 // MYT-376 round-trip: a const-folded annotation argument (60 * 1000) must
 // survive full compilation to a standalone .exe and still be readable through
-// reflection at runtime. MYT-555: through lib/reflect (the raw int-handle
-// natives it used are gone).
-import * from "reflect/Class.mt";
+// reflection at runtime. MYT-718: getClass() brings lib/reflect in, with no
+// import and no search path (annotation-const-import keeps both).
 
 annotation Timeout {
     int ms;
 }
 
 @Timeout(ms = 60 * 1000)
-class Service { }
+class Service {
+    public constructor() {}
+}
 
 @EntryPoint
 class App {
     public static function main(string[] args): void {
-        Annotation? timeout = Class::forName("Service").getAnnotation("Timeout");
+        Annotation? timeout = new Service().getClass().getAnnotation("Timeout");
         if (timeout != null) {
             print("ms=" + timeout.getInt("ms"));
         }
