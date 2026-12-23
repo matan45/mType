@@ -119,12 +119,6 @@ namespace vm::runtime
         }
     }
 
-    std::vector<CallFrame> VirtualMachine::callStackPrefix(size_t depth) const
-    {
-        return std::vector<CallFrame>(callStack.begin(),
-                                      callStack.begin() + static_cast<std::ptrdiff_t>(depth));
-    }
-
     bool VirtualMachine::runMiniInterpretLoop(size_t savedCallStackDepth,
                                               std::optional<std::exception_ptr>& escaped)
     {

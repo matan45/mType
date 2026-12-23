@@ -14,6 +14,7 @@
 #include <vector>
 #include "../context/ExecutionContext.hpp"
 #include "../../bytecode/BytecodeProgram.hpp"
+#include "../../../errors/RuntimeException.hpp"
 
 namespace vm::runtime::utils
 {
@@ -25,31 +26,41 @@ namespace vm::runtime::utils
 
     // The program and loaded-program index the lambda runs in. The pointer is
     // the truth; definingProgramIndex is refreshed when an unloaded library
-    // shifted the indices. A lambda that records no program, or whose program
-    // is no longer loaded, keeps the caller's program (the behaviour before
-    // MYT-636).
+    // shifted the indices. A lambda that records no program keeps the caller's
+    // (the behaviour before MYT-636). One whose library was unloaded has no
+    // code any more: its offset would run whatever the caller's program has
+    // there. Its pointer may not be read; the id tells a program that was
+    // loaded later at the same address apart.
     inline LambdaProgram resolveLambdaProgram(BytecodeLambda& lambda,
                                               const std::vector<const bytecode::BytecodeProgram*>& loaded,
                                               const bytecode::BytecodeProgram* callerProgram,
                                               size_t callerIndex)
     {
         const bytecode::BytecodeProgram* defining = lambda.definingProgram;
+        const auto isDefining = [&](const bytecode::BytecodeProgram* candidate) {
+            return candidate == defining && candidate->id() == lambda.definingProgramId;
+        };
         if (!defining)
         {
             return {callerProgram, callerIndex};
         }
-        if (lambda.definingProgramIndex < loaded.size() && loaded[lambda.definingProgramIndex] == defining)
+        if (lambda.definingProgramIndex < loaded.size() && isDefining(loaded[lambda.definingProgramIndex]))
         {
             return {defining, lambda.definingProgramIndex};
         }
         for (size_t i = 0; i < loaded.size(); ++i)
         {
-            if (loaded[i] == defining)
+            if (isDefining(loaded[i]))
             {
                 lambda.definingProgramIndex = i;
                 return {defining, i};
             }
         }
-        return {callerProgram, callerIndex};
+        if (isDefining(callerProgram))
+        {
+            return {callerProgram, callerIndex};  // a VM that keeps no program list
+        }
+        throw errors::RuntimeException(
+            "Cannot call this lambda: the program or library that created it is no longer loaded");
     }
 }
