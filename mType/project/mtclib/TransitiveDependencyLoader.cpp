@@ -276,5 +276,6 @@ namespace project::mtclib
                 ownedPrograms.push_back(std::move(owned));
             }
         }
+        if (onLoaded) onLoaded(env);
     }
 }

@@ -1,4 +1,5 @@
 #include "LibraryTestSuite.hpp"
+#include <algorithm>
 #include <filesystem>
 #include <stdexcept>
 #include <string>
@@ -69,12 +70,15 @@ namespace tests::testSuite
             return installLibrary(kProjects + "extend-lib/ExtendLib.mtproj", kProjects + "extend-consumer", cleanup);
         }
 
-        void requireConsumerPrints(ScriptInterpreter& interp, const std::string& method, const std::string& expected)
+        // completeFirst: the program is completed before the library loads, as
+        // a .mtc is that calls loadLibrary itself.
+        void requireConsumerPrints(ScriptInterpreter& interp, const std::string& method, const std::string& expected,
+                                   bool completeFirst = false)
         {
             RemoveOnExit cleanup;
             const fs::path library = installExtendLibraries(cleanup);
             const std::string output = withoutCarriageReturns(runConsumerInProcess(
-                interp, kProjects + "extend-consumer/ExtendConsumer.mtproj", library, "App", method, {}));
+                interp, kProjects + "extend-consumer/ExtendConsumer.mtproj", library, "App", method, {}, completeFirst));
             require(output == expected, "App." + method + " should print:\n" + expected + "printed:\n" + output);
         }
 
@@ -184,6 +188,16 @@ namespace tests::testSuite
                 [testCase](ScriptInterpreter& interp)
                 {
                     requireConsumerPrints(interp, testCase.first, testCase.second);
+                });
+        }
+        for (const std::string method : {"annotations", "reflection", "abstractParent"})
+        {
+            const auto it = std::find_if(kCases.begin(), kCases.end(),
+                                         [&](const auto& testCase) { return testCase.first == method; });
+            addInterpreterCallbackTest("MYT-719 Library loaded by a complete program: " + method, "",
+                [testCase = *it](ScriptInterpreter& interp)
+                {
+                    requireConsumerPrints(interp, testCase.first, testCase.second, true);
                 });
         }
         addCallbackTest("MYT-719 Main class of a library parent (exe)", "", [](ScriptAPI&) { checkExe(); });

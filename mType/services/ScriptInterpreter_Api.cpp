@@ -167,6 +167,7 @@ namespace services
             libraryLoader = std::make_unique<vm::runtime::LibraryLoader>();
         }
         libraryLoader->loadLibrary(mtcLibPath, *vm, environment);
+        bytecodeService->getPendingAnnotationChecks()->recheck(environment);
     }
 
     void ScriptInterpreter::unloadLibrary(const std::string& libraryName)

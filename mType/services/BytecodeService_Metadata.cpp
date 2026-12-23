@@ -95,9 +95,16 @@ namespace services
         for (const auto& classMeta : program.getClasses())
         {
             const auto it = classMap.find(classMeta.name);
-            // What a missing parent declares cannot be checked against.
-            if (it == classMap.end() || it->second->hasUnresolvedAncestor()) continue;
-            ::validation::AnnotationValidator::validateClassAnnotations(it->second, environment);
+            if (it == classMap.end()) continue;
+            if (missingParent == MissingParent::ACCEPT)
+            {
+                pendingAnnotationChecks->checkOrWait(it->second, environment);
+            }
+            // What a missing ancestor declares cannot be checked against.
+            else if (!it->second->hasUnresolvedAncestor())
+            {
+                ::validation::AnnotationValidator::validateClassAnnotations(it->second, environment);
+            }
         }
     }
 

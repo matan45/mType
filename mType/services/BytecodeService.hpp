@@ -5,6 +5,7 @@
 #include <unordered_map>
 #include "../environment/Environment.hpp"
 #include "../vm/bytecode/BytecodeProgram.hpp"
+#include "PendingAnnotationChecks.hpp"
 
 namespace vm::runtime
 {
@@ -33,6 +34,8 @@ namespace services
         OptimizationService* optimizationService;
         std::shared_ptr<vm::runtime::VirtualMachine> vm;
         ScriptAPI* scriptAPI;  // For updating bytecode program reference
+        std::shared_ptr<PendingAnnotationChecks> pendingAnnotationChecks =
+            std::make_shared<PendingAnnotationChecks>();  // MYT-719
 
         // Register classes from bytecode metadata into environment
         // MYT-556: `program` (the classes' own) gives each its source file.
@@ -105,7 +108,8 @@ namespace services
                                                                        bool librariesFollow = false);
 
         // MYT-719: a parent no loaded program defines. ACCEPT: the script may
-        // still load the library itself (loadLibrary).
+        // still load the library itself (loadLibrary); the annotation checks
+        // that need it wait (getPendingAnnotationChecks).
         enum class MissingParent { ACCEPT, REJECT };
 
         // MYT-719: the second half of loading, once every definition the
@@ -113,6 +117,12 @@ namespace services
         // constructors and checks the annotations (@Override, @Throw,
         // annotation types), as both need the parents and libraries.
         void completeDefinitions(const vm::bytecode::BytecodeProgram& program, MissingParent missingParent);
+
+        // To recheck after each library load.
+        const std::shared_ptr<PendingAnnotationChecks>& getPendingAnnotationChecks() const
+        {
+            return pendingAnnotationChecks;
+        }
 
         // Load and execute an already-deserialized bytecode program
         std::unique_ptr<vm::bytecode::BytecodeProgram> runFromProgram(vm::bytecode::BytecodeProgram program);
