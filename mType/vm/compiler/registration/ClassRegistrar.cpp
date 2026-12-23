@@ -1,4 +1,5 @@
 #include "ClassRegistrar.hpp"
+#include "InterfaceRedeclarationValidator.hpp"
 #include "../validation/CompileTimeValidator.hpp"
 #include "../../../ast/nodes/statements/ProgramNode.hpp"
 #include "../../../ast/nodes/statements/BlockNode.hpp"
@@ -95,6 +96,15 @@ namespace vm::compiler::registration
         if (auto classNode = dynamic_cast<ast::ClassNode*>(node))
         {
             validateSingleClassInheritance(classNode);
+            return;
+        }
+        if (auto interfaceNode = dynamic_cast<ast::nodes::classes::InterfaceNode*>(node))
+        {
+            // Imported files are linked (and so reach here) a second time.
+            if (inheritanceValidated.insert(interfaceNode).second)
+            {
+                InterfaceRedeclarationValidator(environment).validate(*interfaceNode);
+            }
             return;
         }
 

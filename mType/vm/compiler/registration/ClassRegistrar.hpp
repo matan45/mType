@@ -161,9 +161,9 @@ namespace vm::compiler::registration
         // ID) to avoid a UAF on lookup.
         std::unordered_map<std::string, ast::ClassNode*> firstClassNodeByName;
 
-        // Classes whose overrides and `implements` clause were already checked. Imported files
+        // Classes and interfaces whose inherited methods were already checked. Imported files
         // are linked a second time when their ImportNode is visited, so the
-        // post-link check must not run twice for the same class.
-        std::unordered_set<const ast::ClassNode*> inheritanceValidated;
+        // post-link check must not run twice for the same declaration.
+        std::unordered_set<const ast::ASTNode*> inheritanceValidated;
     };
 }
