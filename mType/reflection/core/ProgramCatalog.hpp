@@ -29,7 +29,8 @@ namespace reflection
      * no invalidation.
      *
      * Listings are sorted by name (byte order), de-duplicated by definition
-     * (an import alias registers one definition twice) and leave out
+     * (an import alias registers one definition twice; when two libraries
+     * hold a class of one name, that name is the first one's) and leave out
      * compiler-internal names ('$' or "__" in front, '<' anywhere).
      * MYT-657: functions too, by name, except the plugin namespace
      * ("__native__" in front), which a plugin's own natives use.

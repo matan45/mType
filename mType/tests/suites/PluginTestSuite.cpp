@@ -23,7 +23,10 @@
 #include "../../plugin/PluginHost.hpp"
 #include "../../plugin/PluginLoader.hpp"
 #include "../../plugin/PluginNatives.hpp"
+#include "../../project/mtclib/LibrarySymbolProvider.hpp"
+#include "../../project/mtclib/MtcLibSerializer.hpp"
 #include "../../reflection/core/ProgramCatalog.hpp"
+#include "../testFramework/InProcessLibraryConsumer.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -231,6 +234,59 @@ namespace tests::testSuite
             requireContains(storeError(api, object, field, v, status), message);
             require(status == MT_ERR_TYPE, std::string("objSet ") + field + " should return MT_ERR_TYPE");
             requireContains(errorOf([&] { api.setField(object, field, v); }), message);
+        }
+
+        /* MYT-730: a static store of the host that must fail with `message`. */
+        void requireStaticRejected(services::ScriptAPI& api, const char* field, const ::value::Value& v,
+                                   const std::string& message)
+        {
+            requireContains(errorOf([&] { api.setStaticField("FieldHolder", field, v); }), message);
+        }
+
+        /* MYT-730: the static store rules, through a VM or without one. */
+        void requireStaticStoreRules(services::ScriptAPI& api, services::ScriptAPI& bootstrap)
+        {
+            using ::value::Value;
+            const std::string cannot = "Cannot set field FieldHolder.";
+            api.setStaticField("FieldHolder", "total", Value(int64_t{3}));
+            requireStaticRejected(api, "total", Value(std::string("x")), cannot + "total of type int to");
+            requireStaticRejected(api, "total", Value(1.5), cannot + "total of type int to");
+            requireStaticRejected(api, "total", Value(nullptr), cannot + "total of type int to null");
+            requireStaticRejected(api, "total", Value(), cannot + "total of type int to null");
+            const Value total = api.getStaticField("FieldHolder", "total");
+            require(::value::isInt(total) && ::value::asInt(total) == 3, "total must keep 3");
+
+            api.setStaticField("FieldHolder", "rate", Value(int64_t{2}));
+            const Value rate = api.getStaticField("FieldHolder", "rate");
+            require(::value::isFloat(rate) && ::value::asFloat(rate) == 2.0, "int should widen to float");
+            api.setStaticField("FieldHolder", "boxedTotal", Value(int64_t{4}));
+            const Value boxed = api.getStaticField("FieldHolder", "boxedTotal");
+            require(::value::isObject(boxed) || ::value::isValueObject(boxed), "int should box to Int");
+
+            const Value dog = bootstrap.callFunction("newDog", {});
+            api.setStaticField("FieldHolder", "mascot", dog);
+            requireStaticRejected(api, "mascot", Value(nullptr), cannot + "mascot of type FieldPet to null");
+            requireStaticRejected(api, "mascot", holder(bootstrap), cannot + "mascot of type FieldPet to");
+            require(::value::isObject(api.getStaticField("FieldHolder", "mascot")), "mascot must keep the dog");
+            api.setStaticField("FieldHolder", "maybeMascot", dog);
+            api.setStaticField("FieldHolder", "maybeMascot", Value(nullptr));
+            require(::value::isNullType(api.getStaticField("FieldHolder", "maybeMascot")), "maybeMascot takes null");
+        }
+
+        /* MYT-663: whether the host's makeObject makes a `className`. */
+        bool hostMakes(std::shared_ptr<::environment::Environment> env,
+                       std::shared_ptr<::vm::runtime::VirtualMachine> vm, const char* className)
+        {
+            struct Request { const char* className; bool made; } request{ className, false };
+            auto fn = +[](void* userData, ::MTypeContext* ctx, const ::MTypeValue* const*, int) -> ::MTypeValue* {
+                const ::MTypePluginHost* host = ::plugin::getHostVTable();
+                auto* wanted = static_cast<Request*>(userData);
+                wanted->made = host->getTag(host->makeObject(ctx, wanted->className)) == MT_TAG_OBJECT;
+                return host->makeNull(ctx);
+            };
+            auto binding = installSyntheticPlugin(env, "__pt_make", fn, &request);
+            invokeNative(env->getNativeRegistry()->findNativeFunction("__pt_make"), env, vm, {});
+            return request.made;
         }
 
         ::MTypeValue* returnNull(void*, ::MTypeContext* ctx, const ::MTypeValue* const*, int)
@@ -1332,6 +1388,42 @@ namespace tests::testSuite
                         "hasClass should be 1 for a class and its alias, 0 for internal and missing names");
             });
 
+        addCallbackTest("MYT-663 a library class registered under an alias is listed, found and made by its own name",
+            "",
+            [](services::ScriptAPI&) {
+                RemoveOnExit cleanup;
+                const auto root = std::filesystem::temp_directory_path() / "mtype_myt663_plugin";
+                cleanup.paths.push_back(root);
+                const auto path = installLibrary(
+                    "mType/tests/testFiles/reflection/discovery/shapes/DiscoveryShapes.mtproj", root, cleanup);
+                std::ifstream in(path, std::ios::binary);
+                const auto library = ::project::mtclib::MtcLibSerializer::deserialize(in);
+                in.close();
+
+                auto env = ::environment::EnvironmentBuilder().build();
+                auto vm = std::make_shared<::vm::runtime::VirtualMachine>(env);
+                vm->addLoadedProgram(&library.bytecodeProgram);
+                ::project::mtclib::LibrarySymbolProvider::registerLibrarySymbols(
+                    library, env, {}, { { "Circle", "Disc" } });
+
+                CatalogProbe probe;
+                probe.queried = { "Circle", "Disc", "Square" };
+                auto binding = installCatalogProbe(env, "__pt_alias_probe", probe);
+                const auto run = [&] {
+                    invokeNative(env->getNativeRegistry()->findNativeFunction("__pt_alias_probe"), env, vm, {});
+                };
+                run();
+                require(countOf(probe.listed, "Circle") == 1, "Circle should be listed by its own name");
+                require(countOf(probe.listed, "Disc") == 0, "the alias should not be listed");
+                require(probe.answers == std::vector<int>{ 1, 1, 1 }, "hasClass should be 1 for Circle, Disc, Square");
+                probe.queried = probe.listed;
+                run();
+                require(std::all_of(probe.answers.begin(), probe.answers.end(), [](int a) { return a == 1; }),
+                        "hasClass should be 1 for every listed name");
+                require(hostMakes(env, vm, "Circle"), "makeObject should take the listed name");
+                require(vm->removeLoadedProgram(&library.bytecodeProgram), "the library's program should be loaded");
+            });
+
         addCallbackTest("MYT-559 listClasses agrees with script discovery; every listed name has hasClass 1",
             "mType/tests/testFiles/plugin/catalogProbe_bootstrap.mt",
             [](services::ScriptAPI& api) {
@@ -1610,6 +1702,40 @@ namespace tests::testSuite
                     }, { h });
                 });
                 requireContains(replaced, "MyError: mine");
+            });
+
+        addCallbackTest("MYT-730 setStaticField checks and converts the value", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) { requireStaticStoreRules(api, api); });
+
+        addCallbackTest("MYT-730 setStaticField and setField without a VM check it too", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                services::ScriptAPI bare(api.getEnvironment(), nullptr);
+                requireStaticStoreRules(bare, api);
+                const Value h = holder(api);
+                requireContains(errorOf([&] { bare.setField(h, "count", Value(std::string("x"))); }),
+                                "Cannot set field FieldHolder.count of type int to");
+                require(::value::asInt(api.getField(h, "count")) == 1, "count must keep 1");
+            });
+
+        /* The final rule comes before the value's, and keeps its message. */
+        addCallbackTest("MYT-730 a static final field is still refused", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                const std::string refused = "Cannot assign to final static field 'LIMIT'";
+                requireStaticRejected(api, "LIMIT", Value(int64_t{7}), refused);
+                requireStaticRejected(api, "LIMIT", Value(std::string("x")), refused);
+                require(::value::asInt(api.getStaticField("FieldHolder", "LIMIT")) == 5, "LIMIT must keep 5");
+            });
+
+        addCallbackTest("MYT-730 a hot script loop reads what the host stored", FIELD_BOOTSTRAP,
+            [](services::ScriptAPI& api) {
+                /* An Int is stored unboxed: compiled code reads the slot as an int. */
+                const Value one = api.getField(holder(api), "boxed");
+                api.setStaticField("FieldHolder", "total", one);
+                require(::value::asInt(api.callFunction("sumTotal", { Value(int64_t{20000}) })) == 20000,
+                        "sumTotal should add 1 each time");
+                requireStaticRejected(api, "total", Value(std::string("x")), "of type int to");
+                require(::value::asInt(api.callFunction("sumTotal", { Value(int64_t{20000}) })) == 20000,
+                        "a refused store changes nothing");
             });
 
         addCallbackTest("MYT-658 a bad receiver keeps its status and raises nothing", FIELD_BOOTSTRAP,
