@@ -27,6 +27,17 @@ constexpr const char* kBounded =
     "class Fig implements Named { public function name(): string { return \"fig\"; } }\n"
     "class Box<T extends Named> { }\n";
 
+constexpr const char* kFields =
+    "interface Named { function name(): string; }\n"                                   // 1
+    "class Base { public static int total = 0; public int count = 1; }\n"              // 2
+    "class Child extends Base implements Named {\n"                                    // 3
+    "    public function name(): string { return \"child\"; }\n"                       // 4
+    "    public function parent(): Base { return this; }\n"                            // 5
+    "    // super reads the parent's fields, this the inherited ones too.\n"            // 6
+    "    public function up(): int { return super.count; }\n"                          // 7
+    "    public function own(): int { return this.count; }\n"                          // 8
+    "}\n";                                                                             // 9
+
 // The messages the document's diagnostics carry, one a line, with 1-based lines.
 std::string diagnosticsOf(const std::string& source) {
     auto docMgr = makeDocManager("file:///bounds.mt", source);
@@ -377,18 +388,43 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
         }
     });
 
-    harness.addTest("a missing @Override is reported whatever the parameters", []() {
-        const std::string text = diagnosticsOf(
-            "class Fruit {\n"
-            "    public function weigh(int count): int { return count; }\n"
-            "    public function peel(int times): int { return times; }\n"
-            "}\n"
-            "class Apple extends Fruit {\n"
-            "    public function weigh(int count): int { return 1; }\n"
-            "    public function peel(string knife): int { return 2; }\n"
-            "}\n");
-        require(text.find("6: method 'weigh' overrides parent method") != std::string::npos, "not reported: " + text);
-        require(text.find("'peel'") == std::string::npos, "another signature is reported: " + text);
+    harness.addTest("an unknown field is reported as the compiler does, wherever it is", []() {
+        const std::string text = diagnosticsOf(std::string(kFields)
+            + "class Leaf extends Base { public function bad(): int { return super.nope; } }\n"  // 10
+            + "Child c = new Child();\n"                                                 // 11
+            + "print(c.nope); c.nope = 1; c.nope++;\n"                                    // 12
+            + "print(new Child().parent().nope);\n"                                       // 13
+            + "Child[] row = [c]; print(row[0].nope); print(row.nope);\n"                 // 14
+            + "print(Child::nope); Named n = c; print(n.count);\n"                        // 15
+            + "function <T extends Base> f(T t): int { return t.nope; }\n"                // 16
+            + "function g(Object o): int { return o.count; }\n"                           // 17
+            + "print(\"abc\".length);\n");                                                // 18
+        for (const char* expected : {
+                 "10: cannot find field 'nope' on class 'Base'",
+                 "12: cannot find field 'nope' on class 'Child'",
+                 "13: cannot find field 'nope' on class 'Base'",
+                 "14: cannot find field 'nope' on class 'Child'",
+                 "14: cannot find field 'nope' on class 'Child[]'",
+                 "15: cannot find field 'nope' on class 'Child'",
+                 "15: Field 'count' not found: 'Named' is an interface, which has no fields",
+                 "16: Field 'nope' not found on type parameter 'T' (bound: Base)",
+                 "17: cannot find field 'count' on class 'Object'",
+                 "18: cannot find field 'length' on class 'String'"}) {
+            require(text.find(expected) != std::string::npos, std::string("expected '") + expected + "', got: " + text);
+        }
+    });
+
+    harness.addTest("known fields, and receivers of unknown type, are silent", []() {
+        const std::string text = diagnosticsOf(std::string(kFields)
+            + "Child c = new Child();\n"
+            + "print(c.count); print(c.total); c.count = Base::total; print(Child::total);\n"
+            + "function <T extends Base> f(T t): int { return t.count; }\n"
+            + "function <T> size(T t): int { return t.length; }\n"
+            + "function g(Object o): int { return o.length; }\n"
+            + "Missing m = null; print(m.nope);\n"
+            + "print((true ? c : c).nope);\n");
+        require(text.find("field") == std::string::npos, "unexpected: " + text);
+        require(text.find("Field") == std::string::npos, "unexpected: " + text);
     });
 
     harness.addTest("MYT-731 a type argument outside its bound is reported at each place", []() {

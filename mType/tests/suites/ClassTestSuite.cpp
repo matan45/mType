@@ -1008,6 +1008,54 @@ namespace tests::testSuite
         addOutputVerificationTest("Structural equals() Against Other Kinds",
                         passPath + "structuralEqualsOtherKinds.mt");
 
+        // === A field that the receiver's type does not have ===
+        addTestFromFile("Unknown Field Read",
+                        errorPath + "unknownFieldRead.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Field 'nope' not found on class 'Child'");
+        addTestFromFile("Unknown Field Write",
+                        errorPath + "unknownFieldWrite.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Field 'nope' not found on class 'Child'");
+        addTestFromFile("Unknown Field Increment",
+                        errorPath + "unknownFieldIncrement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Field 'nope' not found on class 'Child'");
+        addTestFromFile("Unknown Field Of An Array Element",
+                        errorPath + "unknownFieldOfElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Field 'nope' not found on class 'Child'");
+        addTestFromFile("Unknown Field Of An Array",
+                        errorPath + "unknownFieldOfArray.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Field 'count' not found on class 'Child[]'");
+        addTestFromFile("Unknown Field Through super",
+                        errorPath + "unknownFieldThroughSuper.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Field 'nope' not found on class 'Child'");
+        addTestFromFile("Unknown Static Field",
+                        errorPath + "unknownStaticField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Field 'nope' not found on class 'Child'");
+        addTestFromFile("Field Of A Subclass On Object",
+                        errorPath + "unknownFieldOnObject.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Field 'count' not found on class 'Object'");
+        addTestFromFile("Field Of A Class On Its Interface",
+                        errorPath + "unknownFieldOnInterface.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Field 'count' not found: 'Named' is an interface, which has no fields");
+        addTestFromFile("Unknown Field On A Type Parameter",
+                        errorPath + "unknownFieldOnTypeParameter.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Field 'count' not found on type parameter 'T' (bound: Named)");
+        addTestFromFile("Unknown Field On A Primitive",
+                        errorPath + "unknownFieldOnPrimitive.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Field 'length' not found on class 'String'");
+        addOutputVerificationTest("Field Through Every Kind Of Receiver",
+                        passPath + "knownFieldReceivers.mt");
+
         // === Which methods override (the warnings: DiagnosticsTestSuite) ===
         addOutputVerificationTest("Missing @Override Is Only A Warning",
                         passPath + "missingOverrideWarnings.mt");

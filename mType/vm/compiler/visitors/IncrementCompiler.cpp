@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "FieldAccessEmitter.hpp"
+#include "FieldExistenceCheck.hpp"
 #include "FieldStoreCheck.hpp"
 #include "ValueFieldWriteBack.hpp"
 #include "../overload/StaticMemberOwner.hpp"
@@ -77,6 +78,7 @@ namespace vm::compiler::visitors
         }
         if (!staticName.empty())
         {
+            FieldExistenceCheck(ctx).staticField(staticName, node->getLocation());
             // MYT-608: a static field binds to its declaring class.
             compileStatic(overload::StaticMemberOwner::qualifiedStaticField(*ctx.env, staticName));
             return;
@@ -178,6 +180,7 @@ namespace vm::compiler::visitors
 
     void IncrementCompiler::compileField(ast::ASTNode* receiver, const std::string& fieldName)
     {
+        FieldExistenceCheck(ctx).instanceField(receiver, fieldName, node->getLocation());
         // MYT-612: `obj.field++` writes the field, so a nullable receiver is
         // rejected as for `obj.field = v`.
         if (ctx.typeInference.inferExpressionNullable(receiver))

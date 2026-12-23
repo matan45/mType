@@ -1,4 +1,5 @@
 #include "ClassCompiler.hpp"
+#include "FieldExistenceCheck.hpp"
 #include "FieldStoreCheck.hpp"
 #include "ImplicitReceiverCall.hpp"
 #include "../overload/ConstructorSelector.hpp"
@@ -137,6 +138,7 @@ namespace vm::compiler::visitors
     value::Value ClassCompiler::compileSuperMemberAccess(ast::SuperMemberAccessNode* node)
     {
         std::string memberName = node->getMemberName();
+        FieldExistenceCheck(ctx).superField(memberName, node->getLocation());
 
         if (ctx.currentClassNode) {
             auto classRegistry = ctx.env->getClassRegistry();
@@ -178,6 +180,7 @@ namespace vm::compiler::visitors
     value::Value ClassCompiler::compileSuperMemberAssignment(ast::SuperMemberAssignmentNode* node)
     {
         std::string memberName = node->getMemberName();
+        FieldExistenceCheck(ctx).superField(memberName, node->getLocation());
 
         if (ctx.currentClassNode) {
             auto classRegistry = ctx.env->getClassRegistry();
