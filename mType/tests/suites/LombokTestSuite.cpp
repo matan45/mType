@@ -204,6 +204,12 @@ namespace tests::testSuite
                         errorPath + "myt728_generic_equality_conflict_error.mt",
                         TestType::ERROR_EXPECTED,
                         "Class 'Child' inherits from 'Base' which declares its own hashCode/equals");
+        addOutputVerificationTest("Builder setter takes null for a nullable field",
+                                  passPath + "builder_null_for_nullable_field_pass.mt");
+        addTestFromFile("Builder setter refuses null for a non-null field",
+                        errorPath + "builder_null_for_non_null_field_error.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot pass nullable value to non-nullable parameter 1 of 'label'");
         addTestFromFile("MYT-728 Null for a non-null field of a generic class",
                         errorPath + "myt728_null_to_non_null_field_error.mt",
                         TestType::ERROR_EXPECTED,

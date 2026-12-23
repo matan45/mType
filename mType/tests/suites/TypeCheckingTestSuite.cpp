@@ -890,5 +890,22 @@ namespace tests::testSuite
                         passPath + "myt720DefaultsHot.mt");
         addOutputVerificationTest("MYT-720 A String Compared With Null",
                         passPath + "myt720StringNullCompare.mt");
+
+        // Arguments of a method whose class is declared below the call: they
+        // were checked only for a class already compiled.
+        addOutputVerificationTest("Method Of A Later Class: Arguments",
+                        passPath + "lateClassMethodArguments.mt");
+        addTestFromFile("Method Of A Later Class: Null Argument",
+                        errorPath + "lateClassMethodNullArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot pass nullable value to non-nullable parameter 1 of 'put'");
+        addTestFromFile("Method Of A Later Class: Wrong Argument Type",
+                        errorPath + "lateClassMethodArgumentType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'put' parameter 1 expects Apple but got Pear");
+        addTestFromFile("Method Of A Later Class: Inherited Method",
+                        errorPath + "lateClassMethodInheritedArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'put' parameter 1 expects Apple but got Pear");
     }
 }
