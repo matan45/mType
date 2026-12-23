@@ -1,0 +1,8 @@
+Promise true true
+super: true
+Object: true true
+Promise: true true false
+invoke: [Promise:fulfilled] int[3]
+invoke hash: true true
+invoke equals: true true false
+Receiver of type Promise is not an instance of Job (Job.make(int))

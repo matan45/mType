@@ -89,6 +89,26 @@ with two methods is not a functional interface, so a lambda cannot be assigned
 to it. `toString()`, `hashCode()` and `equals(Object)` do not count next to
 another method, because every value has them already.
 
+## Extending an Interface
+
+An interface may extend others and declare an inherited method again. The method keeps its types, with the type arguments the `extends` clause gives, since one class method answers for both:
+
+```mtype
+class Apple { }
+
+interface Source<T> {
+    function get(): T?;
+    function put(T item): void;
+}
+
+interface AppleSource extends Source<Apple> {
+    function get(): Apple;             // never null: allowed
+    function put(Apple? item): void;   // also takes null: allowed
+}
+```
+
+Another parameter or return type is a compile error, and so is a parameter that no longer takes null or a result that newly may be null.
+
 ## Generic Interfaces
 
 Interfaces can take type parameters:

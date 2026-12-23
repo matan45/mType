@@ -11,6 +11,7 @@
 #include "../../../ast/nodes/expressions/ArrayLiteralNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
+#include "../../../errors/AccessViolationException.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../types/SupertypeProjector.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -64,6 +65,24 @@ namespace vm::compiler::visitors
             inOwnersConstructor ? what + " of another object: a constructor assigns final fields through 'this' only"
                                 : what + " outside a constructor of '" + owner->getName() + "'",
             location);
+    }
+
+    void FieldStoreCheck::checkStaticAccessFromGlobalScope(const std::string& className,
+                                                           const std::string& fieldName,
+                                                           const ast::SourceLocation& location) const
+    {
+        if (ctx.currentClassNode)
+        {
+            return;
+        }
+        auto named = ctx.env->findClass(::types::TypeConversionUtils::extractBaseTypeName(className));
+        ClassPtr owner = named ? named->getFieldOwnerInHierarchy(fieldName, named) : nullptr;
+        auto field = owner ? owner->getField(fieldName) : nullptr;
+        if (field && field->isStatic() && field->getAccessModifier() != ast::AccessModifier::PUBLIC)
+        {
+            throw errors::AccessViolationException(fieldName, "field", field->getAccessModifier(),
+                                                   owner->getName(), "global scope", location);
+        }
     }
 
     bool FieldStoreCheck::isThisReceiver(const ast::ASTNode* receiver)
@@ -208,7 +227,8 @@ namespace vm::compiler::visitors
 
         const std::string declaredName = ::types::TypeConversionUtils::stripNullable(
             field->getUnifiedType()->toCanonicalString());
-        const std::string declared = substituteOwnerParameters(receiver, owner, declaredName);
+        const std::string bound = substituteOwnerParameters(receiver, owner, declaredName);
+        const std::string declared = ::types::TypeConversionUtils::stripNullable(bound);
         // The value type comes from the declared name: a field loaded from
         // library (.mtcLib) metadata can report OBJECT for an `int` field.
         // Arrays and classes are OBJECT here; validateAssignment recognizes
@@ -218,14 +238,15 @@ namespace vm::compiler::visitors
         {
             return std::nullopt;
         }
-        return FieldTarget{type, declared, owner, declaredName, field->getDeclaredNullability()};
+        return FieldTarget{type, declared, owner, declaredName, field->getDeclaredNullability(),
+                           ::types::TypeConversionUtils::isNullableType(bound)};
     }
 
     bool FieldStoreCheck::acceptsNull(const FieldTarget& target) const
     {
-        if (target.nullability != runtimeTypes::klass::FieldNullability::NonNull)
+        if (target.nullability != runtimeTypes::klass::FieldNullability::NonNull || target.boundNullable)
         {
-            return true; // declared `?`, or declaration unknown
+            return true; // declared `?`, bound to `X?`, or declaration unknown
         }
         // MYT-280: `T item` may hold null when T may be instantiated nullable.
         return typeParamNullability(target.owner->getGenericParameters(), target.declaredName) == 1;

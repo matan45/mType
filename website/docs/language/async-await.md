@@ -53,6 +53,19 @@ function async main(): Promise<Message> {
 
 Top-level `main()` may itself be `async` — the VM runs the event loop until the returned promise settles.
 
+## A Promise Is an Object
+
+A `Promise<T>` converts to `Object` like every other reference: it can be an `Object` argument, an element of a collection, an operand of `isClassOf` and a cast, and it answers `toString()`, `equals()`, `hashCode()` and `getClass()`. Two promises are equal when they are the same promise. It is no other class: casting it to one throws.
+
+```mtype
+Object o = getMessage();
+print(o isClassOf Promise);              // true
+print(o);                                // [Promise:fulfilled] (or pending, rejected)
+Promise<Message> p = (Promise<Message>) o;
+```
+
+This means a forgotten `await` compiles where an `Object` is expected: `print(getMessage())` and `"" + getMessage()` show `[Promise:fulfilled]` or `[Promise:pending]`, not the message. A parameter, variable or return of the result's own type still reports it: `cannot assign Promise<Message> to Message`.
+
 ## Concurrency Patterns
 
 ### Sequential

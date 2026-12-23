@@ -621,6 +621,7 @@ project "mtype-language-server-lib"
       "mType/ast/GenericTypeSubstitutionContext.cpp",
       "mType/ast/nodes/**/*.cpp",
       "mType/ast/utils/GenericTypeConversionUtils.cpp",
+      "mType/ast/utils/InterfaceShape.cpp",
 
       "mType/environment/Environment.cpp",
       "mType/environment/EnvironmentBuilder.cpp",
@@ -655,11 +656,19 @@ project "mtype-language-server-lib"
 
       "mType/vm/MethodSignature.cpp",
 
+      -- MYT-731: the bound check, shared with the compiler. AST and
+      -- Environment only, no code generation.
+      "mType/vm/compiler/analysis/AstChildren.cpp",
+      "mType/vm/compiler/types/SupertypeProjector.cpp",
+      "mType/vm/compiler/types/GenericBoundChecker.cpp",
+      "mType/vm/compiler/validation/TypeUseBoundsPass.cpp",
+
       "mType/environment/registry/FunctionDefinition.cpp",
       "mType/environment/registry/VariableDefinition.cpp",
       "mType/environment/registry/ClassDefinition.cpp",
       "mType/environment/registry/ClassDefinition_Fields.cpp",
       "mType/environment/registry/ClassDefinition_Methods.cpp",
+      "mType/environment/registry/ClassDefinition_MethodCallLookup.cpp",
       "mType/environment/registry/ClassDefinition_Hierarchy.cpp",
       "mType/environment/registry/ClassDefinition_Interfaces.cpp",
       "mType/environment/registry/ConstructorDefinition.cpp",
@@ -668,6 +677,7 @@ project "mtype-language-server-lib"
       "mType/environment/registry/InterfaceRegistry.cpp",
       "mType/environment/registry/MethodDefinition.cpp",
       "mType/environment/registry/SignatureUtils.cpp",
+      "mType/environment/registry/OverrideSignature.cpp",
 
       "mType/parser/AnnotationDeclarationParser.cpp",
       "mType/validation/builtins/BuiltInAnnotations.cpp",
@@ -686,6 +696,10 @@ project "mtype-language-server-lib"
       "mType/optimizer/passes/lombok/LombokPolicy.cpp",
       "mType/optimizer/passes/lombok/LombokCodegen.cpp",
       "mType/optimizer/passes/lombok/LombokBuilderCodegen.cpp",
+
+      -- MYT-718: which interfaces get a proxy class, for the error about a
+      -- missing import of lib/reflect's Proxy.mt.
+      "mType/optimizer/passes/proxy/ProxyPolicy.cpp",
 
       "mType/circularDependency/CircularDependencyDetector.cpp",
       "mType/circularDependency/DependencyPatternAnalyzer.cpp",

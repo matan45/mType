@@ -1,4 +1,5 @@
 #include "ControlFlowCompiler.hpp"
+#include "FieldAccessEmitter.hpp"
 #include "../types/NullAssignmentScan.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -150,6 +151,7 @@ namespace vm::compiler::visitors
             // Get array length
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(arraySlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_LENGTH, node);
+            ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_LOOP_SOURCE);
 
             // Store length in local
             ctx.variableTracker.declareLocal("__foreach_length__", value::ValueType::INT, "");
@@ -240,9 +242,10 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(listSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
 
-            size_t dataFieldIndex = ctx.program.getConstantPool().addString(stdlib::arrayList::DATA);
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(listSlot), node);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::INLINE_GET_FIELD, static_cast<uint64_t>(dataFieldIndex), node);
+            FieldAccessEmitter(ctx).emit(bytecode::OpCode::INLINE_GET_FIELD, stdlib::arrayList::DATA,
+                                         collectionClassNameForFastPath, node);
+            ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_LOOP_SOURCE);
 
             ctx.variableTracker.declareLocal("__foreach_arraylist_data__", value::ValueType::ARRAY, "");
             ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
@@ -250,9 +253,9 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(dataSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
 
-            size_t countFieldIndex = ctx.program.getConstantPool().addString(stdlib::arrayList::COUNT);
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(listSlot), node);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::INLINE_GET_FIELD, static_cast<uint64_t>(countFieldIndex), node);
+            FieldAccessEmitter(ctx).emit(bytecode::OpCode::INLINE_GET_FIELD, stdlib::arrayList::COUNT,
+                                         collectionClassNameForFastPath, node);
 
             ctx.variableTracker.declareLocal("__foreach_length__", value::ValueType::INT, "");
             ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());

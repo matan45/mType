@@ -25,7 +25,7 @@ namespace vm::optimization::passes
 
         // Phase 1: Detect trivial getter methods
         // Pattern: LOAD_LOCAL 0, GET_FIELD X, RETURN_VALUE
-        std::unordered_map<std::string, uint64_t> trivialGetters;
+        std::unordered_map<std::string, bytecode::BytecodeProgram::Instruction> trivialGetters;  // its field instruction
 
         for (const auto& [name, meta] : functions)
         {
@@ -67,7 +67,7 @@ namespace vm::optimization::passes
                     currentClass = ::types::TypeConversionUtils::extractBaseTypeName(foundCls->parentClassName);
                 }
                 if (fieldIsPublic) {
-                    trivialGetters[name] = i1.inlineOperands[0];
+                    trivialGetters[name] = i1;
                 }
             }
         }
@@ -143,7 +143,7 @@ namespace vm::optimization::passes
 
             auto& mutableInstr = program.getMutableInstruction(ip);
             mutableInstr.opcode = OpCode::INLINE_GET_FIELD;
-            mutableInstr.setSingleOperand(it->second);
+            mutableInstr.copyOperandsFrom(it->second);  // [field, declaring class?]
             recordTransformation();
             context.setModified(true);
         }

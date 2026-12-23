@@ -16,7 +16,7 @@ class Document implements Serializable {
         this.content = c;
     }
 
-    function serialize(): string {
+    public function serialize(): string {
         return this.content;
     }
     // Implements Serializable but NOT Comparable

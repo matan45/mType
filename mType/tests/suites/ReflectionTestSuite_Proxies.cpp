@@ -26,6 +26,14 @@ namespace tests::testSuite
         // MYT-652: the interface is declared in an imported file.
         addOutputVerificationTest("MYT-652 Proxy Of An Imported Interface", passPath + "proxyImportedInterface.mt");
 
+        // === MYT-718: the import a generated class needs ===
+        addTestFromFile("MYT-718 @Proxyable Without The Import", errorPath + "proxyWithoutImport.mt",
+                        TestType::ERROR_EXPECTED,
+                        "@Proxyable needs class Proxy: import lib/reflect/Proxy.mt to use it "
+                        "(import * from \"../../lib/reflect/Proxy.mt\";)");
+        addOutputVerificationTest("MYT-718 @Proxyable Without A Proxy Class Needs No Import",
+                                  passPath + "proxyOutsideRulesNeedsNoImport.mt");
+
         // === MYT-561: OUTSIDE VERSION 1, AND HANDLER ERRORS ===
         addTestFromFile("MYT-561 Null Returned For An int Method",
                         errorPath + "proxyNullReturnForPrimitive.mt", TestType::ERROR_EXPECTED,

@@ -794,6 +794,71 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-650 lib/Object.mt Bodies Still Win When Imported",
                         passPath + "myt650ObjectLibImported.mt");
 
+        // === MYT-718: a bare call names an inherited method, as `this.m()` ===
+        // It was "Function 'm' not found", or called a free function `m`.
+        for (const auto& [name, fixture] : std::initializer_list<std::pair<const char*, const char*>>{
+                 {"MYT-718 Bare Calls Of Inherited Methods", "myt718BareInheritedCalls.mt"},
+                 {"MYT-718 Bare Calls Of A Generic Parent's Methods", "myt718BareGenericParentCalls.mt"},
+                 {"MYT-718 Bare toString, hashCode And equals", "myt718BareObjectMethods.mt"},
+                 {"MYT-718 Bare Calls In Lambdas", "myt718BareCallsInLambdas.mt"},
+                 {"MYT-718 Bare Own Calls Have Their Return Type", "myt718BareOwnCallTypes.mt"},
+                 {"MYT-718 Bare Inherited Call In A Hot Loop", "myt718BareInheritedHotLoop.mt"}})
+        {
+            addOutputVerificationTest(name, passPath + fixture);
+            addMtcRoundTripTest(std::string(name) + " (.mtc)", passPath + fixture);
+        }
+        addTestFromFile("MYT-718 Bare Inherited Call In A Static Method",
+                        errorPath + "myt718BareInheritedInStatic.mt",
+                        TestType::ERROR_EXPECTED, "Function 'step' not found");
+        addTestFromFile("MYT-718 Bare toString In A Static Method",
+                        errorPath + "myt718BareObjectMethodInStatic.mt",
+                        TestType::ERROR_EXPECTED, "Function 'toString' not found");
+        addTestFromFile("MYT-718 Bare Call Of The Parent's Private Method",
+                        errorPath + "myt718BarePrivateParentMethod.mt",
+                        TestType::ERROR_EXPECTED, "Function 'secret' not found");
+        addTestFromFile("MYT-718 Bare Inherited Call Checks Its Arguments",
+                        errorPath + "myt718BareInheritedArgumentType.mt",
+                        TestType::ERROR_EXPECTED, "Method 'greet' parameter 1 expects string but got int");
+        addTestFromFile("MYT-718 Bare Inherited Call Has Its Return Type",
+                        errorPath + "myt718BareInheritedReturnType.mt",
+                        TestType::ERROR_EXPECTED, "cannot assign string to int");
+        addTestFromFile("MYT-718 Bare Own Call Has Its Return Type",
+                        errorPath + "myt718BareOwnReturnType.mt",
+                        TestType::ERROR_EXPECTED, "cannot assign string to int");
+        addTestFromFile("MYT-718 Bare Own Call Returned As Another Type",
+                        errorPath + "myt718BareOwnReturned.mt",
+                        TestType::ERROR_EXPECTED, "Return type mismatch: expected int but got string");
+        addTestFromFile("MYT-718 Bare Own Call As An Argument",
+                        errorPath + "myt718BareOwnArgument.mt",
+                        TestType::ERROR_EXPECTED, "Method 'twice' parameter 1 expects int but got string");
+        addTestFromFile("MYT-718 Bare Own Call May Return Null",
+                        errorPath + "myt718BareOwnNullable.mt",
+                        TestType::ERROR_EXPECTED, "Cannot assign nullable value to non-nullable type 'Node'");
+        addTestFromFile("MYT-718 Bare Inherited Void Call As A Value",
+                        errorPath + "myt718BareInheritedVoidValue.mt",
+                        TestType::ERROR_EXPECTED, "Cannot use the result of 'log()' as a value");
+
+        // === MYT-726: equality covers inherited fields; super.m() finds it ===
+        for (const char* fixture : {"myt726InheritedFieldEquality", "myt726ShadowedFieldEquality",
+                                    "myt726SkippedChildEquality", "myt726CyclicEquality", "myt726SuperMethods",
+                                    "myt726SuperObjectLibImported"})
+        {
+            addOutputVerificationTest(std::string("MYT-726 ") + fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest(std::string("MYT-726 ") + fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
+        addOutputVerificationTest("Generated Equals Is Symmetric", passPath + "generatedEqualsSymmetric.mt");
+        addMtcRoundTripTest("Generated Equals Is Symmetric (.mtc)", passPath + "generatedEqualsSymmetric.mt");
+        addOutputVerificationTest("MYT-726 Inherited Equality In Hot Code", passPath + "myt726EqualityHot.mt");
+        // === A redeclared field: each class reads and writes its own slot ===
+        for (const char* fixture : {"redeclaredFieldSlots", "redeclaredFieldKinds", "redeclaredFieldSlotsHot"})
+        {
+            addOutputVerificationTest(fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest(std::string(fixture) + " (.mtc)", passPath + fixture + ".mt");
+        }
+        addTestFromFile("MYT-726 super Method No Ancestor Has",
+                        errorPath + "myt726SuperMethodMissing.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'nope' not found in class 'Top'");
         // === MYT-722: a method call on a primitive static or bare field ===
         addOutputVerificationTest("MYT-722 Method Call On A Static Primitive Field",
                         passPath + "myt722StaticFieldReceiver.mt");
@@ -852,6 +917,38 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED,
                         "Method 'equals' expects 1 parameter(s) but got 0");
 
+        // === Access and final checks on a field of an array element ===
+        addOutputVerificationTest("Element Field Access Inside The Class And A Subclass",
+                        passPath + "elementFieldAccess.mt");
+        addMtcRoundTripTest("Element Field Access Inside The Class And A Subclass (.mtc)",
+                        passPath + "elementFieldAccess.mt");
+        addOutputVerificationTest("Element Field Holding The Element's Array",
+                        passPath + "elementFieldHoldsArray.mt");
+        for (const auto& [fixture, message] : std::initializer_list<std::pair<const char*, const char*>>{
+                 {"elementFieldPrivateRead", "Cannot access private field 'p' of class 'Box' from global scope"},
+                 {"elementFieldPrivateWrite", "Cannot access private field 'p' of class 'Box' from global scope"},
+                 {"elementFieldPrivateFromOtherClass", "Cannot access private field 'p' of class 'Box' from class 'Thief'"},
+                 {"elementFieldProtectedRead", "Cannot access protected field 'q' of class 'Box' from global scope"},
+                 {"elementFieldProtectedWrite", "Cannot access protected field 'q' of class 'Box' from global scope"},
+                 {"elementFieldPrivateMultiDim", "Cannot access private field 'p' of class 'Box' from global scope"},
+                 {"elementFieldPrivateReadHot", "Cannot access private field 'p' of class 'Box' from global scope"},
+                 {"elementFieldPrivateWriteHot", "Cannot access private field 'p' of class 'Box' from global scope"},
+                 {"elementFieldFinalGeneric", "Cannot assign to final field 'f'"},
+                 {"elementFieldFinalGenericHot", "Cannot assign to final field 'f'"},
+                 {"elementFieldValueClassPrivate", "Cannot access private field 'p' of class 'Pair' from global scope"},
+                 {"elementFieldValueClassPrivateWriteHot", "Cannot access private field 'p' of class 'Pair' from global scope"},
+                 {"elementFieldValueClassFinalGeneric", "Cannot assign to final field 'f'"},
+                 {"valueFieldPrivateReadHot", "Cannot access private field 'p' of class 'Pair' from global scope"},
+                 {"valueFieldPrivateWriteHot", "Cannot access private field 'p' of class 'Pair' from global scope"},
+                 {"valueFieldFinalGeneric", "Cannot assign to final field 'f'"},
+                 {"globalPrivateFieldWrite", "Cannot access private field 'p' of class 'Box' from global scope"},
+                 {"globalPrivateStaticFieldWrite", "Cannot access private field 'count' of class 'Counter' from global scope"},
+             })
+        {
+            addTestFromFile(std::string("Field Access Refused: ") + fixture,
+                            errorPath + fixture + ".mt", TestType::ERROR_EXPECTED, message);
+        }
+
         addTestFromFile("Unknown Method Through super",
                         errorPath + "unknownSuperMethod.mt",
                         TestType::ERROR_EXPECTED,
@@ -860,5 +957,25 @@ namespace tests::testSuite
                         errorPath + "objectMethodAritySuper.mt",
                         TestType::ERROR_EXPECTED,
                         "Method 'equals' expects 1 parameter(s) but got 0");
+
+        // === A static method may not hide an inherited instance method, nor the reverse ===
+        addOutputVerificationTest("Static Method Beside An Instance Method",
+                        passPath + "staticBesideInstance.mt");
+        addTestFromFile("Static Method Over An Instance Method",
+                        errorPath + "staticOverInstance.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Static method 'm' in class 'Sub' cannot replace the instance method of 'Base'");
+        addTestFromFile("Instance Method Over A Static Method",
+                        errorPath + "instanceOverStatic.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'm' in class 'Sub' cannot replace the static method of 'Base'");
+        addTestFromFile("Static Method Over A Generic Instance Method",
+                        errorPath + "staticOverGenericInstance.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Static method 'put' in class 'Apples' cannot replace the instance method of 'Shelf'");
+        addTestFromFile("Static toString()",
+                        errorPath + "staticToString.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Static method 'toString' in class 'Label' cannot replace the instance method of 'Object'");
     }
 }

@@ -43,7 +43,8 @@ namespace tests::testFramework
 
     std::string runConsumerInProcess(services::ScriptInterpreter& interp, const std::string& consumerProject,
                                      const fs::path& library, const std::string& className,
-                                     const std::string& method, const std::vector<value::Value>& args)
+                                     const std::string& method, const std::vector<value::Value>& args,
+                                     bool completeFirst)
     {
         project::ProjectConfigParser parser;
         auto config = parser.parse(consumerProject);
@@ -54,7 +55,7 @@ namespace tests::testFramework
         std::streambuf* previous = std::cout.rdbuf(captured.rdbuf());
         try
         {
-            interp.loadFromProgram(std::move(program), false);
+            interp.loadFromProgram(std::move(program), completeFirst);
             interp.addLibrarySearchPath(fs::path(consumerProject).parent_path().string());
             // The libraries this one depends on are installed beside it.
             interp.addLibrarySearchPath(library.parent_path().string());

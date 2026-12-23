@@ -45,14 +45,11 @@ namespace vm::runtime
         }
 
         inline void handleInstanceofTypeParam(const bytecode::BytecodeProgram::Instruction& instr) {
-            // The operand is a constant-pool string index holding the bare type
-            // parameter name (e.g. "T"). Resolve it against the current receiver's
-            // generic bindings, then chain into the existing instanceof machinery.
-            const std::string& paramName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
-            std::string resolved = resolveTypeParameter(paramName);
-            value::Value val = context.stackManager->pop();
-            bool result = checkInstanceOfByName(val, resolved, environment);
-            context.stackManager->push(result);
+            // The operand is a constant-pool string index holding a type that
+            // names type parameters ("T", "Pair<T>").
+            const std::string& typeText = context.program->getConstantPool().getString(instr.inlineOperands[0]);
+            const value::Value val = context.stackManager->pop();
+            context.stackManager->push(isInstanceOfBoundType(val, typeText));
         }
 
         void handleCast(const bytecode::BytecodeProgram::Instruction& instr);
@@ -77,6 +74,14 @@ namespace vm::runtime
         // unbound parameter). MYT-601: public so the JIT helpers use the same
         // walk as INSTANCEOF_TYPEPARAM / CAST_TYPEPARAM.
         std::string resolveTypeParameter(const std::string& paramName);
+
+        // `val isClassOf typeText`, with the type parameters `typeText` names
+        // bound: what INSTANCEOF_TYPEPARAM runs, in both tiers. A composite
+        // ("Pair<T>", "T[]") reads the current frame, as `new Pair<T>()` does.
+        // A parameter it does not bind (a generic function's, in a lambda that
+        // left it) stays unknown: only an object recorded with that same
+        // unknown argument matches. An unbound bare parameter throws.
+        bool isInstanceOfBoundType(const value::Value& val, const std::string& typeText);
 
         // MYT-228: stage method/free-function generic type-parameter
         // bindings into ExecutionContext::pendingTypeArgs. The very next

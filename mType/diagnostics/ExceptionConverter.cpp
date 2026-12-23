@@ -6,8 +6,6 @@ namespace diagnostics
     {
         Diagnostic convertDuplicateDeclaration(const errors::DuplicateDeclarationException& e)
         {
-            const std::string article =
-                (e.getDeclarationType() == "interface") ? "an" : "a";
             const std::string headline = "duplicate " + e.getDeclarationType()
                 + " declaration: '" + e.getDuplicateName() + "'";
 
@@ -16,8 +14,8 @@ namespace diagnostics
              .withPrimary(e.getSecondDeclaration(),
                           "redeclared here")
              .withSecondary(e.getFirstDeclaration(),
-                            "first declared here as " + article + " "
-                            + e.getDeclarationType())
+                            "first declared here as "
+                            + errors::DuplicateDeclarationException::withArticle(e.getFirstDeclarationType()))
              .withSourceException("DuplicateDeclarationException");
             return std::move(b).build();
         }

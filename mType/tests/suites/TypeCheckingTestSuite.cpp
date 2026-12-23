@@ -281,7 +281,8 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED);
         addTestFromFile("Type Bounds Upper Violation Error",
                         errorPath + "typeBoundsUpperViolation_error.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Type argument 'Text' of 'BoundedBox<Text>' does not satisfy 'T extends Comparable<T>'");
         addTestFromFile("Type Error Message Detailed Error",
                         errorPath + "typeErrorMessageDetailed_error.mt",
                         TestType::ERROR_EXPECTED);
@@ -828,6 +829,11 @@ namespace tests::testSuite
         addOutputVerificationTest("Long Binary Operation Chains Compile In Linear Time",
                         passPath + "longBinaryChainCompiles.mt");
 
+        // === MYT-724: a promise is an Object, and nothing else ===
+        addTestFromFile("MYT-724 A Promise Is Not Its Result",
+                        errorPath + "myt724PromiseToOtherClass_error.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign Promise<Done> to Done");
         // === MYT-720: null goes into no primitive, `string` included ===
         addTestFromFile("MYT-720 Null To A String Variable",
                         errorPath + "myt720NullToStringVar.mt",
@@ -889,5 +895,22 @@ namespace tests::testSuite
                         passPath + "myt720DefaultsHot.mt");
         addOutputVerificationTest("MYT-720 A String Compared With Null",
                         passPath + "myt720StringNullCompare.mt");
+
+        // Arguments of a method whose class is declared below the call: they
+        // were checked only for a class already compiled.
+        addOutputVerificationTest("Method Of A Later Class: Arguments",
+                        passPath + "lateClassMethodArguments.mt");
+        addTestFromFile("Method Of A Later Class: Null Argument",
+                        errorPath + "lateClassMethodNullArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot pass nullable value to non-nullable parameter 1 of 'put'");
+        addTestFromFile("Method Of A Later Class: Wrong Argument Type",
+                        errorPath + "lateClassMethodArgumentType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'put' parameter 1 expects Apple but got Pear");
+        addTestFromFile("Method Of A Later Class: Inherited Method",
+                        errorPath + "lateClassMethodInheritedArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'put' parameter 1 expects Apple but got Pear");
     }
 }

@@ -12,7 +12,7 @@ namespace vm::runtime::utils
      * MYT-654: the Object methods (toString, hashCode, equals, getClass) on an
      * array receiver. An array has no ClassDefinition, so no call on it can be
      * dispatched through a class. The interpreter
-     * (ObjectExecutor::invokeArrayObjectMethod, MYT-282) and the JIT
+     * (ObjectExecutor::invokeClasslessObjectMethod, MYT-282) and the JIT
      * (jit_call_method, jit_call_method_ic) both answer here, so the two tiers
      * give the same result.
      *

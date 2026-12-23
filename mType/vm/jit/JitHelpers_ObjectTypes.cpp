@@ -138,25 +138,21 @@ namespace vm::jit
         }
     }
 
-    // MYT-601: resolves the type parameter with the interpreter's own
-    // call-stack walk (TypeExecutor::resolveTypeParameter) and then runs the
-    // interpreter's instanceof, so compiled and interpreted code agree on
+    // MYT-601: the interpreter's own test (TypeExecutor::isInstanceOfBoundType), so compiled and interpreted code agree on
     // every receiver shape (inline strings, interfaces, parameterized names,
     // arrays). An unbound T throws in the interpreter; here the error is
     // stashed on ctx->pendingException and the emitter exits the function.
     int64_t jit_instanceof_typeparam(const value::Value* val,
                                       JitContext* ctx,
-                                      uint32_t paramNameIndex)
+                                      uint32_t typeIndex)
     {
         if (ctx->pendingException || !ctx->vm || !ctx->vm->getTypeExecutor())
             return 0;
 
-        const std::string& paramName = ctx->program->getConstantPool().getString(paramNameIndex);
+        const std::string& typeText = ctx->program->getConstantPool().getString(typeIndex);
         try
         {
-            const std::string resolved = ctx->vm->getTypeExecutor()->resolveTypeParameter(paramName);
-            return vm::runtime::TypeExecutor::checkInstanceOfByName(
-                *val, resolved, ctx->vm->getEnvironment()) ? 1 : 0;
+            return ctx->vm->getTypeExecutor()->isInstanceOfBoundType(*val, typeText) ? 1 : 0;
         }
         catch (...)
         {

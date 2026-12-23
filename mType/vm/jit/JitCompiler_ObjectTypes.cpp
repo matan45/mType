@@ -224,7 +224,6 @@ namespace vm::jit
         auto& cc = s.cc;
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
         if (instr.numOperands() < 2) { s.compileFailed = true; return true; }
-        const uint64_t classNameIdx = instr.inlineOperands[0];
         const uint64_t fieldCount = instr.inlineOperands[1];
         if (instr.numOperands() < 2 + fieldCount)
         {
@@ -234,12 +233,6 @@ namespace vm::jit
         const uint64_t* slotsPtr = s.program.materializeStableOperandSlice(
             instr, 2, static_cast<size_t>(fieldCount));
 
-        // Class-name string lives in the ConstantPool; storage is stable for
-        // the program's lifetime, so a c_str() pointer survives until the
-        // helper returns.
-        const std::string& className =
-            s.program.getConstantPool().getString(classNameIdx);
-
         // Stack: ..., this (depth-2), other (depth-1).
         Gp thisAddr = cc.new_gp64();
         cc.lea(thisAddr, Mem(s.boxedBase,
@@ -248,9 +241,6 @@ namespace vm::jit
         cc.lea(otherAddr, Mem(s.boxedBase,
             static_cast<int32_t>((s.stackDepth - 1) * valueSize)));
 
-        Gp classNameImm = cc.new_gp64();
-        cc.mov(classNameImm, reinterpret_cast<uint64_t>(className.c_str()));
-
         Gp slotsImm = cc.new_gp64();
         cc.mov(slotsImm, reinterpret_cast<uint64_t>(slotsPtr));
 
@@ -258,13 +248,12 @@ namespace vm::jit
         InvokeNode* inv;
         cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_struct_eq_int),
                   FuncSignature::build<int64_t, const value::Value*,
-                                        const value::Value*, const char*,
-                                        uint64_t, const uint64_t*>());
+                                        const value::Value*, uint64_t,
+                                        const uint64_t*>());
         inv->set_arg(0, thisAddr);
         inv->set_arg(1, otherAddr);
-        inv->set_arg(2, classNameImm);
-        inv->set_arg(3, fieldCount);
-        inv->set_arg(4, slotsImm);
+        inv->set_arg(2, fieldCount);
+        inv->set_arg(3, slotsImm);
         inv->set_ret(0, result);
 
         s.stackDepth--;

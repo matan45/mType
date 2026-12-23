@@ -1,6 +1,7 @@
 #include "ControlFlowCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
+#include "GenericScopeHelper.hpp"
 #include "StatementCleanup.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/ParseException.hpp"
@@ -155,9 +156,7 @@ namespace vm::compiler::visitors
                     ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL,
                         static_cast<uint64_t>(relativeMatchSlot), matchCase);
 
-                    size_t typeNameIndex = ctx.program.getConstantPool().addString(matchCase->getTypeName());
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::INSTANCEOF,
-                        static_cast<uint64_t>(typeNameIndex), matchCase);
+                    emitInstanceOf(ctx, matchCase->getTypeName(), matchCase);
 
                     size_t jumpToNext = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
 

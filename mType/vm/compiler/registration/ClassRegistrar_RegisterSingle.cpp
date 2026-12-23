@@ -8,6 +8,7 @@
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../../errors/DuplicateDeclarationException.hpp"
 #include "../../../errors/DuplicateSignatureException.hpp"
+#include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeConversionBridge.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
@@ -15,6 +16,7 @@
 #include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../environment/registry/ConstructorDefinition.hpp"
 #include "../../../environment/registry/FieldDefinition.hpp"
+#include "../../../environment/registry/TypeKindClash.hpp"
 #include <stdexcept>
 
 namespace vm::compiler::registration
@@ -25,28 +27,35 @@ namespace vm::compiler::registration
 
         // Diamond-import vs redefinition: same physical node seen twice is
         // legitimate (A imports B, A imports C, both import D); a different
-        // node with the same name is a real redefinition.
-        auto seenIt = firstClassNodeByName.find(className);
-        if (seenIt != firstClassNodeByName.end())
+        // node with the same name is a real redefinition, also when it is an
+        // interface (MYT-718): each use of the name would pick one of the two.
+        if (const auto* first = typeDeclarations.find(className))
         {
-            if (seenIt->second == classNode) {
+            if (first->node == classNode) {
                 return;
             }
             throw errors::DuplicateDeclarationException(
                 "class",
                 className,
-                seenIt->second->getLocation(),
-                classNode->getLocation()
+                first->location,
+                classNode->getLocation(),
+                first->kind
             );
         }
 
         // Built-in classes (e.g. Object) are pre-registered without entries in
-        // firstClassNodeByName; preserve the original silent skip for those.
+        // typeDeclarations; preserve the original silent skip for those.
         if (environment->findClass(className)) {
             return;
         }
 
-        firstClassNodeByName[className] = classNode;
+        // A linked library's interface (MYT-718): both would answer to the name.
+        if (const auto clash = environment::registry::TypeKindClash::withLibrary(
+                *environment, className, environment::registry::TypeKindClash::Kind::Class)) {
+            throw errors::TypeException(*clash, classNode->getLocation());
+        }
+
+        typeDeclarations.add(className, { "class", classNode, classNode->getLocation() });
 
         auto classRegistry = environment->getClassRegistry();
         if (!classRegistry) {
@@ -89,7 +98,7 @@ namespace vm::compiler::registration
         classRegistry->registerClass(className, classDef);
 
         // MYT-594: the implements-check needs the linked parent chain, so it
-        // runs after linking (ClassRegistrar::validateImplementedInterfaces).
+        // runs after linking (ClassRegistrar::validateInheritedContracts).
 
         auto classMetadata = extractClassMetadata(classNode);
         program.registerClass(classMetadata);

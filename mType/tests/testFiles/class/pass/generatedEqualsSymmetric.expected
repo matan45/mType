@@ -1,0 +1,18 @@
+A A true true
+A A2 false false
+B B true true
+A B false false
+B C false false
+A D false false
+D D true true
+D D3 false false
+D E false false
+E E true true
+A G false false
+G G true true
+A T false false
+T T true true
+Named Titled false false
+Titled Titled true true
+3
+100000

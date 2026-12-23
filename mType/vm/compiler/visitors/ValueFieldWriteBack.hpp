@@ -99,7 +99,9 @@ namespace vm::compiler::visitors
         std::string staticFieldTypeOfCurrentClass(const std::string& name) const;
         const ast::FieldNode* staticFieldNodeOfCurrentClass(const std::string& name) const;
         size_t frameStart() const;
-        void emitSetField(const std::string& field, ast::ASTNode* site);
+        // `receiverType` picks the field of a reference object whose class
+        // redeclares it (FieldAccessEmitter); a value object needs none.
+        void emitSetField(const std::string& field, ast::ASTNode* site, const std::string& receiverType = "");
 
         // MYT-631: `target` can take a changed value object (see appliesToCall).
         bool storable(ast::ASTNode* target) const;
@@ -122,6 +124,6 @@ namespace vm::compiler::visitors
         // top of the stack and leaves the changed one. `target` is evaluated
         // once. Returns whether a value is left on the stack afterwards.
         bool emitReplace(ast::ASTNode* target, const Emit& emitChanged, ast::ASTNode* site);
-        void emitGetField(const std::string& field, ast::ASTNode* site);
+        void emitGetField(const std::string& field, ast::ASTNode* site, const std::string& receiverType = "");
     };
 }

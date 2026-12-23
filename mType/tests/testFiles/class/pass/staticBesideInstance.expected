@@ -1,0 +1,7 @@
+base secret
+sub secret
+instance 3
+static s
+base make
+sub make
+radix 16

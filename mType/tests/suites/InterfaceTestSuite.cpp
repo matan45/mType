@@ -344,6 +344,34 @@ namespace tests::testSuite
                         errorPath + "interfaceFinalMethod.mt",
                         TestType::ERROR_EXPECTED);
 
+        // === A method declared again keeps the inherited types ===
+        addOutputVerificationTest("Redeclared Interface Methods",
+                        passPath + "redeclaredMethods.mt");
+        addTestFromFile("Redeclared Method Parameter Type",
+                        errorPath + "redeclaredParameterType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has parameter 1 of type 'Gala' but the interface 'Source<Apple>' it extends requires 'Apple'");
+        addTestFromFile("Redeclared Method Return Type",
+                        errorPath + "redeclaredReturnType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has return type 'Gala' but the interface 'Source<Apple>' it extends requires 'Apple'");
+        addTestFromFile("Redeclared Method Nullable Return",
+                        errorPath + "redeclaredNullableReturn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has return type 'Apple?' but the interface 'Source<Apple>' it extends requires 'Apple'");
+        addTestFromFile("Redeclared Method Refuses Null",
+                        errorPath + "redeclaredNarrowedNull.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has parameter 1 of type 'Apple' but the interface 'Source<Apple>' it extends requires 'Apple?'");
+        addTestFromFile("Redeclared Method Type Parameter Count",
+                        errorPath + "redeclaredTypeParameterCount.mt",
+                        TestType::ERROR_EXPECTED,
+                        "declares 0 type parameter(s) but the interface 'Source<Apple>' it extends requires 1");
+        addTestFromFile("Redeclared Method Of A Grandparent",
+                        errorPath + "redeclaredThroughGrandparent.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has parameter 1 of type 'Gala' but the interface 'Source<Apple>' it extends requires 'Apple'");
+
         // === VK-1458: host API sees base-class interface implementations ===
         // classImplementsInterface must walk the parent chain: a game-engine
         // host probing listener interfaces on a subclass (e.g. Grunt extends

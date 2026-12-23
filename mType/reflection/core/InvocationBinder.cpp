@@ -17,6 +17,7 @@
 #include "../../vm/runtime/VirtualMachine.hpp"
 #include "../../vm/runtime/executors/TypeExecutor.hpp"
 #include "../../vm/runtime/utils/BoxingUtils.hpp"
+#include "../../vm/runtime/utils/ClasslessObjectMethods.hpp"
 #include "../../vm/runtime/utils/RuntimeSubtypeChecker.hpp"
 
 namespace reflection
@@ -199,6 +200,10 @@ namespace reflection
         {
             self = *box;  // as a compiled call on a raw int boxes its receiver
         }
+        if (vm::runtime::utils::ClasslessObjectMethods::accepts(self) && plan.declaringName == "Object")
+        {
+            return self;  // MYT-724: an Object without a class; bindMethod leaves the target empty
+        }
         receiverClass = ReflectedValues::classOf(self);
         if (!receiverClass || !acceptsReceiver(context, method, *receiverClass, ctx.env))
         {
@@ -253,7 +258,10 @@ namespace reflection
         bound.receiver = bindReceiver(ctx, context, method, receiver, receiverClass);
         bound.arguments = argumentValues(ctx, args, funcName);
         bindArguments(ctx, plan, bound.arguments);
-        bound.target = &targetFor(ctx, context, method, receiverClass);
+        if (receiverClass || method.method->isStatic())
+        {
+            bound.target = &targetFor(ctx, context, method, receiverClass);
+        }
         return bound;
     }
 }

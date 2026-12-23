@@ -1,4 +1,5 @@
 #include "ValueConcat.hpp"
+#include "PromiseObjectMethods.hpp"
 #include <cstddef>
 #include <sstream>
 #include <vector>
@@ -175,6 +176,9 @@ namespace vm::runtime::utils
         }
         if (value::isSparseMultiArray(val)) {
             return multiArrayToString(value::asSparseMultiArray(val).get(), invoker);
+        }
+        if (value::isAnyPromise(val)) {
+            return PromiseObjectMethods::describe(val);  // MYT-724: as print shows it
         }
         return "<object>";
     }

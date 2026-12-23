@@ -68,6 +68,7 @@ namespace reflection
         {
             return "array";
         }
+        if (isAnyPromise(v)) return "Promise";
         return "value";
     }
 

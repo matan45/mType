@@ -2,7 +2,7 @@
 // MYT-228: shared compile-side utilities for detecting whether a type name
 // is a generic parameter declared by some enclosing scope (class / method /
 // free function). Used by:
-//   - ExpressionCompiler::compileInstanceOf / compileCast — to decide
+//   - emitInstanceOf / ExpressionCompiler::compileCast — to decide
 //     whether a bare RHS like `T` should emit *_TYPEPARAM (resolved at
 //     runtime) versus a plain class-name lookup.
 //   - FunctionCallHelper / ClassCompiler — to tag a BIND_TYPE_ARGS value
@@ -58,6 +58,11 @@ namespace vm::compiler::visitors
     // MYT-603: true if any identifier of `typeText` ("T", "T[]", "Bx<T>",
     // "Pair<T, Tag>") is a type parameter in scope.
     bool mentionsTypeParamInScope(const CompilerContext& ctx, const std::string& typeText);
+
+    // Emits the test `value isClassOf typeText` for the value on the stack.
+    // A type that mentions a type parameter in scope ("T", "Pair<T>", "T[]")
+    // is read through the parameter's binding at run time.
+    void emitInstanceOf(CompilerContext& ctx, const std::string& typeText, ast::ASTNode* node);
 
     // MYT-228 / MYT-603: emits BIND_TYPE_ARGS staging `bindings` for the next
     // CALL_* (nothing when empty). A value that mentions an in-scope type
