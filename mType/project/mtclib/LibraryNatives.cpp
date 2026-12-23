@@ -4,10 +4,36 @@
 #include "../../value/InternedString.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../vm/runtime/VirtualMachine.hpp"
+#include "../../vm/runtime/utils/ErrorLocationHelper.hpp"
+#include <exception>
+#include <stdexcept>
 #include <filesystem>
 
 namespace project::mtclib
 {
+    namespace
+    {
+        // Runs `work`; what goes wrong becomes an exception the script can
+        // catch, a RuntimeException. Thrown after the catch blocks, when the
+        // original is gone.
+        template <typename Work>
+        void catchable(const environment::NativeContext& ctx, const std::string& native, Work&& work)
+        {
+            std::string message;
+            try {
+                work();
+                return;
+            }
+            catch (const std::invalid_argument& e) {
+                message = native + ": " + e.what();
+            }
+            catch (const std::exception& e) {
+                message = native + " failed: " + e.what();
+            }
+            vm::runtime::utils::ErrorLocationHelper::throwUserException(ctx.env, "RuntimeException", message);
+        }
+    }
+
     void LibraryNatives::registerAll(std::shared_ptr<environment::Environment> env, std::shared_ptr<TransitiveDependencyLoader> loader)
     {
         auto nativeRegistry = env->getNativeRegistry();
@@ -36,21 +62,16 @@ namespace project::mtclib
         }
 
         std::string path = extractString(args[0], "loadLibrary", "path");
-        validateLibraryPath(path);
-
         auto* loader = static_cast<TransitiveDependencyLoader*>(userData);
         if (!ctx.vm || !loader) {
             throw errors::RuntimeException(
                 "loadLibrary: runtime not initialized");
         }
 
-        try {
-            loader->loadLibraryWithDependencies(path, *ctx.vm, ctx.env);
-        }
-        catch (const std::exception& e) {
-            throw errors::RuntimeException(
-                "loadLibrary failed: " + std::string(e.what()));
-        }
+        catchable(ctx, "loadLibrary", [&] {
+            validateLibraryPath(path);
+            loader->loadAndInitialize(path, *ctx.vm, ctx.env);
+        });
 
         return std::monostate{};
     }
@@ -73,18 +94,12 @@ namespace project::mtclib
             throw errors::RuntimeException("unloadLibrary: runtime not initialized");
         }
 
-        if (!ctx.env->isLibraryLoaded(name)) {
-            throw errors::RuntimeException(
-                "unloadLibrary: library '" + name + "' is not loaded");
-        }
-
-        try {
+        catchable(ctx, "unloadLibrary", [&] {
+            if (!ctx.env->isLibraryLoaded(name)) {
+                throw std::invalid_argument("library '" + name + "' is not loaded");
+            }
             loader->unloadLibrary(name, *ctx.vm, ctx.env);
-        }
-        catch (const std::exception& e) {
-            throw errors::RuntimeException(
-                "unloadLibrary failed: " + std::string(e.what()));
-        }
+        });
 
         return std::monostate{};
     }
@@ -92,22 +107,21 @@ namespace project::mtclib
     void LibraryNatives::validateLibraryPath(const std::string& path)
     {
         if (path.empty()) {
-            throw errors::RuntimeException("loadLibrary: path cannot be empty");
+            throw std::invalid_argument("path cannot be empty");
         }
 
         if (!std::filesystem::exists(path)) {
-            throw errors::RuntimeException("loadLibrary: file not found: " + path);
+            throw std::invalid_argument("file not found: " + path);
         }
 
         if (!std::filesystem::is_regular_file(path)) {
-            throw errors::RuntimeException("loadLibrary: not a regular file: " + path);
+            throw std::invalid_argument("not a regular file: " + path);
         }
 
         // Validate .mtcLib extension
         std::filesystem::path fsPath(path);
         if (fsPath.extension() != ".mtcLib") {
-            throw errors::RuntimeException(
-                "loadLibrary: file must have .mtcLib extension: " + path);
+            throw std::invalid_argument("file must have .mtcLib extension: " + path);
         }
     }
 

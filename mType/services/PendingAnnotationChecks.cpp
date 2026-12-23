@@ -22,10 +22,19 @@ namespace services
     void PendingAnnotationChecks::recheck(const std::shared_ptr<environment::Environment>& environment)
     {
         const auto candidates = std::exchange(waiting, {});
-        for (const auto& candidate : candidates)
+        try
         {
-            // Gone: replaced by a reload of the program, or a rebuild.
-            if (const auto definition = candidate.lock()) checkOrWait(definition, environment);
+            for (const auto& candidate : candidates)
+            {
+                // Gone: replaced by a reload of the program, or a rebuild.
+                if (const auto definition = candidate.lock()) checkOrWait(definition, environment);
+            }
+        }
+        catch (...)
+        {
+            // The library is refused: they wait for the next one.
+            waiting = candidates;
+            throw;
         }
     }
 }

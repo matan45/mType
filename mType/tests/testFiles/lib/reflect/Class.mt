@@ -917,8 +917,8 @@ class Library {
     }
 
     // Load a .mtcLib library at runtime by file path.
-    // Resolves and loads all transitive dependencies automatically.
-    // Throws if the file does not exist, is not a valid .mtcLib, or a dependency is missing.
+    // Loads the libraries it depends on first; the static initializers of all of them run.
+    // Throws a RuntimeException, with nothing loaded, if the file or a dependency is missing or one of them fails.
     public static function load(string path): void {
         loadLibrary(path);
     }
