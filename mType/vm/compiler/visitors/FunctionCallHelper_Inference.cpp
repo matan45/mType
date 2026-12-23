@@ -1,5 +1,7 @@
 #include "FunctionCallHelper.hpp"
 #include "ArrayLiteralRetype.hpp"
+#include "NullableValueCheck.hpp"
+#include "../types/NullableSpelling.hpp"
 #include "ParameterValidator.hpp"
 #include "../../../environment/registry/TypeCatalog.hpp"
 #include <cstddef>
@@ -290,7 +292,8 @@ namespace vm::compiler::visitors
             value::ValueType argType = ctx.typeInference.inferExpressionType(arguments[i].get());
 
             // Skip if type inference failed (expression is void or unknown).
-            if (argType == value::ValueType::VOID)
+            const bool nullBranch = NullableValueCheck::isNullBranchIntoPrimitive(arguments[i].get(), expectedType);
+            if (argType == value::ValueType::VOID && !nullBranch)
             {
                 continue;
             }
@@ -300,12 +303,13 @@ namespace vm::compiler::visitors
             if (!expectedIsNullable)
             {
                 bool isGenericParam = ::types::TypeConversionUtils::isGenericTypeParameter(expectedType);
-                if (!isGenericParam && ctx.typeInference.inferExpressionNullable(arguments[i].get()))
+                if (!isGenericParam &&
+                    (nullBranch || ctx.typeInference.inferExpressionNullable(arguments[i].get())))
                 {
                     throw errors::TypeException(
                         "Cannot pass nullable value to non-nullable parameter " + std::to_string(i + 1) +
                         " of '" + functionName + "'. Parameter type is '" + expectedType +
-                        "', use '" + expectedType + "?' to allow null.",
+                        "', use " + types::NullableSpelling::of(expectedType) + " to allow null.",
                         node->getLocation()
                     );
                 }
@@ -387,6 +391,15 @@ namespace vm::compiler::visitors
             // the shared rule, TypeConversionUtils::canImplicitlyConvert).
             else if (expectedType != argTypeStr)
             {
+                // A box is unboxed for it (MYT-721), as for a method parameter.
+                const value::ValueType expectedPrimitive =
+                    ::types::TypeConversionUtils::stringToValueType(expectedType);
+                if (argType == value::ValueType::OBJECT &&
+                    ::types::TypeConversionUtils::isBoxClassFor(
+                        expectedPrimitive, ctx.typeInference.inferExpressionClassName(arguments[i].get())))
+                {
+                    continue;
+                }
                 if (!::types::TypeConversionUtils::canImplicitlyConvert(
                         ::types::TypeConversionUtils::stringToValueType(argTypeStr),
                         ::types::TypeConversionUtils::stringToValueType(expectedType)))

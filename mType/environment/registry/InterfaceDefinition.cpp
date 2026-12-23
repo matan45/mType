@@ -8,6 +8,57 @@
 
 namespace runtimeTypes::klass
 {
+    namespace
+    {
+        // toString(), hashCode() and equals(Object), as lib/Object.mt declares them.
+        bool isObjectMethod(const MethodSignature& signature)
+        {
+            if (!signature.genericParameters.empty())
+            {
+                return false;
+            }
+            const auto& parameters = signature.parameters;
+            if (signature.name == "equals")
+            {
+                return parameters.size() == 1 && parameters[0].second &&
+                       parameters[0].second->toString() == "Object";
+            }
+            return parameters.empty() && (signature.name == "toString" || signature.name == "hashCode");
+        }
+    }
+
+    const MethodSignature* InterfaceDefinition::getFunctionalMethod() const
+    {
+        if (!extendsInterfaces.empty())
+        {
+            return nullptr;
+        }
+        if (methodSignatures.size() == 1)
+        {
+            return &methodSignatures[0];
+        }
+        const MethodSignature* own = nullptr;
+        for (const auto& signature : methodSignatures)
+        {
+            if (isObjectMethod(signature))
+            {
+                continue;
+            }
+            if (own)
+            {
+                return nullptr;
+            }
+            own = &signature;
+        }
+        return own;
+    }
+
+    bool InterfaceDefinition::redeclaresObjectMethod(const std::string& methodName, size_t paramCount) const
+    {
+        const MethodSignature* signature = findMethod(methodName, paramCount);
+        return signature && isObjectMethod(*signature) && signature != getFunctionalMethod();
+    }
+
     std::string InterfaceDefinition::createAnonymousClassName(ast::nodes::expressions::LambdaNode* lambda) const
     {
         return "$Lambda$" + getName() + "$" + std::to_string(reinterpret_cast<uintptr_t>(lambda));

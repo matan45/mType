@@ -48,12 +48,12 @@ namespace mtype::lsp::analysis
     //
     // `Object` is the implicit root of every class chain. A registry `Object`
     // (declared or imported) wins; otherwise implicitObjectClass() stands in.
-    // Interfaces do not reach Object (the compiler rejects `iface.toString()`).
-    // MYT-496 — neither do arrays: any array spelling ("Foo[]", "Box<Int>[]")
-    // resolves to implicitArrayClass(), a root whose only member is `length`.
-    // MYT-547 — except getClass(): built in for every class, array and
-    // interface receiver (also when lib/Object.mt, which does not declare it,
-    // is the registry Object), typed Class.
+    // Interfaces and arrays have no parent class: any array spelling ("Foo[]",
+    // "Box<Int>[]") resolves to implicitArrayClass(), a root whose only own
+    // member is `length` (MYT-496). Their methods() still list Object's, which
+    // the compiler accepts on every receiver (MYT-723), getClass() included
+    // (MYT-547: also when lib/Object.mt, which does not declare it, is the
+    // registry Object), typed Class.
     //
     // Walks are bounded by kMaxDepth and guarded against cycles.
     class TypeHierarchy
@@ -136,10 +136,10 @@ namespace mtype::lsp::analysis
         static void appendInterfaceMethods(const InterfaceLink& link, int depth,
                                            std::vector<MethodHit>& out,
                                            std::unordered_set<std::string>& seen);
-        // MYT-547: getClass() is built in for every receiver (the compiler
-        // turns it into a native call): Object's, ranked last, unless the
-        // walk already found it.
-        static void appendBuiltinGetClass(std::vector<MethodHit>& out, std::unordered_set<std::string>& seen);
+        // Object's methods are callable on every receiver (MYT-723: interfaces
+        // and arrays too), getClass() always among them (MYT-547): ranked
+        // last, unless the walk already found them.
+        void appendObjectMethods(std::vector<MethodHit>& out, std::unordered_set<std::string>& seen) const;
 
         std::shared_ptr<environment::registry::ClassRegistry> classes_;
         std::shared_ptr<runtimeTypes::klass::InterfaceRegistry> interfaces_;

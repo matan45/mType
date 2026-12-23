@@ -26,6 +26,7 @@ namespace vm::compiler::overload
         NUMERIC_WIDENING = 1,      // int -> float
         AUTO_BOXING = 2,           // int -> Int, float -> Float
         INHERITANCE = 3,           // Child -> Parent class
+        UNBOXING = 5,              // Int -> int; after a supertype, as in Java (MYT-721)
         GENERIC_PARAMETER = 10,    // Match to generic type parameter (T, K, etc.) - lower priority than specific types
         INCOMPATIBLE = 999         // No valid conversion
     };

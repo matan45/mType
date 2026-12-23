@@ -57,6 +57,16 @@ namespace ast::nodes::functions
         genericTypeArguments = genericArgs;
     }
 
+    const std::string& FunctionCallNode::getImportedName() const
+    {
+        return importedName.empty() ? functionName : importedName;
+    }
+
+    void FunctionCallNode::setImportedName(const std::string& name)
+    {
+        importedName = name == functionName ? std::string() : name;
+    }
+
     void FunctionCallNode::addArgument(std::unique_ptr<ASTNode> arg)
     {
         if (callOnThis)
@@ -97,11 +107,13 @@ namespace ast::nodes::functions
                 clonedArgs.push_back(arg->clone());
             }
         }
-        return std::make_unique<FunctionCallNode>(
+        auto copy = std::make_unique<FunctionCallNode>(
             functionName,
             std::move(clonedArgs),
             genericTypeArguments,
             location
         );
+        copy->importedName = importedName;
+        return copy;
     }
 }

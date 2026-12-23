@@ -24,7 +24,7 @@ class Rectangle extends Shape {
     private float width;
     private float height;
 
-    constructor(float w, float h): super(1) {
+    constructor(float w, float h): super() {
         this.width = w;
         this.height = h;
     }

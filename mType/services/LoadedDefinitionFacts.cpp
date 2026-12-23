@@ -167,6 +167,29 @@ namespace services
         return parameters;
     }
 
+    LoadedDefinitionFacts::Parameters LoadedDefinitionFacts::constructorParameters(
+        const Program::ConstructorMetadata& metadata)
+    {
+        Parameters parameters;
+        for (size_t i = 0; i < metadata.parameterTypes.size(); ++i)
+        {
+            // ParameterType::toString: one `?` stands for the nullable flag; a
+            // parameterized type has its own before it ("Box<Int>??").
+            std::string name = metadata.parameterTypes[i];
+            const bool nullable = !name.empty() && name.back() == '?';
+            if (nullable)
+            {
+                name.pop_back();
+            }
+            auto type = ::types::RecordedType::parameterType(name);
+            if (type.className) type.className = name;
+            if (type.arrayElementTypeName) type.arrayElementTypeName = name;
+            type.nullable = nullable;
+            parameters.emplace_back(parameterName(metadata.parameterNames, i), std::move(type));
+        }
+        return parameters;
+    }
+
     runtimeTypes::klass::MethodSignature LoadedDefinitionFacts::interfaceMethod(
         const Program::InterfaceMethodSignature& metadata)
     {

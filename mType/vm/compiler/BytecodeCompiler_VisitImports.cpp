@@ -121,31 +121,6 @@ namespace vm::compiler
                 importedAST->accept(*this);
             }
 
-            // Register bytecode function aliases for constructors/methods.
-            // Must happen AFTER compilation (importedAST->accept) so constructors exist.
-            if ((node->isSelective() || node->isLibrarySelective())
-                && !node->getSymbolAliases().empty())
-            {
-                for (const auto& [original, alias] : node->getSymbolAliases()) {
-                    std::string origPrefix = original + "::";
-                    std::string aliasPrefix = alias + "::";
-                    // Collect names first to avoid modifying map during iteration
-                    std::vector<std::pair<std::string, bytecode::BytecodeProgram::FunctionMetadata>> toAdd;
-                    for (const auto& [funcName, funcMeta] : program.getFunctions()) {
-                        if (funcName.size() > origPrefix.size() &&
-                            funcName.substr(0, origPrefix.size()) == origPrefix) {
-                            std::string aliasedName = aliasPrefix + funcName.substr(origPrefix.size());
-                            if (!program.getFunction(aliasedName)) {
-                                toAdd.emplace_back(aliasedName, funcMeta);
-                            }
-                        }
-                    }
-                    for (auto& [name, meta] : toAdd) {
-                        program.registerFunction(name, meta);
-                    }
-                }
-            }
-
             // Global variables from imported files are registered in globalRegistry
             // during compilation and persist across file boundaries
             // (see GlobalVariableRegistry::removeVariablesOutOfScope).

@@ -269,7 +269,8 @@ void DocumentManager::parseDocument(const std::string& uri) {
             // Inside the try (MYT-535): the parser lexes its first token on
             // construction, so a lexer error there is a failed parse too.
             // It takes ownership of a per-document ImportManager.
-            doc->parser = std::make_unique<Parser>(*doc->lexer, std::make_unique<ImportManager>());
+            doc->parser = std::make_unique<Parser>(*doc->lexer, std::make_unique<ImportManager>(),
+                                                   parser::ImportAliasMode::AsWritten);
             auto program = doc->parser->parseProgram();
             if (program) {
                 newAst.push_back(std::move(program));

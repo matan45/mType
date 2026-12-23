@@ -126,6 +126,10 @@ namespace vm::compiler::types
         // nullable target — null-assignment validation must see through them.
         static bool isEffectivelyNullLiteral(ast::ASTNode* node);
 
+        // MYT-720: `node` is a ternary with a literal null in a branch, at any
+        // depth (`c ? null : 1`), so it cannot go into a primitive.
+        static bool hasNullLiteralBranch(ast::ASTNode* node);
+
         // Set null narrowing tracker for smart cast awareness
         void setNullNarrowingTracker(const NullNarrowingTracker* tracker);
 
@@ -182,6 +186,14 @@ namespace vm::compiler::types
         // has that call's type; nullptr for any other call.
         ast::MethodCallNode* inheritedCall(ast::FunctionCallNode* funcCall) const;
 
+        // MYT-721: the mangled name ("h/string") of the overload a call to an
+        // overloaded free function resolves to; the bare name, which holds
+        // whichever overload registered last, when it is not overloaded or
+        // none can be chosen.
+        std::string freeFunctionOverloadName(ast::FunctionCallNode* funcCall) const;
+
+        int objectArgumentScore(const std::string& argClassName, const std::string& paramType) const;
+
         const bytecode::BytecodeProgram::FunctionMetadata* findCallMetadata(
             const std::string& callName,
             size_t argCount,
@@ -209,6 +221,12 @@ namespace vm::compiler::types
         // and className inference paths so both resolve static fields the same way.
         std::shared_ptr<runtimeTypes::klass::FieldDefinition>
         resolveQualifiedStaticField(const std::string& varName) const;
+
+        // MYT-722: the static field a bare name reads inside a class (its own
+        // or an inherited one); nullptr if none. Its type was unknown, so
+        // calls on it went unchecked.
+        std::shared_ptr<runtimeTypes::klass::FieldDefinition>
+        resolveBareStaticField(const std::string& name) const;
 
         // Normalizes a field's declared (ValueType, typeName) pair: array forms
         // ([]/Array<...>) collapse to ARRAY and the boxed primitive names

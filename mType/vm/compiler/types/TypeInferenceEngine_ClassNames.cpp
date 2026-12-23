@@ -2,6 +2,7 @@
 #include <cstddef>
 #include "../../../types/TypeConversionUtils.hpp"
 #include "DeclaredParent.hpp"
+#include "NullableSpelling.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/CastExpression.hpp"
@@ -19,6 +20,16 @@
 
 namespace vm::compiler::types
 {
+    namespace
+    {
+        // MYT-722: a primitive has no class. `Holder::shared` and a bare field
+        // answered "string", which a method call then looked up as a class.
+        std::string classNameUnlessPrimitive(std::string typeName)
+        {
+            return typeName == "void" || NullableSpelling::isPrimitive(typeName) ? "" : std::move(typeName);
+        }
+    }
+
     std::string TypeInferenceEngine::inferCastClassName(ast::CastExpression* castExpr) const
     {
         const auto* targetType = castExpr->getTargetType();
@@ -101,6 +112,12 @@ namespace vm::compiler::types
 
         if (globalRegistry.exists(varName)) {
             return globalRegistry.getClassName(varName);
+        }
+
+        if (auto field = resolveBareStaticField(varName)) {
+            if (auto uType = field->getUnifiedType()) {
+                return ::types::TypeConversionUtils::stripNullable(uType->toString());
+            }
         }
 
         return "";
@@ -395,7 +412,7 @@ namespace vm::compiler::types
         }
 
         if (auto* varNode = dynamic_cast<ast::VariableNode*>(node)) {
-            return inferVariableClassName(varNode);
+            return classNameUnlessPrimitive(inferVariableClassName(varNode));
         }
 
         if (auto* funcCall = dynamic_cast<ast::FunctionCallNode*>(node)) {

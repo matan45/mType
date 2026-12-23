@@ -256,7 +256,10 @@ namespace vm::runtime
         // pass `callArgs` + count without heap-allocating a per-call vector.
         // External callers passing std::vector<Value> work via std::span's
         // implicit construction from a contiguous range.
-        value::Value createObject(const std::string& className, std::span<const value::Value> args);
+        // MYT-721: `constructorSignature` names the constructor the compiler
+        // chose; null selects one by the argument values.
+        value::Value createObject(const std::string& className, std::span<const value::Value> args,
+                                  const std::string* constructorSignature = nullptr);
 
         // MYT-551: a new instance of `classDef` built by exactly `constructor`
         // (one of the class's own; null only when it declares none) with
@@ -274,7 +277,8 @@ namespace vm::runtime
         // Value. Non-trivial ctors fall back to createObject (heap) to keep
         // the v1 implementation small — the dominant `class { int F = a }`
         // pattern hits the trivial-ctor fast path here.
-        value::Value createStackObject(const std::string& className, std::span<const value::Value> args);
+        value::Value createStackObject(const std::string& className, std::span<const value::Value> args,
+                                       const std::string* constructorSignature = nullptr);
 
     private:
         // MYT-113: Drive an async method/lambda body that may suspend on awaits.

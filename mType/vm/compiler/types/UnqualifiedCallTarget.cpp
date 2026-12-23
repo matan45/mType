@@ -170,4 +170,19 @@ namespace vm::compiler::types
         }
         return &call.asCallOnThis();
     }
+
+    std::string UnqualifiedCallTarget::nameOf(const ast::FunctionCallNode& call,
+                                              const ast::ClassNode* classNode,
+                                              bool inInstanceMethod,
+                                              bool inStaticMethod,
+                                              const environment::Environment& env)
+    {
+        const std::string& written = call.getFunctionName();
+        const size_t argCount = call.getArgumentCount();
+        if (auto qualified = staticCall(classNode, inInstanceMethod, inStaticMethod, env, written, argCount))
+        {
+            return *qualified;
+        }
+        return instanceMethod(classNode, inInstanceMethod, written, argCount) ? written : call.getImportedName();
+    }
 }

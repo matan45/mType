@@ -229,9 +229,14 @@ namespace vm::compiler::visitors
         }
         std::string mangledName = typeSignature.empty() ? funcName : (funcName + "/" + typeSignature);
 
+        // MYT-721: this overload's own usage; the bare name may be another's.
+        if (const auto* declared = ctx.program.getFunction(mangledName))
+        {
+            metadata.parameterTypeParameterUsage = declared->parameterTypeParameterUsage;
+        }
+
         metadata.mangledName = mangledName;
-        ctx.program.registerFunction(funcName, metadata);
-        ctx.program.registerFunction(mangledName, metadata);
+        ctx.program.registerTopLevelFunction(funcName, metadata);
 
         ctx.currentFunctionNode = wasFunctionNode;
 

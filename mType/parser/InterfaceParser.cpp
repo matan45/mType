@@ -169,6 +169,7 @@ namespace parser
 
         // Validate interface name using NameValidator
         NameValidator::validateCapitalizedName(interfaceName, "Interface", location);
+        tokenStream.importAliases().requireNotAlias(interfaceName, location);
 
         tokenStream.advance();
 

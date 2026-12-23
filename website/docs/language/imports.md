@@ -29,7 +29,12 @@ Imports only the named symbols. A name the file does not declare is a compile er
 import { Int as MyInt } from "lib/primitives/Int.mt";
 ```
 
-Renames a symbol locally to avoid collision.
+Gives the imported class, interface or function another name in this file.
+
+- The alias belongs to the file that imports it. Other files do not see it, and at run time the class keeps its own name: `getClass().getName()` answers `Int`, and `Class.forName("MyInt")` finds nothing.
+- Write the import above the first use of the alias.
+- A class, interface, annotation, function or type parameter of the file cannot take the alias's name.
+- An alias avoids a clash with a name of your own, not a clash between two libraries: a program holds one class of a name, so importing `Vector2` from two libraries is an error, with or without aliases.
 
 ## Visibility — `public` and `private`
 

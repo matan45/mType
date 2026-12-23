@@ -41,6 +41,28 @@ namespace vm::compiler::visitors
                          ::types::TypeConversionUtils::stripNullable(targetTypeName)), value);
     }
 
+    bool BoxUnboxing::boxTo(CompilerContext& ctx, const std::string& targetTypeName, ast::ASTNode* value)
+    {
+        const std::string boxName = ::types::TypeConversionUtils::stripNullable(targetTypeName);
+        if (!value || !::types::TypeConversionUtils::isBoxClassFor(
+                          ctx.typeInference.inferExpressionType(value), boxName))
+        {
+            return false;
+        }
+        const uint64_t classNameIndex = ctx.program.getConstantPool().addString(boxName);
+        const auto boxClass = ctx.env->findClass(boxName);
+        if (boxClass && boxClass->isValueClass())
+        {
+            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_VALUE_OBJECT, classNameIndex, 1u, value);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::OBJECT_TO_VALUE, value);
+        }
+        else
+        {
+            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_OBJECT, classNameIndex, 1u, value);
+        }
+        return true;
+    }
+
     void BoxUnboxing::emitGetValue(CompilerContext& ctx, ast::ASTNode* value)
     {
         const size_t methodNameIndex = ctx.program.getConstantPool().addString("getValue");

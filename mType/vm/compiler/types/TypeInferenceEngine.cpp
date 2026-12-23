@@ -2,6 +2,8 @@
 #include <cstddef>
 #include "../../../types/TypeConversionUtils.hpp"
 #include "DeclaredParent.hpp"
+#include "NullableSpelling.hpp"
+#include "../overload/StaticMemberOwner.hpp"
 #include "../../../ast/nodes/expressions/IntegerNode.hpp"
 #include "../../../ast/nodes/expressions/FloatNode.hpp"
 #include "../../../ast/nodes/expressions/StringNode.hpp"
@@ -43,9 +45,27 @@ namespace vm::compiler::types
     {
         while (auto* cast = dynamic_cast<ast::CastExpression*>(node))
         {
+            // `(int) null` is not a null: the cast itself fails.
+            if (cast->getTargetType() && NullableSpelling::isPrimitive(cast->getTargetType()->toString()))
+            {
+                return false;
+            }
             node = cast->getExpression();
         }
         return dynamic_cast<ast::NullNode*>(node) != nullptr;
+    }
+
+    bool TypeInferenceEngine::hasNullLiteralBranch(ast::ASTNode* node)
+    {
+        auto* ternary = dynamic_cast<ast::nodes::expressions::TernaryExpNode*>(node);
+        if (!ternary)
+        {
+            return false;
+        }
+        const auto holdsNull = [](ast::ASTNode* branch) {
+            return isEffectivelyNullLiteral(branch) || hasNullLiteralBranch(branch);
+        };
+        return holdsNull(ternary->getTrueExpression()) || holdsNull(ternary->getFalseExpression());
     }
 
     value::ValueType TypeInferenceEngine::inferLiteralType(ast::ASTNode* node) const
@@ -68,7 +88,7 @@ namespace vm::compiler::types
     std::shared_ptr<runtimeTypes::klass::FieldDefinition>
     TypeInferenceEngine::resolveQualifiedStaticField(const std::string& varName) const
     {
-        size_t pos = varName.find("::");
+        size_t pos = varName.rfind("::");
         if (pos == std::string::npos || !environment) {
             return nullptr;
         }
@@ -82,6 +102,17 @@ namespace vm::compiler::types
         }
 
         return classDef->getField(fieldName);
+    }
+
+    std::shared_ptr<runtimeTypes::klass::FieldDefinition>
+    TypeInferenceEngine::resolveBareStaticField(const std::string& name) const
+    {
+        if (!currentClassNode || !environment) {
+            return nullptr;
+        }
+        const auto owner = overload::StaticMemberOwner::fieldOwner(
+            environment->findClass(currentClassNode->getClassName()), name);
+        return owner ? owner->getField(name) : nullptr;
     }
 
     value::ValueType TypeInferenceEngine::normalizeFieldValueType(
@@ -168,6 +199,11 @@ namespace vm::compiler::types
                     parentDef = parentDef->getParentClass();
                 }
             }
+        }
+
+        if (auto field = resolveBareStaticField(varName)) {
+            auto unifiedType = field->getUnifiedType();
+            return normalizeFieldValueType(field->getType(), unifiedType ? unifiedType->toString() : "");
         }
 
         return value::ValueType::VOID;

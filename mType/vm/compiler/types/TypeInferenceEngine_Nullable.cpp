@@ -273,7 +273,7 @@ namespace vm::compiler::types
         // value; the literal-null path must always report nullable.
         if (auto* castExpr = dynamic_cast<ast::CastExpression*>(node))
         {
-            if (isEffectivelyNullLiteral(castExpr->getExpression()))
+            if (isEffectivelyNullLiteral(castExpr))
             {
                 return true;
             }
@@ -290,8 +290,7 @@ namespace vm::compiler::types
             {
                 return inferMethodCallNullable(onThis);
             }
-            const std::string& funcName = funcCall->getFunctionName();
-            const auto* funcMeta = program.getFunction(funcName);
+            const auto* funcMeta = program.getFunction(callNameInContext(funcCall));
             if (funcMeta && !funcMeta->returnType.empty())
             {
                 return ::types::TypeConversionUtils::isNullableType(funcMeta->returnType);

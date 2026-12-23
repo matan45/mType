@@ -1,73 +1,48 @@
 #include "MTypeLanguageServer.hpp"
+#include "protocol/RequestParams.hpp"
+#include "utils/JsonArray.hpp"
 
-#include <iostream>
-
-// Request bodies for Go to Implementation (MYT-433) and Type Hierarchy
-// (MYT-435). Split from MTypeLanguageServer.cpp, which keeps the routing.
+// Request bodies for Go to Implementation (MYT-433), Call Hierarchy (MYT-299)
+// and Type Hierarchy (MYT-435). Split from MTypeLanguageServer.cpp, which
+// keeps the routing. Each answers a list, empty when there is nothing.
 
 namespace mtype::lsp
 {
-    namespace
+    using namespace RequestParams;
+
+    json MTypeLanguageServer::handleImplementation(const json& params)
     {
-        template <typename Item>
-        json toJsonArray(const std::vector<Item>& items)
-        {
-            json result = json::array();
-            for (const auto& item : items) result.push_back(item.toJson());
-            return result;
-        }
+        return toJsonArray(implementationHandler_->handleImplementation(documentUri(params), position(params)));
     }
 
-    // Always a list: an empty one when there is nothing, or the request is malformed.
-    void MTypeLanguageServer::handleImplementation(const json& id, const json& params)
+    json MTypeLanguageServer::handlePrepareCallHierarchy(const json& params)
     {
-        try {
-            std::string uri = params["textDocument"]["uri"];
-            Position position = params["position"];
-            sendResponse(id, toJsonArray(implementationHandler_->handleImplementation(uri, position)));
-        } catch (const std::exception& e) {
-            std::cerr << "[mType LSP] implementation failed: " << e.what() << std::endl;
-            sendResponse(id, json::array());
-        }
+        return toJsonArray(callHierarchyHandler_->handlePrepare(documentUri(params), position(params)));
     }
 
-    void MTypeLanguageServer::handlePrepareTypeHierarchy(const json& id, const json& params)
+    // The calls and the super- / subtypes decode the item the client echoes back.
+    json MTypeLanguageServer::handleCallHierarchyIncomingCalls(const json& params)
     {
-        try {
-            std::string uri = params["textDocument"]["uri"];
-            Position position = params["position"];
-            sendResponse(id, toJsonArray(typeHierarchyHandler_->prepare(uri, position)));
-        } catch (const std::exception& e) {
-            std::cerr << "[mType LSP] prepareTypeHierarchy failed: " << e.what() << std::endl;
-            sendResponse(id, json::array());
-        }
+        return toJsonArray(callHierarchyHandler_->handleIncoming(member<CallHierarchyItem>(params, "item")));
     }
 
-    // supertypes / subtypes decode the item the client echoes back; a
-    // malformed one is the client's error (-32602), as for call hierarchy.
-    void MTypeLanguageServer::handleTypeHierarchySupertypes(const json& id, const json& params)
+    json MTypeLanguageServer::handleCallHierarchyOutgoingCalls(const json& params)
     {
-        try {
-            const auto item = params.at("item").get<TypeHierarchyItem>();
-            sendResponse(id, toJsonArray(typeHierarchyHandler_->supertypes(item)));
-        } catch (const json::exception&) {
-            sendError(id, -32602, "invalid typeHierarchy/supertypes params");
-        } catch (const std::exception& e) {
-            std::cerr << "[mType LSP] typeHierarchy/supertypes failed: " << e.what() << std::endl;
-            sendResponse(id, json::array());
-        }
+        return toJsonArray(callHierarchyHandler_->handleOutgoing(member<CallHierarchyItem>(params, "item")));
     }
 
-    void MTypeLanguageServer::handleTypeHierarchySubtypes(const json& id, const json& params)
+    json MTypeLanguageServer::handlePrepareTypeHierarchy(const json& params)
     {
-        try {
-            const auto item = params.at("item").get<TypeHierarchyItem>();
-            sendResponse(id, toJsonArray(typeHierarchyHandler_->subtypes(item)));
-        } catch (const json::exception&) {
-            sendError(id, -32602, "invalid typeHierarchy/subtypes params");
-        } catch (const std::exception& e) {
-            std::cerr << "[mType LSP] typeHierarchy/subtypes failed: " << e.what() << std::endl;
-            sendResponse(id, json::array());
-        }
+        return toJsonArray(typeHierarchyHandler_->prepare(documentUri(params), position(params)));
     }
-}
+
+    json MTypeLanguageServer::handleTypeHierarchySupertypes(const json& params)
+    {
+        return toJsonArray(typeHierarchyHandler_->supertypes(member<TypeHierarchyItem>(params, "item")));
+    }
+
+    json MTypeLanguageServer::handleTypeHierarchySubtypes(const json& params)
+    {
+        return toJsonArray(typeHierarchyHandler_->subtypes(member<TypeHierarchyItem>(params, "item")));
+    }
+} // namespace mtype::lsp

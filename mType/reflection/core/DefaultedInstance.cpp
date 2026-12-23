@@ -10,22 +10,19 @@
 
 namespace reflection
 {
-    namespace
+    // Matches ObjectInstanceHelper::initializeObjectFields: the declared
+    // initial value, else the type's default.
+    value::Value DefaultedInstance::initialValueOf(const runtimeTypes::klass::FieldDefinition& field)
     {
-        // Matches ObjectInstanceHelper::initializeObjectFields: the declared
-        // initial value, else the type's default.
-        value::Value initialValueOf(const runtimeTypes::klass::FieldDefinition& field)
+        const value::Value& declared = field.getValue();
+        if (!value::isVoid(declared)) return declared;
+        switch (field.getType())
         {
-            const value::Value& declared = field.getValue();
-            if (!value::isVoid(declared)) return declared;
-            switch (field.getType())
-            {
-                case value::ValueType::INT: return static_cast<int64_t>(0);
-                case value::ValueType::FLOAT: return 0.0;
-                case value::ValueType::BOOL: return false;
-                case value::ValueType::STRING: return std::string();
-                default: return nullptr;
-            }
+            case value::ValueType::INT: return static_cast<int64_t>(0);
+            case value::ValueType::FLOAT: return 0.0;
+            case value::ValueType::BOOL: return false;
+            case value::ValueType::STRING: return std::string();
+            default: return nullptr;
         }
     }
 

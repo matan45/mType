@@ -1,6 +1,7 @@
 #include "TypeInferenceEngine.hpp"
 #include "UnqualifiedCallTarget.hpp"
 #include "GetClassIntrinsic.hpp"
+#include "ObjectMethodFallback.hpp"
 #include "../../../ast/GenericType.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
@@ -210,7 +211,13 @@ namespace vm::compiler::types
             }
         }
 
-        return inferExpressionClassName(objectNode);
+        // MYT-723: Object, for its methods on an interface or array receiver.
+        if (!environment)
+        {
+            return inferExpressionClassName(objectNode);
+        }
+        return ObjectMethodFallback::receiverTypeOf(*environment, inferExpressionClassName(objectNode),
+                                                    methodCall->getMethodName(), methodCall->getArgumentCount());
     }
 
     std::string TypeInferenceEngine::inferMethodCallClassName(ast::MethodCallNode* methodCall) const

@@ -233,6 +233,19 @@ void registerMethodTests(LspTestHarness& harness) {
         requireOnly(helpAt(src, 7, 7), "public Shape::area(int scale) : float", "s.area(");
     });
 
+    harness.addTest("MYT-723 Object's equals on interface and array receivers", []() {
+        const std::string src =
+            "interface Shape {\n"
+            "    function area(): float;\n"
+            "}\n"
+            "function f(Shape s, int[] a): void {\n"
+            "    s.equals(s);\n"
+            "    a.equals(a);\n"
+            "}\n";
+        requireOnly(helpAt(src, 4, 13), "public Object::equals(Object other) : bool", "s.equals(");
+        requireOnly(helpAt(src, 5, 13), "public Object::equals(Object other) : bool", "a.equals(");
+    });
+
     harness.addTest("static method and chained call", []() {
         const std::string src =
             "class Engine {\n"

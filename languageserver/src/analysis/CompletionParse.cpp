@@ -46,7 +46,8 @@ namespace mtype::lsp::analysis
             ScratchCacheGuard guard;
             try {
                 auto lexer = scratchLexer(text);
-                parser::Parser parser(*lexer, std::make_unique<services::ImportManager>());
+                parser::Parser parser(*lexer, std::make_unique<services::ImportManager>(),
+                                      parser::ImportAliasMode::AsWritten);
                 return parser.parseProgram();
             } catch (...) {
                 return nullptr;

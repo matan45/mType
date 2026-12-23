@@ -824,5 +824,63 @@ namespace tests::testSuite
         addTestFromFile("MYT-718 Bare Inherited Void Call As A Value",
                         errorPath + "myt718BareInheritedVoidValue.mt",
                         TestType::ERROR_EXPECTED, "Cannot use the result of 'log()' as a value");
+
+        // === MYT-722: a method call on a primitive static or bare field ===
+        addOutputVerificationTest("MYT-722 Method Call On A Static Primitive Field",
+                        passPath + "myt722StaticFieldReceiver.mt");
+        addOutputVerificationTest("MYT-722 Method Call On A Bare Primitive Field",
+                        passPath + "myt722BareFieldReceiver.mt");
+        addOutputVerificationTest("MYT-722 Method Call On A Static Primitive Field, Hot",
+                        passPath + "myt722StaticFieldReceiverHot.mt");
+        addTestFromFile("MYT-722 Call On A Bare Static Field Is Checked",
+                        errorPath + "myt722BareStaticWrongArg.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'add' parameter 1 expects int but got string");
+        addTestFromFile("MYT-722 Unknown Method On A Static Primitive Field",
+                        errorPath + "myt722StaticFieldNoSuchMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method not found: nope");
+
+        // === A static field holding an instance of its own class ===
+        addOutputVerificationTest("Static Field Of Its Own Class",
+                        passPath + "staticSingletonField.mt");
+        addMtcRoundTripTest("Static Field Of Its Own Class (.mtc)",
+                        passPath + "staticSingletonField.mt");
+        addTestFromFile("Instance Field Of Its Own Class Is Still Circular",
+                        errorPath + "staticSingletonInstanceCycle.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Circular instance field initialization detected: Endless -> Endless");
+
+        // === A one-letter class name is a class, not a type parameter ===
+        addOutputVerificationTest("One-Letter Class Names",
+                        passPath + "oneLetterClassNames.mt");
+        addTestFromFile("Unknown Method On A One-Letter Class",
+                        errorPath + "unknownMethodOneLetterClass.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'nope' not found in class 'A'");
+        addTestFromFile("Unknown Static Method On A One-Letter Class",
+                        errorPath + "unknownStaticMethodOneLetterClass.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Static method 'nope' not found in class 'A'");
+
+        // === Object's methods take their own number of arguments ===
+        addOutputVerificationTest("Overloads Of Object's Methods With Other Arities",
+                        passPath + "objectMethodOwnArity.mt");
+        addTestFromFile("Object equals() Without An Argument On A Class",
+                        errorPath + "objectMethodArityEquals.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'equals' expects 1 parameter(s) but got 0");
+        addTestFromFile("Object toString() With An Argument On A Class",
+                        errorPath + "objectMethodArityToString.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'toString' expects 0 parameter(s) but got 1");
+        addTestFromFile("Object hashCode() With An Argument On A Class",
+                        errorPath + "objectMethodArityHashCode.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'hashCode' expects 0 parameter(s) but got 1");
+        addTestFromFile("Object equals() Without An Argument On A Type Parameter",
+                        errorPath + "objectMethodArityTypeParameter.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'equals' expects 1 parameter(s) but got 0");
     }
 }

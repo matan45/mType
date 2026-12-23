@@ -20,8 +20,9 @@ namespace parser
         bool insideInterfaceBody = false;
         bool insideConstructorBody = false;
 
-        // SECURITY: tracks current expression-parser recursion depth so the
-        // parser can reject pathologically nested input (e.g. ((((...x)))))
+        // SECURITY: tracks current parser recursion depth (expressions and
+        // statements) so the parser can reject pathologically nested input
+        // (e.g. ((((...x)))) or hundreds of nested blocks)
         // before exhausting the C++ call stack.
         size_t recursionDepth = 0;
 
@@ -35,24 +36,27 @@ namespace parser
         /// @brief RAII guard that increments parser recursion depth on
         /// construction and decrements on destruction. Throws ParseException
         /// if the depth would exceed MAX_PARSER_RECURSION_DEPTH.
+        /// `cost` is the units one level takes: a statement level uses more
+        /// native stack than an expression level.
         class RecursionDepthGuard
         {
         private:
             ParserContextState& context;
+            const size_t cost;
         public:
-            explicit RecursionDepthGuard(ParserContextState& ctx)
-                : context(ctx)
+            RecursionDepthGuard(ParserContextState& ctx, const errors::SourceLocation& location, size_t cost = 1)
+                : context(ctx), cost(cost)
             {
-                if (++context.recursionDepth > constants::security::MAX_PARSER_RECURSION_DEPTH)
+                if (context.recursionDepth + cost > constants::security::MAX_PARSER_RECURSION_DEPTH)
                 {
-                    --context.recursionDepth;
                     throw errors::ParseException("Parser recursion depth exceeded maximum of " +
-                        std::to_string(constants::security::MAX_PARSER_RECURSION_DEPTH));
+                        std::to_string(constants::security::MAX_PARSER_RECURSION_DEPTH), location);
                 }
+                context.recursionDepth += cost;
             }
             ~RecursionDepthGuard()
             {
-                --context.recursionDepth;
+                context.recursionDepth -= cost;
             }
             RecursionDepthGuard(const RecursionDepthGuard&) = delete;
             RecursionDepthGuard& operator=(const RecursionDepthGuard&) = delete;
