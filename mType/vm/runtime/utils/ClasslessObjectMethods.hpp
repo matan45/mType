@@ -10,9 +10,13 @@ namespace vm::runtime::utils
 {
     /**
      * MYT-724: Object's methods on a value that is an Object but has no
-     * ClassDefinition: an array (ArrayObjectMethods) or a promise
-     * (PromiseObjectMethods). The interpreter, the JIT and Method.invoke all
-     * ask here, so they agree on which values these are and what they answer.
+     * ClassDefinition: an array (ArrayObjectMethods), a promise
+     * (PromiseObjectMethods) or a lambda (LambdaObjectMethods). The
+     * interpreter, the JIT and Method.invoke all ask here, so they agree on
+     * which values these are and what they answer.
+     *
+     * A lambda answers only a name qualified with Object ("Object::toString"):
+     * a bare one is the method of its interface, which runs the body.
      */
     class ClasslessObjectMethods
     {

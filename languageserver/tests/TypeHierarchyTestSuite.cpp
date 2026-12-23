@@ -311,12 +311,16 @@ void registerInterfaceTests(LspTestHarness& harness) {
             "Q.get() should render as P.get(): Impl, got " + get->owner + ".get(): " + get->returnType);
     });
 
-    harness.addTest("interface receivers list the extends graph but not Object", []() {
+    harness.addTest("interface receivers list the extends graph, then Object's methods", []() {
         auto docMgr = openFixture(kClassSource);
         auto hits = hierarchyOf(*docMgr).methods("Shape", MemberScope::Instance);
         require(findHit(hits, "area") && findHit(hits, "area")->owner == "Shape", "area() from Shape");
         require(findHit(hits, "name") && findHit(hits, "name")->owner == "Named", "name() from Named");
-        require(findHit(hits, "toString") == nullptr, "interfaces do not inherit Object members");
+        // MYT-723: callable on every interface receiver.
+        const auto* toString = findHit(hits, "toString");
+        require(toString && toString->owner == "Object" && toString->returnType == "string", "toString() from Object");
+        require(findHit(hits, "equals") && findHit(hits, "hashCode"), "equals() and hashCode() from Object");
+        require(toString->depth > findHit(hits, "name")->depth, "Object's methods rank after the interface's own");
     });
 
     harness.addTest("abstract classes also list their interfaces' methods", []() {
@@ -398,15 +402,17 @@ void registerMemberTests(LspTestHarness& harness) {
 // MYT-496 — arrays, superTypeOf, and full-spelling member types.
 void registerMyt496Tests(LspTestHarness& harness) {
 
-    harness.addTest("MYT-496 array receivers list length and getClass only", []() {
+    harness.addTest("MYT-496 array receivers list length and Object's methods", []() {
         auto docMgr = openFixture(kClassSource);
         auto hierarchy = hierarchyOf(*docMgr);
         require(hierarchy.isKnownType("Apple[]"), "an array spelling is a known type");
-        // MYT-547: getClass() is built in for every receiver; the other
-        // Object methods stay off arrays (the compiler rejects `a.toString()`).
+        // MYT-723: Object's four methods, and no others.
         auto methods = hierarchy.methods("Apple[]", MemberScope::Instance);
-        require(methods.size() == 1 && methods[0].name == "getClass" && methods[0].owner == "Object",
-            "an array's only method is Object's built-in getClass()");
+        require(methods.size() == 4, "an array has Object's four methods");
+        for (const char* name : {"toString", "equals", "hashCode", "getClass"}) {
+            require(findHit(methods, name) && findHit(methods, name)->owner == "Object",
+                std::string(name) + "() should come from Object");
+        }
         auto fields = hierarchy.fields("Apple[]", MemberScope::Instance);
         require(fields.size() == 1 && fields[0].name == "length",
             "the only array member is length");
@@ -414,7 +420,7 @@ void registerMyt496Tests(LspTestHarness& harness) {
             "length is owned by the implicit Array and typed int, got " + fields[0].owner + ": " + fields[0].type);
         require(hierarchy.fields("Apple[]", MemberScope::Static).empty(), "arrays have no statics");
         auto multiDim = hierarchy.methods("int[][]", MemberScope::Instance);
-        require(multiDim.size() == 1 && multiDim[0].name == "getClass", "multi-dim arrays too");
+        require(multiDim.size() == 4, "multi-dim arrays too");
         require(chainNames(classChain(hierarchy, "Apple[]")) == std::vector<std::string>{"Array"},
             "the Array root does not reach Object");
     });

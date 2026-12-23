@@ -248,6 +248,12 @@ namespace vm::runtime
         utils::checkNullReceiver(instr, objectValue, context, environment, "call method", methodName);
 
         if (value::isLambda(objectValue)) {
+            // MYT-723: Object's own methods do not run the lambda's body.
+            value::Value answer;
+            if (utils::ClasslessObjectMethods::tryInvoke(objectValue, methodName, args.span(), environment, answer)) {
+                context.stackManager->push(std::move(answer));
+                return;
+            }
             auto lambda = value::asLambda(objectValue);
             invokeLambdaMethod(lambda, args.span(), methodName);
             return;

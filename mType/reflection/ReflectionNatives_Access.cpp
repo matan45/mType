@@ -53,12 +53,14 @@ namespace reflection
 
     namespace
     {
-        // MYT-724: an Object method on an array or a promise, as a compiled call answers it.
+        // MYT-724: an Object method on an array, a promise or a lambda, as a
+        // compiled call answers it (a lambda asks for the qualified name).
         Value invokeClassless(environment::NativeContext& ctx, const MethodMirror& method,
                               const BoundInvocation& bound)
         {
             Value result;
-            if (!ClasslessObjectMethods::tryInvoke(bound.receiver, method.methodName, bound.arguments, ctx.env, result))
+            if (!ClasslessObjectMethods::tryInvoke(bound.receiver, "Object::" + method.methodName, bound.arguments,
+                                                  ctx.env, result))
             {
                 throw errors::RuntimeException(
                     ClasslessObjectMethods::notFoundMessage(bound.receiver, method.methodName));

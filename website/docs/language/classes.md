@@ -80,6 +80,27 @@ class Derived extends Base {
 - `super.name(...)` calls the method the nearest ancestor has, however far up. `toString`, `equals` and `hashCode` are always there: `Object`'s, when no ancestor writes its own.
 - A field a subclass declares again under the same name is a second field, not an override. The static type of the receiver picks one, for a read and for a write: `this.n` in the parent's code is the parent's, `super.n` in the child is too, and `base.n = 1` through a `Base` variable leaves the child's `n` alone.
 
+## Overloading
+
+A class can declare several constructors, or several methods of one name, with different parameter types. The compiler picks one from the static types of the arguments, for `new`, `super(...)`, `this(...)`, `super.m(...)` and method calls alike. For each argument, from best to worst: the same type, `int` to `float`, a primitive to its wrapper, a class to its nearest superclass or an interface, a wrapper to its primitive.
+
+```mtype
+class Animal { }
+class Dog extends Animal { }
+
+class Report {
+    public constructor(Animal a) { print("animal"); }
+    public constructor(Dog d) { print("dog"); }
+}
+
+new Report(new Dog());   // dog, whatever the declaration order
+
+Animal pet = new Dog();
+new Report(pet);         // animal: the declared type of `pet` decides
+```
+
+A call that fits no constructor, or two equally well, is a compile error.
+
 ## Final
 
 - `final class C` — cannot be extended.
@@ -152,7 +173,8 @@ is not an instance of the target:
   a `Box<Tag>` cannot be cast to `Box<Num>`.
 - A cast to a primitive unwraps a matching box held in an `Object`:
   `(int) o` yields the `int` of an `Int`; any other object is an error
-  (`Cannot cast Dog to int`). A cast to the box class (`(Int) o`) keeps the box.
+  (`Cannot cast Dog to int`), and so is `null` (`Cannot cast null to string`).
+  A cast to the box class (`(Int) o`) keeps the box.
 
 ## Nullable Types
 

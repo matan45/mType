@@ -88,6 +88,13 @@ class App {
         print("d: " + Class::forName("LibGreeter").getMethod("greet", 0).invoke(new LibGreeter(), noArgs));
     }
 
+    // MYT-721: which constructor of a library class runs.
+    public static function mainPicksLibConstructor(): void {
+        LibBase hidden = new LibDerived();
+        print("m: " + new LibChoice(new LibDerived()).ran + " / " + new LibChoice(hidden).ran +
+              " / " + new LibChoice(3).ran);
+    }
+
     // MYT-549: a library class's constructor runs its bytecode.
     public static function mainConstructsLib(): void {
         Constructor ctor = Class::forName("LibCounter").getConstructor(1);

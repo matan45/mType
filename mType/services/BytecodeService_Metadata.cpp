@@ -17,20 +17,6 @@
 #include "../ast/GenericType.hpp"
 #include "../ast/nodes/annotations/AnnotationNode.hpp"
 
-namespace
-{
-    value::ValueType stringToValueType(const std::string& typeName)
-    {
-        if (typeName == "int") return value::ValueType::INT;
-        if (typeName == "float") return value::ValueType::FLOAT;
-        if (typeName == "bool") return value::ValueType::BOOL;
-        if (typeName == "string") return value::ValueType::STRING;
-        if (typeName == "void") return value::ValueType::VOID;
-        if (typeName == "null") return value::ValueType::NULL_TYPE;
-        return value::ValueType::OBJECT;
-    }
-}
-
 namespace services
 {
     void BytecodeService::registerClassesFromMetadata(
@@ -324,21 +310,7 @@ namespace services
 
         for (const auto& ctorMeta : constructors)
         {
-            std::vector<std::pair<std::string, value::ParameterType>> params;
-
-            for (size_t i = 0; i < ctorMeta.parameterNames.size(); ++i)
-            {
-                auto paramType = stringToValueType(ctorMeta.parameterTypes[i]);
-                const std::string& typeStr = ctorMeta.parameterTypes[i];
-
-                if (paramType == value::ValueType::OBJECT) {
-                    value::ParameterType paramTypeWithClass(paramType);
-                    paramTypeWithClass.className = typeStr;
-                    params.push_back({ctorMeta.parameterNames[i], paramTypeWithClass});
-                } else {
-                    params.push_back({ctorMeta.parameterNames[i], value::ParameterType(paramType)});
-                }
-            }
+            const auto params = LoadedDefinitionFacts::constructorParameters(ctorMeta);
 
             // MYT-611: the declared access (every loaded constructor was public).
             auto ctorDef = std::make_shared<ConstructorDefinition>(

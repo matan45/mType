@@ -325,6 +325,14 @@ namespace vm::compiler::overload
             return ConversionType::INHERITANCE;
         }
 
+        // MYT-721: a box argument for its primitive parameter, which the call
+        // unboxes. With several overloads such a call had no match at all.
+        if (from.basicType == value::ValueType::OBJECT && from.isClass() &&
+            types::TypeConversionUtils::isBoxClassFor(
+                to.basicType, types::TypeConversionUtils::stripNullable(from.getClassName()))) {
+            return ConversionType::UNBOXING;
+        }
+
         // null is assignable to any object or array reference (treated as exact).
         if (from.basicType == value::ValueType::NULL_TYPE) {
             if (to.basicType == value::ValueType::OBJECT || to.basicType == value::ValueType::ARRAY) {
@@ -345,6 +353,16 @@ namespace vm::compiler::overload
                     return ConversionType::INCOMPATIBLE;
                 }
             }
+        }
+
+        // Another array type (the same one is exact, above). It still fits a
+        // literal, which is built as the parameter's type, and a `T[]`, but
+        // the argument's own array type wins: `f(int[])` against `f(Apple[])`
+        // was ambiguous (MYT-721).
+        if (from.isArray() && to.isArray()) {
+            return types::TypeConversionUtils::stripNullable(from.getArrayTypeName()) ==
+                           types::TypeConversionUtils::stripNullable(to.getArrayTypeName())
+                ? ConversionType::EXACT_MATCH : ConversionType::GENERIC_PARAMETER;
         }
 
         // Primitive-to-primitive compatibility. OBJECT was handled above.

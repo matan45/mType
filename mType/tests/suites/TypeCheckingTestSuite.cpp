@@ -822,8 +822,6 @@ namespace tests::testSuite
                         passPath + "myt649StringBoxToString.mt");
         addOutputVerificationTest("MYT-649 Int Float Bool Boxes Into Primitive Slots",
                         passPath + "myt649PrimitiveBoxesToSlots.mt");
-        addOutputVerificationTest("MYT-649 Null Literal Still Goes Into A String",
-                        passPath + "myt649NullLiteralIntoString.mt");
 
         // === A long chain of binary operations is inferred once per operation ===
         // (it was 2^n: this file did not finish compiling)
@@ -835,5 +833,66 @@ namespace tests::testSuite
                         errorPath + "myt724PromiseToOtherClass_error.mt",
                         TestType::ERROR_EXPECTED,
                         "cannot assign Promise<Done> to Done");
+        // === MYT-720: null goes into no primitive, `string` included ===
+        addTestFromFile("MYT-720 Null To A String Variable",
+                        errorPath + "myt720NullToStringVar.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to primitive type 'string'. Use the box type");
+        addTestFromFile("MYT-720 Null Reassigned To A String",
+                        errorPath + "myt720NullToStringReassign.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to primitive type 'string'. Use the box type");
+        addTestFromFile("MYT-720 Null To A String Field",
+                        errorPath + "myt720NullToStringField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to primitive type 'string'. Use the box type");
+        addTestFromFile("MYT-720 Null Initializes A String Field",
+                        errorPath + "myt720NullToStringFieldInit.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to primitive type 'string'. Use the box type");
+        addTestFromFile("MYT-720 Null To A String Array Element",
+                        errorPath + "myt720NullToStringElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to primitive type 'string'. Use the box type");
+        addTestFromFile("MYT-720 Null To An Int Variable",
+                        errorPath + "myt720NullToIntVar.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to primitive type 'int'. Use the box type");
+        addTestFromFile("MYT-720 Null To A Bool Field",
+                        errorPath + "myt720NullToBoolField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign null to primitive type 'bool'. Use the box type");
+        addTestFromFile("MYT-720 Null To A String Parameter",
+                        errorPath + "myt720NullToStringParam.mt",
+                        TestType::ERROR_EXPECTED,
+                        "use the box type 'String?' to allow null");
+        addTestFromFile("MYT-720 Null To A String Constructor Parameter",
+                        errorPath + "myt720NullToCtorParam.mt",
+                        TestType::ERROR_EXPECTED,
+                        "use the box type 'String?' to allow null");
+        addTestFromFile("MYT-720 Null Returned As A String",
+                        errorPath + "myt720NullToReturn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Use the box type 'String?' to allow null returns");
+        addTestFromFile("MYT-720 Ternary Null To An Int",
+                        errorPath + "myt720TernaryNullToInt.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign nullable value to non-nullable type 'int'");
+        addTestFromFile("MYT-720 Ternary Null To A String Argument",
+                        errorPath + "myt720TernaryNullToStringArg.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot pass nullable value to non-nullable parameter 1 of 'show'");
+        addTestFromFile("MYT-720 Ternary Null Returned As A String",
+                        errorPath + "myt720TernaryNullToStringReturn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot return nullable value");
+        addOutputVerificationTest("MYT-720 The Box Types Hold Null",
+                        passPath + "myt720BoxHoldsNull.mt");
+        addOutputVerificationTest("MYT-720 Primitives Without An Initializer",
+                        passPath + "myt720PrimitiveDefaults.mt");
+        addOutputVerificationTest("MYT-720 Primitives Without An Initializer, Hot",
+                        passPath + "myt720DefaultsHot.mt");
+        addOutputVerificationTest("MYT-720 A String Compared With Null",
+                        passPath + "myt720StringNullCompare.mt");
     }
 }

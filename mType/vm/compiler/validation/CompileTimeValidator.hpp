@@ -52,6 +52,10 @@ namespace vm::compiler::validation
         std::shared_ptr<environment::Environment> environment;
         bytecode::BytecodeProgram& program;
 
+        // A single capital letter that names no class or interface: a type
+        // parameter outside its declaration, which nothing can be checked on.
+        bool isUndeclaredTypeParameter(const std::string& name) const;
+
         // Helper to get fully qualified method name
         std::string getQualifiedMethodName(const std::string& className, const std::string& methodName,
                                           size_t argCount, bool isStatic = false);

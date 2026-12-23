@@ -1,6 +1,7 @@
 #include "ObjectInstanceHelper.hpp"
 #include "../VirtualMachine.hpp"
 #include "../../MethodSignature.hpp"
+#include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
 #include "../../../value/ValueShim.hpp"
 #include "../../../errors/RuntimeException.hpp"
@@ -20,6 +21,16 @@ namespace vm::runtime
                                           const std::string& methodName, size_t argCount) const {
         constexpr int MAX_DEPTH = 64;
         std::string parentName = cls.getParentClassName();
+        // MYT-721: the compiler names the overload it chose ("Parent::m/int").
+        // That lookup walks up by itself; a bare name is the first of its arity.
+        if (runtimeTypes::klass::SignatureUtils::hasSignature(methodName)) {
+            const auto parent = environment->getClassRegistry()->findClass(
+                ::types::TypeConversionUtils::extractBaseTypeName(parentName));
+            if (parent) {
+                const auto found = parent->findInstanceMethodForCallNameCached(methodName, argCount);
+                return {found.method, found.definingClassName};
+            }
+        }
         for (int depth = 0; depth < MAX_DEPTH && !parentName.empty(); ++depth) {
             // "BaseContainer<T>" -> "BaseContainer"
             const std::string baseName = ::types::TypeConversionUtils::extractBaseTypeName(parentName);
@@ -81,8 +92,9 @@ namespace vm::runtime
         // call on the object does (lib/Object.mt's bodies when it is imported).
         if (!body.function && (!method || ownerName == "Object")) {
             value::Value result;
-            if (utils::NativeObjectMethods::tryInvoke(thisValue, *instanceRaw, methodName, args.span(),
-                                                      environment, vm, context.program, result)) {
+            if (utils::NativeObjectMethods::tryInvoke(thisValue, *instanceRaw,
+                                                      runtimeTypes::klass::SignatureUtils::extractSimpleName(methodName),
+                                                      args.span(), environment, vm, context.program, result)) {
                 context.stackManager->push(std::move(result));
                 return;
             }
@@ -90,7 +102,7 @@ namespace vm::runtime
         if (!method) {
             throw errors::RuntimeException("Method not found in parent class " +
                                          ::types::TypeConversionUtils::extractBaseTypeName(classDef->getParentClassName()) +
-                                         ": " + methodName + " with " + std::to_string(argCount) + " arguments");
+                                         ": " + runtimeTypes::klass::SignatureUtils::extractSimpleName(methodName) + " with " + std::to_string(argCount) + " arguments");
         }
 
         if (!body.function) {

@@ -40,8 +40,8 @@ class $Proxy$Greeter implements Greeter {
 - A nullable return type (`Greeter?`) skips `_checkReturn`. For any other return type,
   `_checkReturn` turns a `null` result into a `NullPointerException` that names the method. A
   bare cast would do something different per type: `(int) null` throws "Cannot cast null to int",
-  `(Foo) null` gives `null` even into a non-nullable `Foo`, and `(string) null` gives the
-  string `"null"`.
+  and so does `(string) null` (it gave the string `"null"` when this was written), while
+  `(Foo) null` gives `null` even into a non-nullable `Foo`.
 - An argument goes into the `Object[]` literal as it was passed: a raw `int` or `string`, a
   value object (copied). The handler's result is cast back the same way a compiled cast does it
   (`(int)` unboxes an `Int`, MYT-611).

@@ -84,7 +84,7 @@ namespace vm::compiler::visitors
         void emitStaticMethodCall(ast::FunctionCallNode* node, const std::string& functionName,
                                  const std::vector<std::unique_ptr<ast::ASTNode>>& arguments);
 
-        void emitMethodCallInClassContext(ast::FunctionCallNode* node, const std::string& functionName,
+        void emitOwnInstanceMethodCall(ast::FunctionCallNode* node, const std::string& functionName,
                                          const std::vector<std::unique_ptr<ast::ASTNode>>& arguments);
 
         void emitRegularFunctionCall(ast::FunctionCallNode* node, const std::string& functionName,

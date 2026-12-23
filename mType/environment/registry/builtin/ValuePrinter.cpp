@@ -100,9 +100,8 @@ namespace environment::registry::builtin
             }
             return;
         }
-        // Remaining kinds (NativeArray / multi-arrays / Lambda) — fall through
-        // silently to match the flag-off std::visit which has no branch for
-        // them (outputs nothing).
+        // Arrays and lambdas: the text string concatenation gives them.
+        out << ValueConcat::toString(value, invoker);
     }
 
     std::optional<std::string> ValuePrinter::getObjectStringRepresentation(

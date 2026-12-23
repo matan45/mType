@@ -228,8 +228,8 @@ void registerInterfaceMemberTests(LspTestHarness& harness) {
 
         require(ownerOf(findItemWithLabel(items, "area")) == "Shape", "area() from Shape");
         require(ownerOf(findItemWithLabel(items, "name")) == "Named", "name() from the extended Named");
-        require(!hasItemWithLabel(items, "toString"),
-            "interface receivers don't list Object members (the compiler rejects them)");
+        require(ownerOf(findItemWithLabel(items, "toString")) == "Object",
+            "MYT-723: interface receivers list Object's methods too");
     });
 
     harness.addTest("MYT-425 interface member detail substitutes extends generic args", []() {
@@ -467,7 +467,7 @@ void registerReceiverGenericTests(LspTestHarness& harness) {
             "s.get() returns String, not the cached Box<Int> answer");
     });
 
-    harness.addTest("MYT-496 array receiver lists length only", []() {
+    harness.addTest("MYT-496 array receiver lists length and Object's methods", []() {
         const std::string uri = "file:///test/array_receiver.mt";
         auto docMgr = makeDocManager(uri,
             "class Foo {\n"                                             // 0
@@ -482,8 +482,8 @@ void registerReceiverGenericTests(LspTestHarness& harness) {
             "Foo[] should list the length field");
         require(detailContains(length, "Array field: int"), "length is an int owned by the implicit Array");
         require(!hasItemWithLabel(items, "bar"), "an array must not list its element's members");
-        require(!hasItemWithLabel(items, "toString"),
-            "Object methods are not callable on an array receiver (MT-E2007)");
+        require(ownerOf(findItemWithLabel(items, "toString")) == "Object",
+            "MYT-723: Object's methods are callable on an array receiver");
 
         auto resolved = handler.resolveCompletion(*length);
         require(resolved.documentation && resolved.documentation->find("Array field: int") != std::string::npos,
@@ -1203,7 +1203,8 @@ void registerMyt547GetClassTests(LspTestHarness& harness) {
             {2, 2});
         require(hasItemWithLabel(arrayItems, "getClass") && hasItemWithLabel(arrayItems, "length"),
             "an array receiver should offer getClass() and length");
-        require(!hasItemWithLabel(arrayItems, "toString"), "other Object methods stay off array receivers");
+        require(hasItemWithLabel(arrayItems, "toString") && hasItemWithLabel(arrayItems, "equals"),
+            "MYT-723: an array receiver should offer Object's methods");
         auto arrayChained = completeAgainstStdlib(
             "import * from \"../../lib/reflect/Class.mt\";\n"         // 0
             "int[] a = new int[2];\n"                                 // 1
@@ -1224,7 +1225,8 @@ void registerMyt547GetClassTests(LspTestHarness& harness) {
             {8, 2});
         require(hasItemWithLabel(ifaceItems, "area") && hasItemWithLabel(ifaceItems, "getClass"),
             "an interface receiver should offer its methods and getClass()");
-        require(!hasItemWithLabel(ifaceItems, "toString"), "other Object methods stay off interface receivers");
+        require(hasItemWithLabel(ifaceItems, "toString") && hasItemWithLabel(ifaceItems, "hashCode"),
+            "MYT-723: an interface receiver should offer Object's methods");
     });
 }
 

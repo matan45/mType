@@ -2,6 +2,8 @@
 #include <cstddef>
 #include "GenericScopeHelper.hpp"
 #include "ArrayLiteralRetype.hpp"
+#include "NullableValueCheck.hpp"
+#include "../types/NullableSpelling.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../errors/EnvironmentException.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
@@ -162,7 +164,8 @@ namespace vm::compiler::visitors
 
         // MYT-602: an argument of unknown type (e.g. an untyped lambda
         // parameter) is not checked, as for free functions.
-        if (argType == value::ValueType::VOID)
+        const bool nullBranch = NullableValueCheck::isNullBranchIntoPrimitive(argument, resolvedExpectedType);
+        if (argType == value::ValueType::VOID && !nullBranch)
         {
             return;
         }
@@ -177,13 +180,13 @@ namespace vm::compiler::visitors
         // Null safety enforcement: reject nullable values passed to non-nullable parameters
         if (!isNullable)
         {
-            bool argIsNullable = ctx.typeInference.inferExpressionNullable(argument);
+            bool argIsNullable = nullBranch || ctx.typeInference.inferExpressionNullable(argument);
             if (argIsNullable)
             {
                 throw errors::TypeException(
                     "Cannot pass nullable value to non-nullable parameter " + std::to_string(paramIndex + 1) +
                     " of '" + methodName + "'. Parameter type is '" + resolvedExpectedType +
-                    "', use '" + resolvedExpectedType + "?' to allow null.",
+                    "', use " + types::NullableSpelling::of(resolvedExpectedType) + " to allow null.",
                     location
                 );
             }

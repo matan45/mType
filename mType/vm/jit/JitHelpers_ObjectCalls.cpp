@@ -51,6 +51,24 @@ namespace vm::jit
         return true;
     }
 
+    bool tryLambdaCall(JitContext* ctx, const std::string& rawMethodName, size_t argCount)
+    {
+        const value::Value& receiver = ctx->callArgs[0];
+        if (!value::isLambda(receiver) || !ctx->vm) return false;
+
+        value::Value result;
+        if (!vm::runtime::utils::ClasslessObjectMethods::tryInvoke(
+                receiver, rawMethodName, std::span<const value::Value>(ctx->callArgs + 1, argCount),
+                ctx->vm->getEnvironment(), result))
+        {
+            auto lambda = value::asLambda(receiver);
+            result = ctx->vm->invokeLambda(lambda, &ctx->callArgs[1], argCount);
+        }
+        ctx->returnValue = std::move(result);
+        ctx->hasReturnValue = true;
+        return true;
+    }
+
     bool tryClasslessObjectMethodCall(JitContext* ctx,
                                   const std::string& rawMethodName,
                                   size_t argCount)
@@ -93,19 +111,11 @@ namespace vm::jit
                 objectValue = vm::runtime::utils::autoBoxPrimitive(objectValue, ctx->vm->getEnvironment());
             }
 
-            if (value::isLambda(objectValue))
-            {
-                if (ctx->vm)
-                {
-                    auto lambda = value::asLambda(objectValue);
-                    ctx->returnValue = ctx->vm->invokeLambda(
-                        lambda, &ctx->callArgs[1], argCount);
-                    ctx->hasReturnValue = true;
-                    return;
-                }
-            }
-
             const std::string& methodName = ctx->program->getConstantPool().getString(methodNameIndex);
+            if (tryLambdaCall(ctx, methodName, argCount))
+            {
+                return;
+            }
 
             // MYT-654, MYT-724: an array or a promise has no class to
             // dispatch through; it answers the Object methods as the
@@ -162,24 +172,6 @@ namespace vm::jit
                     // In-method mutation semantics preserved — the temp is
                     // independent of the caller's ValueObject.
                     ctx->returnValue = ctx->vm->callMethodFromJit(objectValue, methodName, args);
-                    ctx->hasReturnValue = true;
-                    return;
-                }
-            }
-
-            // LAMBDA receiver. Mirrors ObjectExecutor::handleCallMethod's
-            // invokeLambdaMethod route. Without this branch, an inlined
-            // lambda receiver routes to the throw below, the exception lands
-            // in ctx->pendingException, and every subsequent jit_call_method_ic
-            // becomes a silent no-op — turning the OSR'd outer loop into an
-            // infinite spin (stream_pipeline_hot regression).
-            if (value::isLambda(objectValue))
-            {
-                if (ctx->vm)
-                {
-                    auto lambda = value::asLambda(objectValue);
-                    ctx->returnValue = ctx->vm->invokeLambda(
-                        lambda, &ctx->callArgs[1], argCount);
                     ctx->hasReturnValue = true;
                     return;
                 }

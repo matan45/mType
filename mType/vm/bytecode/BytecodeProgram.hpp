@@ -739,6 +739,10 @@ namespace vm::bytecode
         const std::vector<std::string>& getTopLevelLocalNames() const { return topLevelLocalNames; }
 
         void registerFunction(const std::string& name, const FunctionMetadata& metadata);
+        // A top-level function, under its bare name and `metadata.mangledName`
+        // ("f/int"). MYT-721: an overload without parameters has no signature,
+        // so the bare name is its only one and no other overload takes it.
+        void registerTopLevelFunction(const std::string& name, const FunctionMetadata& metadata);
 
         // MYT-629: the name of the next lambda compiled into this program,
         // `__lambda_<N>` with N counted per program (skipping names already
