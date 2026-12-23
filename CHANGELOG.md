@@ -2,6 +2,36 @@
 
 This file summarizes user-visible changes for mType releases.
 
+## Unreleased — null does not reach a non-null class type (MYT-735)
+
+`null` was refused for `Apple a = null;` but still got in by seven ways. Each is a compile error (MT-E2007) now, in a direct run and with `--compile`. The bytecode format is unchanged.
+
+| Area | Before | Now |
+|---|---|---|
+| Conditional expressions (breaking) | `Apple a = c ? null : new Apple();` compiled | `c ? null : new Apple()` is an `Apple?`: it goes into an `Apple?` only, as a value, argument, result or field, and its members need a null check. Each arm is read under what the condition checked, so `a != null ? a : b` is an `Apple` |
+| Variables without a value (breaking) | `Apple a; print(a == null);` read `null` | Reading a class, interface, array or lambda variable before every path has assigned it is an error, as in Java. Primitives, `string` and `Apple?` keep their start values. A global that a function assigns or reads is not checked |
+| Fields (breaking) | `Box<Apple> b; b.v = null;` compiled | An error; a `Box<Apple?>` takes it, and so does `this.v = null` in a class with an unbounded `T` |
+| Interface arguments (breaking) | `List<Int> xs; xs.add(null)` compiled (an `ArrayList<Int>` refused it) | An error; a `List<Int?>` takes it |
+| For-each (breaking) | `for (Apple a : apples)` compiled for an `Iterable<Apple?>` | Declare the variable `Apple? a` |
+| Casts (breaking) | `Apple a = (Apple) maybe;` dropped the `?` | `(Apple) maybe` is an `Apple?` unless `maybe` was checked |
+| Lambda results (breaking) | `Make m = () -> null;` compiled for a method that returns `Apple`, and so did a block that can end without a `return` | Both are errors; the method has to return `Apple?` |
+| `Map.computeIfPresent` (breaking) | `(K key, BiFunction<K, V, V> remap): V?` | `(K key, BiFunction<K, V, V?> remap): V?`: a `null` result removes the key |
+| `Map.merge` (breaking) | `(K key, V value, BinaryOperator<V> remap): V` | `(K key, V value, BiFunction<V, V, V?> remap): V?`: a `null` result removes the key and is returned |
+| Null checks | `!(a != null)` and `a isClassOf Apple` told the compiler nothing about `a` | They narrow `a`, in `if`, `? :`, loops, `&&` and `\|\|` |
+| Nested `?` in a parameter or field type | `BiFunction<K, V, V?>` in a method's signature lost the inner `?`; calling a static method with such a parameter failed ("has no bytecode") | It is kept |
+| Language server | | Reports a variable read before it is assigned; the other checks are the compiler's |
+
+What to do when upgrading:
+
+* Add `?` to the variable, parameter, result or type argument that really holds `null`, and check it before use.
+* Copy a call's result before checking it: `Apple? a = find(); Apple b = a != null ? a : other;`. `find() != null ? find() : other` is an error, because the second call may give something else.
+* `(Int) method.invoke(...)` and other casts of an `Object?` need a null check first.
+* A class of your own that implements `Map` needs the new `computeIfPresent` and `merge` signatures. A `BinaryOperator<V>` variable no longer fits `merge`: declare it `BiFunction<V, V, V?>`. A lambda needs no change.
+
+Still possible: `null` in the elements of a class array, in the fields of a new object, and from `Map.get` for a missing key (docs/limitations.md).
+
+Tests: pass, error and `.mtc` fixtures for each of the seven (names start with myt735), and language server tests.
+
 ## Unreleased — what to do when upgrading (MYT-661 to MYT-732)
 
 The sections below, up to "a subclass without state", belong together. Before using this version:
