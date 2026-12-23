@@ -1412,5 +1412,9 @@ namespace tests::testSuite
                         passPath + "lambdaKeepsTypeArguments.mt");
         addMtcRoundTripTest("Lambda Keeps The Type Arguments Of Its Maker (.mtc)",
                         passPath + "lambdaKeepsTypeArguments.mt");
+        addOutputVerificationTest("Inherited Methods Read Their Own Type Parameters",
+                        passPath + "inheritedMethodTypeParameters.mt");
+        addMtcRoundTripTest("Inherited Methods Read Their Own Type Parameters (.mtc)",
+                        passPath + "inheritedMethodTypeParameters.mt");
     }
 }

@@ -880,5 +880,8 @@ namespace tests::testSuite
                         errorPath + "staticToString.mt",
                         TestType::ERROR_EXPECTED,
                         "Static method 'toString' in class 'Label' cannot replace the instance method of 'Object'");
+
+        addOutputVerificationTest("Lambda In An Inherited Method",
+                        passPath + "lambdaInInheritedMethod.mt");
     }
 }

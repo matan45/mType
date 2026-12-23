@@ -35,7 +35,7 @@ namespace vm::runtime
         }
 
         for (auto it = callStack.rbegin(); it != callStack.rend(); ++it) {
-            if (const auto* resolved = utils::resolveTypeParamInFrame(*it, paramName)) {
+            if (auto resolved = utils::resolveTypeParamInFrame(*it, paramName)) {
                 return *resolved;
             }
         }

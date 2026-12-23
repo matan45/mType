@@ -105,7 +105,11 @@ namespace vm::runtime
             }
             auto& currentFrame = context.callStack.back();
             if (auto* rawThis = currentFrame.getThisInstanceRaw()) {
-                lambda.creatingClassName = rawThis->getClassDefinition()->getName();
+                // The class that declares the method around the lambda, not a
+                // subclass it runs on: it decides which private members and
+                // type parameters the body sees.
+                lambda.creatingClassName = !currentFrame.definingClassName.empty()
+                    ? currentFrame.definingClassName : rawThis->getClassDefinition()->getName();
                 lambda.capturedThis = currentFrame.thisInstance;  // empty for STACK_OBJECT
             } else if (!currentFrame.definingClassName.empty()) {
                 // Static method context - MYT-197: prefer the frame's

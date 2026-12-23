@@ -155,10 +155,9 @@ namespace vm::compiler::visitors
                         if (auto ownerBindings = types::SupertypeProjector(*ctx.env).ownerBindings(
                                 receiverType, declared.definingClassName))
                         {
-                            for (const auto& [parameter, argument] : *ownerBindings)
-                            {
-                                genericBindings.emplace(parameter, argument);
-                            }
+                            // Only the declaring class's: a type parameter of
+                            // the receiver's class may have the same name.
+                            genericBindings = std::move(*ownerBindings);
                         }
                     }
                 }

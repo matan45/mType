@@ -1,0 +1,27 @@
+pair true false true false
+true true false
+true false true false
+4 3000 0
+no cast
+renamed true false true false
+true true false
+true false true false
+4 3000 0
+no cast
+swapped true false true false
+true true false
+true false true false
+4 3000 0
+no cast
+fixed true false true false
+true true false
+true false true false
+4 3000 0
+no cast
+deep true false true false
+true true false
+true false true false
+4 3000 0
+no cast
+2 true false
+true false true

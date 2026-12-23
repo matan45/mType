@@ -21,11 +21,23 @@
 #include <string_view>
 #include <unordered_map>
 #include <vector>
+#include "InheritedTypeBindings.hpp"
 #include "../context/ExecutionContext.hpp"
+#include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../value/ObjectInstance.hpp"
 
 namespace vm::runtime::utils
 {
+    // Whether the frame runs a method its receiver's class inherits: the
+    // method names the type parameters of the class that declares it.
+    inline bool runsInheritedMethod(const CallFrame& frame)
+    {
+        const auto* receiver = frame.getThisInstanceRaw();
+        const auto* receiverClass = receiver ? receiver->getClassDefinitionRaw() : nullptr;
+        return receiverClass && !frame.definingClassName.empty() &&
+               receiverClass->getName() != frame.definingClassName;
+    }
+
     // Resolve `paramName` against a single frame's bindings.
     //
     // Precedence:
@@ -33,51 +45,42 @@ namespace vm::runtime::utils
     //      by BIND_TYPE_ARGS) — innermost-wins.
     //   2. the bindings a lambda keeps from the function that made it.
     //   3. frame.getThisInstanceRaw()->getGenericTypeBindings() (class-
-    //      level reified bindings on the receiver).
+    //      level reified bindings on the receiver), seen from the class that
+    //      declares the running method.
     //
-    // Returns:
-    //   - Pointer to the resolved concrete type name (owned by the
-    //     binding map; stable for the frame's lifetime), or
-    //   - nullptr if no binding for `paramName` exists in any source.
-    //
-    // The returned pointer must NOT be retained past the frame's
-    // teardown — copy the string into your own storage if you need
-    // longer lifetime.
-    inline const std::string* resolveTypeParamInFrame(
+    // Returns the concrete type name, or nullopt if no binding for
+    // `paramName` exists in any source.
+    inline std::optional<std::string> resolveTypeParamInFrame(
         const CallFrame& frame,
-        const std::string& paramName) noexcept
+        const std::string& paramName)
     {
+        const auto find = [&](const TypeArgMap& bindings) -> std::optional<std::string>
+        {
+            const auto it = bindings.find(paramName);
+            return it == bindings.end() || it->second.empty() ? std::nullopt
+                                                              : std::optional<std::string>(it->second);
+        };
         if (frame.typeArgBindings)
         {
-            const auto& tab = *frame.typeArgBindings;
-            auto it = tab.find(paramName);
-            if (it != tab.end() && !it->second.empty())
+            if (auto bound = find(*frame.typeArgBindings))
             {
-                return &it->second;
+                return bound;
             }
         }
-
         if (frame.originatingLambda && frame.originatingLambda->typeArgBindings)
         {
-            const auto& kept = *frame.originatingLambda->typeArgBindings;
-            auto it = kept.find(paramName);
-            if (it != kept.end() && !it->second.empty())
+            if (auto bound = find(*frame.originatingLambda->typeArgBindings))
             {
-                return &it->second;
+                return bound;
             }
         }
-
-        if (auto* rawThis = frame.getThisInstanceRaw())
+        const auto* receiver = frame.getThisInstanceRaw();
+        if (!receiver)
         {
-            const auto& bindings = rawThis->getGenericTypeBindings();
-            auto it = bindings.find(paramName);
-            if (it != bindings.end() && !it->second.empty())
-            {
-                return &it->second;
-            }
+            return std::nullopt;
         }
-
-        return nullptr;
+        return runsInheritedMethod(frame) ? inheritedTypeArgument(*receiver, frame.definingClassName, paramName)
+                                          : find(receiver->getGenericTypeBindings());
     }
 
     // MYT-630: the explicit type arguments of an instance-method call are
@@ -156,11 +159,7 @@ namespace vm::runtime::utils
 
         if (isBareTypeName(rawValue))
         {
-            if (const auto* resolved = resolveTypeParamInFrame(frame, rawValue))
-            {
-                return *resolved;
-            }
-            return std::nullopt;
+            return resolveTypeParamInFrame(frame, rawValue);
         }
 
         std::string out;
@@ -168,7 +167,7 @@ namespace vm::runtime::utils
         std::string token;
         auto flush = [&]() {
             if (token.empty()) return;
-            const auto* resolved = resolveTypeParamInFrame(frame, token);
+            const auto resolved = resolveTypeParamInFrame(frame, token);
             out += resolved ? *resolved : token;
             token.clear();
         };
@@ -208,7 +207,8 @@ namespace vm::runtime::utils
         const auto* thisInstance = frame.getThisInstanceRaw();
         const bool binds = (frame.typeArgBindings && !frame.typeArgBindings->empty()) ||
                            (frame.originatingLambda && frame.originatingLambda->typeArgBindings) ||
-                           (thisInstance && !thisInstance->getGenericTypeBindings().empty());
+                           (thisInstance && !thisInstance->getGenericTypeBindings().empty()) ||
+                           runsInheritedMethod(frame);
         return binds ? &frame : nullptr;
     }
 
