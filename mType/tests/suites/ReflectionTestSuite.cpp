@@ -280,6 +280,7 @@ namespace tests::testSuite
         setupMyt656Tests();
         setupMyt659Tests();
         setupMyt653Tests();
+        setupMyt717Tests();
         setupMyt647Tests();
     }
 
@@ -338,6 +339,16 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-653 Promise isInstance", passPath + "myt653PromiseIsInstance.mt");
         addOutputVerificationTest("MYT-653 A Declared Promise Class Wins",
                                   passPath + "myt653UserPromiseClassWins.mt");
+    }
+
+    void ReflectionTestSuite::setupMyt717Tests()
+    {
+        // === MYT-717: getClass() on null is an exception of the program ===
+        addOutputVerificationTest("MYT-717 getClass On Null Is Caught", passPath + "myt717GetClassOnNull.mt");
+        addMtcRoundTripTest("MYT-717 getClass On Null Is Caught (.mtc)", passPath + "myt717GetClassOnNull.mt");
+        addOutputVerificationTest("MYT-717 getClass On Null In Hot Code", passPath + "myt717GetClassOnNullHot.mt");
+        addTestFromFile("MYT-717 getClass On Null Uncaught", errorPath + "myt717GetClassOnNullUncaught.mt",
+                        TestType::ERROR_EXPECTED, "NullPointerException");
     }
 
     void ReflectionTestSuite::setupMyt547Tests()

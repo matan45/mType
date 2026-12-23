@@ -56,7 +56,7 @@ if (element != null) {
 }
 ```
 
-Every value answers `getClass()` with its runtime class, whatever its static type: an object or value object its class (closed for a generic instance), a raw `int`, `float`, `bool` or `string` its box class, an array its array `Class`, a lambda the one `lambda` class. `getClass()` is built in (it compiles to one native call; `Object.getClass()` is final) and needs the `Class.mt` import.
+Every value answers `getClass()` with its runtime class, whatever its static type: an object or value object its class (closed for a generic instance), a raw `int`, `float`, `bool` or `string` its box class, an array its array `Class`, a lambda the one `lambda` class. `getClass()` is built in (it compiles to one native call; `Object.getClass()` is final) and needs the `Class.mt` import. On `null` it throws a `NullPointerException` a `catch` can take, as any other method does.
 
 ```mtype fixture=reflect/getClassOfValues.mt
 import * from "lib/reflect/Class.mt";

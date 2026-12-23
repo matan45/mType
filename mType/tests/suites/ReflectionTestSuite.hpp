@@ -85,6 +85,7 @@ namespace tests::testSuite
 
         // MYT-653: the built-in Promise as a member type.
         void setupMyt653Tests();
+        void setupMyt717Tests();
 
         // MYT-647: awaiting an async Method.invoke gives the method's value
         // (ReflectionTestSuite_Invocation.cpp).
