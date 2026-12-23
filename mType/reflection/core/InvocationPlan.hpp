@@ -76,6 +76,11 @@ namespace reflection
         static ParameterCheck forArrayElement(const std::string& elementName,
                                               const std::shared_ptr<environment::Environment>& env);
 
+        /// MYT-730: the check of a script variable declared as `typeName`
+        /// ("Item?" takes null): as forArrayElement checks an element.
+        static ParameterCheck forDeclaredType(const std::string& typeName,
+                                              const std::shared_ptr<environment::Environment>& env);
+
         /// MYT-553: Field.set's one check, the field's declared type (erased,
         /// as a parameter's); displayName "Box.n".
         static std::shared_ptr<InvocationPlan> forField(ReflectionContext& context, const FieldMirror& field,

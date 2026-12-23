@@ -109,5 +109,6 @@ namespace tests::testSuite
                    basePath + "annotation-const-import/AnnotationConstImportExe.mtproj");
 
         addUnicodePathTests();
+        addCircularImportTests();
     }
 }

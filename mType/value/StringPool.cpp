@@ -12,6 +12,11 @@ namespace value
             return InternedString{};
         }
         
+        return internAnyLength(str);
+    }
+
+    InternedString StringPool::internAnyLength(const std::string& str)
+    {
         stats.totalRequests++;
 
         auto it = stringToId.find(str);

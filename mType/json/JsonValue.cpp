@@ -38,8 +38,13 @@ namespace json
 
     std::shared_ptr<JsonValue> JsonValue::string(const std::string& val)
     {
+        return string(std::string(val));
+    }
+
+    std::shared_ptr<JsonValue> JsonValue::string(std::string&& val)
+    {
         auto v = std::make_shared<JsonValue>();
-        v->data = val;
+        v->data = std::move(val);
         return v;
     }
 
@@ -125,7 +130,12 @@ namespace json
 
     void JsonValue::setProperty(const std::string& key, std::shared_ptr<JsonValue> value)
     {
-        std::get<JsonObject>(data)[key] = std::move(value);
+        setProperty(std::string(key), std::move(value));
+    }
+
+    void JsonValue::setProperty(std::string&& key, std::shared_ptr<JsonValue> value)
+    {
+        std::get<JsonObject>(data).insert_or_assign(std::move(key), std::move(value));
     }
 
     bool JsonValue::hasProperty(const std::string& key) const

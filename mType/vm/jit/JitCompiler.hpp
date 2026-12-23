@@ -8,6 +8,7 @@
 #include <vector>
 #include "JitCodeCache.hpp"
 #include "JitContext.hpp"
+#include "JitJoinState.hpp"
 #include "SlotType.hpp"
 #include "OSRState.hpp"
 #include "LoopProfiler.hpp"
@@ -119,6 +120,52 @@ namespace vm::jit
                                bytecode::OpCode* outOpcode = nullptr) const;
 
         static const std::unordered_set<uint8_t>& getSupportedOpcodes();
+
+        // One emission of the function. False when it was refused, or when it
+        // has to be emitted again because `joinFacts` changed (see
+        // JitJoinFacts).
+        bool compileFunctionOnce(const std::string& functionName,
+                                 const bytecode::BytecodeProgram::FunctionMetadata& funcMeta,
+                                 size_t localCount,
+                                 const bytecode::BytecodeProgram& program,
+                                 JitCodeCache& codeCache,
+                                 ic::TypeFeedbackCollector* typeFeedback,
+                                 JitJoinFacts& joinFacts);
+
+        // One emission of a loop, as compileFunctionOnce.
+        struct LoopRange
+        {
+            size_t start;
+            size_t end;
+            size_t jumpBack;
+        };
+        bool compileLoopOnce(const std::string& osrKey, const LoopRange& loop,
+                             const std::vector<LocalSlotInfo>& localSlotInfos,
+                             size_t localCount,
+                             const bytecode::BytecodeProgram& program,
+                             JitCodeCache& codeCache,
+                             ic::TypeFeedbackCollector* typeFeedback,
+                             JitJoinFacts& joinFacts,
+                             OSRBailoutReason& reason, uint8_t& offendingOpcode);
+
+        // What emitting counts at compile time; a discarded emission is not
+        // counted.
+        struct EmissionCounters
+        {
+            InlineDecisionCounters inlineDecisions;
+            uint64_t tailCallsOptimized;
+            uint64_t selfDirectCalls;
+        };
+        EmissionCounters emissionCounters() const
+        {
+            return {inlineDecisions, tailCallsOptimized, selfDirectCalls};
+        }
+        void restoreEmissionCounters(const EmissionCounters& before)
+        {
+            inlineDecisions = before.inlineDecisions;
+            tailCallsOptimized = before.tailCallsOptimized;
+            selfDirectCalls = before.selfDirectCalls;
+        }
 
         // MYT-302 follow-up: counts how many times the for-loop-condition
         // safety guard in hasForwardConditionalCallRegion fired during

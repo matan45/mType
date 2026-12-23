@@ -10,6 +10,7 @@
 #include <utility>
 #include <string>
 #include <string_view>
+#include <set>
 #include <unordered_map>
 #include <unordered_set>
 #include <iosfwd>
@@ -539,6 +540,8 @@ namespace vm::bytecode
         }
         void invalidateFusionUnsafeTargets() const { fusionUnsafeTargetsBuilt = false; }
 
+        mutable std::set<size_t> suspensionSites;
+
         mutable std::unordered_map<size_t, CachedInstructionState> cachedStates;
 
         // MYT-645: set once a VM takes the program (setProgram,
@@ -747,6 +750,16 @@ namespace vm::bytecode
         void clearCachedTargets() const;
 
         bool isFusionUnsafeTarget(size_t offset) const;
+
+        // Offsets where a run had to wait for a pending promise: the AWAIT,
+        // and the calls that led to it. Compiled code cannot be suspended, so
+        // the JIT leaves a function or loop with such an offset alone.
+        void noteSuspension(size_t offset) const { suspensionSites.insert(offset); }
+        bool suspendsWithin(size_t first, size_t last) const
+        {
+            const auto it = suspensionSites.lower_bound(first);
+            return it != suspensionSites.end() && *it <= last;
+        }
 
         void replaceInstructions(size_t offset, size_t count, const std::vector<Instruction>& newInstructions);
         void removeInstructions(size_t offset, size_t count);

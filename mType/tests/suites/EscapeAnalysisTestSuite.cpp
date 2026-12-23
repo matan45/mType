@@ -4,6 +4,7 @@
 #include <string>
 
 #include "../../services/ScriptAPI.hpp"
+#include "../../services/ScriptInterpreter.hpp"
 #include "../../value/ObjectInstancePool.hpp"
 #include "../../value/ValueShim.hpp"
 
@@ -70,6 +71,23 @@ namespace tests::testSuite
         // Aliased then returned — union-find must escalate both locals to escaped.
         addOutputVerificationTest("Aliased Then Returned",
                         passPath + "aliased_then_returned.mt");
+
+        // Ways an object outlives its scope that the pass used to miss: a
+        // ternary or cast alias, a switch, a reassigned outer local, field or
+        // global, a return written before the store, a lambda's switch.
+        addOutputVerificationTest("Objects That Outlive Their Scope",
+                        passPath + "outlives_scope.mt");
+
+        // A global keeps its object after the script's own code has ended.
+        addInterpreterCallbackTest("Globals Read After The Run", "",
+            [passPath = passPath](services::ScriptInterpreter& interpreter) {
+                interpreter.runScript(passPath + "global_read_after_run.mt");
+                require(::value::asInt(interpreter.callFunction("bump", {})) == 2, "log.n was 1");
+                require(::value::asInt(interpreter.callFunction("bump", {})) == 3, "log.n was 2");
+                require(::value::asInt(interpreter.callFunction("readAlias", {})) == 93, "first is log");
+                const value::Value last = interpreter.getVariable("LAST");
+                require(::value::asInt(::value::asObjectInstanceRaw(last)->getFieldValue("n")) == 7, "LAST.n is 7");
+            });
 
         // MYT-208 nested-helper allocation pattern — primary perf target.
         // Both Points bounded by distanceSq's frame; analyzer promotes to

@@ -37,9 +37,9 @@ namespace vm::optimization::patterns
             return false;
         }
 
-        // Type specialization with constant operands is always safe
-        // Even at basic block boundaries, because constants have no control flow dependencies
-        return true;
+        // The operands are constants only when nothing jumps between them:
+        // in `(c ? f() : 2) + 3` the left operand can also be f()'s result.
+        return cfg.canOptimizeRange(offset, offset + 3);
     }
 
     OptimizationPattern::Replacement TypeSpecializationPattern::apply(const BytecodeProgram& program,

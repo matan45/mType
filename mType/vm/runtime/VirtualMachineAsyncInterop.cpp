@@ -158,6 +158,12 @@ namespace vm::runtime
                 // loop's does (MYT-643): the callers are not part of it.
                 const auto handlerResult = exceptionHandler->handleUserException(
                     e, instructionPointer, currentFinallyOffset, targetDepth);
+                // An async function the body called: its own promise is
+                // rejected, the body goes on.
+                if (!handlerResult.handled && callStack.size() > targetDepth + 1 && rejectAsyncFrame(e))
+                {
+                    continue;
+                }
                 if (!handlerResult.handled || callStack.size() <= targetDepth)
                 {
                     throw;  // rejects the outer promise

@@ -750,5 +750,9 @@ namespace tests::testSuite
                         errorPath + "myt723UnknownArrayMethod.mt",
                         TestType::ERROR_EXPECTED,
                         "Instance method 'nope' not found");
+        // LocalArrayFusionPass fused the load on one path with a length that
+        // both paths reach.
+        addOutputVerificationTest("Length Of An Array Chosen By A Ternary",
+                        passPath + "lengthOfChosenArray.mt");
     }
 }

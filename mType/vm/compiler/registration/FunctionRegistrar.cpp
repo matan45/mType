@@ -148,8 +148,11 @@ namespace vm::compiler::registration
         auto funcRegistry = environment->getFunctionRegistry();
         if (funcRegistry) {
             auto existingFunc = funcRegistry->findFunctionBySignature(funcName, params);
-            if (existingFunc) {
+            if (existingFunc && !existingFunc->isFromLibrary()) {
                 return;
+            }
+            if (existingFunc) {
+                funcRegistry->removeOverload(funcName, *existingFunc);
             }
         }
 

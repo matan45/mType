@@ -1,0 +1,6 @@
+<Project Name="OtherFileAlone" Version="1.0.0">
+  <Source>
+    <Include>src/OtherFile.mt</Include>
+  </Source>
+  <Output Directory="build" />
+</Project>

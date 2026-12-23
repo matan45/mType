@@ -1,6 +1,9 @@
 #include "JsonParser.hpp"
+#include "JsonError.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <cstdlib>
 
@@ -50,6 +53,7 @@ namespace json
 
     std::shared_ptr<JsonValue> JsonParser::parseObject()
     {
+        enterLevel();
         expect('{');
         auto obj = JsonValue::object();
         skipWhitespace();
@@ -57,6 +61,7 @@ namespace json
         if (peek() == '}')
         {
             advance();
+            --depth;
             return obj;
         }
 
@@ -70,12 +75,13 @@ namespace json
             skipWhitespace();
             expect(':');
             auto value = parseValue();
-            obj->setProperty(key, std::move(value));
+            obj->setProperty(std::move(key), std::move(value));
 
             skipWhitespace();
             if (peek() == '}')
             {
                 advance();
+                --depth;
                 return obj;
             }
             expect(',');
@@ -84,6 +90,7 @@ namespace json
 
     std::shared_ptr<JsonValue> JsonParser::parseArray()
     {
+        enterLevel();
         expect('[');
         auto arr = JsonValue::array();
         skipWhitespace();
@@ -91,6 +98,7 @@ namespace json
         if (peek() == ']')
         {
             advance();
+            --depth;
             return arr;
         }
 
@@ -103,6 +111,7 @@ namespace json
             if (peek() == ']')
             {
                 advance();
+                --depth;
                 return arr;
             }
             expect(',');
@@ -160,7 +169,7 @@ namespace json
         std::string numStr = input.substr(start, pos - start);
 
         if (isFloat)
-            return JsonValue::floating(std::stod(numStr));
+            return JsonValue::floating(toDouble(numStr));
 
         try
         {
@@ -169,8 +178,15 @@ namespace json
         }
         catch (const std::out_of_range&)
         {
-            return JsonValue::floating(std::stod(numStr));
+            return JsonValue::floating(toDouble(numStr));
         }
+    }
+
+    double JsonParser::toDouble(const std::string& number) const
+    {
+        const double parsed = std::strtod(number.c_str(), nullptr);
+        if (std::isinf(parsed)) error("Number too large");
+        return parsed;
     }
 
     std::shared_ptr<JsonValue> JsonParser::parseLiteral()
@@ -196,8 +212,10 @@ namespace json
     std::string JsonParser::parseRawString()
     {
         expect('"');
-        std::string result;
-        result.reserve(32);
+        // Most strings have no escape: one copy, no growing.
+        const size_t plainEnd = std::min(input.find_first_of("\"\\", pos), input.size());
+        std::string result = input.substr(pos, plainEnd - pos);
+        pos = plainEnd;
 
         while (!isAtEnd())
         {
@@ -236,7 +254,9 @@ namespace json
             {
                 if (pos + 4 > input.size())
                     error("Invalid unicode escape");
-                std::string hex = input.substr(pos, 4);
+                const std::string hex = input.substr(pos, 4);
+                if (hex.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
+                    error("Invalid unicode escape");
                 pos += 4;
                 unsigned long codePoint = std::stoul(hex, nullptr, 16);
                 // Simple ASCII range handling
@@ -248,6 +268,12 @@ namespace json
             default:
                 error("Invalid escape sequence: \\" + std::string(1, c));
         }
+    }
+
+    void JsonParser::enterLevel()
+    {
+        if (++depth > MAX_DEPTH)
+            error("Nested deeper than " + std::to_string(MAX_DEPTH) + " levels");
     }
 
     void JsonParser::skipWhitespace()
@@ -292,7 +318,7 @@ namespace json
 
     void JsonParser::error(const std::string& message) const
     {
-        throw std::runtime_error("JSON parse error at position " +
+        throw JsonError("JSON parse error at position " +
                                  std::to_string(pos) + ": " + message);
     }
 }

@@ -1,4 +1,5 @@
 #include "JsonDeserializer.hpp"
+#include "JsonError.hpp"
 #include "../value/HashUtils.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -7,7 +8,6 @@
 #include "../value/NativeArray.hpp"
 #include "../value/ObjectInstancePool.hpp"
 #include "../value/ValueShim.hpp"
-#include "../errors/RuntimeException.hpp"
 #include "../constants/StdlibContract.hpp"
 
 namespace
@@ -43,43 +43,60 @@ namespace json
     namespace stdlib = ::constants::stdlib;
 
     value::Value JsonDeserializer::deserializeCollection(
-        const std::shared_ptr<JsonValue>& json, const std::string& className)
+        const std::shared_ptr<JsonValue>& json, const std::string& className,
+        const std::string& declaredType, const std::string& context)
     {
-        std::string collType = json->getProperty("__collection")->asString();
+        const std::string& collType = stringAt(*json, "__collection", context);
 
         value::Value collection;
         if (collType == "list")
-            collection = deserializeListCollection(json, className);
+            collection = deserializeListCollection(json, className, declaredType, context);
         else if (collType == "map")
-            collection = deserializeHashMapCollection(json);
+            collection = deserializeHashMapCollection(json, declaredType, context);
         else if (collType == "set")
-            collection = deserializeHashSetCollection(json);
+            collection = deserializeHashSetCollection(json, declaredType, context);
         else
-            throw errors::RuntimeException(
+            throw JsonError(
                 "Unknown collection type '" + collType + "' during JSON deserialization");
 
         value::asObject(collection)->registerWithGC();  // MYT-662: as after `new`
         return collection;
     }
 
+    value::Value JsonDeserializer::elementOf(const std::shared_ptr<JsonValue>& json, const std::string& type,
+                                              const std::string& context)
+    {
+        return type.empty() ? fromJsonValue(json) : convertToFieldType(json, type, context);
+    }
+
+    const JsonValue& JsonDeserializer::entryAt(const JsonValue::JsonArray& entries, size_t index,
+                                               const std::string& context)
+    {
+        const auto& entry = entries[index];
+        const std::string place = placeOf("entries", context);
+        if (!entry || !entry->isObject()) throwTypeMismatch(entry, "objects with a key and a value", place);
+        const auto key = entry->getProperty("key");
+        if (!key || key->isNull()) throw JsonError("JSON deserialization: " + place + " has an entry without a key");
+        return *entry;
+    }
+
     value::Value JsonDeserializer::deserializeListCollection(
-        const std::shared_ptr<JsonValue>& json, const std::string& className)
+        const std::shared_ptr<JsonValue>& json, const std::string& className,
+        const std::string& declaredType, const std::string& context)
     {
         if (className == stdlib::linkedList::NAME)
-            return deserializeLinkedListCollection(json);
+            return deserializeLinkedListCollection(json, declaredType, context);
 
         auto classDef = environment->findClass(className);
         if (!classDef)
-            throw errors::RuntimeException("Unknown class '" + className + "' during JSON deserialization");
+            throw JsonError("Unknown class '" + className + "' during JSON deserialization");
 
         auto instance = value::ObjectInstancePool::getInstance().acquire(classDef);
-
-        if (json->hasProperty("__generics"))
-            applyGenericBindings(instance, json->getProperty("__generics"));
+        bindTypeArguments(instance, json, declaredType);
 
         // MYT-662: without "elements" the collection is empty, not unset.
         static const std::vector<std::shared_ptr<JsonValue>> NO_ELEMENTS;
-        const auto& elements = json->hasProperty("elements") ? json->getProperty("elements")->asArray() : NO_ELEMENTS;
+        const auto& elements = json->hasProperty("elements") ? arrayAt(*json, "elements", context) : NO_ELEMENTS;
         int64_t count = static_cast<int64_t>(elements.size());
 
         // Resolve element type from generic binding.
@@ -92,9 +109,7 @@ namespace json
         auto dataArr = std::make_shared<value::NativeArray>(elements.size());
         for (size_t i = 0; i < elements.size(); ++i)
         {
-            value::Value elem = elemType.empty()
-                ? fromJsonValue(elements[i])
-                : convertToFieldType(elements[i], elemType);
+            value::Value elem = elementOf(elements[i], elemType, context);
             dataArr->set(i, elem);
         }
 
@@ -123,20 +138,19 @@ namespace json
     }
 
     value::Value JsonDeserializer::deserializeLinkedListCollection(
-        const std::shared_ptr<JsonValue>& json)
+        const std::shared_ptr<JsonValue>& json, const std::string& declaredType,
+        const std::string& context)
     {
         auto classDef = environment->findClass(stdlib::linkedList::NAME);
         if (!classDef)
-            throw errors::RuntimeException("Unknown class 'LinkedList' during JSON deserialization");
+            throw JsonError("Unknown class 'LinkedList' during JSON deserialization");
 
         auto nodeDef = environment->findClass(stdlib::node::NAME);
         if (!nodeDef)
-            throw errors::RuntimeException("Unknown class 'Node' during JSON deserialization");
+            throw JsonError("Unknown class 'Node' during JSON deserialization");
 
         auto instance = value::ObjectInstancePool::getInstance().acquire(classDef);
-
-        if (json->hasProperty("__generics"))
-            applyGenericBindings(instance, json->getProperty("__generics"));
+        bindTypeArguments(instance, json, declaredType);
 
         if (!json->hasProperty("elements"))
         {
@@ -146,7 +160,7 @@ namespace json
             return instance;
         }
 
-        const auto& elements = json->getProperty("elements")->asArray();
+        const auto& elements = arrayAt(*json, "elements", context);
         if (elements.empty())
         {
             instance->setField(stdlib::linkedList::HEAD, nullptr);
@@ -172,9 +186,7 @@ namespace json
             if (!elemType.empty())
                 node->setGenericTypeBinding(stdlib::ELEMENT_TYPE_PARAM, elemType);
 
-            value::Value elemVal = elemType.empty()
-                ? fromJsonValue(elements[i])
-                : convertToFieldType(elements[i], elemType);
+            value::Value elemVal = elementOf(elements[i], elemType, context);
 
             node->setField(stdlib::node::DATA, elemVal);
             node->setField(stdlib::node::NEXT, nullptr);
@@ -238,16 +250,15 @@ namespace json
     }
 
     value::Value JsonDeserializer::deserializeHashMapCollection(
-        const std::shared_ptr<JsonValue>& json)
+        const std::shared_ptr<JsonValue>& json, const std::string& declaredType,
+        const std::string& context)
     {
         auto classDef = environment->findClass(stdlib::hashMap::NAME);
         if (!classDef)
-            throw errors::RuntimeException("Unknown class 'HashMap' during JSON deserialization");
+            throw JsonError("Unknown class 'HashMap' during JSON deserialization");
 
         auto instance = value::ObjectInstancePool::getInstance().acquire(classDef);
-
-        if (json->hasProperty("__generics"))
-            applyGenericBindings(instance, json->getProperty("__generics"));
+        bindTypeArguments(instance, json, declaredType);
 
         std::string keyType, valType;
         const auto& bindings = instance->getGenericTypeBindings();
@@ -262,7 +273,7 @@ namespace json
             size_t initialCapacity = 32;
             if (json->hasProperty("entries"))
             {
-                const auto& entries = json->getProperty("entries")->asArray();
+                const auto& entries = arrayAt(*json, "entries", context);
                 while (entries.size() > initialCapacity * 3 / 4) initialCapacity *= 2;
                 instance->attachSpecializedCollection(
                     value::SpecializedCollectionStorage::Kind::MAP,
@@ -271,13 +282,9 @@ namespace json
                 auto* storage = instance->getSpecializedCollection();
                 for (size_t e = 0; e < entries.size(); ++e)
                 {
-                    auto entry = entries[e];
-                    value::Value key = keyType.empty()
-                        ? fromJsonValue(entry->getProperty("key"))
-                        : convertToFieldType(entry->getProperty("key"), keyType);
-                    value::Value val = valType.empty()
-                        ? fromJsonValue(entry->getProperty("value"))
-                        : convertToFieldType(entry->getProperty("value"), valType);
+                    const JsonValue& entry = entryAt(entries, e, context);
+                    value::Value key = elementOf(entry.getProperty("key"), keyType, context);
+                    value::Value val = elementOf(entry.getProperty("value"), valType, context);
                     value::Value oldValue;
                     storage->put(key, val, oldValue);
                 }
@@ -316,7 +323,7 @@ namespace json
             return instance;
         }
 
-        const auto& entries = json->getProperty("entries")->asArray();
+        const auto& entries = arrayAt(*json, "entries", context);
         int64_t count = static_cast<int64_t>(entries.size());
 
         int64_t capacity = 32;
@@ -336,13 +343,9 @@ namespace json
         const int64_t mask = capacity - 1;
         for (size_t e = 0; e < entries.size(); ++e)
         {
-            auto entry = entries[e];
-            value::Value key = keyType.empty()
-                ? fromJsonValue(entry->getProperty("key"))
-                : convertToFieldType(entry->getProperty("key"), keyType);
-            value::Value val = valType.empty()
-                ? fromJsonValue(entry->getProperty("value"))
-                : convertToFieldType(entry->getProperty("value"), valType);
+            const JsonValue& entry = entryAt(entries, e, context);
+            value::Value key = elementOf(entry.getProperty("key"), keyType, context);
+            value::Value val = elementOf(entry.getProperty("value"), valType, context);
 
             int64_t rawHash = computeHashCode(key);
             int64_t idx = rawHash & mask;
@@ -365,16 +368,15 @@ namespace json
     }
 
     value::Value JsonDeserializer::deserializeHashSetCollection(
-        const std::shared_ptr<JsonValue>& json)
+        const std::shared_ptr<JsonValue>& json, const std::string& declaredType,
+        const std::string& context)
     {
         auto classDef = environment->findClass(stdlib::hashSet::NAME);
         if (!classDef)
-            throw errors::RuntimeException("Unknown class 'HashSet' during JSON deserialization");
+            throw JsonError("Unknown class 'HashSet' during JSON deserialization");
 
         auto instance = value::ObjectInstancePool::getInstance().acquire(classDef);
-
-        if (json->hasProperty("__generics"))
-            applyGenericBindings(instance, json->getProperty("__generics"));
+        bindTypeArguments(instance, json, declaredType);
 
         std::string elemType;
         const auto& bindings = instance->getGenericTypeBindings();
@@ -387,7 +389,7 @@ namespace json
             size_t initialCapacity = 32;
             if (json->hasProperty("elements"))
             {
-                const auto& elementsJson = json->getProperty("elements")->asArray();
+                const auto& elementsJson = arrayAt(*json, "elements", context);
                 while (elementsJson.size() > initialCapacity * 3 / 4) initialCapacity *= 2;
                 instance->attachSpecializedCollection(
                     value::SpecializedCollectionStorage::Kind::SET,
@@ -396,9 +398,7 @@ namespace json
                 auto* storage = instance->getSpecializedCollection();
                 for (size_t e = 0; e < elementsJson.size(); ++e)
                 {
-                    value::Value elem = elemType.empty()
-                        ? fromJsonValue(elementsJson[e])
-                        : convertToFieldType(elementsJson[e], elemType);
+                    value::Value elem = elementOf(elementsJson[e], elemType, context);
                     storage->add(elem);
                 }
             }
@@ -429,7 +429,7 @@ namespace json
             return instance;
         }
 
-        const auto& elementsJson = json->getProperty("elements")->asArray();
+        const auto& elementsJson = arrayAt(*json, "elements", context);
         int64_t count = static_cast<int64_t>(elementsJson.size());
 
         int64_t capacity = 32;
@@ -444,9 +444,7 @@ namespace json
         const int64_t mask = capacity - 1;
         for (size_t e = 0; e < elementsJson.size(); ++e)
         {
-            value::Value elem = elemType.empty()
-                ? fromJsonValue(elementsJson[e])
-                : convertToFieldType(elementsJson[e], elemType);
+            value::Value elem = elementOf(elementsJson[e], elemType, context);
 
             int64_t rawHash = computeHashCode(elem);
             int64_t idx = rawHash & mask;

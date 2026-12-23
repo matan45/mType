@@ -1,5 +1,5 @@
 #include "FileWriteNative.hpp"
-#include "../errors/RuntimeException.hpp"
+#include "JsonError.hpp"
 #include <fstream>
 #include <filesystem>
 
@@ -19,14 +19,14 @@ namespace json
         std::ofstream file(filePath, std::ios::binary | std::ios::trunc);
         if (!file.is_open())
         {
-            throw errors::RuntimeException(
+            throw JsonError(
                 "Cannot open file for writing: " + filePath);
         }
 
         file.write(content.data(), static_cast<std::streamsize>(content.size()));
         if (!file.good())
         {
-            throw errors::RuntimeException(
+            throw JsonError(
                 "Error writing to file: " + filePath);
         }
 
@@ -37,7 +37,7 @@ namespace json
     {
         if (filePath.empty())
         {
-            throw errors::RuntimeException("File path cannot be empty");
+            throw JsonError("File path cannot be empty");
         }
     }
 }

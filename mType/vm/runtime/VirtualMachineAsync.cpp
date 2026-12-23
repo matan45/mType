@@ -1,5 +1,7 @@
 #include "VirtualMachine.hpp"
 #include <cstddef>
+#include "executors/ControlFlowExecutor.hpp"
+#include "utils/AsyncRejection.hpp"
 #include "utils/ErrorLocationHelper.hpp"
 #include "utils/NullAccessMessages.hpp"
 #include "utils/NullCheckUtils.hpp"
@@ -69,6 +71,7 @@ namespace vm::runtime
                 executionCtx ? executionCtx->program : program, instructionPointer);
         }
 
+        noteSuspension();
         auto asyncPromise = std::dynamic_pointer_cast<value::AsyncPromiseValue>(promise);
 
         // MYT-113: Async-interop mode. invokeMethod/invokeStaticMethod/invokeLambda
@@ -147,6 +150,32 @@ namespace vm::runtime
         savedState = saveState();
         eventLoop->suspendCurrentTask(promise);
         suspendedByAwait = true;
+    }
+
+    void VirtualMachine::noteSuspension() const
+    {
+        size_t site = instructionPointer;
+        for (auto frame = callStack.rbegin(); frame != callStack.rend(); ++frame)
+        {
+            // The list is empty while the main program is the only one.
+            const auto* owner = frame->programIndex < loadedPrograms.size()
+                ? loadedPrograms[frame->programIndex] : program;
+            if (owner) owner->noteSuspension(site);
+            site = frame->returnAddress;
+        }
+    }
+
+    bool VirtualMachine::rejectAsyncFrame(const errors::UserException& e)
+    {
+        if (callStack.empty()) return false;
+        const auto* running = executionCtx && executionCtx->program ? executionCtx->program : program;
+        const auto* function = running->getFunctionMeta(callStack.back().functionName);
+        if (!function || !function->isAsync) return false;
+
+        controlFlowExecutor->handleReturn();
+        stackManager->push(utils::rejectedPromiseFor(e));
+        instructionPointer++;
+        return true;
     }
 
     void VirtualMachine::throwAwaitRejection(const PendingAwaitRejection& rejection,

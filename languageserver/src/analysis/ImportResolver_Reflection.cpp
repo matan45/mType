@@ -197,7 +197,7 @@ void ImportResolver::collectClosure(const std::string& path, std::unordered_set<
     const FileEntry* entry = loadEntry(path);
     if (!entry) return;
     closure.insert(path);
-    for (const auto& nested : entry->nestedPaths) collectClosure(nested, closure);
+    for (const auto& nested : entry->nestedImports) collectClosure(nested.path, closure);
 }
 
 util::StandardLibrarySearch ImportResolver::librarySearch(const std::string& docPath,

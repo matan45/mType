@@ -128,6 +128,8 @@ namespace tests::testFramework
                  InterpreterCallback callback);
 
         void execute();
+        // A check made around the test failed: a passed test becomes FAILED.
+        void failPassed(const std::string& reason);
 
         // Getters
         const std::string& getName() const { return name; }

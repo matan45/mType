@@ -277,6 +277,7 @@ namespace vm::jit
         // for the (unreachable from here) code that follows.
         popType(s);
         s.stackDepth--;
+        s.unreachable = true;
         return true;
     }
 
@@ -310,6 +311,47 @@ namespace vm::jit
         checkInv->set_ret(0, pendingResult);
         cc.test(pendingResult, pendingResult);
         if (whenPending) cc.jnz(target); else cc.jz(target);
+    }
+
+    namespace
+    {
+        void emitFunctionAwait(JitEmissionState& s, const Gp& valueAddr)
+        {
+            auto& cc = s.cc;
+            Gp ipReg = cc.new_gp64();
+            cc.mov(ipReg, static_cast<int64_t>(s.currentIP));
+
+            InvokeNode* inv;
+            cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_await),
+                      FuncSignature::build<void, JitContext*, value::Value*, uint64_t>());
+            inv->set_arg(0, s.ctxPtr);
+            inv->set_arg(1, valueAddr);
+            inv->set_arg(2, ipReg);
+            emitPendingExceptionExit(s);
+        }
+
+        // In an OSR loop a promise that is pending or rejected goes back to
+        // the interpreter with the operands below it, and the interpreter runs
+        // this AWAIT. (The loop used to run on to its end and then to resume
+        // at the AWAIT without its operand.)
+        void emitOsrAwait(JitEmissionState& s, const Gp& valueAddr, int valueSlot, const Label& settled)
+        {
+            auto& cc = s.cc;
+            InvokeNode* inv;
+            cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_await_settled),
+                      FuncSignature::build<int64_t, JitContext*, value::Value*>());
+            inv->set_arg(0, s.ctxPtr);
+            inv->set_arg(1, valueAddr);
+            Gp isSettled = cc.new_gp64();
+            inv->set_ret(0, isSettled);
+            cc.test(isSettled, isSettled);
+            cc.jnz(settled);
+
+            for (int slot = 0; slot < valueSlot; ++slot)
+                emitOsrPushSlot(s, slot, s.slotTypes[static_cast<size_t>(slot)]);
+            emitOsrPushSlot(s, valueSlot, SlotType::BOXED);
+            (*s.osrExit)(s, s.currentIP);
+        }
     }
 
     // AWAIT is shaped like CREATE_PROMISE: TOS holds the Value to resolve,
@@ -358,26 +400,10 @@ namespace vm::jit
         cc.jmp(joinLabel);
 
         cc.bind(slowLabel);
-
-        Gp ipReg = cc.new_gp64();
-        cc.mov(ipReg, static_cast<int64_t>(s.currentIP));
-
-        InvokeNode* inv;
-        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_await),
-                  FuncSignature::build<void, JitContext*, value::Value*, uint64_t>());
-        inv->set_arg(0, s.ctxPtr);
-        inv->set_arg(1, valueAddr);
-        inv->set_arg(2, ipReg);
-
-        // Post-invoke deopt-exit check.
-        //
-        // OSR compilation skips this: compileLoopOSR resumes a deopted AWAIT
-        // through the back-edge check at the next iteration, which routes
-        // through osrExit. Subsequent helpers in the same iteration
-        // short-circuit via their own pendingException guard.
-        if (!s.isOSRCompilation)
-            emitPendingExceptionExit(s);
-
+        if (s.osrExit)
+            emitOsrAwait(s, valueAddr, stackIdx, joinLabel);
+        else
+            emitFunctionAwait(s, valueAddr);
         cc.bind(joinLabel);
 
         s.slotTypes.push_back(SlotType::BOXED);

@@ -1,0 +1,8 @@
+JSON deserialization type mismatch for key '__type' of field 'item': expected string, got int
+JSON deserialization type mismatch for key '__collection' of field 'list': expected string, got int
+JSON deserialization type mismatch for key 'elements' of field 'list': expected array, got int
+Unknown collection type 'bag' during JSON deserialization
+JSON deserialization type mismatch for key 'entries' of field 'map': expected array, got string
+JSON deserialization type mismatch for key 'entries' of field 'map': expected objects with a key and a value, got int
+JSON deserialization: key 'entries' of field 'map' has an entry without a key
+JSON deserialization type mismatch for key '__type': expected string, got null

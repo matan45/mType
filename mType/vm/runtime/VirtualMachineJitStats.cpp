@@ -4,6 +4,7 @@
 #include <iostream>
 #include "../jit/JitCodeCache.hpp"
 #include "../jit/JitCompiler.hpp"
+#include "../jit/JitJoinState.hpp"
 #include "../jit/JitProfiler.hpp"
 #include "../jit/LoopProfiler.hpp"
 #include "../jit/OSRManager.hpp"
@@ -56,6 +57,10 @@ namespace vm::runtime
         {
             std::cout << "  Successful compiles:    " << jitCompiler->getCompileCount() << "\n";
             std::cout << "  Bailouts:               " << jitCompiler->getBailoutCount() << "\n";
+            // Zero unless the emitter has a bug: two paths reached one
+            // instruction with different operand stacks.
+            if (const uint64_t joins = jit::inconsistentJoinCount(); joins != 0)
+                std::cout << "  Inconsistent joins:     " << joins << "\n";
             auto printOpcodeBailouts = [](const char* label,
                                           const std::array<uint64_t, 256>& counts)
             {

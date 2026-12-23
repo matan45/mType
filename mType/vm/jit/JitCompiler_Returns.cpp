@@ -62,56 +62,52 @@ namespace vm::jit
                 inv->set_arg(1, retVal);
             }
         }
+    }
 
-        // MYT-259: emit a cc.invoke that pushes the JIT operand-stack top
-        // onto the interpreter's operand stack via the appropriate
-        // jit_osr_push_* helper. Used by OSR-emitted RETURN_VALUE /
-        // CREATE_PROMISE_RETURN_VALUE so the resumed RETURN_VALUE bytecode
-        // can pop the value normally. Caller must pass the slotType BEFORE
-        // popping s.slotTypes.
-        void emitOsrPushReturnValueToInterpStack(JitEmissionState& s, SlotType retType)
+    // MYT-259: pushes one JIT operand-stack slot onto the interpreter's operand
+    // stack, for an OSR exit that resumes at an instruction with operands
+    // (RETURN_VALUE, an AWAIT that has to wait).
+    void emitOsrPushSlot(JitEmissionState& s, int slot, SlotType type)
+    {
+        auto& cc = s.cc;
+        constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
+
+        if (isBoxedSlotType(type))
         {
-            auto& cc = s.cc;
-            constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
-            const int topSlot = s.stackDepth - 1;
-
-            if (isBoxedSlotType(retType))
-            {
-                // Boxed Value already lives at boxedBase[topSlot]. Pass its
-                // address; helper does *val copy into stackManager.
-                Gp valAddr = cc.new_gp64();
-                cc.lea(valAddr, Mem(s.boxedBase, static_cast<int32_t>(topSlot * valueSize)));
-                InvokeNode* inv;
-                cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_osr_push_value),
-                          FuncSignature::build<void, JitContext*, const value::Value*>());
-                inv->set_arg(0, s.ctxPtr);
-                inv->set_arg(1, valAddr);
-            }
-            else if (retType == SlotType::FLOAT)
-            {
-                Vec val = cc.new_xmm();
-                cc.movsd(val, Mem(s.stackBase, topSlot * 8));
-                InvokeNode* inv;
-                cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_osr_push_float),
-                          FuncSignature::build<void, JitContext*, double>());
-                inv->set_arg(0, s.ctxPtr);
-                inv->set_arg(1, val);
-            }
-            else
-            {
-                // INT / BOOL — raw int64 in stackBase[topSlot]. Helper picks
-                // the right box variant based on which jit_osr_push_* we call.
-                Gp val = cc.new_gp64();
-                cc.mov(val, Mem(s.stackBase, topSlot * 8));
-                const uint64_t fn = (retType == SlotType::BOOL)
-                    ? reinterpret_cast<uint64_t>(jit_osr_push_bool)
-                    : reinterpret_cast<uint64_t>(jit_osr_push_int);
-                InvokeNode* inv;
-                cc.invoke(Out(inv), fn,
-                          FuncSignature::build<void, JitContext*, int64_t>());
-                inv->set_arg(0, s.ctxPtr);
-                inv->set_arg(1, val);
-            }
+            // Boxed Value already lives at boxedBase[slot]. Pass its
+            // address; helper does *val copy into stackManager.
+            Gp valAddr = cc.new_gp64();
+            cc.lea(valAddr, Mem(s.boxedBase, static_cast<int32_t>(slot * valueSize)));
+            InvokeNode* inv;
+            cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_osr_push_value),
+                      FuncSignature::build<void, JitContext*, const value::Value*>());
+            inv->set_arg(0, s.ctxPtr);
+            inv->set_arg(1, valAddr);
+        }
+        else if (type == SlotType::FLOAT)
+        {
+            Vec val = cc.new_xmm();
+            cc.movsd(val, Mem(s.stackBase, slot * 8));
+            InvokeNode* inv;
+            cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_osr_push_float),
+                      FuncSignature::build<void, JitContext*, double>());
+            inv->set_arg(0, s.ctxPtr);
+            inv->set_arg(1, val);
+        }
+        else
+        {
+            // INT / BOOL — raw int64 in stackBase[slot]. Helper picks
+            // the right box variant based on which jit_osr_push_* we call.
+            Gp val = cc.new_gp64();
+            cc.mov(val, Mem(s.stackBase, slot * 8));
+            const uint64_t fn = (type == SlotType::BOOL)
+                ? reinterpret_cast<uint64_t>(jit_osr_push_bool)
+                : reinterpret_cast<uint64_t>(jit_osr_push_int);
+            InvokeNode* inv;
+            cc.invoke(Out(inv), fn,
+                      FuncSignature::build<void, JitContext*, int64_t>());
+            inv->set_arg(0, s.ctxPtr);
+            inv->set_arg(1, val);
         }
     }
 
@@ -135,7 +131,7 @@ namespace vm::jit
             // the function-return semantics correctly.
             if (s.isOSRCompilation && s.inlineStack.empty())
             {
-                emitOsrPushReturnValueToInterpStack(s, s.lastReturnSlotType);
+                emitOsrPushSlot(s, s.stackDepth - 1, s.lastReturnSlotType);
                 s.stackDepth--;
                 popType(s);
                 onExit(s, s.currentIP);

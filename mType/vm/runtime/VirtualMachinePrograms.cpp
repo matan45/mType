@@ -25,6 +25,9 @@ namespace vm::runtime
         {
             staticInitializedPrograms.erase(program);
         }
+        // MYT-718: a library loaded before any main program has slot 0; it
+        // must keep a slot of its own.
+        const bool libraryFirst = !loadedPrograms.empty() && loadedPrograms[0] && loadedPrograms[0] != program;
         program = prog;
         bumpProgramTag();  // MYT-549
         if (prog)
@@ -36,9 +39,9 @@ namespace vm::runtime
             executionCtx->program = prog;
         }
         // Ensure main program is at index 0 in loadedPrograms
-        if (loadedPrograms.empty())
+        if (loadedPrograms.empty() || libraryFirst)
         {
-            loadedPrograms.push_back(prog);
+            loadedPrograms.insert(loadedPrograms.begin(), prog);
         }
         else
         {
