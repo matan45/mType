@@ -258,5 +258,13 @@ namespace tests::testSuite
                         errorPath + "myt633IncrementOfCallResult.mt",
                         TestType::ERROR_EXPECTED,
                         "The operand of '++' must be a variable, a field or an array element");
+
+        // === The result of a box's method called on a primitive is typed ===
+        addOutputVerificationTest("Box Method Result On A Primitive",
+                        passPath + "boxMethodResultOnPrimitive.mt");
+        addTestFromFile("Box Method Result On A Primitive, Mismatch",
+                        errorPath + "boxMethodResultOnPrimitiveMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Invalid operation: cannot apply '<' to string and int");
     }
 }

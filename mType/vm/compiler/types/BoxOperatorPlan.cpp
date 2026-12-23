@@ -12,6 +12,18 @@
 
 namespace vm::compiler::types
 {
+    std::string boxOfPrimitive(value::ValueType type)
+    {
+        switch (type)
+        {
+        case value::ValueType::INT: return "Int";
+        case value::ValueType::FLOAT: return "Float";
+        case value::ValueType::BOOL: return "Bool";
+        case value::ValueType::STRING: return "String";
+        default: return "";
+        }
+    }
+
     namespace
     {
         using Op = token::TokenType;
@@ -19,19 +31,6 @@ namespace vm::compiler::types
         bool isBoxClass(const std::string& name)
         {
             return name == "Int" || name == "Float" || name == "Bool" || name == "String";
-        }
-
-        // The box class a primitive operand would be boxed into; "" if none.
-        std::string boxOfPrimitive(value::ValueType type)
-        {
-            switch (type)
-            {
-            case value::ValueType::INT: return "Int";
-            case value::ValueType::FLOAT: return "Float";
-            case value::ValueType::BOOL: return "Bool";
-            case value::ValueType::STRING: return "String";
-            default: return "";
-            }
         }
 
         // The box class of a primitive literal on the left of a box; "" if it

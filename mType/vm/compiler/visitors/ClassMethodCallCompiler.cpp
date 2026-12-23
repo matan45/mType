@@ -7,6 +7,7 @@
 #include <set>
 #include "GenericScopeHelper.hpp"
 #include "ValueFieldWriteBack.hpp"
+#include "../types/BoxOperatorPlan.hpp"
 #include "../types/DeclaredMethods.hpp"
 #include "../types/ObjectMethodFallback.hpp"
 #include "../validation/CompileTimeValidator.hpp"
@@ -143,18 +144,11 @@ namespace vm::compiler::visitors
 
     void ClassCompiler::validatePrimitiveReceiverMethod(ast::MethodCallNode* node)
     {
-        const char* boxClass = nullptr;
-        switch (ctx.typeInference.inferExpressionType(node->getObject()))
+        const std::string boxClass =
+            types::boxOfPrimitive(ctx.typeInference.inferExpressionType(node->getObject()));
+        if (boxClass.empty() || !ctx.env->findClass(boxClass))
         {
-            case value::ValueType::INT: boxClass = "Int"; break;
-            case value::ValueType::FLOAT: boxClass = "Float"; break;
-            case value::ValueType::BOOL: boxClass = "Bool"; break;
-            case value::ValueType::STRING: boxClass = "String"; break;
-            default: return;
-        }
-        if (!ctx.env->findClass(boxClass))
-        {
-            return;  // not imported: the call says so when it runs
+            return;  // no primitive, or its box is not imported: the call says so when it runs
         }
         const auto& arguments = node->getArguments();
         const std::string& methodName = node->getMethodName();

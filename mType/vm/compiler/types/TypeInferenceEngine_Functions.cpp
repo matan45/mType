@@ -1,6 +1,7 @@
 #include "TypeInferenceEngine.hpp"
 #include "UnqualifiedCallTarget.hpp"
 #include "GetClassIntrinsic.hpp"
+#include "BoxOperatorPlan.hpp"
 #include "ObjectMethodFallback.hpp"
 #include "../../../ast/GenericType.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
@@ -213,7 +214,13 @@ namespace vm::compiler::types
         {
             return inferExpressionClassName(objectNode);
         }
-        return ObjectMethodFallback::receiverTypeOf(*environment, inferExpressionClassName(objectNode),
+        std::string receiverType = inferExpressionClassName(objectNode);
+        if (receiverType.empty())
+        {
+            // `"ab".length()` is the box's method, as the call is emitted.
+            receiverType = boxOfPrimitive(inferExpressionType(objectNode));
+        }
+        return ObjectMethodFallback::receiverTypeOf(*environment, receiverType,
                                                     methodCall->getMethodName(), methodCall->getArgumentCount());
     }
 
