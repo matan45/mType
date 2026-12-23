@@ -1,5 +1,6 @@
 #include "LombokBuilderCodegen.hpp"
 #include "LombokAstBuilders.hpp"
+#include "LombokTypeText.hpp"
 
 #include "../../../ast/GenericType.hpp"
 #include "../../../ast/GenericTypeParameter.hpp"
@@ -28,14 +29,15 @@ namespace optimizer::passes::lombok
             std::shared_ptr<GenericType> retType,
             const std::vector<GenericParam>& params,
             std::shared_ptr<ASTNode> body,
-            bool isStatic)
+            bool isStatic,
+            const std::vector<GenericTypeParameter>& typeParameters = {})
         {
             // Not marked synthetic — see LombokCodegen.cpp: synthetic methods
             // land in a separate map the method-existence validator ignores.
             return std::make_unique<MethodNode>(
                 name, std::move(retType), params, std::move(body),
                 isStatic,
-                std::vector<GenericTypeParameter>{},
+                typeParameters,
                 AccessModifier::PUBLIC, /*async*/ false);
         }
 
@@ -44,6 +46,53 @@ namespace optimizer::passes::lombok
         {
             return std::make_unique<NewNode>(className, std::move(args));
         }
+
+        // `name<T, U>` for the type parameters `parameters`, or `name`.
+        std::string typeWith(const std::string& name, const std::vector<GenericTypeParameter>& parameters)
+        {
+            std::string out = name;
+            for (size_t i = 0; i < parameters.size(); ++i)
+            {
+                out += (i == 0 ? "<" : ",") + parameters[i].name;
+            }
+            return parameters.empty() ? out : out + ">";
+        }
+
+        bool isTaken(const std::string& name, const std::vector<GenericTypeParameter>& parameters)
+        {
+            for (const auto& parameter : parameters)
+            {
+                if (parameter.name == name) return true;
+                for (const auto& bound : parameter.constraints)
+                {
+                    if (mentions(bound, name)) return true;
+                }
+            }
+            return false;
+        }
+
+        // The owner's type parameters under other names (T as T1), also inside
+        // their bounds: a static method may not reuse the name of a type
+        // parameter of its class.
+        std::vector<GenericTypeParameter> renamedParameters(const ClassNode* owner)
+        {
+            std::vector<GenericTypeParameter> taken = owner->getGenericParameters();
+            std::vector<GenericTypeParameter> renamed;
+            Bindings names;
+            for (const auto& parameter : owner->getGenericParameters())
+            {
+                size_t number = 1;
+                while (isTaken(parameter.name + std::to_string(number), taken)) ++number;
+                renamed.emplace_back(parameter.name + std::to_string(number), parameter.constraints, parameter.location);
+                taken.push_back(renamed.back());
+                names[parameter.name] = renamed.back().name;
+            }
+            for (auto& parameter : renamed)
+            {
+                for (auto& bound : parameter.constraints) bound = substituteText(bound, names);
+            }
+            return renamed;
+        }
     }
 
     std::unique_ptr<ClassNode> LombokBuilderCodegen::buildBuilderClass(
@@ -51,7 +100,11 @@ namespace optimizer::passes::lombok
         const std::vector<const FieldNode*>& allFields)
     {
         const std::string builderName = builderClassName(owner->getClassName());
+        const auto& typeParameters = owner->getGenericParameters();
         auto builder = std::make_unique<ClassNode>(builderName);
+        builder->setGenericParameters(typeParameters);
+        const std::string builderType = typeWith(builderName, typeParameters);
+        const std::string ownerType = typeWith(owner->getClassName(), typeParameters);
 
         // One mutable field per target field, default-initialized (uninitialized
         // fields are legal in mType and read as null/zero until set fluently).
@@ -75,7 +128,7 @@ namespace optimizer::passes::lombok
 
             builder->addMethod(makeMethod(
                 f->getName(),
-                std::make_shared<GenericType>(builderName),
+                typeFromText(builderType),
                 params,
                 makeBlock(std::move(stmts)),
                 /*isStatic*/ false));
@@ -88,12 +141,12 @@ namespace optimizer::passes::lombok
                 ctorArgs.push_back(makeThisField(f->getName()));
 
             std::vector<std::unique_ptr<ASTNode>> stmts;
-            stmts.push_back(makeReturn(makeNew(owner->getClassName(), std::move(ctorArgs))));
+            stmts.push_back(makeReturn(makeNew(ownerType, std::move(ctorArgs))));
 
             std::vector<GenericParam> params;
             builder->addMethod(makeMethod(
                 "build",
-                std::make_shared<GenericType>(owner->getClassName()),
+                typeFromText(ownerType),
                 params,
                 makeBlock(std::move(stmts)),
                 /*isStatic*/ false));
@@ -105,18 +158,20 @@ namespace optimizer::passes::lombok
     std::unique_ptr<MethodNode> LombokBuilderCodegen::buildBuilderFactory(
         const ClassNode* owner)
     {
-        const std::string builderName = builderClassName(owner->getClassName());
+        const auto typeParameters = renamedParameters(owner);
+        const std::string builderType = typeWith(builderClassName(owner->getClassName()), typeParameters);
 
         std::vector<std::unique_ptr<ASTNode>> noArgs;
         std::vector<std::unique_ptr<ASTNode>> stmts;
-        stmts.push_back(makeReturn(makeNew(builderName, std::move(noArgs))));
+        stmts.push_back(makeReturn(makeNew(builderType, std::move(noArgs))));
 
         std::vector<GenericParam> params;
         return makeMethod(
             "builder",
-            std::make_shared<GenericType>(builderName),
+            typeFromText(builderType),
             params,
             makeBlock(std::move(stmts)),
-            /*isStatic*/ true);
+            /*isStatic*/ true,
+            typeParameters);
     }
 }

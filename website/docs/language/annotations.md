@@ -140,7 +140,10 @@ builder and all-args constructor include the inherited fields.
 
 Generation always **skips a member you already declared** — write your own
 `getName()` or constructor and the matching synthesis is suppressed for it.
-Abstract, `value`, and generic classes are skipped entirely.
+`value` classes are skipped entirely. On an abstract class every annotation but
+`@Builder` works, and its subclasses inherit the members. A generated
+constructor or builder setter takes null only for a field declared nullable
+(`Apple? note`).
 
 ### `@Getter` / `@Setter`
 
@@ -251,7 +254,18 @@ Config c = Config::builder()
 
 `@Builder` emits a companion `ConfigBuilder` class with one fluent setter per
 field plus `build()`, and a static `Config::builder()` factory. It also ensures
-an all-args constructor exists for `build()` to call.
+an all-args constructor exists for `build()` to call. On an abstract class it is
+a compile error: put it on the concrete subclasses, whose builders include the
+inherited fields.
+
+The builder of a generic class takes its type arguments at `builder`:
+
+```mtype
+@Builder
+class Entry<K, V> { public K key; public V value; }
+
+Entry<Apple, Int> e = Entry::builder<Apple, Int>().key(new Apple()).value(5).build();
+```
 
 > These markers drive compile-time synthesis, implemented in the compiler, not in
 > mType source: the language has no runtime metaprogramming. They carry no

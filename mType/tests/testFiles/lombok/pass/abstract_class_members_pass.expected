@@ -1,0 +1,11 @@
+sq 5 3 9
+Shape(label=sq, sides=5)
+0
+b67
+x 0
+true true
+false
+Tagged(tag=x, count=2)
+true false false
+true false
+59997

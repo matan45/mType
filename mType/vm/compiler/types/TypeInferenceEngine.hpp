@@ -395,6 +395,22 @@ namespace vm::compiler::types
         bool inferMethodCallNullable(ast::MethodCallNode* methodCall) const;
         bool inferMemberAccessNullable(ast::MemberAccessNode* memberAccess) const;
 
+        // MYT-727: a member of type `T` may be null on a `Holder<Apple?>`. The
+        // declared type is read through the receiver (applyReceiverTypeArguments);
+        // only the outer `?` counts.
+        bool memberTypeNullable(const std::string& declaredType, const std::string& receiverType,
+                                const std::string& ownerClass) const;
+        bool methodResultNullable(const runtimeTypes::klass::MethodDefinition& method,
+                                  const std::string& receiverType, const std::string& ownerClass) const;
+        bool fieldNullable(const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
+                           const std::string& receiverType, const std::string& fieldName) const;
+        // `super.f` and `super.m(...)`, seen through the `extends` clause.
+        bool superMemberNullable(const ast::ASTNode* node) const;
+        // `await p`: null when the promise is, or when it is a Promise<X?>.
+        bool awaitedValueNullable(ast::ASTNode* promise) const;
+        const bytecode::BytecodeProgram::FunctionMetadata* nullableOverloadMetadata(
+            const std::string& qualifiedName) const;
+
         // The type and class name of the binary operations inferred during
         // one outermost inference of a binary operation. Inferring `a + b`
         // asks for each operand's type, and BoxOperatorPlan and the class-name

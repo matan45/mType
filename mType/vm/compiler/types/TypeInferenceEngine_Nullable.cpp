@@ -1,7 +1,9 @@
 #include "TypeInferenceEngine.hpp"
+#include "DeclaredParent.hpp"
 #include "NullFactKey.hpp"
 #include "GetClassIntrinsic.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
+#include "../../../types/TypeSubstitutionService.hpp"
 #include "../../../ast/nodes/expressions/IntegerNode.hpp"
 #include "../../../ast/nodes/expressions/FloatNode.hpp"
 #include "../../../ast/nodes/expressions/StringNode.hpp"
@@ -19,6 +21,7 @@
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/classes/SuperMemberAccessNode.hpp"
+#include "../../../ast/nodes/classes/SuperMethodCallNode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 
@@ -72,65 +75,139 @@ namespace vm::compiler::types
             return false;  // MYT-547: every value has a Class
         }
 
-        std::string className = resolveMethodCallReceiverClassName(methodCall);
-        if (!className.empty())
+        const std::string className = resolveMethodCallReceiverClassName(methodCall);
+        if (className.empty())
         {
-            std::string qualifiedName = className + "::" + methodCall->getMethodName();
-            const auto* funcMeta = program.getFunction(qualifiedName);
+            return false;
+        }
+        const auto* funcMeta = nullableOverloadMetadata(className + "::" + methodCall->getMethodName());
+        if (funcMeta && !funcMeta->returnType.empty())
+        {
+            return memberTypeNullable(
+                applyGenericMethodReturnSubstitutions(funcMeta->returnType, methodCall, funcMeta->genericTypeParameters),
+                className, metadataOwnerClassName(funcMeta));
+        }
+        if (auto methodDef = resolveEnvironmentMethodCall(methodCall))
+        {
+            const std::string ownerClass = methodOwnerClassName(className, methodDef);
+            return methodResultNullable(*methodDef, className, ownerClass) ||
+                   memberTypeNullable(getMethodDefinitionReturnTypeName(methodDef, methodCall), className, ownerClass);
+        }
+        return interfaceMethodReturnNullable(className, methodCall).value_or(false);
+    }
 
-            // Overload prefix-match: conservative — if any overload returns
-            // nullable, treat the whole call as potentially-nullable.
-            if (!funcMeta)
+    const bytecode::BytecodeProgram::FunctionMetadata* TypeInferenceEngine::nullableOverloadMetadata(
+        const std::string& qualifiedName) const
+    {
+        if (const auto* exact = program.getFunction(qualifiedName))
+        {
+            return exact;
+        }
+        // Overload prefix-match: conservative — if any overload returns
+        // nullable, treat the whole call as potentially-nullable.
+        const bytecode::BytecodeProgram::FunctionMetadata* found = nullptr;
+        const std::string prefix = qualifiedName + "/";
+        for (const auto& [name, metadata] : program.getFunctions())
+        {
+            if (name.find(prefix) != 0)
             {
-                const auto& allFunctions = program.getFunctions();
-                std::string prefix = qualifiedName + "/";
-                for (const auto& [name, metadata] : allFunctions)
-                {
-                    if (name.find(prefix) == 0 || name == qualifiedName)
-                    {
-                        if (!funcMeta)
-                        {
-                            funcMeta = &metadata;
-                        }
-                        else if (!::types::TypeConversionUtils::isNullableType(funcMeta->returnType)
-                                 && ::types::TypeConversionUtils::isNullableType(metadata.returnType))
-                        {
-                            funcMeta = &metadata;
-                        }
-                    }
-                }
+                continue;
             }
-
-            if (funcMeta && !funcMeta->returnType.empty())
+            if (!found || (!::types::TypeConversionUtils::isNullableType(found->returnType) &&
+                           ::types::TypeConversionUtils::isNullableType(metadata.returnType)))
             {
-                return ::types::TypeConversionUtils::isNullableType(funcMeta->returnType);
+                found = &metadata;
             }
         }
+        return found;
+    }
 
-        if (!className.empty())
+    bool TypeInferenceEngine::memberTypeNullable(const std::string& declaredType, const std::string& receiverType,
+                                                 const std::string& ownerClass) const
+    {
+        return ::types::TypeConversionUtils::isNullableType(
+            applyReceiverTypeArguments(declaredType, receiverType, ownerClass));
+    }
+
+    bool TypeInferenceEngine::methodResultNullable(const runtimeTypes::klass::MethodDefinition& method,
+                                                   const std::string& receiverType,
+                                                   const std::string& ownerClass) const
+    {
+        // MYT-608: the declared `?`, kept at registration whatever the
+        // compile order (the unified return type drops it).
+        if (method.isReturnNullable())
         {
-            auto methodDef = resolveEnvironmentMethodCall(methodCall);
-            if (methodDef)
+            return true;
+        }
+        const auto returnType = method.getUnifiedReturnType();
+        return returnType &&
+               (returnType->isNullable() || memberTypeNullable(returnType->toString(), receiverType, ownerClass));
+    }
+
+    bool TypeInferenceEngine::fieldNullable(const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
+                                            const std::string& receiverType, const std::string& fieldName) const
+    {
+        auto owner = classDef->getFieldOwnerInHierarchy(fieldName, classDef);
+        auto field = owner ? owner->getField(fieldName) : nullptr;
+        if (!field)
+        {
+            return false;
+        }
+        // MYT-608: the field's declared `?` (own or inherited); the unified
+        // field type drops it. Unknown (loaded from metadata) reads as non-null.
+        if (field->getDeclaredNullability() == runtimeTypes::klass::FieldNullability::Nullable)
+        {
+            return true;
+        }
+        return field->getUnifiedType() &&
+               memberTypeNullable(field->getUnifiedType()->toString(), receiverType, owner->getName());
+    }
+
+    bool TypeInferenceEngine::superMemberNullable(const ast::ASTNode* node) const
+    {
+        auto parent = currentClassNode && environment ? declaredParentClass(*environment, *currentClassNode) : nullptr;
+        if (!parent)
+        {
+            return false;
+        }
+        const std::string self = currentClassNode->getClassName();
+        if (const auto* access = dynamic_cast<const ast::SuperMemberAccessNode*>(node))
+        {
+            return fieldNullable(parent, self, access->getMemberName());
+        }
+        const auto* call = dynamic_cast<const ast::nodes::classes::SuperMethodCallNode*>(node);
+        for (auto cls = parent; call && cls; cls = cls->getParentClass())
+        {
+            // The overload is not resolved here, so all of the arity must agree.
+            bool found = false;
+            for (const auto& method : cls->getAllInstanceMethodOverloads(call->getMethodName()))
             {
-                // MYT-608: the declared `?`, kept at registration whatever the
-                // compile order (the unified return type drops it).
-                if (methodDef->isReturnNullable())
+                if (method->getParameters().size() != call->getArgumentCount() + 1)
                 {
-                    return true;
+                    continue;
                 }
-                if (auto returnType = methodDef->getUnifiedReturnType())
+                if (!methodResultNullable(*method, self, cls->getName()))
                 {
-                    return returnType->isNullable();
+                    return false;
                 }
-                return false;
+                found = true;
             }
-            if (auto signatureNullable = interfaceMethodReturnNullable(className, methodCall))
+            if (found)
             {
-                return *signatureNullable;
+                return true;
             }
         }
-
         return false;
+    }
+
+    bool TypeInferenceEngine::awaitedValueNullable(ast::ASTNode* promise) const
+    {
+        if (inferExpressionNullable(promise))
+        {
+            return true;
+        }
+        const auto promised = ::types::TypeSubstitutionService().extractTypeArguments(inferExpressionClassName(promise));
+        return promised.size() == 1 && ::types::TypeConversionUtils::isNullableType(promised.front());
     }
 
     std::optional<bool> TypeInferenceEngine::interfaceMethodReturnNullable(
@@ -160,8 +237,15 @@ namespace vm::compiler::types
                         return signature.returnNullable;
                     }
                     // MYT-499: `T last()` of a `Source<Apple?>` returns `Apple?`.
-                    return ::types::TypeConversionUtils::isNullableType(applyReceiverTypeArguments(
-                        signature.returnType->toString(), interfaceName, interfaceDef->getName()));
+                    std::vector<std::string> typeParameters;
+                    for (const auto& parameter : signature.genericParameters)
+                    {
+                        typeParameters.push_back(parameter.name);
+                    }
+                    return memberTypeNullable(
+                        applyGenericMethodReturnSubstitutions(signature.returnType->toString(), methodCall,
+                                                              typeParameters),
+                        interfaceName, interfaceDef->getName());
                 }
             }
             for (const auto& parent : interfaceDef->getExtendedInterfaces())
@@ -197,12 +281,7 @@ namespace vm::compiler::types
                 ::types::TypeConversionUtils::stripNullable(className)));
             if (classDef)
             {
-                // MYT-608: the field's declared `?` (own or inherited); the
-                // unified field type drops it. Unknown (loaded from metadata)
-                // reads as non-null.
-                auto field = classDef->getFieldInHierarchy(memberAccess->getMemberName());
-                return field &&
-                       field->getDeclaredNullability() == runtimeTypes::klass::FieldNullability::Nullable;
+                return fieldNullable(classDef, className, memberAccess->getMemberName());
             }
         }
         return false;
@@ -215,12 +294,11 @@ namespace vm::compiler::types
             return std::nullopt;
         }
         auto classDef = environment->findClass(currentClassNode->getClassName());
-        auto field = classDef ? classDef->getFieldInHierarchy(name) : nullptr;
-        if (!field)
+        if (!classDef || !classDef->getFieldInHierarchy(name))
         {
             return std::nullopt;
         }
-        return field->getDeclaredNullability() == runtimeTypes::klass::FieldNullability::Nullable;
+        return fieldNullable(classDef, currentClassNode->getClassName(), name);
     }
 
     std::string TypeInferenceEngine::canonicalNullKey(const std::string& key) const
@@ -252,10 +330,15 @@ namespace vm::compiler::types
 
         if (dynamic_cast<ast::NewNode*>(node) ||
             dynamic_cast<ast::LambdaNode*>(node) ||
-            dynamic_cast<ast::ArrayLiteralNode*>(node) ||
-            dynamic_cast<ast::SuperMemberAccessNode*>(node))
+            dynamic_cast<ast::ArrayLiteralNode*>(node))
         {
             return false;
+        }
+
+        if (dynamic_cast<ast::SuperMemberAccessNode*>(node) ||
+            dynamic_cast<ast::nodes::classes::SuperMethodCallNode*>(node))
+        {
+            return superMemberNullable(node);
         }
 
         if (dynamic_cast<ast::BinaryOpNode*>(node) ||
@@ -289,7 +372,10 @@ namespace vm::compiler::types
             const auto* funcMeta = program.getFunction(callNameInContext(funcCall));
             if (funcMeta && !funcMeta->returnType.empty())
             {
-                return ::types::TypeConversionUtils::isNullableType(funcMeta->returnType);
+                // `T` returned by `id<Apple?>(x)` is an `Apple?`.
+                const auto bound = substituteCallTypeArguments(
+                    funcMeta->returnType, funcMeta->genericTypeParameters, funcCall->getGenericTypeArguments());
+                return ::types::TypeConversionUtils::isNullableType(bound.value_or(funcMeta->returnType));
             }
             return false;
         }
@@ -309,7 +395,7 @@ namespace vm::compiler::types
             auto* innerExpr = awaitExpr->getExpressionPtr();
             if (innerExpr)
             {
-                return inferExpressionNullable(innerExpr);
+                return awaitedValueNullable(innerExpr);
             }
         }
 

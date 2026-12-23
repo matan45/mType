@@ -299,7 +299,11 @@ namespace vm::compiler::visitors
             }
 
             // Null-safety: reject nullable values passed to non-nullable parameters.
-            bool expectedIsNullable = (i < funcMetadata->parameterNullable.size() && funcMetadata->parameterNullable[i]);
+            // The `T x` of a call `id<Apple?>(null)` is an `Apple?`.
+            const bool expectedIsNullable =
+                (i < funcMetadata->parameterNullable.size() && funcMetadata->parameterNullable[i]) ||
+                ::types::TypeConversionUtils::isNullableType(expectedType);
+            expectedType = ::types::TypeConversionUtils::stripNullable(expectedType);
             if (!expectedIsNullable)
             {
                 bool isGenericParam = ::types::TypeConversionUtils::isGenericTypeParameter(expectedType);

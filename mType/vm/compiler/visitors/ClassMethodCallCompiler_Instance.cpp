@@ -480,7 +480,9 @@ namespace vm::compiler::visitors
                     // Method- and class-level bindings are both in the top
                     // map (MYT-603); nested parameters resolve too, e.g.
                     // Predicate<T> on Stream<Int> -> Predicate<Int>.
-                    expectedType = ctx.resolveGenericType(expectedType);
+                    // Without the `?` of a `Holder<Int?>`: its `T` takes a boxed
+                    // int like `Int` does (MYT-727).
+                    expectedType = ::types::TypeConversionUtils::stripNullable(ctx.resolveGenericType(expectedType));
 
                     value::ValueType argType = ctx.typeInference.inferExpressionType(arguments[i].get());
 

@@ -46,7 +46,8 @@ namespace vm::compiler::visitors
         const auto& sizeExpressions = node->getSizeExpressions();
         size_t dimensionCount = node->getDimensionCount();
 
-        const std::string elementTypeName = node->getElementTypeInfo().toString();
+        const std::string elementTypeName =
+            ::types::TypeConversionUtils::eraseNullableArguments(node->getElementTypeInfo().toString());
 
         if (dimensionCount == 1) {
             // Single-dimensional array: new Type[size]

@@ -17,11 +17,12 @@ namespace mtype::lsp::analysis
     {
         // MYT-361 — strip whitespace so generic-arg formatting differences
         // ("List<String, Int>" vs "List<String,Int>") don't break equality.
+        // As in the engine, a nested `?` does not count (`Bag<Apple?>`).
         std::string normalizeTypeString(const std::string& typeStr)
         {
             std::string normalized;
             normalized.reserve(typeStr.size());
-            for (char c : typeStr) {
+            for (char c : ::types::TypeConversionUtils::eraseNullableArguments(typeStr)) {
                 if (c != ' ') normalized += c;
             }
             return normalized;

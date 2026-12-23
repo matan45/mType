@@ -1,4 +1,5 @@
 #include "LibraryTestSuite.hpp"
+#include "../testFramework/LibraryStubConsumer.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -19,12 +20,7 @@
 #include "../../project/mtclib/MtcLibFormat.hpp"
 #include "../../services/ScriptAPI.hpp"
 #include "../../services/ScriptInterpreter.hpp"
-#include "../../services/ImportManager.hpp"
-#include "../../services/OptimizationService.hpp"
-#include "../../lexer/Lexer.hpp"
-#include "../../parser/Parser.hpp"
 #include "../../types/RecordedType.hpp"
-#include "../../vm/compiler/BytecodeCompiler.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../vm/bytecode/BytecodeProgram.hpp"
 
@@ -240,38 +236,6 @@ namespace tests::testSuite
                             loader + ": Source." + signature.name + " parameter type");
                 }
             }
-        }
-
-        // Consumer source compiled against a library's stubs, as ProjectBuilder
-        // compiles a project that depends on a .mtcLib. The error text, or ""
-        // when it compiles.
-        std::string compileAgainstStubs(const BytecodeProgram& libraryProgram, const std::string& consumerPath)
-        {
-            require(fs::exists(consumerPath), "consumer not found at: " + consumerPath);
-            environment::EnvironmentBuilder envBuilder;
-            auto env = envBuilder.build();
-            project::mtclib::LibrarySymbolProvider::registerLibrarySymbols(libraryProgram, env);
-
-            auto importManager = std::make_unique<services::ImportManager>();
-            importManager->setCurrentFilePath(consumerPath);
-            services::ImportManager* imports = importManager.get();
-            lexer::Lexer lex(consumerPath);
-            parser::Parser parser(lex, std::move(importManager));
-            try
-            {
-                auto ast = parser.parseProgram();
-                env->setImportManager(imports);
-                imports->resolveAllImports(ast.get());
-                services::OptimizationService optimizer;
-                ast = optimizer.applyOptimizations(std::move(ast), env);
-                vm::compiler::BytecodeCompiler compiler(env, true);
-                compiler.compile(ast.get());
-            }
-            catch (const std::exception& e)
-            {
-                return e.what();
-            }
-            return "";
         }
     }
 

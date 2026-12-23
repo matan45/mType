@@ -48,7 +48,7 @@ namespace runtimeTypes::klass
     {
         // A subclass implements everything its ancestors implement. The static
         // type checker already resolves interface assignability across the
-        // parent chain (TypeConstraintValidator::collectInterfacesFromClass);
+        // parent chain (SupertypeProjector);
         // walking here keeps the runtime/host answer consistent with it.
         if (implementsInterfaceOwnLevel(interfaceName, registry)) {
             return true;

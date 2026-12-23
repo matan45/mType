@@ -860,5 +860,25 @@ namespace tests::testSuite
                         errorPath + "objectMethodAritySuper.mt",
                         TestType::ERROR_EXPECTED,
                         "Method 'equals' expects 1 parameter(s) but got 0");
+
+        // === A static method may not hide an inherited instance method, nor the reverse ===
+        addOutputVerificationTest("Static Method Beside An Instance Method",
+                        passPath + "staticBesideInstance.mt");
+        addTestFromFile("Static Method Over An Instance Method",
+                        errorPath + "staticOverInstance.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Static method 'm' in class 'Sub' cannot replace the instance method of 'Base'");
+        addTestFromFile("Instance Method Over A Static Method",
+                        errorPath + "instanceOverStatic.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'm' in class 'Sub' cannot replace the static method of 'Base'");
+        addTestFromFile("Static Method Over A Generic Instance Method",
+                        errorPath + "staticOverGenericInstance.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Static method 'put' in class 'Apples' cannot replace the instance method of 'Shelf'");
+        addTestFromFile("Static toString()",
+                        errorPath + "staticToString.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Static method 'toString' in class 'Label' cannot replace the instance method of 'Object'");
     }
 }

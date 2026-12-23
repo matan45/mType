@@ -8,6 +8,7 @@
 #include "../../types/TypeConversionBridge.hpp"
 #include "analysis/NestedReferenceCollector.hpp"
 #include "registration/InterfaceMetadataBuilder.hpp"
+#include "validation/TypeUseBoundsPass.hpp"
 #include "visitors/GenericScopeHelper.hpp"
 #include <stdexcept>
 
@@ -153,6 +154,9 @@ namespace vm::compiler
 
         // Fourth, establish parent-child relationships
         linkParentClasses(root);
+
+        // MYT-731: bounds need every class and its parents, imported ones too.
+        validation::TypeUseBoundsPass::requireBounds(*environment, root);
 
         // Fifth, validate field initialization dependencies (detect circular references)
         fieldInitValidator->validateFieldInitializations(root);
@@ -314,8 +318,8 @@ namespace vm::compiler
     void BytecodeCompiler::linkParentClasses(ast::ASTNode* node)
     {
         classRegistrar.linkParentClasses(node);
-        // MYT-594/595: the implements-check needs every parent link and its
+        // MYT-594/595/732: the override and implements checks need every parent link and its
         // type substitutions in place, including for imported classes.
-        classRegistrar.validateImplementedInterfaces(node);
+        classRegistrar.validateInheritedContracts(node);
     }
 }
