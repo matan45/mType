@@ -1296,7 +1296,7 @@ namespace tests::testSuite
                         passPath + "typeTestOverTypeParameter.mt");
         addMtcRoundTripTest("Type Test Over A Type Parameter (.mtc)",
                         passPath + "typeTestOverTypeParameter.mt");
-        addOutputVerificationTest("Type Test Over An Unknown Type Parameter",
+        addOutputVerificationTest("Type Test Over The Type Parameter Of A Returned Function",
                         passPath + "typeTestUnknownTypeParameter.mt");
 
         // A bound that names no type was satisfied by every type argument.

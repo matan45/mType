@@ -1,6 +1,6 @@
 known true false
 known in a generic caller true false
-unknown false false
-unknown in a generic caller false
-made unknown true false true
-20000
+returned true false
+returned in a generic caller false
+made returned true true true
+2000020000
