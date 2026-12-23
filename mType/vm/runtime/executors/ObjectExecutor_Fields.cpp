@@ -21,7 +21,8 @@ namespace vm::runtime
 
         if (value::isInt(objectValue) ||
             value::isFloat(objectValue) ||
-            value::isBool(objectValue)) {
+            value::isBool(objectValue) ||
+            value::isAnyString(objectValue)) {
             objectValue = autoBoxPrimitive(objectValue, environment);
         }
 

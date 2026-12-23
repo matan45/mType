@@ -168,7 +168,10 @@ namespace vm::jit
 
         void jit_box_null(value::Value* dest)
         {
-            *dest = std::monostate{};
+            // The interpreter's null. An empty (void) Value also tests as
+            // null, but in a field it means "never assigned", and a content
+            // hash or comparison tells the two apart.
+            *dest = nullptr;
         }
 
         void jit_locals_init(value::Value* base, size_t count)
