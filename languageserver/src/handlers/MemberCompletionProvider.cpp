@@ -186,6 +186,24 @@ namespace mtype::lsp
                                 cls ? cls->getClassName() : std::string{}, &context);
     }
 
+    std::vector<CompletionItem> MemberCompletionProvider::getBareMemberCompletions(
+        const std::string& uri,
+        const Position& position,
+        const CompletionContext& context)
+    {
+        std::vector<CompletionItem> items;
+        const auto* cls = context.scope.enclosingClass;
+        if (!cls) return items;
+        const ReceiverTypeResolver resolver(context.environment, &context.parse.roots,
+                                            position.line, position.character, &context.scope);
+        for (const auto& [type, isStatic] : resolver.bareMemberSources()) {
+            auto members = getMembersOfType(uri, type, /*typeArgs*/ {}, isStatic, cls->getClassName(), &context);
+            items.insert(items.end(), std::make_move_iterator(members.begin()),
+                         std::make_move_iterator(members.end()));
+        }
+        return items;
+    }
+
     std::vector<CompletionItem> MemberCompletionProvider::getMemberCompletions(
         const std::string& uri,
         const std::string& objectName,

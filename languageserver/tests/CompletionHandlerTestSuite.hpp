@@ -27,4 +27,8 @@ void registerMyt555CompletionTests(LspTestHarness& harness);
 // (CompletionHandlerTestSuite_Myt556.cpp).
 void registerMyt556CompletionTests(LspTestHarness& harness);
 
+// MYT-718 — members offered for a bare name in a class
+// (CompletionHandlerTestSuite_Myt718.cpp).
+void registerMyt718CompletionTests(LspTestHarness& harness);
+
 } // namespace mtype::lsp::test

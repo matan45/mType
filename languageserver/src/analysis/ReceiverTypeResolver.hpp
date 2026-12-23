@@ -96,6 +96,15 @@ public:
     // parameter of that name wins, or the cursor isn't inside a class member.
     std::optional<analysis::FieldHit> bareFieldHit(const std::string& name) const;
 
+    // MYT-718 — whose members a bare name inside a member of a class can mean:
+    // the class itself in an instance method or constructor, and the statics
+    // of the class and each ancestor. Empty outside a class.
+    struct BareMemberSource {
+        std::string type;
+        bool isStatic = false;
+    };
+    std::vector<BareMemberSource> bareMemberSources() const;
+
     // MYT-718 — the methods a bare `name(...)` inside a member of a class can
     // call, as the compiler decides it (UnqualifiedCallTarget): in an instance
     // method the class's own, inherited and Object's methods, from anywhere in
