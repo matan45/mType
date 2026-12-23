@@ -144,6 +144,8 @@ namespace vm::runtime
 
         // Per-receiver-shape instanceof helpers, dispatched from
         // checkInstanceofObject.
+        // Spacing aside: a source writes `Pair<A, B>[]`, an array records `Pair<A,B>`.
+        static bool isSameArrayType(const std::string& arrayType, const std::string& targetType);
         static bool checkInstanceofArray(
             const value::Value& val,
             const std::string& targetTypeName);

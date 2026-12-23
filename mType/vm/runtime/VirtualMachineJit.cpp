@@ -12,6 +12,7 @@
 #include "../bytecode/OpCode.hpp"
 #include "../../environment/Environment.hpp"
 #include "../../environment/registry/ClassRegistry.hpp"
+#include "utils/TypeArgResolution.hpp"
 
 namespace vm::runtime
 {
@@ -140,8 +141,8 @@ namespace vm::runtime
         {
             throw errors::RuntimeException("JIT multi-array fallback: no program loaded");
         }
-        const std::string& elementTypeName =
-            namesProgram->getConstantPool().getString(typeNameIndex);
-        return ArrayExecutor::buildMultiArray(elementTypeName, dimensions, totalDimensions);
+        const std::string& writtenType = namesProgram->getConstantPool().getString(typeNameIndex);
+        const auto boundType = utils::resolvedElementType(writtenType, callStack);
+        return ArrayExecutor::buildMultiArray(boundType ? *boundType : writtenType, dimensions, totalDimensions);
     }
 }

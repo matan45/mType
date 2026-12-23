@@ -1420,6 +1420,12 @@ namespace tests::testSuite
                         passPath + "equalsOfTypeParameter.mt");
         addMtcRoundTripTest("Equals Of A Type Parameter Runs For Its Type Argument (.mtc)",
                         passPath + "equalsOfTypeParameter.mt");
+        addOutputVerificationTest("An Array Of A Type Parameter Knows Its Element Type",
+                        passPath + "arrayOfTypeParameter.mt");
+        addMtcRoundTripTest("An Array Of A Type Parameter Knows Its Element Type (.mtc)",
+                        passPath + "arrayOfTypeParameter.mt");
+        addOutputVerificationTest("An Array Of A Parameterized Type Takes Its Subtypes",
+                        passPath + "arrayElementSubtypes.mt");
         addOutputVerificationTest("A Type Parameter Widens To Object And Its Bounds",
                         passPath + "typeParameterWidens.mt");
         addTestFromFile("A Type Parameter Is Not Another Type",

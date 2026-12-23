@@ -36,7 +36,7 @@ namespace vm::runtime
 
         for (auto it = callStack.rbegin(); it != callStack.rend(); ++it) {
             if (auto resolved = utils::resolveTypeParamInFrame(*it, paramName)) {
-                return *resolved;
+                return std::move(*resolved);
             }
         }
 
@@ -212,7 +212,7 @@ namespace vm::runtime
             if (value::isNativeArray(val)) {
                 auto arr = value::asNativeArray(val);
                 std::string fullName = arr->getElementTypeName() + "[]";
-                if (fullName == targetTypeName) {
+                if (isSameArrayType(fullName, targetTypeName)) {
                     return val;
                 }
                 utils::ErrorLocationHelper::throwUserException(context, environment,

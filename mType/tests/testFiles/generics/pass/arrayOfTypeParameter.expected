@@ -1,0 +1,12 @@
+function true false false | false true false
+nullable true false false
+array false false true
+grid false false true | false false true
+lambda false true false
+class true false false
+inherited true false false
+pairs true false
+cast 1
+pairs true
+list true false false
+10000

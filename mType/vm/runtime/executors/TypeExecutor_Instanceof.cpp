@@ -43,6 +43,14 @@ namespace vm::runtime
         return false;
     }
 
+    bool TypeExecutor::isSameArrayType(const std::string& arrayType, const std::string& targetType)
+    {
+        return arrayType == targetType ||
+               (arrayType.find('<') != std::string::npos &&
+                ::types::TypeConversionUtils::canonicalTypeName(arrayType) ==
+                    ::types::TypeConversionUtils::canonicalTypeName(targetType));
+    }
+
     bool TypeExecutor::checkInstanceofArray(
         const value::Value& val,
         const std::string& targetTypeName)
@@ -55,8 +63,7 @@ namespace vm::runtime
         }
         if (value::isNativeArray(val)) {
             auto arr = value::asNativeArray(val);
-            std::string fullName = arr->getElementTypeName() + "[]";
-            return fullName == targetTypeName;
+            return isSameArrayType(arr->getElementTypeName() + "[]", targetTypeName);
         }
         std::string multiDimFullName = reconstructMultiArrayTypeName(val);
         if (!multiDimFullName.empty()) {

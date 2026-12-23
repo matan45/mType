@@ -1,4 +1,5 @@
 #include "ArrayExecutor.hpp"
+#include "../utils/TypeArgResolution.hpp"
 #include "ObjectExecutor.hpp"
 #include "../utils/NullAccessMessages.hpp"
 #include "../utils/NullCheckUtils.hpp"
@@ -42,7 +43,9 @@ namespace vm::runtime
 
     void ArrayExecutor::handleNewArray(const bytecode::BytecodeProgram::Instruction& instr) {
         // Get element type name from constant pool
-        const std::string& elementTypeName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
+        const std::string& writtenType = context.program->getConstantPool().getString(instr.inlineOperands[0]);
+        const auto boundType = utils::resolvedElementType(writtenType, context.callStack);
+        const std::string& elementTypeName = boundType ? *boundType : writtenType;
 
         // Pop array size from stack
         value::Value sizeVal = context.stackManager->pop();
@@ -65,7 +68,9 @@ namespace vm::runtime
 
     void ArrayExecutor::handleNewArrayMulti(const bytecode::BytecodeProgram::Instruction& instr) {
         // Get element type name from constant pool
-        const std::string& elementTypeName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
+        const std::string& writtenType = context.program->getConstantPool().getString(instr.inlineOperands[0]);
+        const auto boundType = utils::resolvedElementType(writtenType, context.callStack);
+        const std::string& elementTypeName = boundType ? *boundType : writtenType;
         // Compiler emits: [typeIndex, dimensionCount (total), specifiedDimensions]
         size_t totalDimensions = instr.inlineOperands[1];
         size_t specifiedDimensions = instr.numOperands() > 2 ? instr.inlineOperands[2] : totalDimensions;

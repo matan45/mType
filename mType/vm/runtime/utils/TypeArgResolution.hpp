@@ -24,6 +24,7 @@
 #include "InheritedTypeBindings.hpp"
 #include "../context/ExecutionContext.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 #include "../../../value/ObjectInstance.hpp"
 
 namespace vm::runtime::utils
@@ -228,7 +229,22 @@ namespace vm::runtime::utils
         }
     }
 
-    // The same for bindings that must stay unchanged (the JIT's per-site
+    // The element type `new T[n]` creates in the running call, spelled as
+    // `new Apple[n]` spells it (no `?`); nullopt when `written` stands.
+    inline std::optional<std::string> resolvedElementType(const std::string& written,
+                                                          const std::vector<CallFrame>& callStack)
+    {
+        const CallFrame* frame = bindingFrame(callStack);
+        const auto resolved = frame ? resolveForwardedTypeArg(*frame, written) : std::nullopt;
+        if (!resolved || *resolved == written)
+        {
+            return std::nullopt;
+        }
+        return ::types::TypeConversionUtils::stripNullable(
+            ::types::TypeConversionUtils::eraseNullableArguments(*resolved));
+    }
+
+    // resolveCreationTypeArgs for bindings that must stay unchanged (the JIT's per-site
     // cache): a resolved copy only when an argument takes a frame binding,
     // so a creation with concrete arguments (`new Box<Int>()`) copies
     // nothing (a per-creation copy cost box_unbox_hot 23%).

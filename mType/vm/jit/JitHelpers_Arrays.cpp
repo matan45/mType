@@ -23,6 +23,7 @@
 #include "../runtime/utils/NullAccessMessages.hpp"
 #include "../runtime/utils/NullCheckUtils.hpp"
 #include "ic/InlineCacheTable.hpp"
+#include "../runtime/utils/TypeArgResolution.hpp"
 
 namespace vm::jit
 {
@@ -34,7 +35,10 @@ namespace vm::jit
     {
         if (size < 0)
             return jit_raise_negative_array_size(ctx, size, ip, /*isDimension=*/0);
-        const std::string& elementTypeName = ctx->program->getConstantPool().getString(typeIndex);
+        const std::string& writtenType = ctx->program->getConstantPool().getString(typeIndex);
+        const auto boundType = ctx->vm
+            ? vm::runtime::utils::resolvedElementType(writtenType, ctx->vm->getCallStack()) : std::nullopt;
+        const std::string& elementTypeName = boundType ? *boundType : writtenType;
         value::ValueType elemType = types::TypeConversionUtils::stringToValueType(elementTypeName);
         auto array = std::make_shared<value::NativeArray>(
             static_cast<size_t>(size), elemType, elementTypeName);
