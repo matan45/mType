@@ -145,14 +145,20 @@ std::vector<SignatureInfo> SignatureHelpHandler::collect(const std::string& uri,
 std::vector<SignatureInfo> SignatureHelpHandler::functionSignatures(const Resolution& at,
                                                                     const analysis::CallSite& site) const {
     std::vector<SignatureInfo> out;
+    // Inside a class, `m(x)` names the class's own or an inherited method
+    // before a free function (MYT-718), which only another arity reaches.
+    const ReceiverTypeResolver resolver(at.env, at.roots, at.line, at.character, at.scope);
+    for (const auto& hit : resolver.bareMethodHits(site.name)) out.push_back(fromMethod(hit));
+    const auto isTaken = [methods = out](std::size_t arity) {
+        return std::any_of(methods.begin(), methods.end(), [arity](const SignatureInfo& method) {
+            return method.parameters.size() == arity;
+        });
+    };
     if (auto functions = at.env->getFunctionRegistry()) {
         for (const auto& fn : functions->getAllFunctionOverloads(site.name)) {
-            if (fn) out.push_back(fromFunction(*fn));
+            if (fn && !isTaken(fn->getParameters().size())) out.push_back(fromFunction(*fn));
         }
     }
-    if (!out.empty()) return out;
-    // Inside a class, `m(x)` may name its own method (MYT-608 / MYT-611).
-    out = methodsOf(*at.env, receiverType(at, "this"), site.name, analysis::MemberScope::Instance);
     if (!out.empty()) return out;
     if (const auto* builtin = analysis::findBuiltinSignature(site.name)) out.push_back(fromBuiltin(*builtin));
     return out;

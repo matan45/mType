@@ -96,6 +96,13 @@ public:
     // parameter of that name wins, or the cursor isn't inside a class member.
     std::optional<analysis::FieldHit> bareFieldHit(const std::string& name) const;
 
+    // MYT-718 — the methods a bare `name(...)` inside a member of a class can
+    // call, as the compiler decides it (UnqualifiedCallTarget): in an instance
+    // method the class's own, inherited and Object's methods, from anywhere in
+    // the class its own and inherited statics; never a parent's private one.
+    // They win over a free function. Empty outside a class.
+    std::vector<analysis::MethodHit> bareMethodHits(const std::string& name) const;
+
     // MYT-533 — a receiver typed by a type parameter of the enclosing method,
     // function or class, erased to what its members are looked up on: the
     // first `extends` bound, else Object (the compiler dispatches a call on a

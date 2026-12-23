@@ -178,6 +178,10 @@ namespace vm::compiler::types
         // static call inside a class is "S::m" (UnqualifiedCallTarget).
         std::string callNameInContext(ast::FunctionCallNode* funcCall) const;
 
+        // MYT-718: `this.m(...)` for a bare call of an inherited method, which
+        // has that call's type; nullptr for any other call.
+        ast::MethodCallNode* inheritedCall(ast::FunctionCallNode* funcCall) const;
+
         const bytecode::BytecodeProgram::FunctionMetadata* findCallMetadata(
             const std::string& callName,
             size_t argCount,

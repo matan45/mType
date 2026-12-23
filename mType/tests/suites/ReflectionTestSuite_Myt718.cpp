@@ -462,11 +462,15 @@ namespace tests::testSuite
         addMtcRoundTripTest("MYT-718 Import Free (.mtc)", passPath + "myt718ImportFree.mt");
         addOutputVerificationTest("MYT-718 Import Free Hot", passPath + "myt718ImportFreeHot.mt");
         addOutputVerificationTest("MYT-718 Only A Module Calls", passPath + "myt718ModuleOnly.mt");
+        addOutputVerificationTest("MYT-718 Bare getClass()", passPath + "myt718BareGetClass.mt");
+        addMtcRoundTripTest("MYT-718 Bare getClass() (.mtc)", passPath + "myt718BareGetClass.mt");
 
         // === MYT-718: programs that need nothing are unchanged ===
         addOutputVerificationTest("MYT-718 Explicit Import, Two Spellings", passPath + "myt718ExplicitImport.mt");
         addOutputVerificationTest("MYT-718 No Call Keeps Names Free", passPath + "myt718NoCallKeepsNames.mt");
         addOutputVerificationTest("MYT-718 Annotation Name Is Free", passPath + "myt718AnnotationNameIsFree.mt");
+        addOutputVerificationTest("MYT-718 Static getClass() Needs No Import",
+                                  passPath + "myt718StaticGetClassNeedsNoImport.mt");
 
         // === MYT-718: where the library is looked for ===
         addInterpreterCallbackTest("MYT-718 Library Search Order", "", checkRootOrder);
@@ -476,6 +480,8 @@ namespace tests::testSuite
         addInterpreterCallbackTest("MYT-718 Alias Opens Only Its Folder", "", checkAliasStaysContained);
 
         // === MYT-718: errors ===
+        addTestFromFile("MYT-718 Bare getClass() In A Static Method", errorPath + "myt718BareGetClassInStatic.mt",
+                        TestType::ERROR_EXPECTED, "Function 'getClass' not found");
         addInterpreterCallbackTest("MYT-718 No Library Found", "", checkMissingLibrary);
         addInterpreterCallbackTest("MYT-718 Library Outside The Project", "", checkMissingInProject);
         addInterpreterCallbackTest("MYT-718 Class With A Library Name", "", checkNameClash);

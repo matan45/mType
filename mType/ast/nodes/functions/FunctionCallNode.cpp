@@ -1,5 +1,7 @@
 #include "FunctionCallNode.hpp"
 #include <cstddef>
+#include "../classes/MethodCallNode.hpp"
+#include "../expressions/VariableNode.hpp"
 
 namespace ast::nodes::functions
 {
@@ -17,6 +19,8 @@ namespace ast::nodes::functions
     {
     }
 
+    FunctionCallNode::~FunctionCallNode() = default;
+
     const std::string& FunctionCallNode::getFunctionName() const
     {
         return functionName;
@@ -24,7 +28,7 @@ namespace ast::nodes::functions
 
     const std::vector<std::unique_ptr<ASTNode>>& FunctionCallNode::getArguments() const
     {
-        return arguments;
+        return callOnThis ? callOnThis->getArguments() : arguments;
     }
 
     const std::vector<std::string>& FunctionCallNode::getGenericTypeArguments() const
@@ -44,6 +48,7 @@ namespace ast::nodes::functions
 
     void FunctionCallNode::setArguments(std::vector<std::unique_ptr<ASTNode>> args)
     {
+        callOnThis.reset();
         arguments = std::move(args);
     }
 
@@ -54,12 +59,28 @@ namespace ast::nodes::functions
 
     void FunctionCallNode::addArgument(std::unique_ptr<ASTNode> arg)
     {
+        if (callOnThis)
+        {
+            callOnThis->addArgument(std::move(arg));
+            return;
+        }
         arguments.push_back(std::move(arg));
+    }
+
+    ast::nodes::classes::MethodCallNode& FunctionCallNode::asCallOnThis()
+    {
+        if (!callOnThis)
+        {
+            callOnThis = std::make_unique<ast::nodes::classes::MethodCallNode>(
+                std::make_unique<ast::nodes::expressions::VariableNode>("this", location),
+                functionName, std::move(arguments), false, genericTypeArguments, location);
+        }
+        return *callOnThis;
     }
 
     size_t FunctionCallNode::getArgumentCount() const
     {
-        return arguments.size();
+        return getArguments().size();
     }
 
     Value FunctionCallNode::accept(ASTVisitor<Value>& visitor)
@@ -70,8 +91,8 @@ namespace ast::nodes::functions
     std::unique_ptr<ASTNode> FunctionCallNode::clone() const
     {
         std::vector<std::unique_ptr<ASTNode>> clonedArgs;
-        clonedArgs.reserve(arguments.size());
-        for (const auto& arg : arguments) {
+        clonedArgs.reserve(getArgumentCount());
+        for (const auto& arg : getArguments()) {
             if (arg) {
                 clonedArgs.push_back(arg->clone());
             }

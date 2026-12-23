@@ -123,6 +123,13 @@ void requireRange(const Diagnostic& diagnostic, int line, int start, int end) {
 void registerCompletionTests(LspTestHarness& harness) {
     const std::string uri = "file:///test/myt718_completion.mt";
 
+    harness.addTest("MYT-718 a bare getClass(). in a method offers Class members", [uri]() {
+        const ScopedStandardLibraryLocations scope(realLibrary());
+        const std::string before = "class A {\n    public function kind(): string {\n        return getClass().";
+        require(hasItemWithLabel(completeMarked(uri, before + "|getName();\n    }\n}\n"), "getSuperclass"), "whole");
+        require(hasItemWithLabel(completeMarked(uri, before + "|\n    }\n}\n"), "getSuperclass"), "half typed");
+    });
+
     harness.addTest("MYT-718 p.getClass(). offers Class members without an import", [uri]() {
         const ScopedStandardLibraryLocations scope(realLibrary());
         const auto items = completeMarked(uri, kPoint + "p.getClass().|getName();\n");
@@ -212,6 +219,21 @@ void registerMissingLibraryTests(LspTestHarness& harness) {
 }
 
 void registerClashTests(LspTestHarness& harness) {
+    harness.addTest("MYT-718 a bare getClass() needs the library in an instance method only", []() {
+        const std::string text =
+            "class Class {}\n"
+            "function getClass(): string { return \"\"; }\n"
+            "class A {\n";
+        {
+            Workspace ws(realLibrary());
+            ws.open("main.mt", text + "    public static function f(): string { return getClass(); }\n}\n");
+            ws.requireClean("the free function is called");
+        }
+        Workspace ws(realLibrary());
+        ws.open("main.mt", text + "    public function f(): void { print(getClass()); }\n}\n");
+        requireMessage(ws.onlyError(), "class 'Class' has the name of a class of the reflection library");
+    });
+
     harness.addTest("MYT-718 a class with a library name: the compiler's message, at the class", []() {
         Workspace ws;
         ws.dir.createFile("machine/reflect/Class.mt", kSmallLibrary);

@@ -286,6 +286,10 @@ namespace vm::compiler::types
 
         if (auto* funcCall = dynamic_cast<ast::FunctionCallNode*>(node))
         {
+            if (auto* onThis = inheritedCall(funcCall))
+            {
+                return inferMethodCallNullable(onThis);
+            }
             const std::string& funcName = funcCall->getFunctionName();
             const auto* funcMeta = program.getFunction(funcName);
             if (funcMeta && !funcMeta->returnType.empty())

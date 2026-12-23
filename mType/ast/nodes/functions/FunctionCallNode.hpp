@@ -5,6 +5,8 @@
 #include <vector>
 #include <memory>
 
+namespace ast::nodes::classes { class MethodCallNode; }
+
 namespace ast::nodes::functions
 {
     class FunctionCallNode : public ASTNode
@@ -13,6 +15,7 @@ namespace ast::nodes::functions
         std::string functionName;
         std::vector<std::unique_ptr<ASTNode>> arguments;
         std::vector<std::string> genericTypeArguments; // For function<Type>() calls
+        std::unique_ptr<ast::nodes::classes::MethodCallNode> callOnThis; // see asCallOnThis()
 
     public:
         // Primary constructor with generic type arguments
@@ -23,6 +26,8 @@ namespace ast::nodes::functions
         // Backward compatibility constructor without generic type arguments
         explicit FunctionCallNode(const std::string& funcName, std::vector<std::unique_ptr<ASTNode>> args,
                          const SourceLocation& loc = SourceLocation());
+
+        ~FunctionCallNode() override;
 
         const std::string& getFunctionName() const;
         const std::vector<std::unique_ptr<ASTNode>>& getArguments() const;
@@ -35,6 +40,12 @@ namespace ast::nodes::functions
 
         void addArgument(std::unique_ptr<ASTNode> arg);
         size_t getArgumentCount() const;
+
+        // This call as `this.name(args)`, for a name the compiler resolved to
+        // an inherited instance method (MYT-718). Built once and owned by this
+        // node; it holds the arguments from then on, and getArguments() reads
+        // them there, so both nodes always have the same ones.
+        ast::nodes::classes::MethodCallNode& asCallOnThis();
 
         Value accept(ASTVisitor<Value>& visitor) override;
         std::unique_ptr<ASTNode> clone() const override;

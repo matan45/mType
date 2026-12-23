@@ -83,7 +83,7 @@ print(n.getClass().getName());                          // Int: a raw int's box 
 
 ### getClass() without an import
 
-When a program (or a file it imports) calls `getClass()` with no arguments and imports `lib/reflect` nowhere, the compiler adds the import of `Class.mt` itself, as if it stood at the top of the main file. All of its names are then usable, `Class c = x.getClass();` included. A program without such a call is not affected. The library is looked for in this order:
+When a program (or a file it imports) calls `getClass()` with no arguments (on a value, or bare in an instance method) and imports `lib/reflect` nowhere, the compiler adds the import of `Class.mt` itself, as if it stood at the top of the main file. All of its names are then usable, `Class c = x.getClass();` included. A program without such a call is not affected. The library is looked for in this order:
 
 1. the library folder of a standard library file the program already imports,
 2. the project's search paths, then its aliases by name,

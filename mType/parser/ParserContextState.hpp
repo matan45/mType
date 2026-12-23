@@ -16,6 +16,7 @@ namespace parser
         bool insideAsyncFunction = false;
         bool insideFunctionBody = false;
         bool insideClassBody = false;
+        bool insideStaticMember = false;
         bool insideInterfaceBody = false;
         bool insideConstructorBody = false;
 
@@ -116,6 +117,12 @@ namespace parser
         // Class context management
         [[nodiscard]] bool isInsideClassBody() const noexcept { return insideClassBody; }
         void setClassContext(bool inClass) noexcept { insideClassBody = inClass; }
+
+        // A body that has a `this`: an instance method, a constructor or an
+        // instance field's initializer.
+        [[nodiscard]] bool isInsideInstanceMember() const noexcept { return insideClassBody && !insideStaticMember; }
+        // Set by each method and field; classes do not nest.
+        void setStaticMember(bool isStatic) noexcept { insideStaticMember = isStatic; }
 
         /// @brief RAII helper for class context management
         class ClassContextGuard

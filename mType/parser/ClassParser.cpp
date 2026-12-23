@@ -130,6 +130,7 @@ namespace parser
     {
         while (tokenStream.current().type != TokenType::RBRACE && tokenStream.current().type != TokenType::END)
         {
+            context.getContextState().setStaticMember(false);
             auto annotations = AnnotationParser::parseAnnotations(tokenStream, &context);
 
             TokenType currentToken = tokenStream.current().type;
@@ -681,6 +682,7 @@ namespace parser
             throw ParseException("Expected method name", tokenStream.current().location);
         }
 
+        context.getContextState().setStaticMember(isStatic);
         std::string methodName = std::string(tokenStream.current().stringValue);
         validateMethodName(methodName, isStatic);
         tokenStream.advance();
@@ -795,6 +797,7 @@ namespace parser
     std::unique_ptr<ASTNode> ClassParser::parseFieldDeclaration(ast::AccessModifier accessModifier, bool isStatic,
                                                                 bool isFinal)
     {
+        context.getContextState().setStaticMember(isStatic);
         auto fieldGenericType = TypeParser::parseGenericType(tokenStream);
 
         if (tokenStream.current().type != TokenType::IDENTIFIER)

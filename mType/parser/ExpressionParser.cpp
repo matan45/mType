@@ -733,6 +733,12 @@ namespace parser
             }
 
             std::vector<std::unique_ptr<ASTNode>> arguments = parseArgumentsWithParentheses();
+            // `getClass()` in an instance method is `this.getClass()`.
+            if (funcName == constants::stdlib::reflect::GET_CLASS && arguments.empty() && genericTypeArguments.empty() &&
+                context.getContextState().isInsideInstanceMember())
+            {
+                context.noteGetClassCall(callLocation);
+            }
             return std::make_unique<FunctionCallNode>(funcName, std::move(arguments), genericTypeArguments,
                                                       tokenStream.current().location);
         }

@@ -108,6 +108,11 @@ namespace vm::compiler::types
 
     std::string TypeInferenceEngine::inferFunctionCallClassName(ast::FunctionCallNode* funcCall) const
     {
+        if (auto* onThis = inheritedCall(funcCall))
+        {
+            return inferMethodCallClassName(onThis);
+        }
+
         // Cache hit: function-call resolution stashes the substituted return
         // type during compilation (while bindings are active) so this lookup
         // works even after bindings are popped.

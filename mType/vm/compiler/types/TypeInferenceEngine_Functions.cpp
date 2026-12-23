@@ -10,8 +10,17 @@
 
 namespace vm::compiler::types
 {
+    ast::MethodCallNode* TypeInferenceEngine::inheritedCall(ast::FunctionCallNode* funcCall) const
+    {
+        return environment ? UnqualifiedCallTarget::inheritedCall(currentClassNode, inInstanceMethod, *environment, *funcCall)
+                           : nullptr;
+    }
+
     value::ValueType TypeInferenceEngine::inferFunctionCallType(ast::FunctionCallNode* funcCall) const
     {
+        if (auto* onThis = inheritedCall(funcCall)) {
+            return inferMethodCallType(onThis);
+        }
         const auto* funcMetadata = findCallMetadata(
             callNameInContext(funcCall),
             funcCall->getArgumentCount(),
@@ -38,6 +47,9 @@ namespace vm::compiler::types
     bool TypeInferenceEngine::isVoidCall(ast::ASTNode* node) const
     {
         if (auto* funcCall = dynamic_cast<ast::FunctionCallNode*>(node)) {
+            if (auto* onThis = inheritedCall(funcCall)) {
+                return isVoidCall(onThis);
+            }
             // MYT-611: a bare `m()` that is `this.m()`; it has no metadata
             // under its bare name, so it was never seen as a void call.
             if (const auto* target = UnqualifiedCallTarget::instanceMethod(

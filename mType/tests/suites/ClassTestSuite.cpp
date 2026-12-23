@@ -793,5 +793,36 @@ namespace tests::testSuite
                         passPath + "myt650NativeObjectMethods.mt");
         addOutputVerificationTest("MYT-650 lib/Object.mt Bodies Still Win When Imported",
                         passPath + "myt650ObjectLibImported.mt");
+
+        // === MYT-718: a bare call names an inherited method, as `this.m()` ===
+        // It was "Function 'm' not found", or called a free function `m`.
+        for (const auto& [name, fixture] : std::initializer_list<std::pair<const char*, const char*>>{
+                 {"MYT-718 Bare Calls Of Inherited Methods", "myt718BareInheritedCalls.mt"},
+                 {"MYT-718 Bare Calls Of A Generic Parent's Methods", "myt718BareGenericParentCalls.mt"},
+                 {"MYT-718 Bare toString, hashCode And equals", "myt718BareObjectMethods.mt"},
+                 {"MYT-718 Bare Calls In Lambdas", "myt718BareCallsInLambdas.mt"},
+                 {"MYT-718 Bare Inherited Call In A Hot Loop", "myt718BareInheritedHotLoop.mt"}})
+        {
+            addOutputVerificationTest(name, passPath + fixture);
+            addMtcRoundTripTest(std::string(name) + " (.mtc)", passPath + fixture);
+        }
+        addTestFromFile("MYT-718 Bare Inherited Call In A Static Method",
+                        errorPath + "myt718BareInheritedInStatic.mt",
+                        TestType::ERROR_EXPECTED, "Function 'step' not found");
+        addTestFromFile("MYT-718 Bare toString In A Static Method",
+                        errorPath + "myt718BareObjectMethodInStatic.mt",
+                        TestType::ERROR_EXPECTED, "Function 'toString' not found");
+        addTestFromFile("MYT-718 Bare Call Of The Parent's Private Method",
+                        errorPath + "myt718BarePrivateParentMethod.mt",
+                        TestType::ERROR_EXPECTED, "Function 'secret' not found");
+        addTestFromFile("MYT-718 Bare Inherited Call Checks Its Arguments",
+                        errorPath + "myt718BareInheritedArgumentType.mt",
+                        TestType::ERROR_EXPECTED, "Method 'greet' parameter 1 expects string but got int");
+        addTestFromFile("MYT-718 Bare Inherited Call Has Its Return Type",
+                        errorPath + "myt718BareInheritedReturnType.mt",
+                        TestType::ERROR_EXPECTED, "cannot assign string to int");
+        addTestFromFile("MYT-718 Bare Inherited Void Call As A Value",
+                        errorPath + "myt718BareInheritedVoidValue.mt",
+                        TestType::ERROR_EXPECTED, "Cannot use the result of 'log()' as a value");
     }
 }

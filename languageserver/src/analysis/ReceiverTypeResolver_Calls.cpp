@@ -76,6 +76,12 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolveFunctionCall(
             return t;
         }
     }
+    // MYT-718 — a bare call of a method of the enclosing class.
+    for (const auto& hit : bareMethodHits(name)) {
+        if (hit.params.size() == node.getArguments().size()) {
+            return analysis::substituteTypeArgs(hit.declaredReturn, hit.typeArgs);
+        }
+    }
     auto func = env_->findFunction(name);
     if (!func) return nullptr;
     return func->getUnifiedReturnType();

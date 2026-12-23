@@ -29,10 +29,13 @@ const ast::nodes::statements::ProgramNode* programOf(const Document& doc) {
                            : dynamic_cast<const ast::nodes::statements::ProgramNode*>(doc.ast.front().get());
 }
 
-// Half-typed code (`p.getClass().`) has no AST that shows the call.
+// Half-typed code (`p.getClass().`, or a bare `getClass().` in a method) has
+// no AST that shows the call. A declaration of that name is not a call.
 bool textCallsGetClass(const std::string& content) {
-    static const std::regex call("\\.\\s*getClass\\s*\\(\\s*\\)");
-    return content.find("getClass") != std::string::npos && std::regex_search(content, call);
+    if (content.find("getClass") == std::string::npos) return false;
+    static const std::regex use("(function\\s+)?\\bgetClass\\s*\\(\\s*\\)");
+    const std::sregex_iterator uses(content.begin(), content.end(), use);
+    return std::any_of(uses, std::sregex_iterator(), [](const std::smatch& match) { return !match[1].matched; });
 }
 
 // Just past the word that starts at `start` (1-based line and column).

@@ -191,8 +191,12 @@ namespace vm::compiler::visitors
                         arguments.size(), node->getLocation());
                 }
 
-                // Instance method: push 'this' before arguments.
-                ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(0), node);
+                // Instance method: push 'this' before arguments. In a lambda
+                // with parameters it is a captured local, not slot 0 (MYT-718).
+                const size_t thisSlot = ctx.variableTracker.resolveLocal(
+                    "this", ctx.functionFrameManager.currentFrame().localStartSlot);
+                ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL,
+                                             static_cast<uint64_t>(thisSlot == SIZE_MAX ? 0 : thisSlot), node);
 
                 TypedArgumentCompiler::compile(ctx, arguments, TypedArgumentCompiler::classNodeMethodParameters(
                     ctx.currentClassNode, functionName, arguments.size(), false));

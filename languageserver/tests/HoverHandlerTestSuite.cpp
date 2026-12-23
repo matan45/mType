@@ -880,6 +880,21 @@ void HoverHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(ping->contents == "```mtype\npublic static Foo::ping(int n) : int\n```",
             "got: " + ping->contents);
     });
+
+    harness.addTest("MYT-718 hover on a bare call of an inherited method", []() {
+        const std::string src =
+            "class Base {\n"
+            "    public function step(int by): int { return by; }\n"
+            "}\n"
+            "class Child extends Base {\n"
+            "    public function run(): int { return step(2); }\n"
+            "}\n";
+        auto docMgr = makeDocManager("file:///t.mt", src);
+        HoverHandler handler(docMgr.get());
+        auto result = handler.handleHover("file:///t.mt", {4, 42});
+        require(result.has_value(), "expected hover for step");
+        require(result->contents == "```mtype\npublic Base::step(int by) : int\n```", "got: " + result->contents);
+    });
 }
 
 } // namespace mtype::lsp::test
