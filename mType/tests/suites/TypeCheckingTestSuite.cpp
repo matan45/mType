@@ -924,5 +924,7 @@ namespace tests::testSuite
                         errorPath + "lateClassMethodInheritedArgument.mt",
                         TestType::ERROR_EXPECTED,
                         "Method 'put' parameter 1 expects Apple but got Pear");
+
+        addPrimitiveToObjectTests();
     }
 }

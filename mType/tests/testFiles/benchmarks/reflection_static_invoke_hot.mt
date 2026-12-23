@@ -6,6 +6,7 @@
 // (Method.invoke could not reach static methods), so its earlier medians are
 // not comparable.
 
+import * from "../lib/primitives/Int.mt";
 import * from "../lib/reflect/Class.mt";
 import * from "../lib/reflect/Method.mt";
 
@@ -18,12 +19,12 @@ class StaticTarget {
 Method m = Class::forName("StaticTarget").getMethod("add", 2);
 
 Object[] args = new Object[2];
-args[1] = 4;
+args[1] = new Int(4);
 
 int N = 2400000;
 int total = 0;
 for (int i = 0; i < N; i = i + 1) {
-    args[0] = i % 10;
+    args[0] = new Int(i % 10);
     int r = (int) m.invoke(null, args);
     total = total + r;
 }

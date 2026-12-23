@@ -1,6 +1,7 @@
 // MYT-550: a Method of a base class invoked on a subclass instance runs the
 // override, as in Java and C# (also two levels down, and for a subclass of a
 // generic base that overrides with the type argument substituted).
+import * from "../../lib/primitives/String.mt";
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/primitives/Int.mt";
 
@@ -59,7 +60,7 @@ print("Dog: " + speak.invoke(new Dog(), none));
 print("Puppy: " + speak.invoke(new Puppy(), none));
 
 Object[] who = new Object[1];
-who[0] = "Rex";
+who[0] = new String("Rex");
 Method greet = Class::forName("Animal").getMethod("greet", 1);
 print("Puppy greets: " + greet.invoke(new Puppy(), who));
 

@@ -1,6 +1,9 @@
 // MYT-553: Field.get(null) and Field.set(null, v) read and write a static
 // field of any type. Compiled code sees the reflective write: read
 // directly, from a static method by bare name, and in a hot loop.
+import * from "../../lib/primitives/String.mt";
+import * from "../../lib/primitives/Bool.mt";
+import * from "../../lib/primitives/Float.mt";
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/primitives/Int.mt";
 
@@ -38,10 +41,10 @@ Class cls = Class::forName("Config");
 print("before: " + Config::describe());
 
 Object[] raw = new Object[4];
-raw[0] = 7;
-raw[1] = 1.25;
-raw[2] = true;
-raw[3] = "reflected";
+raw[0] = new Int(7);
+raw[1] = new Float(1.25);
+raw[2] = new Bool(true);
+raw[3] = new String("reflected");
 int[] three = new int[3];
 IntOp twice = x -> x * 2;
 
@@ -69,7 +72,7 @@ print("maybe cleared: " + (Config::maybe == null));
 Field countField = cls.getField("count");
 int total = 0;
 for (int i = 0; i < 2000; i = i + 1) {
-    raw[0] = i;
+    raw[0] = new Int(i);
     countField.set(null, raw[0]);
     total = total + Config::count + (int) countField.get(null);
 }

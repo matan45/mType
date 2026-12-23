@@ -1,6 +1,7 @@
 // MYT-538 canary for MYT-550: invoking a Method runs that exact overload,
 // also when another overload has the same number of parameters. Before
 // MYT-550 invoke re-resolved by name and argument count and ran show(int).
+import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/reflect/Class.mt";
 
 class Label {
@@ -33,7 +34,7 @@ labelArgs[0] = new Label("hi");
 print("show(Label) -> " + cls.getMethod("show", labelType).invoke(p, labelArgs));
 
 Object[] intArgs = new Object[1];
-intArgs[0] = 5;
+intArgs[0] = new Int(5);
 print("show(int) -> " + cls.getMethod("show", intType).invoke(p, intArgs));
 
 // Expected output:

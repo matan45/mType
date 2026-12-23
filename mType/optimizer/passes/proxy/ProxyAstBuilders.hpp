@@ -34,7 +34,9 @@ namespace optimizer::passes::proxy::detail
     // `[e0, e1, ...]`
     inline std::unique_ptr<ast::ASTNode> makeArray(Nodes elements, const SourceLocation& loc = SourceLocation())
     {
-        return std::make_unique<ast::nodes::expressions::ArrayLiteralNode>(std::move(elements), loc);
+        auto literal = std::make_unique<ast::nodes::expressions::ArrayLiteralNode>(std::move(elements), loc);
+        literal->setTakesPrimitives(true);
+        return literal;
     }
 
     // `receiver.method(args)`

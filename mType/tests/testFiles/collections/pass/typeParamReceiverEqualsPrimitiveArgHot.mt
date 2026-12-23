@@ -1,9 +1,7 @@
-// MYT-614 (item 6): equals() on a receiver typed by a type parameter, with a
-// primitive argument. The compiler cannot box the literal (the parameter type
-// of T.equals is unknown), so in compiled code the argument is on the
-// primitive stack only. The JIT's protocol fast path for a box receiver read
-// its argument from the boxed stack whatever the argument's slot type; such a
-// call now takes the generic path, which boxes it.
+// MYT-614 (item 6): equals() on a receiver typed by a type parameter, hot.
+// MYT-734: the argument is a box; a primitive one is a compile error
+// (typeChecking/error/myt734EqualsTypeParameter), because T's equals takes an
+// Object.
 import * from "../../lib/primitives/Int.mt";
 
 class Holder<T> {
@@ -14,7 +12,7 @@ class Holder<T> {
     public function countThree(int n): int {
         int c = 0;
         for (int i = 0; i < n; i++) {
-            if (this.item.equals(3)) {
+            if (this.item.equals(new Int(3))) {
                 c = c + 1;
             }
         }

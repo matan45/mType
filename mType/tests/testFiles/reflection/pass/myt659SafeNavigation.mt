@@ -1,5 +1,6 @@
 // MYT-659: `m?.invoke(...)` and `f?.get(...)` still short-circuit on a
 // null receiver and call the native otherwise.
+import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/reflect/Class.mt";
 
 class Target {
@@ -29,7 +30,7 @@ function pickField(bool real): Field? {
 }
 
 Object[] args = new Object[1];
-args[0] = 21;
+args[0] = new Int(21);
 Target t = new Target();
 Method? none = pick(false);
 Method? some = pick(true);

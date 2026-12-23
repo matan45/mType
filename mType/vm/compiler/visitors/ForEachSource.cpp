@@ -1,9 +1,12 @@
 #include "ForEachSource.hpp"
 
+#include "BoxUnboxing.hpp"
 #include "GenericScopeHelper.hpp"
+#include "NumericWidening.hpp"
 #include "../../../ast/ASTNode.hpp"
 #include "../../../ast/nodes/expressions/IndexAccessNode.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
+#include "../../../ast/nodes/statements/ForEachNode.hpp"
 #include "../../../constants/StdlibContract.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -36,6 +39,48 @@ namespace vm::compiler::visitors::foreachSource
     {
         return hasArrayLikeShape(collection) &&
                ctx.typeInference.staticArrayShape(collection) == ArrayShape::Unknown;
+    }
+
+    namespace
+    {
+        // The element type of `arrayType` without its `?`; "" when unknown.
+        std::string arrayElement(CompilerContext& ctx, const std::string& arrayType)
+        {
+            using ::types::TypeConversionUtils;
+            const std::string type = TypeConversionUtils::stripNullable(ctx.resolveGenericType(arrayType));
+            return TypeConversionUtils::hasArraySuffix(type)
+                ? TypeConversionUtils::stripNullable(TypeConversionUtils::peelArrayDimension(type)) : "";
+        }
+
+        value::ValueType valueTypeOf(const std::string& typeName)
+        {
+            return ::types::TypeConversionUtils::hasArraySuffix(typeName)
+                ? value::ValueType::ARRAY : ::types::TypeConversionUtils::stringToValueType(typeName);
+        }
+    }
+
+    void requireArrayElement(CompilerContext& ctx, const std::string& arrayType, ast::ForEachNode* node)
+    {
+        const std::string element = arrayElement(ctx, arrayType);
+        if (element.empty())
+        {
+            return;
+        }
+        const std::string variable = ::types::TypeConversionUtils::stripNullable(
+            ctx.resolveGenericType(node->getVariableTypeInfo().toString()));
+        ctx.typeValidator.validateAssignment(valueTypeOf(variable), variable, valueTypeOf(element), element,
+                                             /*isNullValue*/ false, node->getLocation());
+    }
+
+    void convertArrayElement(CompilerContext& ctx, const std::string& arrayType, ast::ForEachNode* node)
+    {
+        const std::string element = arrayElement(ctx, arrayType);
+        const value::ValueType variable = node->getVariableType();
+        BoxUnboxing::unboxTo(ctx, variable, node, valueTypeOf(element), element);
+        if (variable == value::ValueType::FLOAT && element == "int")
+        {
+            NumericWidening::emitIntToFloat(ctx, node);
+        }
     }
 
     std::string typeName(CompilerContext& ctx, ast::ASTNode* collection)

@@ -2,6 +2,8 @@
 // (LibraryTestSuite, "MYT-549 ..."). Class and Method come from ReflectLib,
 // which imports them; this program does not import them a second time.
 import lib "ReflectLib";
+import * from "../../../../lib/primitives/Int.mt";
+import * from "../../../../lib/primitives/String.mt";
 
 class MainGreeter {
     public constructor() { }
@@ -99,7 +101,7 @@ class App {
     public static function mainConstructsLib(): void {
         Constructor ctor = Class::forName("LibCounter").getConstructor(1);
         Object[] ctorArgs = new Object[1];
-        ctorArgs[0] = 41;
+        ctorArgs[0] = new Int(41);
         Object counter = ctor.newInstance(ctorArgs);
         Object[] noArgs = new Object[0];
         print("e: " + Class::forName("LibCounter").getMethod("value", 0).invoke(counter, noArgs));
@@ -109,7 +111,7 @@ class App {
     public static function mainCallsLibStatic(): void {
         Method shout = Class::forName("LibGreeter").getMethod("shout", 1);
         Object[] shoutArgs = new Object[1];
-        shoutArgs[0] = "hey";
+        shoutArgs[0] = new String("hey");
         Object loud = shout.invoke(null, shoutArgs);
         print("f: " + loud);
     }
@@ -119,10 +121,10 @@ class App {
         Method divide = Class::forName("LibThrower").getMethod("safeDivide", 2);
         Object thrower = Class::forName("LibThrower").getConstructor(0).newInstance(new Object[0]);
         Object[] divArgs = new Object[2];
-        divArgs[0] = 7;
-        divArgs[1] = 0;
+        divArgs[0] = new Int(7);
+        divArgs[1] = new Int(0);
         Object caught = divide.invoke(thrower, divArgs);
-        divArgs[1] = 7;
+        divArgs[1] = new Int(7);
         Object ok = divide.invoke(thrower, divArgs);
         print("g: " + caught + " / " + ok);
     }

@@ -1,10 +1,9 @@
 // MYT-609: mType never combines an int and a float at run time; the compiler
 // widens a typed int (INT_TO_FLOAT). An untyped `+` (here on Object values
-// read from an Object[], which holds any element) that meets an int and a
+// read from an Object[], filled by reflection with raw values) that meets an int and a
 // float is an error in both tiers. It used to promote the int and print 3.5.
-// (MYT-611: this fixture used to pass the raw 1 and 2.5 to Object parameters
-// through an interface call; that call is now a compile error, see
-// interface/error/myt611InterfaceObjectParamGetsInt.)
+// (A program itself cannot put 1 or 2.5 into an Object: MYT-611, MYT-734.)
+import * from "../../lib/reflect/Array.mt";
 function sum(Object[] values): Object {
     Object total = values[0];
     total = total + values[1];
@@ -12,6 +11,8 @@ function sum(Object[] values): Object {
 }
 
 Object[] values = new Object[2];
-values[0] = 1;
-values[1] = 2.5;
+int[] ints = [1];
+float[] floats = [2.5];
+values[0] = Array::get(ints, 0);
+values[1] = Array::get(floats, 0);
 print(sum(values));

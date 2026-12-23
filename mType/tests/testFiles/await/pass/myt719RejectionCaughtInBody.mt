@@ -34,7 +34,7 @@ class Worker {
 
 function async main(): Promise<void> {
     Object[] args = new Object[1];
-    args[0] = 7;
+    args[0] = new Int(7);
     Promise<Int> started = (Promise<Int>) Class::forName("Worker").getMethod("work", 1).invoke(new Worker(), args);
     print("main waits");
     try {

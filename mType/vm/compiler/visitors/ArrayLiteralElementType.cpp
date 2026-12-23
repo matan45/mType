@@ -342,8 +342,8 @@ namespace vm::compiler::visitors
     {
         const std::string elementType =
             TypeConversionUtils::stripNullable(TypeConversionUtils::peelArrayDimension(arrayType));
-        // `Object` takes any element; a type parameter proves nothing.
-        if (elementType == "Object" || !isConcrete(elementType) || namesAny(elementType, openTypeParameters))
+        // A type parameter proves nothing.
+        if ((elementType == "Object" && literal->getTakesPrimitives()) || !isConcrete(elementType) || namesAny(elementType, openTypeParameters))
         {
             return std::nullopt;
         }
@@ -385,9 +385,9 @@ namespace vm::compiler::visitors
         {
             actual = TypeConversionUtils::stripNullable(staticClassName(element));
         }
-        if (actual.empty())
+        if (actual.empty() || (elementType == "Object" && !isPrimitiveValue(type)))
         {
-            return ""; // unknown static type
+            return ""; // unknown static type, or any object or array in an Object
         }
 
         if (isPrimitiveElement(elementType))
@@ -401,11 +401,9 @@ namespace vm::compiler::visitors
         }
         if (isPrimitiveValue(type))
         {
-            // A primitive in an object slot: a box class stores its primitive
-            // raw, and an interface slot is left to the assignment check.
-            const bool open = boxedPrimitive(elementType) != value::ValueType::VOID ||
-                              ctx.env->findInterface(TypeConversionUtils::extractBaseTypeName(elementType));
-            return open ? "" : actual;
+            // MYT-734: only its box class takes a primitive (and stores it
+            // raw); Object and an interface do not.
+            return boxedPrimitive(elementType) == type ? "" : actual;
         }
         if (!isConcrete(actual))
         {

@@ -38,7 +38,7 @@ function async main(): Promise<Done> {
     print("invoke hash: " + ((Int) hash.invoke(p, []) == p.hashCode()) + " " + ((Int) hash.invoke(numbers, []) == numbersObject.hashCode()));
     print("invoke equals: " + same.invoke(p, [p]) + " " + same.invoke(numbers, [numbers]) + " " + same.invoke(numbers, [p]));
     try {
-        Class::forName("Job").getDeclaredMethod("make", 1).invoke(p, [1]);
+        Class::forName("Job").getDeclaredMethod("make", 1).invoke(p, [new Int(1)]);
         print("unreachable");
     } catch (Exception e) {
         print(e.getMessage());

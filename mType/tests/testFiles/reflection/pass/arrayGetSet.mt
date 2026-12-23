@@ -30,7 +30,8 @@ class Num {
 }
 
 Object[] raw = new Object[1];
-raw[0] = 5;
+int[] five = [5];
+raw[0] = Array::get(five, 0);  // a raw int
 
 int[] ints = new int[3];
 Array::set(ints, 0, new Int(41));

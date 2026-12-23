@@ -5,6 +5,7 @@
 // bytecode, a target that throws now and then (caught in the loop, with a
 // finally), and an invoke from inside a lambda. MYT-555: through Method.invoke
 // and Constructor.newInstance (the raw int-handle natives it used are gone).
+import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/reflect/Class.mt";
 
 class Shape {
@@ -60,7 +61,7 @@ Object[] none = new Object[0];
 
 IntFn viaLambda = x -> {
     Object[] lambdaArgs = new Object[1];
-    lambdaArgs[0] = x;
+    lambdaArgs[0] = new Int(x);
     int doubled = (int) twice.invoke(null, lambdaArgs);
     return doubled;
 };
@@ -81,13 +82,13 @@ for (int i = 0; i < 20000; i = i + 1) {
     areaSum = areaSum + a;
 
     Object[] one = new Object[1];
-    one[0] = i % 50;
+    one[0] = new Int(i % 50);
     int t = (int) twice.invoke(null, one);
     staticSum = staticSum + t;
 
     if (i % 100 == 0) {
         Object[] sideArg = new Object[1];
-        sideArg[0] = (i / 100) % 10 + 1;
+        sideArg[0] = new Int((i / 100) % 10 + 1);
         Object made = squareCtor.newInstance(sideArg);
         int builtArea = (int) area.invoke(made, none);
         builtSum = builtSum + builtArea;
@@ -95,7 +96,7 @@ for (int i = 0; i < 20000; i = i + 1) {
 
     try {
         Object[] checkArg = new Object[1];
-        checkArg[0] = i;
+        checkArg[0] = new Int(i);
         int c = (int) check.invoke(risky, checkArg);
         checkSum = checkSum + c;
     } catch (InvocationTargetException e) {  // MYT-552: the target's exception, wrapped

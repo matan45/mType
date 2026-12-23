@@ -187,6 +187,7 @@ namespace vm::compiler::visitors
         }
 
         if (isArrayType) {
+            foreachSource::requireArrayElement(ctx, collectionClassNameForFastPath, node);
             // === ARRAY FAST PATH ===
             // Counter-based iteration with ARRAY_GET.
 
@@ -236,6 +237,7 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(arraySlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(counterSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_GET, node);
+            foreachSource::convertArrayElement(ctx, collectionClassNameForFastPath, node);
 
             // Store in loop variable (per-iter — needs POP for STORE_LOCAL re-push)
             ctx.variableTracker.declareLocal(varName, varType, varClassName, varNullable);

@@ -20,7 +20,7 @@ class Service {
 function async caller(): Promise<Int> {
     Method m = Class::forName("Service").getMethod("slow", 1);
     Object[] args = new Object[1];
-    args[0] = 21;
+    args[0] = new Int(21);
     print("calling");
     Object pending = m.invoke(new Service(), args);
     print("returned before the body resumed");

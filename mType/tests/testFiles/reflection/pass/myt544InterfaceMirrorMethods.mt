@@ -3,6 +3,7 @@
 // declared by its own interface, public and abstract; invoke runs the
 // receiver's implementation. An interface has no fields, constructors or
 // superclass; getInterfaces() gives the interfaces it extends.
+import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/reflect/Modifier.mt";
 
@@ -32,7 +33,7 @@ print("score public: " + score.isPublic());
 print("same mirror: " + (score == scorer.getDeclaredMethod("score", 1)));
 
 Object[] args = new Object[1];
-args[0] = 2;
+args[0] = new Int(2);
 print("invoke: " + score.invoke(new Player(), args));
 
 Class[] parents = scorer.getInterfaces();

@@ -23,8 +23,8 @@ class Starter {
         int p2 = 2;
         int p3 = 3;
         Object[] args = new Object[2];
-        args[0] = a;
-        args[1] = 7;
+        args[0] = new Int(a);
+        args[1] = new Int(7);
         Object? started = Class::forName("Worker").getMethod("work", 2).invoke(new Worker(), args);
         print("started " + (p1 + p2 + p3));
         return (Promise<Int>) started;

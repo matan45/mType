@@ -22,7 +22,7 @@ sidebar_position: 8
 | `Library` | A loaded `.mtcLib`, or the main program: its classes and interfaces, classes by annotation; `load(path)` and `unload(name)`. |
 | `Array` | Arrays of a type known at run time: `newInstance`, `getLength`, `get`, `set` (`lib/reflect/Array.mt`). |
 
-A program that only calls `getClass()` needs no import: the compiler [brings the library in](#getclass-without-an-import). To name the other types, or to call `Class::forName`, `import * from "lib/reflect/Class.mt";` is enough: `Class.mt` holds `Class`, `Field`, `Method`, `Constructor`, `Parameter`, `Annotation` and `Library` (they name each other, and an import cycle is an error), and it imports `AccessibleObject`, `Modifier` and the exceptions reflection throws. `Field.mt`, `Method.mt`, `Constructor.mt`, `Parameter.mt`, `Annotation.mt` and `Library.mt` import it, so importing any of them works too; `Array` is in `Array.mt`, which imports `Class.mt`. A primitive literal is not an `Object` in mType: pass a box (`new Int(5)`) or an `Object[]` element where a reflection method takes an `Object`.
+A program that only calls `getClass()` needs no import: the compiler [brings the library in](#getclass-without-an-import). To name the other types, or to call `Class::forName`, `import * from "lib/reflect/Class.mt";` is enough: `Class.mt` holds `Class`, `Field`, `Method`, `Constructor`, `Parameter`, `Annotation` and `Library` (they name each other, and an import cycle is an error), and it imports `AccessibleObject`, `Modifier` and the exceptions reflection throws. `Field.mt`, `Method.mt`, `Constructor.mt`, `Parameter.mt`, `Annotation.mt` and `Library.mt` import it, so importing any of them works too; `Array` is in `Array.mt`, which imports `Class.mt`. A primitive literal is not an `Object` in mType: pass a box (`new Int(5)`) where a reflection method takes an `Object`, and put boxes into its `Object[]` arguments.
 
 ## Getting a Class
 
@@ -280,11 +280,11 @@ if (declared != null) {
     print(declared.getName() + " " + (declared == inherited.getDeclaringClass()));     // Holder<String> true
 }
 Object[] args = new Object[1];
-args[0] = "text";
+args[0] = new String("text");
 try {
     closed.getMethod("swap", 1).invoke(new Holder<Int>(new Int(1)), args);
 } catch (IllegalArgumentException e) {
-    print(e.getMessage());   // Argument 1 of Holder<Int>.swap(Int): expected Int, got string
+    print(e.getMessage());   // Argument 1 of Holder<Int>.swap(Int): expected Int, got String
 }
 ```
 
@@ -427,6 +427,7 @@ print(box.n);                // 0: unchanged
 - An async method returns its `Promise`.
 
 ```mtype fixture=reflect/invokeMethods.mt
+import * from "lib/primitives/Int.mt";
 import * from "lib/reflect/Class.mt";
 
 class Calc {
@@ -441,11 +442,11 @@ class Calc {
 
 Class c = Class::forName("Calc");
 Object[] args = new Object[2];
-args[0] = 2;
-args[1] = 3;
+args[0] = new Int(2);
+args[1] = new Int(3);
 print(c.getMethod("add", 2).invoke(new Calc(), args));   // 5
 Object[] one = new Object[1];
-one[0] = 21;
+one[0] = new Int(21);
 print(c.getMethod("twice", 1).invoke(null, one));        // 42: static, null receiver
 ```
 

@@ -2,6 +2,7 @@
 // array element, a cast null) raises the NullPointerException a method call
 // on null raises, with the same message, though the call now runs the native
 // directly.
+import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/exceptions/NullPointerException.mt";
 
@@ -19,7 +20,7 @@ class Target {
 
 Object[] none = new Object[0];
 Object[] one = new Object[1];
-one[0] = 5;
+one[0] = new Int(5);
 Method[] methods = new Method[1];
 Field[] fields = new Field[1];
 Constructor[] constructors = new Constructor[1];

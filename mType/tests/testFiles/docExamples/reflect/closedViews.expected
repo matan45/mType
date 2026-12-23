@@ -4,4 +4,4 @@ true
 Int
 String Holder<String>
 Holder<String> true
-Argument 1 of Holder<Int>.swap(Int): expected Int, got string
+Argument 1 of Holder<Int>.swap(Int): expected Int, got String

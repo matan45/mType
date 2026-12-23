@@ -2,6 +2,7 @@
 // Method.invoke (instance and static, null receiver) and Constructor.newInstance
 // (MYT-555: it used to call the raw int-handle invoke natives, now removed).
 
+import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/reflect/Field.mt";
 import * from "../../lib/reflect/Method.mt";
@@ -44,7 +45,7 @@ print("=== Constructor Invocation ===");
 Class calcClass = Class::forName("Calculator");
 Constructor ctor = calcClass.getConstructor(1);
 Object[] ctorArgs = new Object[1];
-ctorArgs[0] = 42;
+ctorArgs[0] = new Int(42);
 Calculator calc = (Calculator) ctor.newInstance(ctorArgs);
 print("Created via reflection, value: " + calc.getValue());
 
@@ -52,7 +53,7 @@ print("Created via reflection, value: " + calc.getValue());
 print("=== Instance Method Invocation ===");
 Method addMethod = calcClass.getMethod("add", 1);
 Object[] addArgs = new Object[1];
-addArgs[0] = 8;
+addArgs[0] = new Int(8);
 int result = (int) addMethod.invoke(calc, addArgs);
 print("After add(8): " + result);
 print("getValue: " + calc.getValue());
@@ -60,7 +61,7 @@ print("getValue: " + calc.getValue());
 // === Test 3: Another instance method ===
 Method mulMethod = calcClass.getMethod("multiply", 1);
 Object[] mulArgs = new Object[1];
-mulArgs[0] = 3;
+mulArgs[0] = new Int(3);
 result = (int) mulMethod.invoke(calc, mulArgs);
 print("After multiply(3): " + result);
 
@@ -68,8 +69,8 @@ print("After multiply(3): " + result);
 print("=== Static Method Invocation ===");
 Method staticAdd = calcClass.getMethod("staticAdd", 2);
 Object[] staticArgs = new Object[2];
-staticArgs[0] = 10;
-staticArgs[1] = 20;
+staticArgs[0] = new Int(10);
+staticArgs[1] = new Int(20);
 result = (int) staticAdd.invoke(null, staticArgs);
 print("staticAdd(10, 20): " + result);
 
@@ -85,7 +86,7 @@ print("getValue after reset: " + calc.getValue());
 // === Test 6: Create another instance via reflection ===
 print("=== Second Constructor Invocation ===");
 Object[] ctorArgs2 = new Object[1];
-ctorArgs2[0] = 100;
+ctorArgs2[0] = new Int(100);
 Calculator calc2 = (Calculator) ctor.newInstance(ctorArgs2);
 print("Second instance value: " + calc2.getValue());
 

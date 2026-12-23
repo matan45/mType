@@ -1,5 +1,6 @@
 // MYT-550: a Method looked up on an interface runs each receiver's
 // implementation (dispatch by the interface method's signature).
+import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/reflect/Class.mt";
 
 interface Shape {
@@ -43,7 +44,7 @@ class Rect implements Shape {
 
 Object[] none = new Object[0];
 Object[] two = new Object[1];
-two[0] = 2;
+two[0] = new Int(2);
 Class shape = Class::forName("Shape");
 Method area = shape.getMethod("area", 0);
 Method scaled = shape.getMethod("scaled", 1);

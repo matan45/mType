@@ -1,5 +1,6 @@
 // MYT-550: an async method invoked exactly (a static one with a null
 // receiver, an instance one through the override) still returns a Promise.
+import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/reflect/Class.mt";
 
 class Payload {
@@ -37,7 +38,7 @@ class CachedService extends Service {
 }
 
 Object[] arg = new Object[1];
-arg[0] = 9;
+arg[0] = new Int(9);
 Method make = Class::forName("Service").getMethod("make", 1);
 Object pending = make.invoke(null, arg);
 print("static async gives a promise: " + !(pending isClassOf Payload));

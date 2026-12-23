@@ -2,6 +2,7 @@
 // or Class.newInstance) arrives wrapped in InvocationTargetException. The
 // target's own IllegalArgumentException is not mistaken for one of
 // reflection's (a catch for IllegalArgumentException does not match).
+import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/exceptions/Exception.mt";
 
@@ -20,7 +21,7 @@ class Grumpy {
 }
 
 Object[] arg = new Object[1];
-arg[0] = 0 - 1;
+arg[0] = new Int(0 - 1);
 try {
     Object never = Class::forName("Fragile").getConstructor(1).newInstance(arg);
     print("FAIL: built " + never);

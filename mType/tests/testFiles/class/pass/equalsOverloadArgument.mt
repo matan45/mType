@@ -63,7 +63,7 @@ print(boxes(2));
 print(boxes(2000));
 
 Object point = new Point(1, 2);
-print(point.equals(new Point(1, 2)) + " " + point.equals(new One(1)) + " " + point.equals("p"));
+print(point.equals(new Point(1, 2)) + " " + point.equals(new One(1)) + " " + point.equals(new String("p")));
 
 HashMap<Object, Int> map = new HashMap<Object, Int>();
 map.put(new Int(3), new Int(30));

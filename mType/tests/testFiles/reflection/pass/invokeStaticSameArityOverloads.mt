@@ -1,6 +1,9 @@
 // MYT-550: static same-arity overloads, each looked up by its parameter
 // types and invoked with a null receiver; a static method ignores a
 // receiver that is passed anyway (Java).
+import * from "../../lib/primitives/Float.mt";
+import * from "../../lib/primitives/String.mt";
+import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/reflect/Class.mt";
 
 class Fmt {
@@ -23,13 +26,13 @@ Class[] stringType = [Class::forName("string")];
 Class[] floatType = [Class::forName("float")];
 Object[] arg = new Object[1];
 
-arg[0] = 3;
+arg[0] = new Int(3);
 print(cls.getMethod("show", intType).invoke(null, arg));
-arg[0] = "x";
+arg[0] = new String("x");
 print(cls.getMethod("show", stringType).invoke(null, arg));
-arg[0] = 2.5;
+arg[0] = new Float(2.5);
 print(cls.getMethod("show", floatType).invoke(null, arg));
-arg[0] = "y";
+arg[0] = new String("y");
 print("receiver ignored: " + cls.getMethod("show", stringType).invoke(new Fmt(), arg));
 
 // Expected output:

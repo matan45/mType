@@ -5,6 +5,7 @@
 // TARGET: ~1-5s JIT-on and --no-jit.
 // Path: __reflect_arraySet / __reflect_arrayGet / __reflect_arrayGetLength
 // (core/ArrayAccessor), InvocationBinder::convert, NativeArrayAccess::checkStore.
+import * from "../lib/primitives/Int.mt";
 import * from "../lib/reflect/Array.mt";
 
 class Animal {
@@ -25,7 +26,7 @@ for (int i = 0; i < 4; i = i + 1) {
 }
 Object[] values = new Object[SIZE];
 for (int i = 0; i < SIZE; i = i + 1) {
-    values[i] = i;
+    values[i] = new Int(i);
 }
 
 int total = 0;

@@ -2,6 +2,8 @@
 // compile to their natives (no wrapper frame); every error they raise keeps
 // its type and message: IllegalArgumentException and IllegalAccessException
 // before the target runs, InvocationTargetException around what it throws.
+import * from "../../lib/primitives/Int.mt";
+import * from "../../lib/primitives/String.mt";
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/exceptions/IllegalStateException.mt";
 
@@ -41,12 +43,12 @@ class Other {
 Class cls = Class::forName("Target");
 Object[] none = new Object[0];
 Object[] bad = new Object[2];
-bad[0] = "x";
-bad[1] = 4;
+bad[0] = new String("x");
+bad[1] = new Int(4);
 Object[] three = new Object[3];
-three[0] = 1;
-three[1] = 2;
-three[2] = 3;
+three[0] = new Int(1);
+three[1] = new Int(2);
+three[2] = new Int(3);
 
 try {
     cls.getMethod("add", 2).invoke(new Target(), three);
@@ -106,7 +108,7 @@ try {
 // invoke wrapped: IllegalStateException: boom
 // get receiver: Receiver of type Other is not an instance of Target (Target.count)
 // get access: Cannot access private field. Call setAccessible(true) first.
-// set value: Cannot set field Target.count of type int to string
+// set value: Cannot set field Target.count of type int to String
 // set static final: Cannot modify static final field Target.LIMIT
 // newInstance wrapped: IllegalStateException: bad constructor
 // newInstance arity: new Other() takes 0 argument(s), got 3

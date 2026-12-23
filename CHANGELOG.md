@@ -21,7 +21,19 @@ The sections below, up to "a subclass without state", belong together. Before us
 * **JSON:** `null` and numbers with a fraction are refused for `int` fields.
 * **Windows:** version 1903 or later is needed, for UTF-8 paths.
 
-Filed: MYT-733 (JIT in built exes), MYT-734 (primitives to `Object`), MYT-735 (null and class types), MYT-736 (language server and `.mtcLib` files), MYT-737 (classes that differ in a body only), MYT-738 (JIT shape limits), MYT-739 (`mType script.mtc`), MYT-740 (repeated bounds), MYT-741 (casts with open type arguments), MYT-742 (very large source), MYT-743 (places of some diagnostics), MYT-744 (lambdas that return a promise), MYT-745 (JIT speed of some call and collection benchmarks).
+Filed: MYT-736 (language server and `.mtcLib` files), MYT-737 (classes that differ in a body only), MYT-738 (JIT shape limits), MYT-739 (`mType script.mtc`), MYT-740 (repeated bounds), MYT-741 (casts with open type arguments), MYT-742 (very large source), MYT-743 (places of some diagnostics), MYT-744 (lambdas that return a promise), MYT-745 (JIT speed of some call and collection benchmarks).
+
+## Unreleased — JIT in built executables, no primitive in an Object (MYT-733, MYT-734)
+
+| Area | Before | Now | Story |
+|---|---|---|---|
+| Executables of `--build --exe` | ran in the interpreter, without JIT and inline caches | run with the JIT, as `mType script.mt` does. `MTYPE_NO_JIT=1` in the environment turns it off | MYT-733 |
+| A primitive where an `Object` is expected | refused for variables, arguments, returns and fields, but accepted in an array literal (`Object[] a = [1, 2]`), an element store (`a[0] = 5`) and `o.equals(5)` | refused everywhere; only the box class converts: `new Int(5)`. **Behaviour change** | MYT-734 |
+| Element store into an array of any class | `Dog[] a; a[0] = 5` stored the int | an error. **Behaviour change** | MYT-734 |
+| A class or interface with a one-letter name | `I i = 5` compiled: `I` was taken for a type parameter | an error | MYT-734 |
+| For-each over an array | the elements were not checked: `for (Dog d : cats)`, `for (string s : ints)` compiled. `for (float f : ints)` held an int, so `f / 4` failed at run time | checked as an assignment; an int element becomes a float, a box its primitive. **Behaviour change** | MYT-734 |
+
+**When upgrading:** rebuild executables. Where the compiler names a primitive and `Object`, wrap the value: `[new Int(1)]`, `o.equals(new Int(5))`. That includes the arguments of reflective calls: `args[0] = new Int(5)` for an `int` or an `Int` parameter alike; an error about a wrong argument then names the box (`expected int, got String`). To go through an array of a parent type, declare the loop variable with that type and cast.
 
 ## Unreleased — JSON deserialization, import aliases, host stores, waits below compiled code (MYT-661, MYT-662, MYT-663, MYT-730)
 

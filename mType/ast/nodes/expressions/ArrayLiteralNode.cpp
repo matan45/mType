@@ -30,6 +30,8 @@ namespace ast::nodes::expressions
                 clonedElements.push_back(elem->clone());
             }
         }
-        return std::make_unique<ArrayLiteralNode>(std::move(clonedElements), location);
+        auto copy = std::make_unique<ArrayLiteralNode>(std::move(clonedElements), location);
+        copy->setTakesPrimitives(takesPrimitives);
+        return copy;
     }
 }

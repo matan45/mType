@@ -1,5 +1,6 @@
 // MYT-659: Field.set as a statement in a hot loop (both tiers, OSR): the
 // native's result is popped as the method call's was, and every write lands.
+import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/reflect/Class.mt";
 
 class Counter {
@@ -14,7 +15,7 @@ function fill(Field f, Counter c, int n): int {
     int total = 0;
     Object[] slot = new Object[1];
     for (int i = 0; i < n; i = i + 1) {
-        slot[0] = i;
+        slot[0] = new Int(i);
         f.set(c, slot[0]);
         total = total + (int) f.get(c);
     }

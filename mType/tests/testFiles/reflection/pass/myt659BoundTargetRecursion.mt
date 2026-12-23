@@ -2,6 +2,7 @@
 // reference. A nested invoke of the same Method on a receiver of another
 // class re-resolves that target while the outer call is still running; each
 // level still runs its own receiver's override.
+import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/reflect/Class.mt";
 
 class Base {
@@ -28,7 +29,7 @@ class Walker {
             return "";
         }
         Object[] args = new Object[1];
-        args[0] = depth - 1;
+        args[0] = new Int(depth - 1);
         Base receiver = new Base();
         if (depth % 2 == 0) {
             receiver = new Derived();
@@ -43,7 +44,7 @@ class Walker {
 
 Walker::visit = Class::forName("Base").getMethod("visit", 1);
 Object[] start = new Object[1];
-start[0] = 5;
+start[0] = new Int(5);
 Method m = Class::forName("Base").getMethod("visit", 1);
 print((string) m.invoke(new Base(), start));
 print((string) m.invoke(new Derived(), start));

@@ -1,5 +1,6 @@
 // MYT-551: a value class built through reflection is a value object, as
 // `new` makes it.
+import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/reflect/Class.mt";
 
 value class Vec {
@@ -17,8 +18,8 @@ value class Vec {
 }
 
 Object[] args = new Object[2];
-args[0] = 3;
-args[1] = 4;
+args[0] = new Int(3);
+args[1] = new Int(4);
 Object v = Class::forName("Vec").getConstructor(2).newInstance(args);
 print("value object: " + v.getClass().isValueClass());
 Object[] none = new Object[0];

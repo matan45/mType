@@ -20,7 +20,7 @@ Counter counter = new Counter(1);
 Object[] arg = new Object[1];
 int sum = 0;
 for (int i = 0; i < 600; i = i + 1) {
-    arg[0] = i;
+    arg[0] = new Int(i);
     Object v = await next.invoke(counter, arg);
     Int iv = (Int) v;
     sum = sum + iv.getValue();

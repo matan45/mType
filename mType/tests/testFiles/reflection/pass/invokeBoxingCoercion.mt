@@ -2,6 +2,7 @@
 // unboxes to int, an int widens to float (an Int unboxes, then widens), an
 // int boxes to Int, and a raw int passes to an Object parameter.
 import * from "../../lib/reflect/Class.mt";
+import * from "../../lib/reflect/Array.mt";
 import * from "../../lib/primitives/Int.mt";
 
 class Calc {
@@ -30,13 +31,14 @@ Object[] one = new Object[1];
 
 one[0] = new Int(20);
 print("Int -> int: " + cls.getMethod("twice", 1).invoke(c, one));
-one[0] = 5;
+int[] raw = [5, 41, 7];  // Array::get gives a raw int
+one[0] = Array::get(raw, 0);
 print("int -> float: " + cls.getMethod("half", 1).invoke(c, one));
 one[0] = new Int(9);
 print("Int -> float: " + cls.getMethod("half", 1).invoke(c, one));
-one[0] = 41;
+one[0] = Array::get(raw, 1);
 print("int -> Int: " + cls.getMethod("next", 1).invoke(c, one));
-one[0] = 7;
+one[0] = Array::get(raw, 2);
 print("int -> Object: " + cls.getMethod("describe", 1).invoke(c, one));
 
 // Expected output:

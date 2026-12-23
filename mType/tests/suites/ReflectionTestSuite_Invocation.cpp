@@ -96,9 +96,9 @@ namespace tests::testSuite
         addTestFromFile("MYT-551 newInstance Interface", errorPath + "newInstanceInterface.mt",
                         TestType::ERROR_EXPECTED, "Cannot instantiate interface: Drawable");
         addTestFromFile("MYT-551 newInstance Wrong Arguments", errorPath + "newInstanceWrongArgs.mt",
-                        TestType::ERROR_EXPECTED, "Argument 1 of new P(int): expected int, got string");
+                        TestType::ERROR_EXPECTED, "Argument 1 of new P(int): expected int, got String");
         addTestFromFile("MYT-551 newInstance Closed Wrong Type Argument", errorPath + "newInstanceClosedWrongTypeArg.mt",
-                        TestType::ERROR_EXPECTED, "Argument 1 of new Holder<Int>(Int): expected Int, got string");
+                        TestType::ERROR_EXPECTED, "Argument 1 of new Holder<Int>(Int): expected Int, got String");
     }
 
     void ReflectionTestSuite::setupMyt552Tests()

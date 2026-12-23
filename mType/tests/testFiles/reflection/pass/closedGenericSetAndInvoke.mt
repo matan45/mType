@@ -2,6 +2,8 @@
 // types: Box<Int>.set takes an Int (a raw int passes, as a compiled call
 // passes it) and rejects a string; a T? field takes null, a T field does not.
 // Through the open Box the check is the erasure (Object), as before.
+import * from "../../lib/primitives/String.mt";
+import * from "../../lib/reflect/Array.mt";
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/exceptions/IllegalArgumentException.mt";
@@ -24,13 +26,14 @@ Box<Int> box = new Box<Int>(new Int(1));
 Class closed = Class::forName("Box<Int>");
 Method set = closed.getMethod("set", 1);
 Object[] args = new Object[1];
-args[0] = 5;
+int[] raw = [5];
+args[0] = Array::get(raw, 0);
 set.invoke(box, args);
 print("raw int: " + box.value.getValue());
 args[0] = new Int(6);
 set.invoke(box, args);
 print("Int: " + box.value.getValue());
-args[0] = "seven";
+args[0] = new String("seven");
 try {
     set.invoke(box, args);
 } catch (IllegalArgumentException e) {
@@ -57,9 +60,9 @@ print("open view: " + box.value.getValue());
 // Expected output:
 // raw int: 5
 // Int: 6
-// invoke rejected: Argument 1 of Box<Int>.set(Int): expected Int, got string
+// invoke rejected: Argument 1 of Box<Int>.set(Int): expected Int, got String
 // set Int: 8
-// set rejected: Cannot set field Box<Int>.value of type Int to string
+// set rejected: Cannot set field Box<Int>.value of type Int to String
 // spare null: true
 // null rejected: Cannot set field Box<Int>.value of type Int to null
 // open view: 9

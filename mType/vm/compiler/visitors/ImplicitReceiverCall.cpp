@@ -1,5 +1,6 @@
 #include "ImplicitReceiverCall.hpp"
 #include <unordered_map>
+#include "ObjectEqualsArgument.hpp"
 #include "ParameterValidator.hpp"
 #include "TypedArgumentCompiler.hpp"
 #include "../types/SupertypeProjector.hpp"
@@ -14,6 +15,7 @@ namespace vm::compiler::visitors
                                                        const Arguments& arguments,
                                                        const ast::SourceLocation& location)
     {
+        ObjectEqualsArgument::require(ctx, receiverType.empty() ? "Object" : receiverType, name, arguments, location);
         const auto receiver = ctx.env->findClass(::types::TypeConversionUtils::extractBaseTypeName(receiverType));
         const std::string resolved = receiver
             ? overloads.resolveInstanceMethodOverload(receiverType, name, arguments, location) : name;

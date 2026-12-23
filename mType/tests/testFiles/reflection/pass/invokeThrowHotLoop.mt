@@ -1,6 +1,7 @@
 // MYT-552 AC9: a target that throws on some iterations of a hot loop (20000
 // iterations reach OSR; the throw is in the target, whose function gets
 // JIT-compiled) is wrapped the same way in both tiers, and the loop goes on.
+import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/exceptions/Exception.mt";
 import * from "../../lib/exceptions/IllegalStateException.mt";
@@ -24,7 +25,7 @@ int wrapped = 0;
 int causesOk = 0;
 string last = "";
 for (int i = 0; i < 20000; i = i + 1) {
-    arg[0] = i;
+    arg[0] = new Int(i);
     try {
         sum = sum + (int) check.invoke(risky, arg);
     } catch (InvocationTargetException e) {

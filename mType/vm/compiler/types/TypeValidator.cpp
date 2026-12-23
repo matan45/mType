@@ -251,8 +251,10 @@ namespace vm::compiler::types
 
         // Unresolved generic object slots (T, V, Box<T>, etc.) are validated
         // when concrete bindings are available. Do not reject primitive values
-        // here based only on the placeholder name.
-        if (::types::TypeConversionUtils::containsGenericTypeParameter(varClassName)) {
+        // here based only on the placeholder name. MYT-734: a declared class or
+        // interface named with one letter is no placeholder.
+        if (::types::TypeConversionUtils::containsGenericTypeParameter(varClassName) &&
+            !environment->findClass(varClassName) && !environment->findInterface(varClassName)) {
             return;
         }
 

@@ -93,7 +93,7 @@ class Driver {
     public static function reflective(Method m, Counter c, int n): int {
         int last = 0;
         Object[] args = new Object[1];
-        args[0] = 2;
+        args[0] = new Int(2);
         for (int i = 0; i < n; i = i + 1) {
             last = (int) m.invoke(c, args);
         }

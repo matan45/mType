@@ -31,6 +31,16 @@ namespace vm::compiler::visitors::foreachSource
     // the value was an Iterable. The iterator loop serves both.
     bool isUntyped(CompilerContext& ctx, ast::ASTNode* collection);
 
+    // MYT-734: the elements of an array of static type `arrayType` are
+    // assigned to the loop variable, by the rule of an assignment. They were
+    // not checked: `for (Dog d : ints)` compiled. Nothing is checked when the
+    // type is unknown.
+    void requireArrayElement(CompilerContext& ctx, const std::string& arrayType, ast::ForEachNode* node);
+
+    // Converts the array element on the stack for the loop variable: an int for
+    // a float, a box for its primitive.
+    void convertArrayElement(CompilerContext& ctx, const std::string& arrayType, ast::ForEachNode* node);
+
     // The static type of the source; empty when unknown.
     //
     // MYT-620: a call whose return type mentions a type parameter of the

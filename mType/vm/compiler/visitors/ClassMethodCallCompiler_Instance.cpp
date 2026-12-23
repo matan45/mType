@@ -2,6 +2,7 @@
 #include "ExpectedTypeScope.hpp"
 #include "NumericWidening.hpp"
 #include "BoxUnboxing.hpp"
+#include "ObjectEqualsArgument.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../validation/CompileTimeValidator.hpp"
@@ -380,6 +381,7 @@ namespace vm::compiler::visitors
             }
 
             // Validate parameter count and types for instance methods
+            ObjectEqualsArgument::require(ctx, objectClassName, methodName, arguments, node->getLocation());
             if (!objectClassName.empty())
             {
                 if (!interfaceReceiver && classQualified)

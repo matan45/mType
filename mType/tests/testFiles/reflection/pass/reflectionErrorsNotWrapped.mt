@@ -1,5 +1,6 @@
 // MYT-552: errors of the reflective call itself are not wrapped: they are
 // raised before the target runs and arrive as themselves.
+import * from "../../lib/primitives/String.mt";
 import * from "../../lib/reflect/Class.mt";
 
 class Target {
@@ -20,7 +21,7 @@ abstract class Shape {
 
 Object[] none = new Object[0];
 Object[] wrong = new Object[1];
-wrong[0] = "x";
+wrong[0] = new String("x");
 Class cls = Class::forName("Target");
 try {
     cls.getMethod("take", 1).invoke(new Target(), wrong);
@@ -52,7 +53,7 @@ try {
 }
 
 // Expected output:
-// IllegalArgumentException: Argument 1 of Target.take(int): expected int, got string
+// IllegalArgumentException: Argument 1 of Target.take(int): expected int, got String
 // NoSuchMethodException: Method not found: absent
 // IllegalAccessException: Cannot invoke non-public method 'hidden' without setting accessible to true
 // InstantiationException: Cannot instantiate abstract class: Shape

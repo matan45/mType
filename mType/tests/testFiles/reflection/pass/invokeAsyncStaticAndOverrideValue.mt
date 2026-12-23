@@ -1,5 +1,6 @@
 // MYT-647: one await gives the value for a static async method invoked on a
 // null receiver and for an overridden async method (the override's value).
+import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/reflect/Class.mt";
 
 class Payload {
@@ -37,7 +38,7 @@ class CachedService extends Service {
 }
 
 Object[] arg = new Object[1];
-arg[0] = 9;
+arg[0] = new Int(9);
 Object made = await Class::forName("Service").getMethod("make", 1).invoke(null, arg);
 Payload p = (Payload) made;
 print("static value: " + p.v);

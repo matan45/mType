@@ -32,7 +32,7 @@ class ShapeProxyHand implements Shape {
     }
 
     public function scale(int k): void {
-        this.h.invoke(this, this.methods[2], [k]);
+        this.h.invoke(this, this.methods[2], [new Int(k)]);
     }
 }
 

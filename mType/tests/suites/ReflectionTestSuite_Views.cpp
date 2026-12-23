@@ -105,7 +105,7 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-558 Closed Generic Set And Invoke", passPath + "closedGenericSetAndInvoke.mt");
         addOutputVerificationTest("MYT-558 Closed Generic Views Hot Loop", passPath + "closedGenericViewsHotLoop.mt");
         addTestFromFile("MYT-558 Closed Generic Invoke Type Check", errorPath + "closedGenericInvokeTypeCheck.mt",
-                        TestType::ERROR_EXPECTED, "Argument 1 of Box<Int>.set(Int): expected Int, got string");
+                        TestType::ERROR_EXPECTED, "Argument 1 of Box<Int>.set(Int): expected Int, got String");
     }
 
     void ReflectionTestSuite::setupMyt656Tests()

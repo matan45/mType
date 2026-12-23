@@ -3,6 +3,7 @@
 // passes to Object, a lambda fits a functional interface, a subclass fits
 // its base class, and a type-parameter field takes its erasure. A mirror
 // of a shadowed field writes the declaring class's own slot.
+import * from "../../lib/reflect/Array.mt";
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/primitives/Int.mt";
 
@@ -71,8 +72,10 @@ class Bag {
 Bag bag = new Bag();
 Class cls = Class::forName("Bag");
 Object[] raw = new Object[2];
-raw[0] = 5;
-raw[1] = "via Base";
+int[] five = [5];
+string[] text = ["via Base"];
+raw[0] = Array::get(five, 0);  // a raw int
+raw[1] = Array::get(text, 0);  // a raw string
 
 cls.getField("count").set(bag, new Int(41));
 print("Int -> int: " + bag.count);

@@ -3,6 +3,8 @@
 // through reflection does build an object, even one that carries a real field
 // id (read here from the real mirror's private _nativeHandle, through
 // reflection), but the natives accept only the canonical Field of that id.
+import * from "../../lib/primitives/String.mt";
+import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/reflect/Class.mt";
 
 class Target {
@@ -20,8 +22,8 @@ Object[] parts = new Object[3];
 Field idField = Class::forName("Field").getDeclaredField("_nativeHandle");
 idField.setAccessible(true);
 parts[0] = idField.get(Class::forName("Target").getField("x"));
-parts[1] = 0;
-parts[2] = "x";
+parts[1] = new Int(0);
+parts[2] = new String("x");
 Field forged = (Field) fieldCtor.newInstance(parts);
 
 Object value = forged.get(new Target());

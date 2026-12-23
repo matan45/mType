@@ -2,6 +2,8 @@
 // parameter types are exactly these; the declared types round trip; no
 // match throws NoSuchMethodException; the arity form throws
 // IllegalArgumentException when two constructors have that many parameters.
+import * from "../../lib/primitives/String.mt";
+import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/reflect/Class.mt";
 
 class Point {
@@ -26,15 +28,15 @@ Class[] stringType = [Class::forName("string")];
 Class[] pairTypes = [Class::forName("int"), Class::forName("int")];
 
 Object[] one = new Object[1];
-one[0] = 4;
+one[0] = new Int(4);
 Point a = (Point) cls.getConstructor(intType).newInstance(one);
 print(a.how);
-one[0] = "s";
+one[0] = new String("s");
 Point b = (Point) cls.getConstructor(stringType).newInstance(one);
 print(b.how);
 Object[] two = new Object[2];
-two[0] = 1;
-two[1] = 2;
+two[0] = new Int(1);
+two[1] = new Int(2);
 Constructor pair = cls.getConstructor(pairTypes);
 Point c = (Point) pair.newInstance(two);
 print(c.how);

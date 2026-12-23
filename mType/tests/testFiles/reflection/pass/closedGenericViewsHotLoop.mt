@@ -2,6 +2,7 @@
 // through getClass() of a Box<Int>, Field.set and Method.invoke with the
 // substituted checks, and a caught rejection on the last iteration. The
 // totals match in both tiers.
+import * from "../../lib/primitives/String.mt";
 import * from "../../lib/reflect/Class.mt";
 import * from "../../lib/primitives/Int.mt";
 import * from "../../lib/exceptions/IllegalArgumentException.mt";
@@ -22,7 +23,7 @@ function run(int rounds): int {
     Box<Int> box = new Box<Int>(new Int(0));
     Object[] none = new Object[0];
     Object[] bad = new Object[1];
-    bad[0] = "x";
+    bad[0] = new String("x");
     int total = 0;
     int rejected = 0;
     for (int i = 0; i < rounds; i = i + 1) {

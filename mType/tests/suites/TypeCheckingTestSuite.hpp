@@ -16,5 +16,8 @@ namespace tests::testSuite
         }
 
         void setupTests() override;
+
+    private:
+        void addPrimitiveToObjectTests();
     };
 };

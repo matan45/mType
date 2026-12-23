@@ -299,8 +299,9 @@ namespace vm::compiler::visitors
         value::ValueType elementValueType = ::types::TypeConversionUtils::hasArraySuffix(elementType)
             ? value::ValueType::ARRAY : value::ValueType::OBJECT;
 
-        if (!isPrimitiveArray &&
-            (valueType == value::ValueType::OBJECT || valueType == value::ValueType::ARRAY))
+        // MYT-734: a primitive is checked too: an int was stored in an array of
+        // any class.
+        if (valueType != value::ValueType::VOID)
         {
             std::string valueClassName = ctx.typeInference.inferExpressionClassName(node->getValue());
             bool isNullValue = ctx.typeInference.isEffectivelyNullLiteral(node->getValue());

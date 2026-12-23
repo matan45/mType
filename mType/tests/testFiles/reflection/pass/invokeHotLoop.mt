@@ -2,6 +2,8 @@
 // tiers (every test runs with and without the JIT; 20000 iterations reach
 // OSR): the override runs for each receiver, each same-arity overload runs
 // itself, and a static method runs on a null receiver.
+import * from "../../lib/primitives/Int.mt";
+import * from "../../lib/primitives/String.mt";
 import * from "../../lib/reflect/Class.mt";
 
 class Shape {
@@ -50,7 +52,7 @@ Shape square = new Square(3);
 Object[] none = new Object[0];
 Object[] number = new Object[1];
 Object[] text = new Object[1];
-text[0] = "w";
+text[0] = new String("w");
 
 int areaSum = 0;
 int weighSum = 0;
@@ -62,7 +64,7 @@ for (int i = 0; i < 20000; i = i + 1) {
     }
     areaSum = areaSum + (int) area.invoke(receiver, none);
 
-    number[0] = i % 10;
+    number[0] = new Int(i % 10);
     if (i % 4 == 0) {
         weighSum = weighSum + (int) weighString.invoke(receiver, text);
     } else {
