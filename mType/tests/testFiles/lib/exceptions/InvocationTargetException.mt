@@ -30,6 +30,7 @@ class InvocationTargetException extends ReflectiveOperationException {
     }
 
     // Convert to string
+    @Override
     public function toString(): string {
         return "InvocationTargetException: " + message;
     }

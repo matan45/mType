@@ -1,4 +1,5 @@
 #pragma once
+#include <string>
 
 namespace environment::registry
 {
@@ -22,5 +23,9 @@ namespace services
     {
     public:
         static void relink(environment::registry::ClassRegistry& registry);
+
+        // The opposite, before the classes of `library` go: the other classes
+        // that extend one have no parent again, until the next relink().
+        static void unlink(environment::registry::ClassRegistry& registry, const std::string& library);
     };
 }

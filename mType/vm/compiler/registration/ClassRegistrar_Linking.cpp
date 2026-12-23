@@ -1,6 +1,4 @@
 #include "ClassRegistrar.hpp"
-#include "../BytecodeCompiler.hpp"
-#include "../../../analysis/OverrideAnnotationChecker.hpp"
 #include "../../../errors/RuntimeException.hpp"
 #include "../../../errors/InheritanceException.hpp"
 #include "../../../errors/AbstractClassException.hpp"
@@ -46,14 +44,6 @@ namespace vm::compiler::registration
                 classDef->setParentClass(parentDef);
 
                 ::validation::AnnotationValidator::validateClassAnnotations(classDef, environment);
-
-                // MYT-50: run missing-@Override checker for implicit-Object parents.
-                if (compiler_) {
-                    auto warns = ::analysis::OverrideAnnotationChecker::check(*classDef);
-                    for (auto& w : warns) {
-                        compiler_->addWarning(std::move(w));
-                    }
-                }
 
                 if (!classDef->isAbstract()) {
                     auto unimplemented = classDef->getUnimplementedAbstractMethods();
@@ -102,15 +92,6 @@ namespace vm::compiler::registration
             validateInheritanceDepth(className, classNode->getLocation());
 
             ::validation::AnnotationValidator::validateClassAnnotations(classDef, environment);
-
-            // MYT-50: missing-@Override warnings; checker is read-only and
-            // skips classes without a parent, so it's safe once linked.
-            if (compiler_) {
-                auto warns = ::analysis::OverrideAnnotationChecker::check(*classDef);
-                for (auto& w : warns) {
-                    compiler_->addWarning(std::move(w));
-                }
-            }
 
             if (!classDef->isAbstract()) {
                 auto unimplemented = classDef->getUnimplementedAbstractMethods();

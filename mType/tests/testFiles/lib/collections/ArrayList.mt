@@ -48,6 +48,7 @@ class ArrayList<T> extends AbstractList<T> implements List<T> {
         this.count = 0;
     }
 
+    @Override
     public function add(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("ArrayList.add: element cannot be null");
@@ -61,6 +62,7 @@ class ArrayList<T> extends AbstractList<T> implements List<T> {
         return true;
     }
 
+    @Override
     public function get(int index): T {
         if (index < 0 || index >= this.count) {
             throw new IndexOutOfBoundsException("Index " + index + " out of bounds for size " + this.count);
@@ -68,6 +70,7 @@ class ArrayList<T> extends AbstractList<T> implements List<T> {
         return this.data[index];
     }
 
+    @Override
     public function set(int index, T item): void {
         if (index < 0 || index >= this.count) {
             throw new IndexOutOfBoundsException("Index " + index + " out of bounds for size " + this.count);
@@ -78,6 +81,7 @@ class ArrayList<T> extends AbstractList<T> implements List<T> {
         this.data[index] = item;
     }
 
+    @Override
     public function contains(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("ArrayList.contains: element cannot be null");
@@ -91,11 +95,13 @@ class ArrayList<T> extends AbstractList<T> implements List<T> {
         return false;
     }
 
+    @Override
     public function size(): int {
         return this.count;
     }
 
     // Vacated slots are cleared so the list does not keep removed elements alive.
+    @Override
     public function clear(): void {
         for (int i = 0; i < this.count; i++) {
             this.data[i] = null;
@@ -104,6 +110,7 @@ class ArrayList<T> extends AbstractList<T> implements List<T> {
     }
 
     // Removes and returns the element at index (MYT-583: was bool).
+    @Override
     public function removeAt(int index): T {
         if (index < 0 || index >= this.count) {
             throw new IndexOutOfBoundsException("Index " + index + " out of bounds for size " + this.count);
@@ -118,6 +125,7 @@ class ArrayList<T> extends AbstractList<T> implements List<T> {
         return removed;
     }
 
+    @Override
     public function remove(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("ArrayList.remove: element cannot be null");
@@ -132,6 +140,7 @@ class ArrayList<T> extends AbstractList<T> implements List<T> {
         return false;
     }
 
+    @Override
     public function first(): T {
         if (this.count == 0) {
             throw new NoSuchElementException("ArrayList.first: list is empty");
@@ -139,6 +148,7 @@ class ArrayList<T> extends AbstractList<T> implements List<T> {
         return this.data[0];
     }
 
+    @Override
     public function last(): T {
         if (this.count == 0) {
             throw new NoSuchElementException("ArrayList.last: list is empty");
@@ -146,6 +156,7 @@ class ArrayList<T> extends AbstractList<T> implements List<T> {
         return this.data[this.count - 1];
     }
 
+    @Override
     public function toArray(): T[] {
         T[] result = new T[this.count];
         for (int i = 0; i < this.count; i++) {
@@ -154,10 +165,12 @@ class ArrayList<T> extends AbstractList<T> implements List<T> {
         return result;
     }
 
+    @Override
     public function iterator(): Iterator<T> {
         return new ListIterator<T>(this.data, this.count);
     }
 
+    @Override
     public function indexOf(T item): int {
         if (item == null) {
             throw new IllegalArgumentException("ArrayList.indexOf: element cannot be null");
@@ -170,6 +183,7 @@ class ArrayList<T> extends AbstractList<T> implements List<T> {
         return -1;
     }
 
+    @Override
     public function lastIndexOf(T item): int {
         if (item == null) {
             throw new IllegalArgumentException("ArrayList.lastIndexOf: element cannot be null");
@@ -182,6 +196,7 @@ class ArrayList<T> extends AbstractList<T> implements List<T> {
         return -1;
     }
 
+    @Override
     public function reverse(): void {
         int left = 0;
         int right = this.count - 1;
@@ -195,6 +210,7 @@ class ArrayList<T> extends AbstractList<T> implements List<T> {
     }
 
     // Inserts at index, shifting later elements right; index == size() appends.
+    @Override
     public function add(int index, T item): void {
         if (index < 0 || index > this.count) {
             throw new IndexOutOfBoundsException("Index " + index + " out of bounds for size " + this.count);
@@ -215,6 +231,7 @@ class ArrayList<T> extends AbstractList<T> implements List<T> {
     // In place, in two passes: the filter sees every element before anything
     // moves, so a throwing filter leaves the list unchanged and no element is
     // skipped after a removed one.
+    @Override
     public function removeIf(Predicate<T> filter): bool {
         if (filter == null) {
             throw new IllegalArgumentException("Collection.removeIf: filter cannot be null");
@@ -245,6 +262,7 @@ class ArrayList<T> extends AbstractList<T> implements List<T> {
     }
 
     // For subList in AbstractList (see AbstractList.newEmptyList).
+    @Override
     protected function newEmptyList(): List<T> {
         return new ArrayList<T>();
     }

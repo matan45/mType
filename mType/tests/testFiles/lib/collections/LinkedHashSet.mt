@@ -26,6 +26,7 @@ class LinkedHashSet<T> extends AbstractSet<T> implements Set<T> {
     }
 
     // False when the element is already present (its position is kept).
+    @Override
     public function add(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("LinkedHashSet.add: element cannot be null");
@@ -37,6 +38,7 @@ class LinkedHashSet<T> extends AbstractSet<T> implements Set<T> {
         return true;
     }
 
+    @Override
     public function remove(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("LinkedHashSet.remove: element cannot be null");
@@ -44,6 +46,7 @@ class LinkedHashSet<T> extends AbstractSet<T> implements Set<T> {
         return this.map.remove(item);
     }
 
+    @Override
     public function contains(T item): bool {
         if (item == null) {
             throw new IllegalArgumentException("LinkedHashSet.contains: element cannot be null");
@@ -51,24 +54,29 @@ class LinkedHashSet<T> extends AbstractSet<T> implements Set<T> {
         return this.map.containsKey(item);
     }
 
+    @Override
     public function size(): int {
         return this.map.size();
     }
 
+    @Override
     public function clear(): void {
         this.map.clear();
     }
 
     // Insertion order.
+    @Override
     public function toArray(): T[] {
         return this.map.getKeys();
     }
 
+    @Override
     public function iterator(): Iterator<T> {
         return this.map.iterator();
     }
 
     // For the set algebra in AbstractSet (see AbstractSet.newEmptySet).
+    @Override
     protected function newEmptySet(): Set<T> {
         return new LinkedHashSet<T>();
     }

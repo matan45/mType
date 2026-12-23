@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -40,11 +41,12 @@ std::vector<fs::path> mtFilesUnder(const fs::path& dir) {
     return files;
 }
 
-// "line:col Name" (1-based, as an editor shows it) for each MT-E1003.
-std::vector<std::string> unresolvedIn(const Document& doc) {
+// "line:col Name" (1-based, as an editor shows it) for each MT-E1003, or of the
+// other codes asked for.
+std::vector<std::string> unresolvedIn(const Document& doc, const std::set<std::string>& codes = {"MT-E1003"}) {
     std::vector<std::string> found;
     for (const auto& d : doc.diagnostics) {
-        if (!d.code || std::string(d.code->id) != "MT-E1003") continue;
+        if (!d.code || codes.count(std::string(d.code->id)) == 0) continue;
         found.push_back(std::to_string(d.primarySpan.start.getLine()) + ":"
             + std::to_string(d.primarySpan.start.getColumn()) + " " + d.message);
     }
@@ -66,7 +68,8 @@ void sweepFile(DocumentManager& docMgr, const fs::path& file, const fs::path& ro
     const std::string uri = UriUtils::filePathToUri(file.string());
     docMgr.openDocument(uri, source, 1);
     docMgr.updateDocument(uri, source, 2);
-    for (const auto& hit : unresolvedIn(*docMgr.getDocument(uri))) {
+    // Unknown fields too (MT-E1008, and MT-E2007 where there is no class).
+    for (const auto& hit : unresolvedIn(*docMgr.getDocument(uri), {"MT-E1003", "MT-E1008", "MT-E2007"})) {
         report.failures.push_back(relativeName(file, root) + ":" + hit);
     }
     docMgr.closeDocument(uri);

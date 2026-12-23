@@ -192,17 +192,6 @@ namespace validation
             const SourceLocation& location);
 
         /**
-         * @brief Find a matching method in the parent class hierarchy
-         *
-         * @param method The method to search for
-         * @param parentClass The parent class to search in
-         * @return Pointer to matching parent method, or nullptr if not found
-         */
-        static std::shared_ptr<MethodDefinition> findMatchingMethodInParent(
-            const MethodDefinition* method,
-            std::shared_ptr<ClassDefinition> parentClass);
-
-        /**
          * @brief Find a matching method signature in implemented interfaces
          *
          * @param method The method to search for
@@ -214,19 +203,6 @@ namespace validation
             const MethodDefinition* method,
             std::shared_ptr<ClassDefinition> containingClass,
             std::shared_ptr<Environment> environment);
-
-        /**
-         * @brief Check if two method signatures match
-         *
-         * Compares method names, parameter counts, and parameter types.
-         *
-         * @param method1 First method
-         * @param method2 Second method
-         * @return true if signatures match
-         */
-        static bool methodSignaturesMatch(
-            const MethodDefinition* method1,
-            const MethodDefinition* method2);
 
         /**
          * @brief Generate descriptive error message for invalid @Override

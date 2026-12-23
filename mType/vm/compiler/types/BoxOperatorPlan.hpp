@@ -14,6 +14,9 @@ namespace vm::compiler::types
 {
     class TypeInferenceEngine;
 
+    // The box class a value of a primitive type is boxed into; "" if none.
+    std::string boxOfPrimitive(value::ValueType type);
+
     /**
      * MYT-612: one rule, shared by code generation
      * (ExpressionCompiler::tryEmitOperatorOverloading) and type inference

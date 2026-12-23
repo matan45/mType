@@ -11,6 +11,7 @@ class ClassCastException extends RuntimeException {
     }
 
     // Convert to string
+    @Override
     public function toString(): string {
         return "ClassCastException: " + message;
     }

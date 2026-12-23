@@ -873,7 +873,7 @@ namespace tests::testSuite
         addTestFromFile("MYT-722 Unknown Method On A Static Primitive Field",
                         errorPath + "myt722StaticFieldNoSuchMethod.mt",
                         TestType::ERROR_EXPECTED,
-                        "Instance method not found: nope");
+                        "Instance method 'nope' not found in class 'String'");
 
         // === A static field holding an instance of its own class ===
         addOutputVerificationTest("Static Field Of Its Own Class",
@@ -958,6 +958,32 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED,
                         "Method 'equals' expects 1 parameter(s) but got 0");
 
+        // === A call on a primitive is checked against its box class ===
+        addOutputVerificationTest("Box Methods On Primitives",
+                        passPath + "primitiveReceiverBoxMethods.mt");
+        addMtcRoundTripTest("Box Methods On Primitives (.mtc)",
+                        passPath + "primitiveReceiverBoxMethods.mt");
+        addTestFromFile("Unknown Method On A Primitive",
+                        errorPath + "primitiveUnknownMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'nope' not found in class 'Int'");
+        addTestFromFile("Unknown Method On A String Literal",
+                        errorPath + "primitiveLiteralUnknownMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'size' not found in class 'String'");
+        addTestFromFile("Wrong Argument To A Box Method On A Primitive",
+                        errorPath + "primitiveMethodArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'compareTo' parameter 1 expects Int but got string");
+        addTestFromFile("Argument Count Of A Box Method On A Primitive",
+                        errorPath + "primitiveMethodArity.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'indexOf' expects 1 parameter(s) but got 0");
+        addTestFromFile("Own equals() Without An Argument",
+                        errorPath + "ownEqualsWithoutArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "no matching overload for call to 'Point::equals'");
+
         // === A static method may not hide an inherited instance method, nor the reverse ===
         addOutputVerificationTest("Static Method Beside An Instance Method",
                         passPath + "staticBesideInstance.mt");
@@ -990,5 +1016,60 @@ namespace tests::testSuite
                         passPath + "equalsOverloadArgument.mt");
         addOutputVerificationTest("Generated Equality With Values That Are No Objects",
                         passPath + "generatedEqualsOtherKinds.mt");
+        // === A generated equals() given a value object, an array or a lambda ===
+        addOutputVerificationTest("Structural equals() Against Other Kinds",
+                        passPath + "structuralEqualsOtherKinds.mt");
+
+        // === A field that the receiver's type does not have ===
+        addTestFromFile("Unknown Field Read",
+                        errorPath + "unknownFieldRead.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Field 'nope' not found on class 'Child'");
+        addTestFromFile("Unknown Field Write",
+                        errorPath + "unknownFieldWrite.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Field 'nope' not found on class 'Child'");
+        addTestFromFile("Unknown Field Increment",
+                        errorPath + "unknownFieldIncrement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Field 'nope' not found on class 'Child'");
+        addTestFromFile("Unknown Field Of An Array Element",
+                        errorPath + "unknownFieldOfElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Field 'nope' not found on class 'Child'");
+        addTestFromFile("Unknown Field Of An Array",
+                        errorPath + "unknownFieldOfArray.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Field 'count' not found on class 'Child[]'");
+        addTestFromFile("Unknown Field Through super",
+                        errorPath + "unknownFieldThroughSuper.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Field 'nope' not found on class 'Child'");
+        addTestFromFile("Unknown Static Field",
+                        errorPath + "unknownStaticField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Field 'nope' not found on class 'Child'");
+        addTestFromFile("Field Of A Subclass On Object",
+                        errorPath + "unknownFieldOnObject.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Field 'count' not found on class 'Object'");
+        addTestFromFile("Field Of A Class On Its Interface",
+                        errorPath + "unknownFieldOnInterface.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Field 'count' not found: 'Named' is an interface, which has no fields");
+        addTestFromFile("Unknown Field On A Type Parameter",
+                        errorPath + "unknownFieldOnTypeParameter.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Field 'count' not found on type parameter 'T' (bound: Named)");
+        addTestFromFile("Unknown Field On A Primitive",
+                        errorPath + "unknownFieldOnPrimitive.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Field 'length' not found on class 'String'");
+        addOutputVerificationTest("Field Through Every Kind Of Receiver",
+                        passPath + "knownFieldReceivers.mt");
+
+        // === Which methods override (the warnings: DiagnosticsTestSuite) ===
+        addOutputVerificationTest("Missing @Override Is Only A Warning",
+                        passPath + "missingOverrideWarnings.mt");
     }
 }

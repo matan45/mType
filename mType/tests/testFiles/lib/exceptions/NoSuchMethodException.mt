@@ -13,6 +13,7 @@ class NoSuchMethodException extends ReflectiveOperationException {
     }
 
     // Convert to string
+    @Override
     public function toString(): string {
         return "NoSuchMethodException: " + message;
     }

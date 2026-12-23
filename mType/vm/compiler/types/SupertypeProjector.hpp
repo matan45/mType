@@ -55,6 +55,18 @@ namespace vm::compiler::types
             const std::string& baseName,
             const std::unordered_map<std::string, std::string>& bindings) const;
 
+        // The supertype `targetBase` of a type and the steps up to it.
+        struct Supertype
+        {
+            std::string type;
+            int steps;
+        };
+
+        // The longest way up, so a type is always nearer than its own
+        // supertypes, also when a class repeats one of them in `implements`.
+        // A raw type gives its supertypes as they are declared.
+        std::optional<Supertype> farthest(const std::string& sourceType, const std::string& targetBase) const;
+
     private:
         static constexpr int MAX_DEPTH = 32;
 
@@ -66,6 +78,11 @@ namespace vm::compiler::types
             const std::string& targetBase,
             std::unordered_set<std::string>& visited,
             int depth) const;
+
+        std::optional<Supertype> farthestFrom(
+            const std::string& sourceType,
+            const std::string& targetBase,
+            std::unordered_set<std::string>& path) const;
 
         // Direct supertypes as declared ("AbstractList<E>", "List<E>").
         std::vector<std::string> directSupertypes(const std::string& baseName) const;

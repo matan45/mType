@@ -112,6 +112,7 @@ abstract class AbstractList<T> extends AbstractCollection<T> implements List<T> 
     }
 
     // Equal to any List with equal elements in the same order.
+    @Override
     public function equals(Object other): bool {
         if (other == null || !(other isClassOf List)) {
             return false;

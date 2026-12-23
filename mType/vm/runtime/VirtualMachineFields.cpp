@@ -38,7 +38,7 @@ namespace vm::runtime
             // MYT-46: attribute the failure to the innermost script call
             // frame, if any. Pure-C++ callers (empty stack) get header-only
             // diagnostics, which is correct.
-            utils::decorateFromCallStack(e, callStack, program);
+            utils::decorateFromCallStack(e, callStack, program, loadedPrograms);
             throw;
         }
     }
@@ -74,7 +74,7 @@ namespace vm::runtime
         }
         catch (errors::ScriptException& e)
         {
-            utils::decorateFromCallStack(e, callStack, program);
+            utils::decorateFromCallStack(e, callStack, program, loadedPrograms);
             throw;
         }
     }
@@ -99,7 +99,7 @@ namespace vm::runtime
         }
         catch (errors::ScriptException& e)
         {
-            utils::decorateFromCallStack(e, callStack, program);
+            utils::decorateFromCallStack(e, callStack, program, loadedPrograms);
             throw;
         }
     }
@@ -134,7 +134,7 @@ namespace vm::runtime
         }
         catch (errors::ScriptException& e)
         {
-            utils::decorateFromCallStack(e, callStack, program);
+            utils::decorateFromCallStack(e, callStack, program, loadedPrograms);
             throw;
         }
     }

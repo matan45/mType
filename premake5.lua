@@ -584,6 +584,7 @@ project "mtype-language-server-lib"
       "mType/errors/AccessViolationException.cpp",
 
       "mType/lexer/Lexer.cpp",
+      "mType/lexer/Lexer_SpacedOperators.cpp",
       "mType/lexer/Lexer_Tokens.cpp",
       "mType/lexer/BracketBalancer.cpp",
       "mType/lexer/SourceLocationTracker.cpp",

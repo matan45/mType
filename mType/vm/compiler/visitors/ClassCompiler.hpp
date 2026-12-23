@@ -96,15 +96,25 @@ namespace vm::compiler::visitors
         void compileGetClassCall(ast::MethodCallNode* node);
         bool tryCompileSuperGetClass(ast::SuperMethodCallNode* node);
 
+        // The name an instance call compiles to: the mangled overload of the
+        // receiver's class, or the plain name when only the run knows it.
+        std::string resolveInstanceCallName(ast::MethodCallNode* node, const std::string& receiverType);
+
         // MYT-534: compile-time "method exists" check for an instance-call
-        // receiver. Skipped when the receiver is typed by a type parameter
-        // declared in an enclosing class/method/function scope, whatever its
-        // spelling (Item, Elem, T1): such a call dispatches by name on the
-        // receiver's runtime class, exactly like a call on `T`.
+        // receiver. One typed by a type parameter declared in an enclosing
+        // class/method/function scope, whatever its spelling (Item, Elem, T1),
+        // is checked against the parameter's bounds and Object.
         void validateReceiverMethodExists(const std::string& objectClassName,
                                           const std::string& methodName,
                                           size_t argCount,
                                           const ast::SourceLocation& location);
+        void validateTypeParameterMethod(const std::string& typeParameter,
+                                         const std::string& methodName,
+                                         size_t argCount,
+                                         const ast::SourceLocation& location);
+        // A call on a primitive runs the method of its box class: checked
+        // against that class when the program has it.
+        void validatePrimitiveReceiverMethod(ast::MethodCallNode* node);
 
         // Helper method for auto-boxing method arguments
         bool tryAutoBoxArgument(ast::ASTNode* argument, const std::string& expectedType);

@@ -1,0 +1,101 @@
+#include "LambdaTarget.hpp"
+#include <algorithm>
+#include <cstddef>
+#include "GenericScopeHelper.hpp"
+#include "../types/BoxOperatorPlan.hpp"
+#include "../../../ast/nodes/classes/MethodCallNode.hpp"
+#include "../../../ast/nodes/expressions/TernaryExpNode.hpp"
+#include "../../../ast/nodes/functions/FunctionCallNode.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
+#include "../../../types/TypeSubstitutionService.hpp"
+
+namespace vm::compiler::visitors
+{
+    using ::types::TypeConversionUtils;
+
+    std::optional<LambdaTarget> LambdaTarget::of(const CompilerContext& ctx, const ast::LambdaNode& lambda)
+    {
+        if (!ctx.hasExpectedTypeContext())
+        {
+            return std::nullopt;
+        }
+        const auto expected = ctx.getCurrentExpectedTypeContext();
+        const auto interfaceDef = expected.expectedType == value::ValueType::OBJECT
+            ? ctx.env->findInterface(expected.getBaseClassName()) : nullptr;
+        LambdaTarget target;
+        target.signature = interfaceDef && interfaceDef->isFunctionalInterface()
+            ? interfaceDef->getFunctionalMethod() : nullptr;
+        if (!target.signature || target.signature->parameters.size() != lambda.getParameters().size())
+        {
+            return std::nullopt;
+        }
+        if (expected.hasGenericArguments())
+        {
+            const auto arguments = expected.extractGenericArguments();
+            const auto& parameters = interfaceDef->getGenericParameters();
+            for (size_t i = 0; i < parameters.size() && i < arguments.size(); ++i)
+            {
+                target.bindings[parameters[i].name] = arguments[i];
+            }
+        }
+        return target;
+    }
+
+    std::string LambdaTarget::resolve(const ::types::UnifiedTypePtr& type) const
+    {
+        return ::types::TypeSubstitutionService().resolveGenericType(type->toString(), bindings);
+    }
+
+    std::string LambdaTarget::returnType(const CompilerContext& ctx, const ast::LambdaNode& lambda) const
+    {
+        static const std::string unknown = "auto";
+        if (!signature->returnType)
+        {
+            return unknown;
+        }
+        std::string type = resolve(signature->returnType);
+        const bool isPromise = type.rfind("Promise<", 0) == 0;
+        if (type == "void" || isPromise != lambda.getIsAsync() || !isKnownType(ctx, type))
+        {
+            return unknown;
+        }
+        if (signature->returnNullable && !TypeConversionUtils::isNullableType(type))
+        {
+            type += "?";
+        }
+        return type;
+    }
+
+    types::ExpectedTypeContext LambdaTarget::resultContext(const std::string& returnType, const ast::ASTNode* result)
+    {
+        const bool takesType = dynamic_cast<const ast::nodes::functions::FunctionCallNode*>(result) ||
+            dynamic_cast<const ast::nodes::classes::MethodCallNode*>(result) ||
+            dynamic_cast<const ast::nodes::expressions::TernaryExpNode*>(result);
+        if (returnType.empty() || returnType == "void" || !takesType)
+        {
+            return types::ExpectedTypeContext::unknown();
+        }
+        const std::string type = TypeConversionUtils::stripNullable(returnType);
+        if (TypeConversionUtils::hasArraySuffix(type))
+        {
+            return types::ExpectedTypeContext(value::ValueType::ARRAY, type);
+        }
+        const std::string box = types::boxOfPrimitive(TypeConversionUtils::stringToValueType(type));
+        return types::ExpectedTypeContext(value::ValueType::OBJECT, box.empty() ? type : box);
+    }
+
+    bool LambdaTarget::isKnownType(const CompilerContext& ctx, const std::string& typeText) const
+    {
+        const auto& own = signature->genericParameters;
+        const auto identifiers = TypeConversionUtils::typeIdentifiers(typeText);
+        return !mentionsTypeParamInScope(ctx, typeText) &&
+            std::all_of(identifiers.begin(), identifiers.end(), [&](const std::string& name) {
+                const bool isOwnParameter = std::any_of(own.begin(), own.end(),
+                                                        [&](const auto& parameter) { return parameter.name == name; });
+                return !isOwnParameter &&
+                    (name == "Promise" || name == "void" || name == "Array" ||
+                     TypeConversionUtils::stringToValueType(name) != value::ValueType::OBJECT ||
+                     ctx.env->findClass(name) || ctx.env->findInterface(name));
+            });
+    }
+}

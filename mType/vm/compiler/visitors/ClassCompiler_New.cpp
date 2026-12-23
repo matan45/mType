@@ -149,7 +149,7 @@ namespace vm::compiler::visitors
         const std::string parameterType = declaredParameterType(constructor, index, genericTypeBindings);
         {
             // MYT-606: a literal argument is built as the parameter's array type.
-            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArrayLiteral(argument, parameterType));
+            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forLiteral(argument, parameterType));
             argument->accept(ctx.visitor);
         }
         if (parameterType.empty() || BoxUnboxing::boxTo(ctx, parameterType, argument))

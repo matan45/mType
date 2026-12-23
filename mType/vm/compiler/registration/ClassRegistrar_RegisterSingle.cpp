@@ -19,6 +19,7 @@
 #include "../../../environment/registry/TypeDeclarationClash.hpp"
 #include "../../../environment/registry/TypeKindClash.hpp"
 #include "../../bytecode/DeclarationShape.hpp"
+#include <algorithm>
 #include <stdexcept>
 
 namespace vm::compiler::registration
@@ -60,8 +61,9 @@ namespace vm::compiler::registration
         // Object is pre-registered without an entry in typeDeclarations, and so
         // are the classes of linked libraries: a class of the program must be
         // the same one (MYT-718), as a standard library class both use is.
-        if (environment->findClass(className)) {
+        if (const auto registered = environment->findClass(className)) {
             requireSameAsLibraryClass(classNode);
+            if (!registered->getOrigin().library.empty()) recordLibraryClass(classNode);
             return;
         }
 
@@ -124,6 +126,15 @@ namespace vm::compiler::registration
         const auto clash = environment::registry::TypeDeclarationClash::ofClass(
             *environment, classNode->getClassName(), originOf(*classNode, extractClassMetadata(classNode)));
         if (clash) throw errors::TypeException(*clash, classNode->getLocation());
+    }
+
+    void ClassRegistrar::recordLibraryClass(ast::ClassNode* classNode)
+    {
+        const auto& recorded = program.getClasses();
+        const bool known = std::any_of(recorded.begin(), recorded.end(), [&](const auto& metadata) {
+            return metadata.name == classNode->getClassName();
+        });
+        if (!known) program.registerClass(extractClassMetadata(classNode));
     }
 
     void ClassRegistrar::registerSingleClassConstructors(

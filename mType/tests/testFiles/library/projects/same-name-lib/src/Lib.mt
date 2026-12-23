@@ -18,6 +18,12 @@ class LibRule implements Rule {
     public function check(int a): string { return "library rule"; }
 }
 
+class StrictLibRule extends LibRule {
+    public constructor(): super() {}
+}
+
+function judge(StrictLibRule rule): string { return "library judge"; }
+
 function helper(int a): string { return "library helper"; }
 
 function pick(int a): string { return "library pick int"; }

@@ -26,11 +26,7 @@ class StringUtils {
         return result;
     }
 
-    public static function padLeft(string s, int width, string pad): string {
-        string result = s;
-        while (result.length < width) {
-            result = pad + result;
-        }
-        return result;
+    public static function padLeft(string s, int count, string pad): string {
+        return StringUtils::repeat(pad, count) + s;
     }
 }

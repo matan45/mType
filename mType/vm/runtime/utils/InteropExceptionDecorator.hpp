@@ -21,9 +21,14 @@ namespace vm::runtime::utils
      * call stack directly because interop entry points don't have an
      * ExecutionContext or a meaningful current instructionPointer.
      *
+     * A frame's name comes from its own program, and its call site from the
+     * caller's: a library's frames are in `loadedPrograms`, those not found
+     * there belong to `program`.
+     *
      * MYT-46.
      */
     void decorateFromCallStack(errors::ScriptException& e,
                                const std::vector<CallFrame>& callStack,
-                               const vm::bytecode::BytecodeProgram* program);
+                               const vm::bytecode::BytecodeProgram* program,
+                               const std::vector<const vm::bytecode::BytecodeProgram*>& loadedPrograms = {});
 }

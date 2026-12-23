@@ -41,7 +41,7 @@ namespace vm::runtime::utils
         }
         catch (errors::ScriptException& e)
         {
-            decorateFromCallStack(e, vm.getCallStack(), vm.getProgram());
+            decorateFromCallStack(e, vm.getCallStack(), vm.getProgram(), vm.getLoadedPrograms());
             escaped.emplace(std::current_exception());
         }
         catch (...)

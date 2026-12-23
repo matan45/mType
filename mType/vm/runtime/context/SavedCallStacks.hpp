@@ -1,5 +1,6 @@
 #pragma once
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <vector>
 #include "ExecutionContext.hpp"
@@ -34,8 +35,10 @@ namespace vm::runtime
             }
         }
 
-        // The programs are gone: empties every saved stack.
+        // The programs are gone: empties every saved stack, or those with a
+        // frame `isGone` names. Its holder finds nothing to put back.
         void abandonAll();
+        void abandonIf(const std::function<bool(const CallFrame&)>& isGone);
 
     private:
         std::vector<std::weak_ptr<Frames>> stacks;

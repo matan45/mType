@@ -27,7 +27,7 @@ namespace vm::compiler::overload
 
         const auto overloads = OwnFunctionOverloads::forCall(
             funcRegistry->getAllFunctionOverloads(functionName),
-            [&] { return inferArgumentTypes(arguments); }, location, *ctx.env->getTypeCatalog());
+            [&] { return inferArgumentTypes(arguments); }, location, *ctx.env);
 
         if (overloads.empty())
         {
@@ -185,13 +185,13 @@ namespace vm::compiler::overload
             return mangledName;
         }
 
-        auto result = OverloadResolver::resolveFunctionOverload(filteredOverloads, argTypes, location, *ctx.env->getTypeCatalog());
+        auto result = OverloadResolver::resolveFunctionOverload(filteredOverloads, argTypes, location, *ctx.env);
 
         // Fall back to generic overloads if non-generic resolution found nothing.
         if ((!result.hasViableCandidates || !result.selectedOverload) && !hasGenericTypeArgs && !genericOverloads.empty())
         {
             filteredOverloads = genericOverloads;
-            result = OverloadResolver::resolveFunctionOverload(filteredOverloads, argTypes, location, *ctx.env->getTypeCatalog());
+            result = OverloadResolver::resolveFunctionOverload(filteredOverloads, argTypes, location, *ctx.env);
         }
 
         if (result.isAmbiguous)

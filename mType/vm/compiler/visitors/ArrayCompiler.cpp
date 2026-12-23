@@ -208,7 +208,7 @@ namespace vm::compiler::visitors
             validateElementStore(node, elementType);
             {
                 // MYT-606: a literal row takes the row type (`grid[0] = [1, 2]`).
-                ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArrayLiteral(node->getValue(), elementType));
+                ExpectedTypeScope scope(ctx, ExpectedTypeScope::forLiteral(node->getValue(), elementType));
                 node->getValue()->accept(ctx.visitor);
             }
             // MYT-649: `a[i] = boxed` on a string[] stores the string.

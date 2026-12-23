@@ -79,6 +79,7 @@ class Derived extends Base {
 
 - `super.name(...)` calls the method the nearest ancestor has, however far up. `toString`, `equals` and `hashCode` are always there: `Object`'s, when no ancestor writes its own.
 - A field a subclass declares again under the same name is a second field, not an override. The static type of the receiver picks one, for a read and for a write: `this.n` in the parent's code is the parent's, `super.n` in the child is too, and `base.n = 1` through a `Base` variable leaves the child's `n` alone.
+- A field that the receiver's static type does not have is a compile error, like an unknown method: `base.extra` with `extra` declared in a subclass, any field through an interface, `Object` or an unbounded type parameter, `text.length` on a `string`. Cast to the class that has it. Only `.length` may be read from an `Object` or a type parameter, which can hold an array.
 
 Inside an instance method `this.` may be left out, for a member of the class and for an inherited one:
 
@@ -135,7 +136,7 @@ The rules cover methods of every ancestor. `toString`, `equals` and `hashCode` m
 
 ## Overloading
 
-A class can declare several constructors, or several methods of one name, with different parameter types. The compiler picks one from the static types of the arguments, for `new`, `super(...)`, `this(...)`, `super.m(...)` and method calls alike. For each argument, from best to worst: the same type, `int` to `float`, a primitive to its wrapper, a class to its nearest superclass or an interface, a wrapper to its primitive.
+A class can declare several constructors, or several methods of one name, with different parameter types. The compiler picks one from the static types of the arguments, for `new`, `super(...)`, `this(...)`, `super.m(...)` and method calls alike. For each argument, from best to worst: the same type, `int` to `float`, a primitive to its wrapper, a class or interface to its nearest supertype (also the interfaces of a superclass; `Object` comes last), a wrapper to its primitive.
 
 ```mtype
 class Animal { }
@@ -227,7 +228,8 @@ is not an instance of the target:
 - A cast to a primitive unwraps a matching box held in an `Object`:
   `(int) o` yields the `int` of an `Int`; any other object is an error
   (`Cannot cast Dog to int`), and so is `null` (`Cannot cast null to string`).
-  A cast to the box class (`(Int) o`) keeps the box.
+  A cast to the box class (`(Int) o`) keeps the box, and gives `null` for
+  `null`, as a cast to any class does.
 
 ## Nullable Types
 

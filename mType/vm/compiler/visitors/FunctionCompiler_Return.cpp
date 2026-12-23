@@ -56,7 +56,7 @@ namespace vm::compiler::visitors
         }
     }
 
-    void FunctionCompiler::validateReturnType(ast::ReturnNode* node, ast::ASTNode* returnValue)
+    void FunctionCompiler::validateReturnType(ast::ASTNode* node, ast::ASTNode* returnValue)
     {
         if (!ctx.functionFrameManager.isInFunction())
         {
@@ -87,6 +87,15 @@ namespace vm::compiler::visitors
                 returnTypeNullable = returnTypeNullable || ::types::TypeConversionUtils::isNullableType(promiseInnerType);
                 validationReturnType = ::types::TypeConversionUtils::stripNullable(promiseInnerType);
             }
+        }
+
+        // A lambda may give null for an object: Map.computeIfPresent removes
+        // the key then, and its function type does not say `V?`.
+        if (ctx.functionFrameManager.isInLambda())
+        {
+            const value::ValueType resultType = declaredTypeToValueType(validationReturnType);
+            returnTypeNullable = returnTypeNullable || resultType == value::ValueType::OBJECT ||
+                resultType == value::ValueType::ARRAY;
         }
 
         if (returnValue)
@@ -246,11 +255,17 @@ namespace vm::compiler::visitors
     {
         auto* returnValue = node->getReturnValue();
 
-        validateReturnType(node, returnValue);
-
-        if (returnValue)
+        if (returnValue && ctx.functionFrameManager.isInLambda())
         {
-            compileReturnValue(returnValue);
+            compileLambdaResult(node, returnValue);
+        }
+        else
+        {
+            validateReturnType(node, returnValue);
+            if (returnValue)
+            {
+                compileReturnValue(returnValue);
+            }
         }
 
         if (ctx.functionFrameManager.isInFunction())
@@ -404,7 +419,7 @@ namespace vm::compiler::visitors
         const std::string returnType = effectiveReturnType();
         {
             // MYT-606: a returned literal is built as the return type.
-            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArrayLiteral(returnValue, returnType));
+            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forLiteral(returnValue, returnType));
             returnValue->accept(ctx.visitor);
         }
         // MYT-606: `return 2;` from a float function returns a float.

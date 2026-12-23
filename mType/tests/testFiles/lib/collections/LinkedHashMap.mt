@@ -55,6 +55,7 @@ class LinkedHashMap<K,V> extends AbstractMap<K,V> implements Map<K,V> {
 
     // Associates value with key; returns the previous value, or null. A new
     // key goes to the end of the order, an existing key keeps its place.
+    @Override
     public function put(K key, V value): V {
         if (key == null) {
             throw new IllegalArgumentException("LinkedHashMap.put: key cannot be null");
@@ -77,6 +78,7 @@ class LinkedHashMap<K,V> extends AbstractMap<K,V> implements Map<K,V> {
         return null;
     }
 
+    @Override
     public function get(K key): V {
         if (key == null) {
             throw new IllegalArgumentException("LinkedHashMap.get: key cannot be null");
@@ -88,6 +90,7 @@ class LinkedHashMap<K,V> extends AbstractMap<K,V> implements Map<K,V> {
         return this.orderValues[slot.getValue()];
     }
 
+    @Override
     public function containsKey(K key): bool {
         if (key == null) {
             throw new IllegalArgumentException("LinkedHashMap.containsKey: key cannot be null");
@@ -96,6 +99,7 @@ class LinkedHashMap<K,V> extends AbstractMap<K,V> implements Map<K,V> {
     }
 
     // Removes the mapping; a later put of the key appends it at the end.
+    @Override
     public function remove(K key): bool {
         if (key == null) {
             throw new IllegalArgumentException("LinkedHashMap.remove: key cannot be null");
@@ -115,10 +119,12 @@ class LinkedHashMap<K,V> extends AbstractMap<K,V> implements Map<K,V> {
         return true;
     }
 
+    @Override
     public function size(): int {
         return this.count;
     }
 
+    @Override
     public function clear(): void {
         this.index.clear();
         this.orderKeys = new K[16];
@@ -128,6 +134,7 @@ class LinkedHashMap<K,V> extends AbstractMap<K,V> implements Map<K,V> {
     }
 
     // Keys in insertion order.
+    @Override
     public function getKeys(): K[] {
         K[] result = new K[this.count];
         int n = 0;
@@ -141,6 +148,7 @@ class LinkedHashMap<K,V> extends AbstractMap<K,V> implements Map<K,V> {
     }
 
     // Values in the order of their keys.
+    @Override
     public function getValues(): V[] {
         V[] result = new V[this.count];
         int n = 0;
@@ -153,11 +161,13 @@ class LinkedHashMap<K,V> extends AbstractMap<K,V> implements Map<K,V> {
         return result;
     }
 
+    @Override
     public function toArray(): K[] {
         return this.getKeys();
     }
 
     // Over a snapshot of the keys, in insertion order.
+    @Override
     public function iterator(): Iterator<K> {
         return new ArrayIteratorHelper<K>(this.getKeys());
     }

@@ -86,6 +86,8 @@ print(sum);
 
 ## Object's Methods
 
+The result of a lambda is checked and converted like the return value of the method it implements: a `String` is unboxed for a `string`, an `int` is boxed for an `Int` and widened for a `float`, and `null` is no result where a primitive is returned. A type parameter counts as the type it is bound to, so `Fn<Int, String> f = a -> a;` is a compile error. For a `void` method the value of the expression is dropped.
+
 `toString()`, `equals(other)` and `hashCode()` on a lambda answer for the lambda itself and never run its body: `toString()` gives `"<object>"`, and two lambdas are equal only when they are the same object. The exception is an interface whose single method is itself one of these, such as `interface Shown { function toString(): string; }`: calling it through that interface runs the lambda.
 
 An interface that declares some of these next to one other method is still a functional interface, and the lambda implements that other method:

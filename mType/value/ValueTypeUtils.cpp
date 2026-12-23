@@ -1,6 +1,7 @@
 #include "ValueTypeUtils.hpp"
 #include <cstddef>
 #include <new>
+#include <vector>
 #include "NativeArray.hpp"
 #include "FlatMultiArray.hpp"
 #include "SparseMultiArray.hpp"
@@ -35,11 +36,45 @@ namespace value {
     // (virtual dispatch via ~BridgeBase()), then hands the empty memory to
     // the per-kind freelist. Snapshot kind_ first — it's invalid after the
     // destructor runs.
-    void BridgeBase::destroy() noexcept
+    void BridgeBase::destroyNow() noexcept
     {
         BridgeKind k = kind_;
         this->~BridgeBase();
         BridgeArena::getInstance().releaseSlot(k, this);
+    }
+
+    namespace {
+        // Releasing the head of a linked list releases the next node from
+        // inside the destructor of this one: 20000 nodes overflowed the native
+        // stack. Beyond this depth the releases queue up instead of nesting.
+        constexpr unsigned MAX_NESTED_RELEASES = 128;
+        thread_local unsigned nestedReleases = 0;
+        thread_local std::vector<BridgeBase*>* queuedReleases = nullptr;
+    }
+
+    void BridgeBase::destroy() noexcept
+    {
+        if (nestedReleases < MAX_NESTED_RELEASES)
+        {
+            ++nestedReleases;
+            destroyNow();
+            --nestedReleases;
+            return;
+        }
+        if (queuedReleases)
+        {
+            queuedReleases->push_back(this);
+            return;
+        }
+        std::vector<BridgeBase*> queue{this};
+        queuedReleases = &queue;
+        while (!queue.empty())
+        {
+            BridgeBase* next = queue.back();
+            queue.pop_back();
+            next->destroyNow();
+        }
+        queuedReleases = nullptr;
     }
 
     namespace {

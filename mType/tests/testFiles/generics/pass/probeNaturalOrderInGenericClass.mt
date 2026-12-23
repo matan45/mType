@@ -19,7 +19,7 @@ value class Money implements Comparable<Money> {
     public function compareTo(Money other): int { return this.cents - other.getCents(); }
 }
 
-class Seq<T> {
+class Seq<T extends Comparable<T>> {
     private T[] data;
     private int n;
     public constructor() {

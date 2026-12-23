@@ -5,9 +5,9 @@
 #include <memory>
 #include <vector>
 
-namespace environment::registry
+namespace environment
 {
-    class TypeCatalog;
+    class Environment;
 }
 
 namespace vm::compiler::overload
@@ -28,6 +28,6 @@ namespace vm::compiler::overload
         // when `overloads` has both the program's and a library's.
         static Overloads forCall(const Overloads& overloads, const ArgumentTypes& argumentTypes,
                                  const ast::SourceLocation& location,
-                                 const environment::registry::TypeCatalog& catalog);
+                                 const environment::Environment& environment);
     };
 }

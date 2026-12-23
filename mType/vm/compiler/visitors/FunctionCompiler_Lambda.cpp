@@ -1,4 +1,6 @@
 #include "FunctionCompiler.hpp"
+#include "ExpectedTypeScope.hpp"
+#include "LambdaTarget.hpp"
 #include "../types/NullConditionFacts.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -131,8 +133,9 @@ namespace vm::compiler::visitors
             }
         }
 
+        const auto target = LambdaTarget::of(ctx, *node);
         ctx.functionFrameManager.enterFunctionFrame(lambdaFuncName,
-                                                    "auto",
+                                                    target ? target->returnType(ctx, *node) : "auto",
                                                     0,
                                                     ctx.variableTracker.getCurrentScopeDepth(),
                                                     true,
@@ -150,66 +153,27 @@ namespace vm::compiler::visitors
         // Resolve lambda parameter types from the expected-type context.
         std::vector<std::pair<value::ValueType, std::string>> resolvedParamTypes;
 
-        if (ctx.hasExpectedTypeContext())
+        if (target)
         {
-            auto expectedCtx = ctx.getCurrentExpectedTypeContext();
-
-            if (expectedCtx.expectedType == value::ValueType::OBJECT)
+            for (const auto& [parameterName, parameterType] : target->method().parameters)
             {
-                std::string baseClassName = expectedCtx.getBaseClassName();
+                const std::string paramTypeName = target->resolve(parameterType);
 
-                auto interfaceDef = ctx.env->findInterface(baseClassName);
+                value::ValueType paramType;
+                std::string paramClassName = "";
 
-                if (interfaceDef && interfaceDef->isFunctionalInterface())
+                if (paramTypeName == "int") paramType = value::ValueType::INT;
+                else if (paramTypeName == "float") paramType = value::ValueType::FLOAT;
+                else if (paramTypeName == "bool") paramType = value::ValueType::BOOL;
+                else if (paramTypeName == "string") paramType = value::ValueType::STRING;
+                else if (paramTypeName == "void") paramType = value::ValueType::VOID;
+                else
                 {
-                    auto* samMethod = interfaceDef->getFunctionalMethod();
-
-                    if (samMethod && samMethod->parameters.size() == params.size())
-                    {
-                        std::unordered_map<std::string, std::string> bindings;
-
-                        if (expectedCtx.hasGenericArguments())
-                        {
-                            auto genericArgs = expectedCtx.extractGenericArguments();
-                            const auto& interfaceGenericParams = interfaceDef->getGenericParameters();
-
-                            for (size_t i = 0; i < interfaceGenericParams.size() && i < genericArgs.size(); ++i)
-                            {
-                                bindings[interfaceGenericParams[i].name] = genericArgs[i];
-                            }
-                        }
-
-                        for (size_t i = 0; i < samMethod->parameters.size(); ++i)
-                        {
-                            std::string paramTypeName = samMethod->parameters[i].second->toString();
-
-                            if (!bindings.empty())
-                            {
-                                auto it = bindings.find(paramTypeName);
-                                if (it != bindings.end())
-                                {
-                                    paramTypeName = it->second;
-                                }
-                            }
-
-                            value::ValueType paramType;
-                            std::string paramClassName = "";
-
-                            if (paramTypeName == "int") paramType = value::ValueType::INT;
-                            else if (paramTypeName == "float") paramType = value::ValueType::FLOAT;
-                            else if (paramTypeName == "bool") paramType = value::ValueType::BOOL;
-                            else if (paramTypeName == "string") paramType = value::ValueType::STRING;
-                            else if (paramTypeName == "void") paramType = value::ValueType::VOID;
-                            else
-                            {
-                                paramType = value::ValueType::OBJECT;
-                                paramClassName = paramTypeName;
-                            }
-
-                            resolvedParamTypes.push_back({paramType, paramClassName});
-                        }
-                    }
+                    paramType = value::ValueType::OBJECT;
+                    paramClassName = paramTypeName;
                 }
+
+                resolvedParamTypes.push_back({paramType, paramClassName});
             }
         }
 
@@ -386,7 +350,7 @@ namespace vm::compiler::visitors
 
         if (node->isExpressionLambda())
         {
-            body->accept(ctx.visitor);
+            compileLambdaResult(body, body);
         }
         else
         {
@@ -402,6 +366,16 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::CREATE_PROMISE, node);
         }
         ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, node);
+    }
+
+    void FunctionCompiler::compileLambdaResult(ast::ASTNode* node, ast::ASTNode* result)
+    {
+        const std::string returnType = effectiveReturnType();
+        // Without a known return type the result is compiled as it always was.
+        const ExpectedTypeScope scope(ctx, returnType.empty()
+            ? types::ExpectedTypeContext::none() : LambdaTarget::resultContext(returnType, result));
+        validateReturnType(node, result);
+        compileReturnValue(result);
     }
 
     // Local variable names for debugging, collected before the frame exits.

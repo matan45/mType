@@ -20,6 +20,7 @@ class IllegalArgumentException extends RuntimeException {
     }
 
     // Convert to string
+    @Override
     public function toString(): string {
         return "IllegalArgumentException: " + message;
     }

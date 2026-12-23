@@ -26,6 +26,7 @@
 #include "analysis/ImportResolver.hpp"
 #include "analysis/UnresolvedTypeAnalyzer.hpp"
 #include "analysis/BoundAnalyzer.hpp"
+#include "analysis/UnknownFieldAnalyzer.hpp"
 #include "analysis/BestEffortLexer.hpp"
 #include "analysis/ReceiverTypeResolver.hpp"
 #include "analysis/InterfaceConformance.hpp"
@@ -401,6 +402,9 @@ void DocumentManager::parseDocument(const std::string& uri) {
             }
             // MYT-731 — type arguments that do not satisfy their bounds.
             for (auto& d : BoundAnalyzer::analyze(*doc)) {
+                doc->diagnostics.push_back(std::move(d));
+            }
+            for (auto& d : UnknownFieldAnalyzer::analyze(*doc)) {
                 doc->diagnostics.push_back(std::move(d));
             }
         }

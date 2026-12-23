@@ -19,9 +19,10 @@ namespace tests::testFramework
         cleanup.paths.push_back(root);
     }
 
-    fs::path TempProjects::library(const std::string& name, const std::string& source, const std::string& folder)
+    fs::path TempProjects::library(const std::string& name, const std::string& source, const std::string& folder,
+                                   const std::string& package)
     {
-        const auto config = project(name + "_" + folder, name, source, "");
+        const auto config = project(name + "_" + folder, name, source, package);
         fs::create_directories(root / folder);
         const fs::path output = root / folder / (name + ".mtcLib");
         const auto result = project::ProjectBuilder().buildLibrary(*config, output.string());
@@ -35,12 +36,6 @@ namespace tests::testFramework
     vm::bytecode::BytecodeProgram TempProjects::program(const std::string& source, const std::string& package)
     {
         const auto config = project("main", "Main", source, package);
-        if (!package.empty())
-        {
-            fs::create_directories(root / "main" / "libs");
-            fs::copy_file(root / "libs" / (package + ".mtcLib"), root / "main" / "libs" / (package + ".mtcLib"),
-                          fs::copy_options::overwrite_existing);
-        }
         return project::ProjectBuilder().compileToProgram(*config);
     }
 
@@ -58,6 +53,8 @@ namespace tests::testFramework
                           "</SearchPath></Imports>\n";
         if (!package.empty())
         {
+            // All of them: the package may depend on another one.
+            fs::copy(root / "libs", dir / "libs");
             xml += "<Dependencies><Package Name=\"" + package + "\" Version=\"1.0.0\" /></Dependencies>\n";
         }
         const fs::path file = dir / (name + ".mtproj");

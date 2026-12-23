@@ -9,7 +9,15 @@
 #include "../../../ast/nodes/statements/TryNode.hpp"
 #include "../../../ast/nodes/statements/BreakNode.hpp"
 #include "../../../ast/nodes/statements/ContinueNode.hpp"
+#include "../../../ast/nodes/statements/WhileNode.hpp"
+#include "../../../ast/nodes/statements/DoWhileNode.hpp"
+#include "../../../ast/nodes/statements/ForNode.hpp"
+#include "../../../ast/nodes/statements/MatchNode.hpp"
+#include "../../../ast/nodes/statements/MatchCaseNode.hpp"
+#include "../../../ast/nodes/statements/MatchDefaultNode.hpp"
+#include "../../../ast/nodes/expressions/BoolNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
+#include <algorithm>
 
 namespace vm::compiler::validation
 {
@@ -18,7 +26,8 @@ namespace vm::compiler::validation
         value::ValueType returnType,
         const std::string& returnTypeStr,
         const std::string& methodName,
-        const errors::SourceLocation& location
+        const errors::SourceLocation& location,
+        const char* kind
     )
     {
         // Void methods don't need validation (implicit return is added by compiler)
@@ -37,7 +46,7 @@ namespace vm::compiler::validation
         if (!pathAlwaysReturns(body))
         {
             throw errors::TypeException(
-                "Method '" + methodName + "' must return a value of type '" +
+                std::string(kind) + " '" + methodName + "' must return a value of type '" +
                 returnTypeStr +
                 "' on all code paths, but some paths are missing a return statement",
                 location
@@ -106,7 +115,73 @@ namespace vm::compiler::validation
             return tryAlwaysExits(tryNode, crit);
         }
 
-        // Other statements (including nested loops) don't guarantee an exit
+        if (auto* matchNode = dynamic_cast<ast::MatchNode*>(node))
+        {
+            return matchAlwaysExits(matchNode, crit);
+        }
+
+        // Other statements (including loops that may end) don't guarantee an exit
+        return neverEnds(node);
+    }
+
+    bool ReturnPathValidator::endsInEndlessLoop(ast::ASTNode* body)
+    {
+        auto* block = dynamic_cast<ast::BlockNode*>(body);
+        return block && !block->getStatements().empty() && neverEnds(block->getStatements().back().get());
+    }
+
+    bool ReturnPathValidator::neverEnds(ast::ASTNode* loop)
+    {
+        const auto isTrue = [](ast::ASTNode* condition)
+        {
+            const auto* literal = dynamic_cast<ast::BoolNode*>(condition);
+            return literal && literal->getValue();
+        };
+        if (auto* whileNode = dynamic_cast<ast::WhileNode*>(loop))
+        {
+            return isTrue(whileNode->getCondition()) && !mayBreak(whileNode->getBody());
+        }
+        if (auto* doWhile = dynamic_cast<ast::DoWhileNode*>(loop))
+        {
+            return isTrue(doWhile->getCondition()) && !mayBreak(doWhile->getBody());
+        }
+        if (auto* forNode = dynamic_cast<ast::ForNode*>(loop))
+        {
+            return (!forNode->getCondition() || isTrue(forNode->getCondition())) && !mayBreak(forNode->getBody());
+        }
+        return false;
+    }
+
+    bool ReturnPathValidator::mayBreak(ast::ASTNode* node)
+    {
+        if (dynamic_cast<ast::BreakNode*>(node))
+        {
+            return true;
+        }
+        if (auto* matchNode = dynamic_cast<ast::MatchNode*>(node))
+        {
+            const auto& cases = matchNode->getCases();
+            return std::any_of(cases.begin(), cases.end(),
+                               [](const auto& arm) { return mayBreak(matchArmBody(arm.get())); });
+        }
+        if (auto* block = dynamic_cast<ast::BlockNode*>(node))
+        {
+            const auto& statements = block->getStatements();
+            return std::any_of(statements.begin(), statements.end(),
+                               [](const auto& statement) { return mayBreak(statement.get()); });
+        }
+        if (auto* ifNode = dynamic_cast<ast::IfNode*>(node))
+        {
+            return mayBreak(ifNode->getThenStatement()) || mayBreak(ifNode->getElseStatement());
+        }
+        if (auto* tryNode = dynamic_cast<ast::TryNode*>(node))
+        {
+            const auto& catches = tryNode->getCatchBlocks();
+            return mayBreak(tryNode->getTryBlock()) || mayBreak(tryNode->getFinallyBlock()) ||
+                   std::any_of(catches.begin(), catches.end(),
+                               [](const auto& handler) { return mayBreak(handler->getBody()); });
+        }
+        // A `break` in a nested loop or switch ends that one.
         return false;
     }
 
@@ -197,6 +272,30 @@ namespace vm::compiler::validation
 
         // Without a default an unmatched value falls past the switch.
         return hasDefault;
+    }
+
+    ast::ASTNode* ReturnPathValidator::matchArmBody(ast::ASTNode* arm)
+    {
+        if (auto* caseNode = dynamic_cast<ast::MatchCaseNode*>(arm))
+        {
+            return caseNode->getBody();
+        }
+        auto* defaultNode = dynamic_cast<ast::MatchDefaultNode*>(arm);
+        return defaultNode ? defaultNode->getBody() : nullptr;
+    }
+
+    bool ReturnPathValidator::matchAlwaysExits(ast::MatchNode* matchNode, ExitCriteria crit)
+    {
+        // As for a switch: every arm exits, and a default takes what no case does.
+        const auto& cases = matchNode->getCases();
+        const bool hasDefault = std::any_of(cases.begin(), cases.end(), [](const auto& arm)
+        {
+            return dynamic_cast<ast::MatchDefaultNode*>(arm.get()) != nullptr;
+        });
+        return hasDefault && std::all_of(cases.begin(), cases.end(), [crit](const auto& arm)
+        {
+            return pathAlwaysExits(matchArmBody(arm.get()), crit);
+        });
     }
 
     bool ReturnPathValidator::tryAlwaysExits(ast::TryNode* tryNode, ExitCriteria crit)
