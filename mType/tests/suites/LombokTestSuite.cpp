@@ -139,11 +139,6 @@ namespace tests::testSuite
         // method-not-found message embeds the method name) rather than passing
         // on any error — so an unrelated parse/typecheck failure can't mask a
         // regression where synthesis wrongly fires for a skipped class shape.
-        addTestFromFile("Generic class skipped — getter not generated",
-                        errorPath + "generic_class_skip_error.mt",
-                        TestType::ERROR_EXPECTED,
-                        "getValue");
-
         addTestFromFile("Value class skipped — getter not generated",
                         errorPath + "value_class_skip_error.mt",
                         TestType::ERROR_EXPECTED,
@@ -181,5 +176,31 @@ namespace tests::testSuite
                         errorPath + "import_parent_equals_conflict_error.mt",
                         TestType::ERROR_EXPECTED,
                         "Class 'Child' inherits from 'ImpEqualsParent' which declares its own hashCode/equals");
+
+        // === MYT-728: generic classes and nullable fields ===
+        addOutputVerificationTest("Getter of a generic class",
+                                  passPath + "generic_getter_pass.mt");
+        addOutputVerificationTest("MYT-728 Constructors of a generic class",
+                                  passPath + "myt728_generic_constructor_pass.mt");
+        addMtcRoundTripTest("MYT-728 Constructors of a generic class (.mtc)",
+                            passPath + "myt728_generic_constructor_pass.mt");
+        addOutputVerificationTest("MYT-728 Accessors, toString and equality of a generic class",
+                                  passPath + "myt728_generic_accessors_pass.mt");
+        addOutputVerificationTest("MYT-728 Builder of a generic class",
+                                  passPath + "myt728_generic_builder_pass.mt");
+        addMtcRoundTripTest("MYT-728 Builder of a generic class (.mtc)",
+                            passPath + "myt728_generic_builder_pass.mt");
+        addOutputVerificationTest("MYT-728 Constructors take null for a nullable field",
+                                  passPath + "myt728_nullable_fields_pass.mt");
+        addMtcRoundTripTest("MYT-728 Constructors take null for a nullable field (.mtc)",
+                            passPath + "myt728_nullable_fields_pass.mt");
+        addOutputVerificationTest("MYT-728 Generic class of an imported module",
+                                  passPath + "myt728_generic_import_pass.mt");
+        addOutputVerificationTest("MYT-728 Accessors of a generic class in a hot function",
+                                  passPath + "myt728_generic_hot_pass.mt");
+        addTestFromFile("MYT-728 Null for a non-null field of a generic class",
+                        errorPath + "myt728_null_to_non_null_field_error.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot pass nullable value to non-nullable constructor parameter 1. Parameter type is 'Apple'");
     }
 }

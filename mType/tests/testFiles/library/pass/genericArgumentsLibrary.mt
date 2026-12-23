@@ -20,3 +20,7 @@ class LibHolder<T> {
     public function get(): T { return this.value; }
     public function set(T value): void { this.value = value; }
 }
+
+// MYT-728
+@AllArgsConstructor @Getter @Builder
+class LibCrate<T> { private T item; private Apple? note; }

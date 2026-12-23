@@ -24,6 +24,7 @@
 #include "../../../token/TokenType.hpp"
 #include "../../../value/ParameterType.hpp"
 #include "../../../value/ValueType.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 #include "../shared/AccessorNaming.hpp"
 
 #include <memory>
@@ -170,17 +171,17 @@ namespace optimizer::passes::lombok::detail
         {
             // toString() preserves array brackets and generic args
             // (e.g. "int[]", "Holder<Int>").
-            std::string typeName = gt->toString();
-            if (typeName.size() >= 2 &&
-                typeName.compare(typeName.size() - 2, 2, "[]") == 0)
-            {
-                return value::ParameterType::forArray(typeName);
-            }
+            // MYT-728: the `?` is a flag of its own, as the parser sets it.
+            const std::string typeName = ::types::TypeConversionUtils::stripNullable(gt->toString());
             // Class or interface name. The optimizer can't consult the class/
             // interface registries (they aren't populated until compile), so
             // we default to forClass — correct for class-typed fields;
             // interface-typed fields are a known gap.
-            return value::ParameterType::forClass(typeName);
+            value::ParameterType type = ::types::TypeConversionUtils::hasArraySuffix(typeName)
+                                            ? value::ParameterType::forArray(typeName)
+                                            : value::ParameterType::forClass(typeName);
+            type.nullable = gt->isNullable();
+            return type;
         }
 
         ValueType vt = gt->getConcreteType();

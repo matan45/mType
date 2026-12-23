@@ -3,6 +3,7 @@
 #include "LoadedDefinitionFacts.hpp"
 #include "LoadedSourceFiles.hpp"
 #include "../types/RecordedType.hpp"
+#include "../types/TypeConversionUtils.hpp"
 #include <cstddef>
 #include "../validation/AnnotationValidator.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
@@ -14,20 +15,6 @@
 #include "../types/UnifiedType.hpp"
 #include "../ast/GenericType.hpp"
 #include "../ast/nodes/annotations/AnnotationNode.hpp"
-
-namespace
-{
-    value::ValueType stringToValueType(const std::string& typeName)
-    {
-        if (typeName == "int") return value::ValueType::INT;
-        if (typeName == "float") return value::ValueType::FLOAT;
-        if (typeName == "bool") return value::ValueType::BOOL;
-        if (typeName == "string") return value::ValueType::STRING;
-        if (typeName == "void") return value::ValueType::VOID;
-        if (typeName == "null") return value::ValueType::NULL_TYPE;
-        return value::ValueType::OBJECT;
-    }
-}
 
 namespace services
 {
@@ -292,16 +279,12 @@ namespace services
 
             for (size_t i = 0; i < ctorMeta.parameterNames.size(); ++i)
             {
-                auto paramType = stringToValueType(ctorMeta.parameterTypes[i]);
-                const std::string& typeStr = ctorMeta.parameterTypes[i];
-
-                if (paramType == value::ValueType::OBJECT) {
-                    value::ParameterType paramTypeWithClass(paramType);
-                    paramTypeWithClass.className = typeStr;
-                    params.push_back({ctorMeta.parameterNames[i], paramTypeWithClass});
-                } else {
-                    params.push_back({ctorMeta.parameterNames[i], value::ParameterType(paramType)});
-                }
+                // The `?` is a flag, as in source: in the class name it made the
+                // link name `S::<init>/Apple?`, which has no bytecode (MYT-728).
+                const std::string& recorded = ctorMeta.parameterTypes[i];
+                auto type = ::types::RecordedType::parameterType(recorded);
+                type.nullable = ::types::TypeConversionUtils::isNullableType(recorded);
+                params.emplace_back(ctorMeta.parameterNames[i], std::move(type));
             }
 
             // MYT-611: the declared access (every loaded constructor was public).

@@ -41,7 +41,7 @@ namespace optimizer::passes::structural_equality
 
     bool StructuralEqualityPolicy::isShapeSkippable(const ast::ClassNode* node)
     {
-        return shared::isSkippableShape(node);
+        return shared::isSkippableShape(node) || node->isGeneric();
     }
 
     std::vector<const ast::FieldNode*>

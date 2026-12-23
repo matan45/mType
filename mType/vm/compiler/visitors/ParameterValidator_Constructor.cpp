@@ -52,6 +52,11 @@ namespace vm::compiler::visitors
                     );
                 }
             }
+            // Null fits every nullable parameter, an array (`Apple[]?`) too.
+            else if (dynamic_cast<ast::NullNode*>(arguments[i].get()))
+            {
+                continue;
+            }
 
             // MYT-602: array parameters (built with ParameterType::forArray,
             // no class name) follow the assignment rule; they used to fall
