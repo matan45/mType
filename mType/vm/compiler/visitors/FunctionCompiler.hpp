@@ -31,7 +31,8 @@ namespace vm::compiler::visitors
         std::unique_ptr<FunctionCallHelper> callHelper;
 
         // Helper methods for compileReturn
-        void validateReturnType(ast::ReturnNode* node, ast::ASTNode* returnValue);
+        // `node` is where an error is reported: the return, or a lambda's body.
+        void validateReturnType(ast::ASTNode* node, ast::ASTNode* returnValue);
         void emitReturnWithFinally(ast::ReturnNode* node, ast::ASTNode* returnValue);
         void emitReturnWithOuterFinally(ast::ReturnNode* node, ast::ASTNode* returnValue);
         void emitReturnValueBytecode(ast::ReturnNode* node, ast::ASTNode* returnValue);
@@ -88,6 +89,8 @@ namespace vm::compiler::visitors
             const std::vector<variables::VariableTracker::LocalVariable>& capturedVars,
             const analysis::CaptureStability& stability) const;
         void preRegisterLambda(ast::LambdaNode* node, const std::string& lambdaFuncName, size_t lambdaStart);
+        // The result of a lambda, checked and converted like any return value.
+        void compileLambdaResult(ast::ASTNode* node, ast::ASTNode* result);
         void compileLambdaBody(ast::LambdaNode* node, analysis::CaptureStability stability);
         std::vector<std::string> lambdaLocalNames(size_t& localCount) const;
         void registerLambdaMetadata(ast::LambdaNode* node, const std::string& lambdaFuncName,

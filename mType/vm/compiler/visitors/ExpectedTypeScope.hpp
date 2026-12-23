@@ -22,9 +22,10 @@ namespace vm::compiler::visitors
 
         // MYT-606: the context an array literal needs to be built with the
         // target's element type (`a = [new Dog()]` on an `Animal[] a` builds
-        // an Animal[]). Inactive unless `value` is an array literal and
-        // `targetType` an array type, so other values compile as before.
-        static types::ExpectedTypeContext forArrayLiteral(ast::ASTNode* value, const std::string& targetType);
+        // an Animal[]), and a lambda with the interface it implements.
+        // Inactive for any other value, and for an array literal whose target
+        // is no array type, so those compile as before.
+        static types::ExpectedTypeContext forLiteral(ast::ASTNode* value, const std::string& targetType);
 
         // MYT-606: the context for one element of a literal built as
         // `elementType`; inactive for `Object`.
@@ -38,6 +39,10 @@ namespace vm::compiler::visitors
         static types::ExpectedTypeContext forArgument(ast::ASTNode* argument, const std::string& parameterType);
 
     private:
+        // A target that does not say which method the lambda implements hides
+        // the outer context, which is not the lambda's.
+        static types::ExpectedTypeContext forLambda(const std::string& targetType);
+
         CompilerContext& ctx;
         bool pushed;
     };

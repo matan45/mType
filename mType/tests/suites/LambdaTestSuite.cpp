@@ -365,5 +365,26 @@ namespace tests::testSuite
         // === print shows a lambda or an array as concatenation does ===
         addOutputVerificationTest("Print A Lambda And An Array",
                         passPath + "printLambdaAndArray.mt");
+
+        // === A lambda's result is a return value ===
+        addOutputVerificationTest("Lambda Result Is Converted",
+                        passPath + "lambdaResultConverted.mt");
+        addMtcRoundTripTest("Lambda Result Is Converted (.mtc)",
+                        passPath + "lambdaResultConverted.mt");
+        addTestFromFile("Lambda Result Of A Bound Type Parameter",
+                        errorPath + "lambdaResultTypeParameter.mt",
+                        TestType::ERROR_EXPECTED, "cannot assign Int to String");
+        addTestFromFile("Lambda Result In An Argument",
+                        errorPath + "lambdaResultInArgument.mt",
+                        TestType::ERROR_EXPECTED, "expected string but got int");
+        addTestFromFile("Lambda Result Null For A Non-Nullable Return",
+                        errorPath + "lambdaResultNull.mt",
+                        TestType::ERROR_EXPECTED, "non-nullable return type 'string'");
+        addTestFromFile("Lambda Returns Nothing For A Value",
+                        errorPath + "lambdaResultBareReturn.mt",
+                        TestType::ERROR_EXPECTED, "expected string but got void");
+        addTestFromFile("Async Lambda Result Of Another Type",
+                        errorPath + "lambdaResultAsync.mt",
+                        TestType::ERROR_EXPECTED, "expected Promise<Int> but got string");
     }
 }

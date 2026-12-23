@@ -123,7 +123,11 @@ namespace vm::compiler::visitors
 
                     // For async interface methods returning Promise<T>, the lambda body
                     // returns T directly (runtime wraps it). Unwrap for comparison.
+                    // Any other result is checked where the lambda's body is
+                    // compiled, like a method's (LambdaTarget::returnType).
                     auto effectiveReturnType = methodSig.returnType;
+                    const bool wrapsResult = !lambdaNode->getIsAsync() && effectiveReturnType
+                        && effectiveReturnType->getName() == "Promise";
                     if (effectiveReturnType && effectiveReturnType->getName() == "Promise"
                         && effectiveReturnType->isParameterized()) {
                         const auto& typeArgs = effectiveReturnType->getTypeArguments();
@@ -160,7 +164,7 @@ namespace vm::compiler::visitors
                                     else if (lambdaReturnType == value::ValueType::FLOAT) actualTypeStr = "float";
                                     else actualTypeStr = "unknown";
 
-                                    if (expectedTypeStr != actualTypeStr)
+                                    if (wrapsResult && expectedTypeStr != actualTypeStr)
                                     {
                                         throw errors::TypeException(
                                             "Lambda return type mismatch for interface '" + node->getClassName() + "'. " +
@@ -214,7 +218,7 @@ namespace vm::compiler::visitors
                                     }
                                     else actualTypeStr = "unknown";
 
-                                    if (expectedTypeStr != actualTypeStr)
+                                    if (wrapsResult && expectedTypeStr != actualTypeStr)
                                     {
                                         throw errors::TypeException(
                                             "Lambda return type mismatch for interface '" + node->getClassName() + "'. " +
