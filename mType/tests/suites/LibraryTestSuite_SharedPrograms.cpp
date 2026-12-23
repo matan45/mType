@@ -1,6 +1,7 @@
 #include "LibraryTestSuite.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <stdexcept>
@@ -369,6 +370,37 @@ namespace tests::testSuite
             for (const char* when : {"first", "again"}) requireCall(interp, "App", "run", 5000, 15000, when);
         }
 
+        // A library function calls back into the main program, which unloads
+        // the library: refused, the call has to return into it.
+        void checkUnloadOfRunningLibrary(ScriptInterpreter& interp)
+        {
+            TempProjects projects("running");
+            const fs::path library = projects.library("BackLib",
+                "interface BackFn {\n  function apply(int v): int;\n}\n"
+                "class BackRunner {\n"
+                "  public static function run(BackFn f): int { return f.apply(1) + 1; }\n}\n");
+            const std::string source =
+                "import lib \"BackLib\";\n"
+                "class App {\n"
+                "  public static function drop(int v): int { unloadLibrary(\"BackLib\"); return v; }\n"
+                "  public static function keep(int v): int { return v; }\n"
+                "  public static function bad(int n): int { return BackRunner::run(v -> App::drop(v)); }\n"
+                "  public static function good(int n): int { return BackRunner::run(v -> App::keep(v)); }\n}\n";
+            load(interp, projects.program(source, "BackLib"), {library});
+            std::string error = "no error";
+            try
+            {
+                interp.callStaticMethod("App", "bad", {value::Value(int64_t{0})});
+            }
+            catch (const std::exception& e)
+            {
+                error = e.what();
+            }
+            require(error.find("Cannot unload library 'BackLib': its code is running") != std::string::npos,
+                    "the unload should be refused, got: " + error);
+            requireCall(interp, "App", "good", 0, 2, "after the refused unload");
+        }
+
         // resetForRebuild, then a program whose loop has the same offset.
         void checkRebuild(ScriptInterpreter& interp)
         {
@@ -428,6 +460,7 @@ namespace tests::testSuite
             {"Replaced library", checkReplacedLibrary},
             {"Library index moved by an unload", checkMovedProgramIndex},
             {"Unload inside a compiled loop", checkUnloadInsideLoop},
+            {"Unload of a running library", checkUnloadOfRunningLibrary},
             {"Rebuild with a loop at the same offset", checkRebuild},
             {"Replaced main program", checkReplacedMainProgram},
         };
