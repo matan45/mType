@@ -1,4 +1,5 @@
 #include "FunctionCallHelper.hpp"
+#include "BoxUnboxing.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "NumericWidening.hpp"
 #include "TypedArgumentCompiler.hpp"
@@ -341,30 +342,9 @@ namespace vm::compiler::visitors
         // PHASE 4 auto-unboxing: expected is primitive but argument is a Box object.
         if (expectedType != value::ValueType::OBJECT && actualType == value::ValueType::OBJECT)
         {
-            std::string actualClassName = ctx.typeInference.inferExpressionClassName(argument);
-
-            bool canAutoUnbox = false;
-            if ((expectedType == value::ValueType::INT && actualClassName == "Int") ||
-                (expectedType == value::ValueType::FLOAT && actualClassName == "Float") ||
-                (expectedType == value::ValueType::BOOL && actualClassName == "Bool") ||
-                (expectedType == value::ValueType::STRING && actualClassName == "String"))
-            {
-                canAutoUnbox = true;
-            }
-
-            if (canAutoUnbox)
-            {
-                argument->accept(ctx.visitor);
-
-                size_t methodNameIndex = ctx.program.getConstantPool().addString("getValue");
-                ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD,
-                                             static_cast<uint64_t>(methodNameIndex),
-                                             0u,
-                                             argument);
-                return;
-            }
-
             argument->accept(ctx.visitor);
+            BoxUnboxing::unboxTo(ctx, expectedType, argument, actualType,
+                                 ctx.typeInference.inferExpressionClassName(argument));
             return;
         }
 

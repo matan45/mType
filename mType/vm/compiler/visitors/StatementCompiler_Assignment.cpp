@@ -6,6 +6,7 @@
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
 #include "ArrayLiteralRetype.hpp"
+#include "BoxUnboxing.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "FieldStoreCheck.hpp"
 #include "NumericWidening.hpp"
@@ -170,34 +171,12 @@ namespace vm::compiler::visitors
 
         if (!autoBoxed && varType != value::ValueType::OBJECT)
         {
-            emitDeclarationAutoUnbox(value, varType, valueType, valueClassName);
+            BoxUnboxing::unboxTo(ctx, varType, value, valueType, valueClassName);
         }
         // MYT-606: `float f = 2;` holds a float.
         if (!autoBoxed)
         {
             NumericWidening::widenTo(ctx, varType, value);
-        }
-    }
-
-    // Auto-unbox: Box-typed value into a primitive-typed variable.
-    void StatementCompiler::emitDeclarationAutoUnbox(ast::ASTNode* value, value::ValueType varType,
-                                                     value::ValueType valueType, const std::string& valueClassName)
-    {
-        if (valueType != value::ValueType::OBJECT)
-        {
-            return;
-        }
-
-        if ((varType == value::ValueType::INT && valueClassName == "Int") ||
-            (varType == value::ValueType::FLOAT && valueClassName == "Float") ||
-            (varType == value::ValueType::BOOL && valueClassName == "Bool") ||
-            (varType == value::ValueType::STRING && valueClassName == "String"))
-        {
-            size_t methodNameIndex = ctx.program.getConstantPool().addString("getValue");
-            ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD,
-                                         static_cast<uint64_t>(methodNameIndex),
-                                         0u,
-                                         value);
         }
     }
 }

@@ -113,5 +113,7 @@ namespace tests::testSuite
                 require(value::asInt(h.stackManager->peek(0)) == 1, "top is 1 after SWAP");
                 require(value::asInt(h.stackManager->peek(1)) == 2, "second is 2 after SWAP");
             });
+
+        setupMethodResolverTests();
     }
 }

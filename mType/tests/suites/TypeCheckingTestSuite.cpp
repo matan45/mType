@@ -739,6 +739,92 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-613 Bare Returns Still Compile",
                         passPath + "myt613BareReturnsCompile.mt");
 
+        // === MYT-649: an object goes into a primitive slot only as its box, and is unboxed there ===
+        // (any object went into a string variable, field or element, and any object
+        // was a primitive method argument; primitive array elements were not checked)
+        addTestFromFile("MYT-649 Object To String At Top Level",
+                        errorPath + "myt649ObjectToStringTopLevel.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign object to string");
+        addTestFromFile("MYT-649 Object To String Local",
+                        errorPath + "myt649ObjectToStringLocal.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign object to string");
+        addTestFromFile("MYT-649 Object Reassigned To A String",
+                        errorPath + "myt649ObjectToStringReassign.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign object to string");
+        addTestFromFile("MYT-649 Object Stored Into A String Field",
+                        errorPath + "myt649ObjectToStringField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign object to string");
+        addTestFromFile("MYT-649 String Field Initialized With An Object",
+                        errorPath + "myt649ObjectToStringFieldInit.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign object to string");
+        addTestFromFile("MYT-649 Object Stored Into A String Array Element",
+                        errorPath + "myt649ObjectToStringArrayElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign object to string");
+        addTestFromFile("MYT-649 Class Mirror To String",
+                        errorPath + "myt649ClassHandleToString.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign object to string");
+        addTestFromFile("MYT-649 Object-Typed Value To String",
+                        errorPath + "myt649ObjectTypedToString.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign object to string");
+        addTestFromFile("MYT-649 Type Parameter Value To String Local",
+                        errorPath + "myt649TypeParamToString.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign object to string");
+        addTestFromFile("MYT-649 Type Parameter Value To String Field",
+                        errorPath + "myt649TypeParamToStringField.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign object to string");
+        addTestFromFile("MYT-649 Int Box To String",
+                        errorPath + "myt649WrongBoxToString.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign object to string");
+        addTestFromFile("MYT-649 Object Stored Into An Int Array Element",
+                        errorPath + "myt649ObjectToIntArrayElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign object to int");
+        addTestFromFile("MYT-649 Int Stored Into A String Array Element",
+                        errorPath + "myt649IntToStringArrayElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign int to string");
+        addTestFromFile("MYT-649 Float Stored Into An Int Array Element",
+                        errorPath + "myt649FloatToIntArrayElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign float to int");
+        addTestFromFile("MYT-649 Array Stored Into A String Array Element",
+                        errorPath + "myt649ArrayToStringArrayElement.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Type mismatch: cannot assign array to string");
+        addTestFromFile("MYT-649 Object Argument For A String Method Parameter",
+                        errorPath + "myt649ObjectToStringMethodParam.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'show' parameter 1 expects string but got object");
+        addTestFromFile("MYT-649 Object Argument For An Int Method Parameter",
+                        errorPath + "myt649ObjectToIntMethodParam.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'add' parameter 1 expects int but got object");
+        addTestFromFile("MYT-649 Object Argument For A String Static Method Parameter",
+                        errorPath + "myt649ObjectToStringStaticMethodParam.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'Util::show' parameter 1 expects string but got object");
+        addTestFromFile("MYT-649 Int Box Argument For A String Method Parameter",
+                        errorPath + "myt649WrongBoxToStringMethodParam.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'show' parameter 1 expects string but got object");
+        addOutputVerificationTest("MYT-649 String Box Into Every String Slot",
+                        passPath + "myt649StringBoxToString.mt");
+        addOutputVerificationTest("MYT-649 Int Float Bool Boxes Into Primitive Slots",
+                        passPath + "myt649PrimitiveBoxesToSlots.mt");
+        addOutputVerificationTest("MYT-649 Null Literal Still Goes Into A String",
+                        passPath + "myt649NullLiteralIntoString.mt");
+
         // === A long chain of binary operations is inferred once per operation ===
         // (it was 2^n: this file did not finish compiling)
         addOutputVerificationTest("Long Binary Operation Chains Compile In Linear Time",

@@ -37,7 +37,7 @@ namespace vm::compiler::visitors
         // `receiverType`: the receiver's static class name ("Bx<Num>", or the
         // current class for `this`, unqualified fields and initializers).
         // `value` has already been compiled and is on top of the stack:
-        // validateStore, then emitWidening.
+        // validateStore, then emitUnboxing, then emitWidening.
         void checkStore(const std::string& receiverType,
                         const std::string& fieldName,
                         ast::ASTNode* value,
@@ -64,6 +64,12 @@ namespace vm::compiler::visitors
                            const std::string& fieldName,
                            ast::ASTNode* value,
                            const ast::SourceLocation& location) const;
+
+        // MYT-649: unboxes the value on top of the stack when the field is a
+        // primitive and the value's static type is its box (`h.name = boxed`).
+        void emitUnboxing(const std::string& receiverType,
+                          const std::string& fieldName,
+                          ast::ASTNode* value) const;
 
         // MYT-606: widens the value on top of the stack when the field is a
         // `float`.

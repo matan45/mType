@@ -270,11 +270,6 @@ namespace vm::compiler::types
             return;
         }
 
-        // String class object → string primitive.
-        if (valueType == value::ValueType::OBJECT && varType == value::ValueType::STRING) {
-            return;
-        }
-
         std::string varTypeStr = ::types::TypeConversionUtils::getTypeDisplayName(varType);
         std::string valueTypeStr = ::types::TypeConversionUtils::getTypeDisplayName(valueType);
         throw errors::TypeException(
@@ -303,6 +298,13 @@ namespace vm::compiler::types
                 location);
         }
 
+        // MYT-649: a literal null still goes into a `string` (it used to pass
+        // through the rule that took any object for a string). An object does
+        // not: only its box, below.
+        if (isNullValue && varType == value::ValueType::STRING) {
+            return;
+        }
+
         // Arrays may be tagged as ARRAY or OBJECT depending on context.
         bool varIsArray = (varType == value::ValueType::ARRAY) ||
                          (varType == value::ValueType::OBJECT && !varClassName.empty() &&
@@ -329,16 +331,12 @@ namespace vm::compiler::types
 
         validatePrimitiveToObjectAssignment(varType, varClassName, valueType, location);
 
-        // PHASE 4: Box object → primitive auto-unboxing.
-        if (varType != value::ValueType::OBJECT && valueType == value::ValueType::OBJECT)
+        // PHASE 4: Box object → primitive auto-unboxing (the store emits the
+        // unbox: BoxUnboxing). MYT-649: any other object is rejected below.
+        if (valueType == value::ValueType::OBJECT &&
+            ::types::TypeConversionUtils::isBoxClassFor(varType, valueClassName))
         {
-            if ((varType == value::ValueType::INT && valueClassName == "Int") ||
-                (varType == value::ValueType::FLOAT && valueClassName == "Float") ||
-                (varType == value::ValueType::BOOL && valueClassName == "Bool") ||
-                (varType == value::ValueType::STRING && valueClassName == "String"))
-            {
-                return;
-            }
+            return;
         }
 
         validatePrimitiveTypeAssignment(varType, valueType, location);

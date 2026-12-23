@@ -14,9 +14,9 @@ class Reflector {
 class LibGreeter {
     public constructor() { }
 
-    // The consumer cannot pass a LibGreeter where Object is expected: a class
-    // of a .mtcLib does not convert to Object in the consumer's compile
-    // (MYT-648).
+    // Called by the host (LibraryTestSuite, "MYT-549 Resolved target after a
+    // program index shift"). The consumer itself now builds LibGreeter with
+    // `new`: a library class converts to Object in its compile (MYT-648).
     public static function create(): Object {
         return new LibGreeter();
     }
@@ -60,4 +60,50 @@ class LibThrower {
             return "caught " + e.getMessage();
         }
     }
+}
+
+// MYT-648: every kind of library class converts to Object in the consumer's
+// compile (an abstract base, a generic class, a value class, a subclass).
+abstract class LibShape {
+    public int side;
+
+    public constructor(int side) {
+        this.side = side;
+    }
+
+    public abstract function area(): int;
+}
+
+class LibSquare extends LibShape {
+    public constructor(int side) : super(side) { }
+
+    public function area(): int {
+        return this.side * this.side;
+    }
+}
+
+class LibBox<T> {
+    public T item;
+
+    public constructor(T item) {
+        this.item = item;
+    }
+
+    public function get(): T {
+        return this.item;
+    }
+}
+
+value class LibPoint {
+    public int x;
+    public int y;
+
+    public constructor(int x, int y) {
+        this.x = x;
+        this.y = y;
+    }
+}
+
+class LibChild extends LibGreeter {
+    public constructor() : super() { }
 }

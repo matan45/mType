@@ -128,9 +128,15 @@ interface Square extends Shape {
 These compile-time markers tell the compiler to generate common boilerplate —
 accessors, constructors, `toString`, `equals`/`hashCode`, and builders — directly
 into the class before bytecode generation. The generated members behave exactly
-like hand-written ones (they participate in dispatch, overriding, and reflection
-as ordinary members), but they are marked synthetic so reflection's
-`getDeclaredMethods()` filters them out by default.
+like hand-written ones: they participate in dispatch and overriding, and
+reflection lists them as ordinary members. Only the structural
+`equals`/`hashCode` are marked synthetic, so `getDeclaredMethods()` leaves them
+out; `getDeclaredMethod("equals", 1)` still finds them.
+
+Synthesis covers every file of the program, not just the one being run: a class
+declared in an imported file gets its members, and so does every file of a
+project or `.mtcLib` build. A class may extend a class from another file; its
+builder and all-args constructor include the inherited fields.
 
 Generation always **skips a member you already declared** — write your own
 `getName()` or constructor and the matching synthesis is suppressed for it.

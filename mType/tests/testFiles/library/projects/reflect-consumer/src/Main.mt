@@ -11,6 +11,19 @@ class MainGreeter {
     }
 }
 
+// MYT-719 canary: classes of this program that extend library classes.
+class MainChild extends LibGreeter {
+    public constructor() : super() { }
+
+    public function greet(): string {
+        return "main child of " + super.greet();
+    }
+}
+
+class MainCounter extends LibCounter {
+    public constructor(int start) : super(start) { }
+}
+
 @EntryPoint
 class App {
     public static function main(string[] args): void {
@@ -20,6 +33,10 @@ class App {
         App::mainCallsLibStatic();
         App::libTargetCatches();
         App::libClassIsObject();
+        App::libObjectAsParam();
+        App::libObjectInContainers();
+        App::libKindsAreObject();
+        App::mainSubclassOfLib();
     }
 
     // Code of the library invokes a method of this program.
@@ -30,8 +47,7 @@ class App {
     // Code of this program invokes a method of the library.
     public static function mainCallsLib(): void {
         Object[] noArgs = new Object[0];
-        Object target = LibGreeter::create();
-        print("d: " + Class::forName("LibGreeter").getMethod("greet", 0).invoke(target, noArgs));
+        print("d: " + Class::forName("LibGreeter").getMethod("greet", 0).invoke(new LibGreeter(), noArgs));
     }
 
     // MYT-549: a library class's constructor runs its bytecode.
@@ -72,5 +88,66 @@ class App {
     public static function libClassIsObject(): void {
         Object greeter = new LibGreeter();
         print("h: " + Class::forName("LibGreeter").isInstance(greeter));
+    }
+
+    // MYT-648: a library object passed where Object is expected: the
+    // parameter of Method.invoke (the ticket's second repro) and of a method
+    // of this program.
+    public static function libObjectAsParam(): void {
+        Object[] noArgs = new Object[0];
+        Method greet = Class::forName("LibGreeter").getMethod("greet", 0);
+        print("i: " + greet.invoke(new LibGreeter(), noArgs) + " / " + App::describe(new LibGreeter()));
+    }
+
+    public static function describe(Object o): string {
+        if (Class::forName("LibGreeter").isInstance(o)) {
+            return "an Object parameter";
+        }
+        return "FAIL";
+    }
+
+    // MYT-648: a library object stored in an Object[] slot and an Object[]
+    // literal, and returned from a method typed Object.
+    public static function libObjectInContainers(): void {
+        Object[] slots = new Object[1];
+        slots[0] = new LibGreeter();
+        Object[] literal = [new LibGreeter(), new LibCounter(1)];
+        Object returned = App::makeObject();
+        Class cls = Class::forName("LibGreeter");
+        print("j: " + cls.isInstance(slots[0]) + " " + cls.isInstance(literal[0]) + " " + cls.isInstance(returned));
+    }
+
+    public static function makeObject(): Object {
+        return new LibGreeter();
+    }
+
+    // MYT-648: an abstract base, a generic class, a value class and a
+    // subclass of the library each convert to Object.
+    public static function libKindsAreObject(): void {
+        Object square = new LibSquare(3);
+        Object box = new LibBox<LibGreeter>(new LibGreeter());
+        Object point = new LibPoint(1, 2);
+        Object child = new LibChild();
+        LibShape shape = new LibSquare(2);
+        Object widened = shape;
+        print("k: " + Class::forName("LibShape").isInstance(square) + " " + Class::forName("LibBox").isInstance(box)
+            + " " + Class::forName("LibPoint").isInstance(point) + " " + Class::forName("LibGreeter").isInstance(child)
+            + " " + Class::forName("LibSquare").isInstance(widened));
+    }
+
+    // MYT-719 canary: a class of this program extending a library class has
+    // no parent at run time (this program is loaded before its libraries).
+    // In process, counter.value() fails with "Method 'MainCounter::value' has
+    // no bytecode"; a built exe fails earlier, in super(start), with "Field
+    // 'count' not found on class 'MainCounter'", and getSuperclass() is null.
+    public static function mainSubclassOfLib(): void {
+        MainChild child = new MainChild();
+        Class? sup = Class::forName("MainChild").getSuperclass();
+        string supName = "none";
+        if (sup != null) {
+            supName = sup.getName();
+        }
+        MainCounter counter = new MainCounter(5);
+        print("l: " + child.greet() + " / super " + supName + " / inherited " + counter.value());
     }
 }

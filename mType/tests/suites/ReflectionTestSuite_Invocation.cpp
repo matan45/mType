@@ -50,6 +50,25 @@ namespace tests::testSuite
                         "Method show is ambiguous: show(int), show(Label). Use getMethod(name, Class[]) to pick one.");
     }
 
+    void ReflectionTestSuite::setupMyt647Tests()
+    {
+        // === MYT-647: one await on an async invoke gives the method's value (canary flipped in setupMyt538Tests) ===
+        addOutputVerificationTest("MYT-647 Invoke Async Await Int Value", passPath + "invokeAsyncAwaitIntValue.mt");
+        addOutputVerificationTest("MYT-647 Invoke Async Void Gives Null", passPath + "invokeAsyncVoidGivesNull.mt");
+        addOutputVerificationTest("MYT-647 Invoke Async Static And Override Value",
+                                  passPath + "invokeAsyncStaticAndOverrideValue.mt");
+        addOutputVerificationTest("MYT-647 Invoke Async Await Twice", passPath + "invokeAsyncAwaitTwice.mt");
+
+        // === MYT-647: one level only, rejections unchanged ===
+        addOutputVerificationTest("MYT-647 Invoke Async Nested Promise One Level",
+                                  passPath + "invokeAsyncNestedPromiseOneLevel.mt");
+        addOutputVerificationTest("MYT-647 Invoke Async Throw Caught By Base",
+                                  passPath + "invokeAsyncThrowCaughtByBase.mt");
+
+        // === MYT-647: JIT / OSR parity ===
+        addOutputVerificationTest("MYT-647 Invoke Async Hot Loop", passPath + "invokeAsyncHotLoop.mt");
+    }
+
     void ReflectionTestSuite::setupMyt551Tests()
     {
         // === MYT-551: the selected constructor runs (canary flipped in setupMyt538Tests) ===

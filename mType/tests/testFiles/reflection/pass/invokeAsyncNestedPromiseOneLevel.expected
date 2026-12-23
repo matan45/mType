@@ -1,0 +1,3 @@
+once is Int: false
+twice: 5
+direct twice: 5

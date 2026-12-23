@@ -26,5 +26,7 @@ namespace tests::testSuite
         void setupNativeStackTests();
         // MYT-643 (ScriptApiNativeTestSuite_NestedUnwind.cpp).
         void setupNestedUnwindTests();
+        // MYT-647 (ScriptApiNativeTestSuite_AsyncLambda.cpp).
+        void setupAsyncLambdaTests();
     };
 }

@@ -48,6 +48,10 @@ namespace tests::testSuite
         addExeTest("Exe - Imports",
                    basePath + "imports/ImportExe.mtproj");
 
+        // ===== MYT-652: Lombok members of a class in another file of the project =====
+        addExeTest("Exe - Lombok Across Files (MYT-652)",
+                   basePath + "lombok/LombokExe.mtproj");
+
         // ===== MYT-304: mt_modules alias resolution =====
         addExeTest("Exe - mt_modules Basic Resolution",
                    basePath + "imports/mtmodules-basic/MtModulesBasic.mtproj");

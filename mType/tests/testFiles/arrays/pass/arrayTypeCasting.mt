@@ -17,7 +17,9 @@ for (int i = 0; i < floats.length; i++) {
     print("  floats[" + i + "] = " + floats[i]);
 }
 
-// Float to int (truncation)
+// Float to int (truncation): an explicit cast. MYT-649: a float stored
+// into an int[] element is rejected, as `int x = 10.7;` is (the element
+// used to keep the float).
 float[] floatSource = new float[3];
 floatSource[0] = 10.7;
 floatSource[1] = 20.3;
@@ -25,7 +27,7 @@ floatSource[2] = 30.9;
 
 int[] intCast = new int[3];
 for (int i = 0; i < floatSource.length; i++) {
-    intCast[i] = floatSource[i];
+    intCast[i] = (int) floatSource[i];
 }
 
 print("Float array cast to int (truncation):");

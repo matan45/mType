@@ -7,11 +7,24 @@ namespace vm::runtime::utils
 {
     namespace
     {
+        // The first function named `prefix` or "<prefix>/<signature>".
         const bytecode::BytecodeProgram::FunctionMetadata* findByPrefix(
             const bytecode::BytecodeProgram* program,
             const std::string& prefix,
             std::string& outQualifiedName)
         {
+            // MYT-650: the program's method-key index answers it without a
+            // scan. A prefix holding a '/' (no caller builds one) is not a key.
+            if (prefix.find('/') == std::string::npos)
+            {
+                const auto* entry = program->findFunctionByMethodKey(prefix);
+                if (!entry)
+                {
+                    return nullptr;
+                }
+                outQualifiedName = entry->first;
+                return &entry->second;
+            }
             for (const auto& [fname, fmeta] : program->getFunctions())
             {
                 if (fname.rfind(prefix, 0) == 0 &&
@@ -45,11 +58,14 @@ namespace vm::runtime::utils
 
         // 1. exact match in caller's program
         result.funcMetadata = currentProgram->getFunction(qualifiedName);
+        if (result.funcMetadata)
+        {
+            return result;
+        }
 
         // 2. prefix fallback in caller's program
-        if (!result.funcMetadata)
+        const std::string prefix = definingClassName + "::" + simpleMethodName;
         {
-            const std::string prefix = definingClassName + "::" + simpleMethodName;
             std::string matched;
             auto* fmeta = findByPrefix(currentProgram, prefix, matched);
             if (fmeta)
@@ -65,7 +81,6 @@ namespace vm::runtime::utils
         }
 
         // 3 + 4. search loaded library programs
-        const std::string prefix = definingClassName + "::" + simpleMethodName;
         for (size_t i = 0; i < loadedPrograms->size(); ++i)
         {
             const auto* libProgram = (*loadedPrograms)[i];

@@ -280,6 +280,7 @@ namespace tests::testSuite
         setupMyt656Tests();
         setupMyt659Tests();
         setupMyt653Tests();
+        setupMyt647Tests();
     }
 
     void ReflectionTestSuite::setupMyt544Tests()
@@ -405,7 +406,7 @@ namespace tests::testSuite
         constexpr bool kMyt550Fixed = true;   // exact invocation
         constexpr bool kMyt551Fixed = true;   // closed generic construction
         constexpr bool kMyt554Fixed = true;   // annotation API completeness
-        constexpr bool kMyt647Fixed = false;  // async invoke result is a Promise of a Promise
+        constexpr bool kMyt647Fixed = true;   // async invoke result is a Promise of a Promise
         constexpr bool kMyt716Fixed = false;  // async invoke that suspends on a pending await
 
         addCanary(kMyt543Fixed, "MYT-543 Mirror Identity getClass", "mirrorIdentityGetClass.mt",

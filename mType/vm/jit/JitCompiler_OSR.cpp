@@ -158,6 +158,12 @@ namespace vm::jit
     {
         for (size_t ip = loopStartOffset; ip <= loopEndOffset && !s.compileFailed; ++ip)
         {
+            if (!checkOpStackFloor(s))  // MYT-646
+            {
+                if (s.osrBailoutReason == OSRBailoutReason::NONE)
+                    s.osrBailoutReason = OSRBailoutReason::CODEGEN_FAILURE;
+                break;
+            }
             auto labelIt = s.labels.find(ip);
             if (labelIt != s.labels.end())
             {

@@ -1,5 +1,6 @@
 #include "TypedArgumentCompiler.hpp"
 #include <cstddef>
+#include "BoxUnboxing.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "NumericWidening.hpp"
 #include "../../../ast/GenericType.hpp"
@@ -59,6 +60,7 @@ namespace vm::compiler::visitors
             }
             if (!parameterType.empty())
             {
+                BoxUnboxing::unboxTo(ctx, parameterType, arguments[i].get());  // MYT-649
                 NumericWidening::widenTo(ctx, parameterType, arguments[i].get());
             }
         }

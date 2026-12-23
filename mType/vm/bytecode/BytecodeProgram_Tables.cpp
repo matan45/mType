@@ -22,6 +22,7 @@ namespace vm::bytecode
     void BytecodeProgram::registerFunction(const std::string& name, const FunctionMetadata& metadata) {
         functions[name] = metadata;
         invalidateFunctionRanges();
+        methodKeyIndexOwner = nullptr;  // MYT-650: an insertion can reorder `functions`
 
         // allPrimitiveParams is computed once at registration: the listed types
         // never need convertLambdaArgumentsToInterfaces or auto-boxing at call sites.

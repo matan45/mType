@@ -1,12 +1,10 @@
 // MYT-539: obj.getClass() on objects of three classes. Medians are recorded
 // in docs/bench-baseline.md. TARGET: ~1-5s JIT-on and --no-jit.
-// Path: getClass() with no script body -> NativeObjectMethods::tryInvoke ->
-// ScriptAPI::getClass, which resolves the class in the reflection core and
-// returns its canonical Class (MYT-543; before, a nested Class.forName call and
-// a new wrapper per call). MYT-543 also moved the comparison from
+// Path (MYT-547): x.getClass() compiles to CALL __reflect_getClassMirror, the
+// receiver's canonical Class from the reflection core; there is no method
+// dispatch and no bytecode lookup (before MYT-547 it went through the native
+// Object-method fallback, MYT-650). MYT-543 moved the comparison from
 // getNativeHandle() to == on the Class objects.
-// lib/Object.mt is deliberately not imported: its getClass() body returns a
-// string and would replace the native path (MYT-547).
 
 import * from "../lib/reflect/Class.mt";
 

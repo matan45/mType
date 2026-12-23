@@ -135,6 +135,9 @@
     <ClInclude Include="optimizer\passes\shared\ClassShapePolicy.hpp">
       <Filter>optimizer\passes\shared</Filter>
     </ClInclude>
+    <ClInclude Include="optimizer\passes\shared\ImportClosure.hpp">
+      <Filter>optimizer\passes\shared</Filter>
+    </ClInclude>
     <ClInclude Include="optimizer\passes\structural_equality\StructuralEqualityCodegen.hpp">
       <Filter>optimizer\passes\structural_equality</Filter>
     </ClInclude>

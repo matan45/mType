@@ -11,6 +11,7 @@
 #include "../../ast/nodes/classes/ClassNode.hpp"
 #include "../../ast/nodes/classes/InterfaceNode.hpp"
 #include "../../ast/nodes/statements/ProgramNode.hpp"
+#include "shared/ImportClosure.hpp"
 
 namespace optimizer::passes
 {
@@ -42,37 +43,46 @@ namespace optimizer::passes
             return node;
         }
 
+        // MYT-652: the interfaces and classes of imported modules too (an
+        // imported @Proxyable interface had no proxy class).
+        const auto programs = shared::collectProgramClosure(program);
         InterfaceMap interfaces;
-        std::vector<const InterfaceNode*> inOrder;  // program order: a deterministic class order
         std::unordered_set<std::string> classNames;
-        for (const auto& stmt : program->getStatements())
+        for (const auto* module : programs)
         {
-            if (const auto* iface = dynamic_cast<const InterfaceNode*>(stmt.get()))
+            for (const auto& stmt : module->getStatements())
             {
-                interfaces[iface->getName()] = iface;
-                inOrder.push_back(iface);
-            }
-            else if (const auto* classNode = dynamic_cast<const ClassNode*>(stmt.get()))
-            {
-                classNames.insert(classNode->getClassName());
+                if (const auto* iface = dynamic_cast<const InterfaceNode*>(stmt.get()))
+                {
+                    interfaces.emplace(iface->getName(), iface);
+                }
+                else if (const auto* classNode = dynamic_cast<const ClassNode*>(stmt.get()))
+                {
+                    classNames.insert(classNode->getClassName());
+                }
             }
         }
 
-        std::vector<std::unique_ptr<ASTNode>> proxies;
-        for (const auto* iface : inOrder)
+        for (auto* module : programs)
         {
-            if (!ProxyPolicy::isRequested(*iface)) continue;
-            if (classNames.count(ProxyCodegen::proxyClassName(iface->getName())) > 0) continue;
-            const auto methods = ProxyPolicy::methodsToForward(*iface, interfaces);
-            if (!methods) continue;  // outside version 1: Proxy::newProxyInstance explains
-            proxies.push_back(ProxyCodegen::buildProxyClass(*iface, *methods));
-        }
+            std::vector<std::unique_ptr<ASTNode>> proxies;
+            for (const auto& stmt : module->getStatements())  // program order: a deterministic class order
+            {
+                const auto* iface = dynamic_cast<const InterfaceNode*>(stmt.get());
+                if (!iface || !ProxyPolicy::isRequested(*iface)) continue;
+                if (classNames.count(ProxyCodegen::proxyClassName(iface->getName())) > 0) continue;
+                const auto methods = ProxyPolicy::methodsToForward(*iface, interfaces);
+                if (!methods) continue;  // outside version 1: Proxy::newProxyInstance explains
+                proxies.push_back(ProxyCodegen::buildProxyClass(*iface, *methods));
+            }
 
-        // Appended after the walk (iterator safety), as Lombok's builders are.
-        for (auto& proxyClass : proxies)
-        {
-            program->addStatement(std::move(proxyClass));
-            ++proxiesSynthesized;
+            // Appended after the walk (iterator safety), as Lombok's builders
+            // are, to the module that declares the interface.
+            for (auto& proxyClass : proxies)
+            {
+                module->addStatement(std::move(proxyClass));
+                ++proxiesSynthesized;
+            }
         }
 
         executionTime = std::chrono::duration_cast<std::chrono::milliseconds>(

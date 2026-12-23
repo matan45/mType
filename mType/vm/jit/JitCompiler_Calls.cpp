@@ -330,8 +330,11 @@ namespace vm::jit
             cc.bind(afterCallLabel);
 
             // Push the return value back onto the operand stack — same path
-            // the generic emit takes.
-            if (returnType != "void")
+            // the generic emit takes. MYT-646: a void callee's result is a
+            // null (PUSH_NULL; RETURN_VALUE), which the statement's POP drops.
+            if (returnType == "void")
+                emitPushNull(s);
+            else
                 emitCallReturnValue(s, returnType, /*isPrimReturn=*/true);
 
             if (s.selfDirectCalls) (*s.selfDirectCalls)++;
@@ -431,7 +434,10 @@ namespace vm::jit
         // MYT-601: a failed callee leaves no result; stop here.
         emitPendingExceptionExit(s);
 
-        if (returnType != "void")
+        // MYT-646: a void callee leaves a null too (see tryEmitSelfDirectCall).
+        if (returnType == "void")
+            emitPushNull(s);
+        else
             emitCallReturnValue(s, returnType, isPrimReturn);
 
         return true;
@@ -510,7 +516,10 @@ namespace vm::jit
         // MYT-601: a failed callee leaves no result; stop here.
         emitPendingExceptionExit(s);
 
-        if (returnType != "void")
+        // MYT-646: a void callee leaves a null too (see tryEmitSelfDirectCall).
+        if (returnType == "void")
+            emitPushNull(s);
+        else
             emitCallReturnValue(s, returnType, isPrimReturn);
 
         return true;

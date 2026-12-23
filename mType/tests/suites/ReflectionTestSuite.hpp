@@ -86,6 +86,10 @@ namespace tests::testSuite
         // MYT-653: the built-in Promise as a member type.
         void setupMyt653Tests();
 
+        // MYT-647: awaiting an async Method.invoke gives the method's value
+        // (ReflectionTestSuite_Invocation.cpp).
+        void setupMyt647Tests();
+
         // MYT-538: a canary is a fixture holding the desired output of a
         // known defect. It is skipped, with today's behaviour as the reason,
         // until the story named in `name` fixes the defect and sets `fixed`.

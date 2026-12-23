@@ -234,6 +234,30 @@ namespace vm::jit
         return supported;
     }
 
+    void emitPushNull(JitEmissionState& s)
+    {
+        auto& cc = s.cc;
+        if (s.usesBoxedTypes)
+        {
+            flushAllHints(s);
+            constexpr size_t vs = JitEmissionState::VALUE_SIZE;
+            Gp addr = cc.new_gp64();
+            cc.lea(addr, Mem(s.boxedBase, static_cast<int32_t>(s.stackDepth * vs)));
+            InvokeNode* inv;
+            cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_box_null),
+                      FuncSignature::build<void, value::Value*>());
+            inv->set_arg(0, addr);
+            s.slotTypes.push_back(SlotType::BOXED);
+        }
+        else
+        {
+            cc.mov(qword_ptr(s.stackBase, s.stackDepth * 8), 0);
+            s.slotTypes.push_back(SlotType::INT);
+            publishConstHint(s, s.stackDepth, 0);
+        }
+        s.stackDepth++;
+    }
+
     static bool emitPushOps(JitEmissionState& s,
                              const bytecode::BytecodeProgram::Instruction& instr)
     {
@@ -285,25 +309,7 @@ namespace vm::jit
                 return true;
             }
             case OpCode::PUSH_NULL:
-                if (s.usesBoxedTypes)
-                {
-                    flushAllHints(s);
-                    constexpr size_t vs = JitEmissionState::VALUE_SIZE;
-                    Gp addr = cc.new_gp64();
-                    cc.lea(addr, Mem(s.boxedBase, static_cast<int32_t>(s.stackDepth * vs)));
-                    InvokeNode* inv;
-                    cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_box_null),
-                              FuncSignature::build<void, value::Value*>());
-                    inv->set_arg(0, addr);
-                    s.slotTypes.push_back(SlotType::BOXED);
-                }
-                else
-                {
-                    cc.mov(qword_ptr(s.stackBase, s.stackDepth * 8), 0);
-                    s.slotTypes.push_back(SlotType::INT);
-                    publishConstHint(s, s.stackDepth, 0);
-                }
-                s.stackDepth++;
+                emitPushNull(s);
                 return true;
             default: return false;
         }
