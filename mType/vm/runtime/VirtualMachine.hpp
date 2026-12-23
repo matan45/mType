@@ -187,6 +187,9 @@ namespace vm::runtime
         // No handler took `e`. When the top frame is an async function's, the
         // function returns a promise rejected with it; false otherwise.
         bool rejectAsyncFrame(const errors::UserException& e);
+        // The AWAIT at the instruction pointer has to wait: tells the JIT
+        // about it and about the call site of every frame below.
+        void noteSuspension() const;
         void clearPendingException() noexcept;
         bool ownsPendingException() const noexcept
         {

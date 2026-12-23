@@ -121,6 +121,7 @@ namespace vm::runtime
                 executionCtx ? executionCtx->program : program, instructionPointer);
         }
 
+        noteSuspension();
         auto asyncPromise = std::dynamic_pointer_cast<value::AsyncPromiseValue>(promise);
 
         // MYT-113: Async-interop mode. invokeMethod/invokeStaticMethod/invokeLambda
@@ -194,6 +195,19 @@ namespace vm::runtime
         savedState = saveState();
         eventLoop->suspendCurrentTask(promise);
         suspendedByAwait = true;
+    }
+
+    void VirtualMachine::noteSuspension() const
+    {
+        size_t site = instructionPointer;
+        for (auto frame = callStack.rbegin(); frame != callStack.rend(); ++frame)
+        {
+            // The list is empty while the main program is the only one.
+            const auto* owner = frame->programIndex < loadedPrograms.size()
+                ? loadedPrograms[frame->programIndex] : program;
+            if (owner) owner->noteSuspension(site);
+            site = frame->returnAddress;
+        }
     }
 
     bool VirtualMachine::rejectAsyncFrame(const errors::UserException& e)

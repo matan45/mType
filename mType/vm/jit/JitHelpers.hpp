@@ -420,6 +420,9 @@ namespace vm::jit
     // x64 the throw silently terminated the process because the asmjit
     // JIT frame has no PE x64 unwind data registered.
     void jit_await(JitContext* ctx, value::Value* val, uint64_t bytecodeOffset);
+    // The first half of jit_await, for OSR loops: 0 when `val` is not a
+    // settled value, untouched. The loop then leaves for the interpreter.
+    int64_t jit_await_settled(JitContext* ctx, value::Value* val);
 
     extern "C" {
         void jit_osr_write_local(JitContext* ctx, size_t slot, const value::Value* val);

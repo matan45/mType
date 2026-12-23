@@ -324,6 +324,7 @@ namespace vm::jit
             es.cc.ret();
         };
 
+        s.osrExit = &osrExit;
         emitOSRCodegenLoop(s, osrExit, loopStartOffset, loopEndOffset, program);
 
         if (joinFacts.changed) return false;

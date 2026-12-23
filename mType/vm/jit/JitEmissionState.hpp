@@ -249,6 +249,8 @@ namespace vm::jit
         // The compiled function returns void: callers discard its result.
         bool returnsVoid = false;
         bool isAsyncFunction = false;
+        // OSR only: leaves the loop for the interpreter at a bytecode offset.
+        const ExitHandler* osrExit = nullptr;
 
         // MYT-251 step 2: constants widened (64 → 256, 32 → 96) alone, with
         // the MYT-248/249/250 workaround (s.currentCompilingFn.empty() bail
@@ -419,6 +421,7 @@ namespace vm::jit
     bool emitObjectOps(JitEmissionState& s,
                        const bytecode::BytecodeProgram::Instruction& instr);
 
+    void emitOsrPushSlot(JitEmissionState& s, int slot, SlotType type);
     void emitValueDestroy(JitEmissionState& s, int slotOffset);
     void emitReturnValueCopyBoxed(JitEmissionState& s);
     asmjit::x86::Gp emitGetBoxedValueAddr(JitEmissionState& s, int stackIdx, SlotType valType);

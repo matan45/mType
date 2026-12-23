@@ -380,19 +380,19 @@ namespace vm::jit
     // catch handler runs. The stash convention (used by every other JIT
     // helper, see JitContext.hpp:82-85) avoids unwinding through asmjit
     // entirely.
-    void jit_await(JitContext* ctx, value::Value* val, uint64_t bytecodeOffset)
+    int64_t jit_await_settled(JitContext* ctx, value::Value* val)
     {
         // Skip when an earlier CALL helper stashed an exception — *val may
         // be garbage (the JIT body emits a "push return value" after every
         // cc.invoke regardless of hasReturnValue, and isPromise/isPromiseInt
         // could match by accident on uninitialized memory and crash on a
         // bogus shared_ptr deref).
-        if (ctx && ctx->pendingException) return;
+        if (ctx && ctx->pendingException) return 1;
 
         if (value::isPromiseInt(*val))
         {
             *val = value::Value(value::asPromiseIntValue(*val));
-            return;
+            return 1;
         }
 
         if (value::isPromise(*val))
@@ -401,11 +401,15 @@ namespace vm::jit
             if (promise && promise->isFulfilled())
             {
                 *val = promise->getValue();
-                return;
+                return 1;
             }
         }
+        return 0;
+    }
 
-        if (ctx)
+    void jit_await(JitContext* ctx, value::Value* val, uint64_t bytecodeOffset)
+    {
+        if (!jit_await_settled(ctx, val) && ctx)
             ctx->pendingException = std::make_exception_ptr(
                 OSRDeoptException(static_cast<size_t>(bytecodeOffset)));
     }

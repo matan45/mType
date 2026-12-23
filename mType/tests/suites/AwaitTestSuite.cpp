@@ -338,6 +338,8 @@ namespace tests::testSuite
                         passPath + "asyncMethodOnParameterizedClass.mt");
         addOutputVerificationTest("Async Override Returns More Specific",
                         passPath + "asyncOverrideReturnsMoreSpecific.mt");
+        addOutputVerificationTest("Async Pending Await In Hot Loops",
+                        passPath + "asyncPendingAwaitInHotLoops.mt");
         addOutputVerificationTest("Async Exception Becomes A Rejected Promise",
                         passPath + "asyncExceptionBecomesRejection.mt");
     }
