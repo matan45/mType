@@ -112,7 +112,8 @@ namespace vm::compiler::types
         const ResolvedMethod resolved = findMethod(receiver, name, isStatic, argCount);
         // Also a method with a body: its class may be declared further down, so
         // that it has no function metadata yet. Such calls were not checked.
-        if (!resolved.method)
+        // The synthesized `equals(Object)` answers false for null by design.
+        if (!resolved.method || resolved.method->isSynthetic())
         {
             return nullptr;
         }
