@@ -87,10 +87,9 @@ namespace value
         return true;
     }
 
-    Value SpecializedCollectionStorage::boxKey(const Key& key, environment::Environment* env) const
+    Value SpecializedCollectionStorage::keyOf(const Entry& entry, environment::Environment* env) const
     {
-        if (mode_ == Mode::SHAPE) return boxShapeKey(key);
-        return boxPrimitiveKey(key, env);
+        return mode_ == Mode::SHAPE ? entry.original : boxPrimitiveKey(entry.key, env);
     }
 
     Value SpecializedCollectionStorage::boxPrimitiveKey(const Key& key, environment::Environment* env) const
@@ -191,7 +190,7 @@ namespace value
         for (const auto& entry : entries_)
         {
             if (!entry.occupied) continue;
-            array->set(index++, boxKey(entry.key, env));
+            array->set(index++, keyOf(entry, env));
         }
         return array;
     }
@@ -206,5 +205,18 @@ namespace value
             array->set(index++, entry.value);
         }
         return array;
+    }
+
+    void SpecializedCollectionStorage::writeSlots(environment::Environment* env, NativeArray& keys,
+                                                  NativeArray* values, NativeArray& hashes) const
+    {
+        for (size_t slot = 0; slot < entries_.size(); ++slot)
+        {
+            const Entry& entry = entries_[slot];
+            if (!entry.occupied) continue;
+            keys.set(slot, keyOf(entry, env));
+            if (values) values->set(slot, entry.value);
+            hashes.set(slot, entry.hash);
+        }
     }
 }

@@ -38,6 +38,24 @@ function cellKeyMapLoop(): HashMap<CellKey, Int> {
     return last;
 }
 
+class MarkedCellKey extends CellKey {
+    constructor(int row, int col) : super(row, col) {}
+}
+
+// The last map holds a key of a subclass, which the native store cannot hold.
+function foreignCellKeyMapLoop(): HashMap<CellKey, Int> {
+    HashMap<CellKey, Int> last = new HashMap<CellKey, Int>();
+    for (int i = 0; i < 600; i++) {
+        last = new HashMap<CellKey, Int>(4);
+        last.put(new CellKey(i, i), new Int(i));
+        if (i == 599) {
+            last.put(new MarkedCellKey(i, i), new Int(i + 1));
+        }
+        last.put(new CellKey(i, i + 1), new Int(i));
+    }
+    return last;
+}
+
 // Each *Loop function creates its collection 600 times in one loop and
 // returns the last one. Under the JIT the loop is OSR-compiled after 500
 // iterations, so the returned collection was created by compiled code.

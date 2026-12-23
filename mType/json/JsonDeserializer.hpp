@@ -4,13 +4,18 @@
 #include "../value/ValueType.hpp"
 #include "../environment/Environment.hpp"
 #include <memory>
+#include <span>
+#include <string>
+
+namespace vm::runtime { class VirtualMachine; }
 
 namespace json
 {
     class JsonDeserializer
     {
     public:
-        explicit JsonDeserializer(std::shared_ptr<environment::Environment> env);
+        // `vm` runs the script methods that fill a HashMap or a HashSet.
+        JsonDeserializer(std::shared_ptr<environment::Environment> env, vm::runtime::VirtualMachine* vm);
 
         value::Value deserialize(const std::string& jsonString);
         value::Value deserializeAs(const std::string& jsonString,
@@ -18,6 +23,7 @@ namespace json
 
     private:
         std::shared_ptr<environment::Environment> environment;
+        vm::runtime::VirtualMachine* virtualMachine;
         int currentDepth = 0;
         static constexpr int MAX_DEPTH = 64;
 
@@ -74,8 +80,13 @@ namespace json
         value::Value deserializeLinkedListCollection(const std::shared_ptr<JsonValue>& json);
         value::Value deserializeHashMapCollection(const std::shared_ptr<JsonValue>& json);
         value::Value deserializeHashSetCollection(const std::shared_ptr<JsonValue>& json);
-        int64_t computeHashCode(const value::Value& val);
-        int64_t computeBucketIndex(int64_t hash, int64_t capacity);
+        std::shared_ptr<runtimeTypes::klass::ObjectInstance> newHashCollection(
+            const std::shared_ptr<JsonValue>& json, const std::string& className, int64_t capacity);
+        void callCollection(const std::shared_ptr<runtimeTypes::klass::ObjectInstance>& collection,
+                            const char* method, std::span<const value::Value> args);
+        // An element of a collection whose type argument is `type` ("" when
+        // the JSON names none).
+        value::Value elementOf(const std::shared_ptr<JsonValue>& json, const std::string& type);
 
         struct DepthGuard
         {

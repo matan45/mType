@@ -11,6 +11,7 @@
 #include "../../errors/NullPointerException.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../value/AsyncPromiseValue.hpp"
+#include "../../value/NativeStoreCall.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/ObjectInstancePool.hpp"
 #include "../../value/PromiseValue.hpp"
@@ -59,8 +60,7 @@ namespace vm::runtime
                                 std::span<const value::Value> args, environment::Environment* env, value::Value& out)
         {
             auto* instance = value::asObjectInstanceRaw(receiver);
-            auto* storage = instance ? instance->getSpecializedCollection() : nullptr;
-            return storage != nullptr && storage->invoke(methodName, args, env, out);
+            return instance && value::NativeStoreCall::tryInvoke(*instance, methodName, args, env, out);
         }
     }
 

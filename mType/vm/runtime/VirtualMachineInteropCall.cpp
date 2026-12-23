@@ -7,6 +7,7 @@
 #include "../../errors/ClassNotFoundException.hpp"
 #include "../../errors/NullPointerException.hpp"
 #include "../../value/ObjectInstance.hpp"
+#include "../../value/NativeStoreCall.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../environment/registry/SignatureUtils.hpp"
 
@@ -29,13 +30,12 @@ namespace vm::runtime
                                 environment::Environment* env,
                                 value::Value& out)
         {
-            auto* storage = instance.getSpecializedCollection();
-            if (!storage)
+            if (!instance.getSpecializedCollection())
             {
                 return false;
             }
-            return storage->invoke(runtimeTypes::klass::SignatureUtils::extractSimpleName(methodName),
-                                   args, env, out);
+            return value::NativeStoreCall::tryInvoke(
+                instance, runtimeTypes::klass::SignatureUtils::extractSimpleName(methodName), args, env, out);
         }
     }
 

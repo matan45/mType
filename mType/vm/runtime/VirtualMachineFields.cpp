@@ -5,6 +5,7 @@
 #include "../../errors/FieldNotFoundException.hpp"
 #include "../../errors/NullPointerException.hpp"
 #include "../../errors/ScriptException.hpp"
+#include "../../value/NativeStoreCall.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../reflection/core/FieldAccessor.hpp"
@@ -29,6 +30,9 @@ namespace vm::runtime
                 throw errors::FieldNotFoundException(fieldName, instance->getClassDefinition()->getName());
             }
 
+            // A map's or set's own fields are empty while a native store
+            // holds its entries.
+            value::NativeStoreCall::release(*instance, environment.get());
             // MYT-658: the instance's slot (the definition holds the class
             // default), or a static field's one value.
             return instance->getFieldValue(fieldName);
@@ -60,6 +64,7 @@ namespace vm::runtime
                 throw errors::FieldNotFoundException(fieldName, instance->getClassDefinition()->getName());
             }
 
+            value::NativeStoreCall::release(*instance, environment.get());
             // MYT-632: one rule for every store route.
             if (utils::finalField::storeWouldReassign(*instance, *fieldDef, fieldName))
             {

@@ -56,7 +56,7 @@ class Parity {
     }
 
     // HashMap with an Int key (native store expected) and a user-class key
-    // (script HashMap.mt path): same results, and which backing each uses.
+    // (script HashMap.mt path): same results, also through the fields.
     public static function hashMapNativeAndUserKey(): void {
         HashMap<Int, Int> native = new HashMap<Int, Int>();
         HashMap<ParityKey, Int> user = new HashMap<ParityKey, Int>();
@@ -68,7 +68,7 @@ class Parity {
         user.remove(new ParityKey(3, 3));
         print("native size " + native.size() + " get 24 " + native.get(24) + " containsKey 3 " + native.containsKey(3));
         print("user size " + user.size() + " get (4,4) " + user.get(new ParityKey(4, 4)) + " containsKey (3,3) " + user.containsKey(new ParityKey(3, 3)));
-        print("native store: Int key " + Parity::storeBacked(native, native.size()) + ", user key " + Parity::storeBacked(user, user.size()));
+        print("count field: Int key " + Parity::countField(native) + ", user key " + Parity::countField(user));
     }
 
     // filter, map, sorted and collect.
@@ -154,11 +154,10 @@ class Parity {
         }
     }
 
-    // Whether the map runs on the native store: its script fields stay empty
-    // (count 0) while size() reports the entries.
-    private static function storeBacked(Object map, int size): bool {
+    // The map's own count field, which shows the entries of a native store too.
+    private static function countField(Object map): int {
         Field count = Class::forName("HashMap").getDeclaredField("count");
         count.setAccessible(true);
-        return size > 0 && ((Int) count.get(map)).getValue() == 0;
+        return ((Int) count.get(map)).getValue();
     }
 }

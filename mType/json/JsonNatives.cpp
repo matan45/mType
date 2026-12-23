@@ -62,7 +62,7 @@ namespace json
         validateArgCount(args, 1, "__json_deserialize");
         const std::string jsonStr = extractString(args[0], "__json_deserialize");
 
-        JsonDeserializer deserializer(ctx.env);
+        JsonDeserializer deserializer(ctx.env, ctx.vm.get());
         return deserializer.deserialize(jsonStr);
     }
 
@@ -72,7 +72,7 @@ namespace json
         const std::string jsonStr = extractString(args[0], "__json_deserializeAs");
         const std::string className = extractString(args[1], "__json_deserializeAs");
 
-        JsonDeserializer deserializer(ctx.env);
+        JsonDeserializer deserializer(ctx.env, ctx.vm.get());
         return deserializer.deserializeAs(jsonStr, className);
     }
 

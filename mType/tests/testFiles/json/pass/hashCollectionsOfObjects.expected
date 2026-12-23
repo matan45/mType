@@ -1,0 +1,8 @@
+plain: 40 7 true true
+updated: 40 100
+mixed: 41 200 7
+set: 2 true false true
+linked: 2 1 2
+null key: HashMap.put: key cannot be null
+twice: {3=4}
+no type arguments: 1 {a=1}

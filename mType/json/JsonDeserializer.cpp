@@ -92,8 +92,9 @@ namespace json
         }
     }
 
-    JsonDeserializer::JsonDeserializer(std::shared_ptr<environment::Environment> env)
-        : environment(std::move(env))
+    JsonDeserializer::JsonDeserializer(std::shared_ptr<environment::Environment> env,
+                                       vm::runtime::VirtualMachine* vm)
+        : environment(std::move(env)), virtualMachine(vm)
     {
     }
 
