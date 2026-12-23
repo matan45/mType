@@ -449,6 +449,48 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(text.find("does not satisfy") == std::string::npos, "unexpected: " + text);
     });
 
+    harness.addTest("MYT-735 each variable read before it is assigned is reported once", []() {
+        const std::string text = diagnosticsOf(
+            "class Apple { public int grams; }\n"
+            "function f(bool c): int {\n"
+            "    Apple a;\n"
+            "    if (c) { a = new Apple(); }\n"
+            "    print(a == null);\n"
+            "    return a.grams;\n"
+            "}\n"
+            "int[] row;\n"
+            "print(row.length);\n");
+        const std::string first = "Variable 'a' of type 'Apple' is read before it is assigned";
+        require(text.find("5: " + first) != std::string::npos, "local not reported: " + text);
+        require(text.find(first) == text.rfind(first), "reported twice: " + text);
+        require(text.find("9: Variable 'row' of type 'int[]' is read before it is assigned") != std::string::npos,
+                "global not reported: " + text);
+    });
+
+    harness.addTest("MYT-735 assigned, nullable and primitive variables are silent", []() {
+        const std::string text = diagnosticsOf(
+            "class Apple { public int grams; }\n"
+            "function f(bool c): int {\n"
+            "    Apple a;\n"
+            "    if (c) { a = new Apple(); } else { return 0; }\n"
+            "    return a.grams;\n"
+            "}\n"
+            "Apple? maybe;\n"
+            "int n;\n"
+            "print(n + (maybe == null ? 1 : 2));\n"
+            "Apple shared;\n"
+            "function init(): void { shared = new Apple(); }\n"
+            "init();\n"
+            "print(shared.grams);\n");
+        require(text.find("before it is assigned") == std::string::npos, "unexpected: " + text);
+    });
+
+    harness.addTest("MYT-735 assignments are not checked while an import is unresolved", []() {
+        const std::string text = diagnosticsOf(
+            "import { Nope } from \"./Nope.mt\";\nint[] row;\nprint(row.length);\n");
+        require(text.find("before it is assigned") == std::string::npos, "unexpected: " + text);
+    });
+
     harness.addTest("a generic class with a one-letter name parses in declarations", []() {
         const std::string source =
             "class Apple { }\n"
