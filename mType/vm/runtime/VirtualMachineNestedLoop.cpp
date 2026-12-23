@@ -143,8 +143,7 @@ namespace vm::runtime
             }
             catch (errors::UserException& e)
             {
-                if (tryDispatchInScopeJitUserException(
-                        e, savedCallStackDepth, jitCurrentProgram))
+                if (tryDispatchInScopeJitUserException(e, savedCallStackDepth))
                 {
                     continue;
                 }

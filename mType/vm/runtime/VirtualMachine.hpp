@@ -644,14 +644,13 @@ namespace vm::runtime
                                            const bytecode::BytecodeProgram* savedProgram,
                                            bool switchedProgram);
 
-        // MYT-254 in-scope UserException dispatch path. Returns true if the
-        // exception was dispatched to a covering handler in the current frame
-        // (caller should `continue` the loop); false if the exception must
-        // unwind past the mini-interpret frame.
+        // MYT-254 in-scope UserException dispatch path. Returns true if a
+        // frame above savedCallStackDepth handles the exception (caller
+        // should `continue` the loop); false if the exception must unwind
+        // past the mini-interpret frame.
         bool tryDispatchInScopeJitUserException(
             errors::UserException& e,
-            size_t savedCallStackDepth,
-            const bytecode::BytecodeProgram* jitCurrentProgram);
+            size_t savedCallStackDepth);
 
     public:
 
