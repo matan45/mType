@@ -28,6 +28,8 @@ namespace tests::testSuite
         void setupFormatV20Tests();  // MYT-651 (LibraryTestSuite_FormatV20.cpp)
         void setupMainExtendsLibTests();  // MYT-719 (LibraryTestSuite_MainExtendsLib.cpp)
         void setupKindClashTests();  // MYT-718 (LibraryTestSuite_KindClash.cpp)
+        void setupSameNameTests();  // MYT-718 (LibraryTestSuite_SameName.cpp)
+        void setupSameNameClashTests();
         void setupGenericArgumentTests();  // MYT-732 (LibraryTestSuite_GenericArguments.cpp)
         void setupProcessStateTests();  // MYT-613 (LibraryTestSuite_ProcessState.cpp)
         void setupWorkerThreadTests();  // MYT-640 (LibraryTestSuite_WorkerThreads.cpp)

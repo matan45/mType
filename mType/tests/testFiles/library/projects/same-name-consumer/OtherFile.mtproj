@@ -1,0 +1,9 @@
+<Project Name="OtherFile" Version="1.0.0">
+  <Source>
+    <Include>src/OtherFile.mt</Include>
+  </Source>
+  <Output Directory="build" />
+  <Dependencies>
+    <Package Name="SameNameLib" Version="1.0.0" />
+  </Dependencies>
+</Project>
