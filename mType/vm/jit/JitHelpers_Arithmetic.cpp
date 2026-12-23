@@ -4,7 +4,6 @@
 #include <sstream>
 #include <variant>
 #include <vector>
-#include "JitCallerClass.hpp"
 #include "JitCodeCache.hpp"
 #include "JitMethodAccess.hpp"
 #include "guards/DeoptimizationHandler.hpp"
@@ -84,7 +83,7 @@ namespace vm::jit
         nestedCtx.vm = ctx->vm;
         nestedCtx.jitCodeCache = ctx->jitCodeCache;
         nestedCtx.icTable = ctx->icTable;
-        nestedCtx.callingClassName = JitCallerClass::ofFunction(ctx->program->getFrameName(frameName));
+        nestedCtx.callingFunction = frameName;
 
         // MYT-268: jit_await stashes OSRDeoptException on
         // nestedCtx.pendingException instead of throwing (the throw form

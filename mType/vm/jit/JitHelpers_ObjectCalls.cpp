@@ -2,7 +2,6 @@
 #include "../runtime/utils/NullCheckUtils.hpp"
 #include "../runtime/utils/ErrorLocationHelper.hpp"
 #include "JitHelpers_Objects.hpp"
-#include "JitCallerClass.hpp"
 #include "guards/DeoptimizationHandler.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../errors/RuntimeException.hpp"
@@ -242,7 +241,7 @@ namespace vm::jit
         nestedCtx.vm = ctx->vm;
         nestedCtx.jitCodeCache = ctx->jitCodeCache;
         nestedCtx.icTable = ctx->icTable;
-        nestedCtx.callingClassName = JitCallerClass::ofFunction(args.calleeProgram->getFrameName(args.frameName));
+        nestedCtx.callingFunction = args.frameName;
 
         ctx->vm->incrementJitNativeDepth();
         try {

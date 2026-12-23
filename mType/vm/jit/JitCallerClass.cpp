@@ -14,7 +14,8 @@ namespace vm::jit
     {
         if (ctx.inlinedCallingClassDepth == 0)
         {
-            return ctx.callingClassName;
+            return ctx.callingClassName.empty() && !(ctx.callingFunction == bytecode::INVALID_FN_HANDLE)
+                ? ofFunction(ctx.program->getFrameName(ctx.callingFunction)) : ctx.callingClassName;
         }
         const char* top = ctx.inlinedCallingClassNames[ctx.inlinedCallingClassDepth - 1];
         return top ? top : "";
