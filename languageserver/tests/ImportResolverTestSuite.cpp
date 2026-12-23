@@ -200,6 +200,102 @@ void registerSummaryTests(LspTestHarness& harness) {
 }
 
 // MYT-426 — a watched-file event refreshes only what it can affect.
+// The diagnostics of main.mt about circular imports, as "line:message".
+std::vector<std::string> circularImports(const Document& doc) {
+    std::vector<std::string> found;
+    for (const auto& diagnostic : doc.diagnostics) {
+        if (diagnostic.message.find("Circular import") == std::string::npos) continue;
+        found.push_back(std::to_string(diagnostic.primarySpan.start.getLine()) + ":" + diagnostic.message);
+    }
+    return found;
+}
+
+using Files = std::vector<std::pair<std::string, std::string>>;
+
+// Opens main.mt, the first of `files`, in a project whose library folder is a
+// search path; `expected` is empty for a program that compiles.
+void requireCircularImport(const Files& files, const std::string& expected) {
+    TempDir dir;
+    dir.createFile("app.mtproj", "<Project Name=\"app\" Version=\"1.0.0\"><Imports>"
+                                 "<SearchPath>library</SearchPath></Imports></Project>\n");
+    for (const auto& [name, text] : files) dir.createFile(name, text);
+    auto config = std::make_shared<ProjectConfigProvider>();
+    require(config->loadFromWorkspace(dir.path()), "project config should load");
+    DocumentManager docMgr;
+    docMgr.setProjectConfig(config);
+    const auto found = circularImports(openAndParse(docMgr, dir, "main.mt", files.front().second));
+    if (expected.empty()) {
+        require(found.empty(), "no circular import, got " + (found.empty() ? "" : found.front()));
+        return;
+    }
+    require(found.size() == 1 && found.front() == expected,
+        "expected " + expected + ", got " + std::to_string(found.size()) + " " + (found.empty() ? "" : found.front()));
+}
+
+// The compiler's error, in the document whose compilation meets it.
+void registerCircularImportTests(LspTestHarness& harness) {
+
+    harness.addTest("circular import of two files is reported", []() {
+        requireCircularImport({{"main.mt", "import {B} from \"./b.mt\";\nclass A {}\n"},
+                               {"b.mt", "import {A} from \"./main.mt\";\nclass B {}\n"}},
+            "1:Circular import detected: ./b.mt");
+    });
+
+    harness.addTest("circular import of three files is reported at the import that leads there", []() {
+        requireCircularImport({{"main.mt", "import {D} from \"./d.mt\";\nimport {A} from \"./a.mt\";\n"},
+                               {"d.mt", "class D {}\n"},
+                               {"a.mt", "import {B} from \"./b.mt\";\nclass A {}\n"},
+                               {"b.mt", "import {C} from \"./c.mt\";\nclass B {}\n"},
+                               {"c.mt", "import {A} from \"./a.mt\";\nclass C {}\n"}},
+            "2:Circular import detected: ./a.mt");
+    });
+
+    harness.addTest("a file that imports itself is reported", []() {
+        requireCircularImport({{"main.mt", "import {A} from \"./main.mt\";\nclass A {}\n"}},
+            "1:Circular import detected: ./main.mt");
+    });
+
+    harness.addTest("circular import through a library folder is reported", []() {
+        requireCircularImport({{"main.mt", "import {A} from \"A.mt\";\n"},
+                               {"library/A.mt", "import {B} from \"B.mt\";\nclass A {}\n"},
+                               {"library/B.mt", "import {A} from \"A.mt\";\nclass B {}\n"}},
+            "1:Circular import detected: A.mt");
+    });
+
+    harness.addTest("circular import through mt_modules is reported", []() {
+        requireCircularImport({{"main.mt", "import {A} from \"@one/A.mt\";\n"},
+                               {"mt_modules/@one/mtpkg.json", "{\"name\":\"one\",\"version\":\"1.0.0\",\"sourceDir\":\"src\"}\n"},
+                               {"mt_modules/@two/mtpkg.json", "{\"name\":\"two\",\"version\":\"1.0.0\",\"sourceDir\":\"src\"}\n"},
+                               {"mt_modules/@one/src/A.mt", "import {B} from \"@two/B.mt\";\nclass A {}\n"},
+                               {"mt_modules/@two/src/B.mt", "import {A} from \"@one/A.mt\";\nclass B {}\n"}},
+            "1:Circular import detected: @one/A.mt");
+    });
+
+    harness.addTest("a diamond of imports is not circular", []() {
+        requireCircularImport({{"main.mt", "import {L} from \"./l.mt\";\nimport {A} from \"./a.mt\";\nimport {R} from \"./r.mt\";\n"},
+                               {"l.mt", "import {A} from \"./a.mt\";\nclass L {}\n"},
+                               {"r.mt", "import {A} from \"./a.mt\";\nimport {L} from \"./l.mt\";\nclass R {}\n"},
+                               {"a.mt", "class A {}\n"}}, "");
+    });
+
+    harness.addTest("a circular import goes away with the import that closed it", []() {
+        TempDir dir;
+        const std::string src = "import {B} from \"./b.mt\";\nclass A {}\n";
+        const std::string circular = "import {A} from \"./main.mt\";\nclass B {}\n";
+        dir.createFile("main.mt", src);
+        dir.createFile("b.mt", circular);
+        DocumentManager docMgr;
+        openAndParse(docMgr, dir, "b.mt", circular);
+        const std::string uri = openAndParse(docMgr, dir, "main.mt", src).uri;
+        require(circularImports(*docMgr.getDocument(uri)).size() == 1, "circular at first");
+        require(hasClass(*docMgr.getDocument(uri), "B"), "the imported class is known all the same");
+
+        docMgr.updateDocument(uriIn(dir, "b.mt"), "class B {}\n", 2);
+        docMgr.updateDocument(uri, src + "\n", 2);
+        require(circularImports(*docMgr.getDocument(uri)).empty(), "not circular after the edit of b.mt");
+    });
+}
+
 void registerInvalidateTests(LspTestHarness& harness) {
 
     harness.addTest("MYT-426 a changed file re-reads only that file", []() {
@@ -431,6 +527,7 @@ void registerFailedParseTests(LspTestHarness& harness) {
 void ImportResolverTestSuite::registerTests(LspTestHarness& harness) {
 
     registerSummaryTests(harness);
+    registerCircularImportTests(harness);
     registerInvalidateTests(harness);
     registerOpenBufferTests(harness);
     registerFailedParseTests(harness);

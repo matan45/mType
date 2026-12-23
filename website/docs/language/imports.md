@@ -95,7 +95,15 @@ A program may declare a class or interface name only once, across all the files 
 
 ## Cycles
 
-The compiler detects circular imports and reports them with a chain trace. Re-organize your modules to break the cycle.
+A file may not import itself, directly or through other files. The error names the import that closes the circle:
+
+```text
+Circular import detected: ./b.mt
+```
+
+It is the same error whether the program is run, compiled with `--compile` or built with `--build`, and the language server shows it at the import that leads into the circle. To see every file of the circle, use `mType --deps --cycles` with a project. Move what the files share into a file of its own to break it.
+
+Two files that import the same third file are not circular: each file is compiled once.
 
 ## Example: a Multi-file Project
 
