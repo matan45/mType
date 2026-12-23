@@ -12,6 +12,7 @@
 #include "../value/ObjectInstance.hpp"
 #include "../vm/compiler/types/SupertypeProjector.hpp"
 #include "../vm/runtime/utils/CastCompatibility.hpp"
+#include "../vm/runtime/utils/RuntimeSubtypeChecker.hpp"
 
 namespace json
 {
@@ -151,6 +152,24 @@ namespace json
         const std::string element = TypeConversionUtils::arrayElementTypeName(bound);
         const bool unbound = isParameterOf(*owner, element) || isParameterOf(*classDef, element);
         return unbound ? "Object" + bound.substr(element.size()) : bound;
+    }
+
+    void JsonDeserializer::requireFits(const std::string& typeName, const std::string& targetType,
+                                       const std::string& context) const
+    {
+        const std::string source = TypeConversionUtils::extractBaseTypeName(typeName);
+        const std::string target = TypeConversionUtils::extractBaseTypeName(targetType);
+        // An unknown class is reported when it is built; an unknown target is
+        // a type parameter nothing binds, which any object fits.
+        if (source == target || target == "Object" || !environment->findClass(source) ||
+            !(environment->findClass(target) || environment->findInterface(target)))
+        {
+            return;
+        }
+        if (!vm::runtime::utils::RuntimeSubtypeChecker::isSubtype(source, target, environment.get()))
+        {
+            throwTypeMismatch(source, target, context);
+        }
     }
 
     std::string JsonDeserializer::resolveFieldTypeFromDef(

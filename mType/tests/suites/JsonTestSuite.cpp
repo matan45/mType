@@ -166,6 +166,13 @@ namespace tests::testSuite
         addOutputVerificationTest("Declared Type Arguments", passPath + "jsonDeclaredTypeArguments.mt");
         addMtcRoundTripTest("Declared Type Arguments (.mtc)", passPath + "jsonDeclaredTypeArguments.mt");
 
+        // === "__type" MUST FIT THE DECLARED TYPE ===
+        addOutputVerificationTest("Type Fits Field", passPath + "jsonTypeFitsField.mt");
+        addTestFromFile("Type Of Another Class", errorPath + "jsonTypeOfOtherClass.mt", TestType::ERROR_EXPECTED,
+                        "type mismatch for field 'item': expected Item, got Cat");
+        addTestFromFile("Type Of Another Collection", errorPath + "jsonTypeOfOtherCollection.mt",
+                        TestType::ERROR_EXPECTED, "type mismatch for field 'items': expected List, got HashSet");
+
         // === AN INT TAKES A WHOLE NUMBER IN ITS RANGE ===
         addOutputVerificationTest("Integer Range", passPath + "jsonIntegerRange.mt");
         addTestFromFile("Float Into Int", errorPath + "jsonFloatIntoInt.mt", TestType::ERROR_EXPECTED,

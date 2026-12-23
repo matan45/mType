@@ -299,9 +299,10 @@ namespace json
         // Object type: try to deserialize as class.
         if (json->isObject())
         {
-            if (json->hasProperty("__type"))
-                return deserializeObject(json, targetType, context);
-            return deserializeObjectAs(json, targetType, targetType, context);
+            if (!json->hasProperty("__type"))
+                return deserializeObjectAs(json, targetType, targetType, context);
+            requireFits(json->getProperty("__type")->asString(), targetType, context);
+            return deserializeObject(json, targetType, context);
         }
 
         throwTypeMismatch(json, targetType, context);
@@ -333,12 +334,18 @@ namespace json
         const std::string& targetType,
         const std::string& context)
     {
+        throwTypeMismatch(json ? describe(*json) : "null", targetType, context);
+    }
+
+    void JsonDeserializer::throwTypeMismatch(
+        const std::string& found,
+        const std::string& targetType,
+        const std::string& context)
+    {
         std::string message = "JSON deserialization type mismatch";
         if (!context.empty())
             message += " for " + context;
-        message += ": expected " + targetType + ", got ";
-        message += json ? describe(*json) : "null";
-        throw errors::RuntimeException(message);
+        throw errors::RuntimeException(message + ": expected " + targetType + ", got " + found);
     }
 
     JsonDeserializer::DepthGuard::DepthGuard(JsonDeserializer& d) : deserializer(d)

@@ -73,6 +73,11 @@ namespace json
             const std::shared_ptr<runtimeTypes::klass::FieldDefinition>& field);
         static std::string valueTypeToString(value::ValueType type);
         static std::string describe(const JsonValue& json);
+        // MYT-662: throws unless an object of the class `typeName` (its
+        // "__type") can be stored where `targetType` is declared.
+        void requireFits(const std::string& typeName, const std::string& targetType, const std::string& context) const;
+        [[noreturn]] static void throwTypeMismatch(
+            const std::string& found, const std::string& targetType, const std::string& context);
         [[noreturn]] static void throwTypeMismatch(
             const std::shared_ptr<JsonValue>& json,
             const std::string& targetType,
