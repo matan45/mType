@@ -20,8 +20,7 @@
 #include <cstdint>
 #include <memory>
 
-// GET_FIELD / SET_FIELD slow-path helpers with the field inline cache
-// (split out of JitHelpers_ObjectFields.cpp).
+// GET_FIELD / SET_FIELD slow-path helpers with the field inline cache.
 namespace vm::jit
 {
     static void jitValidateFieldAccess(
@@ -124,11 +123,9 @@ namespace vm::jit
         auto fieldDef = instance->getField(fieldName);
         if (!fieldDef)
         {
-            // MYT-719: the interpreter's error; the store used to succeed and
-            // the read gave null.
+            // MYT-719: the interpreter's error; the store used to succeed.
             const auto* loc = ctx->program->getSourceLocation(ip);
-            throw errors::FieldNotFoundException(
-                fieldName, classDef->getName(),
+            throw errors::FieldNotFoundException(fieldName, classDef->getName(),
                 loc ? errors::SourceLocation(loc->filename, loc->line, loc->column) : errors::SourceLocation());
         }
         if (fieldDef->getAccessModifier() != ast::AccessModifier::PUBLIC)
