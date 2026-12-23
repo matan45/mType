@@ -5,12 +5,15 @@
 #include "../../../ast/ASTNode.hpp"
 #include "../../../ast/NodeClassesDeclaration.hpp"
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
+#include "../../../ast/nodes/expressions/InstanceOfExpression.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
+#include "../../../ast/nodes/expressions/UnaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../token/TokenType.hpp"
 #include <algorithm>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace vm::compiler::types
@@ -97,12 +100,34 @@ namespace vm::compiler::types
         return true;
     }
 
+    NullConditionFacts analyzeNullCondition(ast::ASTNode* node);
+
+    // MYT-735: `!cond` swaps the facts of `cond`; `x isClassOf T` is false
+    // for a null x.
+    inline NullConditionFacts analyzeUnaryNullCondition(ast::ASTNode* node)
+    {
+        NullConditionFacts result;
+        if (auto* negation = dynamic_cast<ast::UnaryOpNode*>(node))
+        {
+            if (negation->getOperator() == token::TokenType::NOT)
+            {
+                result = analyzeNullCondition(negation->getOperand());
+                std::swap(result.whenTrueNonNull, result.whenFalseNonNull);
+            }
+        }
+        else if (auto* test = dynamic_cast<ast::InstanceOfExpression*>(node))
+        {
+            addUniqueNullFact(result.whenTrueNonNull, NullFactKey::of(test->getExpression()).value_or(""));
+        }
+        return result;
+    }
+
     inline NullConditionFacts analyzeNullCondition(ast::ASTNode* node)
     {
         auto* binExpr = dynamic_cast<ast::BinaryOpNode*>(node);
         if (!binExpr)
         {
-            return {};
+            return analyzeUnaryNullCondition(node);
         }
 
         const token::TokenType op = binExpr->getOperator();
