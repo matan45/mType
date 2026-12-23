@@ -33,6 +33,51 @@ namespace vm::compiler::types
         typeParameterOracle = std::move(oracle);
     }
 
+    void TypeValidator::setTypeParameterBounds(std::function<std::vector<std::string>(const std::string&)> bounds)
+    {
+        typeParameterBounds = std::move(bounds);
+    }
+
+    bool TypeValidator::typeParameterWidensTo(
+        const std::string& target,
+        const std::string& source,
+        const std::unordered_set<std::string>* calleeTypeParameters) const
+    {
+        if (!typeParameterOracle || !typeParameterOracle(source))
+        {
+            return false;
+        }
+        if (target == "Object")
+        {
+            return true;
+        }
+        // A bound can be another parameter (`U extends T`).
+        std::vector<std::string> pending{source};
+        std::unordered_set<std::string> visited{source};
+        while (typeParameterBounds && !pending.empty())
+        {
+            const std::string parameter = pending.back();
+            pending.pop_back();
+            for (const auto& declared : typeParameterBounds(parameter))
+            {
+                const std::string bound = ::types::TypeConversionUtils::stripNullable(declared);
+                if (bound == target)
+                {
+                    return true;
+                }
+                if (typeParameterOracle(bound))
+                {
+                    if (visited.insert(bound).second) pending.push_back(bound);
+                }
+                else if (classifyObjectAssignment(target, bound, calleeTypeParameters) == ObjectAssignability::Ok)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     TypeValidator::ObjectAssignability TypeValidator::classifyObjectAssignment(
         const std::string& target,
         const std::string& source,
@@ -42,7 +87,7 @@ namespace vm::compiler::types
         const std::string varClass = ::types::TypeConversionUtils::stripNullable(target);
         const std::string valueClass = ::types::TypeConversionUtils::stripNullable(source);
 
-        if (varClass == valueClass)
+        if (varClass == valueClass || typeParameterWidensTo(varClass, valueClass, calleeTypeParameters))
         {
             return ObjectAssignability::Ok;
         }

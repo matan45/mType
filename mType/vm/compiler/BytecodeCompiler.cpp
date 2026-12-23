@@ -98,6 +98,9 @@ namespace vm::compiler
         typeValidator.setTypeParameterOracle([this](const std::string& name) {
             return visitors::isTypeParamInScope(context, name);
         });
+        typeValidator.setTypeParameterBounds([this](const std::string& name) {
+            return visitors::typeParamConstraintsInScope(context, name);
+        });
 
         context.compileTimeValidator = compileTimeValidator.get();
         classRegistrar.setCompileTimeValidator(compileTimeValidator.get());

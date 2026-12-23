@@ -1416,5 +1416,11 @@ namespace tests::testSuite
                         passPath + "inheritedMethodTypeParameters.mt");
         addMtcRoundTripTest("Inherited Methods Read Their Own Type Parameters (.mtc)",
                         passPath + "inheritedMethodTypeParameters.mt");
+        addOutputVerificationTest("A Type Parameter Widens To Object And Its Bounds",
+                        passPath + "typeParameterWidens.mt");
+        addTestFromFile("A Type Parameter Is Not Another Type",
+                        errorPath + "typeParameterWidensToOtherType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign T to Other");
     }
 }

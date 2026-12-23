@@ -8,6 +8,7 @@
 #include <string>
 #include <memory>
 #include <unordered_set>
+#include <vector>
 
 namespace vm::compiler::types
 {
@@ -62,6 +63,9 @@ namespace vm::compiler::types
         // Names the type parameters in scope at the current compile point
         // (class, method, function). Set by BytecodeCompiler.
         void setTypeParameterOracle(std::function<bool(const std::string&)> oracle);
+        // The bounds of a type parameter in scope ("Named" for `T extends
+        // Named`). Set by BytecodeCompiler.
+        void setTypeParameterBounds(std::function<std::vector<std::string>(const std::string&)> bounds);
 
         // Binary operation validation
         void validateBinaryOperation(
@@ -104,6 +108,7 @@ namespace vm::compiler::types
     private:
         std::shared_ptr<environment::Environment> environment;
         std::function<bool(const std::string&)> typeParameterOracle;
+        std::function<std::vector<std::string>(const std::string&)> typeParameterBounds;
 
         // MYT-600 (TypeValidator_Generics.cpp)
         bool typeArgumentsConflict(
@@ -113,6 +118,10 @@ namespace vm::compiler::types
         bool isConcreteTypeArgument(
             const std::string& typeArgument,
             const std::unordered_set<std::string>* calleeTypeParameters) const;
+        // A value typed by the type parameter `source` is an Object and
+        // everything the parameter's bounds are.
+        bool typeParameterWidensTo(const std::string& target, const std::string& source,
+                                   const std::unordered_set<std::string>* calleeTypeParameters) const;
         ObjectAssignability classifyArrayAssignment(
             const std::string& target,
             const std::string& source,
