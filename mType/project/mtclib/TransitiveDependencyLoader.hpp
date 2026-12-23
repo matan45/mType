@@ -4,10 +4,12 @@
 #include "DependencyResolver.hpp"
 #include "../../vm/runtime/LibraryLoader.hpp"
 #include "../../environment/Environment.hpp"
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
 #include <unordered_map>
+#include <utility>
 
 namespace project::mtclib
 {
@@ -49,6 +51,10 @@ namespace project::mtclib
         // names are no longer loaded, so they can be loaded again.
         void releaseAll(vm::runtime::VirtualMachine& vm, environment::Environment& env);
 
+        // MYT-719: called after each load of one or more libraries.
+        using LoadedCallback = std::function<void(const std::shared_ptr<environment::Environment>&)>;
+        void setLoadedCallback(LoadedCallback callback) { onLoaded = std::move(callback); }
+
         // Add additional search path for transitive dependency resolution
         void addSearchPath(const std::string& path);
 
@@ -59,6 +65,7 @@ namespace project::mtclib
         MtcPathResolver pathResolver;
         DependencyResolver dependencyResolver;
         vm::runtime::LibraryLoader libraryLoader;
+        LoadedCallback onLoaded;
 
         // Owns loaded MtcLibPrograms to keep BytecodeProgram pointers alive.
         // The VM stores raw pointers to BytecodePrograms, so these must outlive

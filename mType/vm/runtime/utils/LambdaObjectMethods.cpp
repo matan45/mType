@@ -3,6 +3,7 @@
 #include <string_view>
 #include "ValueConcat.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
+#include "../../../reflection/core/ClassMirrors.hpp"
 #include "../../../value/ValueShim.hpp"
 
 namespace vm::runtime::utils
@@ -20,7 +21,9 @@ namespace vm::runtime::utils
     }
 
     bool LambdaObjectMethods::tryInvoke(const value::Value& lambda, const std::string& methodName,
-                                        std::span<const value::Value> args, value::Value& out)
+                                        std::span<const value::Value> args,
+                                        const std::shared_ptr<environment::Environment>& environment,
+                                        value::Value& out)
     {
         if (!std::string_view(methodName).starts_with(OBJECT_SCOPE))
         {
@@ -35,6 +38,11 @@ namespace vm::runtime::utils
         if (simpleName == "hashCode" && args.empty())
         {
             out = value::Value(identityHash(lambda));
+            return true;
+        }
+        if (simpleName == "getClass" && args.empty())
+        {
+            out = reflection::ClassMirrors::mirrorOfValue(environment, lambda);
             return true;
         }
         if (simpleName == "equals" && args.size() == 1)

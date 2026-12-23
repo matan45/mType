@@ -15,6 +15,7 @@
 #include <iosfwd>
 #include "OpCode.hpp"
 #include "ExceptionTable.hpp"
+#include "SiteKey.hpp"
 #include "../../errors/SourceLocation.hpp"
 #include "../../value/ValueType.hpp"
 #include "../../environment/registry/NativeDelegate.hpp"
@@ -40,6 +41,8 @@ namespace vm::bytecode
         struct FunctionMetadata;
 
         static constexpr uint8_t INSTR_FLAG_NONNULL_RECEIVER = 0x01;
+        // The receiver is the source of a for-each: a null is reported as that.
+        static constexpr uint8_t INSTR_FLAG_LOOP_SOURCE = 0x02;
 
         struct CachedInstructionState
         {
@@ -170,6 +173,15 @@ namespace vm::bytecode
                 operandCount = 1;
                 inlineOperands[0] = v;
                 overflow.reset();
+            }
+
+            // Take another instruction's operands; opcode and flags stay.
+            void copyOperandsFrom(const Instruction& other) {
+                const OpCode ownOpcode = opcode;
+                const uint8_t ownFlags = flags;
+                *this = other;
+                opcode = ownOpcode;
+                flags = ownFlags;
             }
 
             // Mutate operand[0] in place. Used by jump patching (target rewrite)
@@ -544,6 +556,30 @@ namespace vm::bytecode
         };
         mutable VmClaim vmClaim;
 
+        // MYT-719: this program's id, unique in the process and never reused,
+        // so what a VM keeps for a program cannot be found by another one at
+        // the same address or in the same program slot. A copy gets its own;
+        // a move carries it along and leaves the source with a new one.
+        struct Identity
+        {
+            uint32_t id = next();
+            Identity() = default;
+            Identity(const Identity&) noexcept {}
+            Identity& operator=(const Identity&) noexcept { id = next(); return *this; }
+            Identity(Identity&& other) noexcept : id(other.id) { other.id = next(); }
+            Identity& operator=(Identity&& other) noexcept
+            {
+                if (this != &other)
+                {
+                    id = other.id;
+                    other.id = next();
+                }
+                return *this;
+            }
+            static uint32_t next() noexcept;  // starts at 1
+        };
+        Identity identity;
+
     public:
         // MYT-TBD (box/unbox perf): per-classIndex cache for the primitive-
         // wrapper allocation fast path used by jit_new_value_object. First
@@ -619,6 +655,10 @@ namespace vm::bytecode
         // Called by the VM when it takes the program (see vmClaim).
         void markTakenByVm() const noexcept { vmClaim.taken = true; }
         bool isTakenByVm() const noexcept { return vmClaim.taken; }
+
+        // MYT-719: the keys of a VM's per-function and per-instruction tables.
+        uint32_t id() const noexcept { return identity.id; }
+        SiteKey siteKey(size_t offset) const noexcept { return SiteKey(identity.id, offset); }
 
     private:
         // Only clone() copies.
@@ -699,6 +739,12 @@ namespace vm::bytecode
                 if (state.cachedJitFnPtr == evictedJit) state.cachedJitFnPtr = nullptr;
             }
         }
+
+        // MYT-719: forgets every class, function and compiled code a site has
+        // cached; each site resolves again on its next run. For when a loaded
+        // program goes away: any of them may be that program's. What describes
+        // this program alone (fused operands, deopt counts, natives) stays.
+        void clearCachedTargets() const;
 
         bool isFusionUnsafeTarget(size_t offset) const;
 

@@ -38,7 +38,7 @@ namespace tests::testSuite
             const auto* cache = vm->getJitCodeCache();
             require(cache != nullptr, "the JIT is on but there is no code cache");
             for (const char* name : {"voidCaller/int", "voidCallee/int", "descendPure/int"})
-                require(cache->contains(name), std::string(name) + " should be JIT-compiled");
+                require(cache->contains(vm->getProgram()->id(), name), std::string(name) + " should be JIT-compiled");
             require(vm->getJitCompiler()->getSelfDirectCalls() >= 1,
                     "descendPure's void self call should compile to a self direct call");
 

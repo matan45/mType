@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "../validation/CompileTimeValidator.hpp"
+#include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../optimization/PrimitiveMethodOptimizer.hpp"
@@ -23,6 +24,24 @@ namespace vm::compiler::visitors
             return !baseClassName.empty() && !ctx.env->findClass(baseClassName) &&
                    ctx.env->findInterface(baseClassName) != nullptr;
         }
+
+        // MYT-724: Object's methods are the only members of the built-in
+        // Promise. Refused here, so that the error names Promise, not Object.
+        void requirePromiseMember(const CompilerContext& ctx, const std::string& receiverType,
+                                  const ast::MethodCallNode& node)
+        {
+            if (!::types::BuiltinPromise::isNamedBy(receiverType, ctx.env.get()))
+            {
+                return;
+            }
+            auto objectClass = ctx.env->findClass("Object");
+            if (objectClass && objectClass->getAllInstanceMethodOverloads(node.getMethodName()).empty())
+            {
+                throw errors::TypeException("Instance method '" + node.getMethodName() +
+                                                "' not found in class 'Promise' or its parent classes",
+                                            node.getLocation());
+            }
+        }
     }
 
     void ClassCompiler::compileInstanceMethodCall(ast::MethodCallNode* node)
@@ -37,10 +56,11 @@ namespace vm::compiler::visitors
             // Instance method call: object.methodName(args)
 
             // Infer the class of the object for type checking
-            // (MYT-723: Object, for its methods on an interface or array).
+            // (MYT-723, MYT-724: Object, for its methods on an interface, array or promise).
+            const std::string receiverType = ctx.typeInference.inferExpressionClassName(node->getObject());
+            requirePromiseMember(ctx, receiverType, *node);
             std::string objectClassName = types::ObjectMethodFallback::receiverTypeOf(
-                *ctx.env, ctx.typeInference.inferExpressionClassName(node->getObject()),
-                methodName, arguments.size());
+                *ctx.env, receiverType, methodName, arguments.size());
 
             // Resolve method overload to get mangled name (if class known)
             std::string resolvedMethodName = methodName;

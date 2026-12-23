@@ -1,4 +1,5 @@
 #include "PackageManagerTestSuite.hpp"
+#include "../testFramework/TestTempDir.hpp"
 #include "SemVer.hpp"
 #include "PackageManifest.hpp"
 #include "Lockfile.hpp"
@@ -434,7 +435,7 @@ namespace tests::testSuite
 
         addCallbackTest("PackageInstaller: install creates mt_modules", "", [](services::ScriptAPI&) {
             // Use a temp directory for the test project
-            fs::path tempDir = fs::temp_directory_path() / "_mtype_pkg_test_install";
+            fs::path tempDir = tests::testFramework::TestTempDir::path() / "_mtype_pkg_test_install";
             if (fs::exists(tempDir)) fs::remove_all(tempDir);
             fs::create_directories(tempDir);
 
@@ -480,7 +481,7 @@ namespace tests::testSuite
         });
 
         addCallbackTest("PackageInstaller: install with transitive deps", "", [](services::ScriptAPI&) {
-            fs::path tempDir = fs::temp_directory_path() / "_mtype_pkg_test_transitive";
+            fs::path tempDir = tests::testFramework::TestTempDir::path() / "_mtype_pkg_test_transitive";
             if (fs::exists(tempDir)) fs::remove_all(tempDir);
             fs::create_directories(tempDir);
 
@@ -528,7 +529,7 @@ namespace tests::testSuite
         // =============================================
 
         addCallbackTest("MtModulesManager: getAliases from installed packages", "", [](services::ScriptAPI&) {
-            fs::path tempDir = fs::temp_directory_path() / "_mtype_pkg_test_aliases";
+            fs::path tempDir = tests::testFramework::TestTempDir::path() / "_mtype_pkg_test_aliases";
             if (fs::exists(tempDir)) fs::remove_all(tempDir);
             fs::create_directories(tempDir);
 
@@ -597,7 +598,7 @@ namespace tests::testSuite
         // mt_modules/. A `<Include>**/*.mt</Include>` pattern means "my
         // source", not "my source plus everything mtpm has put on disk".
         addCallbackTest("ProjectConfig: **/*.mt glob excludes mt_modules/ contents", "", [](services::ScriptAPI&) {
-            fs::path projDir = fs::temp_directory_path() / "_mtype_pcparser_test_mtmod";
+            fs::path projDir = tests::testFramework::TestTempDir::path() / "_mtype_pcparser_test_mtmod";
             if (fs::exists(projDir)) fs::remove_all(projDir);
             fs::create_directories(projDir / "src");
             fs::create_directories(projDir / "mt_modules" / "@somelib");
@@ -645,7 +646,7 @@ namespace tests::testSuite
         addCallbackTest("ProjectConfig: source glob also excludes the output dir", "", [](services::ScriptAPI&) {
             // A user re-running --build shouldn't have prior-build .mt files
             // (if any test fixture stages them there) swept back in.
-            fs::path projDir = fs::temp_directory_path() / "_mtype_pcparser_test_outdir";
+            fs::path projDir = tests::testFramework::TestTempDir::path() / "_mtype_pcparser_test_outdir";
             if (fs::exists(projDir)) fs::remove_all(projDir);
             fs::create_directories(projDir / "src");
             fs::create_directories(projDir / "build" / "stale");
@@ -681,8 +682,8 @@ namespace tests::testSuite
         // =============================================
 
         addCallbackTest("Publish: round-trip stages package and prints integrity", "", [](services::ScriptAPI&) {
-            fs::path tempProject = fs::temp_directory_path() / "_mtype_pkg_test_publish_rt";
-            fs::path tempRegistry = fs::temp_directory_path() / "_mtype_pkg_test_publish_rt_reg";
+            fs::path tempProject = tests::testFramework::TestTempDir::path() / "_mtype_pkg_test_publish_rt";
+            fs::path tempRegistry = tests::testFramework::TestTempDir::path() / "_mtype_pkg_test_publish_rt_reg";
             if (fs::exists(tempProject)) fs::remove_all(tempProject);
             if (fs::exists(tempRegistry)) fs::remove_all(tempRegistry);
             fs::create_directories(tempProject / "src");
@@ -737,8 +738,8 @@ namespace tests::testSuite
         });
 
         addCallbackTest("Publish: skips .git, mt_modules, mtproj.lock", "", [](services::ScriptAPI&) {
-            fs::path tempProject = fs::temp_directory_path() / "_mtype_pkg_test_publish_skip";
-            fs::path tempRegistry = fs::temp_directory_path() / "_mtype_pkg_test_publish_skip_reg";
+            fs::path tempProject = tests::testFramework::TestTempDir::path() / "_mtype_pkg_test_publish_skip";
+            fs::path tempRegistry = tests::testFramework::TestTempDir::path() / "_mtype_pkg_test_publish_skip_reg";
             if (fs::exists(tempProject)) fs::remove_all(tempProject);
             if (fs::exists(tempRegistry)) fs::remove_all(tempRegistry);
             fs::create_directories(tempProject / "src");
@@ -794,8 +795,8 @@ namespace tests::testSuite
         });
 
         addCallbackTest("Publish: traversal-style package name does not escape registry", "", [](services::ScriptAPI&) {
-            fs::path tempProject = fs::temp_directory_path() / "_mtype_pkg_test_publish_traversal";
-            fs::path tempRegistry = fs::temp_directory_path() / "_mtype_pkg_test_publish_traversal_reg";
+            fs::path tempProject = tests::testFramework::TestTempDir::path() / "_mtype_pkg_test_publish_traversal";
+            fs::path tempRegistry = tests::testFramework::TestTempDir::path() / "_mtype_pkg_test_publish_traversal_reg";
             if (fs::exists(tempProject)) fs::remove_all(tempProject);
             if (fs::exists(tempRegistry)) fs::remove_all(tempRegistry);
             fs::create_directories(tempProject / "src");
@@ -830,8 +831,8 @@ namespace tests::testSuite
         });
 
         addCallbackTest("Publish: refuses to overwrite without --force", "", [](services::ScriptAPI&) {
-            fs::path tempProject = fs::temp_directory_path() / "_mtype_pkg_test_publish_overwrite";
-            fs::path tempRegistry = fs::temp_directory_path() / "_mtype_pkg_test_publish_overwrite_reg";
+            fs::path tempProject = tests::testFramework::TestTempDir::path() / "_mtype_pkg_test_publish_overwrite";
+            fs::path tempRegistry = tests::testFramework::TestTempDir::path() / "_mtype_pkg_test_publish_overwrite_reg";
             if (fs::exists(tempProject)) fs::remove_all(tempProject);
             if (fs::exists(tempRegistry)) fs::remove_all(tempRegistry);
             fs::create_directories(tempProject);
@@ -888,8 +889,8 @@ namespace tests::testSuite
         // =============================================
 
         addCallbackTest("Install: integrity mismatch fails", "", [](services::ScriptAPI&) {
-            fs::path tempDir = fs::temp_directory_path() / "_mtype_pkg_test_integrity_fail";
-            fs::path tempRegistry = fs::temp_directory_path() / "_mtype_pkg_test_integrity_fail_reg";
+            fs::path tempDir = tests::testFramework::TestTempDir::path() / "_mtype_pkg_test_integrity_fail";
+            fs::path tempRegistry = tests::testFramework::TestTempDir::path() / "_mtype_pkg_test_integrity_fail_reg";
             if (fs::exists(tempDir)) fs::remove_all(tempDir);
             if (fs::exists(tempRegistry)) fs::remove_all(tempRegistry);
             fs::create_directories(tempDir);
@@ -949,8 +950,8 @@ namespace tests::testSuite
         });
 
         addCallbackTest("Install: --force-resolve bypasses mismatch and rewrites lockfile", "", [](services::ScriptAPI&) {
-            fs::path tempDir = fs::temp_directory_path() / "_mtype_pkg_test_force_resolve";
-            fs::path tempRegistry = fs::temp_directory_path() / "_mtype_pkg_test_force_resolve_reg";
+            fs::path tempDir = tests::testFramework::TestTempDir::path() / "_mtype_pkg_test_force_resolve";
+            fs::path tempRegistry = tests::testFramework::TestTempDir::path() / "_mtype_pkg_test_force_resolve_reg";
             if (fs::exists(tempDir)) fs::remove_all(tempDir);
             if (fs::exists(tempRegistry)) fs::remove_all(tempRegistry);
             fs::create_directories(tempDir);
@@ -1242,7 +1243,7 @@ namespace tests::testSuite
         // =============================================
 
         addCallbackTest("PackageInstaller: missing transitive dep fails gracefully", "", [](services::ScriptAPI&) {
-            fs::path tempDir = fs::temp_directory_path() / "_mtype_pkg_test_missing_dep";
+            fs::path tempDir = tests::testFramework::TestTempDir::path() / "_mtype_pkg_test_missing_dep";
             if (fs::exists(tempDir)) fs::remove_all(tempDir);
             fs::create_directories(tempDir);
 
@@ -1272,7 +1273,7 @@ namespace tests::testSuite
         });
 
         addCallbackTest("PackageInstaller: reinstall same version is idempotent", "", [](services::ScriptAPI&) {
-            fs::path tempDir = fs::temp_directory_path() / "_mtype_pkg_test_reinstall";
+            fs::path tempDir = tests::testFramework::TestTempDir::path() / "_mtype_pkg_test_reinstall";
             if (fs::exists(tempDir)) fs::remove_all(tempDir);
             fs::create_directories(tempDir);
 
@@ -1306,7 +1307,7 @@ namespace tests::testSuite
         // lockfile records 1.2.0. Stays failing until MYT-391 lands
         // (memory: feedback_keep_failing_canary_tests).
         addCallbackTest("CANARY PackageInstaller: widening the range upgrades the installed version", "", [](services::ScriptAPI&) {
-            fs::path tempDir = fs::temp_directory_path() / "_mtype_pkg_test_upgrade";
+            fs::path tempDir = tests::testFramework::TestTempDir::path() / "_mtype_pkg_test_upgrade";
             if (fs::exists(tempDir)) fs::remove_all(tempDir);
             fs::create_directories(tempDir);
 

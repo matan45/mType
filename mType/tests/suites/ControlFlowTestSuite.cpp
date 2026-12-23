@@ -532,5 +532,26 @@ namespace tests::testSuite
                         errorPath + "parserDepthNestedStatements.mt", TestType::ERROR_EXPECTED, depthError);
         addTestFromFile("MYT-667 Too Many Else-Ifs",
                         errorPath + "parserDepthElseIfChain.mt", TestType::ERROR_EXPECTED, depthError);
+
+        // Long chains: 256 operators was the most the optimizer took, and
+        // longer ones killed the process where it did not look.
+        const std::string chainError = "Code is chained or nested too deeply";
+        addOutputVerificationTest("MYT-667 Chains Of 300 Operators And Calls", passPath + "longChains.mt");
+        addTestFromFile("MYT-667 Operator Chain Past The Limit",
+                        errorPath + "operatorChainTooLong.mt", TestType::ERROR_EXPECTED,
+                        "operatorChainTooLong.mt:804:5: " + chainError);
+        addTestFromFile("MYT-667 Call Chain Past The Limit",
+                        errorPath + "callChainTooLong.mt", TestType::ERROR_EXPECTED,
+                        "callChainTooLong.mt:407:6: " + chainError);
+        addTestFromFile("MYT-667 Statement Nesting Past The Limit",
+                        errorPath + "statementNestingTooDeep.mt", TestType::ERROR_EXPECTED,
+                        "statementNestingTooDeep.mt:37:1: " + chainError);
+        addTestFromFile("MYT-667 Type Nested Past The Limit",
+                        errorPath + "typeNestedTooDeeply.mt", TestType::ERROR_EXPECTED,
+                        "at most 255 array dimensions");
+        addTestFromFile("MYT-667 Error Location Inside A Long Chain",
+                        errorPath + "longChainErrorLocation.mt", TestType::ERROR_EXPECTED,
+                        "longChainErrorLocation.mt:155:");
+        addChainCompileTimeTests();
     }
 }

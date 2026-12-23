@@ -1,0 +1,8 @@
+invoke: Done 11
+inline: 42
+newInstance: Done 3
+set: Done 4
+Argument 1 of Job.chain(Promise): expected Promise, got Done
+Argument 1 of Job.chain(Promise): null for a parameter of type Promise that is not nullable
+accepted
+hot: 31500

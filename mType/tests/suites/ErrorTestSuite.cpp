@@ -612,11 +612,11 @@ namespace tests::testSuite
         addTestFromFile("MYT-611 JIT Field Read Through Unset Field",
                         errorPath + "myt611JitFieldReadOnUnsetField.mt",
                         TestType::ERROR_EXPECTED,
-                        "GET_FIELD requires an object instance");
+                        "Cannot access field 'value' on null object");
         addTestFromFile("MYT-611 JIT Field Write Through Unset Field",
                         errorPath + "myt611JitFieldWriteOnUnsetField.mt",
                         TestType::ERROR_EXPECTED,
-                        "SET_FIELD requires an object instance");
+                        "Cannot set field 'value' on null object");
 
         // === MYT-612: a null receiver on an inline-cache path is a script exception ===
         addOutputVerificationTest("MYT-612 Null Receiver On Inline-Cache Path Is Catchable",

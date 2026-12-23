@@ -15,6 +15,7 @@
 #include "../../environment/Environment.hpp"
 #include "context/ExecutionContext.hpp"
 #include "stack/StackManager.hpp"
+#include "utils/FunctionOwner.hpp"
 #include "utils/NativeStack.hpp"
 #include "utils/ResolvedCallTarget.hpp"
 
@@ -367,42 +368,23 @@ namespace vm::runtime
         void setStaticField(const std::string& className, const std::string& fieldName, const value::Value& value);
 
         // Program management
-        void setProgram(const bytecode::BytecodeProgram* prog) {
-            // Only forget the OLD program's init state on swap. Library
-            // entries in staticInitializedPrograms must survive a main-
-            // program swap, otherwise loaded libraries get re-initialized
-            // and any side effects (counter increments, registrations)
-            // run twice.
-            if (program != prog && program != nullptr) {
-                staticInitializedPrograms.erase(program);
-            }
-            program = prog;
-            bumpProgramTag();  // MYT-549
-            if (prog) { prog->markTakenByVm(); }  // MYT-645
-            if (executionCtx) { executionCtx->program = prog; }
-            // Ensure main program is at index 0 in loadedPrograms
-            if (loadedPrograms.empty()) {
-                loadedPrograms.push_back(prog);
-            } else {
-                loadedPrograms[0] = prog;
-            }
-        }
+        // (VirtualMachinePrograms.cpp). The main program is loaded program 0.
+        void setProgram(const bytecode::BytecodeProgram* prog);
 
         // Multi-program support (library loading)
-        void addLoadedProgram(const bytecode::BytecodeProgram* prog) {
-            if (prog) { prog->markTakenByVm(); }  // MYT-645
-            // MYT-556: index 0 is the main program (setProgram keeps it there).
-            // A script that runs without setProgram has an empty list; a
-            // library it loads (Library.load) must not take slot 0, or every
-            // frame of the main program (programIndex 0) would return into
-            // the library's code and end the run.
-            if (loadedPrograms.empty() && program && program != prog) {
-                loadedPrograms.push_back(program);
-            }
-            loadedPrograms.push_back(prog);
-            bumpProgramTag();  // MYT-549
-        }
+        void addLoadedProgram(const bytecode::BytecodeProgram* prog);
+        // Drops what the VM compiled or cached for `prog`, and every other
+        // program's links to it (MYT-719). The later programs' indices move.
+        // False for the main program and for one that is not loaded.
         [[nodiscard]] bool removeLoadedProgram(const bytecode::BytecodeProgram* prog);
+        // Whether a call into `prog` is on the call stack.
+        bool isProgramRunning(const bytecode::BytecodeProgram* prog) const;
+        // The index of `prog` among the loaded programs; the running frame's
+        // when it is not one of them.
+        size_t indexOfProgram(const bytecode::BytecodeProgram* prog) const;
+        // Keeps what an unloaded library owned alive until no compiled code is
+        // running: compiled code up the native stack can still name it.
+        void retainUntilIdle(std::shared_ptr<const void> object);
         size_t getLoadedProgramCount() const { return loadedPrograms.size(); }
         const std::vector<const bytecode::BytecodeProgram*>& getLoadedPrograms() const {
             return loadedPrograms;
@@ -592,24 +574,19 @@ namespace vm::runtime
         // ever inlined `callee`. Modeled on
         // BytecodeProgram::clearNativeCacheSlots — eager eviction, no
         // runtime check.
-        void invalidateInlinedFunctionCallers(bytecode::FunctionNameHandle callee);
+        // `callee` is a handle of `owner` (MYT-719: handles are per program).
+        void invalidateInlinedFunctionCallers(const bytecode::BytecodeProgram& owner,
+                                              bytecode::FunctionNameHandle callee);
 
         // Phase 6: Inline caching control
         void setICEnabled(bool enabled);
         bool isICEnabled() const { return icEnabled; }
 
-        // JIT helper: execute a function call from JIT code via interpreter
-        // `owner`: the program the compiled caller belongs to, whose function
-        // is called (MYT-718: not the main program's of that name).
-        value::Value callFunctionFromJit(const bytecode::BytecodeProgram& owner, const std::string& funcName,
+        // JIT helper: run the function `owner` names, called as `funcName`,
+        // in the interpreter and in its own program (MYT-719).
+        value::Value callFunctionFromJit(const std::string& funcName,
+                                         const utils::FunctionOwner& owner,
                                          std::span<const value::Value> args);
-
-        // JIT IC fast path: skip the program->getFunction(funcName) hashmap
-        // lookup when the caller already has the resolved FunctionMetadata
-        // cached at the call-site IP.
-        value::Value callFunctionFromJitDirect(const bytecode::BytecodeProgram& owner, const std::string& funcName,
-                                                const bytecode::BytecodeProgram::FunctionMetadata* funcMeta,
-                                                std::span<const value::Value> args);
 
     private:
         // Shared mini-interpret loop used by callFunctionFromJit and the two
@@ -618,7 +595,7 @@ namespace vm::runtime
         // instructionPointer to the function's startOffset. The helper
         // increments jitNativeDepth, runs instructions until the call frame
         // pops back to savedCallStackDepth, pops the return value, restores
-        // IP (and the saved program if switchedProgram), and returns it. On
+        // IP and the program that was executing, and returns it. On
         // any exception it unwinds intermediate frames, restores stack/IP/
         // program, decrements jitNativeDepth, and rethrows the exception
         // (same type and what()) after the catch block that caught it has
@@ -626,18 +603,16 @@ namespace vm::runtime
         value::Value runJitMiniInterpret(size_t savedIP,
                                           size_t savedCallStackDepth,
                                           size_t savedStackSize,
-                                          const bytecode::BytecodeProgram* savedProgram,
-                                          bool switchedProgram);
+                                          const bytecode::BytecodeProgram* savedProgram);
 
         // Shared exception-unwind for runJitMiniInterpret: pops back to
         // savedCallStackDepth releasing stack-promoted allocations, restores
         // instruction pointer, drains the operand stack to savedStackSize,
-        // and restores executionCtx->program if it was switched.
+        // and restores executionCtx->program.
         void restoreJitMiniInterpretState(size_t savedIP,
                                            size_t savedCallStackDepth,
                                            size_t savedStackSize,
-                                           const bytecode::BytecodeProgram* savedProgram,
-                                           bool switchedProgram);
+                                           const bytecode::BytecodeProgram* savedProgram);
 
         // MYT-254 in-scope UserException dispatch path. Returns true if the
         // exception was dispatched to a covering handler in the current frame
@@ -677,6 +652,12 @@ namespace vm::runtime
                                              const bytecode::BytecodeProgram::FunctionMetadata* funcMetadata,
                                              const std::vector<value::Value>& args,
                                              const bytecode::BytecodeProgram* calleeProgram = nullptr);
+
+    private:
+        // The loaded program that has the bytecode of `qualifiedName`, the
+        // calling frame's first.
+        utils::FunctionOwner methodOwner(const std::string& qualifiedName) const;
+    public:
 
         // Value-class overload — same protocol as the shared_ptr form, but
         // pushes the receiver Value directly as local-0. Required by the
@@ -762,16 +743,23 @@ namespace vm::runtime
         void executeCallFastWithJit(const bytecode::BytecodeProgram::Instruction& instr);
         // MYT-601: shared body of executeCallWithJit / executeCallFastWithJit.
         // Pops the arguments, runs the compiled callee (inside a call frame
-        // when BIND_TYPE_ARGS staged bindings for it) and pushes the result.
+        // when BIND_TYPE_ARGS staged bindings for it, or when it belongs to
+        // another program than the caller's) and pushes the result.
         // Returns false when the callee deopted: the arguments are back on
         // the operand stack, the bindings are staged again, and the caller
         // must re-execute the call in the interpreter.
         class CalleeFrameScope;
         bool runCompiledCallee(void (*jitCode)(jit::JitContext*),
                                size_t argCount,
-                               const bytecode::BytecodeProgram* activeProgram,
+                               const bytecode::BytecodeProgram* calleeProgram,
+                               size_t calleeProgramIndex,
                                const std::string& frameName,
                                const std::string& qualifiedName);
+        // MYT-719: executeCallWithJit for a function of another program, once
+        // handleCall has resolved this site. False: call it in the interpreter.
+        bool tryCompiledLibraryCall(const bytecode::BytecodeProgram::Instruction& instr,
+                                    const bytecode::BytecodeProgram& caller,
+                                    const std::string& funcName);
         void executeAwait();
 
         // Helper methods (will be moved to utility classes)
@@ -791,9 +779,6 @@ namespace vm::runtime
         // Call stack management with overflow protection (public for JIT access).
         // Takes the frame by value — CallFrame is move-only (TypeArgMapPtr
         // owns a pool slot). All call sites use `pushCallFrame(std::move(frame))`.
-        // Makes `callee` the executing program; returns its index for the
-        // frame about to be pushed.
-        size_t enterProgram(const bytecode::BytecodeProgram& callee);
         void pushCallFrame(CallFrame frame);
         void popCallStack();
         // MYT-611: the stack-overflow error text for `overflowing`, the frame
@@ -842,6 +827,23 @@ namespace vm::runtime
         static uint64_t nextProgramTag() noexcept;
         void bumpProgramTag() noexcept { programTag = nextProgramTag(); }
         uint64_t programTag = nextProgramTag();
+
+        // ---- MYT-719 (VirtualMachinePrograms.cpp) ----
+        // The id of the last main program; by id, because the previous one may
+        // be destroyed already. 0: none.
+        uint32_t mainProgramId = 0;
+        // Called when `prog` becomes the main program: drops the compiled
+        // state when it replaces another one.
+        void enterMainProgram(const bytecode::BytecodeProgram* prog);
+        // Forgets all compiled code, profiles and inline caches, and the
+        // loaded libraries' links to other programs. The programs left compile
+        // again when they are hot. Compiled code can embed another program's
+        // functions and classes, so this is not limited to one program's.
+        void dropCompiledState();
+        // So that a library loaded again initializes its classes again.
+        void forgetStaticInitializers(const bytecode::BytecodeProgram& prog);
+        void releaseRetiredState();
+        std::vector<std::shared_ptr<const void>> retained;
 
         // Pushes the receiver (when there is one), the arguments and the
         // callee's remaining local slots, then the call frame (with the

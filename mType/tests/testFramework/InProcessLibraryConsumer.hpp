@@ -33,11 +33,13 @@ namespace tests::testFramework
     // Compiles `consumerProject` (an .mtproj next to the installed library's
     // libs/) against the library, loads both, runs the static initializers,
     // then calls the static method `className`.`method`(args). Returns what
-    // the run printed.
+    // the run printed. completeFirst: loads the program as a .mtc is that
+    // loads its libraries itself, completed before them.
     std::string runConsumerInProcess(services::ScriptInterpreter& interp,
                                      const std::string& consumerProject,
                                      const std::filesystem::path& library,
                                      const std::string& className,
                                      const std::string& method,
-                                     const std::vector<value::Value>& args);
+                                     const std::vector<value::Value>& args,
+                                     bool completeFirst = false);
 }

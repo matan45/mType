@@ -167,6 +167,9 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED,
                         "Function 'f' parameter 1 expects Boxy<Num> but got Boxy<Tag>");
 
+        // === MYT-724: every object converts to an Object parameter, last ===
+        addOutputVerificationTest("MYT-724 Object Overload Takes What No Other Does",
+                        passPath + "myt724ObjectOverload.mt");
         // === MYT-721: one constructor rule for new, super(...) and this(...) ===
         addOutputVerificationTest("MYT-721 Most Specific Constructor Runs",
                         passPath + "myt721ConstructorChoice.mt");
@@ -182,6 +185,9 @@ namespace tests::testSuite
                         errorPath + "myt721AmbiguousConstructor.mt",
                         TestType::ERROR_EXPECTED,
                         "ambiguous call to 'Pick'");
+        addTestFromFile("A Primitive Argument Is No Object For An Overload",
+                        errorPath + "primitiveIsNoObjectArgument.mt",
+                        TestType::ERROR_EXPECTED, "no matching overload for call to 'f'");
         addTestFromFile("MYT-721 No Constructor Accepts The Argument",
                         errorPath + "myt721NoMatchingConstructor.mt",
                         TestType::ERROR_EXPECTED,

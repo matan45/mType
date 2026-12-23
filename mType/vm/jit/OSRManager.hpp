@@ -35,19 +35,23 @@ namespace vm::jit
 
         const OSRResult& getLastResult() const { return lastResult; }
 
-        // Drops the loops of `program`, which is being unloaded: a program
-        // loaded afterwards may get its address.
-        void forgetProgram(const bytecode::BytecodeProgram* program);
-
         LoopProfiler& getLoopProfiler() { return loopProfiler; }
         const LoopProfiler& getLoopProfiler() const { return loopProfiler; }
+
+        // MYT-719: forgets every compiled loop and profile (the native code
+        // is JitCodeCache's).
+        void clear();
+        // Whether a compiled loop is on the native stack.
+        bool isRunning() const { return runningLoops > 0; }
 
     private:
         LoopProfiler loopProfiler;
         OSRResult lastResult;
 
-        // Cache of compiled OSR loops
-        std::unordered_map<LoopId, OSRLoopFunction, LoopIdHash> osrCache;
+        size_t runningLoops = 0;
+
+        // Compiled OSR loops, by program and jumpBackOffset (MYT-719).
+        std::unordered_map<LoopId, OSRLoopFunction, bytecode::SiteKeyHash> osrCache;
 
         // Analyze loop structure and build OSR state from current interpreter
         // state. Returns OSRBailoutReason::NONE on success, or the specific

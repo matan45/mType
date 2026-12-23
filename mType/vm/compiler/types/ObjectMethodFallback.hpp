@@ -22,7 +22,7 @@ namespace vm::compiler::types
     {
     public:
         // The type whose `methodName` a call on `receiverType` means:
-        // "Object" for an array, and for an interface that does not declare the
+        // "Object" for an array and for the built-in Promise, and for an interface that does not declare the
         // method when Object does; otherwise `receiverType` itself.
         static std::string receiverTypeOf(const environment::Environment& env, const std::string& receiverType,
                                           const std::string& methodName, size_t argCount);

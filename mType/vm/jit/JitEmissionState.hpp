@@ -495,7 +495,6 @@ namespace vm::jit
                         asmjit::x86::Gp boxedBase, size_t boxedCount);
 
     bool finalizeAndStore(asmjit::x86::Compiler& cc, asmjit::CodeHolder& code,
-                          JitCodeCache& codeCache, const bytecode::BytecodeProgram& program,
-                          const std::string& key,
+                          JitCodeCache& codeCache, uint32_t programId, const std::string& key,
                           size_t& compileCount, size_t& bailoutCount);
 }

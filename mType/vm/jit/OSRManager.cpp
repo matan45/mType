@@ -17,10 +17,10 @@ namespace vm::jit
     OSRManager::OSRManager() {}
     OSRManager::~OSRManager() {}
 
-    void OSRManager::forgetProgram(const bytecode::BytecodeProgram* program)
+    void OSRManager::clear()
     {
-        std::erase_if(osrCache, [program](const auto& loop) { return loop.first.program == program; });
-        loopProfiler.forgetProgram(program);
+        osrCache.clear();
+        loopProfiler.reset();
     }
 
     bool OSRManager::compileAndCacheLoop(OSRState& state,
@@ -82,7 +82,7 @@ namespace vm::jit
             return false;
         }
 
-        auto fn = codeCache.lookup(&program, osrKey);
+        auto fn = codeCache.lookup(program.id(), osrKey);
         if (!fn)
         {
             // compileLoopOSR claimed success but the cache doesn't have the
@@ -91,7 +91,7 @@ namespace vm::jit
             return false;
         }
 
-        osrCache[LoopId{jumpBackOffset, &program}] = fn;
+        osrCache[program.siteKey(jumpBackOffset)] = fn;
         return true;
     }
 
@@ -124,7 +124,7 @@ namespace vm::jit
             return false;
         }
 
-        const LoopId loopId{jumpBackOffset, &program};
+        const LoopId loopId = program.siteKey(jumpBackOffset);
 
         auto cacheIt = osrCache.find(loopId);
         if (cacheIt != osrCache.end())
@@ -167,7 +167,7 @@ namespace vm::jit
         }
 
         loopProfiler.markCompiled(loopId);
-        bool ok = executeOSRLoop(osrCache[loopId], state, program, context, vm, codeCache);
+        bool ok = executeOSRLoop(osrCache.at(loopId), state, program, context, vm, codeCache);
         return ok;
     }
 

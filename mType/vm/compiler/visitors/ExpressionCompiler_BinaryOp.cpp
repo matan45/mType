@@ -16,8 +16,21 @@
 
 namespace vm::compiler::visitors
 {
+    using types::TypeInferenceEngine;
+
+    void ExpressionCompiler::compileLeftOperand(ast::ASTNode* left)
+    {
+        if (!dynamic_cast<ast::BinaryOpNode*>(left))
+        {
+            TypeInferenceEngine::BinaryChainScope(ctx.typeInference).end();
+        }
+        left->accept(ctx.visitor);
+    }
+
     value::Value ExpressionCompiler::compileBinaryOp(ast::BinaryOpNode* node)
     {
+        TypeInferenceEngine::BinaryChainScope chain(ctx.typeInference);
+
         // Try STRING_BUILD optimization for interpolation chains (3+ segments)
         if (tryEmitStringBuild(node))
         {
@@ -80,8 +93,10 @@ namespace vm::compiler::visitors
             rightOperand, rightOperand == rightType ? rightClassName : std::string(),
             op, leftIsNull, rightIsNull, node->getLocation());
 
-        compileBinaryOperand(node->getLeft(), leftType, leftOperand, rightOperand, op);
-        compileBinaryOperand(node->getRight(), rightType, rightOperand, leftOperand, op);
+        compileLeftOperand(node->getLeft());
+        convertBinaryOperand(node->getLeft(), leftType, leftOperand, rightOperand, op);
+        node->getRight()->accept(ctx.visitor);
+        convertBinaryOperand(node->getRight(), rightType, rightOperand, leftOperand, op);
 
         // Emit appropriate opcode with type specialization. MYT-606: a mixed
         // int/float operation had its int operand widened, so it is a float one.
@@ -115,6 +130,7 @@ namespace vm::compiler::visitors
         {
             types::ScopedNullNarrowing narrowing(ctx.nullNarrowing,
                                                  rightNarrowingFacts);
+            TypeInferenceEngine::SeparateInferenceScope separate(ctx.typeInference);
             rightType = ctx.typeInference.inferExpressionType(node->getRight());
             rightClassName =
                 ctx.typeInference.inferExpressionClassName(node->getRight());
@@ -125,7 +141,7 @@ namespace vm::compiler::visitors
         ctx.typeValidator.validateBinaryOperation(leftType, leftClassName, rightType, rightClassName,
                                                   op, leftIsNull, rightIsNull, node->getLocation());
 
-        node->getLeft()->accept(ctx.visitor);
+        compileLeftOperand(node->getLeft());
         emitBoolUnbox(node->getLeft(), leftType, leftClassName);
 
         const auto skipRight = op == token::TokenType::AND
@@ -168,7 +184,7 @@ namespace vm::compiler::visitors
 
         // a + b -> a.add(b): the receiver, then the argument, each boxed when
         // it is a primitive literal.
-        left->accept(ctx.visitor);
+        compileLeftOperand(left);
         if (plan->boxLeft)
         {
             emitBoxLiteral(plan->boxClass, left);
@@ -260,7 +276,9 @@ namespace vm::compiler::visitors
             return false;
         }
 
-        // Compile each segment and push onto stack
+        // Compile each segment and push onto stack. None is an operation the
+        // kept inferences are for, so they end here.
+        TypeInferenceEngine::BinaryChainScope(ctx.typeInference).end();
         for (auto* seg : segments)
         {
             seg->accept(ctx.visitor);

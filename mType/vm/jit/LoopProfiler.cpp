@@ -23,11 +23,6 @@ namespace vm::jit
         : osrThreshold(osrThreshold)
     {}
 
-    void LoopProfiler::forgetProgram(const bytecode::BytecodeProgram* program)
-    {
-        std::erase_if(profiles, [program](const auto& loop) { return loop.first.program == program; });
-    }
-
     bool LoopProfiler::recordIteration(const LoopId& loopId)
     {
         auto& profile = profiles[loopId];

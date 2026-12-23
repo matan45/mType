@@ -1,6 +1,7 @@
 #include "ParserUtils.hpp"
 #include <algorithm>
 #include <cctype>
+#include "../ParserContextState.hpp"
 #include "../TokenStream.hpp"
 #include "../../ast/ASTNode.hpp"
 #include "../../ast/nodes/expressions/BinaryExpNode.hpp"
@@ -24,6 +25,7 @@ namespace parser
 
     std::unique_ptr<ast::ASTNode> ParserUtils::parseBinaryOperators(
         TokenStream& stream,
+        ParserContextState& state,
         std::function<std::unique_ptr<ast::ASTNode>()> parseNext,
         const std::vector<token::TokenType>& operators)
     {
@@ -39,6 +41,7 @@ namespace parser
             auto right = parseNext();
             left = std::make_unique<ast::nodes::expressions::BinaryExpNode>(
                 std::move(left), op, std::move(right), opLocation);
+            state.growTree(ParserContextState::EXPRESSION_WEIGHT, opLocation);
         }
 
         return left;

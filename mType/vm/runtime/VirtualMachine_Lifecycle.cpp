@@ -1,37 +1,12 @@
 #include "VirtualMachine.hpp"
-#include <algorithm>
 #include <cstddef>
 #include <sstream>
 #include "../../errors/RuntimeException.hpp"
 #include "../../gc/GC.hpp"
 #include "../../value/ObjectInstance.hpp"
-#include "../jit/JitCodeCache.hpp"
-#include "../jit/JitIteratorSlotCache.hpp"
-#include "../jit/JitProfiler.hpp"
-#include "../jit/OSRManager.hpp"
-#include "../jit/ic/InlineCacheTable.hpp"
 
 namespace vm::runtime
 {
-    bool VirtualMachine::removeLoadedProgram(const bytecode::BytecodeProgram* prog)
-    {
-        // Never remove the main program
-        if (prog == program)
-        {
-            return false;
-        }
-        const auto it = std::find(loadedPrograms.begin(), loadedPrograms.end(), prog);
-        if (it == loadedPrograms.end())
-        {
-            return false;
-        }
-        loadedPrograms.erase(it);
-        bumpProgramTag();  // MYT-549: the later programs' indices moved
-        if (jitCodeCache) jitCodeCache->forgetProgram(prog);
-        if (osrManager) osrManager->forgetProgram(prog);
-        return true;
-    }
-
     void VirtualMachine::runStaticInitializers(const bytecode::BytecodeProgram& bytecodeProgram)
     {
         bytecodeProgram.markTakenByVm();  // MYT-645
@@ -307,11 +282,13 @@ namespace vm::runtime
         // (JitProfiler) all hold raw pointers into that lifetime. Without
         // this clear, the next compile-and-run with the same VM dispatches
         // through stale stubs and dereferences freed CDs (use-after-free).
-        if (jitCodeCache) jitCodeCache->clear();
-        if (jitProfiler)  jitProfiler->reset();
-        if (inlineCacheTable) inlineCacheTable->clear();
-        // MYT-613: keyed by ClassDefinition*, like the three above.
-        jit::clearIteratorSlotCache();
+        // MYT-719: and the OSR loops, whose native code goes with the cache. The
+        // program is gone too, and the libraries were released before.
+        loadedPrograms.clear();
+        program = nullptr;
+        if (executionCtx) executionCtx->program = nullptr;
+        mainProgramId = 0;
+        dropCompiledState();
 
         // MYT-370 (rebuild regression): these sets dedup static initializers
         // within a single build (MYT-325: same class in main bytecode + a

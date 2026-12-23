@@ -15,6 +15,7 @@
 #include "../../jit/JitContext.hpp"
 #include "../VirtualMachine.hpp"
 #include "../../profiler/ProfilerHookHelper.hpp"
+#include "../utils/FunctionOwner.hpp"
 
 namespace vm::runtime
 {
@@ -111,29 +112,16 @@ namespace vm::runtime
                 }
             }
 
-            funcMetadata = context.program->getFunction(functionName);
-
-            if (!funcMetadata) {
-                // MYT-718: a library's call names another library's function;
-                // the main program (index 0) may have its own of that name.
-                const auto& loaded = vm->getLoadedPrograms();
-                const size_t first = targetProgramIndex == 0 ? 0 : 1;
-                for (size_t n = 0; n < loaded.size(); ++n) {
-                    const size_t i = (first + n) % loaded.size();
-                    auto libFunc = loaded[i]->getFunction(functionName);
-                    if (libFunc) {
-                        funcMetadata = libFunc;
-                        targetProgramIndex = i;
-                        targetProgram = loaded[i];
-                        break;
-                    }
-                }
-            }
+            const auto owner = utils::findFunctionOwner(functionName, targetProgram, targetProgramIndex,
+                                                        vm->getLoadedPrograms());
 
             // Allocate the IC side-table entry only on first successful resolve —
             // keeps the generic path allocation-free for native-only and
             // missing-function sites.
-            if (funcMetadata) {
+            if (owner.metadata) {
+                funcMetadata = owner.metadata;
+                targetProgram = owner.program;
+                targetProgramIndex = owner.programIndex;
                 auto& cached = context.getOrCreateCachedState(callIp);
                 cached.cachedFuncMetadata = funcMetadata;
                 cached.cachedStartOffset = funcMetadata->startOffset;

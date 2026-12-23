@@ -43,7 +43,7 @@ Constructs the AST from tokens. Specialized sub-parsers handle classes, interfac
 Optional, pluggable passes:
 
 - **Lombok Synthesis** — generates the members `@Getter`, `@Setter`, `@ToString`, `@Data`, `@Builder` and the constructor annotations ask for.
-- **Structural Equality Synthesis** — generates `equals` / `hashCode` for structural classes.
+- **Structural Equality Synthesis** — generates `equals` / `hashCode` for structural classes, and default ones for a subclass that would otherwise inherit a pair ignoring its fields.
 - **Constant Folding** — reduces `1 + 2` to `3` at compile time.
 - **Dead Code Elimination** — removes unreachable branches. Preserves `@Script` and `@Throw` annotations.
 - **Escape Analysis** — allocates objects that never escape their function on the frame instead of the heap.

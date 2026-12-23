@@ -1,0 +1,17 @@
+one level, same: true true hash true
+one level, parent field differs: false false
+one level, own field differs: false false
+two levels, same: true true hash true
+two levels, top differs: false false
+two levels, middle differs: false false
+generic parent, same: true true hash true
+generic parent, differs: false false
+private field, same: true true hash true
+private field, differs: false false
+array and null, same: true true hash true
+array differs: false false
+null against object: false false
+nested object, same: true true hash true
+nested object, its parent field differs: false false
+exceptions: false false
+same exception: true true hash true

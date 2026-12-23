@@ -1,0 +1,4 @@
+list: true false -1 [[Promise:fulfilled]]
+set: 2 true
+map: 2 3 2
+generic: true false [Promise:fulfilled] true

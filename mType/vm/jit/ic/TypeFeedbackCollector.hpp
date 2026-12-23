@@ -12,16 +12,16 @@ namespace vm::jit::ic
     public:
         explicit TypeFeedbackCollector(InlineCacheTable& table);
 
-        // Record observed types for a binary operation at the given bytecode offset
-        void recordBinaryOp(size_t instructionOffset,
+        // Record observed types for a binary operation at the given site
+        void recordBinaryOp(bytecode::SiteKey site,
                             const value::Value& left,
                             const value::Value& right);
 
         // Check if a site should be specialized (consistent types seen >= threshold)
-        bool shouldSpecialize(size_t instructionOffset) const;
+        bool shouldSpecialize(bytecode::SiteKey site) const;
 
         // Get the dominant type pair for a site
-        std::pair<ObservedType, ObservedType> getDominantTypes(size_t instructionOffset) const;
+        std::pair<ObservedType, ObservedType> getDominantTypes(bytecode::SiteKey site) const;
 
         // MYT-163: IC-table accessor used by JIT-emit-time speculative inlining
         // (tryEmitInlinedMethodCall reads MethodInlineCache state to decide
