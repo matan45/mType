@@ -132,8 +132,15 @@ namespace vm::runtime
             }
         }
 
-        // Initialize executors (creates or refreshes the execution context)
-        ensureExecutors();
+        // Initialize executors (creates or refreshes the execution context).
+        // Below a wait in place the loops of the waiting execution still hold
+        // the current ones.
+        if (parkedExecutions == 0)
+        {
+            ensureExecutors();
+        }
+        executionCtx->program = resumedProgram ? resumedProgram : program;
+        resumedProgram = nullptr;
 
         // GC: Counter for periodic collection checks
         size_t instructionsSinceGC = 0;

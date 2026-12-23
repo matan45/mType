@@ -401,24 +401,13 @@ namespace vm::jit
     void jit_create_promise(JitContext* ctx, value::Value* val);
     void jit_object_to_value_create_promise(JitContext* ctx, value::Value* val);
 
-    // AWAIT: handles all three resolution paths in a single helper so the
-    // emit case stays a thin cc.invoke. PROMISE_INT inline-tag and heap-
-    // fulfilled paths write the resolved value back through `val`. Pending,
-    // rejected, or non-promise inputs stash an OSRDeoptException(bytecodeOffset)
-    // on ctx->pendingException; emitAwaitOp emits a jit_has_pending_exception
-    // check after the cc.invoke and jumps to the per-function deopt-exit
-    // label on hit. The interpreter-resume catch sites in executeCallWithJit
-    // / executeCallFastWithJit / OSRManager::executeOSRLoop rethrow the
-    // stashed exception and run the existing AWAIT execution (suspend,
-    // UserException, RuntimeException) on the interpreter side.
-    // Returns early without touching `val` when ctx->pendingException is
-    // already set — a CALL helper on an earlier opcode may have stashed
-    // an exception (Stack overflow, etc.) and the operand-stack TOS is
-    // undefined garbage until executeCallWithJit's pendingException
-    // rethrow at body-return.
-    // MYT-268: previously threw OSRDeoptException directly; on Windows
-    // x64 the throw silently terminated the process because the asmjit
-    // JIT frame has no PE x64 unwind data registered.
+    // AWAIT: replaces the promise in `val` by its value. A pending promise
+    // is waited for in place (VirtualMachine::awaitFromJit): the compiled
+    // frame cannot be suspended, nor its call run again from the start. A
+    // rejection, or a `val` that is no promise, is stashed on
+    // ctx->pendingException, like every helper's error; emitAwaitOp checks
+    // for it and leaves through the function's exception exit. Does nothing
+    // when an earlier helper stashed an exception: `val` is garbage then.
     void jit_await(JitContext* ctx, value::Value* val, uint64_t bytecodeOffset);
     // The first half of jit_await, for OSR loops: 0 when `val` is not a
     // settled value, untouched. The loop then leaves for the interpreter.

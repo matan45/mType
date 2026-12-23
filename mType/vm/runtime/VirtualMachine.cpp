@@ -141,7 +141,7 @@ namespace vm::runtime
 
         if (savedState.has_value())
         {
-            restoreState(savedState.value());
+            restoreState(std::move(*savedState));
             savedState.reset();
         }
         else
@@ -178,6 +178,10 @@ namespace vm::runtime
         try
         {
             value::Value result = interpretLoop();
+            if (savedState.has_value())
+            {
+                return result;  // suspended: the frames are in savedState
+            }
 
             // MYT-197: integer compare against the pre-warmed sentinel.
             // MYT-208: release stack-promoted allocations before pop.
@@ -258,13 +262,13 @@ namespace vm::runtime
             // try around the native call in the caller is found by the
             // caller's loop, not here (it used to be found here, and the
             // exception returned as this call's result).
-            if (!runNestedLoop(entry.depth, /*stopOnAwait=*/true, /*countInstructions=*/true, escaped))
+            if (!runNestedLoop(entry.depth, /*countInstructions=*/true, escaped))
             {
                 std::rethrow_exception(std::move(*escaped));  // to the handlers below
             }
 
             requireFramesUnwound(entry.depth);  // MYT-636
-            if (!suspendedByAwait && stackManager->size() > frameBase)
+            if (stackManager->size() > frameBase)
             {
                 result = stackManager->pop();
             }

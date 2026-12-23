@@ -190,16 +190,11 @@ namespace vm::jit
         // MYT-601: also the pending-exception exit for failed calls and
         // type-parameter helpers (emitPendingExceptionExit), in function and
         // OSR loop compiles; emitOSRBody binds it too.
-        // MYT-268: per-function deopt-exit label for AWAIT bail-out.
-        // jit_await stashes OSRDeoptException on ctx->pendingException
-        // (the throw form crashed silently on Windows x64 — no PE unwind
-        // data registered for the asmjit frame), and emitAwaitOp's post-
-        // invoke jit_has_pending_exception check jumps here. Allocated
-        // lazily by emitAwaitOp on first AWAIT in the function;
-        // emitFunctionBody binds it after emitCodegenLoop and emits
-        // emitCleanup + cc.ret. Reused across every AWAIT in the body —
-        // only one cleanup epilogue per function, mirroring the OSR
-        // path's single osrExit lambda. hasAwaitDeoptExit is true once
+        // MYT-268: AWAIT leaves through it when jit_await stashed the
+        // promise's rejection. Allocated lazily by the first check that needs
+        // it; emitFunctionBody binds it after emitCodegenLoop and emits
+        // emitCleanup + cc.ret. Only one cleanup epilogue per function,
+        // mirroring the OSR path's single osrExit lambda. hasAwaitDeoptExit is true once
         // the label has been created (not yet bound — cc.bind happens
         // later in emitFunctionBody).
         asmjit::Label functionDeoptExitLabel;

@@ -13,7 +13,6 @@
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../constants/StdlibContract.hpp"
-#include "guards/DeoptimizationHandler.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <span>

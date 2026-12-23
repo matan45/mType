@@ -286,7 +286,9 @@ namespace vm::runtime
         // (JitProfiler) all hold raw pointers into that lifetime. Without
         // this clear, the next compile-and-run with the same VM dispatches
         // through stale stubs and dereferences freed CDs (use-after-free).
-        if (jitCodeCache) jitCodeCache->clear();
+        // Below a wait in place that code may still be running; it goes with
+        // the VM then.
+        if (jitCodeCache && parkedExecutions == 0) jitCodeCache->clear();
         if (jitProfiler)  jitProfiler->reset();
         if (inlineCacheTable) inlineCacheTable->clear();
         // MYT-613: keyed by ClassDefinition*, like the three above.
