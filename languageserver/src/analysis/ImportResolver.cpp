@@ -242,7 +242,10 @@ ImportSummary ImportResolver::resolveImports(Document* doc, bool astIsCurrent) {
     }
     summary.complete = complete;
     mergeImplicitReflection(*doc, astIsCurrent, target, visited, summary);
-    if (astIsCurrent) reportDuplicateTypes(*doc, docPath, visited, summary);
+    if (astIsCurrent) {
+        reportMissingProxyLibrary(*doc, docPath, visited, summary);
+        reportDuplicateTypes(*doc, docPath, visited, summary);
+    }
     return summary;
 }
 

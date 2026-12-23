@@ -161,6 +161,8 @@ private:
     std::optional<errors::SourceLocation> importThatBrings(const ast::nodes::statements::ProgramNode& program,
                                                            const std::string& docPath, const std::string& file);
 
+    void reportMissingProxyLibrary(const Document& doc, const std::string& docPath,
+                                   const std::unordered_set<std::string>& visited, ImportSummary& summary) const;
     std::optional<errors::SourceLocation> importedGetClassCall(const std::unordered_set<std::string>& visited) const;
     std::string importedReflectionLibrary(const std::unordered_set<std::string>& visited) const;
     std::optional<util::LibraryNameClash> reflectionClash(const Document& doc, const std::string& classFile,

@@ -1,10 +1,12 @@
 #include "ImportResolver.hpp"
 #include "../utils/ImportPathResolver.hpp"
 #include "../utils/UriUtils.hpp"
+#include "../../../mType/ast/nodes/classes/InterfaceNode.hpp"
 #include "../../../mType/ast/nodes/statements/ProgramNode.hpp"
 #include "../../../mType/ast/utils/ReflectionDeclarations.hpp"
 #include "../../../mType/diagnostics/DiagnosticBuilder.hpp"
 #include "../../../mType/diagnostics/ErrorCodeRegistry.hpp"
+#include "../../../mType/optimizer/passes/proxy/ProxyPolicy.hpp"
 #include "../../../mType/util/StandardLibraryRoots.hpp"
 
 #include <algorithm>
@@ -119,6 +121,27 @@ void ImportResolver::mergeImplicitReflection(const Document& doc, bool astIsCurr
     summary.problems.push_back(problemAt(doc, *docCall, missing.message)
         .withSourceException("ClassNotFoundException")
         .withData("missingName", constants::stdlib::reflect::CLASS)
+        .withData("importFile", missing.importFile)
+        .build());
+}
+
+// A @Proxyable interface of the document that gets a proxy class needs
+// lib/reflect's Proxy.mt, as in the compiler's requireProxyLibrary.
+void ImportResolver::reportMissingProxyLibrary(const Document& doc, const std::string& docPath,
+                                               const std::unordered_set<std::string>& visited,
+                                               ImportSummary& summary) const {
+    namespace reflect = constants::stdlib::reflect;
+    const auto* program = programOf(doc);
+    if (!program || !summary.complete || summary.typeNames.count(reflect::INVOCATION_HANDLER) > 0
+        || (projectConfig_ && projectConfig_->ignoredOutsidePaths())) {
+        return;
+    }
+    const auto* iface = optimizer::passes::proxy::ProxyPolicy::firstProxied({program});
+    if (!iface) return;
+    const auto missing = util::missingProxyLibrary(librarySearch(docPath, visited), UriUtils::uriToFilePath(doc.uri));
+    summary.problems.push_back(problemAt(doc, iface->getLocation(), missing.message)
+        .withSourceException("ClassNotFoundException")  // offers the import
+        .withData("missingName", reflect::PROXY)
         .withData("importFile", missing.importFile)
         .build());
 }

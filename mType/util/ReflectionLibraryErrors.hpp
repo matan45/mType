@@ -45,4 +45,8 @@ namespace util
 
     MissingReflectionLibrary missingReflectionLibrary(const StandardLibrarySearch& search,
                                                       const std::string& callFile);
+
+    /// The same for reflect/Proxy.mt, which the class generated for a
+    /// @Proxyable interface in `file` uses.
+    MissingReflectionLibrary missingProxyLibrary(const StandardLibrarySearch& search, const std::string& file);
 }

@@ -1,6 +1,7 @@
 #include "ImplicitReflectionImport.hpp"
 
 #include "ImportManager.hpp"
+#include "../ast/nodes/classes/InterfaceNode.hpp"
 #include "../ast/nodes/statements/ImportNode.hpp"
 #include "../ast/nodes/statements/ProgramNode.hpp"
 #include "../ast/utils/ReflectionDeclarations.hpp"
@@ -8,6 +9,7 @@
 #include "../environment/Environment.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../errors/TypeException.hpp"
+#include "../optimizer/passes/proxy/ProxyPolicy.hpp"
 #include "../optimizer/passes/shared/ImportClosure.hpp"
 #include "../util/ReflectionLibraryErrors.hpp"
 #include "../util/StandardLibraryRoots.hpp"
@@ -29,6 +31,7 @@ namespace services
         using ast::nodes::statements::ProgramNode;
         using errors::SourceLocation;
         using errors::TypeException;
+        using optimizer::passes::proxy::ProxyPolicy;
         using optimizer::passes::shared::collectProgramClosure;
         using Closure = std::vector<ProgramNode*>;
 
@@ -129,6 +132,24 @@ namespace services
             return search;
         }
 
+        // The class generated for a @Proxyable interface uses reflect/Proxy.mt.
+        // It is not imported here, as Class.mt is: only a script that names
+        // Proxy and InvocationHandler itself can use a proxy.
+        void requireProxyLibrary(const Closure& closure, const ImportManager& imports,
+                                 const environment::Environment& environment)
+        {
+            const auto* iface = ProxyPolicy::firstProxied({closure.begin(), closure.end()});
+            if (!iface || environment.findClass(constants::stdlib::reflect::PROXY)) return;
+            const auto types = typesOf(closure, {});
+            const bool imported = std::any_of(types.begin(), types.end(), [](const util::DeclaredType& type)
+            {
+                return type.name == constants::stdlib::reflect::INVOCATION_HANDLER;
+            });
+            if (imported) return;
+            const SourceLocation& at = iface->getLocation();
+            throw TypeException(util::missingProxyLibrary(searchFor(imports), at.getFilename()).message, at);
+        }
+
         // The import of `library`'s Class.mt, resolved; null when that file is
         // some other Class.
         std::unique_ptr<ImportNode> importFrom(const util::StandardLibraryRoot& library, ImportManager& imports,
@@ -149,6 +170,7 @@ namespace services
         auto* program = dynamic_cast<ProgramNode*>(root);
         if (!program) return;
         const Closure closure = collectProgramClosure(program);
+        requireProxyLibrary(closure, imports, environment);
         const ProgramNode* reflection = reflectionProgramIn(closure);
         const SourceLocation* firstCall = firstGetClassCall(closure);
         if (!firstCall)

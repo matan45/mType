@@ -791,7 +791,7 @@ This first version is experimental. It covers an interface that:
 - is not generic, and has no async or generic methods;
 - extends only interfaces declared in the same script.
 
-`toString`, `equals` and `hashCode` are not forwarded. For an interface outside these rules there is no proxy class, and `newProxyInstance` throws `IllegalArgumentException`. A script that uses `@Proxyable` must import `lib/reflect/Proxy.mt`.
+`toString`, `equals` and `hashCode` are not forwarded. For an interface outside these rules there is no proxy class, and `newProxyInstance` throws `IllegalArgumentException`. A program with a `@Proxyable` interface must import `lib/reflect/Proxy.mt`, in any of its files; without it the compiler says so at the interface.
 
 ```mtype fixture=reflect/proxies.mt
 import * from "lib/reflect/Proxy.mt";

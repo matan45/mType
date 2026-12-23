@@ -241,6 +241,36 @@ void registerClashTests(LspTestHarness& harness) {
     });
 }
 
+void registerProxyTests(LspTestHarness& harness) {
+    const std::string source = "@Proxyable\ninterface Calc { function add(int a, int b): int; }\n";
+
+    harness.addTest("MYT-718 @Proxyable without Proxy.mt: the compiler's message and its fix", [source]() {
+        Workspace ws;
+        ws.dir.createFile("lib/reflect/Class.mt", kSmallLibrary);
+        ws.dir.createFile("lib/reflect/Proxy.mt", "interface InvocationHandler {}\nclass Proxy {}\n");
+        ws.open("main.mt", source);
+        const Diagnostic error = ws.onlyError();
+        requireMessage(error, "@Proxyable needs class Proxy: import lib/reflect/Proxy.mt to use it "
+            "(import * from \"lib/reflect/Proxy.mt\";)");
+        requireRange(error, 1, 10, 14);
+
+        CodeActionHandler handler(&ws.docMgr);
+        std::string title;
+        for (const auto& action : handler.handleCodeAction(ws.uri, error.range, {error})) {
+            if (action.title.rfind("Add import", 0) == 0) title = action.title;
+        }
+        require(title == "Add import 'Proxy' from \"./lib/reflect/Proxy.mt\"", "the fix is [" + title + "]");
+        ws.docMgr.updateDocument(ws.uri, "import { Proxy } from \"lib/reflect/Proxy.mt\";\n" + source, 2);
+        ws.requireClean("with the import");
+    });
+
+    harness.addTest("MYT-718 @Proxyable that generates no class needs no import", []() {
+        Workspace ws;
+        ws.open("main.mt", "@Proxyable\ninterface Repo<T> { function get(int id): T; }\n");
+        ws.requireClean("the compiler accepts this");
+    });
+}
+
 // The compiler rejects these across files as the parser does within one.
 void registerDuplicateTypeTests(LspTestHarness& harness) {
     const std::string interfaceText = "interface Shape { function area(): int; }\n";
@@ -295,6 +325,7 @@ void ImplicitReflectionTestSuite::registerTests(LspTestHarness& harness) {
     registerCompletionTests(harness);
     registerMissingLibraryTests(harness);
     registerClashTests(harness);
+    registerProxyTests(harness);
     registerDuplicateTypeTests(harness);
     registerOrganizeTests(harness);
 }
