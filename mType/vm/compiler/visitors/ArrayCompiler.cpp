@@ -305,7 +305,7 @@ namespace vm::compiler::visitors
             // MYT-649: a primitive element takes the assignment rule of a
             // variable of its type (`string[]` took any value: an object, an
             // int, another array). int -> float widens, a box is unboxed by
-            // compileIndexAssignment, null goes only into a string.
+            // compileIndexAssignment, null goes into none of them (MYT-720).
             ctx.typeValidator.validateAssignment(
                 ::types::TypeConversionUtils::stringToValueType(elementType), "",
                 valueType, ctx.typeInference.inferExpressionClassName(node->getValue()),

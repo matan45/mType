@@ -84,6 +84,10 @@ Int sum = numbers.stream()
 print(sum);
 ```
 
+## Object's Methods
+
+`toString()`, `equals(other)` and `hashCode()` on a lambda answer for the lambda itself and never run its body: `toString()` gives `"<object>"`, and two lambdas are equal only when they are the same object. The exception is an interface whose single method is itself one of these, such as `interface Shown { function toString(): string; }`: calling it through that interface runs the lambda.
+
 ## Functional Interfaces
 
 The standard library provides ready-made SAM interfaces:

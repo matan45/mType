@@ -1,6 +1,8 @@
 #include "ParameterValidator.hpp"
 #include <cstddef>
 #include "ArrayLiteralRetype.hpp"
+#include "NullableValueCheck.hpp"
+#include "../types/NullableSpelling.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -31,7 +33,9 @@ namespace vm::compiler::visitors
             value::ValueType argType = ctx.typeInference.inferExpressionType(arguments[i].get());
 
             // Skip validation if we can't infer the type
-            if (argType == value::ValueType::VOID)
+            const bool nullBranch =
+                NullableValueCheck::isNullBranchIntoPrimitive(arguments[i].get(), paramType.toString());
+            if (argType == value::ValueType::VOID && !nullBranch)
             {
                 continue;
             }
@@ -42,12 +46,12 @@ namespace vm::compiler::visitors
             const std::string boundType = service.resolveGenericType(paramType.toString(), genericTypeBindings);
             if (!::types::TypeConversionUtils::isNullableType(boundType))
             {
-                if (ctx.typeInference.inferExpressionNullable(arguments[i].get()))
+                if (nullBranch || ctx.typeInference.inferExpressionNullable(arguments[i].get()))
                 {
                     throw errors::TypeException(
                         "Cannot pass nullable value to non-nullable constructor parameter " +
                         std::to_string(i + 1) + ". Parameter type is '" + boundType +
-                        "', use '" + boundType + "?' to allow null.",
+                        "', use " + types::NullableSpelling::of(boundType) + " to allow null.",
                         location
                     );
                 }
@@ -166,7 +170,11 @@ namespace vm::compiler::visitors
                 std::string expectedTypeStr = ::types::TypeConversionUtils::getTypeDisplayName(paramType.basicType);
                 std::string argTypeStr = ::types::TypeConversionUtils::getTypeDisplayName(argType);
 
-                if (paramType.basicType != argType)
+                // A box is unboxed for it (MYT-721), as for a method parameter.
+                const bool unboxes = argType == value::ValueType::OBJECT &&
+                    ::types::TypeConversionUtils::isBoxClassFor(
+                        paramType.basicType, ctx.typeInference.inferExpressionClassName(arguments[i].get()));
+                if (paramType.basicType != argType && !unboxes)
                 {
                     // MYT-610: the shared rule (int -> float widening).
                     if (!::types::TypeConversionUtils::canImplicitlyConvert(argType, paramType.basicType))

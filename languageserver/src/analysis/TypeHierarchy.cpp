@@ -32,8 +32,8 @@ namespace mtype::lsp::analysis
             return typeName;
         }
 
-        // Object, and the implicit Array (which deliberately does not reach
-        // Object — see ImplicitArrayClass.hpp), end every class walk.
+        // Object, and the implicit Array (which has no parent class — see
+        // ImplicitArrayClass.hpp), end every class walk.
         bool isHierarchyRoot(const runtimeTypes::klass::ClassDefinition& cls)
         {
             return cls.getName() == kObjectClassName || &cls == implicitArrayClass().get();
@@ -241,14 +241,23 @@ namespace mtype::lsp::analysis
         }
     }
 
-    void TypeHierarchy::appendBuiltinGetClass(std::vector<MethodHit>& out, std::unordered_set<std::string>& seen)
+    void TypeHierarchy::appendObjectMethods(std::vector<MethodHit>& out, std::unordered_set<std::string>& seen) const
     {
-        const auto& objectMethods = implicitObjectClass()->getInstanceMethods();
-        auto it = objectMethods.find("getClass");
-        if (it == objectMethods.end() || it->second.empty() || !it->second.front()) return;
-        MethodHit hit = makeMethodHit(kObjectClassName, it->second.front(), {});
-        hit.depth = kMaxDepth + 2;
-        if (seen.insert(overrideKey(hit)).second) out.push_back(std::move(hit));
+        // The registry's Object first; the implicit one adds getClass(), which
+        // lib/Object.mt does not declare.
+        for (const auto& object : {findClass(kObjectClassName), implicitObjectClass()}) {
+            const auto& methodsByName = object->getInstanceMethods();
+            for (const auto& methodName : object->getInstanceMethodOrder()) {
+                auto it = methodsByName.find(methodName);
+                if (it == methodsByName.end()) continue;
+                for (const auto& method : it->second) {
+                    if (!method) continue;
+                    MethodHit hit = makeMethodHit(kObjectClassName, method, {});
+                    hit.depth = kMaxDepth + 2;
+                    if (seen.insert(overrideKey(hit)).second) out.push_back(std::move(hit));
+                }
+            }
+        }
     }
 
     std::vector<MethodHit> TypeHierarchy::methods(const std::string& receiverType, MemberScope scope) const
@@ -267,7 +276,7 @@ namespace mtype::lsp::analysis
                     appendInterfaceMethods(link, kMaxDepth + 1, out, seen);
                 });
             }
-            if (scope == MemberScope::Instance) appendBuiltinGetClass(out, seen);  // MYT-547
+            if (scope == MemberScope::Instance) appendObjectMethods(out, seen);  // MYT-547, MYT-723
             return out;
         }
         if (scope == MemberScope::Instance) {
@@ -278,7 +287,7 @@ namespace mtype::lsp::analysis
                 isInterface = true;
                 appendInterfaceMethods(link, link.iface->getName() == own ? 0 : 1, out, seen);
             });
-            if (isInterface) appendBuiltinGetClass(out, seen);  // MYT-547
+            if (isInterface) appendObjectMethods(out, seen);  // MYT-547, MYT-723
         }
         return out;
     }

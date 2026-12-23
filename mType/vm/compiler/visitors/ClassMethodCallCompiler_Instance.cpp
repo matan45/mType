@@ -10,6 +10,8 @@
 #include "../optimization/PrimitiveMethodOptimizer.hpp"
 #include "../types/SupertypeProjector.hpp"
 #include "../types/ReflectForwarderIntrinsic.hpp"
+#include "../types/ObjectMethodFallback.hpp"
+#include "GenericScopeHelper.hpp"
 #include "../../../errors/TypeException.hpp"
 
 namespace vm::compiler::visitors
@@ -35,7 +37,10 @@ namespace vm::compiler::visitors
             // Instance method call: object.methodName(args)
 
             // Infer the class of the object for type checking
-            std::string objectClassName = ctx.typeInference.inferExpressionClassName(node->getObject());
+            // (MYT-723: Object, for its methods on an interface or array).
+            std::string objectClassName = types::ObjectMethodFallback::receiverTypeOf(
+                *ctx.env, ctx.typeInference.inferExpressionClassName(node->getObject()),
+                methodName, arguments.size());
 
             // Resolve method overload to get mangled name (if class known)
             std::string resolvedMethodName = methodName;
@@ -44,6 +49,18 @@ namespace vm::compiler::visitors
                 resolvedMethodName = overloadResolver->resolveInstanceMethodOverload(
                     objectClassName, methodName, arguments, node->getLocation(),
                     node->hasGenericTypeArguments(), node->getGenericTypeArguments().size());
+
+                const std::string receiverName = ::types::TypeConversionUtils::stripNullable(objectClassName);
+                if (receiverName == "Object")
+                {
+                    types::ObjectMethodFallback::requireArgumentCount(*ctx.env, methodName, arguments.size(),
+                                                                      node->getLocation());
+                }
+                if (isTypeParamInScope(ctx, receiverName))
+                {
+                    resolvedMethodName = types::ObjectMethodFallback::callNameOnTypeParameter(
+                        *ctx.env, typeParamConstraintsInScope(ctx, receiverName), methodName, arguments.size());
+                }
             }
 
             // Extract generic type bindings from objectClassName if it's a generic instantiation

@@ -184,6 +184,15 @@ namespace vm::compiler::visitors
         // Such a call never names a method, whatever the class calls its own.
         const bool callsImport = functionName != node->getFunctionName() && functionName == node->getImportedName();
 
+        // The class's own instance method, called on `this`.
+        if (!callsImport &&
+            types::UnqualifiedCallTarget::instanceMethod(ctx.currentClassNode, ctx.inInstanceMethod,
+                                                         functionName, arguments.size()))
+        {
+            emitOwnInstanceMethodCall(node, functionName, arguments);
+            return std::monostate{};
+        }
+
         // Resolve overload FIRST for regular function calls — generic type binding
         // setup needs the mangled name to find the correct metadata.
         std::string resolvedFunctionName = functionName;
@@ -193,8 +202,9 @@ namespace vm::compiler::visitors
             // overload's metadata, like a free generic function call.
             resolvedFunctionName = resolveStaticCallMetadataName(node, functionName);
         }
-        else if (callsImport || !(ctx.inInstanceMethod || ctx.inStaticMethod))
+        else
         {
+            // MYT-721: inside a class too (the last registered overload ran there).
             bool hasGenericTypeArgs = node->hasGenericTypeArguments();
             std::vector<std::string> genericTypeArgs = hasGenericTypeArgs ? node->getGenericTypeArguments() : std::vector<std::string>{};
             resolvedFunctionName = overloadResolver->resolveFunctionOverload(
@@ -240,10 +250,6 @@ namespace vm::compiler::visitors
         if (functionName.find("::") != std::string::npos)
         {
             emitStaticMethodCall(node, functionName, arguments);
-        }
-        else if (!callsImport && (ctx.inInstanceMethod || ctx.inStaticMethod) && ctx.currentClassNode)
-        {
-            emitMethodCallInClassContext(node, functionName, arguments);
         }
         else
         {

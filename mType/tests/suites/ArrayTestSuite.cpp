@@ -734,5 +734,13 @@ namespace tests::testSuite
                         passPath + "myt655ElementKinds.mt");
         addOutputVerificationTest("MYT-655 Rows Of A Multi-Dimensional Array Start Null",
                         passPath + "myt655MultiDimensionalRows.mt");
+
+        // === MYT-723: Object's methods on an array receiver ===
+        addOutputVerificationTest("MYT-723 Object Methods On An Array",
+                        passPath + "myt723ObjectMethodsOnArray.mt");
+        addTestFromFile("MYT-723 Unknown Method On An Array",
+                        errorPath + "myt723UnknownArrayMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'nope' not found");
     }
 }

@@ -1,6 +1,7 @@
 #include "NullableValueCheck.hpp"
 #include "CompilerContext.hpp"
 #include "GenericScopeHelper.hpp"
+#include "../types/NullableSpelling.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
@@ -22,16 +23,22 @@ namespace vm::compiler::visitors
         {
             return;
         }
-        if (!ctx.typeInference.inferExpressionNullable(value))
+        if (!ctx.typeInference.inferExpressionNullable(value) && !isNullBranchIntoPrimitive(value, target))
         {
             return;
         }
         // A primitive cannot be declared `?` (MT-E0005), so that advice is left out.
-        const bool primitive = target == "int" || target == "float" || target == "bool" || target == "string";
+        const bool primitive = types::NullableSpelling::isPrimitive(target);
         throw errors::TypeException(
             "Cannot assign nullable value to non-nullable type '" + target + "'. " +
             (primitive ? std::string("Add a null check first.")
                        : "Add a null check, or use '" + target + "?' to make it nullable."),
             location);
+    }
+
+    bool NullableValueCheck::isNullBranchIntoPrimitive(ast::ASTNode* value, const std::string& targetTypeName)
+    {
+        return types::NullableSpelling::isPrimitive(targetTypeName) &&
+               types::TypeInferenceEngine::hasNullLiteralBranch(value);
     }
 }

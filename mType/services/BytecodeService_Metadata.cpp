@@ -275,17 +275,7 @@ namespace services
 
         for (const auto& ctorMeta : constructors)
         {
-            std::vector<std::pair<std::string, value::ParameterType>> params;
-
-            for (size_t i = 0; i < ctorMeta.parameterNames.size(); ++i)
-            {
-                // The `?` is a flag, as in source: in the class name it made the
-                // link name `S::<init>/Apple?`, which has no bytecode (MYT-728).
-                const std::string& recorded = ctorMeta.parameterTypes[i];
-                auto type = ::types::RecordedType::parameterType(recorded);
-                type.nullable = ::types::TypeConversionUtils::isNullableType(recorded);
-                params.emplace_back(ctorMeta.parameterNames[i], std::move(type));
-            }
+            const auto params = LoadedDefinitionFacts::constructorParameters(ctorMeta);
 
             // MYT-611: the declared access (every loaded constructor was public).
             auto ctorDef = std::make_shared<ConstructorDefinition>(

@@ -12,6 +12,8 @@
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../ast/nodes/functions/ReturnNode.hpp"
 #include "ArrayLiteralRetype.hpp"
+#include "NullableValueCheck.hpp"
+#include "../types/NullableSpelling.hpp"
 #include "BoxUnboxing.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "NumericWidening.hpp"
@@ -113,11 +115,14 @@ namespace vm::compiler::visitors
             bool skipForGeneric =
                 ::types::TypeConversionUtils::isGenericTypeParameter(expectedReturnType)
                 && isGenericParamWithPossiblyNullableInstantiation(expectedReturnType);
-            if (!returnTypeNullable && !skipForGeneric && ctx.typeInference.inferExpressionNullable(returnValue))
+            if (!returnTypeNullable && !skipForGeneric &&
+                (ctx.typeInference.inferExpressionNullable(returnValue) ||
+                 NullableValueCheck::isNullBranchIntoPrimitive(returnValue, validationReturnType)))
             {
                 throw errors::TypeException(
                     "Cannot return nullable value from function with non-nullable return type '" +
-                    expectedReturnType + "'. Use '" + expectedReturnType + "?' to allow null returns.",
+                    expectedReturnType + "'. Use " + types::NullableSpelling::of(expectedReturnType) +
+                    " to allow null returns.",
                     node->getLocation()
                 );
             }
