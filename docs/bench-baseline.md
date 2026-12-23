@@ -368,7 +368,7 @@ A/B of a scratch build of the commit before this work against a scratch build of
 | `interface_dispatch_collections_hot` | 292.76 | 316.36 | 1.081 | 0.048 |
 | `reflection_field_getset_hot` | 427.31 | 467.96 | 1.095 | 0.008 |
 
-- **Interpreter.** All 92 benchmarks with `--no-jit`, 3 rounds, on the build before the last fix: most are 2 to 14 % faster, none more than 4 % slower (`value_class_array_field_write` +3.9 %, `polymorphic_field_hot` +2.1 %).
+- **Interpreter.** All 94 benchmarks with `--no-jit`, 3 rounds, on the build before the last fix: most are 2 to 14 % faster, none more than 4 % slower (`value_class_array_field_write` +3.9 %, `polymorphic_field_hot` +2.1 %).
 - **JIT, slower rows.** The nine rows above 1.03 are real at 5 rounds. Runs of intermediate builds show the cost growing over several merges; it is not attributed to single changes. Likely parts, not measured apart: access checks of compiled calls, compiled code kept per program, and the test for an overridden `iterator()` at each for-each. Filed as MYT-745.
 - **Found and fixed here.** `object_native_methods_hot` read +11 %: the access check looked the method up a second time on every inline cache miss, and Object's native methods always miss. With one lookup it is level.
 
