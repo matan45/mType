@@ -1,0 +1,9 @@
+<Project Name="InterfaceClash" Version="1.0.0">
+  <Source>
+    <Include>src/InterfaceClash.mt</Include>
+  </Source>
+  <Output Directory="build" />
+  <Dependencies>
+    <Package Name="KindLib" Version="1.0.0" />
+  </Dependencies>
+</Project>

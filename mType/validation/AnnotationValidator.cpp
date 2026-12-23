@@ -140,6 +140,11 @@ namespace validation
             validateEntryPointAnnotation(classDefinition, location);
         }
 
+        if (auto builderAnnotation = classDefinition->getAnnotation("Builder"))
+        {
+            validateBuilderAnnotation(*classDefinition, builderAnnotation->getLocation());
+        }
+
         std::shared_ptr<ClassDefinition> parentClass = nullptr;
         if (classDefinition->hasParentClass())
         {

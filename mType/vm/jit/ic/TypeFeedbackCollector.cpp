@@ -20,11 +20,11 @@ namespace vm::jit::ic
         return ObservedType::MIXED;
     }
 
-    void TypeFeedbackCollector::recordBinaryOp(size_t instructionOffset,
+    void TypeFeedbackCollector::recordBinaryOp(bytecode::SiteKey site,
                                                 const value::Value& left,
                                                 const value::Value& right)
     {
-        TypeFeedback& feedback = icTable.getTypeFeedback(instructionOffset);
+        TypeFeedback& feedback = icTable.getTypeFeedback(site);
 
         if (feedback.specialized) return; // Already specialized, stop profiling
 
@@ -51,11 +51,11 @@ namespace vm::jit::ic
         ++feedback.executionCount;
     }
 
-    bool TypeFeedbackCollector::shouldSpecialize(size_t instructionOffset) const
+    bool TypeFeedbackCollector::shouldSpecialize(bytecode::SiteKey site) const
     {
-        if (!icTable.hasTypeFeedback(instructionOffset)) return false;
+        if (!icTable.hasTypeFeedback(site)) return false;
 
-        const TypeFeedback& feedback = const_cast<InlineCacheTable&>(icTable).getTypeFeedback(instructionOffset);
+        const TypeFeedback& feedback = const_cast<InlineCacheTable&>(icTable).getTypeFeedback(site);
         if (feedback.specialized) return false;
         if (feedback.executionCount < SPECIALIZATION_THRESHOLD) return false;
 
@@ -66,14 +66,14 @@ namespace vm::jit::ic
                feedback.rightType != ObservedType::MIXED;
     }
 
-    std::pair<ObservedType, ObservedType> TypeFeedbackCollector::getDominantTypes(size_t instructionOffset) const
+    std::pair<ObservedType, ObservedType> TypeFeedbackCollector::getDominantTypes(bytecode::SiteKey site) const
     {
-        if (!icTable.hasTypeFeedback(instructionOffset))
+        if (!icTable.hasTypeFeedback(site))
         {
             return {ObservedType::NONE, ObservedType::NONE};
         }
 
-        const TypeFeedback& feedback = const_cast<InlineCacheTable&>(icTable).getTypeFeedback(instructionOffset);
+        const TypeFeedback& feedback = const_cast<InlineCacheTable&>(icTable).getTypeFeedback(site);
         return {feedback.leftType, feedback.rightType};
     }
 }

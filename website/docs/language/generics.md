@@ -63,6 +63,8 @@ class Utils {
 Constrain a type parameter with `extends`:
 
 ```mtype
+import * from "lib/interfaces/Comparable.mt";
+
 class SortedList<T extends Comparable<T>> {
     // T is guaranteed to provide a compareTo(T) method
 }
@@ -84,6 +86,36 @@ function <T extends Animal> talk(T one): string {
 
 To call a method that only some type arguments have, test and cast first:
 `if (one isClassOf Animal) { Animal a = (Animal) one; ... }`.
+
+Every type written in a program is checked against the bounds of the class or interface it instantiates: `extends` and `implements` clauses, `new`, casts, and member, parameter, return and variable types.
+
+```mtype
+class Pear { }
+SortedList<Pear>? list = null;
+// compile error: Type argument 'Pear' of 'SortedList<Pear>' does not satisfy 'T extends Comparable<T>'
+```
+
+An argument satisfies a bound when it is the bound itself or a subtype with the same type arguments. A type parameter satisfies it through its own bounds: `class Titles<U extends Named> extends Box<U>` needs the `extends Named`. `?` is ignored. A bound that names no known type is a compile error.
+
+The type arguments of a *call* to a bounded generic function or method (`max<Pear>(a, b)`) are not checked yet.
+
+## Nullable Type Arguments
+
+A type argument may be nullable. Inside `Holder<Apple?>`, `T` is `Apple?`: null is accepted where a `T` goes in, and a `T` that comes out needs a null check:
+
+```mtype
+Holder<Apple?> h = new Holder<Apple?>(null);
+h.set(new Apple());
+print(h.get().grams);        // compile error: nullable receiver
+Apple? a = h.get();
+if (a != null) { print(a.grams); }
+```
+
+The same holds for the type arguments of a call: `id<Apple?>(null)` is an `Apple?`.
+
+With `Holder<Apple>`, `h.set(null)` is a compile error. A for-each over an `Iterable<Apple?>` still accepts a loop variable declared `Apple`: declare it `Apple?` to have it checked.
+
+The `?` is a compile-time check only: `Holder<Apple?>` and `Holder<Apple>` are the same class at run time, and one can be assigned to the other.
 
 ## Type Inference Caveats
 

@@ -36,6 +36,8 @@ namespace project::mtclib
         // library's bytecode uses. When that name is already taken by a
         // definition of the same library, the alias names that one; when it
         // is another library's, the new definition has its alias only.
+        // MYT-718: throws, before anything is registered, when a name (its
+        // alias, if it has one) is a type of the other kind.
         static void registerLibrarySymbols(
             const MtcLibProgram& library,
             std::shared_ptr<environment::Environment> environment,

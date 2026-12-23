@@ -275,7 +275,7 @@ namespace vm::jit
 
     // MYT-322: minimum callee instruction count required to take the direct
     // JIT-to-JIT function dispatch path through jit_call_function_direct.
-    // Smaller callees stay on callFunctionFromJitDirect's mini-interpret path:
+    // Smaller callees stay on callFunctionFromJit's mini-interpret path:
     // their bodies fit in a handful of opcodes and the per-call cost is
     // dominated by asmjit's cc.new_stack prologue (the cause of the original
     // MYT-321 +56% generic_dispatch_hot.mt regression). Tuned against
@@ -349,14 +349,12 @@ namespace vm::jit
     int64_t jit_instanceof(const value::Value* val, JitContext* ctx,
                            const vm::bytecode::BytecodeProgram* prog,
                            uint32_t typeIndex);
-    // MYT-228 / MYT-601: INSTANCEOF_TYPEPARAM JIT helper. Resolves the
-    // type-param name with the interpreter's call-stack walk
-    // (TypeExecutor::resolveTypeParameter), then runs the interpreter's
-    // name-based instanceof. An unbound parameter stashes the interpreter's
+    // MYT-228 / MYT-601: INSTANCEOF_TYPEPARAM JIT helper: the interpreter's
+    // TypeExecutor::isInstanceOfBoundType. An unbound parameter stashes the interpreter's
     // error on ctx->pendingException.
     int64_t jit_instanceof_typeparam(const value::Value* val,
                                       JitContext* ctx,
-                                      uint32_t paramNameIndex);
+                                      uint32_t typeIndex);
     // MYT-608: kJitOk, or kJitFault with the interpreter's cast error pending.
     int64_t jit_cast(value::Value* dest, const value::Value* src, JitContext* ctx,
                      const vm::bytecode::BytecodeProgram* prog, uint32_t typeIndex,

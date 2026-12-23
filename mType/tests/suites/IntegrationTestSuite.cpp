@@ -940,7 +940,7 @@ namespace tests::testSuite
         // MYT-322 regression: free-function direct JIT-to-JIT dispatch.
         // Warms two function callees — one above MIN_DIRECT_CALL_INSTRUCTION_
         // COUNT (routes through jit_call_function_direct's pre-cached IC
-        // fields), one below (stays on the cheaper callFunctionFromJitDirect
+        // fields), one below (stays on the cheaper callFunctionFromJit
         // mini-interpret path). Also exercises pendingException propagation
         // across the direct-dispatch boundary by throwing from a large
         // callee. Result correctness is the signal — perf is covered by the

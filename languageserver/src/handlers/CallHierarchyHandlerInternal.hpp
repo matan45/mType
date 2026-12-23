@@ -24,6 +24,7 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -321,7 +322,32 @@ inline std::string groupKey(const std::string& kind, const std::string& classNam
 // the call (empty if the call is in a top-level function).
 struct ResolvedTarget {
     std::string kind, className, name;
+    bool isStatic = false;  // set for a bare call only; others show it in the node
 };
+
+// MYT-718 — the method of `enclosingClass`, or the nearest one of an ancestor,
+// that a bare `m(...)` calls; it wins over a free function. By name and arity:
+// whether the caller itself is static is not looked at.
+inline std::optional<ResolvedTarget> bareCallMethod(DocumentManager* mgr, const std::string& enclosingClass,
+                                                    const nf::FunctionCallNode& call) {
+    std::unordered_set<std::string> visited;
+    std::string current = enclosingClass;
+    while (!current.empty() && visited.insert(current).second) {
+        auto [cls, uri] = findClassEverywhere(mgr, current);
+        if (!cls) break;
+        for (const auto* method : collectMethodsByName(cls, call.getFunctionName())) {
+            const bool visible = current == enclosingClass
+                || method->getAccessModifier() != ::ast::AccessModifier::PRIVATE;
+            if (visible && method->getParameterCount() == call.getArgumentCount()) {
+                return ResolvedTarget{kKindMethod, current, method->getName(), method->getIsStatic()};
+            }
+        }
+        if (!cls->hasParentClass()) break;
+        current = analysis::TypeHierarchy::baseName(cls->getParentClassName());
+    }
+    return std::nullopt;
+}
+
 inline std::vector<ResolvedTarget> resolveCall(::ast::ASTNode* call,
                                                 DocumentManager* mgr,
                                                 const std::string& enclosingClass) {
@@ -334,6 +360,10 @@ inline std::vector<ResolvedTarget> resolveCall(::ast::ASTNode* call,
         std::size_t scope = fnName.rfind("::");
         if (scope != std::string::npos) {
             out.push_back({kKindMethod, fnName.substr(0, scope), fnName.substr(scope + 2)});
+            return out;
+        }
+        if (auto method = bareCallMethod(mgr, enclosingClass, *fc)) {
+            out.push_back(std::move(*method));
             return out;
         }
         out.push_back({kKindFunction, "", fnName});

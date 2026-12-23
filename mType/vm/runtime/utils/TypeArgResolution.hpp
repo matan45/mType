@@ -118,6 +118,14 @@ namespace vm::runtime::utils
         }
     }
 
+    // "T" or "Box", not "Box<T>" or "T[]".
+    inline bool isBareTypeName(const std::string& typeText)
+    {
+        return !typeText.empty() && std::all_of(typeText.begin(), typeText.end(), [](char c) {
+            return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+        });
+    }
+
     // MYT-603: resolve a ForwardFromCaller type argument against the caller's
     // frame. A bare name ("T") resolves like resolveTypeParamInFrame. In a
     // composite ("T[]", "Bx<T>", "Pair<T, Tag>") every identifier bound in
@@ -135,12 +143,7 @@ namespace vm::runtime::utils
             return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
         };
 
-        bool bareName = !rawValue.empty();
-        for (char c : rawValue)
-        {
-            bareName = bareName && isIdentifierChar(c);
-        }
-        if (bareName)
+        if (isBareTypeName(rawValue))
         {
             if (const auto* resolved = resolveTypeParamInFrame(frame, rawValue))
             {

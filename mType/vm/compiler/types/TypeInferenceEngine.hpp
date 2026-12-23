@@ -182,6 +182,11 @@ namespace vm::compiler::types
         // static call inside a class is "S::m" (UnqualifiedCallTarget).
         std::string callNameInContext(ast::FunctionCallNode* funcCall) const;
 
+        // MYT-718: `this.m(...)` for a bare call of an instance method, the
+        // class's own or an inherited one; the bare call has that call's type.
+        // nullptr for a static method, a function, or outside an instance method.
+        ast::MethodCallNode* callOnThis(ast::FunctionCallNode* funcCall) const;
+
         // MYT-721: the mangled name ("h/string") of the overload a call to an
         // overloaded free function resolves to; the bare name, which holds
         // whichever overload registered last, when it is not overloaded or
@@ -394,6 +399,22 @@ namespace vm::compiler::types
                                                           ast::MethodCallNode* methodCall) const;
         bool inferMethodCallNullable(ast::MethodCallNode* methodCall) const;
         bool inferMemberAccessNullable(ast::MemberAccessNode* memberAccess) const;
+
+        // MYT-727: a member of type `T` may be null on a `Holder<Apple?>`. The
+        // declared type is read through the receiver (applyReceiverTypeArguments);
+        // only the outer `?` counts.
+        bool memberTypeNullable(const std::string& declaredType, const std::string& receiverType,
+                                const std::string& ownerClass) const;
+        bool methodResultNullable(const runtimeTypes::klass::MethodDefinition& method,
+                                  const std::string& receiverType, const std::string& ownerClass) const;
+        bool fieldNullable(const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
+                           const std::string& receiverType, const std::string& fieldName) const;
+        // `super.f` and `super.m(...)`, seen through the `extends` clause.
+        bool superMemberNullable(const ast::ASTNode* node) const;
+        // `await p`: null when the promise is, or when it is a Promise<X?>.
+        bool awaitedValueNullable(ast::ASTNode* promise) const;
+        const bytecode::BytecodeProgram::FunctionMetadata* nullableOverloadMetadata(
+            const std::string& qualifiedName) const;
 
         // The type and class name of the binary operations inferred during
         // one outermost inference of a binary operation. Inferring `a + b`

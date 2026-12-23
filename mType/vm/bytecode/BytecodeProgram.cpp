@@ -1,4 +1,5 @@
 #include "BytecodeProgram.hpp"
+#include <atomic>
 #include <cstddef>
 #include <stdexcept>
 
@@ -122,6 +123,12 @@ namespace vm::bytecode
     // === BytecodeProgram ===
 
     BytecodeProgram::BytecodeProgram() : entryPoint(0) {}
+
+    uint32_t BytecodeProgram::Identity::next() noexcept
+    {
+        static std::atomic<uint32_t> last{0};
+        return ++last;
+    }
 
     BytecodeProgram BytecodeProgram::clone() const
     {

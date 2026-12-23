@@ -12,20 +12,10 @@
 namespace vm::runtime
 {
     value::Value VirtualMachine::callFunctionFromJit(const std::string& funcName,
+                                                      const utils::FunctionOwner& owner,
                                                       std::span<const value::Value> args)
     {
-        auto funcMeta = program->getFunction(funcName);
-        if (!funcMeta)
-        {
-            throw std::runtime_error("JIT interpreter fallback: function not found: " + funcName);
-        }
-        return callFunctionFromJitDirect(funcName, funcMeta, args);
-    }
-
-    value::Value VirtualMachine::callFunctionFromJitDirect(const std::string& funcName,
-                                                            const bytecode::BytecodeProgram::FunctionMetadata* funcMeta,
-                                                            std::span<const value::Value> args)
-    {
+        const bytecode::BytecodeProgram* savedProgram = executionCtx->program;
         size_t savedIP = instructionPointer;
         size_t savedCallStackDepth = callStack.size();
         size_t savedStackSize = stackManager->size();
@@ -34,7 +24,7 @@ namespace vm::runtime
         {
             stackManager->push(arg);
         }
-        for (size_t i = args.size(); i < funcMeta->localCount; ++i)
+        for (size_t i = args.size(); i < owner.metadata->localCount; ++i)
         {
             stackManager->push(std::monostate{});
         }
@@ -43,11 +33,13 @@ namespace vm::runtime
         frame.returnAddress = savedIP;
         frame.frameBase = savedStackSize;
         frame.localBase = savedStackSize;
-        frame.functionName = program->internFrameName(funcName);
+        frame.functionName = owner.program->internFrameName(funcName);
         frame.thisInstance = nullptr;
+        frame.programIndex = owner.programIndex;
         pushCallFrame(std::move(frame));
 
-        instructionPointer = funcMeta->startOffset;
+        executionCtx->program = owner.program;
+        instructionPointer = owner.metadata->startOffset;
 
         // Set the flag so any CALL inside the fallback mini-interpret routes
         // through handleCall (interpreter) instead of re-spawning a nested
@@ -60,9 +52,7 @@ namespace vm::runtime
         } guard{ this, inJitFallbackInterpreter };
         inJitFallbackInterpreter = true;
 
-        return runJitMiniInterpret(savedIP, savedCallStackDepth, savedStackSize,
-                                    /*savedProgram=*/nullptr,
-                                    /*switchedProgram=*/false);
+        return runJitMiniInterpret(savedIP, savedCallStackDepth, savedStackSize, savedProgram);
     }
 
     namespace
@@ -119,6 +109,15 @@ namespace vm::runtime
         }
     }
 
+    utils::FunctionOwner VirtualMachine::methodOwner(const std::string& qualifiedName) const
+    {
+        // The frame's program: a compiled function called by one of another
+        // program runs without executionCtx->program changing.
+        const size_t index = callStack.empty() ? 0 : callStack.back().programIndex;
+        const auto* caller = index < loadedPrograms.size() ? loadedPrograms[index] : executionCtx->program;
+        return utils::findFunctionOwner(qualifiedName, caller, index, loadedPrograms);
+    }
+
     value::Value VirtualMachine::callMethodFromJit(
         std::shared_ptr<runtimeTypes::klass::ObjectInstance> instance,
         const std::string& methodName,
@@ -133,9 +132,8 @@ namespace vm::runtime
         size_t argCount = args.size();
 
         auto lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount);
-        const auto* funcMetadata = lookupResult.method
-            ? program->getFunction(lookupResult.qualifiedName) : nullptr;
-        if (!funcMetadata)
+        const auto owner = lookupResult.method ? methodOwner(lookupResult.qualifiedName) : utils::FunctionOwner{};
+        if (!owner.metadata)
         {
             value::Value native;
             if (tryNativeObjectMethod(value::Value(instance), *instance, methodName, args,
@@ -146,7 +144,7 @@ namespace vm::runtime
             throwMethodNotRunnable(lookupResult, methodName, argCount, *classDef);
         }
 
-        return callMethodFromJitDirect(instance, lookupResult.qualifiedName, funcMetadata, args);
+        return callMethodFromJitDirect(instance, lookupResult.qualifiedName, owner.metadata, args, owner.program);
     }
 
     value::Value VirtualMachine::callMethodFromJit(
@@ -174,9 +172,8 @@ namespace vm::runtime
             size_t argCount = args.size();
 
             auto lookupResult = classDef->findInstanceMethodForCallNameCached(methodName, argCount);
-            const auto* funcMetadata = lookupResult.method
-                ? program->getFunction(lookupResult.qualifiedName) : nullptr;
-            if (!funcMetadata)
+            const auto owner = lookupResult.method ? methodOwner(lookupResult.qualifiedName) : utils::FunctionOwner{};
+            if (!owner.metadata)
             {
                 value::Value native;
                 if (tryNativeObjectMethod(receiver, *raw, methodName, args,
@@ -186,7 +183,7 @@ namespace vm::runtime
                 }
                 throwMethodNotRunnable(lookupResult, methodName, argCount, *classDef);
             }
-            return callMethodFromJitDirect(receiver, lookupResult.qualifiedName, funcMetadata, args);
+            return callMethodFromJitDirect(receiver, lookupResult.qualifiedName, owner.metadata, args, owner.program);
         }
 
         if (!value::isValueObject(receiver))
@@ -237,19 +234,9 @@ namespace vm::runtime
         // the correct bytecode.
         const bytecode::BytecodeProgram* savedProgram = executionCtx->program;
         size_t calleeProgramIndex = callStack.empty() ? 0 : callStack.back().programIndex;
-        bool switchedProgram = false;
-        if (calleeProgram && calleeProgram != savedProgram)
+        if (calleeProgram)
         {
-            for (size_t i = 0; i < loadedPrograms.size(); ++i)
-            {
-                if (loadedPrograms[i] == calleeProgram)
-                {
-                    calleeProgramIndex = i;
-                    break;
-                }
-            }
-            executionCtx->program = calleeProgram;
-            switchedProgram = true;
+            calleeProgramIndex = indexOfProgram(calleeProgram);
         }
 
         // Defining class is the prefix of the qualified name (matches the
@@ -299,10 +286,13 @@ namespace vm::runtime
         frame.programIndex = calleeProgramIndex;
         pushCallFrame(std::move(frame));
 
+        if (calleeProgram)
+        {
+            executionCtx->program = calleeProgram;
+        }
         instructionPointer = funcMetadata->startOffset;
 
-        return runJitMiniInterpret(savedIP, savedCallStackDepth, savedStackSize,
-                                    savedProgram, switchedProgram);
+        return runJitMiniInterpret(savedIP, savedCallStackDepth, savedStackSize, savedProgram);
     }
 
     value::Value VirtualMachine::callMethodFromJitDirect(
@@ -368,19 +358,9 @@ namespace vm::runtime
 
         const bytecode::BytecodeProgram* savedProgram = executionCtx->program;
         size_t calleeProgramIndex = callStack.empty() ? 0 : callStack.back().programIndex;
-        bool switchedProgram = false;
-        if (calleeProgram && calleeProgram != savedProgram)
+        if (calleeProgram)
         {
-            for (size_t i = 0; i < loadedPrograms.size(); ++i)
-            {
-                if (loadedPrograms[i] == calleeProgram)
-                {
-                    calleeProgramIndex = i;
-                    break;
-                }
-            }
-            executionCtx->program = calleeProgram;
-            switchedProgram = true;
+            calleeProgramIndex = indexOfProgram(calleeProgram);
         }
 
         std::string definingClassName = raw->getClassDefinition()->getName();
@@ -423,9 +403,12 @@ namespace vm::runtime
         frame.programIndex = calleeProgramIndex;
         pushCallFrame(std::move(frame));
 
+        if (calleeProgram)
+        {
+            executionCtx->program = calleeProgram;
+        }
         instructionPointer = funcMetadata->startOffset;
 
-        return runJitMiniInterpret(savedIP, savedCallStackDepth, savedStackSize,
-                                    savedProgram, switchedProgram);
+        return runJitMiniInterpret(savedIP, savedCallStackDepth, savedStackSize, savedProgram);
     }
 }

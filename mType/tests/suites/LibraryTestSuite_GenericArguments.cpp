@@ -1,0 +1,65 @@
+#include "LibraryTestSuite.hpp"
+#include <stdexcept>
+#include <string>
+#include "../testFramework/LibraryStubConsumer.hpp"
+#include "../../services/ScriptAPI.hpp"
+#include "../../vm/bytecode/BytecodeProgram.hpp"
+
+// Generic library classes seen from a program compiled against the .mtcLib:
+// type arguments in overrides (MYT-732), nullable type arguments (MYT-727),
+// members Lombok generates (MYT-728), bounds (MYT-731).
+namespace tests::testSuite
+{
+    using namespace testFramework;
+
+    namespace
+    {
+        const std::string kLibrary = "mType/tests/testFiles/library/pass/genericArgumentsLibrary.mt";
+        const std::string kConsumers = "mType/tests/testFiles/library/consumers/genericArguments/";
+
+        // `expectedError` is a part of the message, or "" for a program that compiles.
+        void requireOutcome(const std::string& consumer, const std::string& expectedError)
+        {
+            const std::string error = compileAgainstStubs(compiledLibrary(kLibrary), kConsumers + consumer);
+            const bool asExpected =
+                expectedError.empty() ? error.empty() : error.find(expectedError) != std::string::npos;
+            if (!asExpected)
+            {
+                throw std::runtime_error(consumer + ": expected " +
+                                         (expectedError.empty() ? "no error" : "'" + expectedError + "'") +
+                                         ", got '" + error + "'");
+            }
+        }
+    }
+
+    void LibraryTestSuite::setupGenericArgumentTests()
+    {
+        const auto add = [this](const std::string& name, const std::string& consumer, const std::string& expectedError) {
+            addCallbackTest(name, "", [consumer, expectedError](services::ScriptAPI&) {
+                requireOutcome(consumer, expectedError);
+            });
+        };
+
+        add("MYT-732 Overrides of a library class's generic methods", "overrideForms.mt", "");
+        add("MYT-732 Override of a library method with another type argument", "overrideMismatch.mt",
+            "Method parameter type invariance violation in class 'Sub': method 'take'");
+        add("MYT-732 Final library method overridden through a type parameter", "overrideFinal.mt",
+            "Cannot override final method 'keep' from class 'LibTray' in class 'Sub'");
+        add("MYT-732 Override of a library method returns an unrelated class", "overrideReturn.mt",
+            "has return type 'Bag<Pear>' but parent method has return type 'Bag<Apple>'");
+
+        add("MYT-727 Null through a library class with a nullable type argument", "nullableBinding.mt", "");
+        add("MYT-727 Nullable result of a library method is checked", "nullableUnchecked.mt",
+            "Cannot access field 'grams' on nullable receiver");
+        add("MYT-727 Null to a library class with a non-null type argument", "nullToNonNull.mt",
+            "Cannot pass nullable value to non-nullable parameter 1 of 'set'");
+
+        add("MYT-728 Generated members of a generic library class", "lombokGeneric.mt", "");
+        add("MYT-728 Generated constructor of a library class checks its arguments", "lombokGenericMismatch.mt",
+            "expects Apple but got Pear");
+
+        add("MYT-731 Bound of a library class satisfied", "boundSatisfied.mt", "");
+        add("MYT-731 Bound of a library class violated", "boundViolated.mt",
+            "Type argument 'Apple' of 'LibBounded<Apple>' does not satisfy 'T extends LibNamed'");
+    }
+}

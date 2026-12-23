@@ -477,7 +477,7 @@ namespace vm::jit
             && !s.currentCompilingFn.empty()
             && s.codeCache)
         {
-            s.codeCache->registerInlineEdge(calleeHandle, s.currentCompilingFn);
+            s.codeCache->registerInlineEdge(s.program.id(), calleeHandle, s.currentCompilingFn);
         }
         return true;
     }

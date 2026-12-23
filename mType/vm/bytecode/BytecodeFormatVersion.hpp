@@ -41,5 +41,9 @@ namespace vm::bytecode
     //       - MYT-729 ARRAY_GET_ALIAS and the four RESERVED_ARRAY_* slots are
     //         gone, so every later opcode has another number; NEW_ARRAY and
     //         NEW_ARRAY_MULTI have no plain-storage operand.
+    //       - MYT-721 NEW_OBJECT, NEW_STACK, NEW_VALUE_OBJECT,
+    //         SUPER_CONSTRUCTOR and THIS_CONSTRUCTOR may name the constructor
+    //         they run (a third operand, its type signature), when the class
+    //         has several with that many parameters.
     inline constexpr uint32_t BYTECODE_FORMAT_VERSION = 21;
 }

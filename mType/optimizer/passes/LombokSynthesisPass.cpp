@@ -75,7 +75,9 @@ namespace optimizer::passes
         const bool wantToString = data || classNode->hasAnnotation("ToString");
         const bool wantNoArgs = classNode->hasAnnotation("NoArgsConstructor");
         const bool wantAllArgs = classNode->hasAnnotation("AllArgsConstructor");
-        const bool wantBuilder = classNode->hasAnnotation("Builder");
+        // A builder creates its class: AnnotationValidator rejects @Builder on
+        // an abstract one.
+        const bool wantBuilder = classNode->hasAnnotation("Builder") && !classNode->isAbstract();
 
         const auto own = LombokPolicy::collectOwnInstanceFields(classNode);
         // MYT-498: inherited fields of a generic parent come back seen through

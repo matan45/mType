@@ -283,7 +283,8 @@ namespace tests::testSuite
         // An alias is replaced by the imported name while its file is parsed,
         // so nothing in the bytecode depends on it.
         const std::string aliasPass = "mType/tests/testFiles/import/pass/alias/";
-        for (const char* script : {"aliasEverywhere", "aliasFunctions", "aliasOwnInEachFile"})
+        for (const char* script : {"aliasEverywhere", "aliasFunctions", "aliasOwnInEachFile",
+                                   "aliasIsNoInheritedMethod"})
         {
             const std::string path = aliasPass + script + ".mt";
             addOutputVerificationTest(std::string("Import Alias - ") + script, path);
@@ -344,6 +345,15 @@ namespace tests::testSuite
                         "mType/tests/testFiles/import/error/importDuplicateInterface.mt",
                         TestType::ERROR_EXPECTED,
                         "Duplicate interface declaration: 'Shape' has already been declared as an interface");
+        // MYT-718: a class and an interface share one namespace, as in one file.
+        for (const char* script : {"myt718ClassAndInterfaceImported", "myt718ClassNamedLikeImportedInterface",
+                                   "myt718InterfaceNamedLikeImportedClass"})
+        {
+            addTestFromFile(std::string("MYT-718 One Name For A Class And An Interface: ") + script,
+                            "mType/tests/testFiles/import/error/" + std::string(script) + ".mt",
+                            TestType::ERROR_EXPECTED,
+                            "Duplicate class declaration: 'Shape' has already been declared as an interface at ");
+        }
         addOutputVerificationTest("MYT-598 One Interface File Through A Diamond Import",
                         "mType/tests/testFiles/import/pass/importDiamondInterface.mt");
 

@@ -65,11 +65,11 @@ namespace services
 
         // Script parsing and setup helpers
         std::pair<std::unique_ptr<ast::ASTNode>, std::unique_ptr<ImportManager>> parseScriptFile(const std::string& filename);
-        void allowDeclaredSearchPaths(ImportManager& importManager) const;
         value::Value executeScriptAST(std::unique_ptr<ast::ASTNode> ast);
 
         // Constructor helper
         void initializeServices();
+        void createCompiler();
 
         // MYT-310 — cached so parseScriptFile() can configure the
         // per-script ImportManager with the same search paths / aliases
@@ -95,7 +95,7 @@ namespace services
 
         // MYT-310 — walk upward from the script's directory looking for an
         // ambient .mtproj; if found, merge workspace + mt_modules + <Alias>
-        // entries (via ProjectBuilder::buildMergedAliases) and call
+        // entries (project::mergedAliases) and call
         // applyImportConfig. Returns true when a project was found and
         // applied. Failures are swallowed (logged to stderr) so a broken
         // .mtproj does not block scripts that don't depend on its aliases.

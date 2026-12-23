@@ -1,0 +1,314 @@
+#include "TypeUseBoundsPass.hpp"
+#include <unordered_set>
+#include <utility>
+#include "../analysis/AstChildren.hpp"
+#include "../../../ast/GenericType.hpp"
+#include "../../../ast/GenericTypeParameter.hpp"
+#include "../../../ast/nodes/classes/ClassNode.hpp"
+#include "../../../ast/nodes/classes/ConstructorNode.hpp"
+#include "../../../ast/nodes/classes/FieldNode.hpp"
+#include "../../../ast/nodes/classes/InterfaceNode.hpp"
+#include "../../../ast/nodes/classes/MethodCallNode.hpp"
+#include "../../../ast/nodes/classes/MethodNode.hpp"
+#include "../../../ast/nodes/classes/NewNode.hpp"
+#include "../../../ast/nodes/classes/SuperConstructorCallNode.hpp"
+#include "../../../ast/nodes/expressions/ArrayCreationNode.hpp"
+#include "../../../ast/nodes/expressions/CastExpression.hpp"
+#include "../../../ast/nodes/expressions/InstanceOfExpression.hpp"
+#include "../../../ast/nodes/expressions/LambdaNode.hpp"
+#include "../../../ast/nodes/functions/FunctionCallNode.hpp"
+#include "../../../ast/nodes/functions/FunctionNode.hpp"
+#include "../../../ast/nodes/statements/AssignmentNode.hpp"
+#include "../../../ast/nodes/statements/CatchNode.hpp"
+#include "../../../ast/nodes/statements/ForEachNode.hpp"
+#include "../../../ast/nodes/statements/ImportNode.hpp"
+#include "../../../ast/nodes/statements/MatchCaseNode.hpp"
+#include "../../../ast/nodes/statements/ProgramNode.hpp"
+#include "../../../errors/TypeException.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
+
+namespace vm::compiler::validation
+{
+    namespace classes = ast::nodes::classes;
+    namespace expressions = ast::nodes::expressions;
+    namespace functions = ast::nodes::functions;
+    namespace statements = ast::nodes::statements;
+
+    namespace
+    {
+        void requireBoundsOnce(TypeUseBoundsPass& pass, ast::ASTNode* file, std::unordered_set<ast::ASTNode*>& visited)
+        {
+            auto* program = dynamic_cast<statements::ProgramNode*>(file);
+            if (!program || !visited.insert(file).second)
+            {
+                return;
+            }
+            for (const auto& statement : program->getStatements())
+            {
+                auto* import = dynamic_cast<statements::ImportNode*>(statement.get());
+                if (import && import->isResolved())
+                {
+                    requireBoundsOnce(pass, import->getImportedAST(), visited);
+                }
+            }
+            pass.run(program);
+        }
+    }
+
+    TypeUseBoundsPass::TypeUseBoundsPass(const environment::Environment& environment, Report report,
+                                         ReportUnknown reportUnknown)
+        : checker(environment), report(std::move(report)), reportUnknown(std::move(reportUnknown))
+    {
+    }
+
+    void TypeUseBoundsPass::requireBounds(const environment::Environment& environment, ast::ASTNode* root)
+    {
+        TypeUseBoundsPass pass(environment, [](const types::BoundViolation& violation,
+                                               const ast::SourceLocation& location) {
+            throw errors::TypeException(violation.message(), location);
+        }, [](const std::string& name, const ast::SourceLocation& location) {
+            throw errors::TypeException("Class or interface '" + name +
+                                        "' not found. Did you forget to import it?", location);
+        });
+        std::unordered_set<ast::ASTNode*> visited;
+        requireBoundsOnce(pass, root, visited);
+    }
+
+    void TypeUseBoundsPass::run(ast::ASTNode* root)
+    {
+        scope.clear();
+        replaced.clear();
+        visit(root);
+    }
+
+    void TypeUseBoundsPass::visit(ast::ASTNode* node)
+    {
+        if (!node)
+        {
+            return;
+        }
+        const size_t enclosing = replaced.size();
+        checkOwnTypes(node);
+        analysis::AstChildren::forEach(node, [this](ast::ASTNode* child) { visit(child); });
+        leaveParameters(enclosing);
+    }
+
+    void TypeUseBoundsPass::leaveParameters(size_t enclosing)
+    {
+        for (; replaced.size() > enclosing; replaced.pop_back())
+        {
+            auto& [name, outer] = replaced.back();
+            if (outer)
+            {
+                scope[name] = std::move(*outer);
+            }
+            else
+            {
+                scope.erase(name);
+            }
+        }
+    }
+
+    void TypeUseBoundsPass::checkOwnTypes(ast::ASTNode* node)
+    {
+        if (!checkTypeDeclaration(node) && !checkMember(node) && !checkStatement(node))
+        {
+            checkExpression(node);
+        }
+    }
+
+    bool TypeUseBoundsPass::checkTypeDeclaration(ast::ASTNode* node)
+    {
+        if (auto* declared = dynamic_cast<classes::ClassNode*>(node))
+        {
+            enterParameters(declared->getGenericParameters(), node->getLocation());
+            check(declared->getParentClassName(), node->getLocation());
+            checkAll(declared->getImplementedInterfaces(), node->getLocation());
+            return true;
+        }
+        if (auto* declared = dynamic_cast<classes::InterfaceNode*>(node))
+        {
+            enterParameters(declared->getGenericParameters(), node->getLocation());
+            checkAll(declared->getExtendedInterfaces(), node->getLocation());
+            // AstChildren lists no children for an interface: it has no bodies.
+            for (const auto& method : declared->getMethods())
+            {
+                visit(method.get());
+            }
+            return true;
+        }
+        return false;
+    }
+
+    template <typename Callable>
+    void TypeUseBoundsPass::checkSignature(const Callable& callable)
+    {
+        enterParameters(callable.getGenericTypeParameters(), callable.getLocation());
+        for (const auto& [name, type] : callable.getGenericParameters())
+        {
+            check(type.get(), callable.getLocation());
+        }
+        check(callable.getGenericReturnType().get(), callable.getLocation());
+    }
+
+    bool TypeUseBoundsPass::checkMember(ast::ASTNode* node)
+    {
+        if (auto* field = dynamic_cast<classes::FieldNode*>(node))
+        {
+            check(field->getGenericType().get(), node->getLocation());
+            return true;
+        }
+        if (auto* method = dynamic_cast<classes::MethodNode*>(node))
+        {
+            checkSignature(*method);
+            return true;
+        }
+        if (auto* function = dynamic_cast<functions::FunctionNode*>(node))
+        {
+            checkSignature(*function);
+            return true;
+        }
+        if (auto* constructor = dynamic_cast<classes::ConstructorNode*>(node))
+        {
+            for (const auto& [name, type] : constructor->getParametersWithTypes())
+            {
+                check(::types::TypeConversionUtils::getTypeDisplayName(type), node->getLocation());
+            }
+            visit(constructor->getSuperInitializer());
+            return true;
+        }
+        return false;
+    }
+
+    bool TypeUseBoundsPass::checkStatement(ast::ASTNode* node)
+    {
+        if (auto* assignment = dynamic_cast<statements::AssignmentNode*>(node))
+        {
+            check(assignment->getClassName(), node->getLocation());
+            return true;
+        }
+        if (auto* handler = dynamic_cast<statements::CatchNode*>(node))
+        {
+            check(handler->getExceptionType(), node->getLocation());
+            return true;
+        }
+        if (auto* loop = dynamic_cast<statements::ForEachNode*>(node))
+        {
+            check(loop->getVariableTypeInfo().className, node->getLocation());
+            return true;
+        }
+        if (auto* matched = dynamic_cast<statements::MatchCaseNode*>(node))
+        {
+            check(matched->getTypeName(), node->getLocation());
+            return true;
+        }
+        return false;
+    }
+
+    bool TypeUseBoundsPass::checkExpression(ast::ASTNode* node)
+    {
+        if (auto* created = dynamic_cast<classes::NewNode*>(node))
+        {
+            check(created->getClassName(), node->getLocation());
+        }
+        else if (auto* array = dynamic_cast<expressions::ArrayCreationNode*>(node))
+        {
+            check(array->getElementTypeInfo().className, node->getLocation());
+        }
+        else if (auto* cast = dynamic_cast<expressions::CastExpression*>(node))
+        {
+            check(cast->getTargetType(), node->getLocation());
+        }
+        else if (auto* test = dynamic_cast<expressions::InstanceOfExpression*>(node))
+        {
+            check(test->getTargetType(), node->getLocation());
+        }
+        else if (auto* lambda = dynamic_cast<expressions::LambdaNode*>(node))
+        {
+            for (const auto& parameter : lambda->getParameters())
+            {
+                check(parameter.type.get(), node->getLocation());
+            }
+        }
+        else if (auto* call = dynamic_cast<functions::FunctionCallNode*>(node))
+        {
+            checkAll(call->getGenericTypeArguments(), node->getLocation());
+        }
+        else if (auto* methodCall = dynamic_cast<classes::MethodCallNode*>(node))
+        {
+            checkAll(methodCall->getGenericTypeArguments(), node->getLocation());
+        }
+        else
+        {
+            return false;
+        }
+        return true;
+    }
+
+    void TypeUseBoundsPass::enterParameters(const std::vector<ast::GenericTypeParameter>& parameters,
+                                            const ast::SourceLocation& location)
+    {
+        std::unordered_set<std::string> declared;
+        for (const auto& parameter : parameters)
+        {
+            const auto outer = scope.find(parameter.name);
+            if (!declared.insert(parameter.name).second)
+            {
+                // `<T extends A, T extends B>`: T has both bounds.
+                outer->second.insert(outer->second.end(), parameter.constraints.begin(), parameter.constraints.end());
+                continue;
+            }
+            replaced.emplace_back(parameter.name,
+                                  outer == scope.end() ? std::nullopt : std::make_optional(outer->second));
+            scope[parameter.name] = parameter.constraints;
+        }
+        for (const auto& parameter : parameters)
+        {
+            for (const auto& bound : parameter.constraints)
+            {
+                checkBound(bound, location);
+            }
+        }
+    }
+
+    void TypeUseBoundsPass::checkBound(const std::string& bound, const ast::SourceLocation& location)
+    {
+        if (reportUnknown)
+        {
+            if (const auto name = checker.unknownName(bound, scope))
+            {
+                reportUnknown(*name, location);
+            }
+        }
+        check(bound, location);
+    }
+
+    void TypeUseBoundsPass::check(const std::string& type, const ast::SourceLocation& location)
+    {
+        // Most types take no arguments.
+        if (type.find('<') == std::string::npos)
+        {
+            return;
+        }
+        if (const auto violation = checker.check(type, scope))
+        {
+            report(*violation, location);
+        }
+    }
+
+    void TypeUseBoundsPass::check(const ast::GenericType* type, const ast::SourceLocation& location)
+    {
+        if (type)
+        {
+            check(type->toString(), location);
+        }
+    }
+
+    void TypeUseBoundsPass::checkAll(const std::vector<std::string>& types, const ast::SourceLocation& location)
+    {
+        for (const auto& type : types)
+        {
+            check(type, location);
+        }
+    }
+}

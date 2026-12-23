@@ -40,9 +40,16 @@ namespace optimizer::passes::structural_equality
         return findMethod(node, "equals", 1, /*skipSynthetic*/ false) != nullptr;
     }
 
+    bool StructuralEqualityPolicy::requestsEquality(const ast::ClassNode* node)
+    {
+        return node->hasAnnotation("Data") || node->hasAnnotation("EqualsAndHashCode");
+    }
+
     bool StructuralEqualityPolicy::isShapeSkippable(const ast::ClassNode* node)
     {
-        return shared::isSkippableShape(node);
+        // MYT-728: a generic or abstract class gets equality only when it asks for it.
+        return shared::isSkippableShape(node) ||
+               ((node->isGeneric() || node->isAbstract()) && !requestsEquality(node));
     }
 
     std::vector<const ast::FieldNode*>
@@ -66,6 +73,21 @@ namespace optimizer::passes::structural_equality
             if (it == registry.end()) return nullptr;
             return it->second;
         }
+    }
+
+    bool StructuralEqualityPolicy::ancestorsHaveNoInstanceFields(
+        const ast::ClassNode* node,
+        const ClassRegistry& registry)
+    {
+        const ast::ClassNode* current = node;
+        while (const auto* parent = resolveImmediateParent(current, registry))
+        {
+            if (!collectOwnInstanceFields(parent).empty()) return false;
+            current = parent;
+        }
+        // An unknown parent may have fields.
+        return !current->hasParentClass() ||
+               ::types::TypeConversionUtils::extractBaseTypeName(current->getParentClassName()) == "Object";
     }
 
     bool StructuralEqualityPolicy::parentHasHashCodeMethod(
@@ -165,7 +187,7 @@ namespace optimizer::passes::structural_equality
         const ClassRegistry& registry)
     {
         if (declaresHashCode(node) || declaresEquals(node)) return false;
-        if (node->hasAnnotation("Data") || node->hasAnnotation("EqualsAndHashCode")) return false;
+        if (requestsEquality(node)) return false;
         if (!collectOwnInstanceFields(node).empty()) return false;
         return findEqualityDeclaringAncestor(node, registry).first != nullptr;
     }

@@ -1786,6 +1786,28 @@ function topLevelFn(): void {}
             "expected synthesized setAge() from @Setter");
     });
 
+    // MYT-728 — generic classes get their generated members too.
+    harness.addTest("MYT-728 lombok: members of a generic class", []() {
+        auto docMgr = makeDocManager("file:///test/lombok_generic.mt",
+            "class Apple { }\n"
+            "@Data\n"
+            "@Builder\n"
+            "class Box<T> {\n"
+            "    private T item;\n"
+            "}\n"
+            "Box<Apple> box = new Box<Apple>();\n"
+            "box.toString();\n"
+            "Box::builder<Apple>().build();\n");
+        CompletionHandler handler(docMgr.get());
+        auto members = handler.handleCompletion("file:///test/lombok_generic.mt", {7, 4});
+        require(hasItemWithLabel(members, "getItem"), "expected getItem() on Box<Apple>");
+        require(hasItemWithLabel(members, "setItem"), "expected setItem() on Box<Apple>");
+
+        auto steps = handler.handleCompletion("file:///test/lombok_generic.mt", {8, 22});
+        require(hasItemWithLabel(steps, "item"), "expected the builder's item()");
+        require(hasItemWithLabel(steps, "build"), "expected the builder's build()");
+    });
+
     // ---------------------------------------------------------------
     // Test 15: Lombok @Data — getters, setters, and toString all appear.
     // ---------------------------------------------------------------
@@ -1882,27 +1904,6 @@ function topLevelFn(): void {}
     });
 
     // ---------------------------------------------------------------
-    // Test 17: Lombok skip — generic classes are not synthesized, so no
-    // getValue() is offered (consistent with the compiler-side skip).
-    // ---------------------------------------------------------------
-    harness.addTest("lombok: generic class is skipped (no synthesized getter)", []() {
-        auto docMgr = makeDocManager("file:///test/lombok_generic.mt",
-            "@Getter\n"
-            "class Box<T> {\n"
-            "    private T value;\n"
-            "    function probe(): void {\n"
-            "        this.toString();\n"
-            "    }\n"
-            "}\n");
-        CompletionHandler handler(docMgr.get());
-        // Line 4: "        this.toString();" — col 13 after "this."
-        auto items = handler.handleCompletion("file:///test/lombok_generic.mt", {4, 13});
-
-        require(!hasItemWithLabel(items, "getValue"),
-            "generic class should be skipped — no synthesized getValue()");
-    });
-
-    // ---------------------------------------------------------------
     // Test 18 (MYT-424): `@Ov` offers the built-in Override annotation.
     // The editor now fires `@` as a trigger character, so this is the
     // request it sends after `@` + typing.
@@ -1954,6 +1955,7 @@ function topLevelFn(): void {}
     registerMyt547GetClassTests(harness);
     registerMyt555CompletionTests(harness);
     registerMyt556CompletionTests(harness);
+    registerMyt718CompletionTests(harness);
 }
 
 } // namespace mtype::lsp::test

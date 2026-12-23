@@ -17,7 +17,7 @@ A project file declares:
 - `<importAliases>` — short names mapped to longer paths.
 - `<dependencies>` — package dependencies with name, version range, and git source.
 
-A search path may lie outside the project's folder (`<SearchPath>../shared/lib</SearchPath>`). `--build`, `--compile` and a direct run of a script below the `.mtproj` all use it.
+A search path or an alias may point outside the project's folder (`<SearchPath>../shared/lib</SearchPath>`, `<Alias Name="@shared" Path="../shared/lib" />`). `--build`, `--compile` and a direct run of a script below the `.mtproj` all use it. Every other import must stay inside the project. The language server reads only what lies inside the opened folder, so open a folder that holds both.
 
 ### Escaping special characters
 

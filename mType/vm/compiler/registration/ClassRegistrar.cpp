@@ -1,4 +1,5 @@
 #include "ClassRegistrar.hpp"
+#include "InterfaceRedeclarationValidator.hpp"
 #include "../validation/CompileTimeValidator.hpp"
 #include "../../../ast/nodes/statements/ProgramNode.hpp"
 #include "../../../ast/nodes/statements/BlockNode.hpp"
@@ -10,6 +11,7 @@ namespace vm::compiler::registration
     ClassRegistrar::ClassRegistrar(
         std::shared_ptr<environment::Environment> environment,
         bytecode::BytecodeProgram& program,
+        TypeDeclarations& typeDeclarations,
         InterfaceRegistrar* interfaceRegistrar
     )
         : environment(environment)
@@ -17,7 +19,14 @@ namespace vm::compiler::registration
         , interfaceRegistrar(interfaceRegistrar)
         , inheritanceValidator(std::make_unique<ClassInheritanceValidator>(environment->getClassRegistry()))
         , typeSubstitutionService(std::make_shared<::types::TypeSubstitutionService>())
+        , typeDeclarations(typeDeclarations)
     {
+    }
+
+    void ClassRegistrar::beginProgram()
+    {
+        methodsChangingThis.clear();
+        inheritanceValidated.clear();
     }
 
     void ClassRegistrar::registerClassesForBytecode(ast::ASTNode* node)
@@ -88,13 +97,22 @@ namespace vm::compiler::registration
         }
     }
 
-    void ClassRegistrar::validateImplementedInterfaces(ast::ASTNode* node)
+    void ClassRegistrar::validateInheritedContracts(ast::ASTNode* node)
     {
         if (!node) return;
 
         if (auto classNode = dynamic_cast<ast::ClassNode*>(node))
         {
-            validateSingleClassImplements(classNode);
+            validateSingleClassInheritance(classNode);
+            return;
+        }
+        if (auto interfaceNode = dynamic_cast<ast::nodes::classes::InterfaceNode*>(node))
+        {
+            // Imported files are linked (and so reach here) a second time.
+            if (inheritanceValidated.insert(interfaceNode).second)
+            {
+                InterfaceRedeclarationValidator(environment).validate(*interfaceNode);
+            }
             return;
         }
 
@@ -102,42 +120,40 @@ namespace vm::compiler::registration
         {
             for (const auto& statement : programNode->getStatements())
             {
-                validateImplementedInterfaces(statement.get());
+                validateInheritedContracts(statement.get());
             }
         }
         else if (auto blockNode = dynamic_cast<ast::BlockNode*>(node))
         {
             for (const auto& statement : blockNode->getStatements())
             {
-                validateImplementedInterfaces(statement.get());
+                validateInheritedContracts(statement.get());
             }
         }
         else if (auto importNode = dynamic_cast<ast::nodes::statements::ImportNode*>(node))
         {
             if (importNode->isResolved() && importNode->getImportedAST())
             {
-                validateImplementedInterfaces(importNode->getImportedAST());
+                validateInheritedContracts(importNode->getImportedAST());
             }
         }
     }
 
-    void ClassRegistrar::validateSingleClassImplements(ast::ClassNode* classNode)
+    void ClassRegistrar::validateSingleClassInheritance(ast::ClassNode* classNode)
     {
-        if (!interfaceRegistrar) return;
-
         // Only check classes registered from THIS node. Built-in and library
-        // classes that registerSingleClass skipped have no entry. Use find():
-        // operator[] would insert a null entry that registerSingleClass later
-        // dereferences when an import re-registers (e.g. lib/Object.mt).
-        auto seenIt = firstClassNodeByName.find(classNode->getClassName());
-        if (seenIt == firstClassNodeByName.end() || seenIt->second != classNode) return;
+        // classes that registerSingleClass skipped have no entry.
+        const auto* first = typeDeclarations.find(classNode->getClassName());
+        if (!first || first->node != classNode) return;
 
         // Imported files are linked (and so reach here) a second time.
-        if (!implementsValidated.insert(classNode).second) return;
+        if (!inheritanceValidated.insert(classNode).second) return;
 
         auto classDef = environment->findClass(classNode->getClassName());
-        if (!classDef || classDef->getImplementedInterfaces().empty()) return;
+        if (!classDef) return;
 
+        validateMethodOverrides(classDef);
+        if (!interfaceRegistrar || classDef->getImplementedInterfaces().empty()) return;
         interfaceRegistrar->validateInterfaceImplementations(classDef, classNode);
     }
 
