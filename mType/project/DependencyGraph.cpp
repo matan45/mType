@@ -223,7 +223,10 @@ namespace project
                         scc.push_back(w);
                     } while (w != currentNode);
 
-                    if (scc.size() > 1)
+                    // One file is a cycle only when it imports itself.
+                    const bool importsItself = edges && std::any_of(edges->begin(), edges->end(),
+                        [&currentNode](const DependencyEdge& edge) { return edge.to == currentNode; });
+                    if (scc.size() > 1 || importsItself)
                     {
                         std::reverse(scc.begin(), scc.end());
                         sccs.push_back(std::move(scc));

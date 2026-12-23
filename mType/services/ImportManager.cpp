@@ -4,6 +4,8 @@
 #include "../ast/nodes/statements/ImportNode.hpp"
 #include "../ast/nodes/statements/ProgramNode.hpp"
 #include "../ast/nodes/statements/BlockNode.hpp"
+#include "../util/CircularImport.hpp"
+#include <stdexcept>
 
 namespace services
 {
@@ -126,38 +128,19 @@ namespace services
                 return;
             }
 
-            std::string filePath = importNode->getFilePath();
+            // A resolved import had the imports of its file resolved with it.
+            if (importNode->isResolved() && importNode->getImportedAST()) return;
 
-            if (importNode->isResolved() && importNode->getImportedAST())
-            {
-                handleResolvedImport(importNode);
-                return;
-            }
-
-            handleUnresolvedImport(importNode, filePath);
+            handleUnresolvedImport(importNode, importNode->getFilePath());
             return;
         }
 
         resolveImportsInChildren(node);
     }
 
-    void ImportManager::handleResolvedImport(ast::ImportNode* importNode)
+    void ImportManager::keepCircularImports()
     {
-        std::string savedCurrentFile = currentFilePath;
-
-        // Find the cached resolved path of the imported file so nested
-        // imports inside it resolve relative to its own directory.
-        for (const auto& [path, ast] : astCache)
-        {
-            if (ast.get() == importNode->getImportedAST())
-            {
-                currentFilePath = path;
-                break;
-            }
-        }
-
-        resolveAllImports(importNode->getImportedAST());
-        currentFilePath = savedCurrentFile;
+        circularImportsKept = true;
     }
 
     void ImportManager::handleUnresolvedImport(ast::ImportNode* importNode, const std::string& filePath)
@@ -165,6 +148,17 @@ namespace services
         std::string savedCurrentFile = currentFilePath;
 
         std::string resolvedPath = resolvePath(filePath);
+
+        if (isBeingEvaluated(resolvedPath))
+        {
+            if (!circularImportsKept)
+            {
+                throw std::runtime_error(util::circularImportMessage(filePath));
+            }
+            importNode->setImportedAST(parseAndCacheAST(resolvedPath));
+            return;
+        }
+
         markAsBeingEvaluated(resolvedPath);
 
         try

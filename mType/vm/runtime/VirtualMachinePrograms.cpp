@@ -25,6 +25,9 @@ namespace vm::runtime
         {
             staticInitializedPrograms.erase(program);
         }
+        // MYT-718: a library loaded before any main program has slot 0; it
+        // must keep a slot of its own.
+        const bool libraryFirst = !loadedPrograms.empty() && loadedPrograms[0] && loadedPrograms[0] != program;
         program = prog;
         bumpProgramTag();  // MYT-549
         if (prog)
@@ -36,9 +39,9 @@ namespace vm::runtime
             executionCtx->program = prog;
         }
         // Ensure main program is at index 0 in loadedPrograms
-        if (loadedPrograms.empty())
+        if (loadedPrograms.empty() || libraryFirst)
         {
-            loadedPrograms.push_back(prog);
+            loadedPrograms.insert(loadedPrograms.begin(), prog);
         }
         else
         {
@@ -90,23 +93,16 @@ namespace vm::runtime
         }
         const auto removed = static_cast<size_t>(it - loadedPrograms.begin());
         loadedPrograms.erase(it);
-        // The later programs' indices moved: so do those of their active
-        // frames (cached ones are dropped below, resolved targets by the tag).
-        const auto moveDown = [removed](std::vector<CallFrame>& frames)
-        {
-            for (auto& frame : frames)
-            {
-                if (frame.programIndex > removed)
-                {
-                    --frame.programIndex;
-                }
-            }
+        // The later programs' indices moved: so do those of their frames,
+        // active or put aside (cached ones are dropped below, resolved targets
+        // by the tag, a lambda looks its program up).
+        const auto correct = [removed](CallFrame& frame) {
+            if (frame.programIndex > removed) --frame.programIndex;
         };
-        moveDown(callStack);
-        for (const auto& parked : parkedStacks)
-        {
-            moveDown(*parked.frames);
-        }
+        std::for_each(callStack.begin(), callStack.end(), correct);
+        for (const auto& parked : parkedStacks) std::for_each(parked.frames->begin(), parked.frames->end(), correct);
+        if (savedState) std::for_each(savedState->callStack.begin(), savedState->callStack.end(), correct);
+        savedCallStacks.forEachFrame(correct);
         bumpProgramTag();  // MYT-549
         forgetStaticInitializers(*prog);
         dropCompiledState();
@@ -136,6 +132,17 @@ namespace vm::runtime
         };
         return runs(callStack) || std::any_of(parkedStacks.begin(), parkedStacks.end(),
                                               [&](const auto& parked) { return runs(*parked.frames); });
+    }
+
+    bool VirtualMachine::isProgramSuspended(const bytecode::BytecodeProgram* prog) const
+    {
+        bool found = false;
+        const auto check = [&](const CallFrame& frame) {
+            found = found || (frame.programIndex < loadedPrograms.size() && loadedPrograms[frame.programIndex] == prog);
+        };
+        if (savedState) std::for_each(savedState->callStack.begin(), savedState->callStack.end(), check);
+        savedCallStacks.forEachFrame(check);
+        return found;
     }
 
     size_t VirtualMachine::indexOfProgram(const bytecode::BytecodeProgram* prog) const

@@ -179,9 +179,12 @@ namespace vm::runtime
         try
         {
             value::Value result = interpretLoop();
+
+            // Suspended: savedState has the frames now, and their stack
+            // objects.
             if (savedState.has_value())
             {
-                return result;  // suspended: the frames are in savedState
+                return result;
             }
 
             // MYT-197: integer compare against the pre-warmed sentinel.
@@ -195,7 +198,16 @@ namespace vm::runtime
         }
         catch (...)
         {
-            reset();
+            if (parkedStacks.empty())
+            {
+                reset();
+            }
+            else
+            {
+                // An execution that waits in place below still uses the rest.
+                popFramesTo(0);
+                stackManager->clear();
+            }
             throw;
         }
     }

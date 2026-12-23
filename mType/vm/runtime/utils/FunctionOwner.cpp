@@ -10,8 +10,12 @@ namespace vm::runtime::utils
         {
             return {caller, callerIndex, own};
         }
-        for (size_t i = 0; i < loadedPrograms.size(); ++i)
+        // MYT-718: a library's call names a library's function. The main
+        // program (index 0), which may have its own of that name, comes last.
+        const size_t first = callerIndex == 0 ? 0 : 1;
+        for (size_t n = 0; n < loadedPrograms.size(); ++n)
         {
+            const size_t i = (first + n) % loadedPrograms.size();
             if (const auto* found = loadedPrograms[i]->getFunction(name))
             {
                 return {loadedPrograms[i], i, found};

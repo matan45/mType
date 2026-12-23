@@ -337,6 +337,12 @@ namespace tests::testSuite
         addOutputVerificationTest("Async Override Returns More Specific",
                         passPath + "asyncOverrideReturnsMoreSpecific.mt");
 
+        // === MYT-719: what a suspended call puts aside ===
+        for (const char* fixture : {"myt719BodyResumesElsewhere", "myt719RejectionCaughtInBody", "myt719ObjectAcrossTopLevelAwait"})
+        {
+            addOutputVerificationTest(std::string("MYT-719 ") + fixture, passPath + fixture + ".mt");
+        }
+
         // === MYT-724: a promise is an Object ===
         for (const char* fixture : {"myt724PromiseIsObject", "myt724PromiseObjectMethods", "myt724PromiseInContainers"})
         {

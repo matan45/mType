@@ -46,6 +46,7 @@ namespace vm::runtime
             lambda->parameterCount = paramCount;
             // MYT-636: lambdaStart is an offset into this program.
             lambda->definingProgram = context.program;
+            lambda->definingProgramId = context.program->id();
             lambda->definingProgramIndex = context.callStack.empty() ? 0 : context.callStack.back().programIndex;
 
             // MYT-197: intern the constant-pool string once at lambda creation;

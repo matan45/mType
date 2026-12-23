@@ -5,6 +5,7 @@
 #include "../../environment/registry/InterfaceRegistry.hpp"
 #include <cstddef>
 #include "MtcLibSerializer.hpp"
+#include "SharedDefinitions.hpp"
 #include <fstream>
 #include <stdexcept>
 
@@ -58,6 +59,28 @@ namespace project::mtclib
         pathResolver.addSearchPath(path);
     }
 
+    namespace
+    {
+        // The library's code is running, or something the VM keeps will run
+        // it later. Each of these ends by itself, or by a call the script can
+        // make, and the library can be unloaded then.
+        void requireNoCodeInUse(const std::string& libraryName, const vm::bytecode::BytecodeProgram* program,
+                                const vm::runtime::VirtualMachine& vm)
+        {
+            const std::string refused = "Cannot unload library '" + libraryName + "': ";
+            if (!program) return;
+            if (vm.isProgramRunning(program)) {
+                throw std::runtime_error(refused + "its code is running");
+            }
+            if (vm.isProgramSuspended(program)) {
+                throw std::runtime_error(refused + "an async call into its code has not finished");
+            }
+            if (vm.getNativeCallbacks().anyInto(*program, libraryName)) {
+                throw std::runtime_error(refused + "a server still has a callback of it (stop the server first)");
+            }
+        }
+    }
+
     void TransitiveDependencyLoader::unloadLibrary(
         const std::string& libraryName,
         vm::runtime::VirtualMachine& vm,
@@ -93,15 +116,18 @@ namespace project::mtclib
             }
         }
 
-        requireNoMainSubclass(libraryName, *env);
-
         auto ptrIt = vmProgramPointers.find(libraryName);
-        if (ptrIt != vmProgramPointers.end() && vm.isProgramRunning(ptrIt->second)) {
-            throw std::runtime_error("Cannot unload library '" + libraryName + "': its code is running");
+        if (ptrIt != vmProgramPointers.end()) {
+            requireNoCodeInUse(libraryName, ptrIt->second, vm);
         }
 
+        // MYT-718: what other programs declare too stays. Before the check: a
+        // class that stays may have subclasses. It does no harm if the unload
+        // is refused, as the new owner is loaded too.
+        SharedDefinitions::handOver(libraryName, vm.getProgram(), ownedPrograms, *env);
+        requireNoMainSubclass(libraryName, *env);
+
         // Remove exported symbols from registries
-        auto functionRegistry = env->getFunctionRegistry();
 
         // MYT-556: a library exports everything its program holds, the stdlib
         // classes it bundled included; a class another program registered
@@ -125,13 +151,14 @@ namespace project::mtclib
                     // MYT-544: as for classes, so reflection drops its mirrors.
                     if (isOwn(env->findInterface(exp.name))) (void)env->removeInterface(exp.name);
                     break;
-                case SymbolKind::FUNCTION:
-                    (void)functionRegistry->removeFunction(exp.name);
+                case SymbolKind::FUNCTION:  // SharedDefinitions::replaceFunctions
                     break;
                 case SymbolKind::VARIABLE:
                     break;
             }
         }
+
+        SharedDefinitions::replaceFunctions(libraryName, ownedPrograms, env);
 
         removeAliases(*env, libraryName);
 

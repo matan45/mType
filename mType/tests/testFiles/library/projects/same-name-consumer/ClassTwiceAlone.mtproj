@@ -1,0 +1,6 @@
+<Project Name="ClassTwiceAlone" Version="1.0.0">
+  <Source>
+    <Include>src/ClassTwice.mt</Include>
+  </Source>
+  <Output Directory="build" />
+</Project>

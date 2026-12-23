@@ -73,6 +73,7 @@ namespace project
         configureImportManager(importManager, config,
                                workspaceAliases, additionalRoots);
         importManager.setCurrentFilePath(tempFile.string());
+        importManager.keepCircularImports();
 
         // Allow imports from temp dir
         importManager.addAllowedRoot(tempDir.string());

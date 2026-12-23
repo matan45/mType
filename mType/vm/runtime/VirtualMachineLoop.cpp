@@ -140,8 +140,13 @@ namespace vm::runtime
         {
             ensureExecutors();
         }
-        executionCtx->program = resumedProgram ? resumedProgram : program;
-        resumedProgram = nullptr;
+        executionCtx->program = program;
+        // A task that awaited inside a library's function resumes in the
+        // library's program.
+        if (!callStack.empty() && callStack.back().programIndex != 0)
+        {
+            syncProgramToTopFrame();
+        }
 
         // GC: Counter for periodic collection checks
         size_t instructionsSinceGC = 0;

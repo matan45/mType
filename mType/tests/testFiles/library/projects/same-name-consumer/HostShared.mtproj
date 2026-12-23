@@ -1,0 +1,7 @@
+<Project Name="HostShared" Version="1.0.0">
+  <Source>
+    <Include>src/Host.mt</Include>
+    <Include>src/Shared.mt</Include>
+  </Source>
+  <Output Directory="build" />
+</Project>

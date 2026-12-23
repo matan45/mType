@@ -14,6 +14,8 @@
 #include "../../value/ValueType.hpp"
 #include "../../environment/Environment.hpp"
 #include "context/ExecutionContext.hpp"
+#include "context/NativeCallbacks.hpp"
+#include "context/SavedCallStacks.hpp"
 #include "stack/StackManager.hpp"
 #include "utils/FunctionOwner.hpp"
 #include "utils/NativeStack.hpp"
@@ -82,6 +84,8 @@ namespace runtimeTypes::klass {
 
 namespace vm::runtime
 {
+    struct SuspendedBody;
+
     /**
      * Stack-based virtual machine for executing bytecode
      * Provides high-performance execution of compiled mType programs
@@ -95,7 +99,6 @@ namespace vm::runtime
             size_t instructionPointer;
             std::vector<value::Value> stack;
             std::vector<CallFrame> callStack;
-            const bytecode::BytecodeProgram* executing;  // a library's, when it suspended in one
         };
 
     private:
@@ -129,7 +132,6 @@ namespace vm::runtime
         std::unique_ptr<::runtime::EventLoop> eventLoop;
         size_t currentTaskId;
         std::optional<VMState> savedState;  // For async resumption
-        const bytecode::BytecodeProgram* resumedProgram = nullptr;  // restored state's, for interpretLoop
         bool suspendedByAwait;  // Flag to indicate suspension by AWAIT instruction
 
         // Pending rejection from an awaited promise (set by catch_ callback, thrown on resume)
@@ -316,6 +318,32 @@ namespace vm::runtime
         value::Value createStackObject(const std::string& className, std::span<const value::Value> args,
                                        const std::string* constructorSignature = nullptr);
 
+        struct NestedEntry;
+
+    private:
+        // MYT-113: Drive an async method/lambda body that may suspend on awaits.
+        // Called after the inner frame has been pushed and instructionPointer
+        // is set to the body start. Runs its own loop in AwaitMode::SuspendInvocation;
+        // on suspension, registers a continuation on the awaited promise that
+        // puts the body's frames back and re-enters this driver, eventually
+        // settling `outerPromise` when the body fully completes (or throws).
+        // Returns immediately after the first suspension or upon completion.
+        // (VirtualMachineAsyncInterop.cpp)
+        void driveAsyncInvocation(std::shared_ptr<value::AsyncPromiseValue> outerPromise, const NestedEntry& entry);
+        // Runs the body's frames, those above `targetDepth`, until they
+        // return, an await suspends them or an exception leaves them.
+        void runAsyncBody(size_t targetDepth);
+        // Takes the body's frames and operands off the stacks.
+        std::shared_ptr<SuspendedBody> putBodyAside(const NestedEntry& entry);
+        void resumeWhenSettled(const std::shared_ptr<value::AsyncPromiseValue>& outerPromise,
+                               const std::shared_ptr<value::AsyncPromiseValue>& awaited,
+                               std::shared_ptr<SuspendedBody> body);
+        // `resolved`: the awaited value; null when interopPendingRejection
+        // holds the rejection.
+        void resumeBody(const std::shared_ptr<value::AsyncPromiseValue>& outerPromise,
+                        SuspendedBody& body, const value::Value* resolved);
+
+    public:
         value::Value invokeMethod(std::shared_ptr<runtimeTypes::klass::ObjectInstance> instance,
                                  const std::string& methodName,
                                  std::span<const value::Value> args);
@@ -398,6 +426,12 @@ namespace vm::runtime
         [[nodiscard]] bool removeLoadedProgram(const bytecode::BytecodeProgram* prog);
         // Whether a call into `prog` is on the call stack.
         bool isProgramRunning(const bytecode::BytecodeProgram* prog) const;
+        // Whether an async call that waits has to return into `prog`.
+        bool isProgramSuspended(const bytecode::BytecodeProgram* prog) const;
+        // The callbacks natives keep to call later. A native that stores a
+        // script callback stores what keep() returns.
+        NativeCallbacks& getNativeCallbacks() { return nativeCallbacks; }
+        const NativeCallbacks& getNativeCallbacks() const { return nativeCallbacks; }
         // The index of `prog` among the loaded programs; the running frame's
         // when it is not one of them.
         size_t indexOfProgram(const bytecode::BytecodeProgram* prog) const;
@@ -501,22 +535,6 @@ namespace vm::runtime
         };
         NestedEntry captureNestedEntry() const noexcept;
 
-        // MYT-113: Drive an async method/lambda body that may suspend on awaits.
-        // Called after the inner frame has been pushed and instructionPointer
-        // is set to the body start; `entry` is the state before that. On
-        // suspension, takes the body's frames off the VM and registers a
-        // continuation on the awaited promise that puts them back and
-        // re-enters this driver, eventually settling `outerPromise` when the
-        // body completes (or throws). Returns after the first suspension or
-        // upon completion, with `entry` restored.
-        void driveAsyncInvocation(std::shared_ptr<value::AsyncPromiseValue> outerPromise, const NestedEntry& entry);
-        struct SuspendedInvocation;
-        void runAsyncBody(size_t targetDepth);
-        SuspendedInvocation takeInvocation(std::shared_ptr<value::AsyncPromiseValue> outerPromise,
-                                           const NestedEntry& entry);
-        void resumeInvocation(SuspendedInvocation invocation, const value::Value* resolved);
-        void continueWhenSettled(SuspendedInvocation invocation,
-                                 const std::shared_ptr<value::AsyncPromiseValue>& awaited);
         // Pops the frames above entry.depth (releasing their stack objects),
         // drains the operand stack to entry.stackSize, restores the
         // instruction pointer, the finally offset and the executing program,
@@ -891,6 +909,8 @@ namespace vm::runtime
         void forgetStaticInitializers(const bytecode::BytecodeProgram& prog);
         void releaseRetiredState();
         std::vector<std::shared_ptr<const void>> retained;
+        SavedCallStacks savedCallStacks;
+        NativeCallbacks nativeCallbacks;
 
         // Pushes the receiver (when there is one), the arguments and the
         // callee's remaining local slots, then the call frame (with the

@@ -1,10 +1,12 @@
 #include "VirtualMachine.hpp"
 #include <cstddef>
-#include <iterator>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
-#include "utils/ExceptionHandler.hpp"
+#include "executors/ControlFlowExecutor.hpp"
+#include "utils/AsyncRejection.hpp"
+#include "utils/ErrorLocationHelper.hpp"
 #include "utils/NullAccessMessages.hpp"
 #include "utils/NullCheckUtils.hpp"
 #include "../../value/ValueShim.hpp"
@@ -14,66 +16,10 @@
 #include "../../value/AsyncPromiseValue.hpp"
 #include "../../runtime/EventLoop.hpp"
 
+// The AWAIT instruction, and how execution waits for a promise that is still
+// pending (see AwaitMode).
 namespace vm::runtime
 {
-    namespace
-    {
-        // MYT-647: an async body's RETURN leaves its own Promise on the stack
-        // (CREATE_PROMISE wraps the returned value), and outerPromise stands
-        // for that same call, so outerPromise takes that promise's outcome.
-        // One level only: a body declared Promise<Promise<X>> still gives a
-        // Promise<X>. Resolving outerPromise with the body's promise itself
-        // made `await m.invoke(...)` give a Promise instead of the value.
-        void adoptBodyPromise(const std::shared_ptr<value::AsyncPromiseValue>& outer,
-                              const value::Value& body)
-        {
-            if (value::isPromiseInt(body))
-            {
-                outer->resolve(value::Value(value::asPromiseIntValue(body)));
-                return;
-            }
-            if (!value::isPromise(body) || !value::asPromise(body))
-            {
-                outer->resolve(body);  // not a promise (MYT-636: ran off the end)
-                return;
-            }
-            const auto& inner = value::asPromise(body);
-            if (inner->isFulfilled())
-            {
-                outer->resolve(inner->getValue());
-                return;
-            }
-            if (inner->isRejected())
-            {
-                outer->rejectWithException(inner->getExceptionValue(),
-                                           inner->getExceptionTypeName(), inner->getError());
-                return;
-            }
-            // Pending: CREATE_PROMISE only builds settled promises, so this is
-            // not reached today. Follow the promise when it settles.
-            auto pending = std::dynamic_pointer_cast<value::AsyncPromiseValue>(inner);
-            if (!pending)
-            {
-                outer->resolve(body);
-                return;
-            }
-            std::weak_ptr<value::AsyncPromiseValue> weakPending = pending;
-            pending->then([outer](value::Value v) { outer->resolve(v); });
-            pending->catch_([outer, weakPending](std::string error)
-            {
-                if (auto settled = weakPending.lock())
-                {
-                    outer->rejectWithException(settled->getExceptionValue(),
-                                               settled->getExceptionTypeName(), error);
-                }
-                else
-                {
-                    outer->reject(error);
-                }
-            });
-        }
-    }
-
     ::runtime::EventLoop* VirtualMachine::ensureEventLoop()
     {
         if (!eventLoop)
@@ -83,196 +29,272 @@ namespace vm::runtime
         return eventLoop.get();
     }
 
-    // What an async invocation has to put back when it goes on after a wait:
-    // its own frames and the operand stack above its base. The frames below
-    // belong to whoever started it, who has gone on since, so the invocation
-    // continues on top of whatever is there then.
-    struct VirtualMachine::SuspendedInvocation
+    // What the VM was executing when a wait began in place, set aside while
+    // the event loop runs other tasks on the same VM. The vectors are swapped
+    // out, not copied, so the native frames below keep what they point into.
+    class VirtualMachine::ParkedExecution
     {
-        std::shared_ptr<value::AsyncPromiseValue> outerPromise;
-        size_t instructionPointer;
-        size_t finallyOffset;
-        size_t frameBase;
-        std::vector<CallFrame> frames;
+    public:
+        explicit ParkedExecution(VirtualMachine& owner)
+            : vm(owner), instructionPointer(owner.instructionPointer), taskId(owner.currentTaskId),
+              finallyOffset(owner.currentFinallyOffset), pendingException(std::move(owner.pendingException)),
+              pendingFinallyOffset(owner.pendingFinallyOffset), pendingFinallyDepth(owner.pendingFinallyDepth),
+              program(owner.program), executing(owner.executionCtx ? owner.executionCtx->program : nullptr),
+              mode(owner.awaitMode, AwaitMode::SuspendTask)
+        {
+            stack.swap(vm.stackManager->getStack());
+            callStack.swap(vm.callStack);
+            vm.clearPendingException();
+            vm.currentFinallyOffset = SIZE_MAX;
+            vm.parkedStacks.push_back({&stack, &callStack});
+        }
+        ParkedExecution(const ParkedExecution&) = delete;
+        ParkedExecution& operator=(const ParkedExecution&) = delete;
+        ~ParkedExecution()
+        {
+            vm.parkedStacks.pop_back();
+            vm.stackManager->getStack().swap(stack);
+            vm.callStack.swap(callStack);
+            vm.instructionPointer = instructionPointer;
+            vm.currentTaskId = taskId;
+            vm.currentFinallyOffset = finallyOffset;
+            vm.pendingException = std::move(pendingException);
+            vm.pendingFinallyOffset = pendingFinallyOffset;
+            vm.pendingFinallyDepth = pendingFinallyDepth;
+            vm.program = program;
+            if (vm.executionCtx) vm.executionCtx->program = executing;
+        }
+
+    private:
+        VirtualMachine& vm;
         std::vector<value::Value> stack;
+        std::vector<CallFrame> callStack;
+        size_t instructionPointer;
+        size_t taskId;
+        size_t finallyOffset;
+        std::unique_ptr<errors::UserException> pendingException;
+        size_t pendingFinallyOffset;
+        size_t pendingFinallyDepth;
+        const bytecode::BytecodeProgram* program;
+        const bytecode::BytecodeProgram* executing;
+        AwaitModeScope mode;
     };
 
-    VirtualMachine::SuspendedInvocation VirtualMachine::takeInvocation(
-        std::shared_ptr<value::AsyncPromiseValue> outerPromise, const NestedEntry& entry)
+    void VirtualMachine::executeAwait()
     {
-        SuspendedInvocation taken{std::move(outerPromise), instructionPointer, currentFinallyOffset, entry.stackSize,
-                                  {}, {}};
-        const auto firstFrame = callStack.begin() + static_cast<std::ptrdiff_t>(entry.depth);
-        taken.frames.assign(std::make_move_iterator(firstFrame), std::make_move_iterator(callStack.end()));
-        callStack.erase(firstFrame, callStack.end());
-        auto& stack = stackManager->getStack();
-        const auto firstValue = stack.begin() + static_cast<std::ptrdiff_t>(entry.stackSize);
-        taken.stack.assign(std::make_move_iterator(firstValue), std::make_move_iterator(stack.end()));
-        stack.erase(firstValue, stack.end());
-        return taken;
-    }
+        value::Value promiseVal = stackManager->pop();
 
-    void VirtualMachine::resumeInvocation(SuspendedInvocation invocation, const value::Value* resolved)
-    {
-        // The caller of resolve() / reject() goes on after this: the driver
-        // puts back what it finds here, whether the body suspends again,
-        // completes or throws.
-        const NestedEntry caller = captureNestedEntry();
-        const size_t base = caller.stackSize;
-
-        for (auto& frame : invocation.frames)
+        // Fast path: inline resolved-Promise<Int> form. The value is stored
+        // directly in payload_ — no heap PromiseValue, no event-loop hop, no
+        // dynamic_pointer_cast. By construction this form is only produced
+        // for synchronously-resolved values, so we always take the fulfilled
+        // branch.
+        if (value::isPromiseInt(promiseVal))
         {
-            frame.frameBase = base + (frame.frameBase - invocation.frameBase);
-            frame.localBase = base + (frame.localBase - invocation.frameBase);
-            callStack.push_back(std::move(frame));
+            stackManager->push(value::Value(value::asPromiseIntValue(promiseVal)));
+            return;
         }
-        syncProgramToTopFrame();  // MYT-636
-        instructionPointer = invocation.instructionPointer;
-        currentFinallyOffset = invocation.finallyOffset;
-        for (auto& v : invocation.stack)
+
+        const auto* executing = executionCtx ? executionCtx->program : program;
+        const auto promise = requirePromise(promiseVal, executing, instructionPointer);
+        if (promise->isFulfilled())
         {
-            stackManager->push(std::move(v));
+            stackManager->push(promise->getValue());
+            return;
         }
-        if (resolved)
-        {
-            stackManager->push(*resolved);
-        }
-        driveAsyncInvocation(std::move(invocation.outerPromise), caller);
-    }
 
-    void VirtualMachine::continueWhenSettled(SuspendedInvocation invocation,
-                                             const std::shared_ptr<value::AsyncPromiseValue>& awaited)
-    {
-        // One of the two callbacks runs, once.
-        auto suspended = std::make_shared<SuspendedInvocation>(std::move(invocation));
-        std::weak_ptr<VirtualMachine> weakSelf = weak_from_this();
-        awaited->then([weakSelf, suspended](value::Value resolvedValue)
+        if (promise->isPending())
         {
-            if (auto self = weakSelf.lock())
-            {
-                self->resumeInvocation(std::move(*suspended), &resolvedValue);
-            }
-        });
-        std::weak_ptr<value::AsyncPromiseValue> weakAwaited = awaited;
-        awaited->catch_([weakSelf, suspended, weakAwaited](std::string error)
-        {
-            auto self = weakSelf.lock();
-            auto settled = weakAwaited.lock();
-            if (self && settled)
-            {
-                self->interopPendingRejection = PendingAwaitRejection{
-                    settled->getExceptionValue(), settled->getExceptionTypeName(), error};
-                self->resumeInvocation(std::move(*suspended), nullptr);
-            }
-        });
-    }
-
-    void VirtualMachine::runAsyncBody(size_t targetDepth)
-    {
-        auto& currentProgram = executionCtx->program;
-
-        while (callStack.size() > targetDepth)
-        {
-            if (instructionPointer >= currentProgram->getInstructionCount())
+            noteSuspension();
+            if (suspendUntilSettled(promise))
             {
                 return;
             }
-            try
+        }
+        stackManager->push(waitInPlace(promise, executing, instructionPointer));
+    }
+
+    std::shared_ptr<value::PromiseValue> VirtualMachine::requirePromise(
+        const value::Value& awaited, const bytecode::BytecodeProgram* prog, size_t awaitIP) const
+    {
+        auto promise = value::isPromise(awaited) ? value::asPromise(awaited) : nullptr;
+        if (promise)
+        {
+            return promise;
+        }
+        if (value::isPromise(awaited) || utils::isNullValue(awaited))
+        {
+            utils::ErrorLocationHelper::throwUserExceptionAt(
+                prog, awaitIP, environment, "NullPointerException", utils::NullAccessMessages::await());
+        }
+        utils::ErrorLocationHelper::throwErrorAt<errors::RuntimeException>(
+            prog, awaitIP, "await can only be used on Promise values");
+    }
+
+    bool VirtualMachine::suspendUntilSettled(const std::shared_ptr<value::PromiseValue>& promise)
+    {
+        auto asyncPromise = std::dynamic_pointer_cast<value::AsyncPromiseValue>(promise);
+        if (!asyncPromise)
+        {
+            return false;  // it calls nobody back; the loop can only be watched
+        }
+        if (awaitMode == AwaitMode::SuspendInvocation)
+        {
+            // MYT-113: the driver goes on from a continuation chained on the
+            // awaited promise.
+            interopAwaitedPromise = asyncPromise;
+            instructionPointer++;  // advance past AWAIT for clean resumption
+            suspendedByAwait = true;
+            return true;
+        }
+        if (awaitMode == AwaitMode::SuspendTask && eventLoop && eventLoop->isRunning(currentTaskId))
+        {
+            suspendTaskUntilSettled(asyncPromise);
+            return true;
+        }
+        return false;
+    }
+
+    void VirtualMachine::suspendTaskUntilSettled(const std::shared_ptr<value::AsyncPromiseValue>& promise)
+    {
+        std::weak_ptr<VirtualMachine> weakVM = weak_from_this();
+        auto taskId = this->currentTaskId;
+
+        promise->then([weakVM, taskId](value::Value resolvedValue)
+        {
+            if (auto vm = weakVM.lock())
             {
-                if (interopPendingRejection.has_value())
+                if (vm->savedState.has_value())
                 {
-                    // The wait this body goes on from ended in a rejection.
-                    auto rejection = std::move(*interopPendingRejection);
-                    interopPendingRejection.reset();
-                    // The AWAIT already advanced the instruction pointer.
-                    throwAwaitRejection(rejection, currentProgram, --instructionPointer);
+                    vm->savedState->stack.push_back(resolvedValue);
                 }
-                executeInstruction(currentProgram->getInstruction(instructionPointer));
+                if (vm->eventLoop)
+                    vm->eventLoop->resumeTask(taskId, resolvedValue);
             }
-            catch (errors::UserException& e)
+        });
+
+        // Weak: the promise holds this callback, so a strong one would keep a
+        // promise nobody settles, and itself, alive for good.
+        std::weak_ptr<value::AsyncPromiseValue> weakPromise = promise;
+        promise->catch_([weakVM, taskId, weakPromise](std::string error)
+        {
+            const auto promise = weakPromise.lock();
+            const auto vm = weakVM.lock();
+            if (vm && promise)
             {
-                auto handlerResult = exceptionHandler->handleUserException(
-                    e, instructionPointer, currentFinallyOffset, targetDepth);
-                // An async function the body called: its own promise is
-                // rejected, the body goes on.
-                if (!handlerResult.handled && callStack.size() > targetDepth + 1 && rejectAsyncFrame(e))
-                {
-                    continue;
-                }
-                if (!handlerResult.handled)
-                {
-                    throw;  // rejects the invocation's promise
-                }
-                instructionPointer = handlerResult.newInstructionPointer;
-                if (handlerResult.jumpedToFinally)
-                {
-                    enterFinallyWithPending(e, handlerResult.newInstructionPointer);
-                }
-                continue;
+                vm->pendingAwaitRejection = PendingAwaitRejection{
+                    promise->getExceptionValue(),
+                    promise->getExceptionTypeName(),
+                    error
+                };
+                if (vm->eventLoop)
+                    vm->eventLoop->resumeTask(taskId, value::Value(std::monostate{}));
             }
-            if (suspendedByAwait)
+        });
+
+        instructionPointer++;
+        savedState = takeState();
+        eventLoop->suspendCurrentTask(promise);
+        suspendedByAwait = true;
+    }
+
+    value::Value VirtualMachine::waitInPlace(const std::shared_ptr<value::PromiseValue>& promise,
+                                             const bytecode::BytecodeProgram* prog, size_t awaitIP)
+    {
+        if (promise->isPending())
+        {
+            requireNativeStackForInterop();
+            ++waitsInPlace;
+            auto* loop = ensureEventLoop();
+            ParkedExecution parked(*this);
+            if (!loop->runUntil([&promise] { return !promise->isPending(); }))
             {
-                return;  // the AWAIT advanced the instruction pointer
+                throw errors::RuntimeException(
+                    "await would never end: nothing is left to run that could settle the promise");
             }
-            instructionPointer++;
+        }
+        if (promise->isRejected())
+        {
+            throwAwaitRejection(
+                PendingAwaitRejection{promise->getExceptionValue(), promise->getExceptionTypeName(),
+                                      promise->getError()},
+                prog, awaitIP);
+        }
+        return promise->getValue();
+    }
+
+    value::Value VirtualMachine::awaitFromJit(const value::Value& awaited, const bytecode::BytecodeProgram* prog,
+                                              size_t awaitIP)
+    {
+        const auto promise = requirePromise(awaited, prog, awaitIP);
+        if (promise->isPending() && prog)
+        {
+            prog->noteSuspension(awaitIP);
+        }
+        return waitInPlace(promise, prog, awaitIP);
+    }
+
+    void VirtualMachine::noteSuspension() const
+    {
+        size_t site = instructionPointer;
+        for (auto frame = callStack.rbegin(); frame != callStack.rend(); ++frame)
+        {
+            // The list is empty while the main program is the only one.
+            const auto* owner = frame->programIndex < loadedPrograms.size()
+                ? loadedPrograms[frame->programIndex] : program;
+            if (owner) owner->noteSuspension(site);
+            site = frame->returnAddress;
         }
     }
 
-    // MYT-113: Drive an async method/lambda body across nested awaits.
-    //
-    // Caller has already pushed the inner call frame, set instructionPointer
-    // to the body's entry, and pushed any args/captures. `entry` is the VM
-    // state before that, restored before this method returns (whether the
-    // body completes, throws, or suspends).
-    //
-    // On normal completion, `outerPromise` takes the outcome of the body's
-    // own Promise (MYT-647: adopted one level, see adoptBodyPromise).
-    // On unhandled UserException, `outerPromise` is rejected with it.
-    // On AWAIT the body's frames are taken off the VM, and a continuation on
-    // the awaited promise puts them back and re-enters this driver.
-    void VirtualMachine::driveAsyncInvocation(std::shared_ptr<value::AsyncPromiseValue> outerPromise,
-                                              const NestedEntry& entry)
+    bool VirtualMachine::rejectAsyncFrame(const errors::UserException& e)
     {
-        const AwaitMode callerMode = awaitMode;
-        awaitMode = AwaitMode::SuspendInvocation;
-        auto restoreCaller = [&]() {
-            restoreNestedEntry(entry);
-            awaitMode = callerMode;
-        };
+        if (callStack.empty()) return false;
+        const auto* running = executionCtx && executionCtx->program ? executionCtx->program : program;
+        const auto* function = running->getFunctionMeta(callStack.back().functionName);
+        if (!function || !function->isAsync) return false;
 
-        try
-        {
-            runAsyncBody(entry.depth);
-            if (suspendedByAwait)
-            {
-                suspendedByAwait = false;
-                const auto awaited = std::move(interopAwaitedPromise);
-                auto invocation = takeInvocation(std::move(outerPromise), entry);
-                restoreCaller();
-                continueWhenSettled(std::move(invocation), awaited);
-                return;  // outerPromise settles when the continuation runs.
-            }
+        controlFlowExecutor->handleReturn();
+        stackManager->push(utils::rejectedPromiseFor(e));
+        instructionPointer++;
+        return true;
+    }
 
-            // Body completed (MYT-636: or ran off the end of the program).
-            requireFramesUnwound(entry.depth);
-            value::Value finalResult = std::monostate{};
-            if (stackManager->size() > entry.stackSize)
+    void VirtualMachine::throwAwaitRejection(const PendingAwaitRejection& rejection,
+                                             const bytecode::BytecodeProgram* prog,
+                                             size_t awaitIP) const
+    {
+        const std::string typeName =
+            rejection.exceptionTypeName.empty() ? "RuntimeException" : rejection.exceptionTypeName;
+        const auto* loc = prog ? prog->getSourceLocation(awaitIP) : nullptr;
+        const errors::SourceLocation location =
+            loc ? errors::SourceLocation(loc->filename, loc->line, loc->column) : errors::SourceLocation{};
+
+        if (!value::isObject(rejection.exceptionValue))
+        {
+            if (auto instance = utils::ErrorLocationHelper::makeUserExceptionInstance(
+                    environment, typeName, rejection.errorMessage))
             {
-                finalResult = stackManager->pop();
+                throw errors::UserException(instance->value, instance->className, location);
             }
-            restoreCaller();
-            adoptBodyPromise(outerPromise, finalResult);  // MYT-647
         }
-        catch (errors::UserException& e)
-        {
-            restoreCaller();
-            outerPromise->rejectWithException(
-                e.getExceptionValue(), e.getExceptionTypeName(), e.what());
-        }
-        catch (const std::exception& e)
-        {
-            restoreCaller();
-            outerPromise->reject(e.what());
-        }
+        // An exception object, or no exception class loaded at all.
+        throw errors::UserException(rejection.exceptionValue, typeName, location);
+    }
+
+    VirtualMachine::VMState VirtualMachine::takeState()
+    {
+        VMState state;
+        state.instructionPointer = instructionPointer;
+        state.stack.swap(stackManager->getStack());
+        state.callStack.swap(callStack);
+        return state;
+    }
+
+    void VirtualMachine::restoreState(VMState state)
+    {
+        instructionPointer = state.instructionPointer;
+        stackManager->getStack().swap(state.stack);
+        callStack.swap(state.callStack);
     }
 }
