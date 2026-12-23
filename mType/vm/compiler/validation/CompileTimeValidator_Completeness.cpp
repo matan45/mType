@@ -10,11 +10,11 @@ namespace vm::compiler::validation
                                                           const ast::SourceLocation& location)
     {
         // Skip validation for:
-        // 1. Generic type parameters (T, K, V, E, etc.) - single uppercase letters
+        // 1. Generic type parameters (T, K, V, E, etc.) - single uppercase letters that name no class
         // 2. Primitive types (int, float, string, bool, void)
         // 3. Type names that already contain generic arguments (e.g., "Wrapper<Int>")
 
-        if (typeName.length() == 1 && std::isupper(typeName[0]))
+        if (isUndeclaredTypeParameter(typeName))
         {
             return;
         }

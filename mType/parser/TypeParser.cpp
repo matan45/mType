@@ -103,13 +103,8 @@ namespace parser
             }
             else
             {
-                // Check if this might be a generic type parameter (single letter, capitalized)
-                if (typeName.length() == 1 && std::isupper(typeName[0]))
-                {
-                    // This is a generic type parameter (T, K, V, etc.)
-                    baseType = std::make_shared<ast::GenericType>(typeName);
-                }
-                else if (stream.check(TokenType::LESS))
+                // A one-letter name too: `H` can be a generic class.
+                if (stream.check(TokenType::LESS))
                 {
                     countNesting(stream, nesting);
                     stream.advance(); // consume '<'

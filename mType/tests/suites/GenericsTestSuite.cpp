@@ -1446,6 +1446,31 @@ namespace tests::testSuite
                         passPath + "arrayOfTypeParameter.mt");
         addMtcRoundTripTest("An Array Of A Type Parameter Knows Its Element Type (.mtc)",
                         passPath + "arrayOfTypeParameter.mt");
+        // An array literal of T values, and a generic class with a one-letter name.
+        addOutputVerificationTest("An Array Literal Of Type Parameter Values Knows Its Element Type",
+                        passPath + "arrayLiteralOfTypeParameter.mt");
+        addMtcRoundTripTest("An Array Literal Of Type Parameter Values Knows Its Element Type (.mtc)",
+                        passPath + "arrayLiteralOfTypeParameter.mt");
+        addOutputVerificationTest("A Generic Class With A One-Letter Name",
+                        passPath + "oneLetterGenericClass.mt");
+        addMtcRoundTripTest("A Generic Class With A One-Letter Name (.mtc)",
+                        passPath + "oneLetterGenericClass.mt");
+        addTestFromFile("One-Letter Generic Class: Argument Type",
+                        errorPath + "oneLetterClassArgumentType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Function 'eat' parameter 1 expects H<Apple> but got H<Pear>");
+        addTestFromFile("One-Letter Generic Class: Field Type",
+                        errorPath + "oneLetterClassFieldType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign H<Pear> to H<Apple>");
+        addTestFromFile("One-Letter Generic Class: Return Type",
+                        errorPath + "oneLetterClassReturnType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign H<Apple> to H<Pear>");
+        addTestFromFile("One-Letter Generic Class: Raw",
+                        errorPath + "oneLetterClassRaw.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Generic type 'H' requires type arguments");
         addOutputVerificationTest("An Array Of A Parameterized Type Takes Its Subtypes",
                         passPath + "arrayElementSubtypes.mt");
         addOutputVerificationTest("A Type Parameter Widens To Object And Its Bounds",

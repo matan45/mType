@@ -46,4 +46,7 @@ namespace util
     };
 
     std::optional<StandardLibraryRoot> standardLibraryIn(const std::filesystem::path& directory);
+
+    /// Whether `file` lies in a standard library folder.
+    bool isStandardLibraryFile(const std::string& file);
 }

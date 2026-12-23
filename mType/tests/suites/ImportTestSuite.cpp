@@ -377,6 +377,12 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-718 Selective Import Of An Annotation",
                         "mType/tests/testFiles/import/pass/myt718SelectiveAnnotation.mt");
 
+        // The library keeps calling a native whose name the program's function has.
+        addOutputVerificationTest("Own Functions Named Like Natives",
+                        "mType/tests/testFiles/import/pass/ownFunctionNamedLikeNative.mt");
+        addMtcRoundTripTest("Own Functions Named Like Natives (.mtc)",
+                        "mType/tests/testFiles/import/pass/ownFunctionNamedLikeNative.mt");
+
         addDiamondTests();
     }
 }

@@ -55,16 +55,7 @@ namespace vm::compiler::visitors
             // Compile size expression and push onto stack
             sizeExpressions[0]->accept(ctx.visitor);  // Will need visitor delegation
 
-            size_t typeNameIndex = ctx.program.getConstantPool().addString(elementTypeName);
-
-            // A second operand marks an element type that names a type
-            // parameter: what it stands for is looked up when it runs.
-            if (mentionsTypeParamInScope(ctx, elementTypeName)) {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, static_cast<uint64_t>(typeNameIndex),
-                                             uint64_t{1}, node);
-            } else {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, static_cast<uint64_t>(typeNameIndex), node);
-            }
+            emitNewArray(elementTypeName, node);
         }
         else {
             // Multi-dimensional array: new Type[size1][size2]...
@@ -99,12 +90,23 @@ namespace vm::compiler::visitors
         ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_INT,
                        static_cast<uint64_t>(ctx.program.getConstantPool().addInteger(
                            static_cast<int64_t>(node->getElements().size()))), node);
-        const size_t typeNameIndex = ctx.program.getConstantPool().addString(elementType);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, static_cast<uint64_t>(typeNameIndex), node);
+        emitNewArray(elementType, node);
 
         emitLiteralElements(node, elementType);
         // Array reference is still on stack
         return std::monostate{};
+    }
+
+    void ArrayCompiler::emitNewArray(const std::string& elementType, ast::ASTNode* node)
+    {
+        const uint64_t typeNameIndex = ctx.program.getConstantPool().addString(elementType);
+        // A second operand marks an element type that names a type parameter:
+        // what it stands for is looked up when it runs.
+        if (mentionsTypeParamInScope(ctx, elementType)) {
+            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, typeNameIndex, uint64_t{1}, node);
+        } else {
+            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_ARRAY, typeNameIndex, node);
+        }
     }
 
     void ArrayCompiler::validateLiteralElements(ast::ArrayLiteralNode* node)

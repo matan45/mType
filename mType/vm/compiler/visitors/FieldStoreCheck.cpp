@@ -276,8 +276,9 @@ namespace vm::compiler::visitors
     {
         for (const auto& token : ::types::TypeConversionUtils::typeIdentifiers(typeName))
         {
-            if (::types::TypeConversionUtils::isGenericTypeParameter(token) ||
-                isTypeParamInScope(ctx, token))
+            const bool leaked = ::types::TypeConversionUtils::isGenericTypeParameter(token) &&
+                                !ctx.env->findClass(token) && !ctx.env->findInterface(token);
+            if (leaked || isTypeParamInScope(ctx, token))
             {
                 return true;
             }

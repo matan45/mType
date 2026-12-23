@@ -26,6 +26,7 @@ namespace environment::registry::builtin
         static const std::vector<BuiltinSignature> table = {
             {"print", {{"any", "value"}}, "void"},
             {"hashCode", {{"any", "object"}}, "int"},
+            {"__valueHash", {{"any", "value"}}, "int"},
             {"strLength", {{"string", "string"}}, "int"},
             {"parsePrimitive", {{"any", "value"}}, "string"},
             {"compareStrings", {{"string", "a"}, {"string", "b"}}, "int"},

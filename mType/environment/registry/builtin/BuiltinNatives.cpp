@@ -455,6 +455,7 @@ namespace environment::registry::builtin
         // Misc — accept any Value, dispatch internally.
         registry.registerNativeFunction("parsePrimitive", NativeBinder::bind("parsePrimitive", &parsePrimitive_fn));
         registry.registerNativeFunction("hashCode",       NativeBinder::bind(&hashCode_fn));
+        registry.registerNativeFunction(::constants::call::VALUE_HASH_NATIVE, NativeBinder::bind(&hashCode_fn));
         registry.registerNativeFunction(::constants::call::DEFAULT_HASH_CODE_NATIVE,
                                         NativeBinder::bind(&defaultHashCode_fn));  // MYT-630
         registry.registerNativeFunction(::constants::call::DEFAULT_EQUALS_NATIVE,

@@ -106,8 +106,9 @@ namespace vm::compiler::visitors
             // MYT-534: a type parameter declared in scope (any spelling: Item,
             // Elem, T1) is not a class to look up; the single-letter shape
             // stays as the fallback for names that leak out of their scope.
-            bool isGenericParam = (className.length() == 1 && std::isupper(className[0])) ||
-                                  isTypeParamInScope(ctx, className);
+            const bool isGenericParam = isTypeParamInScope(ctx, className) ||
+                (className.length() == 1 && std::isupper(static_cast<unsigned char>(className[0])) &&
+                 !ctx.env->findClass(className) && !ctx.env->findInterface(className));
 
             if (!isArrayType && !isGenericParam)
             {

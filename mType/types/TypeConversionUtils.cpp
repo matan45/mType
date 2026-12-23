@@ -442,12 +442,21 @@ namespace types {
 
     bool TypeConversionUtils::containsGenericTypeParameter(const std::string& typeName)
     {
-        for (const auto& token : typeIdentifiers(typeName))
+        std::string token;
+        for (size_t i = 0; i <= typeName.size(); ++i)
         {
-            if (isGenericTypeParameter(token))
+            const char ch = i < typeName.size() ? typeName[i] : '\0';
+            if (std::isalnum(static_cast<unsigned char>(ch)) || ch == '_')
+            {
+                token.push_back(ch);
+                continue;
+            }
+            // A name with type arguments (`H<Int>`) is a class.
+            if (ch != '<' && isGenericTypeParameter(token))
             {
                 return true;
             }
+            token.clear();
         }
         return false;
     }

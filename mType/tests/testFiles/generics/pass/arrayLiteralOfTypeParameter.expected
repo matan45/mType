@@ -1,0 +1,14 @@
+declared true false false
+plain true false false
+grid true false
+boxes true false
+later true false false
+wide false false true
+mixed false false true
+row true
+changed true
+inherited true false false
+function true false false, false true false
+Int true
+cast 2
+loop 3000

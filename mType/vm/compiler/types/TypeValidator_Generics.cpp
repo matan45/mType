@@ -217,9 +217,8 @@ namespace vm::compiler::types
         for (const auto& token : identifiers)
         {
             const bool typeParameter =
-                ::types::TypeConversionUtils::isGenericTypeParameter(token) ||
-                (calleeTypeParameters && calleeTypeParameters->count(token) > 0) ||
-                (typeParameterOracle && typeParameterOracle(token));
+                isTypeParameterName(token) ||
+                (calleeTypeParameters && calleeTypeParameters->count(token) > 0);
             const bool known = isPrimitiveTypeName(token) ||
                 environment->findClass(token) || environment->findInterface(token);
             if (typeParameter || !known)

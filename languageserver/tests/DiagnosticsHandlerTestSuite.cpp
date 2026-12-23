@@ -449,6 +449,29 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(text.find("does not satisfy") == std::string::npos, "unexpected: " + text);
     });
 
+    harness.addTest("a generic class with a one-letter name parses in declarations", []() {
+        const std::string source =
+            "class Apple { }\n"
+            "class H<T> { public H<T>? next = null; public function size(): int { return 1; } }\n"
+            "class Bag { private H<Apple> kept = new H<Apple>(); }\n"
+            "function pick(H<Apple> h, H<Apple>[] all): H<Apple> {\n"
+            "    for (H<Apple> each : all) { }\n"
+            "    Object o = h;\n"
+            "    H<Apple> back = (H<Apple>) o;\n"
+            "    return back;\n"
+            "}\n"
+            "function less(int a, int B): bool { return a < B && B > a; }\n"
+            "H<Apple> h = new H<Apple>();\n"
+            "h.size();\n";
+        const std::string text = diagnosticsOf(source);
+        require(text.empty(), "unexpected: " + text);
+        auto docMgr = makeDocManager("file:///h.mt", source);
+        HoverHandler hover(docMgr.get());
+        const auto shown = hover.handleHover("file:///h.mt", {11, 3});
+        require(shown.has_value() && shown->contents.find("H::size() : int") != std::string::npos,
+                "hover: " + (shown ? shown->contents : std::string("none")));
+    });
+
     harness.addTest("MYT-727 a nested ? does not hide an implemented method", []() {
         const std::string text = diagnosticsOf(
             "class Apple { }\nclass Bag<T> { }\n"

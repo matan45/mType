@@ -1,10 +1,21 @@
 #include "NativeRegistry.hpp"
 #include <cstddef>
 #include "builtin/BuiltinNatives.hpp"
+#include "../../constants/CallConstants.hpp"
 #include <algorithm>
+#include <string_view>
 
 namespace environment::registry
 {
+    namespace
+    {
+        std::string withoutBuiltinPrefix(const std::string& name)
+        {
+            constexpr std::string_view prefix = constants::call::BUILTIN_PREFIX;
+            return name.compare(0, prefix.size(), prefix) == 0 ? name.substr(prefix.size()) : name;
+        }
+    }
+
     NativeRegistry::NativeRegistry() = default;
     NativeRegistry::~NativeRegistry() = default;
 
@@ -35,13 +46,13 @@ namespace environment::registry
 
     NativeFunction NativeRegistry::findNativeFunction(const std::string& name) const
     {
-        auto it = nativeFunctions.find(name);
+        auto it = nativeFunctions.find(withoutBuiltinPrefix(name));
         return (it != nativeFunctions.end()) ? it->second : NativeFunction{nullptr, nullptr};
     }
 
     bool NativeRegistry::hasNativeFunction(const std::string& name) const
     {
-        return nativeFunctions.find(name) != nativeFunctions.end();
+        return nativeFunctions.find(withoutBuiltinPrefix(name)) != nativeFunctions.end();
     }
 
     std::vector<std::string> NativeRegistry::getAllNativeFunctionNames() const
