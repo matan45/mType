@@ -24,6 +24,9 @@ namespace vm::compiler::validation
      * arguments of calls (their own arguments; whether `f<Pear>` fits the
      * bound of f is MYT-43).
      *
+     * A bound itself must name known types: a misspelled one was satisfied by
+     * every type argument.
+     *
      * Imported files are not entered. The language server runs the same pass.
      */
     class TypeUseBoundsPass
@@ -31,7 +34,12 @@ namespace vm::compiler::validation
     public:
         using Report = std::function<void(const types::BoundViolation&, const ast::SourceLocation&)>;
 
-        TypeUseBoundsPass(const environment::Environment& environment, Report report);
+        using ReportUnknown = std::function<void(const std::string& name, const ast::SourceLocation&)>;
+
+        // Without `reportUnknown`, bounds with unknown names are not reported
+        // (the language server finds unknown names of every type itself).
+        TypeUseBoundsPass(const environment::Environment& environment, Report report,
+                          ReportUnknown reportUnknown = {});
 
         void run(ast::ASTNode* root);
 
@@ -42,6 +50,7 @@ namespace vm::compiler::validation
     private:
         types::GenericBoundChecker checker;
         Report report;
+        ReportUnknown reportUnknown;
         types::GenericBoundChecker::Scope scope;
         // What each name entered into `scope` stood for before (nullopt: nothing).
         std::vector<std::pair<std::string, std::optional<std::vector<std::string>>>> replaced;
@@ -58,6 +67,7 @@ namespace vm::compiler::validation
 
         void enterParameters(const std::vector<ast::GenericTypeParameter>& parameters,
                              const ast::SourceLocation& location);
+        void checkBound(const std::string& bound, const ast::SourceLocation& location);
         void check(const std::string& type, const ast::SourceLocation& location);
         void check(const ast::GenericType* type, const ast::SourceLocation& location);
         void checkAll(const std::vector<std::string>& types, const ast::SourceLocation& location);

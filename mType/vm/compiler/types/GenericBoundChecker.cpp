@@ -52,6 +52,20 @@ namespace vm::compiler::types
         return std::nullopt;
     }
 
+    std::optional<std::string> GenericBoundChecker::unknownName(const std::string& type, const Scope& scope) const
+    {
+        static const std::unordered_set<std::string> builtIn{"Object", "Promise", "Array", "int",
+                                                             "float",  "bool",    "string"};
+        for (const auto& name : TypeConversionUtils::typeIdentifiers(type))
+        {
+            if (scope.count(name) == 0 && builtIn.count(name) == 0 && !parametersOf(name))
+            {
+                return name;
+            }
+        }
+        return std::nullopt;
+    }
+
     std::optional<BoundViolation> GenericBoundChecker::checkArguments(
         const std::string& type, const std::vector<std::string>& arguments, const Scope& scope) const
     {

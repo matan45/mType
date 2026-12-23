@@ -76,7 +76,7 @@ SortedList<Pear>? list = null;
 // compile error: Type argument 'Pear' of 'SortedList<Pear>' does not satisfy 'T extends Comparable<T>'
 ```
 
-An argument satisfies a bound when it is the bound itself or a subtype with the same type arguments. A type parameter satisfies it through its own bounds: `class Titles<U extends Named> extends Box<U>` needs the `extends Named`. `?` is ignored.
+An argument satisfies a bound when it is the bound itself or a subtype with the same type arguments. A type parameter satisfies it through its own bounds: `class Titles<U extends Named> extends Box<U>` needs the `extends Named`. `?` is ignored. A bound that names no known type is a compile error.
 
 The type arguments of a *call* to a bounded generic function or method (`max<Pear>(a, b)`) are not checked yet.
 

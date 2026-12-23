@@ -1294,6 +1294,32 @@ namespace tests::testSuite
         addOutputVerificationTest("Type Test Over An Unknown Type Parameter",
                         passPath + "typeTestUnknownTypeParameter.mt");
 
+        // A bound that names no type was satisfied by every type argument.
+        addOutputVerificationTest("Names In Bounds",
+                        passPath + "boundNames.mt");
+        addMtcRoundTripTest("Names In Bounds (.mtc)",
+                        passPath + "boundNames.mt");
+        addTestFromFile("Unknown Name In A Bound: Class",
+                        errorPath + "unknownBoundClass.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class or interface 'Nmaed' not found");
+        addTestFromFile("Unknown Name In A Bound: Interface",
+                        errorPath + "unknownBoundInterface.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class or interface 'Nmaed' not found");
+        addTestFromFile("Unknown Name In A Bound: Function",
+                        errorPath + "unknownBoundFunction.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class or interface 'Nmaed' not found");
+        addTestFromFile("Unknown Name In A Bound: Method",
+                        errorPath + "unknownBoundMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class or interface 'Nmaed' not found");
+        addTestFromFile("Unknown Name In A Bound: Nested",
+                        errorPath + "unknownBoundNested.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class or interface 'Nmaed' not found");
+
         // === MYT-731: type arguments checked against bounds (calls: MYT-43) ===
         addOutputVerificationTest("MYT-731 Bounds Satisfied",
                         passPath + "myt731BoundsSatisfied.mt");

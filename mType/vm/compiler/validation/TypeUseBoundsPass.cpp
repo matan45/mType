@@ -55,8 +55,9 @@ namespace vm::compiler::validation
         }
     }
 
-    TypeUseBoundsPass::TypeUseBoundsPass(const environment::Environment& environment, Report report)
-        : checker(environment), report(std::move(report))
+    TypeUseBoundsPass::TypeUseBoundsPass(const environment::Environment& environment, Report report,
+                                         ReportUnknown reportUnknown)
+        : checker(environment), report(std::move(report)), reportUnknown(std::move(reportUnknown))
     {
     }
 
@@ -65,6 +66,9 @@ namespace vm::compiler::validation
         TypeUseBoundsPass pass(environment, [](const types::BoundViolation& violation,
                                                const ast::SourceLocation& location) {
             throw errors::TypeException(violation.message(), location);
+        }, [](const std::string& name, const ast::SourceLocation& location) {
+            throw errors::TypeException("Class or interface '" + name +
+                                        "' not found. Did you forget to import it?", location);
         });
         std::unordered_set<ast::ASTNode*> visited;
         requireBoundsOnce(pass, root, visited);
@@ -260,8 +264,23 @@ namespace vm::compiler::validation
         }
         for (const auto& parameter : parameters)
         {
-            checkAll(parameter.constraints, location);
+            for (const auto& bound : parameter.constraints)
+            {
+                checkBound(bound, location);
+            }
         }
+    }
+
+    void TypeUseBoundsPass::checkBound(const std::string& bound, const ast::SourceLocation& location)
+    {
+        if (reportUnknown)
+        {
+            if (const auto name = checker.unknownName(bound, scope))
+            {
+                reportUnknown(*name, location);
+            }
+        }
+        check(bound, location);
     }
 
     void TypeUseBoundsPass::check(const std::string& type, const ast::SourceLocation& location)
