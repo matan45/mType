@@ -216,7 +216,8 @@ int main(int argc, char* argv[])
         // (must happen after main program is set so loadedPrograms[0] = main)
         loadSidecarLibraries(exePath, interpreter);
 
-        // Run static field initializers before invoking the entry point.
+        // Complete the main program's classes against the libraries (MYT-719),
+        // then run static field initializers before invoking the entry point.
         interpreter.runStaticInitializersForLoadedPrograms();
 
         // Find @EntryPoint class

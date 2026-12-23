@@ -136,6 +136,7 @@ namespace tests::testSuite
         setupFormatV16Tests();
         setupFormatV19Tests();
         setupFormatV20Tests();
+        setupMainExtendsLibTests();
         setupProcessStateTests();
         setupWorkerThreadTests();
         setupNetErrorTests();
@@ -3341,26 +3342,13 @@ namespace tests::testSuite
                 requireReflectConsumerPrints(interp, "libKindsAreObject", "k: true true true true true");
             });
 
-        // MYT-719 canary (found by MYT-648's close-out): a main-program class
-        // that extends a library class has no parent at run time, because the
-        // main program is loaded before its libraries. Flip when it lands.
-        constexpr bool kMyt719Fixed = false;
-        if (kMyt719Fixed)
-        {
-            addInterpreterCallbackTest("MYT-719 A main-program subclass of a library class", "",
-                [](ScriptInterpreter& interp)
-                {
-                    requireReflectConsumerPrints(interp, "mainSubclassOfLib",
-                                                 "l: main child of lib greeter / super LibGreeter / inherited 6");
-                });
-        }
-        else
-        {
-            addSkippedTest("MYT-719 A main-program subclass of a library class",
-                           "canary: the subclass has no library parent at run time; in process, "
-                           "counter.value() fails with \"Method 'MainCounter::value' has no bytecode\" "
-                           "(a built exe fails earlier: \"Field 'count' not found on class 'MainCounter'\")");
-        }
+        // MYT-719: more in LibraryTestSuite_MainExtendsLib.cpp.
+        addInterpreterCallbackTest("MYT-719 A main-program subclass of a library class", "",
+            [](ScriptInterpreter& interp)
+            {
+                requireReflectConsumerPrints(interp, "mainSubclassOfLib",
+                                             "l: main child of lib greeter / super LibGreeter / inherited 6");
+            });
     }
 
     // =========================================================================

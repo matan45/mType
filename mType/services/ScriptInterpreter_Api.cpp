@@ -139,12 +139,14 @@ namespace services
     void ScriptInterpreter::loadCompiledBytecode(const std::string& bytecodeFile)
     {
         cachedBytecodeProgram = bytecodeService->loadCompiledBytecodeWithoutExecuting(bytecodeFile);
+        definitionsPending = false;
         runCachedStaticInitializers();
     }
 
     void ScriptInterpreter::loadFromProgram(vm::bytecode::BytecodeProgram program, bool runStaticInitializers)
     {
-        cachedBytecodeProgram = bytecodeService->loadFromProgram(std::move(program));
+        definitionsPending = !runStaticInitializers;
+        cachedBytecodeProgram = bytecodeService->loadFromProgram(std::move(program), definitionsPending);
         if (runStaticInitializers)
         {
             runCachedStaticInitializers();
@@ -156,6 +158,7 @@ namespace services
         // Load + execute an already-deserialized bytecode program; the
         // cached unique_ptr keeps it alive past the call.
         cachedBytecodeProgram = bytecodeService->runFromProgram(std::move(program));
+        definitionsPending = false;
     }
 
     void ScriptInterpreter::loadLibrary(const std::string& mtcLibPath)
@@ -191,6 +194,12 @@ namespace services
 
     void ScriptInterpreter::runStaticInitializersForLoadedPrograms()
     {
+        if (definitionsPending && cachedBytecodeProgram)
+        {
+            // MYT-719: the libraries are loaded; a parent still missing stays missing.
+            definitionsPending = false;
+            bytecodeService->completeDefinitions(*cachedBytecodeProgram, BytecodeService::MissingParent::REJECT);
+        }
         if (vm)
         {
             vm->runStaticInitializersForLoadedPrograms();

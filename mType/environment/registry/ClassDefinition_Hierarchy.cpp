@@ -50,6 +50,26 @@ namespace runtimeTypes::klass
         return false;
     }
 
+    bool ClassDefinition::hasUnresolvedAncestor() const
+    {
+        if (!hasParentClass()) {
+            return false;
+        }
+
+        auto current = parentClass.lock();
+        int depth = 0;
+
+        while (current && depth < MAX_INHERITANCE_DEPTH) {
+            if (!current->hasParentClass()) {
+                return false;
+            }
+            current = current->parentClass.lock();
+            depth++;
+        }
+
+        return !current;
+    }
+
     std::shared_ptr<MethodDefinition> ClassDefinition::findMethodInHierarchy(const std::string& methodName, size_t argCount) const
     {
         auto method = findMethod(methodName, argCount);

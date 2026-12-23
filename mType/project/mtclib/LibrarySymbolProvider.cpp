@@ -3,6 +3,7 @@
 #include "../../services/LoadedAnnotations.hpp"
 #include "../../services/LoadedDefinitionFacts.hpp"
 #include "../../services/LoadedSourceFiles.hpp"
+#include "../../services/ParentRelinker.hpp"
 #include "../../validation/AnnotationValidator.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../environment/registry/InterfaceDefinition.hpp"
@@ -246,6 +247,10 @@ namespace project::mtclib
                     return classRegistry->findClass(name);
                 });
         }
+
+        // MYT-719: classes registered before this library that extend its
+        // classes (the main program's) get their parent now.
+        services::ParentRelinker::relink(*classRegistry);
 
         // MYT-611: with every stub populated and linked.
         services::LoadedDefinitionFacts::restoreTrivialConstructors(program.getClasses(), classMap);

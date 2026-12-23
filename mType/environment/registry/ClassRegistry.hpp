@@ -40,6 +40,9 @@ namespace environment::registry
         // Inheritance relationship management (delegated to InheritanceTracker)
         // Virtual so TypeCatalog can invalidate its subtype cache when edges change.
         virtual void registerInheritance(const std::string& childName, const std::string& parentName);
+        // MYT-719: a class gained its parent after it was registered
+        // (ParentRelinker). Virtual so TypeCatalog can drop its subtype cache.
+        virtual void onParentsRelinked() {}
         [[nodiscard]] bool wouldCreateCycle(const std::string& childName, const std::string& parentName) const;
         [[nodiscard]] std::vector<std::shared_ptr<ClassDefinition>> getInheritanceChain(const std::string& className) const;
         [[nodiscard]] std::vector<std::string> getChildClasses(const std::string& parentName) const;

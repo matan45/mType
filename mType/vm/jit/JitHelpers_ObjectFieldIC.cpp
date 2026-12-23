@@ -2,6 +2,7 @@
 #include "ic/InlineCacheTable.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../errors/AccessViolationException.hpp"
+#include "../../errors/FieldNotFoundException.hpp"
 #include "../../errors/NullPointerException.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../runtime/VirtualMachine.hpp"
@@ -118,10 +119,19 @@ namespace vm::jit
         runtimeTypes::klass::ObjectInstance* instance,
         const std::string& fieldName,
         const runtimeTypes::klass::ClassDefinition* classDef,
-        JitContext* ctx)
+        JitContext* ctx, size_t ip)
     {
         auto fieldDef = instance->getField(fieldName);
-        if (fieldDef && fieldDef->getAccessModifier() != ast::AccessModifier::PUBLIC)
+        if (!fieldDef)
+        {
+            // MYT-719: the interpreter's error; the store used to succeed and
+            // the read gave null.
+            const auto* loc = ctx->program->getSourceLocation(ip);
+            throw errors::FieldNotFoundException(
+                fieldName, classDef->getName(),
+                loc ? errors::SourceLocation(loc->filename, loc->line, loc->column) : errors::SourceLocation());
+        }
+        if (fieldDef->getAccessModifier() != ast::AccessModifier::PUBLIC)
         {
             auto ownerClass = instance->getClassDefinition()
                 ->getFieldOwnerInHierarchy(fieldName, instance->getClassDefinition());
@@ -217,7 +227,7 @@ namespace vm::jit
         const std::string& fieldName =
             ctx->program->getConstantPool().getString(fieldNameIndex);
 
-        validateFieldAccessIfNeeded(instance, fieldName, classDef, ctx);
+        validateFieldAccessIfNeeded(instance, fieldName, classDef, ctx, bytecodeOffset);
 
         *dest = instance->getFieldValue(fieldName);
 
@@ -276,7 +286,7 @@ namespace vm::jit
         const std::string& fieldName =
             ctx->program->getConstantPool().getString(fieldNameIndex);
 
-        validateFieldAccessIfNeeded(instance, fieldName, classDef, ctx);
+        validateFieldAccessIfNeeded(instance, fieldName, classDef, ctx, bytecodeOffset);
 
         *dest = instance->getFieldValue(fieldName);
     }
@@ -412,7 +422,7 @@ namespace vm::jit
         // the final check, then the access check.
         const auto fieldDef = requireFinalFieldUnassigned(instance, fieldName, ctx, bytecodeOffset, fieldNameIndex);
         const bool isFinal = fieldDef && fieldDef->isFinal();
-        validateFieldAccessIfNeeded(instance, fieldName, classDef, ctx);
+        validateFieldAccessIfNeeded(instance, fieldName, classDef, ctx, bytecodeOffset);
 
         instance->setField(fieldName, *newValue);
         *destValue = *newValue;
@@ -448,7 +458,7 @@ namespace vm::jit
             ctx->program->getConstantPool().getString(fieldNameIndex);
 
         requireFinalFieldUnassigned(instance, fieldName, ctx, bytecodeOffset, fieldNameIndex);
-        validateFieldAccessIfNeeded(instance, fieldName, classDef, ctx);
+        validateFieldAccessIfNeeded(instance, fieldName, classDef, ctx, bytecodeOffset);
 
         instance->setField(fieldName, *newValue);
         *destValue = *newValue;

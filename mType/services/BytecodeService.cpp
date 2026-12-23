@@ -135,9 +135,8 @@ namespace services
         std::cout << "  Classes: " << program.getClasses().size() << "\n";
         std::cout << "\nExecuting bytecode...\n\n";
 
-        registerAnnotationsFromMetadata(program.getAnnotationDeclarations());
-        registerClassesFromMetadata(program.getClasses(), &program);
-        registerInterfacesFromMetadata(program.getInterfaces());
+        registerDefinitions(program);
+        completeDefinitions(program, MissingParent::ACCEPT);
 
         if (scriptAPI)
         {
@@ -190,9 +189,8 @@ namespace services
             : std::make_unique<BytecodeProgram>(BytecodeProgram::deserialize(inFile));
         inFile.close();
 
-        registerAnnotationsFromMetadata(program->getAnnotationDeclarations());
-        registerClassesFromMetadata(program->getClasses(), program.get());
-        registerInterfacesFromMetadata(program->getInterfaces());
+        registerDefinitions(*program);
+        completeDefinitions(*program, MissingParent::ACCEPT);
 
         if (vm)
         {
@@ -212,9 +210,8 @@ namespace services
     {
         auto result = std::make_unique<vm::bytecode::BytecodeProgram>(std::move(program));
 
-        registerAnnotationsFromMetadata(result->getAnnotationDeclarations());
-        registerClassesFromMetadata(result->getClasses(), result.get());
-        registerInterfacesFromMetadata(result->getInterfaces());
+        registerDefinitions(*result);
+        completeDefinitions(*result, MissingParent::ACCEPT);
 
         if (vm)
         {
@@ -232,13 +229,15 @@ namespace services
     }
 
     std::unique_ptr<vm::bytecode::BytecodeProgram> BytecodeService::loadFromProgram(
-        vm::bytecode::BytecodeProgram program)
+        vm::bytecode::BytecodeProgram program, bool librariesFollow)
     {
         auto result = std::make_unique<vm::bytecode::BytecodeProgram>(std::move(program));
 
-        registerAnnotationsFromMetadata(result->getAnnotationDeclarations());
-        registerClassesFromMetadata(result->getClasses(), result.get());
-        registerInterfacesFromMetadata(result->getInterfaces());
+        registerDefinitions(*result);
+        if (!librariesFollow)
+        {
+            completeDefinitions(*result, MissingParent::ACCEPT);
+        }
 
         if (vm)
         {
