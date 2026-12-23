@@ -4,22 +4,27 @@
 #include "ObjectMethodFallback.hpp"
 #include "../../../ast/GenericType.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
-#include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::types
 {
-    ast::MethodCallNode* TypeInferenceEngine::inheritedCall(ast::FunctionCallNode* funcCall) const
+    ast::MethodCallNode* TypeInferenceEngine::callOnThis(ast::FunctionCallNode* funcCall) const
     {
-        return environment ? UnqualifiedCallTarget::inheritedCall(currentClassNode, inInstanceMethod, *environment, *funcCall)
-                           : nullptr;
+        if (!environment) {
+            return nullptr;
+        }
+        if (UnqualifiedCallTarget::instanceMethod(currentClassNode, inInstanceMethod, funcCall->getFunctionName(),
+                                                  funcCall->getArgumentCount())) {
+            return &funcCall->asCallOnThis();
+        }
+        return UnqualifiedCallTarget::inheritedCall(currentClassNode, inInstanceMethod, *environment, *funcCall);
     }
 
     value::ValueType TypeInferenceEngine::inferFunctionCallType(ast::FunctionCallNode* funcCall) const
     {
-        if (auto* onThis = inheritedCall(funcCall)) {
+        if (auto* onThis = callOnThis(funcCall)) {
             return inferMethodCallType(onThis);
         }
         const auto* funcMetadata = findCallMetadata(
@@ -48,16 +53,8 @@ namespace vm::compiler::types
     bool TypeInferenceEngine::isVoidCall(ast::ASTNode* node) const
     {
         if (auto* funcCall = dynamic_cast<ast::FunctionCallNode*>(node)) {
-            if (auto* onThis = inheritedCall(funcCall)) {
+            if (auto* onThis = callOnThis(funcCall)) {
                 return isVoidCall(onThis);
-            }
-            // MYT-611: a bare `m()` that is `this.m()`; it has no metadata
-            // under its bare name, so it was never seen as a void call.
-            if (const auto* target = UnqualifiedCallTarget::instanceMethod(
-                    currentClassNode, inInstanceMethod, funcCall->getFunctionName(), funcCall->getArgumentCount())) {
-                const auto declared = target->getGenericReturnType();
-                return target->getReturnType() == value::ValueType::VOID &&
-                       (!declared || declared->toString() == "void");
             }
             const auto* metadata = findCallMetadata(
                 callNameInContext(funcCall), funcCall->getArgumentCount(), funcCall->getArguments());

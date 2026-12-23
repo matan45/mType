@@ -286,7 +286,7 @@ namespace vm::compiler::types
 
         if (auto* funcCall = dynamic_cast<ast::FunctionCallNode*>(node))
         {
-            if (auto* onThis = inheritedCall(funcCall))
+            if (auto* onThis = callOnThis(funcCall))
             {
                 return inferMethodCallNullable(onThis);
             }

@@ -182,9 +182,10 @@ namespace vm::compiler::types
         // static call inside a class is "S::m" (UnqualifiedCallTarget).
         std::string callNameInContext(ast::FunctionCallNode* funcCall) const;
 
-        // MYT-718: `this.m(...)` for a bare call of an inherited method, which
-        // has that call's type; nullptr for any other call.
-        ast::MethodCallNode* inheritedCall(ast::FunctionCallNode* funcCall) const;
+        // MYT-718: `this.m(...)` for a bare call of an instance method, the
+        // class's own or an inherited one; the bare call has that call's type.
+        // nullptr for a static method, a function, or outside an instance method.
+        ast::MethodCallNode* callOnThis(ast::FunctionCallNode* funcCall) const;
 
         // MYT-721: the mangled name ("h/string") of the overload a call to an
         // overloaded free function resolves to; the bare name, which holds

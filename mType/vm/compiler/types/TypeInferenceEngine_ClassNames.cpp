@@ -125,7 +125,7 @@ namespace vm::compiler::types
 
     std::string TypeInferenceEngine::inferFunctionCallClassName(ast::FunctionCallNode* funcCall) const
     {
-        if (auto* onThis = inheritedCall(funcCall))
+        if (auto* onThis = callOnThis(funcCall))
         {
             return inferMethodCallClassName(onThis);
         }

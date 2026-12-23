@@ -97,7 +97,7 @@ class Steps extends Counter {
 print(new Steps().walk());   // Steps: 2
 ```
 
-This includes `toString()`, `hashCode()`, `equals(o)` and `getClass()`, which every class has. A method called this way wins over a free function with the same name and number of parameters. A static method has no `this`: there such a call can only be a static method or a free function. A private method of the parent is not inherited.
+The call has the type the method declares, as with `this.`. This includes `toString()`, `hashCode()`, `equals(o)` and `getClass()`, which every class has. A method called this way wins over a free function with the same name and number of parameters. A static method has no `this`: there such a call can only be a static method or a free function. A private method of the parent is not inherited.
 
 ## Overloading
 

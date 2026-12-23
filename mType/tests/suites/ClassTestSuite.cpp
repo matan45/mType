@@ -801,6 +801,7 @@ namespace tests::testSuite
                  {"MYT-718 Bare Calls Of A Generic Parent's Methods", "myt718BareGenericParentCalls.mt"},
                  {"MYT-718 Bare toString, hashCode And equals", "myt718BareObjectMethods.mt"},
                  {"MYT-718 Bare Calls In Lambdas", "myt718BareCallsInLambdas.mt"},
+                 {"MYT-718 Bare Own Calls Have Their Return Type", "myt718BareOwnCallTypes.mt"},
                  {"MYT-718 Bare Inherited Call In A Hot Loop", "myt718BareInheritedHotLoop.mt"}})
         {
             addOutputVerificationTest(name, passPath + fixture);
@@ -821,6 +822,18 @@ namespace tests::testSuite
         addTestFromFile("MYT-718 Bare Inherited Call Has Its Return Type",
                         errorPath + "myt718BareInheritedReturnType.mt",
                         TestType::ERROR_EXPECTED, "cannot assign string to int");
+        addTestFromFile("MYT-718 Bare Own Call Has Its Return Type",
+                        errorPath + "myt718BareOwnReturnType.mt",
+                        TestType::ERROR_EXPECTED, "cannot assign string to int");
+        addTestFromFile("MYT-718 Bare Own Call Returned As Another Type",
+                        errorPath + "myt718BareOwnReturned.mt",
+                        TestType::ERROR_EXPECTED, "Return type mismatch: expected int but got string");
+        addTestFromFile("MYT-718 Bare Own Call As An Argument",
+                        errorPath + "myt718BareOwnArgument.mt",
+                        TestType::ERROR_EXPECTED, "Method 'twice' parameter 1 expects int but got string");
+        addTestFromFile("MYT-718 Bare Own Call May Return Null",
+                        errorPath + "myt718BareOwnNullable.mt",
+                        TestType::ERROR_EXPECTED, "Cannot assign nullable value to non-nullable type 'Node'");
         addTestFromFile("MYT-718 Bare Inherited Void Call As A Value",
                         errorPath + "myt718BareInheritedVoidValue.mt",
                         TestType::ERROR_EXPECTED, "Cannot use the result of 'log()' as a value");
