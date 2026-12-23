@@ -1,0 +1,8 @@
+15000 Cannot access field 'x' on null object
+15000 Cannot set field 'x' on null object
+6000 Cannot get the length of a null array
+6000 Cannot access an element of a null array
+0 Cannot set an element of a null array
+9000 Cannot iterate over null
+9000 Cannot iterate over null
+12000 Cannot iterate over null

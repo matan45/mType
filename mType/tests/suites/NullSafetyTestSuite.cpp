@@ -325,5 +325,24 @@ namespace tests::testSuite
                         "Cannot pass nullable value to non-nullable parameter 1 of 'check'");
         addOutputVerificationTest("MYT-615 Nullable Interface Parameters And Null Receivers",
                         passPath + "myt615NullThroughInterface.mt");
+
+        // === Every null dereference is a NullPointerException a catch takes ===
+        addOutputVerificationTest("Null Dereferences Are Caught",
+                        passPath + "nullDereferenceCaught.mt");
+        addMtcRoundTripTest("Null Dereferences Are Caught (.mtc)",
+                        passPath + "nullDereferenceCaught.mt");
+        addOutputVerificationTest("Null Dereferences In Compiled Functions",
+                        passPath + "nullDereferenceHotFunctions.mt");
+        addOutputVerificationTest("Awaiting Null Is Caught",
+                        passPath + "nullAwaitCaught.mt");
+        addTestFromFile("Uncaught Null Element Field Has A Location",
+                        errorPath + "nullElementField.mt",
+                        TestType::ERROR_EXPECTED, "nullElementField.mt:4:12: Runtime error: Cannot access field 'x' on null object");
+        addTestFromFile("Uncaught Null Array Length Has A Location",
+                        errorPath + "nullArrayLength.mt",
+                        TestType::ERROR_EXPECTED, "nullArrayLength.mt:4:11: Runtime error: Cannot get the length of a null array");
+        addTestFromFile("Uncaught Null Array Element Has A Location",
+                        errorPath + "nullArrayElement.mt",
+                        TestType::ERROR_EXPECTED, "nullArrayElement.mt:4:10: Runtime error: Cannot access an element of a null array");
     }
 }

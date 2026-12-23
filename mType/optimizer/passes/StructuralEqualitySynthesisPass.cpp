@@ -1,6 +1,9 @@
 #include "StructuralEqualitySynthesisPass.hpp"
 #include <chrono>
+#include <unordered_set>
+#include <vector>
 
+#include "structural_equality/ObjectEqualityDelegate.hpp"
 #include "structural_equality/StructuralEqualityCodegen.hpp"
 #include "structural_equality/StructuralEqualityPolicy.hpp"
 
@@ -15,7 +18,9 @@
 namespace optimizer::passes
 {
     using namespace ast;
+    using structural_equality::ClassLookup;
     using structural_equality::ClassRegistry;
+    using structural_equality::ObjectEqualityDelegate;
     using structural_equality::StructuralEqualityCodegen;
     using structural_equality::StructuralEqualityPolicy;
 
@@ -41,26 +46,65 @@ namespace optimizer::passes
             return registry;
         }
 
-        // Mutates the class node in place by appending synthesized methods.
-        // Returns counts via the (hash, eq) pair.
-        std::pair<bool, bool> synthesizeForClass(
-            ClassNode* classNode,
-            const ClassRegistry& registry)
+        // Whether the class gets bodies that compare its own fields one by one,
+        // composed with its parent's pair.
+        bool isSynthesizable(const ClassNode* classNode, const std::vector<const FieldNode*>& ownFields,
+                             bool composeHashWithSuper, bool composeEqWithSuper, const ClassLookup& classes)
         {
-            if (StructuralEqualityPolicy::isShapeSkippable(classNode))
+            if (StructuralEqualityPolicy::isShapeSkippable(classNode)) return false;
+
+            // Correctness gate: if the parent has no hashCode/equals of its own
+            // (skipped from synthesis because of unsafe fields), the child MUST
+            // also skip — otherwise the synthesized child methods would silently
+            // ignore parent fields, and two child instances with same own-fields
+            // but different parent-fields would wrongly compare equal. Better
+            // to fall back to the slow-but-correct Object native on both.
+            // A class that asks for equality gets it when its ancestors (an
+            // abstract base with methods only) have no field to miss.
+            const bool eqRequested = StructuralEqualityPolicy::requestsEquality(classNode);
+            if (StructuralEqualityPolicy::hasKnownParent(classNode, classes) &&
+                (!composeHashWithSuper || !composeEqWithSuper) &&
+                !(eqRequested && StructuralEqualityPolicy::ancestorsHaveNoInstanceFields(classNode, classes)))
             {
-                return {false, false};
+                return false;
             }
 
+            // Nothing to hash AND no super to compose with -> skip.
+            if (ownFields.empty() && !composeHashWithSuper && !composeEqWithSuper) return false;
+
+            // Safety gate: only synthesize when every own field has a type the
+            // codegen can handle. Classes that explicitly opt in via @Data /
+            // @EqualsAndHashCode get the broadened field set (object/string/
+            // float/bool); unannotated classes keep the conservative int-only
+            // automatic synthesis so their value-equality semantics are
+            // unchanged. Parameterized-generic fields fall back to the slow
+            // Object native in both tiers.
+            return StructuralEqualityPolicy::allFieldsSafeForSynthesis(ownFields, eqRequested);
+        }
+
+        // MYT-726: a class that gets no methods of its own would inherit an
+        // ancestor's synthetic pair, which ignores its fields: B(1, "a") equalled
+        // B(1, "b"). It gets Object's defaults instead.
+        bool replaceInheritedPair(ClassNode* classNode, const ClassLookup& classes)
+        {
+            if (!StructuralEqualityPolicy::inheritsSyntheticPair(classNode, classes)) return false;
+            classNode->addMethod(ObjectEqualityDelegate::buildHashCodeMethod());
+            classNode->addMethod(ObjectEqualityDelegate::buildEqualsMethod());
+            return true;
+        }
+
+        // Mutates the class node in place by appending synthesized methods.
+        // Returns counts via the (hash, eq) pair.
+        std::pair<bool, bool> synthesizeForClass(ClassNode* classNode, const ClassLookup& classes)
+        {
             // Idempotency: the OptimizationPassManager runs passes in a
             // fixed-point loop. If we already added synthesized methods on
             // a previous iteration, do not add duplicates — `hasAny*`
             // includes our previously-synthesized output.
             const bool needsHash = !StructuralEqualityPolicy::hasAnyHashCode(classNode);
             const bool needsEq = !StructuralEqualityPolicy::hasAnyEquals(classNode);
-            if (!needsHash && !needsEq) return {false, false};
-
-            if (StructuralEqualityPolicy::inheritsDeclaredEquality(classNode, registry))
+            if (classNode->isValueClass() || (!needsHash && !needsEq) ||
+                StructuralEqualityPolicy::inheritsDeclaredEquality(classNode, classes))
             {
                 return {false, false};
             }
@@ -70,77 +114,66 @@ namespace optimizer::passes
             // synthesized doesn't count as a hand-written contract.
             // May throw InheritanceException — propagate so the user sees a
             // clear compile error instead of silently broken contracts.
-            StructuralEqualityPolicy::enforceParentConflictRule(classNode, registry);
+            if (!StructuralEqualityPolicy::isShapeSkippable(classNode))
+            {
+                StructuralEqualityPolicy::enforceParentConflictRule(classNode, classes);
+            }
 
-            auto ownFields = StructuralEqualityPolicy::collectOwnInstanceFields(classNode);
+            const auto ownFields = StructuralEqualityPolicy::collectOwnInstanceFields(classNode);
 
             // Per-method super-compose gate: only emit `super.hashCode()` /
-            // `super.equals()` if the IMMEDIATE parent class actually has
-            // that method directly (declared or synthesized). mType's
-            // super-dispatch does not chain-walk to find an inherited
-            // Object method, so emitting super.X on a parent without it
-            // would throw at runtime.
-            const bool composeHashWithSuper =
-                StructuralEqualityPolicy::parentHasHashCodeMethod(classNode, registry);
-            const bool composeEqWithSuper =
-                StructuralEqualityPolicy::parentHasEqualsMethod(classNode, registry);
+            // `super.equals()` if the IMMEDIATE parent class has that method
+            // itself (declared or synthesized); an inherited one would not
+            // cover the parent's own fields.
+            const bool composeHash = StructuralEqualityPolicy::parentHasHashCodeMethod(classNode, classes);
+            const bool composeEq = StructuralEqualityPolicy::parentHasEqualsMethod(classNode, classes);
 
-            // Correctness gate: if the class has an in-program parent
-            // (hasParentClass + parent in registry, not Object) but the
-            // parent has no hashCode/equals (skipped from synthesis because
-            // of unsafe fields), the child MUST also skip — otherwise the
-            // synthesized child methods would silently ignore parent
-            // fields, and two child instances with same own-fields but
-            // different parent-fields would wrongly compare equal. Better
-            // to fall back to the slow-but-correct Object native on both.
-            // A class that asks for equality gets it when its ancestors
-            // (an abstract base with methods only) have no field to miss.
-            // MYT-498: a generic parent ("Base<Tag>") is registered as Base.
-            const std::string parentName =
-                ::types::TypeConversionUtils::extractBaseTypeName(classNode->getParentClassName());
-            const bool hasInProgramParent = classNode->hasParentClass() &&
-                parentName != "Object" &&
-                registry.find(parentName) != registry.end();
-            const bool eqRequested = StructuralEqualityPolicy::requestsEquality(classNode);
-            if (hasInProgramParent && (!composeHashWithSuper || !composeEqWithSuper) &&
-                !(eqRequested && StructuralEqualityPolicy::ancestorsHaveNoInstanceFields(classNode, registry)))
+            if (!isSynthesizable(classNode, ownFields, composeHash, composeEq, classes))
             {
-                return {false, false};
+                const bool delegated = needsHash && needsEq && !ownFields.empty() &&
+                                       replaceInheritedPair(classNode, classes);
+                return {delegated, delegated};
             }
 
-            // Nothing to hash AND no super to compose with -> skip.
-            if (ownFields.empty() && !composeHashWithSuper && !composeEqWithSuper)
-            {
-                return {false, false};
-            }
-
-            // Safety gate: only synthesize when every own field has a type the
-            // codegen can handle. Classes that explicitly opt in via @Data /
-            // @EqualsAndHashCode get the broadened field set (object/string/
-            // float/bool); unannotated classes keep the conservative int-only
-            // automatic synthesis so their value-equality semantics are
-            // unchanged. Parameterized-generic fields fall back to the slow
-            // Object native in both tiers.
-            if (!StructuralEqualityPolicy::allFieldsSafeForSynthesis(ownFields, eqRequested))
-            {
-                return {false, false};
-            }
-
-            bool synthesizedHash = false;
-            bool synthesizedEq = false;
             if (needsHash)
             {
-                classNode->addMethod(StructuralEqualityCodegen::buildHashCodeMethod(
-                    classNode, ownFields, composeHashWithSuper));
-                synthesizedHash = true;
+                classNode->addMethod(StructuralEqualityCodegen::buildHashCodeMethod(classNode, ownFields, composeHash));
             }
             if (needsEq)
             {
-                classNode->addMethod(StructuralEqualityCodegen::buildEqualsMethod(
-                    classNode, ownFields, composeEqWithSuper));
-                synthesizedEq = true;
+                classNode->addMethod(StructuralEqualityCodegen::buildEqualsMethod(classNode, ownFields, composeEq));
             }
-            return {synthesizedHash, synthesizedEq};
+            return {needsHash, needsEq};
+        }
+
+        // `classNode` after the ancestors the program declares: what a class gets
+        // depends on what its parent got, not on their order in the file.
+        void collectParentsFirst(ClassNode* classNode, const ClassRegistry& program,
+                                 std::unordered_set<const ClassNode*>& seen, std::vector<ClassNode*>& ordered)
+        {
+            if (!seen.insert(classNode).second) return;
+            const auto parent = program.find(
+                ::types::TypeConversionUtils::extractBaseTypeName(classNode->getParentClassName()));
+            if (parent != program.end()) collectParentsFirst(parent->second, program, seen, ordered);
+            ordered.push_back(classNode);
+        }
+
+        std::vector<ClassNode*> classesParentsFirst(const std::vector<ProgramNode*>& programs,
+                                                    const ClassRegistry& registry)
+        {
+            std::vector<ClassNode*> ordered;
+            std::unordered_set<const ClassNode*> seen;
+            for (const auto* module : programs)
+            {
+                for (const auto& stmt : module->getStatements())
+                {
+                    if (auto* classNode = dynamic_cast<ClassNode*>(stmt.get()))
+                    {
+                        collectParentsFirst(classNode, registry, seen, ordered);
+                    }
+                }
+            }
+            return ordered;
         }
     }
 
@@ -172,20 +205,14 @@ namespace optimizer::passes
 
         // MYT-652: the classes of imported modules too.
         const auto programs = shared::collectProgramClosure(program);
-        ClassRegistry registry = buildClassRegistry(programs);
+        const ClassLookup classes{buildClassRegistry(programs), context.getEnvironment()};
 
-        for (auto* module : programs)
+        for (auto* classNode : classesParentsFirst(programs, classes.program))
         {
-            for (const auto& stmt : module->getStatements())
-            {
-                auto* classNode = dynamic_cast<ClassNode*>(stmt.get());
-                if (!classNode) continue;
-
-                auto [synthHash, synthEq] = synthesizeForClass(classNode, registry);
-                if (synthHash) ++hashCodeSynthesized;
-                if (synthEq) ++equalsSynthesized;
-                if (synthHash || synthEq) ++classesSynthesized;
-            }
+            auto [synthHash, synthEq] = synthesizeForClass(classNode, classes);
+            if (synthHash) ++hashCodeSynthesized;
+            if (synthEq) ++equalsSynthesized;
+            if (synthHash || synthEq) ++classesSynthesized;
         }
 
         auto endTime = std::chrono::high_resolution_clock::now();

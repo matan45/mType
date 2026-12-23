@@ -1,4 +1,5 @@
 #include "ExpressionCompiler.hpp"
+#include "FieldAccessEmitter.hpp"
 #include "IncrementCompiler.hpp"
 #include "NumericWidening.hpp"
 #include "../types/NullConditionFacts.hpp"
@@ -139,8 +140,8 @@ namespace vm::compiler::visitors
                                 ctx.functionFrameManager.currentFrame().localStartSlot);
                             if (thisSlot != SIZE_MAX) {
                                 ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(thisSlot), node);
-                                size_t fieldNameIndex = ctx.program.getConstantPool().addString(name);
-                                ctx.emitter.emitWithLocation(bytecode::OpCode::GET_FIELD, static_cast<uint64_t>(fieldNameIndex), node);
+                                FieldAccessEmitter(ctx).emit(bytecode::OpCode::GET_FIELD, name,
+                                                             ctx.currentClassNode->getClassName(), node);
                                 return std::monostate{};
                             }
                         }
@@ -170,8 +171,8 @@ namespace vm::compiler::visitors
                                 ctx.functionFrameManager.currentFrame().localStartSlot);
                             if (thisSlot != SIZE_MAX) {
                                 ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(thisSlot), node);
-                                size_t fieldNameIndex = ctx.program.getConstantPool().addString(name);
-                                ctx.emitter.emitWithLocation(bytecode::OpCode::GET_FIELD, static_cast<uint64_t>(fieldNameIndex), node);
+                                FieldAccessEmitter(ctx).emit(bytecode::OpCode::GET_FIELD, name,
+                                                             ctx.currentClassNode->getClassName(), node);
                                 return std::monostate{};
                             }
                         }

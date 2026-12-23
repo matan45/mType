@@ -829,6 +829,11 @@ namespace tests::testSuite
         addOutputVerificationTest("Long Binary Operation Chains Compile In Linear Time",
                         passPath + "longBinaryChainCompiles.mt");
 
+        // === MYT-724: a promise is an Object, and nothing else ===
+        addTestFromFile("MYT-724 A Promise Is Not Its Result",
+                        errorPath + "myt724PromiseToOtherClass_error.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign Promise<Done> to Done");
         // === MYT-720: null goes into no primitive, `string` included ===
         addTestFromFile("MYT-720 Null To A String Variable",
                         errorPath + "myt720NullToStringVar.mt",

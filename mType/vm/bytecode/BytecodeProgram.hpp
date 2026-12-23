@@ -41,6 +41,8 @@ namespace vm::bytecode
         struct FunctionMetadata;
 
         static constexpr uint8_t INSTR_FLAG_NONNULL_RECEIVER = 0x01;
+        // The receiver is the source of a for-each: a null is reported as that.
+        static constexpr uint8_t INSTR_FLAG_LOOP_SOURCE = 0x02;
 
         struct CachedInstructionState
         {
@@ -171,6 +173,15 @@ namespace vm::bytecode
                 operandCount = 1;
                 inlineOperands[0] = v;
                 overflow.reset();
+            }
+
+            // Take another instruction's operands; opcode and flags stay.
+            void copyOperandsFrom(const Instruction& other) {
+                const OpCode ownOpcode = opcode;
+                const uint8_t ownFlags = flags;
+                *this = other;
+                opcode = ownOpcode;
+                flags = ownFlags;
             }
 
             // Mutate operand[0] in place. Used by jump patching (target rewrite)

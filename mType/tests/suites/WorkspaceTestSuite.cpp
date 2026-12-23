@@ -1,4 +1,5 @@
 #include "WorkspaceTestSuite.hpp"
+#include "../testFramework/TestTempDir.hpp"
 #include "../../project/WorkspaceConfigParser.hpp"
 #include "../../project/WorkspaceBuilder.hpp"
 #include "../../project/ProjectDiscovery.hpp"
@@ -126,7 +127,7 @@ namespace tests::testSuite
 
         addCallbackTest("Invalid root element rejected", "", [](services::ScriptAPI&) {
             // Create a temp file with wrong root element
-            std::string tempPath = (std::filesystem::temp_directory_path() / "_test_bad_ws.mtworkspace").string();
+            std::string tempPath = (tests::testFramework::TestTempDir::path() / "_test_bad_ws.mtworkspace").string();
             {
                 std::ofstream out(tempPath);
                 out << "<Project Name=\"Wrong\" Version=\"1.0.0\"><Source><Include>*.mt</Include></Source></Project>";

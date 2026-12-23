@@ -838,6 +838,27 @@ namespace tests::testSuite
                         errorPath + "myt718BareInheritedVoidValue.mt",
                         TestType::ERROR_EXPECTED, "Cannot use the result of 'log()' as a value");
 
+        // === MYT-726: equality covers inherited fields; super.m() finds it ===
+        for (const char* fixture : {"myt726InheritedFieldEquality", "myt726ShadowedFieldEquality",
+                                    "myt726SkippedChildEquality", "myt726CyclicEquality", "myt726SuperMethods",
+                                    "myt726SuperObjectLibImported"})
+        {
+            addOutputVerificationTest(std::string("MYT-726 ") + fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest(std::string("MYT-726 ") + fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
+        addOutputVerificationTest("Generated Equals Is Symmetric", passPath + "generatedEqualsSymmetric.mt");
+        addMtcRoundTripTest("Generated Equals Is Symmetric (.mtc)", passPath + "generatedEqualsSymmetric.mt");
+        addOutputVerificationTest("MYT-726 Inherited Equality In Hot Code", passPath + "myt726EqualityHot.mt");
+        // === A redeclared field: each class reads and writes its own slot ===
+        for (const char* fixture : {"redeclaredFieldSlots", "redeclaredFieldKinds", "redeclaredFieldSlotsHot"})
+        {
+            addOutputVerificationTest(fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest(std::string(fixture) + " (.mtc)", passPath + fixture + ".mt");
+        }
+        addTestFromFile("MYT-726 super Method No Ancestor Has",
+                        errorPath + "myt726SuperMethodMissing.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'nope' not found in class 'Top'");
         // === MYT-722: a method call on a primitive static or bare field ===
         addOutputVerificationTest("MYT-722 Method Call On A Static Primitive Field",
                         passPath + "myt722StaticFieldReceiver.mt");
@@ -895,6 +916,38 @@ namespace tests::testSuite
                         errorPath + "objectMethodArityTypeParameter.mt",
                         TestType::ERROR_EXPECTED,
                         "Method 'equals' expects 1 parameter(s) but got 0");
+
+        // === Access and final checks on a field of an array element ===
+        addOutputVerificationTest("Element Field Access Inside The Class And A Subclass",
+                        passPath + "elementFieldAccess.mt");
+        addMtcRoundTripTest("Element Field Access Inside The Class And A Subclass (.mtc)",
+                        passPath + "elementFieldAccess.mt");
+        addOutputVerificationTest("Element Field Holding The Element's Array",
+                        passPath + "elementFieldHoldsArray.mt");
+        for (const auto& [fixture, message] : std::initializer_list<std::pair<const char*, const char*>>{
+                 {"elementFieldPrivateRead", "Cannot access private field 'p' of class 'Box' from global scope"},
+                 {"elementFieldPrivateWrite", "Cannot access private field 'p' of class 'Box' from global scope"},
+                 {"elementFieldPrivateFromOtherClass", "Cannot access private field 'p' of class 'Box' from class 'Thief'"},
+                 {"elementFieldProtectedRead", "Cannot access protected field 'q' of class 'Box' from global scope"},
+                 {"elementFieldProtectedWrite", "Cannot access protected field 'q' of class 'Box' from global scope"},
+                 {"elementFieldPrivateMultiDim", "Cannot access private field 'p' of class 'Box' from global scope"},
+                 {"elementFieldPrivateReadHot", "Cannot access private field 'p' of class 'Box' from global scope"},
+                 {"elementFieldPrivateWriteHot", "Cannot access private field 'p' of class 'Box' from global scope"},
+                 {"elementFieldFinalGeneric", "Cannot assign to final field 'f'"},
+                 {"elementFieldFinalGenericHot", "Cannot assign to final field 'f'"},
+                 {"elementFieldValueClassPrivate", "Cannot access private field 'p' of class 'Pair' from global scope"},
+                 {"elementFieldValueClassPrivateWriteHot", "Cannot access private field 'p' of class 'Pair' from global scope"},
+                 {"elementFieldValueClassFinalGeneric", "Cannot assign to final field 'f'"},
+                 {"valueFieldPrivateReadHot", "Cannot access private field 'p' of class 'Pair' from global scope"},
+                 {"valueFieldPrivateWriteHot", "Cannot access private field 'p' of class 'Pair' from global scope"},
+                 {"valueFieldFinalGeneric", "Cannot assign to final field 'f'"},
+                 {"globalPrivateFieldWrite", "Cannot access private field 'p' of class 'Box' from global scope"},
+                 {"globalPrivateStaticFieldWrite", "Cannot access private field 'count' of class 'Counter' from global scope"},
+             })
+        {
+            addTestFromFile(std::string("Field Access Refused: ") + fixture,
+                            errorPath + fixture + ".mt", TestType::ERROR_EXPECTED, message);
+        }
 
         addTestFromFile("Unknown Method Through super",
                         errorPath + "unknownSuperMethod.mt",

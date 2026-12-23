@@ -17,10 +17,13 @@
 #include "../../../value/ObjectInstance.hpp"
 #include "../utils/ErrorLocationHelper.hpp"
 #include "../utils/ArrayBoundsChecker.hpp"
+#include "../utils/FinalFieldStore.hpp"
 #include "../utils/NativeArrayAccess.hpp"
 
 namespace vm::runtime
 {
+    class ObjectExecutor;
+
     /**
      * Executes array-related opcodes
      * Handles NEW_ARRAY, NEW_ARRAY_MULTI, ARRAY_GET, ARRAY_SET, ARRAY_LENGTH
@@ -41,6 +44,9 @@ namespace vm::runtime
                       std::shared_ptr<environment::Environment> env)
             : context(ctx), environment(std::move(env)) {}
         ~ArrayExecutor() = default;
+
+        // Decides whether the running code may access an element's field.
+        void setObjectExecutor(ObjectExecutor* executor) { objectExecutor = executor; }
 
         // Out-of-line: creation paths.
         void handleNewArray(const bytecode::BytecodeProgram::Instruction& instr);
@@ -67,8 +73,7 @@ namespace vm::runtime
                 return;
             }
 
-            utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                context, "ARRAY_GET: Invalid array type");
+            throwNotAnArray(arrayVal, "ARRAY_GET");
         }
 
         inline void handleArraySet() {
@@ -90,8 +95,7 @@ namespace vm::runtime
                 return;
             }
 
-            utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                context, "ARRAY_SET: Invalid array type");
+            throwNotAnArray(arrayVal, "ARRAY_SET");
         }
 
         inline void handleArrayLength() {
@@ -116,8 +120,7 @@ namespace vm::runtime
                 return;
             }
 
-            utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                context, "ARRAY_LENGTH: Invalid array type");
+            throwNotAnArray(arrayVal, "ARRAY_LENGTH");
         }
 
         // MYT-146: shared multi-dim factory usable from the interpreter executor
@@ -139,7 +142,8 @@ namespace vm::runtime
 
             // Pop array from stack
             value::Value arrayVal = context.stackManager->pop();
-            auto array = value::asNativeArray(arrayVal);
+            if (!value::isNativeArray(arrayVal)) throwNotAnArray(arrayVal, bytecode::getOpCodeName(instr.opcode));
+            const auto& array = value::asNativeArray(arrayVal);
 
             utils::ArrayBoundsChecker::checkBounds(context, environment, index, array->size(), "Array");
 
@@ -147,9 +151,14 @@ namespace vm::runtime
 
             // MYT-611: the rule the JIT shares.
             value::Value fieldValue;
-            if (!utils::NativeArrayAccess::getElementField(*array, arrayIndex, fieldName, fieldValue)) {
-                utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                    context, utils::NativeArrayAccess::elementFieldError(false, fieldName));
+            if (!utils::NativeArrayAccess::getElementField(
+                    *array, arrayIndex, fieldName,
+                    utils::FieldBinding::declaringClass(*context.program, instr),
+                    [&](const utils::FieldBinding& field) {
+                        if (!field.isPublic()) requireFieldAccess(field, fieldName);
+                    },
+                    fieldValue)) {
+                throwNoElementField(array->getUnchecked(arrayIndex), fieldName, false);
             }
             context.stackManager->push(std::move(fieldValue));
         }
@@ -162,16 +171,25 @@ namespace vm::runtime
             value::Value indexVal = context.stackManager->pop();
             int64_t index = value::asInt(indexVal);
             value::Value arrayVal = context.stackManager->pop();
-            auto array = value::asNativeArray(arrayVal);
+            if (!value::isNativeArray(arrayVal)) throwNotAnArray(arrayVal, bytecode::getOpCodeName(instr.opcode));
+            const auto& array = value::asNativeArray(arrayVal);
 
             utils::ArrayBoundsChecker::checkBounds(context, environment, index, array->size(), "Array");
 
             size_t arrayIndex = static_cast<size_t>(index);
 
             // MYT-611: the rule the JIT shares (a value object is written back).
-            if (!utils::NativeArrayAccess::setElementField(*array, arrayIndex, fieldName, valueToSet)) {
-                utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                    context, utils::NativeArrayAccess::elementFieldError(true, fieldName));
+            if (!utils::NativeArrayAccess::setElementField(
+                    *array, arrayIndex, fieldName,
+                    utils::FieldBinding::declaringClass(*context.program, instr),
+                    [&](const utils::FieldBinding& field, bool reassignsFinal) {
+                        if (reassignsFinal) {
+                            utils::ErrorLocationHelper::throwRuntimeError(context, utils::finalField::message(fieldName));
+                        }
+                        if (!field.isPublic()) requireFieldAccess(field, fieldName);
+                    },
+                    valueToSet)) {
+                throwNoElementField(array->getUnchecked(arrayIndex), fieldName, true);
             }
         }
 
@@ -197,13 +215,23 @@ namespace vm::runtime
                 context.stackManager->push(static_cast<int64_t>(array->size()));
                 return;
             }
-            utils::ErrorLocationHelper::throwError<errors::RuntimeException>(
-                context, "ARRAY_LENGTH_LOCAL: Invalid array type");
+            throwNotAnArray(arrayVal, "ARRAY_LENGTH_LOCAL");
         }
 
     private:
         ExecutionContext& context;
         std::shared_ptr<environment::Environment> environment;
+        ObjectExecutor* objectExecutor = nullptr;
+
+        // Throws when the running code may not access a private or protected
+        // field, as for GET_FIELD on the element.
+        void requireFieldAccess(const utils::FieldBinding& field, const std::string& fieldName) const;
+
+        // The errors of an instruction whose array, or whose element, is null
+        // (NullPointerException) or something else that has no such member.
+        [[noreturn]] void throwNotAnArray(const value::Value& receiver, const std::string& opName) const;
+        [[noreturn]] void throwNoElementField(const value::Value& element, const std::string& fieldName,
+                                              bool isSet) const;
 
         // Inlined helpers for the hot GET/SET dispatch paths.
         inline void getNativeArrayElement(const std::shared_ptr<value::NativeArray>& array, int64_t index) {

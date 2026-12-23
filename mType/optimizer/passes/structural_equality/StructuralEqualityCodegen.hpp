@@ -8,8 +8,8 @@ namespace optimizer::passes::structural_equality
 {
     // MYT-274: builds AST `MethodNode`s for synthesized hashCode() and
     // equals(Object) bodies. The generated bodies follow the Effective Java
-    // pattern (h = 31*h + f.hashCode()) and an `isClassOf`-guarded structural
-    // equals. Bodies target the inliner's INLINE_SIZE_LIMIT = 32 op budget for
+    // pattern (h = 31*h + f.hashCode()) and a structural equals between two
+    // objects of the same class. Bodies target the inliner's INLINE_SIZE_LIMIT = 32 op budget for
     // ≤4-field classes so HashMap/HashSet hot paths inline them at MONO/POLY
     // call sites.
     class StructuralEqualityCodegen
@@ -28,11 +28,10 @@ namespace optimizer::passes::structural_equality
             bool composeWithSuper);
 
         // Builds a public equals(Object other): bool method whose body
-        // checks (other isClassOf <ClassName>) and field-by-field equality
-        // across the class's OWN fields. If `composeWithSuper` is true,
-        // emits `if (!super.equals(other)) return false;` after the
-        // instanceof guard — delegating parent-field equality to the
-        // parent's method. Returns synthetic MethodNode.
+        // checks that both sides have the same runtime class, then field-by-
+        // field equality across the class's OWN fields. If `composeWithSuper`
+        // is true, `if (!super.equals(other)) return false;` does the class
+        // check and the parent's fields. Returns synthetic MethodNode.
         static std::unique_ptr<ast::MethodNode> buildEqualsMethod(
             const ast::ClassNode* owner,
             const std::vector<const ast::FieldNode*>& ownFields,

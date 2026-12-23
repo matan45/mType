@@ -2,6 +2,8 @@
 #include <cstddef>
 #include "utils/ErrorLocationHelper.hpp"
 #include "utils/ExceptionHandler.hpp"
+#include "utils/NullAccessMessages.hpp"
+#include "utils/NullCheckUtils.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../errors/ScriptException.hpp"
@@ -96,7 +98,15 @@ namespace vm::runtime
 
         if (!value::isPromise(promiseVal))
         {
-            throw errors::RuntimeException("await can only be used on Promise values");
+            const auto* running = executionCtx ? executionCtx->program : program;
+            if (utils::isNullValue(promiseVal))
+            {
+                utils::ErrorLocationHelper::throwUserExceptionAt(
+                    running, instructionPointer, environment, "NullPointerException",
+                    utils::NullAccessMessages::await());
+            }
+            utils::ErrorLocationHelper::throwErrorAt<errors::RuntimeException>(
+                running, instructionPointer, "await can only be used on Promise values");
         }
 
         auto promise = value::asPromise(promiseVal);

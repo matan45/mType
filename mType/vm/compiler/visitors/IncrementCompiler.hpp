@@ -54,7 +54,9 @@ namespace vm::compiler::visitors
         // LOAD_LOCAL / STORE_LOCAL or LOAD_VAR / STORE_VAR: the store leaves the value.
         void compileStoreLeavesValue(bytecode::OpCode load, bytecode::OpCode store, uint64_t operand,
                                      uint64_t nameIndex, bool storeHasName);
-        void compileMember(ast::MemberAccessNode* member);
+        // A bare name of a field this class declares or inherits (`n++`).
+        bool compileOwnField(const std::string& name);
+        void compileField(ast::ASTNode* receiver, const std::string& fieldName);
         void compileElement(ast::IndexAccessNode* element);
 
         void emit(bytecode::OpCode opcode);

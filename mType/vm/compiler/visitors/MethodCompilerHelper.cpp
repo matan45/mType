@@ -2,6 +2,7 @@
 #include "ConstructorAutoBind.hpp"
 #include "../types/NullConditionFacts.hpp"
 #include "ExpectedTypeScope.hpp"
+#include "FieldAccessEmitter.hpp"
 #include "FieldStoreCheck.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -374,9 +375,7 @@ namespace vm::compiler::visitors
                 storeCheck.emitUnboxing(className, bound.fieldName, &paramRef);  // MYT-649
                 storeCheck.emitWidening(className, bound.fieldName, &paramRef);
 
-                size_t fieldNameIndex = ctx.program.getConstantPool().addString(bound.fieldName);
-                ctx.emitter.emitWithLocation(bytecode::OpCode::SET_FIELD,
-                                             static_cast<uint64_t>(fieldNameIndex), node);
+                FieldAccessEmitter(ctx).emit(bytecode::OpCode::SET_FIELD, bound.fieldName, className, node);
             }
         }
 
