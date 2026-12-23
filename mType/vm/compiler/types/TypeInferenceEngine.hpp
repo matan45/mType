@@ -182,6 +182,14 @@ namespace vm::compiler::types
         // static call inside a class is "S::m" (UnqualifiedCallTarget).
         std::string callNameInContext(ast::FunctionCallNode* funcCall) const;
 
+        // MYT-721: the mangled name ("h/string") of the overload a call to an
+        // overloaded free function resolves to; the bare name, which holds
+        // whichever overload registered last, when it is not overloaded or
+        // none can be chosen.
+        std::string freeFunctionOverloadName(ast::FunctionCallNode* funcCall) const;
+
+        int objectArgumentScore(const std::string& argClassName, const std::string& paramType) const;
+
         const bytecode::BytecodeProgram::FunctionMetadata* findCallMetadata(
             const std::string& callName,
             size_t argCount,

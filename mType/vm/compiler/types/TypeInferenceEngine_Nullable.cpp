@@ -286,8 +286,7 @@ namespace vm::compiler::types
 
         if (auto* funcCall = dynamic_cast<ast::FunctionCallNode*>(node))
         {
-            const std::string& funcName = funcCall->getFunctionName();
-            const auto* funcMeta = program.getFunction(funcName);
+            const auto* funcMeta = program.getFunction(callNameInContext(funcCall));
             if (funcMeta && !funcMeta->returnType.empty())
             {
                 return ::types::TypeConversionUtils::isNullableType(funcMeta->returnType);

@@ -11,6 +11,18 @@ class Reflector {
     }
 }
 
+// MYT-721: the consumer's `new` names the constructor it chose.
+class LibBase { }
+
+class LibDerived extends LibBase { }
+
+class LibChoice {
+    public string ran;
+    public constructor(LibBase? b) { this.ran = "base"; }
+    public constructor(LibDerived d) { this.ran = "derived"; }
+    public constructor(int i) { this.ran = "int " + i; }
+}
+
 class LibGreeter {
     public constructor() { }
 

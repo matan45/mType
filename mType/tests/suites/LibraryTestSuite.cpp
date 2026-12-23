@@ -3316,6 +3316,11 @@ namespace tests::testSuite
             [](ScriptInterpreter& interp) { requireReflectConsumerPrints(interp, "mainCallsLib", "d: lib greeter"); });
         addInterpreterCallbackTest("MYT-549 Reflective construction of a library class", "",
             [](ScriptInterpreter& interp) { requireReflectConsumerPrints(interp, "mainConstructsLib", "e: 42"); });
+        addInterpreterCallbackTest("MYT-721 The constructor chosen for a library class runs", "",
+            [](ScriptInterpreter& interp)
+            {
+                requireReflectConsumerPrints(interp, "mainPicksLibConstructor", "m: derived / base / int 3");
+            });
         addInterpreterCallbackTest("MYT-549 Reflective static invoke into a library", "",
             [](ScriptInterpreter& interp) { requireReflectConsumerPrints(interp, "mainCallsLibStatic", "f: hey!"); });
         addInterpreterCallbackTest("MYT-549 Try/catch inside a reflectively invoked library method", "",

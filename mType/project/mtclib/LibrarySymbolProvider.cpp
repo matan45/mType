@@ -207,13 +207,7 @@ namespace project::mtclib
 
             // Add constructor stubs
             for (const auto& ctorMeta : classMeta.constructors) {
-                std::vector<std::pair<std::string, value::ParameterType>> params;
-                for (size_t i = 0; i < ctorMeta.parameterTypes.size(); ++i) {
-                    std::string pName = (i < ctorMeta.parameterNames.size())
-                        ? ctorMeta.parameterNames[i] : "p" + std::to_string(i);
-                    params.emplace_back(pName, stringToParameterType(ctorMeta.parameterTypes[i]));
-                }
-
+                const auto params = services::LoadedDefinitionFacts::constructorParameters(ctorMeta);
                 auto ctorDef = std::make_shared<ConstructorDefinition>(
                     params, nullptr, services::LoadedDefinitionFacts::constructorAccess(ctorMeta));  // MYT-611
                 services::LoadedDefinitionFacts::applyConstructor(*ctorDef, ctorMeta);  // MYT-545
@@ -302,12 +296,17 @@ namespace project::mtclib
     {
         auto functionRegistry = environment->getFunctionRegistry();
         if (!functionRegistry) return;
+        const auto nativeRegistry = environment->getNativeRegistry();
 
         for (const auto& [name, funcMeta] : program.getFunctions()) {
             // Skip internal/compiler-generated functions
             if (name.find("__") == 0) continue;
             // Skip if not in filter (when filter is active)
             if (!filter.empty() && filter.find(name) == filter.end()) continue;
+            // A native the consumer has itself. The library's metadata of it has
+            // no parameter types, so as a script function it accepted no
+            // argument: `print("x")` had no matching overload (MYT-721).
+            if (funcMeta.isNative && nativeRegistry && nativeRegistry->hasNativeFunction(name)) continue;
             // Skip if already registered
             if (functionRegistry->hasFunction(name)) continue;
 

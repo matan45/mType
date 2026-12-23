@@ -391,6 +391,15 @@ namespace vm::compiler::visitors
             // the shared rule, TypeConversionUtils::canImplicitlyConvert).
             else if (expectedType != argTypeStr)
             {
+                // A box is unboxed for it (MYT-721), as for a method parameter.
+                const value::ValueType expectedPrimitive =
+                    ::types::TypeConversionUtils::stringToValueType(expectedType);
+                if (argType == value::ValueType::OBJECT &&
+                    ::types::TypeConversionUtils::isBoxClassFor(
+                        expectedPrimitive, ctx.typeInference.inferExpressionClassName(arguments[i].get())))
+                {
+                    continue;
+                }
                 if (!::types::TypeConversionUtils::canImplicitlyConvert(
                         ::types::TypeConversionUtils::stringToValueType(argTypeStr),
                         ::types::TypeConversionUtils::stringToValueType(expectedType)))

@@ -70,6 +70,11 @@ namespace runtimeTypes::klass
         std::string linkName;
         std::string declaringClassName;
 
+        // MYT-721: getTypeSignature(), built once: an instruction that names
+        // its constructor compares it at every allocation.
+        std::string typeSignature;
+        static std::string buildTypeSignature(const std::vector<std::pair<std::string, ParameterType>>& params);
+
       public:
         const std::string& getName() const { return name; }
 
@@ -101,7 +106,8 @@ namespace runtimeTypes::klass
                              std::shared_ptr<ASTNode> b,
                              ast::AccessModifier modifier = ast::AccessModifier::PUBLIC)
             : name("constructor"), parametersWithTypes(params), body(b),
-              initializerList(nullptr), superInitializer(nullptr), accessModifier(modifier), unifiedParameters() {}
+              initializerList(nullptr), superInitializer(nullptr), accessModifier(modifier), unifiedParameters(),
+              typeSignature(buildTypeSignature(params)) {}
 
        // Constructor with unified type parameter information
        explicit ConstructorDefinition(const std::vector<std::pair<std::string, ParameterType>>& params,
@@ -109,7 +115,8 @@ namespace runtimeTypes::klass
                              const std::vector<std::pair<std::string, ::types::UnifiedTypePtr>>& uParams,
                              ast::AccessModifier modifier = ast::AccessModifier::PUBLIC)
             : name("constructor"), parametersWithTypes(params), body(b),
-              initializerList(nullptr), superInitializer(nullptr), accessModifier(modifier), unifiedParameters(uParams) {}
+              initializerList(nullptr), superInitializer(nullptr), accessModifier(modifier), unifiedParameters(uParams),
+              typeSignature(buildTypeSignature(params)) {}
 
         bool matchesArgCount(size_t argCount) const;
 
@@ -121,7 +128,7 @@ namespace runtimeTypes::klass
         bool hasParametersWithTypes() const { return !parametersWithTypes.empty(); }
 
         // Get type signature for constructor overload resolution
-        std::string getTypeSignature() const;
+        const std::string& getTypeSignature() const { return typeSignature; }
 
         ASTNode* getBody() const { return body.get(); }
         std::shared_ptr<ASTNode> getBodyPtr() const { return body; }

@@ -58,17 +58,12 @@ namespace vm::compiler::visitors
                 ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArrayLiteral(arguments[i].get(), parameterType));
                 arguments[i]->accept(ctx.visitor);
             }
-            if (!parameterType.empty())
+            if (!parameterType.empty() && !BoxUnboxing::boxTo(ctx, parameterType, arguments[i].get()))
             {
                 BoxUnboxing::unboxTo(ctx, parameterType, arguments[i].get());  // MYT-649
                 NumericWidening::widenTo(ctx, parameterType, arguments[i].get());
             }
         }
-    }
-
-    std::vector<std::string> TypedArgumentCompiler::constructorParameters(const ClassPtr& classDef, size_t argCount)
-    {
-        return classDef ? singleMatch(classDef->getConstructors(), argCount, false) : std::vector<std::string>{};
     }
 
     std::vector<std::string> TypedArgumentCompiler::methodParameters(const ClassPtr& classDef, const std::string& name,

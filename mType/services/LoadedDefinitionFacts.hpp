@@ -63,6 +63,12 @@ namespace services
         using Parameters = std::vector<std::pair<std::string, value::ParameterType>>;
         static Parameters methodParameters(const Program::MethodMetadata& metadata, bool isStatic);
 
+        // MYT-721: a loaded constructor's parameters, as ConstructorNode gives
+        // them from source: `Box?` is the class Box, nullable. The record
+        // ("Box?") was taken for the class name, so the signature did not
+        // match the source one (nor the bytecode's name) and null was refused.
+        static Parameters constructorParameters(const Program::ConstructorMetadata& metadata);
+
         // MYT-612: an interface method from its record. An untyped record
         // (written before MYT-612) keeps the class-of-that-name reading.
         static runtimeTypes::klass::MethodSignature interfaceMethod(const Program::InterfaceMethodSignature& metadata);

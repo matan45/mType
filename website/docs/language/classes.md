@@ -77,6 +77,27 @@ class Derived extends Base {
 }
 ```
 
+## Overloading
+
+A class can declare several constructors, or several methods of one name, with different parameter types. The compiler picks one from the static types of the arguments, for `new`, `super(...)`, `this(...)`, `super.m(...)` and method calls alike. For each argument, from best to worst: the same type, `int` to `float`, a primitive to its wrapper, a class to its nearest superclass or an interface, a wrapper to its primitive.
+
+```mtype
+class Animal { }
+class Dog extends Animal { }
+
+class Report {
+    public constructor(Animal a) { print("animal"); }
+    public constructor(Dog d) { print("dog"); }
+}
+
+new Report(new Dog());   // dog, whatever the declaration order
+
+Animal pet = new Dog();
+new Report(pet);         // animal: the declared type of `pet` decides
+```
+
+A call that fits no constructor, or two equally well, is a compile error.
+
 ## Final
 
 - `final class C` — cannot be extended.

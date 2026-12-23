@@ -165,7 +165,8 @@ namespace vm::runtime
         return receiver;
     }
 
-    value::Value VirtualMachine::createObject(const std::string& className, std::span<const value::Value> args)
+    value::Value VirtualMachine::createObject(const std::string& className, std::span<const value::Value> args,
+                                              const std::string* constructorSignature)
     {
         // MYT-643: what to put back when the constructor ends (see
         // NestedEntry). This used to copy the whole call stack, also for
@@ -191,7 +192,7 @@ namespace vm::runtime
             }
 
             // Default ctor: no params + no explicit constructor declared.
-            auto constructor = classDef->findConstructorByTypes(args);
+            auto constructor = classDef->selectConstructor(args, constructorSignature);
             if (!constructor && !(args.empty() && classDef->getConstructors().empty()))
             {
                 // MYT-46: typed throw → MT-E1009 NameConstructorNotFound.
@@ -233,7 +234,8 @@ namespace vm::runtime
     }
 
     value::Value VirtualMachine::createStackObject(const std::string& className,
-                                                   std::span<const value::Value> args)
+                                                   std::span<const value::Value> args,
+                                                   const std::string* constructorSignature)
     {
         // MYT-208: trivial-ctor fast path is what JIT-emitted NEW_STACK
         // primarily targets (Point(int, int) etc.). Non-trivial ctors fall
@@ -260,7 +262,7 @@ namespace vm::runtime
         if (callStack.empty() ||
             callStack.back().stackObjectsCount >= CallFrame::kStackObjectsCap)
         {
-            return createObject(className, args);
+            return createObject(className, args, constructorSignature);
         }
 
         std::unordered_map<std::string, std::string> genericTypeBindings;
@@ -274,7 +276,7 @@ namespace vm::runtime
             throw errors::ClassNotFoundException(className);
         }
 
-        auto constructor = classDef->findConstructorByTypes(args);
+        auto constructor = classDef->selectConstructor(args, constructorSignature);
         if (constructor && constructor->isTrivialConstructor())
         {
             auto* raw = value::ObjectInstancePool::getInstance()
@@ -296,7 +298,7 @@ namespace vm::runtime
             if (!callStack.back().tryPushStackObject(raw))
             {
                 value::ObjectInstancePool::getInstance().releaseRaw(raw);
-                return createObject(className, args);
+                return createObject(className, args, constructorSignature);
             }
             return value::makeStackObjectValue(raw);
         }
@@ -310,13 +312,13 @@ namespace vm::runtime
             if (!callStack.back().tryPushStackObject(raw))
             {
                 value::ObjectInstancePool::getInstance().releaseRaw(raw);
-                return createObject(className, args);
+                return createObject(className, args, constructorSignature);
             }
             return value::makeStackObjectValue(raw);
         }
 
         // Non-trivial ctor — heap fallback. Correct, but doesn't realise the
         // STACK_OBJECT perf win for this allocation.
-        return createObject(className, args);
+        return createObject(className, args, constructorSignature);
     }
 }

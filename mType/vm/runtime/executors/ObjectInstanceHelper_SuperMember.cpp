@@ -1,6 +1,7 @@
 #include "ObjectInstanceHelper.hpp"
 #include "../VirtualMachine.hpp"
 #include "../../MethodSignature.hpp"
+#include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
 #include "../../../value/ValueShim.hpp"
 #include "../../../errors/RuntimeException.hpp"
@@ -61,7 +62,11 @@ namespace vm::runtime
             throw errors::RuntimeException("Parent class not found: " + baseParentClassName);
         }
 
-        auto method = parentClass->findMethod(methodName, argCount);
+        // MYT-721: the compiler names the overload it chose
+        // ("Parent::m/int"); a bare name is the first of that arity.
+        auto method = runtimeTypes::klass::SignatureUtils::hasSignature(methodName)
+            ? parentClass->findInstanceMethodForCallNameCached(methodName, argCount).method
+            : parentClass->findMethod(methodName, argCount);
         if (!method) {
             throw errors::RuntimeException("Method not found in parent class " + baseParentClassName + ": " + methodName +
                                          " with " + std::to_string(argCount) + " arguments");

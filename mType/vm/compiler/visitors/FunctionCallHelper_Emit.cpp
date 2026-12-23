@@ -1,16 +1,13 @@
 #include "FunctionCallHelper.hpp"
 #include "BoxUnboxing.hpp"
 #include "ExpectedTypeScope.hpp"
+#include "ImplicitReceiverCall.hpp"
 #include "NumericWidening.hpp"
 #include "TypedArgumentCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../validation/CompileTimeValidator.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
-#include "../../../ast/nodes/expressions/IntegerNode.hpp"
-#include "../../../ast/nodes/expressions/FloatNode.hpp"
-#include "../../../ast/nodes/expressions/BoolNode.hpp"
-#include "../../../ast/nodes/expressions/StringNode.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../bytecode/OpCode.hpp"
@@ -96,121 +93,27 @@ namespace vm::compiler::visitors
         return TypedArgumentCompiler::methodParameters(ctx.env->findClass(className), methodName, argCount);
     }
 
-    void FunctionCallHelper::emitMethodCallInClassContext(ast::FunctionCallNode* node, const std::string& functionName,
-                                                          const std::vector<std::unique_ptr<ast::ASTNode>>& arguments)
+    void FunctionCallHelper::emitOwnInstanceMethodCall(ast::FunctionCallNode* node, const std::string& functionName,
+                                                       const std::vector<std::unique_ptr<ast::ASTNode>>& arguments)
     {
-        // Unqualified call inside a method: could be method-on-this (instance),
-        // static method on current class, or global function.
-        bool isMethodCall = false;
-        bool isStaticMethodCall = false;
-        const auto& methods = ctx.currentClassNode->getMethods();
-
-        for (const auto& method : methods)
+        const std::string& className = ctx.currentClassNode->getClassName();
+        if (ctx.compileTimeValidator)
         {
-            if (auto* methodNode = dynamic_cast<ast::MethodNode*>(method.get()))
-            {
-                if (methodNode->getName() == functionName &&
-                    methodNode->getParameterCount() == arguments.size())
-                {
-                    // Static context: only match static. Instance context: prefer instance.
-                    if (ctx.inStaticMethod)
-                    {
-                        if (methodNode->getIsStatic())
-                        {
-                            isMethodCall = true;
-                            isStaticMethodCall = true;
-                            break;
-                        }
-                    }
-                    else if (ctx.inInstanceMethod)
-                    {
-                        if (!methodNode->getIsStatic())
-                        {
-                            isMethodCall = true;
-                            isStaticMethodCall = false;
-                            break;
-                        }
-                    }
-                }
-            }
+            ctx.compileTimeValidator->validateInstanceMethodExists(className, functionName, arguments.size(),
+                                                                   node->getLocation());
         }
 
-        // Instance context can also call static methods — check the other namespace.
-        if (!isMethodCall && ctx.inInstanceMethod)
-        {
-            for (const auto& method : methods)
-            {
-                if (auto* methodNode = dynamic_cast<ast::MethodNode*>(method.get()))
-                {
-                    if (methodNode->getName() == functionName &&
-                        methodNode->getParameterCount() == arguments.size() &&
-                        methodNode->getIsStatic())
-                    {
-                        isMethodCall = true;
-                        isStaticMethodCall = true;
-                        break;
-                    }
-                }
-            }
-        }
+        // Push 'this' before the arguments.
+        ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(0), node);
+        const std::string callName = ImplicitReceiverCall::compileArguments(
+            ctx, *overloadResolver, className, functionName, arguments, node->getLocation());
 
-        if (isMethodCall)
-        {
-            if (isStaticMethodCall)
-            {
-                std::string className = ctx.currentClassNode->getClassName();
-
-                std::string resolvedMethodName = overloadResolver->resolveStaticMethodOverload(
-                    className, functionName, arguments, node->getLocation());
-
-                if (ctx.compileTimeValidator)
-                {
-                    ctx.compileTimeValidator->validateStaticMethodExists(
-                        className, functionName,
-                        arguments.size(), node->getLocation());
-                }
-
-                // MYT-606: arguments typed by the method's parameters.
-                TypedArgumentCompiler::compile(ctx, arguments, TypedArgumentCompiler::classNodeMethodParameters(
-                    ctx.currentClassNode, functionName, arguments.size(), true));
-
-                emitBindTypeArgsIfNeeded(node);
-
-                runtimeTypes::klass::SignatureUtils::ensureStaticSuffix(resolvedMethodName);
-                size_t nameIndex = ctx.program.getConstantPool().addString(resolvedMethodName);
-                ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_STATIC,
-                                             static_cast<uint64_t>(nameIndex),
-                                             static_cast<uint64_t>(arguments.size()), node);
-            }
-            else
-            {
-                if (ctx.compileTimeValidator)
-                {
-                    ctx.compileTimeValidator->validateInstanceMethodExists(
-                        ctx.currentClassNode->getClassName(), functionName,
-                        arguments.size(), node->getLocation());
-                }
-
-                // Instance method: push 'this' before arguments.
-                ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(0), node);
-
-                TypedArgumentCompiler::compile(ctx, arguments, TypedArgumentCompiler::classNodeMethodParameters(
-                    ctx.currentClassNode, functionName, arguments.size(), false));
-
-                emitBindTypeArgsIfNeeded(node);
-
-                size_t nameIndex = ctx.program.getConstantPool().addString(functionName);
-                ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD,
-                                             static_cast<uint64_t>(nameIndex),
-                                             static_cast<uint64_t>(arguments.size()), node);
-                // 'this' is always non-null.
-                ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
-            }
-        }
-        else
-        {
-            emitRegularFunctionCall(node, functionName, arguments);
-        }
+        size_t nameIndex = ctx.program.getConstantPool().addString(callName);
+        ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD,
+                                     static_cast<uint64_t>(nameIndex),
+                                     static_cast<uint64_t>(arguments.size()), node);
+        // 'this' is always non-null.
+        ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
     }
 
     void FunctionCallHelper::emitRegularFunctionCall(ast::FunctionCallNode* node, const std::string& resolvedFunctionName,
@@ -282,7 +185,9 @@ namespace vm::compiler::visitors
         }
 
         bool isStaticMethodOfCurrentClass = false;
-        if (ctx.currentClassNode)
+        // A free function of that name was resolved already.
+        if (ctx.currentClassNode && resolvedFunctionName == plainFunctionName &&
+            !ctx.program.getFunction(plainFunctionName))
         {
             std::string currentClassName = ctx.currentClassNode->getClassName();
             auto classRegistry = ctx.env->getClassRegistry();
@@ -335,70 +240,17 @@ namespace vm::compiler::visitors
                                                           const std::string& expectedTypeName,
                                                           value::ValueType expectedType)
     {
-        using namespace ast::nodes::expressions;
-
-        value::ValueType actualType = ctx.typeInference.inferExpressionType(argument);
-
-        // PHASE 4 auto-unboxing: expected is primitive but argument is a Box object.
-        if (expectedType != value::ValueType::OBJECT && actualType == value::ValueType::OBJECT)
-        {
-            argument->accept(ctx.visitor);
-            BoxUnboxing::unboxTo(ctx, expectedType, argument, actualType,
-                                 ctx.typeInference.inferExpressionClassName(argument));
-            return;
-        }
-
-        if (expectedType != value::ValueType::OBJECT)
-        {
-            argument->accept(ctx.visitor);
-            return;
-        }
-
-        bool isBoxType = (expectedTypeName == "Int" ||
-                          expectedTypeName == "Float" ||
-                          expectedTypeName == "Bool" ||
-                          expectedTypeName == "String");
-
-        if (!isBoxType)
         {
             // Lambdas need the target type to infer SAM parameter types when
             // passed directly as function arguments.
-            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArgument(argument, expectedTypeName));
+            ExpectedTypeScope scope(ctx, expectedType == value::ValueType::OBJECT
+                ? ExpectedTypeScope::forArgument(argument, expectedTypeName) : types::ExpectedTypeContext::none());
             argument->accept(ctx.visitor);
-            return;
         }
-
-        bool needsBoxing = false;
-
-        if (expectedTypeName == "Int" && dynamic_cast<IntegerNode*>(argument)) needsBoxing = true;
-        else if (expectedTypeName == "Float" && dynamic_cast<FloatNode*>(argument)) needsBoxing = true;
-        else if (expectedTypeName == "Bool" && dynamic_cast<BoolNode*>(argument)) needsBoxing = true;
-        else if (expectedTypeName == "String" && dynamic_cast<StringNode*>(argument)) needsBoxing = true;
-
-        if (!needsBoxing)
+        if (!BoxUnboxing::boxTo(ctx, expectedTypeName, argument))
         {
-            // Not a primitive literal; compile with the expected object type so
-            // lambda arguments still receive target typing.
-            ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArgument(argument, expectedTypeName));
-            argument->accept(ctx.visitor);
-            return;
-        }
-
-        // Auto-boxing: equivalent to `new ExpectedType(literalValue)`.
-        argument->accept(ctx.visitor);
-
-        size_t classNameIndex = ctx.program.getConstantPool().addString(expectedTypeName);
-        auto boxClassDef = ctx.env->findClass(expectedTypeName);
-        bool boxIsValue = boxClassDef && boxClassDef->isValueClass();
-        if (boxIsValue) {
-            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_VALUE_OBJECT,
-                                         static_cast<uint64_t>(classNameIndex),
-                                         1u, argument);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::OBJECT_TO_VALUE, argument);
-        } else {
-            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_OBJECT,
-                                         static_cast<uint64_t>(classNameIndex),
-                                         1u, argument);
+            BoxUnboxing::unboxTo(ctx, expectedType, argument, ctx.typeInference.inferExpressionType(argument),
+                                 ctx.typeInference.inferExpressionClassName(argument));
         }
     }
 }

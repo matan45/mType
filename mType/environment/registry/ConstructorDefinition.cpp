@@ -18,17 +18,14 @@ namespace runtimeTypes::klass
         return cachedParameters;
     }
 
-    std::string ConstructorDefinition::getTypeSignature() const
+    std::string ConstructorDefinition::buildTypeSignature(
+        const std::vector<std::pair<std::string, ParameterType>>& params)
     {
-        if (parametersWithTypes.empty()) {
-            return "";
-        }
-
         std::string signature;
-        for (size_t i = 0; i < parametersWithTypes.size(); ++i) {
+        for (size_t i = 0; i < params.size(); ++i) {
             if (i > 0) signature += ",";
 
-            const auto& paramType = parametersWithTypes[i].second;
+            const auto& paramType = params[i].second;
 
             // MYT-282: ParameterType overload — same precise-array story as
             // MethodDefinition::generateSignature.
