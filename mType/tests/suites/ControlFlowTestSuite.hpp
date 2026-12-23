@@ -11,5 +11,8 @@ namespace tests::testSuite
     public:
         explicit ControlFlowTestSuite() : TestSuite("Control Flow Test Suite") {}
         void setupTests() override;
+
+    private:
+        void addChainCompileTimeTests();
     }; 
 }

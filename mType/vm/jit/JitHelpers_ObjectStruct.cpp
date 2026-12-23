@@ -1,4 +1,5 @@
 #include "JitHelpers.hpp"
+#include "../runtime/utils/SameClassEquality.hpp"
 #include "../../value/HashUtils.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../value/ObjectInstance.hpp"
@@ -170,44 +171,11 @@ namespace vm::jit
     // asmjit's Gp register width and the helper's FuncSignature.
     int64_t jit_struct_eq_int(const value::Value* thisVal,
                               const value::Value* otherVal,
-                              const char* className,
                               uint64_t fieldCount,
                               const uint64_t* slots)
     {
-        if (!thisVal || !otherVal || !className) return 0;
-        // As the interpreter: null, a value object, an array or a lambda.
-        if (!value::isAnyObject(*otherVal)) return 0;
-
-        auto* thisRaw = value::asObjectInstanceRaw(*thisVal);
-        auto* otherRaw = value::asObjectInstanceRaw(*otherVal);
-        if (!thisRaw || !otherRaw) return 0;
-        if (!thisRaw->hasFieldVector() || !otherRaw->hasFieldVector()) return 0;
-
-        const std::string& otherClassName = otherRaw->getClassDefinition()->getName();
-        const std::string ownerClass(className);
-        if (otherClassName != ownerClass)
-        {
-            // Walk the parent chain only when names differ. Holds the locked
-            // shared_ptr across iterations to keep the def alive.
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> defHolder =
-                otherRaw->getClassDefinition();
-            bool match = false;
-            while (defHolder)
-            {
-                if (defHolder->getName() == ownerClass) { match = true; break; }
-                defHolder = defHolder->getParentClass();
-            }
-            if (!match) return 0;
-        }
-
-        for (uint64_t i = 0; i < fieldCount; ++i)
-        {
-            const value::Value& a = thisRaw->getFieldByIndex(static_cast<size_t>(slots[i]));
-            const value::Value& b = otherRaw->getFieldByIndex(static_cast<size_t>(slots[i]));
-            const int64_t ai = value::isInt(a) ? value::asInt(a) : 0;
-            const int64_t bi = value::isInt(b) ? value::asInt(b) : 0;
-            if (ai != bi) return 0;
-        }
-        return 1;
+        return vm::runtime::utils::SameClassEquality::equalInts(
+            *thisVal, *otherVal, static_cast<size_t>(fieldCount),
+            [slots](size_t i) { return static_cast<size_t>(slots[i]); }) ? 1 : 0;
     }
 }

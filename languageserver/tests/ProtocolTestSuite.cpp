@@ -140,6 +140,7 @@ void ProtocolTestSuite::registerTests(LspTestHarness& harness) {
     registerLifecycleTests(harness);
     registerFramingTests(harness);
     registerCommandTests(harness);
+    registerPathTests(harness);
 }
 
 } // namespace mtype::lsp::test

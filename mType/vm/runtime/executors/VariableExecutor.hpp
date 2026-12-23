@@ -399,6 +399,8 @@ namespace vm::runtime
         // Helper methods for handleLoadVar/StoreVar — out-of-line (need
         // ObjectInstance/ClassDefinition).
         bool tryLoadFromInstanceField(const std::string& varName);
+        // The class whose code the frame runs: a bare name means its field.
+        const std::string* frameClass() const;
         bool tryLoadFromStaticField(const std::string& varName);
         bool tryStoreToInstanceField(const std::string& varName, const value::Value& val);
         bool tryStoreToStaticField(const std::string& varName, const value::Value& val);

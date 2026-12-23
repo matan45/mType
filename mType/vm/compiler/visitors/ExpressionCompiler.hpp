@@ -53,12 +53,16 @@ namespace vm::compiler::visitors
         void emitBoolUnbox(ast::ASTNode* operand, value::ValueType type, const std::string& className);
         // `compiled` is the operand's type once compiled
         // (types::BoxOperatorPlan::unboxedOperand); `otherCompiled` the other's.
-        void compileBinaryOperand(ast::ASTNode* operand, value::ValueType type,
+        void convertBinaryOperand(ast::ASTNode* operand, value::ValueType type,
                                   value::ValueType compiled, value::ValueType otherCompiled,
                                   token::TokenType op);
 
         // Flattens PLUS chains into a single STRING_BUILD when any operand is a string.
         bool tryEmitStringBuild(ast::BinaryOpNode* node);
         void flattenStringConcat(ast::ASTNode* node, std::vector<ast::ASTNode*>& segments);
+
+        // Compiles a left operand. Ends the chain's kept inferences unless the
+        // operand is the next operation of the chain.
+        void compileLeftOperand(ast::ASTNode* left);
     };
 }

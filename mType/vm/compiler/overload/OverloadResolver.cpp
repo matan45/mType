@@ -326,13 +326,20 @@ namespace vm::compiler::overload
         const TypeParameterNames* typeParameters)
     {
         constexpr int OBJECT_DISTANCE = 900;  // behind every other supertype
-        if (argumentType.basicType != value::ValueType::OBJECT || parameterType.basicType != value::ValueType::OBJECT) {
+        const bool isArray = argumentType.basicType == value::ValueType::ARRAY;
+        if ((argumentType.basicType != value::ValueType::OBJECT && !isArray) ||
+            parameterType.basicType != value::ValueType::OBJECT) {
             return {};
         }
 
+        // Every reference is an Object: also an untyped one, a promise and an
+        // array (MYT-724), which have no declared supertypes.
         const std::string target = plainObjectName(parameterType);
         if (target == "Object") {
             return {ConversionType::INHERITANCE, OBJECT_DISTANCE};
+        }
+        if (isArray) {
+            return {};
         }
         const std::string source = plainObjectName(argumentType);
         if (source.empty() || target.empty()) {

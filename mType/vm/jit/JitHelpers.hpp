@@ -142,6 +142,8 @@ namespace vm::jit
     // MYT-609: stores the interpreter's RuntimeException(message) at ip as the
     // pending exception; returns kJitFault.
     int64_t jit_raise_runtime_message(JitContext* ctx, uint64_t ip, const std::string& message);
+    // The NullPointerException of an access through null (NullAccessMessages).
+    int64_t jit_raise_null_pointer(JitContext* ctx, uint64_t ip, const std::string& message);
     // MYT-611: the same for the interpreter's TypeException(message).
     int64_t jit_raise_type_message(JitContext* ctx, uint64_t ip, const std::string& message);
     // MYT-609: the unbox of a typed arithmetic op's (ADD_INT, MUL_FLOAT, ...)
@@ -321,7 +323,6 @@ namespace vm::jit
                                 const uint64_t* slots);
     int64_t jit_struct_eq_int(const value::Value* thisVal,
                               const value::Value* otherVal,
-                              const char* className,
                               uint64_t fieldCount,
                               const uint64_t* slots);
 
@@ -341,7 +342,7 @@ namespace vm::jit
     // MYT-147: iterator protocol helpers. Receiver is marshalled into
     // ctx->callArgs[0] by the emitter before each call. Methods that return a
     // value (get/has_next/next) write the result into *dest.
-    void jit_iterator_get     (value::Value* dest, JitContext* ctx);
+    void jit_iterator_get     (value::Value* dest, JitContext* ctx, uint64_t ip);
     void jit_iterator_has_next(value::Value* dest, JitContext* ctx);
     void jit_iterator_next    (value::Value* dest, JitContext* ctx);
     void jit_iterator_close   (JitContext* ctx);

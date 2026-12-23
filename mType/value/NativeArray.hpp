@@ -257,6 +257,13 @@ namespace value
             }
         }
 
+        // The stored element itself, without a copy (the index is in bounds);
+        // null for the typed storages, which hold no objects.
+        const Value* peekUnchecked(size_t index) const {
+            const auto* elements = std::get_if<0>(&storage);
+            return elements ? &(*elements)[index] : nullptr;
+        }
+
         // PERFORMANCE OPTIMIZATION: Unchecked set for VM and performance-critical code
         // WARNING: Caller MUST ensure index < size() before calling
         // No bounds checking performed - undefined behavior if index out of bounds

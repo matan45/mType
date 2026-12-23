@@ -1,4 +1,5 @@
 #include "TestCase.hpp"
+#include "TestTempDir.hpp"
 #include "ParityRun.hpp"
 #include <filesystem>
 #include <iostream>
@@ -30,7 +31,7 @@ namespace tests::testFramework
     void TestCase::runThroughMtc(services::ScriptInterpreter& interpreter) const
     {
         namespace fs = std::filesystem;
-        TempFile mtc{fs::temp_directory_path() /
+        TempFile mtc{TestTempDir::path() /
                      ("mtc_roundtrip_" + fs::path(filePath).stem().string() + ".mtc")};
         {
             services::ScriptInterpreter compiler(executionMode);

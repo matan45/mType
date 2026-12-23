@@ -1,4 +1,5 @@
 #include "DiagnosticsHandler.hpp"
+#include "../utils/PathText.hpp"
 #include "../utils/UriUtils.hpp"
 #include "../utils/LspDiagnosticConverter.hpp"
 
@@ -84,7 +85,7 @@ namespace mtype::lsp
 
         // Get the directory of the current file
         std::string currentFilePath = UriUtils::uriToFilePath(doc->uri);
-        std::string currentDir = fs::path(currentFilePath).parent_path().string();
+        std::string currentDir = PathText::toUtf8(PathText::toPath(currentFilePath).parent_path());
 
         while (std::getline(stream, line))
         {
@@ -106,7 +107,7 @@ namespace mtype::lsp
                 if (!exists)
                 {
                     std::string resolvedPath = resolveImportPath(doc->uri, importPath);
-                    exists = fs::exists(resolvedPath);
+                    exists = fs::exists(PathText::toPath(resolvedPath));
                 }
 
                 if (!exists)
@@ -144,10 +145,10 @@ namespace mtype::lsp
 
         try
         {
-            fs::path currentFilePath(basePath);
+            fs::path currentFilePath = PathText::toPath(basePath);
             fs::path currentDir = currentFilePath.parent_path();
-            fs::path targetPath = currentDir / relativePath;
-            return targetPath.lexically_normal().string();
+            fs::path targetPath = currentDir / PathText::toPath(relativePath);
+            return PathText::toUtf8(targetPath.lexically_normal());
         }
         catch (...)
         {

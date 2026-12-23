@@ -24,26 +24,26 @@ namespace tests::testFramework
                 if (fs::exists(candidate)) return candidate;
             throw std::runtime_error("SKIP: mtype-launcher not found (build it first)");
         }
+    }
 
-        std::string runAndCapture(const std::string& exePath)
-        {
-            const std::string command = "\"" + exePath + "\" 2>&1";
+    std::string captureOutput(const std::string& command)
+    {
 #ifdef _WIN32
-            FILE* pipe = _popen(command.c_str(), "r");
+        // cmd.exe removes one pair of quotes around the whole line.
+        FILE* pipe = _popen(("\"" + command + " 2>&1\"").c_str(), "r");
 #else
-            FILE* pipe = popen(command.c_str(), "r");
+        FILE* pipe = popen((command + " 2>&1").c_str(), "r");
 #endif
-            if (!pipe) throw std::runtime_error("cannot run " + exePath);
-            std::string output;
-            char buffer[256];
-            while (fgets(buffer, sizeof(buffer), pipe)) output += buffer;
+        if (!pipe) throw std::runtime_error("cannot run " + command);
+        std::string output;
+        char buffer[256];
+        while (fgets(buffer, sizeof(buffer), pipe)) output += buffer;
 #ifdef _WIN32
-            _pclose(pipe);
+        _pclose(pipe);
 #else
-            pclose(pipe);
+        pclose(pipe);
 #endif
-            return output;
-        }
+        return output;
     }
 
     std::string runConsumerExe(const std::string& consumerProject, RemoveOnExit& cleanup)
@@ -62,6 +62,6 @@ namespace tests::testFramework
         if (!result.success)
             throw std::runtime_error(config->name + " build failed: " +
                                      (result.errors.empty() ? "unknown" : result.errors[0]));
-        return runAndCapture(exePath);
+        return captureOutput("\"" + exePath + "\"");
     }
 }

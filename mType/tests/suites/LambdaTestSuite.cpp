@@ -345,6 +345,9 @@ namespace tests::testSuite
         addMtcRoundTripTest("MYT-723 Object Methods On A Lambda (.mtc)",
                         passPath + "myt723LambdaObjectMethods.mt");
 
+        addOutputVerificationTest("MYT-724 Method.invoke Of An Object Method On A Lambda",
+                        passPath + "myt724LambdaInvokeObjectMethod.mt");
+
         // === Object's methods do not count for a functional interface ===
         addOutputVerificationTest("Functional Interface Redeclaring Object's Methods",
                         passPath + "functionalInterfaceObjectMethods.mt");

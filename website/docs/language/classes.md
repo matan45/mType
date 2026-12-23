@@ -77,6 +77,9 @@ class Derived extends Base {
 }
 ```
 
+- `super.name(...)` calls the method the nearest ancestor has, however far up. `toString`, `equals` and `hashCode` are always there: `Object`'s, when no ancestor writes its own.
+- A field a subclass declares again under the same name is a second field, not an override. The static type of the receiver picks one, for a read and for a write: `this.n` in the parent's code is the parent's, `super.n` in the child is too, and `base.n = 1` through a `Base` variable leaves the child's `n` alone.
+
 Inside an instance method `this.` may be left out, for a member of the class and for an inherited one:
 
 ```mtype
@@ -132,7 +135,7 @@ The rules cover methods of every ancestor. `toString`, `equals` and `hashCode` m
 
 ## Overloading
 
-A class can declare several constructors, or several methods of one name, with different parameter types. The compiler picks one from the static types of the arguments, for `new`, `super(...)`, `this(...)`, `super.m(...)` and method calls alike. For each argument, from best to worst: the same type, `int` to `float`, a primitive to its wrapper, a class to its nearest superclass or an interface, a wrapper to its primitive.
+A class can declare several constructors, or several methods of one name, with different parameter types. The compiler picks one from the static types of the arguments, for `new`, `super(...)`, `this(...)`, `super.m(...)` and method calls alike. For each argument, from best to worst: the same type, `int` to `float`, a primitive to its wrapper, a class or interface to its nearest supertype (also the interfaces of a superclass; `Object` comes last), a wrapper to its primitive.
 
 ```mtype
 class Animal { }
@@ -149,7 +152,7 @@ Animal pet = new Dog();
 new Report(pet);         // animal: the declared type of `pet` decides
 ```
 
-A call that fits no constructor, or two equally well, is a compile error.
+A call that fits no constructor, or two equally well, is a compile error. A primitive converts to its own wrapper only, not on to `Object`: `f(5)` does not fit `f(Object o)`, overloaded or not; write `f(new Int(5))`.
 
 ## Final
 
@@ -240,6 +243,10 @@ if (maybe != null) {
 
 Accessing a field or method on a not-proven-non-null receiver is a compile error,
 so you normally have to narrow with an `if (x != null)` check first.
+
+A field or an array element that was never assigned holds `null` whatever its
+declared type. Using it (a field, a method, a length, an element, a `for`-each
+source, an `await`) throws a `NullPointerException` that a `catch` can take.
 
 ### Safe Navigation (`?.`)
 

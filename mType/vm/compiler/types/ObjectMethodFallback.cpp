@@ -5,6 +5,7 @@
 #include "../../../errors/EnvironmentException.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../environment/registry/InterfaceDefinition.hpp"
+#include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::types
@@ -44,6 +45,10 @@ namespace vm::compiler::types
         if (::types::TypeConversionUtils::hasArraySuffix(receiver))
         {
             return OBJECT;
+        }
+        if (::types::BuiltinPromise::isNamedBy(receiver, &env))
+        {
+            return ::types::BuiltinPromise::memberClass(receiverType, &env);  // MYT-724
         }
         const std::string base = ::types::TypeConversionUtils::extractBaseTypeName(receiver);
         if (base.empty() || env.findClass(base) || !env.findInterface(base))

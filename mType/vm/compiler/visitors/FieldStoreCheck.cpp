@@ -11,6 +11,7 @@
 #include "../../../ast/nodes/expressions/ArrayLiteralNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
+#include "../../../errors/AccessViolationException.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../types/SupertypeProjector.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -64,6 +65,24 @@ namespace vm::compiler::visitors
             inOwnersConstructor ? what + " of another object: a constructor assigns final fields through 'this' only"
                                 : what + " outside a constructor of '" + owner->getName() + "'",
             location);
+    }
+
+    void FieldStoreCheck::checkStaticAccessFromGlobalScope(const std::string& className,
+                                                           const std::string& fieldName,
+                                                           const ast::SourceLocation& location) const
+    {
+        if (ctx.currentClassNode)
+        {
+            return;
+        }
+        auto named = ctx.env->findClass(::types::TypeConversionUtils::extractBaseTypeName(className));
+        ClassPtr owner = named ? named->getFieldOwnerInHierarchy(fieldName, named) : nullptr;
+        auto field = owner ? owner->getField(fieldName) : nullptr;
+        if (field && field->isStatic() && field->getAccessModifier() != ast::AccessModifier::PUBLIC)
+        {
+            throw errors::AccessViolationException(fieldName, "field", field->getAccessModifier(),
+                                                   owner->getName(), "global scope", location);
+        }
     }
 
     bool FieldStoreCheck::isThisReceiver(const ast::ASTNode* receiver)

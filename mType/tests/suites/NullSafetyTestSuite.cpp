@@ -331,5 +331,24 @@ namespace tests::testSuite
                         passPath + "castNullThenField.mt");
         addMtcRoundTripTest("Cast Null, Then A Field (.mtc)",
                         passPath + "castNullThenField.mt");
+
+        // === Every null dereference is a NullPointerException a catch takes ===
+        addOutputVerificationTest("Null Dereferences Are Caught",
+                        passPath + "nullDereferenceCaught.mt");
+        addMtcRoundTripTest("Null Dereferences Are Caught (.mtc)",
+                        passPath + "nullDereferenceCaught.mt");
+        addOutputVerificationTest("Null Dereferences In Compiled Functions",
+                        passPath + "nullDereferenceHotFunctions.mt");
+        addOutputVerificationTest("Awaiting Null Is Caught",
+                        passPath + "nullAwaitCaught.mt");
+        addTestFromFile("Uncaught Null Element Field Has A Location",
+                        errorPath + "nullElementField.mt",
+                        TestType::ERROR_EXPECTED, "nullElementField.mt:4:12: Runtime error: Cannot access field 'x' on null object");
+        addTestFromFile("Uncaught Null Array Length Has A Location",
+                        errorPath + "nullArrayLength.mt",
+                        TestType::ERROR_EXPECTED, "nullArrayLength.mt:4:11: Runtime error: Cannot get the length of a null array");
+        addTestFromFile("Uncaught Null Array Element Has A Location",
+                        errorPath + "nullArrayElement.mt",
+                        TestType::ERROR_EXPECTED, "nullArrayElement.mt:4:10: Runtime error: Cannot access an element of a null array");
     }
 }

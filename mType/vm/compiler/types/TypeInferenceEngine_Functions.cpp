@@ -7,6 +7,7 @@
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
+#include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::types
@@ -209,7 +210,8 @@ namespace vm::compiler::types
             }
         }
 
-        // MYT-723: Object, for its methods on an interface or array receiver.
+        // MYT-723, MYT-724: Object, for its methods on an interface, array or
+        // promise receiver.
         if (!environment)
         {
             return inferExpressionClassName(objectNode);

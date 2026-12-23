@@ -1,9 +1,9 @@
 #pragma once
 
 #include "../constants/SecurityConstants.hpp"
-#include "../errors/ParseException.hpp"
+#include "../errors/SourceLocation.hpp"
+#include <algorithm>
 #include <cstddef>
-#include <string>
 
 namespace parser
 {
@@ -26,37 +26,67 @@ namespace parser
         // before exhausting the C++ call stack.
         size_t recursionDepth = 0;
 
+        // The weighted height of the tallest tree parsed so far inside the
+        // current RecursionDepthGuard.
+        size_t treeHeight = 0;
+
+        // Out of line (ParseContext.cpp): building the messages in the
+        // recursive parser functions would enlarge every one of their frames.
+        [[noreturn]] static void throwNestedTooDeeply(const errors::SourceLocation& location);
+        [[noreturn]] static void throwTreeTooTall(const errors::SourceLocation& location);
+
     public:
+        // Tree weights: the native stack the compiler needs for one level.
+        static constexpr size_t EXPRESSION_WEIGHT = 1;
+        static constexpr size_t POSTFIX_WEIGHT = 2;
+        static constexpr size_t STATEMENT_WEIGHT = 3;
+
         ParserContextState() = default;
         ~ParserContextState() = default;
 
         // Recursion depth tracking
         [[nodiscard]] size_t getRecursionDepth() const noexcept { return recursionDepth; }
 
+        /// @brief Call after creating a node above the trees parsed inside the
+        /// current RecursionDepthGuard, at every step of a chain or nesting
+        /// that the input can repeat. Throws ParseException if the tree gets
+        /// taller than MAX_SYNTAX_TREE_HEIGHT.
+        void growTree(size_t weight, const errors::SourceLocation& location)
+        {
+            treeHeight += weight;
+            if (treeHeight > constants::security::MAX_SYNTAX_TREE_HEIGHT)
+            {
+                throwTreeTooTall(location);
+            }
+        }
+
         /// @brief RAII guard that increments parser recursion depth on
         /// construction and decrements on destruction. Throws ParseException
         /// if the depth would exceed MAX_PARSER_RECURSION_DEPTH.
         /// `cost` is the units one level takes: a statement level uses more
         /// native stack than an expression level.
+        /// The trees parsed under it count as siblings of those before it.
         class RecursionDepthGuard
         {
         private:
             ParserContextState& context;
             const size_t cost;
+            const size_t siblingHeight;
         public:
             RecursionDepthGuard(ParserContextState& ctx, const errors::SourceLocation& location, size_t cost = 1)
-                : context(ctx), cost(cost)
+                : context(ctx), cost(cost), siblingHeight(ctx.treeHeight)
             {
                 if (context.recursionDepth + cost > constants::security::MAX_PARSER_RECURSION_DEPTH)
                 {
-                    throw errors::ParseException("Parser recursion depth exceeded maximum of " +
-                        std::to_string(constants::security::MAX_PARSER_RECURSION_DEPTH), location);
+                    throwNestedTooDeeply(location);
                 }
                 context.recursionDepth += cost;
+                context.treeHeight = 0;
             }
             ~RecursionDepthGuard()
             {
                 context.recursionDepth -= cost;
+                context.treeHeight = std::max(context.treeHeight, siblingHeight);
             }
             RecursionDepthGuard(const RecursionDepthGuard&) = delete;
             RecursionDepthGuard& operator=(const RecursionDepthGuard&) = delete;

@@ -123,6 +123,9 @@ namespace tests::testSuite
         addMtcRoundTripTest("MYT-652 Imported @Data class (.mtc)",
                             passPath + "import_data_accessors_pass.mt");
 
+        addOutputVerificationTest("MYT-726 Child of an @EqualsAndHashCode class compares its own fields",
+                                  passPath + "myt726EqualsAndHashCodeParent.mt");
+
         // ===== ERROR TESTS =====
 
         addTestFromFile("@Getter on function rejected (@Target)",
@@ -209,6 +212,10 @@ namespace tests::testSuite
                             passPath + "myt728_nullable_fields_pass.mt");
         addOutputVerificationTest("MYT-728 Generic class of an imported module",
                                   passPath + "myt728_generic_import_pass.mt");
+        addOutputVerificationTest("Annotated equality covers inherited state",
+                                  passPath + "annotated_equality_inherited_state_pass.mt");
+        addMtcRoundTripTest("Annotated equality covers inherited state (.mtc)",
+                            passPath + "annotated_equality_inherited_state_pass.mt");
         addOutputVerificationTest("MYT-728 Accessors of a generic class in a hot function",
                                   passPath + "myt728_generic_hot_pass.mt");
         addTestFromFile("MYT-728 @Data on a generic child of a parent with its own equality",

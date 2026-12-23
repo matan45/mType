@@ -280,6 +280,7 @@ namespace tests::testSuite
         setupMyt656Tests();
         setupMyt659Tests();
         setupMyt653Tests();
+        setupMyt717Tests();
         setupMyt647Tests();
         setupMyt718Tests();
     }
@@ -339,6 +340,25 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-653 Promise isInstance", passPath + "myt653PromiseIsInstance.mt");
         addOutputVerificationTest("MYT-653 A Declared Promise Class Wins",
                                   passPath + "myt653UserPromiseClassWins.mt");
+
+        // === MYT-724, MYT-725: a promise has a mirror and is an argument ===
+        addOutputVerificationTest("MYT-724 getClass Of A Promise", passPath + "myt724PromiseGetClass.mt");
+        addMtcRoundTripTest("MYT-724 getClass Of A Promise (.mtc)", passPath + "myt724PromiseGetClass.mt");
+        addOutputVerificationTest("MYT-724 A Declared Promise Class Keeps Its Own Rules",
+                                  passPath + "myt724UserPromiseClass.mt");
+        addOutputVerificationTest("MYT-725 A Promise As An Invoke Argument", passPath + "myt725InvokePromiseArgument.mt");
+        addMtcRoundTripTest("MYT-725 A Promise As An Invoke Argument (.mtc)",
+                            passPath + "myt725InvokePromiseArgument.mt");
+    }
+
+    void ReflectionTestSuite::setupMyt717Tests()
+    {
+        // === MYT-717: getClass() on null is an exception of the program ===
+        addOutputVerificationTest("MYT-717 getClass On Null Is Caught", passPath + "myt717GetClassOnNull.mt");
+        addMtcRoundTripTest("MYT-717 getClass On Null Is Caught (.mtc)", passPath + "myt717GetClassOnNull.mt");
+        addOutputVerificationTest("MYT-717 getClass On Null In Hot Code", passPath + "myt717GetClassOnNullHot.mt");
+        addTestFromFile("MYT-717 getClass On Null Uncaught", errorPath + "myt717GetClassOnNullUncaught.mt",
+                        TestType::ERROR_EXPECTED, "NullPointerException");
     }
 
     void ReflectionTestSuite::setupMyt547Tests()
