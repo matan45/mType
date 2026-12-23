@@ -233,8 +233,8 @@ pinned, median of the run medians in ms (p 0.008 for every row except the lambda
 - **Per call over V1:** `invoke` went from 1012 ns to 333 ns with the JIT (the lambda: 348 ns), and
   from 653 ns to about 0 with `--no-jit` (the lambda: 337 ns). Against V2n's 0.634 / 0.656, the
   intrinsic reached 0.529 / 0.611 of the old time; the per-site native cache gives the extra.
-- **Not covered:** an async method invoked this way that suspends on a pending await never resumes,
-  or resumes with a wrong local, before and after this change (MYT-716, canary
-  `reflection/pass/invokeAsyncSuspendsResumes.mt`). Its frame keeps the old return address.
+- **Not covered then, fixed since:** an async method invoked this way that suspended on a pending
+  await never resumed, or resumed with a wrong local, before and after this change. MYT-716 fixed it
+  (test `reflection/pass/invokeAsyncSuspendsResumes.mt`).
 - **The decision stands:** no handle API is needed. A reflective call now costs what a lambda call
   does with the JIT, and less with `--no-jit`.
