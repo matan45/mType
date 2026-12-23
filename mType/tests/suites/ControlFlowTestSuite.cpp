@@ -536,5 +536,20 @@ namespace tests::testSuite
         // === `a - -1` and `a + ++b` are two operators ===
         addOutputVerificationTest("Sign After + And -",
                         passPath + "signAfterAdditiveOperator.mt");
+
+        // === A function returns a value on every path, as a method does ===
+        addOutputVerificationTest("Return On All Paths",
+                        passPath + "returnOnAllPaths.mt");
+        addTestFromFile("Function Missing Return",
+                        errorPath + "functionMissingReturn.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Function 'f' must return a value of type 'int' on all code paths");
+        addTestFromFile("Function Missing Return On One Path",
+                        errorPath + "functionMissingReturnOnePath.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Function 'f' must return a value of type 'string' on all code paths");
+
+        addMtcRoundTripTest("Return On All Paths (.mtc)",
+                        passPath + "returnOnAllPaths.mt");
     }
 }

@@ -11,6 +11,7 @@
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
 #include "../types/TypeNameValidator.hpp"
+#include "../validation/ReturnPathValidator.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -134,6 +135,11 @@ namespace vm::compiler::visitors
         auto* body = node->getBodyPtr();
         if (body)
         {
+            // Without a return at its end the call ran on into the code
+            // behind the function.
+            validation::ReturnPathValidator::validateMethodReturns(
+                body, node->getReturnType(), returnTypeStr, node->getName(), node->getLocation(), "Function");
+
             // MYT-608: no null fact from outside holds in the body.
             types::NullNarrowingBarrier outerFacts(ctx.nullNarrowing, types::NullNarrowingTracker::Barrier::All);
             EnclosingBodyScope bodyScope(ctx, body);
@@ -156,6 +162,12 @@ namespace vm::compiler::visitors
             {
                 ctx.emitter.emitWithLocation(bytecode::OpCode::CREATE_PROMISE, node);
             }
+            ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, node);
+        }
+        else if (validation::ReturnPathValidator::endsInEndlessLoop(body))
+        {
+            // Never reached: the place the loop's exit jumps to.
+            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, node);
         }
 

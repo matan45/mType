@@ -1,6 +1,7 @@
 #include "StatementCompiler.hpp"
 #include <cstddef>
 #include "../../../errors/TypeException.hpp"
+#include "../validation/ReturnPathValidator.hpp"
 #include "../../../ast/nodes/expressions/LambdaNode.hpp"
 
 namespace vm::compiler::visitors
@@ -181,6 +182,12 @@ namespace vm::compiler::visitors
                                     std::string("Interface method '") + methodSig.name + "' expects return type '" + expectedTypeStr + "' " +
                                     "but lambda body has no return statement.";
                                 throw errors::TypeException(errorMsg, node->getLocation());
+                            }
+                            if (expectedTypeStr != "void")
+                            {
+                                validation::ReturnPathValidator::validateMethodReturns(
+                                    body, value::ValueType::OBJECT, expectedTypeStr,
+                                    methodSig.name, lambdaNode->getLocation(), "Lambda for");
                             }
 
                             for (auto* returnNode : returnStatements)

@@ -184,6 +184,10 @@ namespace tests::testSuite
         addTestFromFile("Lambda Missing Return Error",
                         errorPath + "lambdaMissingReturn.mt",
                         TestType::ERROR_EXPECTED);
+        addTestFromFile("Lambda Missing Return On One Path",
+                        errorPath + "lambdaMissingReturnOnePath.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Lambda for 'apply' must return a value of type 'int' on all code paths");
         addTestFromFile("Lambda Conflicting Returns Error",
                         errorPath + "lambdaConflictingReturns.mt",
                         TestType::ERROR_EXPECTED);

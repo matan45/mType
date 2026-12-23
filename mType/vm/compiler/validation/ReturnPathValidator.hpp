@@ -6,6 +6,7 @@
 #include "../../../ast/nodes/statements/ThrowNode.hpp"
 #include "../../../ast/nodes/statements/SwitchNode.hpp"
 #include "../../../ast/nodes/statements/TryNode.hpp"
+#include "../../../ast/nodes/statements/MatchNode.hpp"
 #include "../../../value/ValueType.hpp"
 #include "../../../errors/TypeException.hpp"
 #include <string>
@@ -13,7 +14,7 @@
 namespace vm::compiler::validation
 {
     /**
-     * Validates that non-void methods have return statements on all code paths
+     * Validates that non-void methods and functions have return statements on all code paths
      */
     class ReturnPathValidator
     {
@@ -25,6 +26,7 @@ namespace vm::compiler::validation
          * @param returnTypeStr The full return type string (e.g., "Promise<void>")
          * @param methodName The name of the method (for error messages)
          * @param location Source location for error reporting
+         * @param kind What the body belongs to, for error messages
          * @throws errors::TypeException if validation fails
          */
         static void validateMethodReturns(
@@ -32,7 +34,8 @@ namespace vm::compiler::validation
             value::ValueType returnType,
             const std::string& returnTypeStr,
             const std::string& methodName,
-            const errors::SourceLocation& location
+            const errors::SourceLocation& location,
+            const char* kind = "Method"
         );
 
         /**
@@ -56,6 +59,10 @@ namespace vm::compiler::validation
          */
         static bool pathAlwaysExitsLoopIteration(ast::ASTNode* node, bool breakExits);
 
+        // Whether the body ends in a loop that never does: the loop's exit is
+        // a jump behind the last instruction, which the JIT cannot place.
+        static bool endsInEndlessLoop(ast::ASTNode* body);
+
     private:
 
         /**
@@ -78,11 +85,20 @@ namespace vm::compiler::validation
          */
         static bool pathAlwaysExits(ast::ASTNode* node, ExitCriteria crit);
 
+        // A loop on a literal `true` (or `for (;;)`) that nothing breaks out of.
+        static bool neverEnds(ast::ASTNode* loop);
+        // Whether a `break` that binds to the loop around `node` is in it.
+        static bool mayBreak(ast::ASTNode* node);
+
         static bool blockAlwaysExits(ast::BlockNode* block, ExitCriteria crit);
 
         static bool ifAlwaysExits(ast::IfNode* ifNode, ExitCriteria crit);
 
         static bool switchAlwaysExits(ast::SwitchNode* switchNode, ExitCriteria crit);
+
+        static ast::ASTNode* matchArmBody(ast::ASTNode* arm);
+
+        static bool matchAlwaysExits(ast::MatchNode* matchNode, ExitCriteria crit);
 
         static bool tryAlwaysExits(ast::TryNode* tryNode, ExitCriteria crit);
     };
