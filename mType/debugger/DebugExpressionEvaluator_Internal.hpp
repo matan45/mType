@@ -10,7 +10,7 @@
 #include "../value/FlatMultiArray.hpp"
 #include "../value/NativeArray.hpp"
 #include "../value/SparseMultiArray.hpp"
-#include "../value/StringPool.hpp"
+#include "../value/StringValue.hpp"
 #include "../value/ValueShim.hpp"
 #include "../vm/runtime/utils/CheckedArithmetic.hpp"
 
@@ -148,8 +148,7 @@ namespace debugger::detail
         // MYT-317: isAnyString covers STRING_INLINE.
         if (value::isAnyString(left) && value::isAnyString(right))
         {
-            auto& pool = value::StringPool::getInstance();
-            return pool.intern(asPlainString(left) + asPlainString(right));
+            return value::stringValue(asPlainString(left) + asPlainString(right));
         }
         throw std::runtime_error("'+' requires numeric operands or two strings");
     }

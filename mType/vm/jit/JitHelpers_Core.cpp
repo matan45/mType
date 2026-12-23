@@ -7,7 +7,7 @@
 #include "../../gc/GC.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/ValueObject.hpp"
-#include "../../value/StringPool.hpp"
+#include "../../value/StringValue.hpp"
 #include "../runtime/utils/NumericCompare.hpp"
 #include "../runtime/utils/ValueEquality.hpp"
 #include "../../errors/RuntimeException.hpp"
@@ -308,18 +308,10 @@ namespace vm::jit
             return;
         }
         std::string result = std::move(a) + b;
-        // Mirror the interpreter handler: try to intern. For cycling concat
-        // patterns the pool collapses repeated allocations into refcount bumps.
-        value::InternedString interned = value::StringPool::getInstance().intern(result);
+        // As the interpreter's handler: for cycling concat patterns the pool
+        // collapses repeated allocations into refcount bumps.
         std::destroy_at(dest);  // safe: receiver/arg payloads already copied into a/b above
-        if (!interned.empty())
-        {
-            new (dest) value::Value(std::move(interned));
-        }
-        else
-        {
-            new (dest) value::Value(std::move(result));
-        }
+        new (dest) value::Value(value::stringValue(std::move(result)));
     }
 
     void jit_create_promise(JitContext* ctx, value::Value* val)

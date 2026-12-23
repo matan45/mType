@@ -3,7 +3,7 @@
 #include <utility>
 #include "../context/ExecutionContext.hpp"
 #include "../../../errors/RuntimeException.hpp"
-#include "../../../value/StringPool.hpp"
+#include "../../../value/StringValue.hpp"
 
 namespace vm::runtime
 {
@@ -37,8 +37,7 @@ namespace vm::runtime
 
         inline void handlePushString(const bytecode::BytecodeProgram::Instruction& instr) {
             const std::string& value = context.program->getConstantPool().getString(instr.inlineOperands[0]);
-            auto& pool = value::StringPool::getInstance();
-            context.stackManager->push(pool.intern(value));
+            context.stackManager->push(value::stringValue(value));
         }
 
         inline void handlePushBool(const bytecode::BytecodeProgram::Instruction& instr) {

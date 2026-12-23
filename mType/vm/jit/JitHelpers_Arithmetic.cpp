@@ -13,7 +13,7 @@
 #include "../../environment/registry/NativeRegistry.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../value/ObjectInstance.hpp"
-#include "../../value/StringPool.hpp"
+#include "../../value/StringValue.hpp"
 #include "../../value/ValueObject.hpp"
 #include "../../value/ValueShim.hpp"
 
@@ -429,7 +429,6 @@ namespace vm::jit
                           uint32_t constIndex)
     {
         const std::string& str = prog->getConstantPool().getString(constIndex);
-        auto& pool = value::StringPool::getInstance();
-        *dest = pool.intern(str);
+        *dest = value::stringValue(str);
     }
 }

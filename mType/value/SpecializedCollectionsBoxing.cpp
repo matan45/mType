@@ -6,7 +6,7 @@
 #include "IntegerCache.hpp"
 #include "NativeArray.hpp"
 #include "StringCache.hpp"
-#include "StringPool.hpp"
+#include "StringValue.hpp"
 #include "ValueObject.hpp"
 #include "ValueShim.hpp"
 #include "../environment/Environment.hpp"
@@ -102,7 +102,7 @@ namespace value
             case PrimitiveTypeTag::INT: return key.intValue;
             case PrimitiveTypeTag::FLOAT: return key.floatValue;
             case PrimitiveTypeTag::BOOL: return key.boolValue;
-            case PrimitiveTypeTag::STRING: return Value(StringPool::getInstance().intern(key.stringValue));
+            case PrimitiveTypeTag::STRING: return stringValue(key.stringValue);
             default: return nullptr;
             }
         }
@@ -162,7 +162,7 @@ namespace value
             boxed->setFieldByIndex(0, key.boolValue);
             break;
         case PrimitiveTypeTag::STRING:
-            boxed->setFieldByIndex(0, Value(StringPool::getInstance().intern(key.stringValue)));
+            boxed->setFieldByIndex(0, stringValue(key.stringValue));
             break;
         default:
             return nullptr;

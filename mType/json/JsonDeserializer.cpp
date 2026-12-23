@@ -8,7 +8,7 @@
 #include "../value/NativeArray.hpp"
 #include "../value/ObjectInstancePool.hpp"
 #include "../value/PrimitiveTypeTag.hpp"
-#include "../value/StringPool.hpp"
+#include "../value/StringValue.hpp"
 #include "../value/ValueShim.hpp"
 #include "../errors/RuntimeException.hpp"
 #include "../types/TypeConversionUtils.hpp"
@@ -66,7 +66,7 @@ namespace json
                     break;
                 case PrimitiveTypeTag::STRING:
                     if (json.isString())
-                        return value::Value(value::StringPool::getInstance().intern(json.asString()));
+                        return value::stringValue(json.asString());
                     break;
                 default:
                     break;
@@ -117,7 +117,7 @@ namespace json
             case JsonType::FLOAT:
                 return json->asFloat();
             case JsonType::STRING:
-                return value::StringPool::getInstance().intern(json->asString());
+                return value::stringValue(json->asString());
             case JsonType::ARRAY:
                 return deserializeArray(json, OBJECT_TYPE, "");
             case JsonType::OBJECT:
