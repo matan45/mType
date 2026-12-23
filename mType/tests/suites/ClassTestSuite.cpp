@@ -794,10 +794,15 @@ namespace tests::testSuite
 
         // === MYT-726: equality covers inherited fields; super.m() finds it ===
         for (const char* fixture : {"myt726InheritedFieldEquality", "myt726ShadowedFieldEquality",
-                                    "myt726CyclicEquality"})
+                                    "myt726CyclicEquality", "myt726SuperMethods",
+                                    "myt726SuperObjectLibImported"})
         {
             addOutputVerificationTest(std::string("MYT-726 ") + fixture, passPath + fixture + ".mt");
             addMtcRoundTripTest(std::string("MYT-726 ") + fixture + " (.mtc)", passPath + fixture + ".mt");
         }
+        addTestFromFile("MYT-726 super Method No Ancestor Has",
+                        errorPath + "myt726SuperMethodMissing.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method not found in parent class Top: nope with 1 arguments");
     }
 }
