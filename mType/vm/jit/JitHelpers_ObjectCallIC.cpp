@@ -4,7 +4,6 @@
 #include "JitHelpers_Objects.hpp"
 #include "JitCodeCache.hpp"
 #include "JitMethodAccess.hpp"
-#include "guards/DeoptimizationHandler.hpp"
 #include "ic/InlineCacheTable.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../value/HashUtils.hpp"

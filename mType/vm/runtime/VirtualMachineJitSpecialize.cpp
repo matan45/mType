@@ -5,7 +5,6 @@
 #include "../../value/SmallArgsBuffer.hpp"
 #include "../jit/JitCodeCache.hpp"
 #include "../jit/JitContext.hpp"
-#include "../jit/guards/DeoptimizationHandler.hpp"
 #include "../jit/ic/InlineCacheTable.hpp"
 #include "../jit/ic/TypeFeedbackCollector.hpp"
 #include "executors/FunctionExecutor.hpp"
@@ -14,34 +13,6 @@
 
 namespace vm::runtime
 {
-    namespace
-    {
-        // MYT-268: shared deopt-detection idiom for executeCallWithJit /
-        // executeCallFastWithJit. jit_await stashes OSRDeoptException on
-        // ctx->pendingException instead of throwing (the throw form crashed
-        // silently on Windows x64 — no PE unwind data registered for the
-        // asmjit frame). std::exception_ptr can't be peeked without
-        // rethrowing; this helper rethrows once to inspect the type, and
-        // either reports "deopt sentinel" or rethrows real errors so the
-        // VM loop sees them exactly as the previous direct rethrow did.
-        bool isStashedOSRDeopt(std::exception_ptr ep)
-        {
-            try
-            {
-                std::rethrow_exception(ep);
-            }
-            catch (const jit::OSRDeoptException&)
-            {
-                return true;
-            }
-            catch (...)
-            {
-                std::rethrow_exception(ep);
-            }
-            return false; // unreachable
-        }
-    }
-
     // MYT-601: pops the call frame that runCompiledCallee pushes for a
     // compiled generic callee, on every exit path including a rethrown error.
     class VirtualMachine::CalleeFrameScope
@@ -54,21 +25,6 @@ namespace vm::runtime
         {
             if (pushed)
                 vm_.popCallStack();
-        }
-
-        // Deopt re-execution: hand the bindings back to pendingTypeArgs so
-        // the interpreter's own frame push for the retried call adopts them.
-        void restageBindingsAndPop()
-        {
-            if (!pushed)
-                return;
-            if (vm_.executionCtx && !vm_.callStack.empty())
-            {
-                vm_.executionCtx->pendingTypeArgs.adopt(
-                    vm_.callStack.back().typeArgBindings.releasePtr());
-            }
-            vm_.popCallStack();
-            pushed = false;
         }
 
         bool pushed = false;
@@ -226,7 +182,7 @@ namespace vm::runtime
         mut.opcode = bytecode::OpCode::ADD_INT_CONST;
     }
 
-    bool VirtualMachine::runCompiledCallee(void (*jitCode)(jit::JitContext*),
+    void VirtualMachine::runCompiledCallee(void (*jitCode)(jit::JitContext*),
                                            size_t argCount,
                                            const bytecode::BytecodeProgram* calleeProgram,
                                            size_t calleeProgramIndex,
@@ -275,29 +231,18 @@ namespace vm::runtime
             frameScope.pushed = true;
         }
 
+        const size_t waitsBefore = waitsInPlace;
         ++jitNativeDepth;
         jitCode(&jitCtx);
         --jitNativeDepth;
 
-        // MYT-268: JIT-AWAIT deopt landed at the function-level boundary. The
-        // JIT body uses asmjit-private locals / operand-stack, so we can't
-        // materialize its mid-body state into the interpreter cleanly.
-        // Re-execute the call from scratch in the interpreter. Side-effect-
-        // free bodies re-execute cleanly; bodies with externally visible side
-        // effects before deopt may double-execute them — known v1 limitation.
-        // isStashedOSRDeopt rethrows non-deopt exceptions to the VM loop
-        // unchanged (frameScope pops the MYT-601 frame on the way out).
-        if (jitCtx.pendingException && isStashedOSRDeopt(jitCtx.pendingException))
-        {
-            frameScope.restageBindingsAndPop();
-            for (size_t i = 0; i < args.size(); ++i)
-                stackManager->push(args[i]);
-            return false;
-        }
+        if (waitsInPlace != waitsBefore)
+            retireSuspendingFunction(*calleeProgram, frameName);
+        if (jitCtx.pendingException)
+            std::rethrow_exception(jitCtx.pendingException);
 
         if (jitCtx.hasReturnValue)
             stackManager->push(jitCtx.returnValue);
-        return true;
     }
 
     void VirtualMachine::executeCallWithJit(
@@ -310,12 +255,8 @@ namespace vm::runtime
             const std::string& funcName = activeProgram->getConstantPool().getString(instr.inlineOperands[0]);
             if (auto jitCode = jitCodeCache->lookup(activeProgram->id(), funcName))
             {
-                if (!runCompiledCallee(jitCode, instr.inlineOperands[1], activeProgram,
-                                       callStack.empty() ? 0 : callStack.back().programIndex,
-                                       funcName, funcName))
-                {
-                    functionExecutor->handleCall(instr);
-                }
+                runCompiledCallee(jitCode, instr.inlineOperands[1], activeProgram,
+                                  callStack.empty() ? 0 : callStack.back().programIndex, funcName, funcName);
                 stats.functionCalls++;
                 return;
             }
@@ -338,8 +279,13 @@ namespace vm::runtime
             return false;
         }
         const auto jitCode = jitCodeCache->lookup(site->cachedProgram->id(), funcName);
-        return jitCode && runCompiledCallee(jitCode, instr.inlineOperands[1], site->cachedProgram,
-                                            site->cachedProgramIndex, funcName, funcName);
+        if (!jitCode)
+        {
+            return false;
+        }
+        runCompiledCallee(jitCode, instr.inlineOperands[1], site->cachedProgram,
+                          site->cachedProgramIndex, funcName, funcName);
+        return true;
     }
 
     void VirtualMachine::executeCallFastWithJit(
@@ -353,18 +299,56 @@ namespace vm::runtime
             if (funcMeta) {
                 if (auto jitCode = jitCodeCache->lookup(activeProgram->id(), funcMeta->mangledName))
                 {
-                    if (!runCompiledCallee(jitCode, instr.inlineOperands[1], activeProgram,
-                                           callStack.empty() ? 0 : callStack.back().programIndex,
-                                           funcMeta->mangledName, funcMeta->name))
-                    {
-                        functionExecutor->handleCallFast(instr);
-                    }
+                    runCompiledCallee(jitCode, instr.inlineOperands[1], activeProgram,
+                                      callStack.empty() ? 0 : callStack.back().programIndex,
+                                      funcMeta->mangledName, funcMeta->name);
                     stats.functionCalls++;
                     return;
                 }
             }
         }
         functionExecutor->handleCallFast(instr);
+    }
+
+    void VirtualMachine::retireSuspendingFunction(const bytecode::BytecodeProgram& owner,
+                                                  const std::string& compiledName)
+    {
+        if (const auto* function = owner.getFunction(compiledName))
+        {
+            owner.noteSuspension(function->startOffset);  // so it is not compiled again
+        }
+        // While a native frame is running, one of them may be this function's.
+        if (jitNativeDepth == 0)
+        {
+            evictCompiledFunction(owner, compiledName);
+        }
+    }
+
+    void VirtualMachine::evictCompiledFunction(const bytecode::BytecodeProgram& owner,
+                                               const std::string& name)
+    {
+        // JitCodeCache::invalidate releases the native code memory and
+        // returns the JitFunction pointer that was freed. The MYT-315
+        // contract requires us to scrub every IC table that may hold it.
+        jit::JitFunction removed = jitCodeCache->invalidate(owner.id(), name);
+        if (!removed) return;
+        const void* removedPtr = reinterpret_cast<const void*>(removed);
+        if (inlineCacheTable)
+        {
+            inlineCacheTable->clearCachedJitForFunction(removedPtr);
+        }
+        // MYT-322: also scrub free-function IC side-tables on every loaded
+        // program. A library callee invalidated here may have cachedJitFnPtr
+        // entries in caller programs' CachedInstructionState maps; those
+        // tables live per-BytecodeProgram, not in the global ICTable, so we
+        // must visit them all to avoid jumping into freed native code on the
+        // next warm dispatch. The list is empty while the main program is
+        // the only one.
+        if (program) program->clearCachedJitFnPtrFor(removedPtr);
+        for (const auto* prog : getLoadedPrograms())
+        {
+            if (prog) prog->clearCachedJitFnPtrFor(removedPtr);
+        }
     }
 
     void VirtualMachine::invalidateInlinedFunctionCallers(
@@ -374,30 +358,9 @@ namespace vm::runtime
         auto callers = jitCodeCache->invalidatedInlineCallersOf(owner.id(), callee);
         if (callers.empty()) return;
 
-        auto* icTable = inlineCacheTable.get();
         for (const auto& callerName : callers)
         {
-            // JitCodeCache::invalidate releases the native code memory and
-            // returns the JitFunction pointer that was freed. The MYT-315
-            // contract requires us to scrub every IC table that may hold
-            // that pointer.
-            jit::JitFunction removed = jitCodeCache->invalidate(owner.id(), callerName);
-            if (!removed) continue;
-            const void* removedPtr = reinterpret_cast<const void*>(removed);
-            if (icTable)
-            {
-                icTable->clearCachedJitForFunction(removedPtr);
-            }
-            // MYT-322: also scrub free-function IC side-tables on every
-            // loaded program. A library callee invalidated here may have
-            // cachedJitFnPtr entries in caller programs' CachedInstructionState
-            // maps; those tables live per-BytecodeProgram, not in the
-            // global ICTable, so we must visit them all to avoid jumping
-            // into freed native code on the next warm dispatch.
-            for (const auto* prog : getLoadedPrograms())
-            {
-                if (prog) prog->clearCachedJitFnPtrFor(removedPtr);
-            }
+            evictCompiledFunction(owner, callerName);
             // A caller F that inlined `callee` may itself have been inlined
             // into a third caller G. We don't have F's handle directly here
             // — the next compile that pastes F into G will register a fresh

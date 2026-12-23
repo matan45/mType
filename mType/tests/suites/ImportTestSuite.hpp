@@ -9,5 +9,8 @@ namespace tests::testSuite
     public:
         explicit ImportTestSuite() : TestSuite("Import Test Suite") {}
         void setupTests() override;
+
+    private:
+        void addDiamondTests();
     };
 }

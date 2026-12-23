@@ -13,7 +13,7 @@
 #include "../../ast/nodes/classes/MethodNode.hpp"
 #include "../../ast/nodes/statements/ProgramNode.hpp"
 #include "../../types/TypeConversionUtils.hpp"
-#include "shared/ImportClosure.hpp"
+#include "../../ast/utils/ImportClosure.hpp"
 
 namespace optimizer::passes
 {
@@ -204,7 +204,7 @@ namespace optimizer::passes
         }
 
         // MYT-652: the classes of imported modules too.
-        const auto programs = shared::collectProgramClosure(program);
+        const auto programs = ast::utils::collectProgramClosure(program);
         const ClassLookup classes{buildClassRegistry(programs), context.getEnvironment()};
 
         for (auto* classNode : classesParentsFirst(programs, classes.program))

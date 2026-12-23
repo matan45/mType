@@ -84,16 +84,16 @@ namespace vm::runtime
     // On normal completion, `outerPromise` takes the outcome of the body's
     // own Promise (MYT-647: adopted one level, see adoptBodyPromise).
     // On unhandled UserException, `outerPromise` is rejected with it.
-    // On AWAIT (in interop mode), the body is put aside and a continuation on
+    // On AWAIT (AwaitMode::SuspendInvocation), the body is put aside and a continuation on
     // the awaited promise resumes it, which re-enters this driver.
     void VirtualMachine::driveAsyncInvocation(std::shared_ptr<value::AsyncPromiseValue> outerPromise,
                                               const NestedEntry& entry)
     {
-        const bool wasInteropMode = inInteropAsyncMode;
-        inInteropAsyncMode = true;
+        const AwaitMode callerMode = awaitMode;
+        awaitMode = AwaitMode::SuspendInvocation;
         const auto restoreOuter = [&]() {
             restoreNestedEntry(entry);
-            inInteropAsyncMode = wasInteropMode;
+            awaitMode = callerMode;
         };
 
         try
@@ -176,10 +176,9 @@ namespace vm::runtime
                 continue;
             }
 
-            // AWAIT in interop mode already advanced the instruction pointer.
             if (suspendedByAwait)
             {
-                return;
+                return;  // the AWAIT advanced the instruction pointer
             }
             instructionPointer++;
         }

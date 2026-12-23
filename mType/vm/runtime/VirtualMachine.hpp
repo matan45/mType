@@ -142,13 +142,40 @@ namespace vm::runtime
         };
         std::optional<PendingAwaitRejection> pendingAwaitRejection;
 
-        // MYT-113: Async-interop mode. When true, executeAwait stores the
-        // awaited promise here and sets suspendedByAwait WITHOUT registering
-        // event-loop callbacks or calling suspendCurrentTask. invokeMethod /
-        // invokeStaticMethod / invokeLambda use this to drive an async body
-        // through nested awaits via continuations chained on the awaited
-        // promise, settling an outer Promise<T> only when the body completes.
-        bool inInteropAsyncMode = false;
+        // How an AWAIT waits for a pending promise. Suspending takes the
+        // frames off the VM, so it needs every frame since the task or the
+        // invocation began to be the interpreter's: a native frame in
+        // between would return into a call stack that is no longer its own
+        // and take the awaited value for its callee's result.
+        enum class AwaitMode : uint8_t
+        {
+            SuspendTask,        // the main loop: the event loop resumes the task
+            SuspendInvocation,  // driveAsyncInvocation: a continuation does
+            WaitInPlace         // below native frames: the event loop runs here
+        };
+        class AwaitModeScope
+        {
+        public:
+            AwaitModeScope(AwaitMode& mode, AwaitMode inside) : current(mode), outside(mode) { current = inside; }
+            AwaitModeScope(const AwaitModeScope&) = delete;
+            AwaitModeScope& operator=(const AwaitModeScope&) = delete;
+            ~AwaitModeScope() { current = outside; }
+
+        private:
+            AwaitMode& current;
+            AwaitMode outside;
+        };
+        AwaitMode awaitMode = AwaitMode::SuspendTask;
+        class ParkedExecution;
+        // The stacks of the waits in place now running the event loop.
+        struct ParkedStacks
+        {
+            std::vector<value::Value>* values;
+            std::vector<CallFrame>* frames;
+        };
+        std::vector<ParkedStacks> parkedStacks;
+        size_t waitsInPlace = 0;      // how many there have been
+        // MYT-113: the promise an async invocation suspended on.
         std::shared_ptr<value::AsyncPromiseValue> interopAwaitedPromise;
         // Rejection from a previous interop suspension's catch_ continuation,
         // consumed at the start of the next driveAsyncInvocation call.
@@ -291,16 +318,17 @@ namespace vm::runtime
         value::Value createStackObject(const std::string& className, std::span<const value::Value> args,
                                        const std::string* constructorSignature = nullptr);
 
+        struct NestedEntry;
+
     private:
         // MYT-113: Drive an async method/lambda body that may suspend on awaits.
         // Called after the inner frame has been pushed and instructionPointer
-        // is set to the body start. Runs the inner loop in interop async mode;
+        // is set to the body start. Runs its own loop in AwaitMode::SuspendInvocation;
         // on suspension, registers a continuation on the awaited promise that
         // puts the body's frames back and re-enters this driver, eventually
         // settling `outerPromise` when the body fully completes (or throws).
         // Returns immediately after the first suspension or upon completion.
         // (VirtualMachineAsyncInterop.cpp)
-        struct NestedEntry;
         void driveAsyncInvocation(std::shared_ptr<value::AsyncPromiseValue> outerPromise, const NestedEntry& entry);
         // Runs the body's frames, those above `targetDepth`, until they
         // return, an await suspends them or an exception leaves them.
@@ -480,8 +508,7 @@ namespace vm::runtime
         // exception with a handler above the boundary continues there; the
         // handler search stops at `targetDepth` (MYT-643: its unwind floor),
         // so the frames below the boundary are left as they were. True when
-        // the loop ended (its frames returned, the program ended, or an await
-        // suspended it); false when a user exception escaped.
+        // the loop ended (its frames returned or the program ended); false when a user exception escaped.
         //
         // MYT-642: one that escapes is handed back in `escaped`, not rethrown
         // from inside the catch block (utils/NativeStack.hpp). The loop is a
@@ -489,7 +516,7 @@ namespace vm::runtime
         // leaving them for code after the loop, in the same function, made
         // the compiler spill the loop's registers on every instruction.
         // Other exceptions pass through untouched.
-        bool runNestedLoop(size_t targetDepth, bool stopOnAwait, bool countInstructions,
+        bool runNestedLoop(size_t targetDepth, bool countInstructions,
                            std::optional<std::exception_ptr>& escaped);
 
         // MYT-643: what an interop entry point puts back when its call ends.
@@ -507,6 +534,7 @@ namespace vm::runtime
             const bytecode::BytecodeProgram* executionProgram;
         };
         NestedEntry captureNestedEntry() const noexcept;
+
         // Pops the frames above entry.depth (releasing their stack objects),
         // drains the operand stack to entry.stackSize, restores the
         // instruction pointer, the finally offset and the executing program,
@@ -526,8 +554,11 @@ namespace vm::runtime
         void setCurrentTaskId(size_t taskId) { currentTaskId = taskId; }
 
         // State save/restore for async suspension
-        VMState saveState() const;
-        void restoreState(const VMState& state);
+        VMState takeState();
+        void restoreState(VMState state);
+        // AWAIT in compiled code: gives the promise's value, waiting in place
+        // while it is pending; throws its rejection.
+        value::Value awaitFromJit(const value::Value& awaited, const bytecode::BytecodeProgram* prog, size_t awaitIP);
         bool hasSavedState() const { return savedState.has_value(); }
         void clearSavedState() { savedState.reset(); }
 
@@ -767,22 +798,34 @@ namespace vm::runtime
         // Pops the arguments, runs the compiled callee (inside a call frame
         // when BIND_TYPE_ARGS staged bindings for it, or when it belongs to
         // another program than the caller's) and pushes the result.
-        // Returns false when the callee deopted: the arguments are back on
-        // the operand stack, the bindings are staged again, and the caller
-        // must re-execute the call in the interpreter.
+        // A callee that had to wait for a promise is not run compiled again:
+        // the interpreter suspends it instead of waiting in place.
         class CalleeFrameScope;
-        bool runCompiledCallee(void (*jitCode)(jit::JitContext*),
+        void runCompiledCallee(void (*jitCode)(jit::JitContext*),
                                size_t argCount,
                                const bytecode::BytecodeProgram* calleeProgram,
                                size_t calleeProgramIndex,
                                const std::string& frameName,
                                const std::string& qualifiedName);
+        void retireSuspendingFunction(const bytecode::BytecodeProgram& owner, const std::string& compiledName);
+        // Drops `name`'s compiled code and every cached pointer to it. The
+        // code must not be running.
+        void evictCompiledFunction(const bytecode::BytecodeProgram& owner, const std::string& name);
         // MYT-719: executeCallWithJit for a function of another program, once
         // handleCall has resolved this site. False: call it in the interpreter.
         bool tryCompiledLibraryCall(const bytecode::BytecodeProgram::Instruction& instr,
                                     const bytecode::BytecodeProgram& caller,
                                     const std::string& funcName);
         void executeAwait();
+        std::shared_ptr<value::PromiseValue> requirePromise(const value::Value& awaited,
+                                                            const bytecode::BytecodeProgram* prog,
+                                                            size_t awaitIP) const;
+        // Suspends the task or the async invocation at this AWAIT; false when
+        // the wait has to happen in place.
+        bool suspendUntilSettled(const std::shared_ptr<value::PromiseValue>& promise);
+        void suspendTaskUntilSettled(const std::shared_ptr<value::AsyncPromiseValue>& promise);
+        value::Value waitInPlace(const std::shared_ptr<value::PromiseValue>& promise,
+                                 const bytecode::BytecodeProgram* prog, size_t awaitIP);
 
         // Helper methods (will be moved to utility classes)
         bool isTruthy(const value::Value& val) const;
@@ -884,7 +927,7 @@ namespace vm::runtime
         // body: until its first await, returning the Promise), then puts the
         // entry state back. The body of every interop entry point.
         value::Value runInteropFrame(const NestedEntry& entry, size_t frameBase, bool isAsync,
-                                     bool stopOnAwait, std::optional<std::exception_ptr>& escaped);
+                                     std::optional<std::exception_ptr>& escaped);
         // enterResolvedFrame + runInteropFrame for a method, or the native
         // Object method a Kind::NativeObjectMethod target names.
         value::Value runResolvedMethod(const NestedEntry& entry,

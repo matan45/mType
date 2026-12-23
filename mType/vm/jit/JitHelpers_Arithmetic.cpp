@@ -6,7 +6,6 @@
 #include <vector>
 #include "JitCodeCache.hpp"
 #include "JitMethodAccess.hpp"
-#include "guards/DeoptimizationHandler.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../runtime/VirtualMachine.hpp"
 #include "../../environment/Environment.hpp"
@@ -42,8 +41,7 @@ namespace vm::jit
         // 256-slot boxedBase × Value=32B + locals); the global MAX=256 is
         // calibrated for non-boxed (pure-primitive) frames at ~1KB. Even
         // ~80 levels of async self-recursion blow Windows' 1MB native stack
-        // — and unlike a clean unwind via OSRDeoptException, a deep
-        // pushCallFrame throw stashes through pendingException across each
+        // — and a deep pushCallFrame throw stashes through pendingException across each
         // JIT-from-JIT level whose asmjit body has no pending-exception
         // checks between opcodes (jit_has_pending_exception is only emitted
         // for OSR loops). The result is a silent process exit before the
@@ -85,12 +83,6 @@ namespace vm::jit
         nestedCtx.icTable = ctx->icTable;
         nestedCtx.callingFunction = frameName;
 
-        // MYT-268: jit_await stashes OSRDeoptException on
-        // nestedCtx.pendingException instead of throwing (the throw form
-        // crashed silently on Windows x64 — no PE unwind data registered
-        // for the asmjit frame). The deopt now propagates via the
-        // pendingException field below; the prior catch (OSRDeoptException&)
-        // wrapper is unreachable.
         jitFn(&nestedCtx);
         ctx->vm->decrementJitNativeDepth();
         ctx->vm->popCallStack();
@@ -202,10 +194,6 @@ namespace vm::jit
             // Function-level JIT bodies have no implicit pendingException check
             // between opcodes, so each helper's entry-check short-circuits until
             // the body returns and executeCallWithJit rethrows.
-            // MYT-268: includes the OSRDeoptException stashed by jit_await
-            // (now propagated via nestedCtx.pendingException in
-            // tryJitDispatchResolved, then assigned to ctx->pendingException
-            // before the helper returns).
             ctx->pendingException = std::current_exception();
         }
     }

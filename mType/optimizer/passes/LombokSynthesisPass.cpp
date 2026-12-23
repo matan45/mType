@@ -12,7 +12,7 @@
 #include "../../ast/nodes/classes/MethodNode.hpp"
 #include "../../ast/nodes/classes/ConstructorNode.hpp"
 #include "../../ast/nodes/statements/ProgramNode.hpp"
-#include "shared/ImportClosure.hpp"
+#include "../../ast/utils/ImportClosure.hpp"
 
 namespace optimizer::passes
 {
@@ -243,7 +243,7 @@ namespace optimizer::passes
 
         // MYT-652: the classes of imported modules too (they were never
         // synthesized: an imported @Data class had no getters).
-        const auto programs = shared::collectProgramClosure(program);
+        const auto programs = ast::utils::collectProgramClosure(program);
         ClassRegistry registry = buildClassRegistry(programs);
         std::unordered_set<std::string> queuedBuilders;
 

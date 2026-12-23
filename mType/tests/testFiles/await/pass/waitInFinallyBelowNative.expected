@@ -1,0 +1,8 @@
+in finally: even label0 finally label0
+even label0 finally label0
+in finally:  finally label1
+caught odd label1
+in finally: even label2 finally label2
+even label2 finally label2
+in finally:  finally label3
+caught odd label3

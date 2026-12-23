@@ -1,7 +1,6 @@
 #include "SignatureHelpHandler.hpp"
 
 #include "CompletionScopeProvider.hpp"
-#include "../analysis/BuiltinSignatures.hpp"
 #include "../analysis/CallSiteScanner.hpp"
 #include "../analysis/MemberHits.hpp"
 #include "../analysis/ReceiverExpression.hpp"
@@ -14,6 +13,7 @@
 #include "../../../mType/environment/registry/ConstructorDefinition.hpp"
 #include "../../../mType/environment/registry/FunctionDefinition.hpp"
 #include "../../../mType/environment/registry/FunctionRegistry.hpp"
+#include "../../../mType/environment/registry/builtin/BuiltinSignatures.hpp"
 
 #include <algorithm>
 
@@ -81,7 +81,7 @@ SignatureInfo implicitConstructor(const std::string& className) {
     return sig;
 }
 
-SignatureInfo fromBuiltin(const analysis::BuiltinSignature& builtin) {
+SignatureInfo fromBuiltin(const environment::registry::builtin::BuiltinSignature& builtin) {
     SignatureInfo sig;
     sig.name = std::string(builtin.name);
     sig.label = analysis::functionSignatureLabel(builtin.name, builtin.params, builtin.returnType);
@@ -160,7 +160,7 @@ std::vector<SignatureInfo> SignatureHelpHandler::functionSignatures(const Resolu
         }
     }
     if (!out.empty()) return out;
-    if (const auto* builtin = analysis::findBuiltinSignature(site.name)) out.push_back(fromBuiltin(*builtin));
+    if (const auto* builtin = environment::registry::builtin::findBuiltinSignature(site.name)) out.push_back(fromBuiltin(*builtin));
     return out;
 }
 

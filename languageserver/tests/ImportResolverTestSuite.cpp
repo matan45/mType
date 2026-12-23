@@ -7,7 +7,9 @@
 #include "../../mType/environment/registry/ClassDefinition.hpp"
 #include "../../mType/environment/registry/FunctionRegistry.hpp"
 
+#include <algorithm>
 #include <cctype>
+#include <chrono>
 
 namespace mtype::lsp::test {
 
@@ -211,12 +213,19 @@ void registerSummaryTests(LspTestHarness& harness) {
 }
 
 // MYT-426 — a watched-file event refreshes only what it can affect.
-// The diagnostics of main.mt about circular imports, as "line:message".
+// The diagnostics of main.mt about circular imports, as "code line:message" and
+// the file and line of the import that closes the circle if it is another one.
 std::vector<std::string> circularImports(const Document& doc) {
     std::vector<std::string> found;
     for (const auto& diagnostic : doc.diagnostics) {
         if (diagnostic.message.find("Circular import") == std::string::npos) continue;
-        found.push_back(std::to_string(diagnostic.primarySpan.start.getLine()) + ":" + diagnostic.message);
+        std::string text = std::string(diagnostic.code->id) + " " +
+                           std::to_string(diagnostic.primarySpan.start.getLine()) + ":" + diagnostic.message;
+        for (const auto& closing : diagnostic.secondarySpans) {
+            text += " " + std::filesystem::path(closing.start.getFilename()).filename().string() + ":" +
+                    std::to_string(closing.start.getLine());
+        }
+        found.push_back(text);
     }
     return found;
 }
@@ -249,7 +258,7 @@ void registerCircularImportTests(LspTestHarness& harness) {
     harness.addTest("circular import of two files is reported", []() {
         requireCircularImport({{"main.mt", "import {B} from \"./b.mt\";\nclass A {}\n"},
                                {"b.mt", "import {A} from \"./main.mt\";\nclass B {}\n"}},
-            "1:Circular import detected: ./b.mt");
+            "MT-E7001 1:Circular import detected: ./b.mt");
     });
 
     harness.addTest("circular import of three files is reported at the import that leads there", []() {
@@ -258,19 +267,19 @@ void registerCircularImportTests(LspTestHarness& harness) {
                                {"a.mt", "import {B} from \"./b.mt\";\nclass A {}\n"},
                                {"b.mt", "import {C} from \"./c.mt\";\nclass B {}\n"},
                                {"c.mt", "import {A} from \"./a.mt\";\nclass C {}\n"}},
-            "2:Circular import detected: ./a.mt");
+            "MT-E7001 2:Circular import detected: ./a.mt c.mt:1");
     });
 
     harness.addTest("a file that imports itself is reported", []() {
         requireCircularImport({{"main.mt", "import {A} from \"./main.mt\";\nclass A {}\n"}},
-            "1:Circular import detected: ./main.mt");
+            "MT-E7001 1:Circular import detected: ./main.mt");
     });
 
     harness.addTest("circular import through a library folder is reported", []() {
         requireCircularImport({{"main.mt", "import {A} from \"A.mt\";\n"},
                                {"library/A.mt", "import {B} from \"B.mt\";\nclass A {}\n"},
                                {"library/B.mt", "import {A} from \"A.mt\";\nclass B {}\n"}},
-            "1:Circular import detected: A.mt");
+            "MT-E7001 1:Circular import detected: A.mt B.mt:1");
     });
 
     harness.addTest("circular import through mt_modules is reported", []() {
@@ -279,7 +288,7 @@ void registerCircularImportTests(LspTestHarness& harness) {
                                {"mt_modules/@two/mtpkg.json", "{\"name\":\"two\",\"version\":\"1.0.0\",\"sourceDir\":\"src\"}\n"},
                                {"mt_modules/@one/src/A.mt", "import {B} from \"@two/B.mt\";\nclass A {}\n"},
                                {"mt_modules/@two/src/B.mt", "import {A} from \"@one/A.mt\";\nclass B {}\n"}},
-            "1:Circular import detected: @one/A.mt");
+            "MT-E7001 1:Circular import detected: @one/A.mt B.mt:1");
     });
 
     harness.addTest("a diamond of imports is not circular", []() {
@@ -304,6 +313,44 @@ void registerCircularImportTests(LspTestHarness& harness) {
         docMgr.updateDocument(uriIn(dir, "b.mt"), "class B {}\n", 2);
         docMgr.updateDocument(uri, src + "\n", 2);
         require(circularImports(*docMgr.getDocument(uri)).empty(), "not circular after the edit of b.mt");
+    });
+}
+
+// Files in layers of two. With `diamonds` both import both files of the next
+// layer (2^layers paths lead to the last one), else only the left one. The
+// last two declare the same class, which is reported after another walk.
+double layersParseMs(bool diamonds) {
+    constexpr int layers = 16;
+    TempDir dir;
+    for (int layer = 0; layer < layers; ++layer) {
+        const std::string next = std::to_string(layer + 1);
+        const std::string imports = layer + 1 == layers ? "class Twice {}\n"
+            : "import * from \"./L" + next + ".mt\";\nimport * from \"./R" + next + ".mt\";\n";
+        const std::string own = std::to_string(layer) + " {}\n";
+        dir.createFile("L" + std::to_string(layer) + ".mt", imports + "class L" + own);
+        dir.createFile("R" + std::to_string(layer) + ".mt",
+                       (diamonds || layer + 1 == layers ? imports : "") + "class R" + own);
+    }
+    DocumentManager docMgr;
+    const auto start = std::chrono::steady_clock::now();
+    const Document& doc = openAndParse(docMgr, dir, "main.mt", "import * from \"./L0.mt\";\nclass Main {}\n");
+    const std::chrono::duration<double, std::milli> taken = std::chrono::steady_clock::now() - start;
+    require(hasClass(doc, "R15"), "the last layer is visible");
+    require(doc.importSummary.problems.size() == 1, "class Twice is reported");
+    return taken.count();
+}
+
+void registerDiamondTests(LspTestHarness& harness) {
+    harness.addTest("layers of import diamonds cost what the same files cost imported once", []() {
+        // The best of five alternating runs: load slows both.
+        double tree = layersParseMs(false);
+        double diamonds = layersParseMs(true);
+        for (int run = 0; run < 4 && diamonds > 4 * tree; ++run) {
+            tree = std::min(tree, layersParseMs(false));
+            diamonds = std::min(diamonds, layersParseMs(true));
+        }
+        require(diamonds <= 4 * tree, "diamonds took " + std::to_string(diamonds) + " ms, the same files imported once "
+            + std::to_string(tree) + " ms");
     });
 }
 
@@ -539,6 +586,7 @@ void ImportResolverTestSuite::registerTests(LspTestHarness& harness) {
 
     registerSummaryTests(harness);
     registerCircularImportTests(harness);
+    registerDiamondTests(harness);
     registerInvalidateTests(harness);
     registerOpenBufferTests(harness);
     registerFailedParseTests(harness);

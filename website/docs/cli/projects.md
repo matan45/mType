@@ -82,6 +82,8 @@ mType --deps --cycles  MyApp.mtproj
 mType --deps --why src/foo.mt MyApp.mtproj
 ```
 
+The tree starts at the files that no other file imports. Files that only import each other have no such file, so the tree starts at the first of them by name. `(*)` marks a file that was printed before.
+
 ## `.mtworkspace`
 
 A workspace lists multiple projects that share a build directory.

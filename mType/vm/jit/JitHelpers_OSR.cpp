@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <cstring>
 #include <exception>
-#include "guards/DeoptimizationHandler.hpp"
 #include "../bytecode/OpCode.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../value/ObjectInstance.hpp"

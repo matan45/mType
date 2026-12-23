@@ -59,13 +59,13 @@ namespace project
             << " (" << graph.nodeCount() << " files, "
             << graph.edgeCount() << " edges)\n";
 
-        auto entries = graph.entryPoints();
+        auto roots = graph.roots();
         std::unordered_set<std::string> visited;
 
-        for (size_t i = 0; i < entries.size(); ++i)
+        for (size_t i = 0; i < roots.size(); ++i)
         {
-            bool isLast = (i == entries.size() - 1);
-            renderTreeNode(graph, entries[i], out, colorEnabled,
+            bool isLast = (i == roots.size() - 1);
+            renderTreeNode(graph, roots[i], out, colorEnabled,
                           "", isLast, visited);
         }
     }
@@ -338,12 +338,11 @@ namespace project
             << colorize(targetDisplay, diagnostics::ansi::BOLD, colorEnabled)
             << ":\n\n";
 
-        auto entries = graph.entryPoints();
         bool foundPath = false;
 
-        for (const auto& entry : entries)
+        for (const auto& root : graph.roots())
         {
-            auto path = graph.findPath(entry, resolvedTarget);
+            auto path = graph.findPath(root, resolvedTarget);
             if (path.empty()) continue;
 
             foundPath = true;

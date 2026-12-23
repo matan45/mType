@@ -31,6 +31,16 @@ function async testBasic(): Promise<Message> {
 }
 ```
 
+### Where the wait happens
+
+An `async` function that awaits a pending promise is taken off the stack, its caller goes on with the promise, and the function continues when the promise settles.
+
+When native code is between the `await` and the event loop, for example a `toString()` that string concatenation calls, or a comparator that a native calls, the frames cannot be taken off. The wait then happens in place: other scheduled work runs, and the function continues where it was once the promise has settled. The value, or the rejection, is the same either way; only the order in which other work runs can differ. If nothing is left to run that could settle the promise, the `await` throws a `RuntimeException`:
+
+```
+await would never end: nothing is left to run that could settle the promise
+```
+
 ## A Complete Example
 
 ```mtype
