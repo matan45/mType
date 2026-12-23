@@ -319,6 +319,36 @@ namespace optimizer::passes::structural_equality
                 std::move(condition),
                 std::make_unique<BlockNode>(std::move(thenStmts)));
         }
+
+        // ---- equals class guard -----------------------------------------
+
+        // if (!super.equals(other)) return false;, or at the root of the chain
+        // if (!__sameClass(this, other)) return false;
+        // The same runtime class on both sides, as Object's default asks: with
+        // `other isClassOf Owner` an A equalled a B extends A with the same
+        // fields, and the B did not equal the A. A parent's pair is generated
+        // too (enforceParentConflictRule), so super.equals has asked already.
+        std::unique_ptr<ASTNode> makeClassGuard(bool composeWithSuper)
+        {
+            std::vector<std::unique_ptr<ASTNode>> guardArgs;
+            std::unique_ptr<ASTNode> guard;
+            if (composeWithSuper)
+            {
+                guardArgs.push_back(std::make_unique<VariableNode>("other"));
+                guard = std::make_unique<SuperMethodCallNode>("equals", std::move(guardArgs));
+            }
+            else
+            {
+                guardArgs.push_back(std::make_unique<VariableNode>("this"));
+                guardArgs.push_back(std::make_unique<VariableNode>("other"));
+                guard = std::make_unique<FunctionCallNode>(constants::call::SAME_CLASS_NATIVE, std::move(guardArgs));
+            }
+            std::vector<std::unique_ptr<ASTNode>> earlyFalseStmts;
+            earlyFalseStmts.push_back(std::make_unique<ReturnNode>(std::make_unique<BoolNode>(false)));
+            return std::make_unique<IfNode>(
+                std::make_unique<UnaryExpNode>(TokenType::NOT, std::move(guard)),
+                std::make_unique<BlockNode>(std::move(earlyFalseStmts)));
+        }
     } // anonymous namespace
 
     std::unique_ptr<MethodNode> StructuralEqualityCodegen::buildHashCodeMethod(
@@ -386,30 +416,7 @@ namespace optimizer::passes::structural_equality
         const std::string castedLocal = "__o";
         std::vector<std::unique_ptr<ASTNode>> stmts;
 
-        // if (!super.equals(other)) return false;, or at the root of the chain
-        // if (!__sameClass(this, other)) return false;
-        // The same runtime class on both sides, as Object's default asks: with
-        // `other isClassOf Owner` an A equalled a B extends A with the same
-        // fields, and the B did not equal the A. A parent's pair is generated
-        // too (enforceParentConflictRule), so super.equals has asked already.
-        std::vector<std::unique_ptr<ASTNode>> guardArgs;
-        std::unique_ptr<ASTNode> guard;
-        if (composeWithSuper)
-        {
-            guardArgs.push_back(std::make_unique<VariableNode>("other"));
-            guard = std::make_unique<SuperMethodCallNode>("equals", std::move(guardArgs));
-        }
-        else
-        {
-            guardArgs.push_back(std::make_unique<VariableNode>("this"));
-            guardArgs.push_back(std::make_unique<VariableNode>("other"));
-            guard = std::make_unique<FunctionCallNode>(constants::call::SAME_CLASS_NATIVE, std::move(guardArgs));
-        }
-        std::vector<std::unique_ptr<ASTNode>> earlyFalseStmts;
-        earlyFalseStmts.push_back(std::make_unique<ReturnNode>(std::make_unique<BoolNode>(false)));
-        stmts.push_back(std::make_unique<IfNode>(
-            std::make_unique<UnaryExpNode>(TokenType::NOT, std::move(guard)),
-            std::make_unique<BlockNode>(std::move(earlyFalseStmts))));
+        stmts.push_back(makeClassGuard(composeWithSuper));
 
         // <Owner> __o = (<Owner>)other;
         auto castType = std::make_shared<GenericType>(owner->getClassName());
