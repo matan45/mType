@@ -299,7 +299,7 @@ namespace vm::runtime
         {
             const auto* activeProgram = executionCtx ? executionCtx->program : program;
             std::string funcName = activeProgram->getConstantPool().getString(instr.inlineOperands[0]);
-            if (auto jitCode = jitCodeCache->lookup(funcName))
+            if (auto jitCode = jitCodeCache->lookup(activeProgram, funcName))
             {
                 if (!runCompiledCallee(jitCode, instr.inlineOperands[1], activeProgram,
                                        funcName, funcName))
@@ -322,7 +322,7 @@ namespace vm::runtime
             const auto* activeProgram = executionCtx ? executionCtx->program : program;
             const auto* funcMeta = activeProgram->getFunctionByIndex(instr.inlineOperands[0]);
             if (funcMeta) {
-                if (auto jitCode = jitCodeCache->lookup(funcMeta->mangledName))
+                if (auto jitCode = jitCodeCache->lookup(activeProgram, funcMeta->mangledName))
                 {
                     if (!runCompiledCallee(jitCode, instr.inlineOperands[1], activeProgram,
                                            funcMeta->mangledName, funcMeta->name))
@@ -348,25 +348,26 @@ namespace vm::runtime
         for (const auto& callerName : callers)
         {
             // JitCodeCache::invalidate releases the native code memory and
-            // returns the JitFunction pointer that was freed. The MYT-315
+            // returns the JitFunction pointers that were freed. The MYT-315
             // contract requires us to scrub every IC table that may hold
-            // that pointer.
-            jit::JitFunction removed = jitCodeCache->invalidate(callerName);
-            if (!removed) continue;
-            const void* removedPtr = reinterpret_cast<const void*>(removed);
-            if (icTable)
+            // those pointers.
+            for (const jit::JitFunction removed : jitCodeCache->invalidate(callerName))
             {
-                icTable->clearCachedJitForFunction(removedPtr);
-            }
-            // MYT-322: also scrub free-function IC side-tables on every
-            // loaded program. A library callee invalidated here may have
-            // cachedJitFnPtr entries in caller programs' CachedInstructionState
-            // maps; those tables live per-BytecodeProgram, not in the
-            // global ICTable, so we must visit them all to avoid jumping
-            // into freed native code on the next warm dispatch.
-            for (const auto* prog : getLoadedPrograms())
-            {
-                if (prog) prog->clearCachedJitFnPtrFor(removedPtr);
+                const void* removedPtr = reinterpret_cast<const void*>(removed);
+                if (icTable)
+                {
+                    icTable->clearCachedJitForFunction(removedPtr);
+                }
+                // MYT-322: also scrub free-function IC side-tables on every
+                // loaded program. A library callee invalidated here may have
+                // cachedJitFnPtr entries in caller programs' CachedInstructionState
+                // maps; those tables live per-BytecodeProgram, not in the
+                // global ICTable, so we must visit them all to avoid jumping
+                // into freed native code on the next warm dispatch.
+                for (const auto* prog : getLoadedPrograms())
+                {
+                    if (prog) prog->clearCachedJitFnPtrFor(removedPtr);
+                }
             }
             // A caller F that inlined `callee` may itself have been inlined
             // into a third caller G. We don't have F's handle directly here

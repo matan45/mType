@@ -375,7 +375,8 @@ namespace vm::jit
     }
 
     bool finalizeAndStore(Compiler& cc, CodeHolder& code,
-                          JitCodeCache& codeCache, const std::string& key,
+                          JitCodeCache& codeCache, const bytecode::BytecodeProgram& program,
+                          const std::string& key,
                           size_t& compileCount, size_t& bailoutCount)
     {
         Error err = cc.finalize();
@@ -397,7 +398,7 @@ namespace vm::jit
             return false;
         }
 
-        codeCache.store(key, fn);
+        codeCache.store(&program, key, fn);
         compileCount++;
         return true;
     }

@@ -35,6 +35,10 @@ namespace vm::jit
 
         const OSRResult& getLastResult() const { return lastResult; }
 
+        // Drops the loops of `program`, which is being unloaded: a program
+        // loaded afterwards may get its address.
+        void forgetProgram(const bytecode::BytecodeProgram* program);
+
         LoopProfiler& getLoopProfiler() { return loopProfiler; }
         const LoopProfiler& getLoopProfiler() const { return loopProfiler; }
 
@@ -42,8 +46,8 @@ namespace vm::jit
         LoopProfiler loopProfiler;
         OSRResult lastResult;
 
-        // Cache of compiled OSR loops: jumpBackOffset -> compiled code
-        std::unordered_map<size_t, OSRLoopFunction> osrCache;
+        // Cache of compiled OSR loops
+        std::unordered_map<LoopId, OSRLoopFunction, LoopIdHash> osrCache;
 
         // Analyze loop structure and build OSR state from current interpreter
         // state. Returns OSRBailoutReason::NONE on success, or the specific

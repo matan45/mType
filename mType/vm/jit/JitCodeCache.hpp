@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 #include <memory>
 #include "../../value/ValueType.hpp"
@@ -27,7 +28,10 @@ namespace vm::jit
     };
 
     /**
-     * Stores JIT-compiled native code, keyed by function name.
+     * Stores JIT-compiled native code, keyed by the program that owns the
+     * function and the function's name. Two loaded programs may each have a
+     * function of one name (MYT-718: a program and a linked library), and
+     * function indices are a program's own.
      * Owns the asmjit JitRuntime which manages executable memory pages.
      */
     class JitCodeCache
@@ -37,29 +41,36 @@ namespace vm::jit
         ~JitCodeCache();
 
         // Look up a JIT-compiled function. Returns nullptr if not compiled.
-        JitFunction lookup(const std::string& functionName) const;
+        JitFunction lookup(const bytecode::BytecodeProgram* program, const std::string& functionName) const;
 
         // Phase 2: index-based lookup used by jit_call_function_fast on the
         // CALL_FAST hot path. Returns {nullptr, INVALID_FN_HANDLE} when the
         // slot is not populated; callers fall back to name-based dispatch.
-        JitIndexedEntry lookupByIndex(size_t funcIndex) const
+        JitIndexedEntry lookupByIndex(const bytecode::BytecodeProgram* program, size_t funcIndex) const
         {
-            if (funcIndex >= byIndex.size()) return {};
-            return byIndex[funcIndex];
+            const ProgramCode* code = codeOf(program);
+            if (!code || funcIndex >= code->byIndex.size()) return {};
+            return code->byIndex[funcIndex];
         }
 
         // Store a compiled function. The code is already added to the JitRuntime.
-        void store(const std::string& functionName, JitFunction code);
+        void store(const bytecode::BytecodeProgram* program, const std::string& functionName, JitFunction code);
 
         // Phase 2: populate the index-keyed slot alongside the name-keyed
         // hashmap. frameName should be pre-interned on the owning program
         // (BytecodeProgram::internFrameName). Safe to call with
         // SIZE_MAX / INVALID_FN_HANDLE for OSR-style keys that aren't
         // addressable by function index.
-        void storeByIndex(size_t funcIndex, JitFunction code,
+        void storeByIndex(const bytecode::BytecodeProgram* program, size_t funcIndex, JitFunction code,
                           bytecode::FunctionNameHandle frameName);
 
-        // Invalidate a compiled function (for deoptimization).
+        // No later lookup finds code of `program`, which is being unloaded: a
+        // program loaded afterwards may get its address. The code stays
+        // allocated until clear(), as inline caches may still point at it.
+        void forgetProgram(const bytecode::BytecodeProgram* program);
+
+        // Invalidate a compiled function (for deoptimization), in every
+        // program that has one of this name.
         //
         // MYT-315 contract: any caller MUST also call
         // InlineCacheTable::clearCachedJitForFunction(removed) on every IC
@@ -71,10 +82,10 @@ namespace vm::jit
         // hold an IC table reference (intentional — keeps the layering one-way:
         // VM -> JitCodeCache, not vice versa).
         //
-        // Returns the released JitFunction pointer so the caller can pass it
-        // to clearCachedJitForFunction. Returns nullptr if `functionName` was
-        // not in the cache.
-        JitFunction invalidate(const std::string& functionName);
+        // Returns the released JitFunction pointers so the caller can pass
+        // them to clearCachedJitForFunction; empty if `functionName` was not
+        // in the cache.
+        std::vector<JitFunction> invalidate(const std::string& functionName);
 
         // MYT-316: reverse caller→callee inline edges. When the JIT
         // speculatively pastes plain-function callee G's body into caller F's
@@ -97,21 +108,42 @@ namespace vm::jit
             bytecode::FunctionNameHandle callee);
 
         // Check if a function has been compiled
+        bool contains(const bytecode::BytecodeProgram* program, const std::string& functionName) const;
+
+        // The same in any program (statistics, which know names only).
         bool contains(const std::string& functionName) const;
 
         // Get the asmjit runtime for code generation
         asmjit::JitRuntime& getRuntime() { return runtime; }
 
         // Get number of compiled functions
-        size_t size() const { return cache.size(); }
+        size_t size() const;
 
         // Clear all compiled code
         void clear();
 
     private:
+        struct ProgramCode
+        {
+            std::unordered_map<std::string, JitFunction> byName;
+            std::vector<JitIndexedEntry> byIndex;
+        };
+
+        // Few programs are loaded at once, so a scan beats hashing the pointer
+        // on the call paths that look code up.
+        const ProgramCode* codeOf(const bytecode::BytecodeProgram* program) const
+        {
+            for (const auto& [owner, code] : programs)
+            {
+                if (owner == program) return &code;
+            }
+            return nullptr;
+        }
+        ProgramCode& codeOrNew(const bytecode::BytecodeProgram* program);
+
         asmjit::JitRuntime runtime;
-        std::unordered_map<std::string, JitFunction> cache;
-        std::vector<JitIndexedEntry> byIndex;
+        std::vector<std::pair<const bytecode::BytecodeProgram*, ProgramCode>> programs;
+        std::vector<JitFunction> forgotten;  // code of unloaded programs
 
         // MYT-316: callee handle (.id) → list of caller function names that
         // pasted the callee's body inline. Read by invalidatedInlineCallersOf

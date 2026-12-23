@@ -4,15 +4,23 @@
 #include <unordered_map>
 #include <functional>
 
+namespace vm::bytecode
+{
+    class BytecodeProgram;
+}
+
 namespace vm::jit
 {
     struct LoopId
     {
         size_t jumpBackOffset;
+        // The program the offset is in: a linked library has offsets of its
+        // own, which a loop of the main program may share (MYT-718).
+        const bytecode::BytecodeProgram* program;
 
         bool operator==(const LoopId& other) const
         {
-            return jumpBackOffset == other.jumpBackOffset;
+            return jumpBackOffset == other.jumpBackOffset && program == other.program;
         }
     };
 
@@ -75,6 +83,8 @@ namespace vm::jit
         void setOsrThreshold(uint32_t threshold) { osrThreshold = threshold; }
 
         const std::unordered_map<LoopId, LoopProfile, LoopIdHash>& getProfiles() const { return profiles; }
+
+        void forgetProgram(const bytecode::BytecodeProgram* program);
 
         void reset();
 

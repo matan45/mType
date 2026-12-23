@@ -67,6 +67,8 @@ namespace vm::jit
         frame.localBase = 0;
         frame.functionName = frameName;
         frame.thisInstance = nullptr;
+        // The caller's program, which owns the callee (found under ctx->program).
+        frame.programIndex = cs.empty() ? 0 : cs.back().programIndex;
         ctx->vm->pushCallFrame(std::move(frame));
         ctx->vm->incrementJitNativeDepth();
 
@@ -110,7 +112,7 @@ namespace vm::jit
         if (!ctx->jitCodeCache || !ctx->vm)
             return false;
 
-        auto jitFn = ctx->jitCodeCache->lookup(funcName);
+        auto jitFn = ctx->jitCodeCache->lookup(ctx->program, funcName);
         if (!jitFn)
             return false;
 
@@ -159,7 +161,7 @@ namespace vm::jit
             if (ctx->vm)
             {
                 ctx->returnValue = ctx->vm->callFunctionFromJit(
-                    funcName, std::span<const value::Value>(ctx->callArgs, argCount));
+                    *ctx->program, funcName, std::span<const value::Value>(ctx->callArgs, argCount));
                 ctx->hasReturnValue = true;
                 return;
             }
@@ -230,7 +232,7 @@ namespace vm::jit
                         if (!directTarget && ctx->jitCodeCache)
                         {
                             directTarget = reinterpret_cast<void*>(
-                                ctx->jitCodeCache->lookup(funcName));
+                                ctx->jitCodeCache->lookup(ctx->program, funcName));
                             if (directTarget)
                             {
                                 ctx->program->getOrCreateCachedState(bytecodeOffset)
@@ -253,7 +255,7 @@ namespace vm::jit
                         }
                     }
                     ctx->returnValue = ctx->vm->callFunctionFromJitDirect(
-                        funcName, cached->cachedFuncMetadata,
+                        *ctx->program, funcName, cached->cachedFuncMetadata,
                         std::span<const value::Value>(ctx->callArgs, argCount));
                     ctx->hasReturnValue = true;
                     return;
@@ -302,7 +304,7 @@ namespace vm::jit
             {
                 if (ctx->jitCodeCache)
                 {
-                    jitFnPtr = reinterpret_cast<void*>(ctx->jitCodeCache->lookup(funcName));
+                    jitFnPtr = reinterpret_cast<void*>(ctx->jitCodeCache->lookup(ctx->program, funcName));
                 }
                 frameName = ctx->program->internFrameName(funcName);
             }
@@ -333,7 +335,7 @@ namespace vm::jit
             if (funcMeta && ctx->vm)
             {
                 ctx->returnValue = ctx->vm->callFunctionFromJitDirect(
-                    funcName, funcMeta,
+                    *ctx->program, funcName, funcMeta,
                     std::span<const value::Value>(ctx->callArgs, argCount));
                 ctx->hasReturnValue = true;
                 return;
@@ -364,7 +366,7 @@ namespace vm::jit
             // compiled functions (e.g. fib/ack/gcd in recursive.mt).
             if (ctx->jitCodeCache)
             {
-                auto cached = ctx->jitCodeCache->lookupByIndex(funcIndex);
+                auto cached = ctx->jitCodeCache->lookupByIndex(ctx->program, funcIndex);
                 if (cached.fn)
                 {
                     if (tryJitDispatchResolved(ctx, cached.fn,
@@ -393,7 +395,7 @@ namespace vm::jit
             if (ctx->vm)
             {
                 ctx->returnValue = ctx->vm->callFunctionFromJit(
-                    funcName, std::span<const value::Value>(ctx->callArgs, argCount));
+                    *ctx->program, funcName, std::span<const value::Value>(ctx->callArgs, argCount));
                 ctx->hasReturnValue = true;
                 return;
             }

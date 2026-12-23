@@ -283,7 +283,7 @@ namespace vm::jit
                         if (auto* codeCache = ctx->vm->getJitCodeCache())
                         {
                             directTarget = reinterpret_cast<const void*>(
-                                codeCache->lookup(entry->qualifiedName));
+                                codeCache->lookup(entry->program, entry->qualifiedName));
                             if (directTarget)
                             {
                                 // Write back to the matching mutable entry so
@@ -383,7 +383,7 @@ namespace vm::jit
                         if (ctx->vm) {
                             if (auto* codeCache = ctx->vm->getJitCodeCache()) {
                                 entry.cachedJit = reinterpret_cast<const void*>(
-                                    codeCache->lookup(entry.qualifiedName));
+                                    codeCache->lookup(entry.program, entry.qualifiedName));
                             }
                         }
                         // Re-fetch the cache reference immediately before the

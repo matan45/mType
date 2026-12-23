@@ -11,24 +11,37 @@
 
 namespace vm::runtime
 {
-    value::Value VirtualMachine::callFunctionFromJit(const std::string& funcName,
+    value::Value VirtualMachine::callFunctionFromJit(const bytecode::BytecodeProgram& owner,
+                                                      const std::string& funcName,
                                                       std::span<const value::Value> args)
     {
-        auto funcMeta = program->getFunction(funcName);
+        auto funcMeta = owner.getFunction(funcName);
         if (!funcMeta)
         {
             throw std::runtime_error("JIT interpreter fallback: function not found: " + funcName);
         }
-        return callFunctionFromJitDirect(funcName, funcMeta, args);
+        return callFunctionFromJitDirect(owner, funcName, funcMeta, args);
     }
 
-    value::Value VirtualMachine::callFunctionFromJitDirect(const std::string& funcName,
+    size_t VirtualMachine::enterProgram(const bytecode::BytecodeProgram& callee)
+    {
+        const size_t current = callStack.empty() ? 0 : callStack.back().programIndex;
+        if (executionCtx->program == &callee) return current;
+        executionCtx->program = &callee;
+        const auto it = std::find(loadedPrograms.begin(), loadedPrograms.end(), &callee);
+        return it == loadedPrograms.end() ? current : static_cast<size_t>(it - loadedPrograms.begin());
+    }
+
+    value::Value VirtualMachine::callFunctionFromJitDirect(const bytecode::BytecodeProgram& owner,
+                                                            const std::string& funcName,
                                                             const bytecode::BytecodeProgram::FunctionMetadata* funcMeta,
                                                             std::span<const value::Value> args)
     {
         size_t savedIP = instructionPointer;
         size_t savedCallStackDepth = callStack.size();
         size_t savedStackSize = stackManager->size();
+        const bytecode::BytecodeProgram* savedProgram = executionCtx->program;
+        const size_t ownerIndex = enterProgram(owner);
 
         for (const auto& arg : args)
         {
@@ -43,8 +56,9 @@ namespace vm::runtime
         frame.returnAddress = savedIP;
         frame.frameBase = savedStackSize;
         frame.localBase = savedStackSize;
-        frame.functionName = program->internFrameName(funcName);
+        frame.functionName = owner.internFrameName(funcName);
         frame.thisInstance = nullptr;
+        frame.programIndex = ownerIndex;
         pushCallFrame(std::move(frame));
 
         instructionPointer = funcMeta->startOffset;
@@ -61,8 +75,7 @@ namespace vm::runtime
         inJitFallbackInterpreter = true;
 
         return runJitMiniInterpret(savedIP, savedCallStackDepth, savedStackSize,
-                                    /*savedProgram=*/nullptr,
-                                    /*switchedProgram=*/false);
+                                    savedProgram, /*switchedProgram=*/savedProgram != &owner);
     }
 
     namespace

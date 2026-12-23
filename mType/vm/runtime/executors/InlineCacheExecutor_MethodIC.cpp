@@ -341,7 +341,7 @@ namespace vm::runtime
         if (vm) {
             if (auto* codeCache = vm->getJitCodeCache()) {
                 entry.cachedJit = reinterpret_cast<const void*>(
-                    codeCache->lookup(entry.qualifiedName));
+                    codeCache->lookup(entry.program, entry.qualifiedName));
             }
         }
         // MYT-183: re-fetch cache reference immediately before the write.

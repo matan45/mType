@@ -1,4 +1,5 @@
 #include "VirtualMachine.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <sstream>
 #include "../../errors/RuntimeException.hpp"
@@ -7,10 +8,30 @@
 #include "../jit/JitCodeCache.hpp"
 #include "../jit/JitIteratorSlotCache.hpp"
 #include "../jit/JitProfiler.hpp"
+#include "../jit/OSRManager.hpp"
 #include "../jit/ic/InlineCacheTable.hpp"
 
 namespace vm::runtime
 {
+    bool VirtualMachine::removeLoadedProgram(const bytecode::BytecodeProgram* prog)
+    {
+        // Never remove the main program
+        if (prog == program)
+        {
+            return false;
+        }
+        const auto it = std::find(loadedPrograms.begin(), loadedPrograms.end(), prog);
+        if (it == loadedPrograms.end())
+        {
+            return false;
+        }
+        loadedPrograms.erase(it);
+        bumpProgramTag();  // MYT-549: the later programs' indices moved
+        if (jitCodeCache) jitCodeCache->forgetProgram(prog);
+        if (osrManager) osrManager->forgetProgram(prog);
+        return true;
+    }
+
     void VirtualMachine::runStaticInitializers(const bytecode::BytecodeProgram& bytecodeProgram)
     {
         bytecodeProgram.markTakenByVm();  // MYT-645

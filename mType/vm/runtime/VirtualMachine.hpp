@@ -402,19 +402,7 @@ namespace vm::runtime
             loadedPrograms.push_back(prog);
             bumpProgramTag();  // MYT-549
         }
-        [[nodiscard]] bool removeLoadedProgram(const bytecode::BytecodeProgram* prog) {
-            // Never remove the main program
-            if (prog == program) {
-                return false;
-            }
-            auto it = std::find(loadedPrograms.begin(), loadedPrograms.end(), prog);
-            if (it != loadedPrograms.end()) {
-                loadedPrograms.erase(it);
-                bumpProgramTag();  // MYT-549: the later programs' indices moved
-                return true;
-            }
-            return false;
-        }
+        [[nodiscard]] bool removeLoadedProgram(const bytecode::BytecodeProgram* prog);
         size_t getLoadedProgramCount() const { return loadedPrograms.size(); }
         const std::vector<const bytecode::BytecodeProgram*>& getLoadedPrograms() const {
             return loadedPrograms;
@@ -611,12 +599,15 @@ namespace vm::runtime
         bool isICEnabled() const { return icEnabled; }
 
         // JIT helper: execute a function call from JIT code via interpreter
-        value::Value callFunctionFromJit(const std::string& funcName, std::span<const value::Value> args);
+        // `owner`: the program the compiled caller belongs to, whose function
+        // is called (MYT-718: not the main program's of that name).
+        value::Value callFunctionFromJit(const bytecode::BytecodeProgram& owner, const std::string& funcName,
+                                         std::span<const value::Value> args);
 
         // JIT IC fast path: skip the program->getFunction(funcName) hashmap
         // lookup when the caller already has the resolved FunctionMetadata
         // cached at the call-site IP.
-        value::Value callFunctionFromJitDirect(const std::string& funcName,
+        value::Value callFunctionFromJitDirect(const bytecode::BytecodeProgram& owner, const std::string& funcName,
                                                 const bytecode::BytecodeProgram::FunctionMetadata* funcMeta,
                                                 std::span<const value::Value> args);
 
@@ -800,6 +791,9 @@ namespace vm::runtime
         // Call stack management with overflow protection (public for JIT access).
         // Takes the frame by value — CallFrame is move-only (TypeArgMapPtr
         // owns a pool slot). All call sites use `pushCallFrame(std::move(frame))`.
+        // Makes `callee` the executing program; returns its index for the
+        // frame about to be pushed.
+        size_t enterProgram(const bytecode::BytecodeProgram& callee);
         void pushCallFrame(CallFrame frame);
         void popCallStack();
         // MYT-611: the stack-overflow error text for `overflowing`, the frame

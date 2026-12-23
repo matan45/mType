@@ -120,7 +120,7 @@ namespace vm::jit
         if (entry.cachedJit) return entry.cachedJit;
         if (!s.codeCache) return nullptr;
         return reinterpret_cast<const void*>(
-            s.codeCache->lookup(entry.qualifiedName));
+            s.codeCache->lookup(entry.program, entry.qualifiedName));
     }
 
     // Shared by tryEmitDirectMethodCall and the POLY inliner's rejected-arm
