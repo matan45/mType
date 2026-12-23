@@ -263,5 +263,10 @@ namespace tests::testSuite
                        errorPath + "myt620ForEachUnboundTypeParameter.mt",
                        TestType::ERROR_EXPECTED,
                        "the type parameter 'T' is not bound to an Iterable");
+
+        addOutputVerificationTest("ForEach Over ArrayList Variable Runs An Overridden iterator()",
+                                  passPath + "forEachOverriddenListIterator.mt");
+        addMtcRoundTripTest("ForEach Over ArrayList Variable Runs An Overridden iterator() (.mtc)",
+                            passPath + "forEachOverriddenListIterator.mt");
     }
 }

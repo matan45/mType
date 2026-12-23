@@ -346,7 +346,7 @@ namespace vm::jit
     // MYT-147: iterator protocol helpers. Receiver is marshalled into
     // ctx->callArgs[0] by the emitter before each call. Methods that return a
     // value (get/has_next/next) write the result into *dest.
-    void jit_iterator_get     (value::Value* dest, JitContext* ctx, uint64_t ip);
+    void jit_iterator_get     (value::Value* dest, JitContext* ctx, uint64_t ip, uint64_t onlyOverridden);
     void jit_iterator_has_next(value::Value* dest, JitContext* ctx);
     void jit_iterator_next    (value::Value* dest, JitContext* ctx);
     void jit_iterator_close   (JitContext* ctx);

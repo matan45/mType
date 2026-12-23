@@ -264,7 +264,7 @@ namespace vm::jit
             value::Value field;
             const auto* declaringClass = FieldBinding::declaringClass(*ctx->program, ctx->program->getInstructions()[ip]);
             const auto check = [&](const FieldBinding& binding) {
-                JitFieldAccess::requireAccess(binding, fieldName, ctx);
+                JitFieldAccess::requireAccess(binding, fieldName, ctx, ip);
                 cacheElementField(binding, arr.peekUnchecked(index), ctx, ip);
             };
             if (!NativeArrayAccess::getElementField(arr, index, fieldName, declaringClass, check, field))

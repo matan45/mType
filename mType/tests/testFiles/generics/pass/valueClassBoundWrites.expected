@@ -1,0 +1,15 @@
+parameter: 9 2 1
+value: 8
+compound: 13 12
+local: 701
+field: 7 8 8
+called: 3 3
+element: 4 7
+loop: 6001
+lambda: 12 23 23 6001
+nullable: 7 0
+second: 8
+deep: 7
+shape: 21 1 31 21
+free: 3 1
+reference: 3 4

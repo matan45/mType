@@ -44,8 +44,17 @@ namespace vm::compiler::visitors
 
         explicit ValueFieldWriteBack(CompilerContext& context);
 
+        // The value class the type `typeName` names, "" for any other type. A
+        // type parameter names its bound (`T extends Point`): a value class
+        // has no subclass, so T is that class.
+        static std::string valueClassNamed(const CompilerContext& ctx, const std::string& typeName);
+
         // Whether a store to a field of `receiver` must write the receiver back.
         bool applies(ast::ASTNode* receiver) const;
+
+        // The type that declares the fields of `object`: its static type, and
+        // for a type parameter the class it is bound to ("" for none).
+        std::string fieldOwnerType(ast::ASTNode* object) const;
 
         // Emits `receiver.field = <value>`. `emitFieldValue` leaves the
         // field's new value on the stack, and runs with the object whose
@@ -85,6 +94,9 @@ namespace vm::compiler::visitors
         // object). A bare static field of the class the code is in counts
         // (`total` for `Registry::total`): type inference does not name it.
         std::string valueClassOf(ast::ASTNode* node) const;
+        // The static type of `node`. A field seen through a type parameter is
+        // the field of its bound, which type inference does not name.
+        std::string typeNameOf(ast::ASTNode* node) const;
         // `keep`: leave a value on the stack even where the last store
         // consumes it (an expression reads the result through the path).
         FieldPath emitWrite(ast::ASTNode* target, const std::string& field, const Emit& emitFieldValue,

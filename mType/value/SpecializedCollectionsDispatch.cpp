@@ -5,7 +5,7 @@
 // MYT-570: method dispatch for store-backed HashMap / HashSet instances.
 // Every path that can call a method on one (interpreter CALL_METHOD family,
 // JIT helpers, VirtualMachine::invokeMethod, the JIT call-site gate) goes
-// through isInterceptedMethod / invoke, so the intercept list exists once:
+// through isInterceptedMethod / NativeStoreCall, so the intercept list exists once:
 // constants::stdlib::{hashMap,hashSet}::NATIVE_STORE_METHODS.
 
 namespace value
@@ -46,25 +46,22 @@ namespace value
         return isInterceptedMethod(kind_, methodName, argCount);
     }
 
-    bool SpecializedCollectionStorage::invoke(std::string_view methodName, std::span<const Value> args,
-                                              environment::Environment* env, Value& out)
-    {
-        if (!isInterceptedMethod(kind_, methodName, args.size())) return false;
-        if (!acceptsArguments(args.empty() ? nullptr : &args[0])) return false;
-        return invokeIntercepted(methodName, args, env, out);
-    }
-
     // The kind-specific names (put/get/add/contains, the hot ones) are tested
     // before the shared size/clear, the order the dispatch had before
     // MYT-570 unified it.
-    bool SpecializedCollectionStorage::invokeIntercepted(std::string_view methodName,
-                                                         std::span<const Value> args,
-                                                         environment::Environment* env, Value& out)
+    SpecializedCollectionStorage::CallOutcome SpecializedCollectionStorage::invokeIntercepted(
+        std::string_view methodName, std::span<const Value> args, environment::Environment* env, Value& out)
     {
+        Key key;
+        if (!args.empty() && !extractKey(args[0], key))
+        {
+            return args[0].tag() == ValueType::NULL_TYPE ? CallOutcome::NULL_KEY : CallOutcome::FOREIGN_KEY;
+        }
         const bool handled = kind_ == Kind::MAP
-            ? invokeMap(methodName, args, env, out)
-            : invokeSet(methodName, args, env, out);
-        return handled || invokeShared(methodName, out);
+            ? invokeMap(methodName, key, args, env, out)
+            : invokeSet(methodName, key, args, env, out);
+        if (!handled) invokeShared(methodName, out);
+        return CallOutcome::HANDLED;
     }
 
     // size / clear have the same names on maps and sets
@@ -85,31 +82,27 @@ namespace value
         return false;
     }
 
-    bool SpecializedCollectionStorage::invokeMap(std::string_view methodName, std::span<const Value> args,
+    bool SpecializedCollectionStorage::invokeMap(std::string_view methodName, Key& key, std::span<const Value> args,
                                                  environment::Environment* env, Value& out)
     {
         if (methodName == stdlib::hashMap::PUT)
         {
-            Value oldValue;
-            if (!put(args[0], args[1], oldValue)) oldValue = nullptr;
-            out = std::move(oldValue);
+            out = put(std::move(key), args[0], args[1]);
             return true;
         }
         if (methodName == stdlib::hashMap::GET)
         {
-            Value result;
-            if (!get(args[0], result)) result = nullptr;
-            out = std::move(result);
+            out = get(key);
             return true;
         }
         if (methodName == stdlib::hashMap::CONTAINS_KEY)
         {
-            out = containsKey(args[0]);
+            out = contains(key);
             return true;
         }
         if (methodName == stdlib::hashMap::REMOVE)
         {
-            out = remove(args[0]);
+            out = remove(key);
             return true;
         }
         if (methodName == stdlib::hashMap::GET_KEYS || methodName == stdlib::hashMap::TO_ARRAY)
@@ -125,22 +118,22 @@ namespace value
         return false;
     }
 
-    bool SpecializedCollectionStorage::invokeSet(std::string_view methodName, std::span<const Value> args,
+    bool SpecializedCollectionStorage::invokeSet(std::string_view methodName, Key& key, std::span<const Value> args,
                                                  environment::Environment* env, Value& out)
     {
         if (methodName == stdlib::hashSet::ADD)
         {
-            out = add(args[0]);
+            out = add(std::move(key), args[0]);
             return true;
         }
         if (methodName == stdlib::hashSet::CONTAINS)
         {
-            out = contains(args[0]);
+            out = contains(key);
             return true;
         }
         if (methodName == stdlib::hashSet::REMOVE)
         {
-            out = remove(args[0]);
+            out = remove(key);
             return true;
         }
         if (methodName == stdlib::hashSet::TO_ARRAY)

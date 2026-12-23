@@ -1,4 +1,5 @@
 #include "FunctionCompiler.hpp"
+#include "ValueFieldWriteBack.hpp"
 #include <algorithm>
 #include <string>
 #include <unordered_map>
@@ -23,12 +24,10 @@ namespace vm::compiler::visitors
         std::unordered_map<std::string, std::string> valueClassOf;  // variable -> its value class
         for (const auto& captured : capturedVars)
         {
-            std::string base = captured.className.substr(0, captured.className.find('<'));
-            if (!base.empty() && base.back() == '?') base.pop_back();
-            auto classDef = base.empty() ? nullptr : ctx.env->findClass(base);
-            if (classDef && classDef->isValueClass())
+            const std::string valueClass = ValueFieldWriteBack::valueClassNamed(ctx, captured.className);
+            if (!valueClass.empty())
             {
-                valueClassOf[captured.name] = base;
+                valueClassOf[captured.name] = valueClass;
             }
         }
         return analysis::LambdaCaptureStability::analyze(

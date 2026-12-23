@@ -202,6 +202,12 @@ namespace vm::compiler::types
         std::vector<value::ParameterType> inferArgumentParameterTypes(
             const std::vector<std::unique_ptr<ast::ASTNode>>& arguments) const;
 
+        // The type of a field (own or inherited) seen through `receiverType`;
+        // empty when it is not known. `fieldType` may be null.
+        std::optional<std::string> receiverFieldTypeName(const std::string& receiverType,
+                                                         const std::string& memberName,
+                                                         value::ValueType* fieldType) const;
+
     private:
         const bytecode::BytecodeProgram& program;
         std::shared_ptr<environment::Environment> environment;
@@ -383,9 +389,6 @@ namespace vm::compiler::types
         // `receiver` is not an interface.
         std::vector<std::shared_ptr<runtimeTypes::klass::InterfaceDefinition>> interfaceHierarchy(
             const std::string& receiver) const;
-        std::optional<std::string> receiverFieldTypeName(const std::string& receiverType,
-                                                         const std::string& memberName,
-                                                         value::ValueType* fieldType) const;
 
         std::shared_ptr<runtimeTypes::klass::MethodDefinition> resolveEnvironmentMethodCall(
             ast::MethodCallNode* methodCall) const;

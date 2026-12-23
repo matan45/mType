@@ -94,7 +94,7 @@ namespace json
         validateArgCount(args, 1, "__json_deserialize");
         const std::string jsonStr = extractString(args[0], "__json_deserialize");
 
-        return catchable(ctx, [&] { return JsonDeserializer(ctx.env).deserialize(jsonStr); });
+        return catchable(ctx, [&] { return JsonDeserializer(ctx.env, ctx.vm.get()).deserialize(jsonStr); });
     }
 
     value::Value JsonNatives::__json_deserializeAs(void* userData, NativeContext& ctx, std::span<const value::Value> args)
@@ -103,7 +103,7 @@ namespace json
         const std::string jsonStr = extractString(args[0], "__json_deserializeAs");
         const std::string className = extractString(args[1], "__json_deserializeAs");
 
-        return catchable(ctx, [&] { return JsonDeserializer(ctx.env).deserializeAs(jsonStr, className); });
+        return catchable(ctx, [&] { return JsonDeserializer(ctx.env, ctx.vm.get()).deserializeAs(jsonStr, className); });
     }
 
     // ========== JSON String Operations ==========

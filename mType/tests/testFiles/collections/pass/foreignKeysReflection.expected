@@ -1,0 +1,5 @@
+invoked: 2 2 1
+count: 2 2
+capacity: 32
+still a map: {1=10, 2=20, 3=30} 3
+set: 1 true

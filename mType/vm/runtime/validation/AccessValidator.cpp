@@ -1,7 +1,14 @@
 #include "AccessValidator.hpp"
+#include "../../bytecode/BytecodeProgram.hpp"
 
 namespace vm::runtime::validation
 {
+    ast::SourceLocation AccessContext::errorLocation() const
+    {
+        const auto* found = program ? program->getSourceLocation(instruction) : nullptr;
+        return found ? ast::SourceLocation(found->filename, found->line, found->column) : location;
+    }
+
     void AccessValidator::validateFieldAccess(
         const std::string& fieldName,
         ast::AccessModifier accessModifier,
@@ -19,7 +26,7 @@ namespace vm::runtime::validation
                 accessModifier,
                 context.targetClassName,
                 callingContext,
-                context.location
+                context.errorLocation()
             );
         }
     }
@@ -41,7 +48,7 @@ namespace vm::runtime::validation
                 accessModifier,
                 context.targetClassName,
                 callingContext,
-                context.location
+                context.errorLocation()
             );
         }
     }
@@ -63,7 +70,7 @@ namespace vm::runtime::validation
                 accessModifier,
                 context.targetClassName,
                 callingContext,
-                context.location
+                context.errorLocation()
             );
         }
     }

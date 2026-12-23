@@ -1,4 +1,5 @@
 #include "JitHelpers.hpp"
+#include "JitCallerClass.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/ValueShim.hpp"
@@ -59,7 +60,7 @@ namespace vm::jit
             nestedCtx.vm = ctx->vm;
             nestedCtx.jitCodeCache = ctx->jitCodeCache;
             nestedCtx.icTable = ctx->icTable;
-            nestedCtx.callingClassName = definingClassName.empty() ? ctx->callingClassName : definingClassName;
+            nestedCtx.callingClassName = definingClassName.empty() ? JitCallerClass::of(*ctx) : definingClassName;
         }
     }
 

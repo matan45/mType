@@ -194,7 +194,7 @@ namespace vm::compiler::visitors
                     "Cannot assign field '" + memberName + "' of a value-class variable through `?.`: "
                     "check it for null first", node->getLocation());
             }
-            const std::string receiverType = ctx.typeInference.inferExpressionClassName(receiverNode);
+            const std::string receiverType = writeBack.fieldOwnerType(receiverNode);
             FieldStoreCheck(ctx).checkFinal(receiverType, memberName,
                                             FieldStoreCheck::isThisReceiver(receiverNode), node->getLocation());
             writeBack.emit(receiverNode, memberName, [&] {

@@ -33,6 +33,59 @@ namespace vm::compiler::visitors
             }
             return slot;
         }
+
+        // Pops a value and jumps if it is null.
+        size_t emitIsNullJump(CompilerContext& ctx, ast::ForEachNode* node)
+        {
+            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::EQ, node);
+            return ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_TRUE);
+        }
+
+        // Stores the iterator of a list whose class overrides iterator() and
+        // makes the length 0; stores null for any other list.
+        size_t emitOverriddenIterator(CompilerContext& ctx, size_t listSlot, size_t lengthSlot,
+                                      ast::ForEachNode* node)
+        {
+            ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(listSlot), node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::GET_ITERATOR, uint64_t{1}, node);
+            ctx.variableTracker.declareLocal("__foreach_iterator__", value::ValueType::OBJECT, "");
+            ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
+            const size_t iteratorSlot = lastDeclaredSlot(ctx);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(iteratorSlot), node);
+
+            const size_t indexed = emitIsNullJump(ctx, node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_INT,
+                           static_cast<uint64_t>(ctx.program.getConstantPool().addInteger(0)), node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(lengthSlot), node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
+            ctx.emitter.patchJump(indexed);
+            return iteratorSlot;
+        }
+
+        struct IteratorStep
+        {
+            size_t noIterator;  // the array is done: nothing to close
+            size_t atEnd;
+            size_t bodyJump;
+        };
+
+        // What the loop does once its counter is at the length: leave, or take
+        // the next element of an overridden iterator into the loop variable.
+        IteratorStep emitIteratorStep(CompilerContext& ctx, size_t iteratorSlot, size_t loopVarSlot,
+                                      ast::ForEachNode* node)
+        {
+            ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(iteratorSlot), node);
+            const size_t noIterator = emitIsNullJump(ctx, node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(iteratorSlot), node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::ITERATOR_HAS_NEXT, node);
+            const size_t atEnd = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(iteratorSlot), node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::ITERATOR_NEXT, node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(loopVarSlot), node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
+            return {noIterator, atEnd, ctx.emitter.emitJump(bytecode::OpCode::JUMP)};
+        }
     }
 
     value::Value ControlFlowCompiler::compileForEach(ast::ForEachNode* node)
@@ -235,7 +288,9 @@ namespace vm::compiler::visitors
             // === ARRAYLIST FAST PATH ===
             // ArrayList.iterator() snapshots (data, count) into ListIterator.
             // Lower the foreach to that same shape directly: one count/data
-            // snapshot followed by indexed array reads.
+            // snapshot followed by indexed array reads. An object whose class
+            // overrides iterator() is asked for its iterator instead: its
+            // length is 0, and the counter test then falls to emitIteratorStep.
             ctx.variableTracker.declareLocal("__foreach_arraylist__", value::ValueType::OBJECT, collectionClassNameForFastPath);
             ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
             size_t listSlot = lastDeclaredSlot(ctx);
@@ -263,6 +318,8 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(lengthSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
 
+            const size_t iteratorSlot = emitOverriddenIterator(ctx, listSlot, lengthSlot, node);
+
             ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_INT,
                            static_cast<uint64_t>(ctx.program.getConstantPool().addInteger(0)), node);
             ctx.variableTracker.declareLocal("__foreach_counter__", value::ValueType::INT, "");
@@ -276,19 +333,24 @@ namespace vm::compiler::visitors
             size_t loopStart = ctx.program.getCurrentOffset();
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(counterSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(lengthSlot), node);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::LT, node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::GE, node);
 
-            size_t exitJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
+            size_t indexedJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
+
+            ctx.variableTracker.declareLocal(varName, varType, varClassName, varNullable);
+            ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
+            size_t loopVarSlot = lastDeclaredSlot(ctx);
+
+            const IteratorStep step = emitIteratorStep(ctx, iteratorSlot, loopVarSlot, node);
+            ctx.emitter.patchJump(indexedJump);
 
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(dataSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(counterSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_GET, node);
 
-            ctx.variableTracker.declareLocal(varName, varType, varClassName, varNullable);
-            ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-            size_t loopVarSlot = lastDeclaredSlot(ctx);
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(loopVarSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
+            ctx.emitter.patchJump(step.bodyJump);
 
             size_t continueTarget = ctx.program.getCurrentOffset();
             ctx.loopManager.enterLoop(loopStart, continueTarget);
@@ -313,11 +375,15 @@ namespace vm::compiler::visitors
 
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOOP_END, node);
 
-            ctx.emitter.patchJump(exitJump);
+            ctx.emitter.patchJump(step.atEnd);
 
             for (size_t breakJump : ctx.loopManager.getBreakJumps()) {
                 ctx.emitter.patchJump(breakJump);
             }
+
+            ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(iteratorSlot), node);
+            ctx.emitter.emitWithLocation(bytecode::OpCode::ITERATOR_CLOSE, node);
+            ctx.emitter.patchJump(step.noIterator);
 
             ctx.loopManager.exitLoop();
         }

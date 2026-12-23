@@ -215,6 +215,8 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-662 Omitted Inherited", passPath + "myt662OmittedInherited.mt");
         addOutputVerificationTest("MYT-662 Collection Without Elements",
                                   passPath + "myt662CollectionWithoutElements.mt");
+        addOutputVerificationTest("Hash Collections Of Objects", passPath + "hashCollectionsOfObjects.mt");
+        addMtcRoundTripTest("Hash Collections Of Objects (.mtc)", passPath + "hashCollectionsOfObjects.mt");
         addOutputVerificationTest("MYT-662 Boxed From Scalar", passPath + "myt662BoxedFromScalar.mt");
         addOutputVerificationTest("MYT-662 Array Element Types", passPath + "myt662ArrayElementTypes.mt");
         addOutputVerificationTest("MYT-662 Static Final Kept", passPath + "myt662StaticFinalKept.mt");

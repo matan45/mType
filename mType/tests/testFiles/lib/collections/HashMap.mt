@@ -6,9 +6,7 @@
 // THIS FORMULA IS DUPLICATED IN NATIVE CODE. If you change it here, you MUST
 // also update every site below — silent divergence breaks containsKey/get
 // for any HashMap instance constructed via reflection or interop:
-//   - mType/json/JsonDeserializer_Collections.cpp :: deserializeHashMapCollection
-//   - mType/json/JsonDeserializer_Collections.cpp :: deserializeHashSetCollection (HashSet)
-//   - mType/json/JsonDeserializer_Collections.cpp :: computeBucketIndex (helper, currently unused)
+//   - mType/value/SpecializedCollections.cpp :: SpecializedCollectionStorage (native store)
 //   - mType/net/HashMapMarshal.cpp :: stdMapToHashMap (computeSlotIndex)
 // HashSet.mt mirrors the same formula; keep them in sync.
 //
@@ -20,7 +18,7 @@
 //
 // NULL KEYS (MYT-571): put/get/containsKey/remove with a null key throw
 // IllegalArgumentException. The native store declines a null key
-// (SpecializedCollectionStorage::acceptsArguments), so the body below throws on
+// (SpecializedCollectionStorage::CallOutcome::NULL_KEY), so the body below throws on
 // store-backed maps too. Values may be null.
 //
 // STORE-BACKED MAPS (MYT-570). A map whose K is Int, Float, Bool or String, or a plain
@@ -29,6 +27,9 @@
 // arity (StdlibContract.hpp hashMap::NATIVE_STORE_METHODS):
 //     put/2, get/1, containsKey/1, remove/1, size/0, clear/0,
 //     getKeys/0, getValues/0, toArray/0  (empty/0 was removed by MYT-583)
+// A key the store cannot hold (an instance of a subclass of K) ends that: the entries
+// move into the fields above, slot by slot, before the method body runs, and the map
+// stays script-backed (NativeStoreCall::release).
 // RULE: a method body may read the fields above only if the method is on that list.
 // Exceptions: the constructors, and the private resize(), which only put() calls.
 // Every other method (iterator, entryIterator, and containsValue, hashCode, equals,

@@ -10,6 +10,7 @@
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../runtime/VirtualMachine.hpp"
 #include "../../value/ObjectInstance.hpp"
+#include "../../value/NativeStoreCall.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../environment/registry/SignatureUtils.hpp"
 #include "../../value/ValueObject.hpp"
@@ -33,15 +34,15 @@ namespace vm::jit
         auto* receiver = value::asObjectInstanceRaw(receiverValue);
         if (!receiver) return false;
 
-        auto* storage = receiver->getSpecializedCollection();
-        if (!storage) return false;
+        if (!receiver->getSpecializedCollection()) return false;
 
         // MYT-570: one dispatch for every path (SpecializedCollectionsDispatch.cpp).
         const std::string methodName =
             runtimeTypes::klass::SignatureUtils::extractSimpleName(rawMethodName);
         value::Value result;
-        if (!storage->invoke(methodName, std::span<const value::Value>(ctx->callArgs + 1, argCount),
-                             ctx->environment, result))
+        if (!value::NativeStoreCall::tryInvoke(*receiver, methodName,
+                                               std::span<const value::Value>(ctx->callArgs + 1, argCount),
+                                               ctx->environment, result))
         {
             return false;
         }
@@ -239,7 +240,7 @@ namespace vm::jit
         nestedCtx.vm = ctx->vm;
         nestedCtx.jitCodeCache = ctx->jitCodeCache;
         nestedCtx.icTable = ctx->icTable;
-        nestedCtx.callingClassName = ctx->callingClassName;
+        nestedCtx.callingFunction = args.frameName;
 
         ctx->vm->incrementJitNativeDepth();
         try {

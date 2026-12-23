@@ -325,7 +325,8 @@ namespace vm::bytecode
         INVOKE_STRING_IS_EMPTY, // String.isEmpty() -> bool
 
         // === Iterator Operations (151-154) ===
-        GET_ITERATOR,           // Get iterator from iterable object (calls iterator() method)
+        GET_ITERATOR,           // Get iterator from iterable object (calls iterator() method);
+                                // with operand 1, null for a list that keeps ArrayList.iterator()
         ITERATOR_HAS_NEXT,      // Check if iterator has more elements (calls hasNext())
         ITERATOR_NEXT,          // Get next element from iterator (calls next())
         ITERATOR_CLOSE,         // Close iterator for cleanup (calls close())
