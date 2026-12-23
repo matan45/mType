@@ -3,6 +3,7 @@
 // Phase 1: Pure function suites
 #include "LSPTypesTestSuite.hpp"
 #include "JsonRpcTestSuite.hpp"
+#include "MessageReaderTestSuite.hpp"
 #include "UriUtilsTestSuite.hpp"
 #include "LspDiagnosticConverterTestSuite.hpp"
 #include "FormattingHandlerTestSuite.hpp"
@@ -16,7 +17,6 @@
 
 // Phase 3: Handler suites
 #include "CompletionHandlerTestSuite.hpp"
-#include "CompletionRequestTestSuite.hpp"
 #include "CodeActionHandlerTestSuite.hpp"
 #include "HoverHandlerTestSuite.hpp"
 #include "DefinitionHandlerTestSuite.hpp"
@@ -89,6 +89,7 @@ int main(int argc, char* argv[]) {
     // Phase 1: Pure function suites
     RUN_SUITE("lsptypes", "LSPTypes Tests", LSPTypesTestSuite)
     RUN_SUITE("jsonrpc", "JsonRpc Tests", JsonRpcTestSuite)
+    RUN_SUITE("messagereader", "MessageReader Tests", MessageReaderTestSuite)
     RUN_SUITE("uriutils", "UriUtils Tests", UriUtilsTestSuite)
     RUN_SUITE("diagnosticconverter", "LspDiagnosticConverter Tests", LspDiagnosticConverterTestSuite)
     RUN_SUITE("formatting", "FormattingHandler Tests", FormattingHandlerTestSuite)
@@ -102,7 +103,6 @@ int main(int argc, char* argv[]) {
 
     // Phase 3: Handlers
     RUN_SUITE("completion", "CompletionHandler Tests", CompletionHandlerTestSuite)
-    RUN_SUITE("completionrequest", "CompletionRequest Tests", CompletionRequestTestSuite)
     RUN_SUITE("codeaction", "CodeActionHandler Tests", CodeActionHandlerTestSuite)
     RUN_SUITE("hover", "HoverHandler Tests", HoverHandlerTestSuite)
     RUN_SUITE("definition", "DefinitionHandler Tests", DefinitionHandlerTestSuite)

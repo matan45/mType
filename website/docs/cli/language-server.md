@@ -31,6 +31,15 @@ Place the cursor on a function, method, or constructor name (declaration or call
 
 A panel opens with two toggles at the top: **↑ Callers** (incoming) and **↓ Callees** (outgoing). Each row drills in recursively; clicking a row jumps to that call site. Cursor on a non-callable (variable, type annotation, keyword) is a silent no-op.
 
+## Protocol
+
+The server reads and writes LSP messages on stdin and stdout; stderr carries free-form logs.
+
+- **Every request gets one reply.** Malformed params answer `-32602` (InvalidParams), a failure inside the server `-32603` (InternalError), an unknown method `-32601`. Both failures are also sent as `window/logMessage`, so they show in the editor's language-server log. A notification that fails is logged.
+- **Bad input doesn't end the session.** A message that isn't valid JSON, or a frame without a usable `Content-Length`, answers `-32700` with a `null` id, and the server goes on with the next message. Something that isn't a request object answers `-32600`.
+- **Lifecycle.** Requests before `initialize` answer `-32002`, and after `shutdown` `-32600`. The process exit code is 0 after `shutdown`, otherwise 1.
+- **Commands.** Code lenses carry the command `mtype.showReferences` with the document URI, the position and the locations. It is a client-side command: the editor shows the locations itself (the VS Code extension registers it). The server has no commands of its own, so it doesn't advertise `executeCommandProvider`.
+
 ## Build
 
 The language server is built as part of the main solution build:

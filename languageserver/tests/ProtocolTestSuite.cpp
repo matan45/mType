@@ -105,7 +105,7 @@ void ProtocolTestSuite::registerTests(LspTestHarness& harness) {
         require(session.result(1).is_null(), "shutdown must answer null");
         require(session.exitCode() == 0, "exit after shutdown is a clean exit");
         for (const json& message : session.received()) {
-            require(message.value("id", json()) != 2, "nothing is read after exit");
+            require(message.value("id", json()) != json(2), "nothing is read after exit");
         }
     });
 
@@ -135,6 +135,11 @@ void ProtocolTestSuite::registerTests(LspTestHarness& harness) {
         const json calls = session.result(2);
         require(calls.size() == 1 && calls[0].at("from").at("name") == "root", "incoming, got " + calls.dump());
     });
+
+    registerErrorReplyTests(harness);
+    registerLifecycleTests(harness);
+    registerFramingTests(harness);
+    registerCommandTests(harness);
 }
 
 } // namespace mtype::lsp::test

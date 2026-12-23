@@ -33,20 +33,11 @@ void JsonRpcTestSuite::registerTests(LspTestHarness& harness) {
         require(!j.contains("id"), "notification should not have id");
     });
 
-    harness.addTest("readMessage parses Content-Length header and body", []() {
-        std::string body = R"({"test":"value"})";
-        std::stringstream ss;
-        ss << "Content-Length: " << body.size() << "\r\n\r\n" << body;
-
-        std::string result = JsonRpc::readMessage(ss);
-        require(result == body, "body mismatch: got '" + result + "'");
-    });
-
-    harness.addTest("readMessage returns empty on zero content length", []() {
-        std::stringstream ss;
-        ss << "\r\n";
-        std::string result = JsonRpc::readMessage(ss);
-        require(result.empty(), "expected empty string for no Content-Length");
+    harness.addTest("invalid UTF-8 is replaced, not thrown", []() {
+        const json reply = json::parse(JsonRpc::createResponse(1, json{{"name", "caf\xE9"}}));
+        require(reply["result"]["name"] == "caf\xEF\xBF\xBD", "got " + reply.dump());
+        const json error = json::parse(JsonRpc::createError(1, -32603, "no file caf\xE9"));
+        require(error["error"]["code"] == -32603, "got " + error.dump());
     });
 
     harness.addTest("writeMessage outputs correct Content-Length header", []() {
