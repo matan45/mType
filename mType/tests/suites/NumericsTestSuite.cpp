@@ -214,6 +214,8 @@ namespace tests::testSuite
         // === MYT-611: a generic `+` concatenates and formats alike in both tiers ===
         addOutputVerificationTest("MYT-611 JIT String Plus Object",
                         passPath + "myt611JitConcatObject.mt");
+        addOutputVerificationTest("JIT Concatenation Of Null",
+                        passPath + "jitConcatNull.mt");
         addOutputVerificationTest("MYT-611 JIT Object Plus Object",
                         passPath + "myt611JitConcatObjectObject.mt");
         addOutputVerificationTest("MYT-611 JIT String Plus Array",
