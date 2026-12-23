@@ -808,7 +808,7 @@ namespace tests::testSuite
         addTestFromFile("MYT-722 Unknown Method On A Static Primitive Field",
                         errorPath + "myt722StaticFieldNoSuchMethod.mt",
                         TestType::ERROR_EXPECTED,
-                        "Instance method not found: nope");
+                        "Instance method 'nope' not found in class 'String'");
 
         // === A static field holding an instance of its own class ===
         addOutputVerificationTest("Static Field Of Its Own Class",
@@ -860,5 +860,31 @@ namespace tests::testSuite
                         errorPath + "objectMethodAritySuper.mt",
                         TestType::ERROR_EXPECTED,
                         "Method 'equals' expects 1 parameter(s) but got 0");
+
+        // === A call on a primitive is checked against its box class ===
+        addOutputVerificationTest("Box Methods On Primitives",
+                        passPath + "primitiveReceiverBoxMethods.mt");
+        addMtcRoundTripTest("Box Methods On Primitives (.mtc)",
+                        passPath + "primitiveReceiverBoxMethods.mt");
+        addTestFromFile("Unknown Method On A Primitive",
+                        errorPath + "primitiveUnknownMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'nope' not found in class 'Int'");
+        addTestFromFile("Unknown Method On A String Literal",
+                        errorPath + "primitiveLiteralUnknownMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Instance method 'size' not found in class 'String'");
+        addTestFromFile("Wrong Argument To A Box Method On A Primitive",
+                        errorPath + "primitiveMethodArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'compareTo' parameter 1 expects Int but got string");
+        addTestFromFile("Argument Count Of A Box Method On A Primitive",
+                        errorPath + "primitiveMethodArity.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'indexOf' expects 1 parameter(s) but got 0");
+        addTestFromFile("Own equals() Without An Argument",
+                        errorPath + "ownEqualsWithoutArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "no matching overload for call to 'Point::equals'");
     }
 }

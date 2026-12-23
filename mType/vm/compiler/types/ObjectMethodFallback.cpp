@@ -1,6 +1,6 @@
 #include "ObjectMethodFallback.hpp"
 #include <memory>
-#include <unordered_set>
+#include "DeclaredMethods.hpp"
 #include "../../../environment/Environment.hpp"
 #include "../../../errors/EnvironmentException.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
@@ -13,59 +13,6 @@ namespace vm::compiler::types
     {
         constexpr const char* OBJECT = "Object";
 
-        enum class Declared { No, OtherArity, Yes };
-
-        Declared declaredByObject(const environment::Environment& env, const std::string& methodName, size_t argCount)
-        {
-            const auto object = env.findClass(OBJECT);
-            if (!object)
-            {
-                return Declared::No;
-            }
-            Declared result = Declared::No;
-            for (const auto& overload : object->getAllInstanceMethodOverloads(methodName))
-            {
-                // getParameters() counts `this`.
-                if (overload->getParameters().size() == argCount + 1)
-                {
-                    return Declared::Yes;
-                }
-                result = Declared::OtherArity;
-            }
-            return result;
-        }
-
-        // Whether the interface `name` or one it extends declares the method.
-        Declared declaredByInterface(const environment::Environment& env, const std::string& name,
-                                     const std::string& methodName, size_t argCount)
-        {
-            Declared result = Declared::No;
-            std::unordered_set<std::string> visited;
-            std::vector<std::string> pending{name};
-            while (!pending.empty())
-            {
-                const std::string current = ::types::TypeConversionUtils::extractBaseTypeName(pending.back());
-                pending.pop_back();
-                const auto iface = visited.insert(current).second ? env.findInterface(current) : nullptr;
-                if (!iface)
-                {
-                    continue;
-                }
-                // `equals(Object)` next to a method of its own: Object's.
-                if (iface->findMethod(methodName, argCount) && !iface->redeclaresObjectMethod(methodName, argCount))
-                {
-                    return Declared::Yes;
-                }
-                if (iface->hasMethod(methodName))
-                {
-                    result = Declared::OtherArity;
-                }
-                const auto& extended = iface->getExtendedInterfaces();
-                pending.insert(pending.end(), extended.begin(), extended.end());
-            }
-            return result;
-        }
-
         // Whether a type other than Object gives the method a meaning of its
         // own, with any argument count. True for an unknown type.
         bool declaresOwn(const environment::Environment& env, const std::string& type, const std::string& methodName)
@@ -75,7 +22,8 @@ namespace vm::compiler::types
             auto classDef = env.findClass(base);
             if (!classDef)
             {
-                return !env.findInterface(base) || declaredByInterface(env, base, methodName, 0) != Declared::No;
+                return !env.findInterface(base) ||
+                       DeclaredMethods::byInterface(env, base, methodName, 0) != DeclaredMethods::Result::No;
             }
             for (; classDef; classDef = classDef->getParentClass())
             {
@@ -104,8 +52,8 @@ namespace vm::compiler::types
         }
         // A wrong argument count is reported against whichever declares the
         // name: the interface first.
-        const Declared byInterface = declaredByInterface(env, base, methodName, argCount);
-        const Declared byObject = declaredByObject(env, methodName, argCount);
+        const auto byInterface = DeclaredMethods::byInterface(env, base, methodName, argCount);
+        const auto byObject = DeclaredMethods::byClass(env, OBJECT, methodName, argCount);
         return byObject > byInterface ? OBJECT : receiverType;
     }
 
@@ -114,7 +62,7 @@ namespace vm::compiler::types
                                                     const std::string& methodName, size_t argCount,
                                                     const ast::SourceLocation& location)
     {
-        if (declaredByObject(env, methodName, argCount) != Declared::OtherArity)
+        if (DeclaredMethods::byClass(env, OBJECT, methodName, argCount) != DeclaredMethods::Result::OtherArity)
         {
             return;
         }
@@ -136,14 +84,14 @@ namespace vm::compiler::types
                                                               const std::vector<std::string>& bounds,
                                                               const std::string& methodName, size_t argCount)
     {
-        if (declaredByObject(env, methodName, argCount) != Declared::Yes)
+        if (DeclaredMethods::byClass(env, OBJECT, methodName, argCount) != DeclaredMethods::Result::Yes)
         {
             return methodName;
         }
         for (const auto& bound : bounds)
         {
             const std::string name = ::types::TypeConversionUtils::stripNullable(bound);
-            if (declaredByInterface(env, name, methodName, argCount) == Declared::Yes)
+            if (DeclaredMethods::byInterface(env, name, methodName, argCount) == DeclaredMethods::Result::Yes)
             {
                 return methodName;
             }

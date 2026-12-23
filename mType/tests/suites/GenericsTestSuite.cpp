@@ -1147,5 +1147,27 @@ namespace tests::testSuite
         // === A type parameter hides a class of the same name ===
         addOutputVerificationTest("Type Parameter Named Like A Class",
                         passPath + "typeParameterNamedLikeClass.mt");
+
+        // === A type parameter has the methods of its bounds and of Object ===
+        addOutputVerificationTest("Type Parameter Methods Of Bounds",
+                        passPath + "typeParameterMethodsOfBounds.mt");
+        addMtcRoundTripTest("Type Parameter Methods Of Bounds (.mtc)",
+                        passPath + "typeParameterMethodsOfBounds.mt");
+        addTestFromFile("Type Parameter Unknown Method",
+                        errorPath + "typeParameterUnknownMethod.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'fly' not found on type parameter 'Elem' (bound: Animal)");
+        addTestFromFile("Type Parameter Unknown Method, No Bound",
+                        errorPath + "typeParameterUnknownMethodUnbounded.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'speak' not found on type parameter 'T' (bound: Object)");
+        addTestFromFile("Type Parameter Unknown Method, Several Bounds",
+                        errorPath + "typeParameterUnknownMethodSeveralBounds.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'weight' not found on type parameter 'Second'");
+        addTestFromFile("Type Parameter Method Argument Count",
+                        errorPath + "typeParameterMethodArity.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'speak' on type parameter 'T' (bound: Animal) does not take 0 argument(s)");
     }
 }

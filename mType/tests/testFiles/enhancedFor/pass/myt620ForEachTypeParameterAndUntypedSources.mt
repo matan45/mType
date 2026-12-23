@@ -64,14 +64,20 @@ function sumIterable(Iterable<Int> src): int {
 }
 
 // toArray() returns a list here and an array in ArrayList: the receiver is
-// typed by T, so the compiler knows neither.
+// typed by a type parameter, whose bound says which.
 class ListBag {
     ArrayList<Int> items;
     constructor() { this.items = new ArrayList<Int>(); this.items.add(new Int(7)); this.items.add(new Int(8)); }
     public function toArray(): ArrayList<Int> { return this.items; }
 }
 
-function <T> sumToArray(T src): int {
+function <T extends ListBag> sumBagToArray(T src): int {
+    int sum = 0;
+    for (Int v : src.toArray()) { sum = sum + v.getValue(); }
+    return sum;
+}
+
+function <T extends ArrayList<Int>> sumListToArray(T src): int {
     int sum = 0;
     for (Int v : src.toArray()) { sum = sum + v.getValue(); }
     return sum;
@@ -98,8 +104,8 @@ for (int i = 0; i < 300; i++) {
     viaThis = viaThis + holder.count();
     valueClass = valueClass + sumRange(range);
     valueClassViaInterface = valueClassViaInterface + sumIterable(range);
-    untypedList = untypedList + sumToArray<ListBag>(bag);
-    untypedArray = untypedArray + sumToArray<ArrayList<Int>>(xs);
+    untypedList = untypedList + sumBagToArray<ListBag>(bag);
+    untypedArray = untypedArray + sumListToArray<ArrayList<Int>>(xs);
 }
 print("bounded type parameter: " + bounded);
 print("this.all() returning ArrayList<T>: " + viaThis);

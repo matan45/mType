@@ -7,6 +7,8 @@
 #include <set>
 #include "GenericScopeHelper.hpp"
 #include "ValueFieldWriteBack.hpp"
+#include "../types/DeclaredMethods.hpp"
+#include "../types/ObjectMethodFallback.hpp"
 #include "../validation/CompileTimeValidator.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -79,15 +81,93 @@ namespace vm::compiler::visitors
             ::types::TypeConversionUtils::stripNullable(objectClassName));
 
         // MYT-534: a type parameter declared in scope is not a registry class;
-        // the call resolves by name on the receiver's runtime class. The
-        // validator's own single-letter skip stays as the fallback for
+        // the call resolves by name on the receiver's runtime class. It may
+        // name what every such class has: a method of a bound or of Object.
+        // The validator's own single-letter skip stays as the fallback for
         // parameter names that leak out of their declaring scope.
         if (isTypeParamInScope(ctx, baseClassName))
         {
+            validateTypeParameterMethod(baseClassName, methodName, argCount, location);
             return;
         }
 
         ctx.compileTimeValidator->validateInstanceMethodExists(baseClassName, methodName, argCount, location);
+    }
+
+    std::string ClassCompiler::resolveInstanceCallName(ast::MethodCallNode* node, const std::string& receiverType)
+    {
+        const std::string& methodName = node->getMethodName();
+        const size_t argCount = node->getArguments().size();
+        const std::string receiverName = ::types::TypeConversionUtils::stripNullable(receiverType);
+        const bool isTypeParameter = isTypeParamInScope(ctx, receiverName);
+        const std::vector<std::string> receiverTypes = isTypeParameter
+            ? typeParamBoundsInScope(ctx, receiverName) : std::vector<std::string>{receiverName};
+        types::ObjectMethodFallback::requireArgumentCount(*ctx.env, receiverTypes, methodName, argCount,
+                                                          node->getLocation());
+        if (isTypeParameter)
+        {
+            // Not the overloads of a class that happens to have its name.
+            return types::ObjectMethodFallback::callNameOnTypeParameter(*ctx.env, receiverTypes, methodName, argCount);
+        }
+        return overloadResolver->resolveInstanceMethodOverload(
+            receiverType, methodName, node->getArguments(), node->getLocation(),
+            node->hasGenericTypeArguments(), node->getGenericTypeArguments().size());
+    }
+
+    void ClassCompiler::validateTypeParameterMethod(const std::string& typeParameter,
+                                                    const std::string& methodName,
+                                                    size_t argCount,
+                                                    const ast::SourceLocation& location)
+    {
+        using Declared = types::DeclaredMethods::Result;
+        const auto bounds = typeParamBoundsInScope(ctx, typeParameter);
+        const Declared declared = types::DeclaredMethods::byBounds(*ctx.env, bounds, methodName, argCount);
+        if (declared == Declared::Yes)
+        {
+            return;
+        }
+        std::string boundNames;
+        for (const auto& bound : bounds)
+        {
+            boundNames += (boundNames.empty() ? "" : " & ") + bound;
+        }
+        const std::string typeText = "type parameter '" + typeParameter + "' (bound: " +
+                                     (boundNames.empty() ? "Object" : boundNames) + ")";
+        throw errors::TypeException(
+            declared == Declared::No
+                ? "Method '" + methodName + "' not found on " + typeText
+                : "Method '" + methodName + "' on " + typeText + " does not take " +
+                      std::to_string(argCount) + " argument(s)",
+            location);
+    }
+
+    void ClassCompiler::validatePrimitiveReceiverMethod(ast::MethodCallNode* node)
+    {
+        const char* boxClass = nullptr;
+        switch (ctx.typeInference.inferExpressionType(node->getObject()))
+        {
+            case value::ValueType::INT: boxClass = "Int"; break;
+            case value::ValueType::FLOAT: boxClass = "Float"; break;
+            case value::ValueType::BOOL: boxClass = "Bool"; break;
+            case value::ValueType::STRING: boxClass = "String"; break;
+            default: return;
+        }
+        if (!ctx.env->findClass(boxClass))
+        {
+            return;  // not imported: the call says so when it runs
+        }
+        const auto& arguments = node->getArguments();
+        const std::string& methodName = node->getMethodName();
+        types::ObjectMethodFallback::requireArgumentCount(*ctx.env, {boxClass}, methodName, arguments.size(),
+                                                          node->getLocation());
+        validateReceiverMethodExists(boxClass, methodName, arguments.size(), node->getLocation());
+        const std::string resolved = overloadResolver->resolveInstanceMethodOverload(
+            boxClass, methodName, arguments, node->getLocation(),
+            node->hasGenericTypeArguments(), node->getGenericTypeArguments().size());
+        if (resolved.find("::") != std::string::npos)
+        {
+            paramValidator->validateMethodParameters(methodName, resolved, arguments, node->getLocation());
+        }
     }
 
     void ClassCompiler::compileStaticMethodCall(ast::MethodCallNode* node)
