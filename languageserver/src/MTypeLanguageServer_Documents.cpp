@@ -5,7 +5,6 @@
 #include <cctype>
 #include <chrono>
 #include <iostream>
-#include <thread>
 #include <utility>
 
 // Document sync, watched files, and keeping the workspace index in step with
@@ -87,11 +86,8 @@ namespace mtype::lsp
         // file as owned by it: disk events leave it alone until close
         // (MYT-432). Cancelling first stops a revert queued by a didClose
         // moments ago from overwriting this buffer.
-        if (workspaceIndex_)
-        {
-            cancelDebounced(uri);
-            workspaceIndex_->openFile(uri, text);
-        }
+        cancelDebounced(uri);
+        workspaceIndex_->openFile(uri, text);
     }
 
     void MTypeLanguageServer::handleDidChangeTextDocument(const json& params)
@@ -149,13 +145,11 @@ namespace mtype::lsp
         const std::string& uri,
         std::function<void(analysis::WorkspaceSymbolIndex&)> work)
     {
-        if (!workspaceIndex_) return;
-
         // Held until the task is counted, so stopBackgroundWork can't miss it.
         std::lock_guard<std::mutex> lock(reindexDebouncer_->mutex);
         const std::uint64_t version = ++reindexDebouncer_->versions[uri];
 
-        std::thread([uri, work = std::move(work), version, debouncer = reindexDebouncer_, idx = workspaceIndex_]() mutable
+        auto task = [uri, work = std::move(work), version, debouncer = reindexDebouncer_, idx = workspaceIndex_]() mutable
         {
             // Check and work under one lock (MYT-426): otherwise a didOpen
             // landing between them can't cancel a queued revertToDisk, which
@@ -173,7 +167,8 @@ namespace mtype::lsp
             idx.reset();
             --debouncer->tasks;
             debouncer->changed.notify_all();
-        }).detach();
+        };
+        util::StackSizedThread(kIndexStackBytes, std::move(task)).detach();
         ++reindexDebouncer_->tasks;
     }
 
@@ -186,7 +181,7 @@ namespace mtype::lsp
             reindexDebouncer_->changed.notify_all();
             reindexDebouncer_->changed.wait(lock, [this] { return reindexDebouncer_->tasks == 0; });
         }
-        if (workspaceIndexReady_.valid()) workspaceIndexReady_.wait();
+        workspaceScan_.join();
     }
 
     void MTypeLanguageServer::cancelDebounced(const std::string& uri)
@@ -244,7 +239,6 @@ namespace mtype::lsp
         // resolve to, so it drops them all.
         documentManager_->importFileChanged(uri, type != 2);
 
-        if (!workspaceIndex_) return;
         // Files open in the editor are skipped by the index itself:
         // their buffer takes precedence over disk (MYT-432).
         if (type == 3)

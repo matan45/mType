@@ -4,7 +4,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <future>
 #include <iosfwd>
 #include <memory>
 #include <mutex>
@@ -33,6 +32,7 @@
 #include "utils/JsonRpc.hpp"
 #include "utils/LSPTypes.hpp"
 #include "utils/ProjectConfigProvider.hpp"
+#include "../../mType/util/StackSizedThread.hpp"
 
 namespace mtype::lsp {
 
@@ -152,9 +152,14 @@ private:
 
     // MYT-47 — workspace-wide symbol index used by the missing-import
     // quick fix. Built off-thread at initialise so a large workspace
-    // doesn't block the LSP handshake.
+    // doesn't block the LSP handshake. Made in the constructor, never null.
     std::shared_ptr<analysis::WorkspaceSymbolIndex> workspaceIndex_;
-    std::shared_future<void> workspaceIndexReady_;
+    util::StackSizedThread workspaceScan_;
+
+    // For the threads that parse. The deepest source the parser accepts needs
+    // under 1 MB in a release build and several times that in a debug one;
+    // the memory is reserved, not used, until a source needs it.
+    static constexpr std::size_t kIndexStackBytes = 8 * 1024 * 1024;
 
     // Debouncer for per-keystroke reindex requests. The reindex itself is
     // moderately expensive (full lex+parse), and VS Code sends one change

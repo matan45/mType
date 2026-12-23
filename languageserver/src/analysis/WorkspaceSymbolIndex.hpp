@@ -55,8 +55,8 @@ namespace mtype::lsp::analysis
          * `.mt` file, and indexes it. Files open in the editor keep their
          * buffer's entries. Takes the lock once per file, so readers and
          * didOpen are not blocked for the whole scan. Safe to call from
-         * any thread; the LSP initialise handler kicks this off via
-         * `std::async` to avoid blocking the initialise response on a
+         * any thread; the LSP initialise handler runs this on its own
+         * thread to avoid blocking the initialise response on a
          * large workspace.
          */
         void buildFromWorkspace(const std::string& workspaceRoot);
@@ -68,7 +68,7 @@ namespace mtype::lsp::analysis
         void cancelBuild() { buildCancelled_ = true; }
 
         /**
-         * Hand the index the future returned by the std::async that
+         * Hand the index the future of the background task that
          * runs `buildFromWorkspace`. The index doesn't own the build
          * task itself — the LSP server does — but it needs the future
          * so consumers can call `waitForReady()` without poking at the
