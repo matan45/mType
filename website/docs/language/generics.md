@@ -63,8 +63,10 @@ class Utils {
 Constrain a type parameter with `extends`:
 
 ```mtype
+import * from "lib/interfaces/Comparable.mt";
+
 class SortedList<T extends Comparable<T>> {
-    // T is guaranteed to provide a compare(T) method
+    // T is guaranteed to provide a compareTo(T) method
 }
 ```
 
