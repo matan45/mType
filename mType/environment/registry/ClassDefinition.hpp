@@ -286,9 +286,24 @@ namespace runtimeTypes::klass
                 parentClassName = parent->getName();
             }
             // Phase 3b: gaining a parent flips the trivially-skippable answer
-            // unconditionally to false. Invalidate to recompute lazily.
+            // unconditionally to false. MYT-719: the field layout, the field
+            // count and the resolved methods come from the parent chain too.
+            invalidateInheritedCaches();
+        }
+
+        // MYT-719: drops everything computed from the parent chain, so it is
+        // recomputed lazily. Descendants are the caller's (ParentRelinker).
+        void invalidateInheritedCaches() const
+        {
+            fieldIndexMapBuilt = false;
+            totalFieldCountCached = false;
+            instanceMethodCache.clear();
             initTriviallySkippableCached = false;
         }
+
+        // MYT-719: a class of the chain records a parent that is not linked
+        // (its library is not loaded yet): the inherited layout is unknown.
+        bool hasUnresolvedAncestor() const;
 
         // Generic type substitution management
         const std::unordered_map<std::string, std::string>& getParentTypeSubstitutionMap() const

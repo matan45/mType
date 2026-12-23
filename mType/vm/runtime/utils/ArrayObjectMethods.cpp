@@ -9,9 +9,8 @@ namespace vm::runtime::utils
 {
     namespace
     {
-        // "int[3]". NativeArray exposes its element type name; FlatMultiArray,
-        // SparseMultiArray and FlatMultiObjectArray show "array" until they
-        // grow an accessor.
+        // "int[3]". NativeArray exposes its element type name; FlatMultiArray
+        // and SparseMultiArray show "array" until they grow an accessor.
         std::string describe(const value::Value& array)
         {
             std::string elementName = "array";

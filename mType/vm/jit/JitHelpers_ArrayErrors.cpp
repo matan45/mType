@@ -63,7 +63,6 @@ namespace vm::jit
             switch (ctx->program->getInstructions()[static_cast<size_t>(ip)].opcode)
             {
                 case OpCode::ARRAY_GET:           return "ARRAY_GET";
-                case OpCode::ARRAY_GET_ALIAS:     return "ARRAY_GET_ALIAS";
                 case OpCode::ARRAY_SET:           return "ARRAY_SET";
                 case OpCode::ARRAY_LENGTH:        return "ARRAY_LENGTH";
                 case OpCode::ARRAY_LENGTH_LOCAL:  return "ARRAY_LENGTH_LOCAL";

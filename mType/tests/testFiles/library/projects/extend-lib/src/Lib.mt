@@ -1,0 +1,112 @@
+// MYT-719: library classes that classes of ../extend-consumer extend.
+import lib "ExtendBase";
+import * from "../../../../lib/exceptions/Exception.mt";
+import * from "../../../../lib/reflect/Class.mt";
+
+annotation LibTag {
+    string name = "default";
+}
+
+class LibError extends Exception {
+    public constructor(string message) : super(message) { }
+}
+
+interface LibShape {
+    function area(): int;
+}
+
+interface LibFn {
+    function apply(int v): int;
+}
+
+class LibCounter {
+    public static int made = 0;
+    public int count;
+
+    public constructor(int start) {
+        this.count = start;
+        LibCounter::made = LibCounter::made + 1;
+    }
+
+    public function value(): int {
+        return this.count;
+    }
+
+    public function bump(): void {
+        this.count = this.count + 1;
+    }
+
+    public static function shout(string text): string {
+        return text + "!";
+    }
+}
+
+// Every field has an initializer; the constructor takes nothing.
+class LibDefaults {
+    public int a = 3;
+    public string b = "b";
+    protected int c = 4;
+
+    public constructor() { }
+
+    public function sum(): int {
+        return this.a + this.c;
+    }
+}
+
+abstract class LibTemplate {
+    public int rounds = 2;
+
+    public constructor() { }
+
+    public abstract function step(int value): int;
+
+    public function run(int start): int {
+        int value = start;
+        for (int i = 0; i < this.rounds; i++) {
+            value = this.step(value);
+        }
+        return value;
+    }
+}
+
+class LibHolder<T> {
+    public T item;
+
+    public constructor(T item) {
+        this.item = item;
+    }
+
+    public function get(): T {
+        return this.item;
+    }
+}
+
+class LibRunner {
+    public int k;
+
+    public constructor(int k) {
+        this.k = k;
+    }
+
+    public function run(LibFn f): int {
+        return f.apply(this.k);
+    }
+
+    public function adder(): LibFn {
+        return v -> v + this.k;
+    }
+}
+
+class LibNode extends BaseNode {
+    public int y;
+
+    public constructor(int y) : super() {
+        this.y = y;
+    }
+
+    @Override
+    public function id(): string {
+        return "B" + this.y + super.id();
+    }
+}

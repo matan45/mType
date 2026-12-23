@@ -6,7 +6,6 @@
 #include "SparseMultiArray.hpp"
 #include "AsyncPromiseValue.hpp"
 #include "ValueObject.hpp"
-#include "arrays/object/FlatMultiObjectArray.hpp"
 #include "../value/ObjectInstance.hpp"
 #include "PromiseValue.hpp"
 #include "BridgeArena.hpp"
@@ -104,11 +103,6 @@ namespace value {
         : tag_(ValueType::ARRAY) { payload_.ptr = makeBridge<BridgeKind::SPARSE_MULTI_ARRAY>(p); }
     Value::Value(std::shared_ptr<SparseMultiArray>&& p)
         : tag_(ValueType::ARRAY) { payload_.ptr = makeBridge<BridgeKind::SPARSE_MULTI_ARRAY>(std::move(p)); }
-
-    Value::Value(const std::shared_ptr<mType::value::arrays::FlatMultiObjectArray>& p)
-        : tag_(ValueType::ARRAY) { payload_.ptr = makeBridge<BridgeKind::FLAT_MULTI_OBJECT_ARRAY>(p); }
-    Value::Value(std::shared_ptr<mType::value::arrays::FlatMultiObjectArray>&& p)
-        : tag_(ValueType::ARRAY) { payload_.ptr = makeBridge<BridgeKind::FLAT_MULTI_OBJECT_ARRAY>(std::move(p)); }
 
     Value::Value(const std::shared_ptr<vm::runtime::BytecodeLambda>& p)
         : tag_(ValueType::LAMBDA) { payload_.ptr = makeBridge<BridgeKind::BYTECODE_LAMBDA>(p); }
@@ -217,11 +211,6 @@ namespace value {
                            std::shared_ptr<SparseMultiArray>>(*this)
                 == heldRaw<BridgeKind::SPARSE_MULTI_ARRAY,
                            std::shared_ptr<SparseMultiArray>>(other);
-        case BridgeKind::FLAT_MULTI_OBJECT_ARRAY:
-            return heldRaw<BridgeKind::FLAT_MULTI_OBJECT_ARRAY,
-                           std::shared_ptr<mType::value::arrays::FlatMultiObjectArray>>(*this)
-                == heldRaw<BridgeKind::FLAT_MULTI_OBJECT_ARRAY,
-                           std::shared_ptr<mType::value::arrays::FlatMultiObjectArray>>(other);
         case BridgeKind::PROMISE:
             return heldRaw<BridgeKind::PROMISE, std::shared_ptr<PromiseValue>>(*this)
                 == heldRaw<BridgeKind::PROMISE, std::shared_ptr<PromiseValue>>(other);

@@ -19,7 +19,6 @@ namespace vm::jit
             switch (opcode)
             {
                 case OpCode::ARRAY_GET:
-                case OpCode::ARRAY_GET_ALIAS:
                 case OpCode::ARRAY_SET:
                 case OpCode::ARRAY_LENGTH:
                 case OpCode::ARRAY_GET_FIELD:

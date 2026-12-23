@@ -48,6 +48,7 @@ namespace environment::registry
 
         // ---- Inheritance overrides (maintain subtype cache) ----
         void registerInheritance(const std::string& child, const std::string& parent) override;
+        void onParentsRelinked() override;
         void clearScriptDefinitions() override;
 
         // ---- Primitive / type-name metadata ----

@@ -28,6 +28,11 @@ namespace environment::registry
         subtypeCache.clear();
     }
 
+    void TypeCatalog::onParentsRelinked()
+    {
+        subtypeCache.clear();
+    }
+
     void TypeCatalog::clearScriptDefinitions()
     {
         ClassRegistry::clearScriptDefinitions();

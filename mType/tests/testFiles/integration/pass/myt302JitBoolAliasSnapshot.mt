@@ -1,3 +1,6 @@
+// (Object arrays were stored by field then; that storage is gone since MYT-655 /
+// MYT-729, and the pattern stays covered.)
+//
 // MYT-302 regression: under JIT, `Unit u = arr[i]; if (u.selected) { ... }` on a
 // SoA-backed object array (>= 16 elements) silently exits with no output — the
 // trailing print never reaches stdout. With --no-jit the script completes. The
