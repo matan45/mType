@@ -80,12 +80,12 @@ namespace
             const auto& hot = profiler->getHotFunctions();
             out.hotFunctions.reserve(hot.size());
             auto* cache = vm.getJitCodeCache();
-            for (const auto& name : hot)
+            for (const auto& [programId, name] : hot)
             {
                 JitHotFunc hf;
                 hf.name = name;
-                hf.calls = profiler->getInvocationCount(name);
-                hf.compiled = cache && cache->contains(name);
+                hf.calls = profiler->getInvocationCount(programId, name);
+                hf.compiled = cache && cache->contains(programId, name);
                 out.hotFunctions.push_back(std::move(hf));
             }
         }
@@ -100,7 +100,7 @@ namespace
                 {
                     ++out.osrFailed;
                     JitFailedLoop f;
-                    f.jumpBackOffset = id.jumpBackOffset;
+                    f.jumpBackOffset = id.offset();
                     f.reason = profile.bailoutReason;
                     f.offendingOpcode = profile.offendingOpcode;
                     out.failedLoops.push_back(f);

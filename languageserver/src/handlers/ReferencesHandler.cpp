@@ -210,7 +210,7 @@ std::vector<TargetSymbol> buildTargetSet(const std::string& uri,
                 if (t.kind == kKindFunction) {
                     targets.push_back({"function", "", t.name});
                 } else if (t.kind == kKindMethod) {
-                    if (isStatic) {
+                    if (isStatic || t.isStatic) {
                         targets.push_back({"method-static", t.className, t.name});
                     } else {
                         targets.push_back({"method-instance", t.className, t.name});
@@ -284,7 +284,7 @@ std::vector<std::string> keysForCall(::ast::ASTNode* call,
         if (t.kind == kKindFunction) {
             out.push_back(targetKey({"function", "", t.name}));
         } else if (t.kind == kKindMethod) {
-            out.push_back(targetKey({isStatic ? "method-static" : "method-instance",
+            out.push_back(targetKey({isStatic || t.isStatic ? "method-static" : "method-instance",
                                      t.className, t.name}));
         } else if (t.kind == kKindConstructor) {
             out.push_back(targetKey({"constructor", t.className, ""}));

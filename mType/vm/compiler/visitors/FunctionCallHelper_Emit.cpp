@@ -103,8 +103,12 @@ namespace vm::compiler::visitors
                                                                    node->getLocation());
         }
 
-        // Push 'this' before the arguments.
-        ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(0), node);
+        // Push 'this' before the arguments. In a lambda with parameters it is a
+        // captured local, not slot 0 (MYT-718).
+        const size_t thisSlot = ctx.variableTracker.resolveLocal(
+            "this", ctx.functionFrameManager.currentFrame().localStartSlot);
+        ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL,
+                                     static_cast<uint64_t>(thisSlot == SIZE_MAX ? 0 : thisSlot), node);
         const std::string callName = ImplicitReceiverCall::compileArguments(
             ctx, *overloadResolver, className, functionName, arguments, node->getLocation());
 

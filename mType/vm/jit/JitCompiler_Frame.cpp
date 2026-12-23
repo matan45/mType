@@ -361,7 +361,7 @@ namespace vm::jit
                                JitCodeCache& codeCache,
                                ic::TypeFeedbackCollector* typeFeedback)
     {
-        if (codeCache.contains(functionName))
+        if (codeCache.contains(program.id(), functionName))
             return true;
 
         const auto* funcMeta = program.getFunction(functionName);
@@ -413,7 +413,7 @@ namespace vm::jit
         }
 
         cc.end_func();
-        if (!finalizeAndStore(cc, code, codeCache, functionName,
+        if (!finalizeAndStore(cc, code, codeCache, program.id(), functionName,
                               compileCount, bailoutCount))
             return false;
 
@@ -422,12 +422,12 @@ namespace vm::jit
         // `functionName` as-is — it's the same key the cache already stores
         // under (matches VirtualMachine::executeCallFastWithJit's lookup via
         // funcMeta->mangledName).
-        JitFunction fn = codeCache.lookup(functionName);
+        JitFunction fn = codeCache.lookup(program.id(), functionName);
         size_t funcIndex = program.getFunctionIndex(functionName);
         if (fn && funcIndex != SIZE_MAX)
         {
             auto frameName = program.internFrameName(functionName);
-            codeCache.storeByIndex(funcIndex, fn, frameName);
+            codeCache.storeByIndex(program.id(), funcIndex, fn, frameName);
         }
         return true;
     }

@@ -8,6 +8,8 @@
 #include "../../../ast/nodes/statements/ImportNode.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/nodes/classes/MethodNode.hpp"
+#include "../../../ast/utils/InterfaceShape.hpp"
+#include "../../../environment/registry/TypeKindClash.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../errors/RuntimeException.hpp"
 #include "../../../errors/InheritanceException.hpp"
@@ -16,16 +18,17 @@
 #include "../../../environment/registry/InterfaceDefinition.hpp"
 #include "../../../types/TypeConversionBridge.hpp"
 #include <stdexcept>
-#include <algorithm>
 
 namespace vm::compiler::registration
 {
     InterfaceRegistrar::InterfaceRegistrar(
         std::shared_ptr<environment::Environment> environment,
-        ::types::TypeSubstitutionService& typeSubstitutionService
+        ::types::TypeSubstitutionService& typeSubstitutionService,
+        TypeDeclarations& typeDeclarations
     )
         : environment(environment)
         , typeSubstitutionService(typeSubstitutionService)
+        , typeDeclarations(typeDeclarations)
     {
     }
 
@@ -51,20 +54,19 @@ namespace vm::compiler::registration
         // first says changes nothing and stays accepted: many scripts declare
         // their own `Comparable<T>` and also import a primitive, which
         // imports the standard library's.
-        auto seenIt = firstInterfaceNodeByName.find(interfaceName);
-        if (seenIt != firstInterfaceNodeByName.end()) {
-            if (seenIt->second == interfaceNode) {
+        if (const auto* first = typeDeclarations.find(interfaceName)) {
+            if (first->node == interfaceNode) {
                 return;
             }
-            auto first = interfaceRegistry->findInterface(interfaceName);
-            if (first && sameShape(*first, *describeInterface(interfaceNode))) {
+            if (first->shape == ast::utils::InterfaceShape::of(*interfaceNode)) {
                 return;
             }
             throw errors::DuplicateDeclarationException(
                 "interface",
                 interfaceName,
-                seenIt->second->getLocation(),
-                interfaceNode->getLocation()
+                first->location,
+                interfaceNode->getLocation(),
+                first->kind
             );
         }
 
@@ -73,7 +75,13 @@ namespace vm::compiler::registration
         if (interfaceRegistry->hasInterface(interfaceName)) {
             return;
         }
-        firstInterfaceNodeByName[interfaceName] = interfaceNode;
+        // A linked library's class (MYT-718): both would answer to the name.
+        if (const auto clash = environment::registry::TypeKindClash::withLibrary(
+                *environment, interfaceName, environment::registry::TypeKindClash::Kind::Interface)) {
+            throw errors::TypeException(*clash, interfaceNode->getLocation());
+        }
+        typeDeclarations.add(interfaceName, { "interface", interfaceNode, interfaceNode->getLocation(),
+                                              ast::utils::InterfaceShape::of(*interfaceNode) });
 
         // Validate generic parameter count (limit to 20)
         const auto& genericParams = interfaceNode->getGenericParameters();
@@ -243,68 +251,6 @@ namespace vm::compiler::registration
                 location
             );
         }
-    }
-
-    // MYT-598: whether a second declaration of an interface says exactly what
-    // the first says: the same number of type parameters, parents and
-    // modifier, and the same methods with the same types and nullability.
-    // Type parameters are compared by position, parameter names not at all.
-    bool InterfaceRegistrar::sameShape(const runtimeTypes::klass::InterfaceDefinition& first,
-                                       const runtimeTypes::klass::InterfaceDefinition& second) const
-    {
-        const auto& firstParams = first.getGenericParameters();
-        const auto& secondParams = second.getGenericParameters();
-        if (firstParams.size() != secondParams.size() || first.isFinal() != second.isFinal() ||
-            first.getExtendedInterfaces().size() != second.getExtendedInterfaces().size() ||
-            first.getMethodSignatures().size() != second.getMethodSignatures().size()) {
-            return false;
-        }
-        // The second declaration's types in the first's parameter names.
-        SubstitutionMap renamed;
-        for (size_t i = 0; i < secondParams.size(); ++i) {
-            if (secondParams[i].name != firstParams[i].name) {
-                renamed[secondParams[i].name] = firstParams[i].name;
-            }
-        }
-        auto spelled = [](std::string text) {
-            text.erase(std::remove(text.begin(), text.end(), ' '), text.end());
-            return text;
-        };
-        auto inFirstNames = [&](const std::string& typeName, const SubstitutionMap& methodRenamed) {
-            std::string resolved = renamed.empty() ? typeName : resolveGenericType(typeName, renamed);
-            return spelled(methodRenamed.empty() ? resolved : resolveGenericType(resolved, methodRenamed));
-        };
-
-        for (size_t i = 0; i < first.getExtendedInterfaces().size(); ++i) {
-            if (spelled(first.getExtendedInterfaces()[i]) != inFirstNames(second.getExtendedInterfaces()[i], {})) {
-                return false;
-            }
-        }
-        for (const auto& mine : first.getMethodSignatures()) {
-            const auto* theirs = second.findMethod(mine.name, mine.parameters.size());
-            if (!theirs || theirs->genericParameters.size() != mine.genericParameters.size() ||
-                theirs->returnNullable != mine.returnNullable || theirs->isAsync != mine.isAsync) {
-                return false;
-            }
-            SubstitutionMap methodRenamed;
-            for (size_t i = 0; i < mine.genericParameters.size(); ++i) {
-                if (theirs->genericParameters[i].name != mine.genericParameters[i].name) {
-                    methodRenamed[theirs->genericParameters[i].name] = mine.genericParameters[i].name;
-                }
-            }
-            auto typeText = [](const ::types::UnifiedTypePtr& type) { return type ? type->toString() : std::string(); };
-            if (spelled(typeText(mine.returnType)) != inFirstNames(typeText(theirs->returnType), methodRenamed)) {
-                return false;
-            }
-            for (size_t i = 0; i < mine.parameters.size(); ++i) {
-                if (mine.isParameterNullable(i) != theirs->isParameterNullable(i) ||
-                    spelled(typeText(mine.parameters[i].second)) !=
-                        inFirstNames(typeText(theirs->parameters[i].second), methodRenamed)) {
-                    return false;
-                }
-            }
-        }
-        return true;
     }
 
     std::pair<std::string, std::vector<std::string>> InterfaceRegistrar::parseGenericInterfaceName(

@@ -95,6 +95,10 @@ namespace services
         void setSearchPaths(const std::vector<std::string>& paths);
         void setPathAliases(const std::unordered_map<std::string, std::string>& aliases);
 
+        // Allows imports from the search paths and alias targets set above. A
+        // project file names them, so they may lie outside the project root.
+        void allowDeclaredDirectories();
+
         // Resolve relative and absolute paths
         std::string resolvePath(const std::string& path);
 

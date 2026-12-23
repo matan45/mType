@@ -233,7 +233,7 @@ namespace vm::jit
             shape = value::asObjectInstanceRaw(*element)->getClassDefinitionRaw();
         else if (value::isValueObject(*element))
             shape = value::asValueObject(*element)->getClassDefinitionRaw();
-        return shape ? ctx->icTable->getFieldIC(ip).lookup(shape) : nullptr;
+        return shape ? ctx->icTable->getFieldIC(ctx->program->siteKey(ip)).lookup(shape) : nullptr;
     }
 
     static void cacheElementField(const FieldBinding& field, const value::Value* element, JitContext* ctx, uint64_t ip)
@@ -242,7 +242,7 @@ namespace vm::jit
             return;
         const auto* shape = value::isObject(*element) ? value::asObjectInstanceRaw(*element)->getClassDefinitionRaw()
                                                       : value::asValueObject(*element)->getClassDefinitionRaw();
-        ctx->icTable->getFieldIC(ip).addEntry(shape, field.slot, field.definition->isFinal());
+        ctx->icTable->getFieldIC(ctx->program->siteKey(ip)).addEntry(shape, field.slot, field.definition->isFinal());
     }
 
     // The element is null, or holds something without fields.

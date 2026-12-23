@@ -80,6 +80,28 @@ class Derived extends Base {
 - `super.name(...)` calls the method the nearest ancestor has, however far up. `toString`, `equals` and `hashCode` are always there: `Object`'s, when no ancestor writes its own.
 - A field a subclass declares again under the same name is a second field, not an override. The static type of the receiver picks one, for a read and for a write: `this.n` in the parent's code is the parent's, `super.n` in the child is too, and `base.n = 1` through a `Base` variable leaves the child's `n` alone.
 
+Inside an instance method `this.` may be left out, for a member of the class and for an inherited one:
+
+```mtype
+class Counter {
+    protected int count = 0;
+    public constructor() {}
+    public function add(int by): void { count = count + by; }
+}
+
+class Steps extends Counter {
+    public constructor() : super() {}
+    public function walk(): string {
+        add(2);                                   // this.add(2)
+        return getClass().getName() + ": " + count;
+    }
+}
+
+print(new Steps().walk());   // Steps: 2
+```
+
+The call has the type the method declares, as with `this.`. This includes `toString()`, `hashCode()`, `equals(o)` and `getClass()`, which every class has. A method called this way wins over a free function with the same name and number of parameters. A static method has no `this`: there such a call can only be a static method or a free function. A private method of the parent is not inherited.
+
 ## Overriding
 
 A method overrides the inherited method with the same name and the same parameter types. For a generic parent, the types are the ones the `extends` clause gives:

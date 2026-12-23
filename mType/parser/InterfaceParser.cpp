@@ -87,7 +87,8 @@ namespace parser
                 "interface",
                 interfaceName,
                 firstLocation,
-                location
+                location,
+                context.isInterfaceDeclared(interfaceName) ? "interface" : "class"
             );
         }
 

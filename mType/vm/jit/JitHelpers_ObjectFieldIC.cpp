@@ -42,7 +42,7 @@ namespace vm::jit
         // By reference: `object` keeps it alive, and `dest` is written last.
         const auto& valueObj = *value::asValueObject(*object);
         const auto* classDef = valueObj.getClassDefinitionRaw();
-        FieldInlineCache* cache = ctx->icTable ? &ctx->icTable->getFieldIC(bytecodeOffset) : nullptr;
+        FieldInlineCache* cache = ctx->icTable ? &ctx->icTable->getFieldIC(ctx->program->siteKey(bytecodeOffset)) : nullptr;
         if (const FieldICEntry* entry = cache ? cache->lookup(classDef) : nullptr)
         {
             *dest = value::Value(valueObj.getFieldByIndex(entry->fieldIndex));
@@ -73,7 +73,7 @@ namespace vm::jit
         if (!ctx->icTable)
             return false;
 
-        FieldInlineCache& cache = ctx->icTable->getFieldIC(bytecodeOffset);
+        FieldInlineCache& cache = ctx->icTable->getFieldIC(ctx->program->siteKey(bytecodeOffset));
 
         if (cache.state == ICState::MONOMORPHIC ||
             cache.state == ICState::POLYMORPHIC)
@@ -181,7 +181,7 @@ namespace vm::jit
         using namespace vm::jit::ic;
         if (!ctx->icTable || !value::isAnyObject(*object))
             return nullptr;
-        FieldInlineCache& cache = ctx->icTable->getFieldIC(bytecodeOffset);
+        FieldInlineCache& cache = ctx->icTable->getFieldIC(ctx->program->siteKey(bytecodeOffset));
         if (cache.state != ICState::MONOMORPHIC && cache.state != ICState::POLYMORPHIC)
             return nullptr;
         const FieldICEntry* entry =
@@ -231,7 +231,7 @@ namespace vm::jit
         const auto& valueObj = *value::asValueObject(*object);
         const std::string& fieldName =
             ctx->program->getConstantPool().getString(fieldNameIndex);
-        FieldInlineCache* cache = ctx->icTable ? &ctx->icTable->getFieldIC(bytecodeOffset) : nullptr;
+        FieldInlineCache* cache = ctx->icTable ? &ctx->icTable->getFieldIC(ctx->program->siteKey(bytecodeOffset)) : nullptr;
         const FieldICEntry* entry = cache ? cache->lookup(valueObj.getClassDefinitionRaw()) : nullptr;
         if (!entry || entry->isFinal)
         {
@@ -264,7 +264,7 @@ namespace vm::jit
         if (!ctx->icTable)
             return false;
 
-        FieldInlineCache& cache = ctx->icTable->getFieldIC(bytecodeOffset);
+        FieldInlineCache& cache = ctx->icTable->getFieldIC(ctx->program->siteKey(bytecodeOffset));
 
         if (cache.state == ICState::MONOMORPHIC ||
             cache.state == ICState::POLYMORPHIC)

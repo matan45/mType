@@ -17,6 +17,12 @@ namespace vm::jit
     OSRManager::OSRManager() {}
     OSRManager::~OSRManager() {}
 
+    void OSRManager::clear()
+    {
+        osrCache.clear();
+        loopProfiler.reset();
+    }
+
     bool OSRManager::compileAndCacheLoop(OSRState& state,
                                           size_t jumpBackOffset,
                                           const bytecode::BytecodeProgram& program,
@@ -76,7 +82,7 @@ namespace vm::jit
             return false;
         }
 
-        auto fn = codeCache.lookup(osrKey);
+        auto fn = codeCache.lookup(program.id(), osrKey);
         if (!fn)
         {
             // compileLoopOSR claimed success but the cache doesn't have the
@@ -85,7 +91,7 @@ namespace vm::jit
             return false;
         }
 
-        osrCache[jumpBackOffset] = fn;
+        osrCache[program.siteKey(jumpBackOffset)] = fn;
         return true;
     }
 
@@ -118,9 +124,9 @@ namespace vm::jit
             return false;
         }
 
-        LoopId loopId{jumpBackOffset};
+        const LoopId loopId = program.siteKey(jumpBackOffset);
 
-        auto cacheIt = osrCache.find(jumpBackOffset);
+        auto cacheIt = osrCache.find(loopId);
         if (cacheIt != osrCache.end())
         {
             OSRState state;
@@ -161,7 +167,7 @@ namespace vm::jit
         }
 
         loopProfiler.markCompiled(loopId);
-        bool ok = executeOSRLoop(osrCache[jumpBackOffset], state, program, context, vm, codeCache);
+        bool ok = executeOSRLoop(osrCache.at(loopId), state, program, context, vm, codeCache);
         return ok;
     }
 

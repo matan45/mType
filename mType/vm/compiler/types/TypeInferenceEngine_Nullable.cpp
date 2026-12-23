@@ -369,6 +369,10 @@ namespace vm::compiler::types
 
         if (auto* funcCall = dynamic_cast<ast::FunctionCallNode*>(node))
         {
+            if (auto* onThis = callOnThis(funcCall))
+            {
+                return inferMethodCallNullable(onThis);
+            }
             const auto* funcMeta = program.getFunction(callNameInContext(funcCall));
             if (funcMeta && !funcMeta->returnType.empty())
             {

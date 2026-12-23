@@ -83,7 +83,7 @@ print(n.getClass().getName());                          // Int: a raw int's box 
 
 ### getClass() without an import
 
-When a program (or a file it imports) calls `getClass()` with no arguments and imports `lib/reflect` nowhere, the compiler adds the import of `Class.mt` itself, as if it stood at the top of the main file. All of its names are then usable, `Class c = x.getClass();` included. A program without such a call is not affected. The library is looked for in this order:
+When a program (or a file it imports) calls `getClass()` with no arguments (on a value, or bare in an instance method) and imports `lib/reflect` nowhere, the compiler adds the import of `Class.mt` itself, as if it stood at the top of the main file. All of its names are then usable, `Class c = x.getClass();` included. A program without such a call is not affected. The library is looked for in this order:
 
 1. the library folder of a standard library file the program already imports,
 2. the project's search paths, then its aliases by name,
@@ -791,7 +791,7 @@ This first version is experimental. It covers an interface that:
 - is not generic, and has no async or generic methods;
 - extends only interfaces declared in the same script.
 
-`toString`, `equals` and `hashCode` are not forwarded. For an interface outside these rules there is no proxy class, and `newProxyInstance` throws `IllegalArgumentException`. A script that uses `@Proxyable` must import `lib/reflect/Proxy.mt`.
+`toString`, `equals` and `hashCode` are not forwarded. For an interface outside these rules there is no proxy class, and `newProxyInstance` throws `IllegalArgumentException`. A program with a `@Proxyable` interface must import `lib/reflect/Proxy.mt`, in any of its files; without it the compiler says so at the interface.
 
 ```mtype fixture=reflect/proxies.mt
 import * from "lib/reflect/Proxy.mt";

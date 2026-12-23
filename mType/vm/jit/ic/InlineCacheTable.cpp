@@ -1,46 +1,48 @@
 #include "InlineCacheTable.hpp"
-#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <utility>
 
 namespace vm::jit::ic
 {
-    FieldInlineCache& InlineCacheTable::getFieldIC(size_t instructionOffset)
+    FieldInlineCache& InlineCacheTable::getFieldIC(bytecode::SiteKey site)
     {
-        return fieldCaches[instructionOffset];
+        return tables.fieldCaches[site];
     }
 
-    bool InlineCacheTable::hasFieldIC(size_t instructionOffset) const
+    bool InlineCacheTable::hasFieldIC(bytecode::SiteKey site) const
     {
-        return fieldCaches.count(instructionOffset) > 0;
+        return tables.fieldCaches.count(site) > 0;
     }
 
-    MethodInlineCache& InlineCacheTable::getMethodIC(size_t instructionOffset)
+    MethodInlineCache& InlineCacheTable::getMethodIC(bytecode::SiteKey site)
     {
-        return methodCaches[instructionOffset];
+        return tables.methodCaches[site];
     }
 
-    bool InlineCacheTable::hasMethodIC(size_t instructionOffset) const
+    bool InlineCacheTable::hasMethodIC(bytecode::SiteKey site) const
     {
-        return methodCaches.count(instructionOffset) > 0;
+        return tables.methodCaches.count(site) > 0;
     }
 
-    TypeFeedback& InlineCacheTable::getTypeFeedback(size_t instructionOffset)
+    TypeFeedback& InlineCacheTable::getTypeFeedback(bytecode::SiteKey site)
     {
-        return typeFeedbackMap[instructionOffset];
+        return tables.typeFeedbackMap[site];
     }
 
-    bool InlineCacheTable::hasTypeFeedback(size_t instructionOffset) const
+    bool InlineCacheTable::hasTypeFeedback(bytecode::SiteKey site) const
     {
-        return typeFeedbackMap.count(instructionOffset) > 0;
+        return tables.typeFeedbackMap.count(site) > 0;
     }
 
     void InlineCacheTable::invalidateAll()
     {
-        for (auto& [offset, cache] : fieldCaches)
+        for (auto& [site, cache] : tables.fieldCaches)
         {
             cache.state = ICState::UNINITIALIZED;
             cache.entryCount = 0;
         }
-        for (auto& [offset, cache] : methodCaches)
+        for (auto& [site, cache] : tables.methodCaches)
         {
             cache.state = ICState::UNINITIALIZED;
             cache.entryCount = 0;
@@ -49,7 +51,7 @@ namespace vm::jit::ic
             // demand.
             cache.wide.reset();
         }
-        for (auto& [offset, feedback] : typeFeedbackMap)
+        for (auto& [site, feedback] : tables.typeFeedbackMap)
         {
             feedback.leftType = ObservedType::NONE;
             feedback.rightType = ObservedType::NONE;
@@ -61,7 +63,7 @@ namespace vm::jit::ic
     void InlineCacheTable::clearCachedJitForFunction(const void* evictedJit)
     {
         if (!evictedJit) return;
-        for (auto& [offset, cache] : methodCaches)
+        for (auto& [site, cache] : tables.methodCaches)
         {
             for (uint8_t i = 0; i < cache.entryCount; ++i)
             {
@@ -77,8 +79,12 @@ namespace vm::jit::ic
 
     void InlineCacheTable::clear()
     {
-        fieldCaches.clear();
-        methodCaches.clear();
-        typeFeedbackMap.clear();
+        tables = Tables{};
+        retired.clear();
+    }
+
+    void InlineCacheTable::retireAll()
+    {
+        retired.push_back(std::make_unique<Tables>(std::exchange(tables, Tables{})));
     }
 }

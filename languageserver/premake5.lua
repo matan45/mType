@@ -96,6 +96,11 @@ project "mtype-language-server-lib"
         "../mType/util/**.hpp",
         "../mType/util/**.cpp",
 
+        -- MYT-718 - which interfaces get a proxy class, for the error about
+        -- a missing import of lib/reflect's Proxy.mt.
+        "../mType/optimizer/passes/proxy/ProxyPolicy.hpp",
+        "../mType/optimizer/passes/proxy/ProxyPolicy.cpp",
+
         -- MYT-35 — Errors that the converter dispatches against. Most
         -- exception classes are header-only so their typeinfo is emitted
         -- per-TU and deduped by the linker. AccessViolationException has
@@ -178,6 +183,7 @@ project "mtype-language-server-lib"
         "../mType/ast/GenericTypeSubstitutionContext.cpp",
         "../mType/ast/nodes/**/*.cpp",
         "../mType/ast/utils/GenericTypeConversionUtils.cpp",
+        "../mType/ast/utils/InterfaceShape.cpp",
 
         -- Environment and symbol management
         "../mType/environment/Environment.cpp",

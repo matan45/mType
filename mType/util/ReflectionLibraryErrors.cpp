@@ -104,4 +104,21 @@ namespace util
         return {IMPORT_HINT + std::string("(import * from \"") + spelledFrom(directory, *nearby) + "\";)",
                 *nearby};
     }
+
+    MissingReflectionLibrary missingProxyLibrary(const StandardLibrarySearch& search, const std::string& file)
+    {
+        // Only a library an import may name: not one beside the executable.
+        StandardLibrarySearch importable = search;
+        importable.locations = {};
+        std::optional<std::string> classFile;
+        if (const auto roots = importable.roots(); !roots.empty()) classFile = roots.front().classFile;
+        else if (auto nearby = StandardLibrarySearch::classFileNear(file); nearby && search.mayImport(*nearby)) classFile = nearby;
+
+        const std::string message = "@Proxyable needs class Proxy: import lib/reflect/Proxy.mt to use it";
+        std::error_code ec;
+        const fs::path proxyFile = classFile ? fs::path(*classFile).parent_path() / "Proxy.mt" : fs::path();
+        if (!classFile || !fs::is_regular_file(proxyFile, ec)) return {message, ""};
+        const fs::path directory = fs::absolute(file, ec).parent_path();
+        return {message + " (import * from \"" + spelledFrom(directory, proxyFile) + "\";)", proxyFile.string()};
+    }
 }
