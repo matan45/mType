@@ -1,0 +1,50 @@
+#include "LibraryTestSuite.hpp"
+#include <stdexcept>
+#include <string>
+#include "../testFramework/LibraryStubConsumer.hpp"
+#include "../../services/ScriptAPI.hpp"
+#include "../../vm/bytecode/BytecodeProgram.hpp"
+
+// Generic library classes seen from a program compiled against the .mtcLib:
+// type arguments in overrides (MYT-732).
+namespace tests::testSuite
+{
+    using namespace testFramework;
+
+    namespace
+    {
+        const std::string kLibrary = "mType/tests/testFiles/library/pass/genericArgumentsLibrary.mt";
+        const std::string kConsumers = "mType/tests/testFiles/library/consumers/genericArguments/";
+
+        // `expectedError` is a part of the message, or "" for a program that compiles.
+        void requireOutcome(const std::string& consumer, const std::string& expectedError)
+        {
+            const std::string error = compileAgainstStubs(compiledLibrary(kLibrary), kConsumers + consumer);
+            const bool asExpected =
+                expectedError.empty() ? error.empty() : error.find(expectedError) != std::string::npos;
+            if (!asExpected)
+            {
+                throw std::runtime_error(consumer + ": expected " +
+                                         (expectedError.empty() ? "no error" : "'" + expectedError + "'") +
+                                         ", got '" + error + "'");
+            }
+        }
+    }
+
+    void LibraryTestSuite::setupGenericArgumentTests()
+    {
+        const auto add = [this](const std::string& name, const std::string& consumer, const std::string& expectedError) {
+            addCallbackTest(name, "", [consumer, expectedError](services::ScriptAPI&) {
+                requireOutcome(consumer, expectedError);
+            });
+        };
+
+        add("MYT-732 Overrides of a library class's generic methods", "overrideForms.mt", "");
+        add("MYT-732 Override of a library method with another type argument", "overrideMismatch.mt",
+            "Method parameter type invariance violation in class 'Sub': method 'take'");
+        add("MYT-732 Final library method overridden through a type parameter", "overrideFinal.mt",
+            "Cannot override final method 'keep' from class 'LibTray' in class 'Sub'");
+        add("MYT-732 Override of a library method returns an unrelated class", "overrideReturn.mt",
+            "has return type 'Bag<Pear>' but parent method has return type 'Bag<Apple>'");
+    }
+}

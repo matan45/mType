@@ -646,6 +646,7 @@ project "mtype-language-server-lib"
       "mType/environment/registry/ClassDefinition.cpp",
       "mType/environment/registry/ClassDefinition_Fields.cpp",
       "mType/environment/registry/ClassDefinition_Methods.cpp",
+      "mType/environment/registry/ClassDefinition_MethodCallLookup.cpp",
       "mType/environment/registry/ClassDefinition_Hierarchy.cpp",
       "mType/environment/registry/ClassDefinition_Interfaces.cpp",
       "mType/environment/registry/ConstructorDefinition.cpp",
@@ -654,6 +655,7 @@ project "mtype-language-server-lib"
       "mType/environment/registry/InterfaceRegistry.cpp",
       "mType/environment/registry/MethodDefinition.cpp",
       "mType/environment/registry/SignatureUtils.cpp",
+      "mType/environment/registry/OverrideSignature.cpp",
 
       "mType/parser/AnnotationDeclarationParser.cpp",
       "mType/validation/builtins/BuiltInAnnotations.cpp",

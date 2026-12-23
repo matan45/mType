@@ -77,6 +77,36 @@ class Derived extends Base {
 }
 ```
 
+## Overriding
+
+A method overrides the inherited method with the same name and the same parameter types. For a generic parent, the types are the ones the `extends` clause gives:
+
+```mtype
+class Apple { }
+class Gala extends Apple { }
+class Basket<T> { }
+
+class Shelf<T> {
+    public function store(Basket<T> basket): string { return "shelf"; }
+    public function sample(): T? { return null; }
+}
+
+class AppleShelf extends Shelf<Apple> {
+    public function store(Basket<Apple> basket): string { return "apples"; }
+    public function sample(): Gala { return new Gala(); }
+}
+
+Shelf<Apple> shelf = new AppleShelf();
+print(shelf.store(new Basket<Apple>()));   // apples
+```
+
+- **Parameters** must match exactly. A method with the same name and number of parameters but other types (`store(Basket<Pear> basket)`) is a compile error, unless the class also overrides the inherited one: then it is an overload. A `?` inside type arguments (`Basket<Apple?>`) is not compared.
+- **The return type** may be a subtype, also inside a `Promise`. It may be nullable only if the inherited one is.
+- **Access** may not be narrowed, and a `final` method may not be overridden.
+- A generic method may rename its type parameters: `<A> m(A x)` overrides `<T> m(T x)`.
+
+The rules cover methods of every ancestor. `toString`, `equals` and `hashCode` may be overloaded freely: `equals(Point other)` stands beside `Object`'s `equals`.
+
 ## Final
 
 - `final class C` — cannot be extended.

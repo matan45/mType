@@ -375,12 +375,18 @@ namespace runtimeTypes::klass
         // Tray<E>`: {E: Apple}, {T: Apple}).
         std::vector<std::unordered_map<std::string, std::string>> ancestorTypeBindings() const;
 
-        // MYT-499: the nearest non-abstract method `methodName` whose parameter
-        // types match `typeSignature` with every `?` left out. Fills `method`
-        // and `definingClassName` only.
-        MethodLookupResult findOverloadIgnoringNullability(
+        // MYT-732: `typeSignature`, as a compiled call names it, in the
+        // spellings the method this class runs may be declared with.
+        std::vector<std::string> callSignatureCandidates(
             const std::string& methodName,
             const std::string& typeSignature) const;
+
+        // The nearest non-abstract method `methodName` with one of the
+        // `signatures`, else the only non-abstract one of that arity.
+        MethodLookupResult findMethodForSignatures(
+            const std::string& methodName,
+            const std::vector<std::string>& signatures,
+            size_t argCount) const;
 
         // MYT-550: the instance method this class runs for `declared` (an
         // instance method of this class, an ancestor or an interface it

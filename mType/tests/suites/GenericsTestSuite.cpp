@@ -1143,5 +1143,63 @@ namespace tests::testSuite
 
         addOutputVerificationTest("MYT-499 Lombok Constructor With A Nullable Type Argument",
                         passPath + "myt499LombokNullableArgument.mt");
+
+        // === MYT-732: overrides compared with their type arguments ===
+        addOutputVerificationTest("MYT-732 Overrides With Type Arguments Are Dispatched",
+                        passPath + "myt732OverrideForms.mt");
+        addMtcRoundTripTest("MYT-732 Overrides With Type Arguments Are Dispatched (.mtc)",
+                        passPath + "myt732OverrideForms.mt");
+        addOutputVerificationTest("MYT-732 Override Dispatch In A Hot Loop",
+                        passPath + "myt732OverrideHot.mt");
+        addOutputVerificationTest("MYT-732 Override Returns A Subtype",
+                        passPath + "myt732OverrideReturns.mt");
+        addTestFromFile("MYT-732 Override With Another Type Argument",
+                        errorPath + "myt732TypeArgumentMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "invariance violation in class 'Sub': method 'take'");
+        addTestFromFile("MYT-732 Override Against A Generic Parent's Bound Type",
+                        errorPath + "myt732GenericParentMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "invariance violation in class 'Sub': method 'take'");
+        addTestFromFile("MYT-732 One Matching Parameter Does Not Excuse Another",
+                        errorPath + "myt732SecondParameterMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "invariance violation in class 'Sub': method 'take'");
+        addTestFromFile("MYT-732 Override Mismatch Against A Grandparent",
+                        errorPath + "myt732GrandparentMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "a parent method in 'Tray' but with different parameter types");
+        addTestFromFile("MYT-732 Override With An Array Of Another Type Argument",
+                        errorPath + "myt732ArrayArgumentMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "invariance violation in class 'Sub': method 'take'");
+        addTestFromFile("MYT-732 Abstract Method Implemented With Another Type Argument",
+                        errorPath + "myt732AbstractMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "invariance violation in class 'Sub': method 'take'");
+        addTestFromFile("MYT-732 Final Method Overridden Through A Type Parameter",
+                        errorPath + "myt732FinalThroughTypeParameter.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot override final method 'take' from class 'Tray' in class 'Sub'");
+        addTestFromFile("MYT-732 Access Narrowed Through A Type Parameter",
+                        errorPath + "myt732NarrowedThroughTypeParameter.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot narrow access from 'public' to 'private'");
+        addTestFromFile("MYT-732 Override Returns An Unrelated Class",
+                        errorPath + "myt732ReturnTypeMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has return type 'Pear' but parent method has return type 'Apple'");
+        addTestFromFile("MYT-732 Override Returns Another Type Argument",
+                        errorPath + "myt732ReturnTypeArgumentMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has return type 'Bag<Pear>' but parent method has return type 'Bag<Apple>'");
+        addTestFromFile("MYT-732 Override Returns Null Where The Parent Does Not",
+                        errorPath + "myt732ReturnNullable.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has return type 'Apple?' but parent method has return type 'Apple'");
+        addTestFromFile("MYT-732 Override Promises Another Class",
+                        errorPath + "myt732ReturnPromiseMismatch.mt",
+                        TestType::ERROR_EXPECTED,
+                        "has return type 'Promise<Pear>' but parent method has return type 'Promise<Apple>'");
     }
 }

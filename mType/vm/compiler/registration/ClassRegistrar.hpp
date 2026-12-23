@@ -58,7 +58,7 @@ namespace vm::compiler::registration
         // MYT-594/595: checks every class's `implements` clause. Must run after
         // linkParentClasses, because inherited methods (and the type
         // substitutions stored on each `extends` link) satisfy interfaces.
-        void validateImplementedInterfaces(ast::ASTNode* node);
+        void validateInheritedContracts(ast::ASTNode* node);
 
         // Convenience aliases for cleaner API
         void registerClasses(ast::ASTNode* node) { registerClassesForBytecode(node); }
@@ -106,7 +106,7 @@ namespace vm::compiler::registration
         ) const;
 
         void linkSingleClass(ast::ClassNode* classNode);
-        void validateSingleClassImplements(ast::ClassNode* classNode);
+        void validateSingleClassInheritance(ast::ClassNode* classNode);
         void checkCircularInheritance(
             const std::string& className,
             const std::string& parentClassName,
@@ -122,56 +122,10 @@ namespace vm::compiler::registration
             const std::string& className,
             const ast::SourceLocation& location
         ) const;
+        // Each method against the inherited method it overrides. Needs every
+        // ancestor linked (MYT-732).
         void validateMethodOverrides(
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> childClass,
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> parentClass,
-            ast::ClassNode* classNode
-        ) const;
-
-        // Per-error-class override validation helpers. Each throws on failure
-        // with the original SourceLocation preserved so diagnostics point at
-        // the offending method, not at the validator entry-point.
-        void validateOverrideInvariance(
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> childClass,
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> parentClass,
-            const std::string& methodName,
-            const std::vector<std::pair<std::string, value::ParameterType>>& paramsWithoutThis,
-            const std::vector<std::shared_ptr<runtimeTypes::klass::MethodDefinition>>& parentMethodOverloads,
-            ast::ClassNode* classNode,
-            const ast::SourceLocation& classLocation
-        ) const;
-        void validateOverrideFinal(
-            std::shared_ptr<runtimeTypes::klass::MethodDefinition> parentMethod,
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> childClass,
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> parentClass,
-            const std::string& methodName,
-            const std::vector<std::pair<std::string, value::ParameterType>>& paramsWithoutThis,
-            const ast::SourceLocation& methodLocation
-        ) const;
-        void validateOverrideAccessNarrowing(
-            std::shared_ptr<runtimeTypes::klass::MethodDefinition> childMethod,
-            std::shared_ptr<runtimeTypes::klass::MethodDefinition> parentMethod,
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> childClass,
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> parentClass,
-            const std::string& methodName,
-            const ast::SourceLocation& methodLocation
-        ) const;
-        void validateOverrideParameterShape(
-            std::shared_ptr<runtimeTypes::klass::MethodDefinition> childMethod,
-            std::shared_ptr<runtimeTypes::klass::MethodDefinition> parentMethod,
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> childClass,
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> parentClass,
-            const std::string& methodName,
-            const ast::SourceLocation& methodLocation
-        ) const;
-        void validateOverrideReturnType(
-            std::shared_ptr<runtimeTypes::klass::MethodDefinition> childMethod,
-            std::shared_ptr<runtimeTypes::klass::MethodDefinition> parentMethod,
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> childClass,
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> parentClass,
-            const std::string& methodName,
-            const ast::SourceLocation& methodLocation
-        ) const;
+            const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& childClass) const;
 
         // Generic type substitution
         void parseAndStoreTypeSubstitutions(
@@ -207,9 +161,9 @@ namespace vm::compiler::registration
         // ID) to avoid a UAF on lookup.
         std::unordered_map<std::string, ast::ClassNode*> firstClassNodeByName;
 
-        // Classes whose `implements` clause was already checked. Imported files
+        // Classes whose overrides and `implements` clause were already checked. Imported files
         // are linked a second time when their ImportNode is visited, so the
         // post-link check must not run twice for the same class.
-        std::unordered_set<const ast::ClassNode*> implementsValidated;
+        std::unordered_set<const ast::ClassNode*> inheritanceValidated;
     };
 }
