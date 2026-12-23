@@ -26,7 +26,8 @@ namespace optimizer::passes::lombok
             const ast::ClassNode* owner,
             const std::vector<const ast::FieldNode*>& allFields);
 
-        // `public static <Class>Builder builder() { return new <Class>Builder(); }`
+        // `public static <Class>Builder builder() { return new <Class>Builder(); }`;
+        // for a generic class `static <T1> builder(): <Class>Builder<T1>`.
         static std::unique_ptr<ast::MethodNode> buildBuilderFactory(
             const ast::ClassNode* owner);
     };

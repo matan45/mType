@@ -22,7 +22,8 @@ class WithoutMark extends Holder<Apple?> {
 WithMark a = new WithMark(new Apple(1));
 print(a.describe(null));
 print(a.count(new Apple[2]));
-print(a.value.grams);
+Apple? own = a.value;
+if (own != null) { print(own.grams); }
 Holder<Apple> b = new WithoutMark(new Apple(2));
 print(b.describe(new Apple(3)));
 print(b isClassOf Holder<Apple>);

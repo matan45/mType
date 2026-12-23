@@ -9,6 +9,7 @@
 #include "../src/handlers/ReferencesHandler.hpp"
 #include "../src/handlers/RenameHandler.hpp"
 #include "../src/DocumentManager.hpp"
+#include "../src/utils/LspDiagnosticConverter.hpp"
 #include "../../mType/environment/registry/ClassDefinition.hpp"
 #include "../../mType/environment/registry/ClassRegistry.hpp"
 #include "TestFixtures.hpp"
@@ -17,6 +18,27 @@
 #include <vector>
 
 namespace mtype::lsp::test {
+
+namespace {
+
+constexpr const char* kBounded =
+    "interface Named { function name(): string; }\n"
+    "class Pear { }\n"
+    "class Fig implements Named { public function name(): string { return \"fig\"; } }\n"
+    "class Box<T extends Named> { }\n";
+
+// The messages the document's diagnostics carry, one a line, with 1-based lines.
+std::string diagnosticsOf(const std::string& source) {
+    auto docMgr = makeDocManager("file:///bounds.mt", source);
+    std::string text;
+    for (const auto& d : docMgr->getDocument("file:///bounds.mt")->diagnostics) {
+        const auto lsp = toLspDiagnostic(d, "file:///bounds.mt");
+        text += std::to_string(lsp.range.start.line + 1) + ": " + lsp.message + "\n";
+    }
+    return text;
+}
+
+} // namespace
 
 void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
 
@@ -353,6 +375,36 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
             require(cls == nullptr || cls->getParentClass() == nullptr,
                 name + " must stay unlinked (getParentClass() == nullptr)");
         }
+    });
+
+    harness.addTest("MYT-731 a type argument outside its bound is reported at each place", []() {
+        const std::string text = diagnosticsOf(std::string(kBounded)
+            + "class PearBox extends Box<Pear> { }\n"
+            + "class Shelf { private Box<Pear>[]? row; }\n");
+        const std::string violation = "Type argument 'Pear' of 'Box<Pear>' does not satisfy 'T extends Named'";
+        require(text.find("5: " + violation) != std::string::npos, "extends clause not reported: " + text);
+        require(text.find("6: " + violation) != std::string::npos, "field type not reported: " + text);
+    });
+
+    harness.addTest("MYT-731 type arguments inside their bounds are silent", []() {
+        const std::string text = diagnosticsOf(std::string(kBounded)
+            + "class FigBox extends Box<Fig> { }\n"
+            + "class Open<U extends Named> extends Box<U> { private Box<Fig?>? inner; }\n");
+        require(text.find("does not satisfy") == std::string::npos, "unexpected: " + text);
+    });
+
+    harness.addTest("MYT-731 bounds are not checked while an import is unresolved", []() {
+        const std::string text = diagnosticsOf("import { Nope } from \"./Nope.mt\";\n" + std::string(kBounded)
+            + "class PearBox extends Box<Pear> { }\n");
+        require(text.find("does not satisfy") == std::string::npos, "unexpected: " + text);
+    });
+
+    harness.addTest("MYT-727 a nested ? does not hide an implemented method", []() {
+        const std::string text = diagnosticsOf(
+            "class Apple { }\nclass Bag<T> { }\n"
+            "interface Sink<T> { function take(T x): void; }\n"
+            "class Eat implements Sink<Bag<Apple?>> { public function take(Bag<Apple> x): void { } }\n");
+        require(text.find("take") == std::string::npos, "unexpected: " + text);
     });
 }
 

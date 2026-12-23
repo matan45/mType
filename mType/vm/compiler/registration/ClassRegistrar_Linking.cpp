@@ -46,7 +46,6 @@ namespace vm::compiler::registration
                 classDef->setParentClass(parentDef);
 
                 ::validation::AnnotationValidator::validateClassAnnotations(classDef, environment);
-                validateMethodOverrides(classDef, parentDef, classNode);
 
                 // MYT-50: run missing-@Override checker for implicit-Object parents.
                 if (compiler_) {
@@ -103,7 +102,6 @@ namespace vm::compiler::registration
             validateInheritanceDepth(className, classNode->getLocation());
 
             ::validation::AnnotationValidator::validateClassAnnotations(classDef, environment);
-            validateMethodOverrides(classDef, parentDef, classNode);
 
             // MYT-50: missing-@Override warnings; checker is read-only and
             // skips classes without a parent, so it's safe once linked.

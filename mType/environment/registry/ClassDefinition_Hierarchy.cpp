@@ -1,35 +1,12 @@
 #include "ClassDefinition.hpp"
 #include <algorithm>
 #include <set>
-#include "SignatureUtils.hpp"
-#include "../../types/TypeConversionUtils.hpp"
+#include "OverrideSignature.hpp"
 #include "../../types/TypeSubstitutionService.hpp"
 #include "../../vm/MethodSignature.hpp"
 
 namespace runtimeTypes::klass
 {
-    namespace
-    {
-        // The parameter types of `method` with `bindings` applied, without
-        // spaces and `?`. A generic method's own type parameters are not
-        // told apart from the class's, so its signature stays as declared.
-        std::string canonicalSignature(const MethodDefinition& method,
-                                       const std::unordered_map<std::string, std::string>& bindings,
-                                       const ::types::TypeSubstitutionService& substitution)
-        {
-            const bool substitute = !bindings.empty() && method.getGenericTypeParameters().empty();
-            std::string signature;
-            const auto& params = method.getParametersWithTypes();
-            for (const auto& [name, type] : params) {
-                if (name == "this") continue;
-                const std::string declared = ::types::TypeConversionUtils::getTypeDisplayName(type);
-                signature += substitute ? substitution.resolveGenericType(declared, bindings) : declared;
-                signature += ";";
-            }
-            return SignatureUtils::withoutNullability(::types::TypeConversionUtils::canonicalTypeName(signature));
-        }
-    }
-
     bool ClassDefinition::isSubclassOf(const std::string& className) const
     {
         if (parentClassName == className) {
@@ -238,31 +215,26 @@ namespace runtimeTypes::klass
 
         // MYT-499: `take(T[])` of a `Tray<T>` is overridden by `take(Apple[])` of
         // a `Tray<Apple>` subclass. Its declared signature differs, so it used
-        // to stay a candidate and made `a.take(xs)` ambiguous.
+        // to stay a candidate and made `a.take(xs)` ambiguous. The same holds
+        // for a nested `?` and a renamed method type parameter (MYT-732).
         const auto levels = ancestorTypeBindings();
         size_t level = 0;
-        const ::types::TypeSubstitutionService substitution;
         std::set<std::string> overridden;  // signatures declared below `parent`
         for (const auto& overload : localOverloads) {
-            overridden.insert(canonicalSignature(*overload, {}, substitution));
+            overridden.insert(OverrideSignature::ignoringNullability(OverrideSignature::of(*overload)));
         }
 
         auto parent = getParentClass();
         while (parent) {
-            const std::unordered_map<std::string, std::string> bindings =
-                level < levels.size() ? levels[level] : std::unordered_map<std::string, std::string>{};
+            const OverrideSignature::Bindings bindings =
+                level < levels.size() ? levels[level] : OverrideSignature::Bindings{};
             ++level;
-            auto parentOverloads = parent->getAllInstanceMethodOverloads(methodName);
             std::vector<std::string> declaredHere;
-            for (const auto& overload : parentOverloads) {
-                const std::string bound = canonicalSignature(*overload, bindings, substitution);
+            for (const auto& overload : parent->getAllInstanceMethodOverloads(methodName)) {
+                const std::string bound =
+                    OverrideSignature::ignoringNullability(OverrideSignature::of(*overload, bindings));
                 declaredHere.push_back(bound);
-                const bool usesTypeParameters = bound != canonicalSignature(*overload, {}, substitution);
-                if (usesTypeParameters && overridden.count(bound)) {
-                    continue;
-                }
-                std::string sig = getSignature(overload);
-                if (seenSignatures.insert(sig).second) {
+                if (overridden.count(bound) == 0 && seenSignatures.insert(getSignature(overload)).second) {
                     allOverloads.push_back(overload);
                 }
             }

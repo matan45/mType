@@ -32,8 +32,8 @@ namespace parser
         [[nodiscard]] static token::TokenType compoundToBinaryOperator(token::TokenType compoundOp);
 
         /// @brief Whether a parsed type argument keeps its `?`. Inheritance
-        /// clauses do (MYT-499: `implements Sink<Apple?>` binds T to `Apple?`);
-        /// `new` and constraints drop it.
+        /// clauses and `new` do (MYT-499, MYT-727: `implements Sink<Apple?>`
+        /// binds T to `Apple?`); constraints drop it.
         enum class NullableArguments { Drop, Keep };
 
         /// @brief Parse a comma-separated list of interfaces, optionally with

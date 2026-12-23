@@ -4,10 +4,9 @@
 // Limits, one per line of output:
 //   line 2: `Int` implements Comparable<Int> since MYT-576 (this tripwire
 //           printed `false` before).
-//   line 5: `isClassOf Comparable<T>` inside generic code is false even for a
-//           Comparable<Money> element: the target `Comparable<T>` is not
-//           substituted. A runtime guard in Stream.sorted() must test the raw
-//           `Comparable`.
+//   line 5: `isClassOf Comparable<T>` inside generic code reads `T` from the
+//           running call, so a Comparable<Money> element answers true (this
+//           tripwire printed `false` before).
 // Design element: natural ordering and Stream.sorted() (MYT-576).
 
 import * from "../../lib/primitives/Int.mt";
@@ -61,7 +60,7 @@ print(wallet.headIsComparableOfT());
 
 // Expected output:
 // 9
-// false
+// true
 // 990
 // true
-// false
+// true

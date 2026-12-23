@@ -1,0 +1,16 @@
+same true false false
+invariant false
+subclass true false
+nullable true
+nested true false
+array true false
+pairs true false
+mixed true false
+interface true false
+both true false
+own true
+match element element pair other
+function true false
+forwarded true false
+made true
+40000

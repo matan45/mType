@@ -110,10 +110,10 @@ namespace vm::compiler::types
             return nullptr;
         }
         const ResolvedMethod resolved = findMethod(receiver, name, isStatic, argCount);
-        // A method with a body is compiled in this program: its own function
-        // metadata answers (the synthesized `equals(Object)` is one, and takes
-        // a literal null by design).
-        if (!resolved.method || resolved.method->getBody())
+        // Also a method with a body: its class may be declared further down, so
+        // that it has no function metadata yet. Such calls were not checked.
+        // The synthesized `equals(Object)` answers false for null by design.
+        if (!resolved.method || resolved.method->isSynthetic())
         {
             return nullptr;
         }

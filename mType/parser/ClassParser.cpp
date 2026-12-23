@@ -917,8 +917,9 @@ namespace parser
 
         if (tokenStream.check(TokenType::LESS))
         {
-            std::string genericsString = ParserUtils::parseNestedGenericExpression(tokenStream);
-            className += genericsString;
+            // MYT-727: with its `?`, or `new Holder<Apple?>().get()` reads as
+            // non-null. The compiled class name leaves it out.
+            className += ParserUtils::parseNestedGenericExpression(tokenStream, ParserUtils::NullableArguments::Keep);
         }
 
         return className;

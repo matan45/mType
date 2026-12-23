@@ -5,6 +5,7 @@
 #include "ParentRelinker.hpp"
 #include "../errors/InheritanceException.hpp"
 #include "../types/RecordedType.hpp"
+#include "../types/TypeConversionUtils.hpp"
 #include <cstddef>
 #include <stdexcept>
 #include "../validation/AnnotationValidator.hpp"

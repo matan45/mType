@@ -17,7 +17,7 @@ class Container<T extends Validator> {
 class NonValidator {
     String data;
 
-    public function NonValidator(String d) {
+    public constructor(String d) {
         data = d;
     }
 }
