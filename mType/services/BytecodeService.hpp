@@ -53,9 +53,9 @@ namespace services
         // program declared later, a library's) is completeDefinitions'.
         void registerDefinitions(const vm::bytecode::BytecodeProgram& program);
 
-        // MYT-718: a library's class and a type of this program may share a
-        // name only when both are classes or both are interfaces.
-        void requireNoLibraryTypeOfOtherKind(const vm::bytecode::BytecodeProgram& program) const;
+        // MYT-718: a type of this program may share its name with a library's
+        // only when both are the same declaration.
+        void requireNoOtherLibraryType(const vm::bytecode::BytecodeProgram& program) const;
 
         // Helper functions for class registration
         void createClassDefinitionsFirstPass(

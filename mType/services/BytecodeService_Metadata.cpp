@@ -7,6 +7,7 @@
 #include "../types/RecordedType.hpp"
 #include "../types/TypeConversionUtils.hpp"
 #include <cstddef>
+#include <optional>
 #include <stdexcept>
 #include "../validation/AnnotationValidator.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
@@ -15,13 +16,35 @@
 #include "../environment/registry/ConstructorDefinition.hpp"
 #include "../environment/registry/InterfaceDefinition.hpp"
 #include "../environment/registry/InterfaceRegistry.hpp"
+#include "../environment/registry/TypeDeclarationClash.hpp"
 #include "../environment/registry/TypeKindClash.hpp"
+#include "../vm/bytecode/DeclarationShape.hpp"
 #include "../types/UnifiedType.hpp"
 #include "../ast/GenericType.hpp"
 #include "../ast/nodes/annotations/AnnotationNode.hpp"
 
 namespace services
 {
+    namespace
+    {
+        using runtimeTypes::klass::DefinitionOrigin;
+        using vm::bytecode::DeclarationShape;
+
+        // The main program's (a .mtc's), declared where its code says.
+        DefinitionOrigin originOf(const vm::bytecode::BytecodeProgram* program,
+                                  const vm::bytecode::BytecodeProgram::ClassMetadata& metadata)
+        {
+            return DefinitionOrigin{std::string(),
+                                    program ? LoadedSourceFiles::ofClass(*program, metadata) : std::string(),
+                                    DeclarationShape::of(metadata)};
+        }
+
+        DefinitionOrigin originOf(const vm::bytecode::BytecodeProgram::InterfaceMetadata& metadata)
+        {
+            return DefinitionOrigin{std::string(), LoadedSourceFiles::ofInterface(metadata), DeclarationShape::of(metadata)};
+        }
+    }
+
     void BytecodeService::registerClassesFromMetadata(
         const std::vector<vm::bytecode::BytecodeProgram::ClassMetadata>& classes,
         const vm::bytecode::BytecodeProgram* program)
@@ -53,23 +76,29 @@ namespace services
         ParentRelinker::relink(*classRegistry);
     }
 
-    void BytecodeService::requireNoLibraryTypeOfOtherKind(const vm::bytecode::BytecodeProgram& program) const
+    void BytecodeService::requireNoOtherLibraryType(const vm::bytecode::BytecodeProgram& program) const
     {
+        using environment::registry::TypeDeclarationClash;
         using environment::registry::TypeKindClash;
-        const auto check = [this](const std::string& name, TypeKindClash::Kind kind)
+        const auto check = [](const std::optional<std::string>& clash)
         {
-            if (const auto clash = TypeKindClash::withLibrary(*environment, name, kind))
-            {
-                throw std::runtime_error("Symbol conflict: " + *clash);
-            }
+            if (clash) throw std::runtime_error("Symbol conflict: " + *clash);
         };
-        for (const auto& classMeta : program.getClasses()) check(classMeta.name, TypeKindClash::Kind::Class);
-        for (const auto& ifaceMeta : program.getInterfaces()) check(ifaceMeta.name, TypeKindClash::Kind::Interface);
+        for (const auto& classMeta : program.getClasses())
+        {
+            check(TypeKindClash::withLibrary(*environment, classMeta.name, TypeKindClash::Kind::Class));
+            check(TypeDeclarationClash::ofClass(*environment, classMeta.name, originOf(&program, classMeta)));
+        }
+        for (const auto& ifaceMeta : program.getInterfaces())
+        {
+            check(TypeKindClash::withLibrary(*environment, ifaceMeta.name, TypeKindClash::Kind::Interface));
+            check(TypeDeclarationClash::ofInterface(*environment, ifaceMeta.name, originOf(ifaceMeta)));
+        }
     }
 
     void BytecodeService::registerDefinitions(const vm::bytecode::BytecodeProgram& program)
     {
-        requireNoLibraryTypeOfOtherKind(program);
+        requireNoOtherLibraryType(program);
         registerAnnotationsFromMetadata(program.getAnnotationDeclarations());
         registerInterfacesFromMetadata(program.getInterfaces());
         registerClassesFromMetadata(program.getClasses(), &program);
@@ -128,8 +157,7 @@ namespace services
 
             interfaceDef->setFinal(ifaceMeta.isFinal);
             // MYT-556: the main program's (a .mtc's); no code records its file.
-            interfaceDef->setOrigin(runtimeTypes::klass::DefinitionOrigin{
-                std::string(), LoadedSourceFiles::ofInterface(ifaceMeta)});
+            interfaceDef->setOrigin(originOf(ifaceMeta));
 
             for (const auto& methodMeta : ifaceMeta.methods) {
                 auto signature = LoadedDefinitionFacts::interfaceMethod(methodMeta);  // MYT-612
@@ -157,8 +185,7 @@ namespace services
                 LoadedDefinitionFacts::typeParameters(classMeta.genericParameters, classMeta.genericParameterBounds));
             LoadedDefinitionFacts::applyClass(*classDef, classMeta);
             // MYT-556: the main program's, declared where its code says.
-            classDef->setOrigin(runtimeTypes::klass::DefinitionOrigin{
-                std::string(), program ? LoadedSourceFiles::ofClass(*program, classMeta) : std::string()});
+            classDef->setOrigin(originOf(program, classMeta));
 
             if (!classMeta.parentClassName.empty())
             {
