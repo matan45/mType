@@ -119,6 +119,7 @@ namespace vm::compiler
         // The AST compiled before is freed: nothing may still name its nodes.
         typeDeclarations.forgetNodes();
         classRegistrar.beginProgram();
+        interfacesInProgram.clear();
         context.resolvedFunctionCallTypes.clear();
 
         // First, register all native functions from the environment
@@ -296,7 +297,11 @@ namespace vm::compiler
 
         if (auto interfaceNode = dynamic_cast<ast::nodes::classes::InterfaceNode*>(node))
         {
-            program.addInterface(registration::interfaceMetadata(*interfaceNode, environment));
+            // Its file is reached again through another import, and when it is compiled.
+            if (interfacesInProgram.insert(interfaceNode).second)
+            {
+                program.addInterface(registration::interfaceMetadata(*interfaceNode, environment));
+            }
             return;
         }
 
