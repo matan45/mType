@@ -258,7 +258,7 @@ namespace vm::compiler::overload
             std::string fromTypeName = ::types::TypeConversionUtils::getTypeDisplayName(from.basicType);
             std::string boxClassName = catalog.getBoxClassName(fromTypeName);
 
-            if (to.isClass() && boxClassName == to.getClassName()) {
+            if (to.isClass() && boxClassName == ::types::TypeConversionUtils::stripNullable(to.getClassName())) {
                 return ConversionType::AUTO_BOXING;
             }
         }

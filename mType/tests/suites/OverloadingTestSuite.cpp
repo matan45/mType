@@ -228,5 +228,8 @@ namespace tests::testSuite
 
         addOutputVerificationTest("JIT Call Of Another Overload",
                         passPath + "jitCallOfOtherOverload.mt");
+
+        addOutputVerificationTest("Primitive Argument For A Nullable Box",
+                        passPath + "primitiveForNullableBox.mt");
     }
 }
