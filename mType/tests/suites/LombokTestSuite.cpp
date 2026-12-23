@@ -186,6 +186,8 @@ namespace tests::testSuite
                             passPath + "myt728_generic_constructor_pass.mt");
         addOutputVerificationTest("MYT-728 Accessors, toString and equality of a generic class",
                                   passPath + "myt728_generic_accessors_pass.mt");
+        addOutputVerificationTest("MYT-728 Equality of a generic class",
+                                  passPath + "myt728_generic_equality_pass.mt");
         addOutputVerificationTest("MYT-728 Builder of a generic class",
                                   passPath + "myt728_generic_builder_pass.mt");
         addMtcRoundTripTest("MYT-728 Builder of a generic class (.mtc)",
@@ -198,6 +200,10 @@ namespace tests::testSuite
                                   passPath + "myt728_generic_import_pass.mt");
         addOutputVerificationTest("MYT-728 Accessors of a generic class in a hot function",
                                   passPath + "myt728_generic_hot_pass.mt");
+        addTestFromFile("MYT-728 @Data on a generic child of a parent with its own equality",
+                        errorPath + "myt728_generic_equality_conflict_error.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Class 'Child' inherits from 'Base' which declares its own hashCode/equals");
         addTestFromFile("MYT-728 Null for a non-null field of a generic class",
                         errorPath + "myt728_null_to_non_null_field_error.mt",
                         TestType::ERROR_EXPECTED,

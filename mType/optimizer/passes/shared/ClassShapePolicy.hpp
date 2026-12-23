@@ -19,7 +19,7 @@
 namespace optimizer::passes::shared
 {
     // Class shapes both synthesis passes skip: abstract / value. (Structural
-    // equality skips generic classes too, MYT-728.)
+    // equality also skips a generic class that does not ask for it, MYT-728.)
     inline bool isSkippableShape(const ast::ClassNode* node)
     {
         return node->isAbstract() || node->isValueClass();

@@ -117,8 +117,7 @@ namespace optimizer::passes
             // automatic synthesis so their value-equality semantics are
             // unchanged. Parameterized-generic fields fall back to the slow
             // Object native in both tiers.
-            const bool eqRequested = classNode->hasAnnotation("Data") ||
-                                     classNode->hasAnnotation("EqualsAndHashCode");
+            const bool eqRequested = StructuralEqualityPolicy::requestsEquality(classNode);
             if (!StructuralEqualityPolicy::allFieldsSafeForSynthesis(ownFields, eqRequested))
             {
                 return {false, false};

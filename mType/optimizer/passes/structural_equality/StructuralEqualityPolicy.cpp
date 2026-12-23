@@ -40,9 +40,15 @@ namespace optimizer::passes::structural_equality
         return findMethod(node, "equals", 1, /*skipSynthetic*/ false) != nullptr;
     }
 
+    bool StructuralEqualityPolicy::requestsEquality(const ast::ClassNode* node)
+    {
+        return node->hasAnnotation("Data") || node->hasAnnotation("EqualsAndHashCode");
+    }
+
     bool StructuralEqualityPolicy::isShapeSkippable(const ast::ClassNode* node)
     {
-        return shared::isSkippableShape(node) || node->isGeneric();
+        // MYT-728: a generic class gets equality only when it asks for it.
+        return shared::isSkippableShape(node) || (node->isGeneric() && !requestsEquality(node));
     }
 
     std::vector<const ast::FieldNode*>
@@ -165,7 +171,7 @@ namespace optimizer::passes::structural_equality
         const ClassRegistry& registry)
     {
         if (declaresHashCode(node) || declaresEquals(node)) return false;
-        if (node->hasAnnotation("Data") || node->hasAnnotation("EqualsAndHashCode")) return false;
+        if (requestsEquality(node)) return false;
         if (!collectOwnInstanceFields(node).empty()) return false;
         return findEqualityDeclaringAncestor(node, registry).first != nullptr;
     }

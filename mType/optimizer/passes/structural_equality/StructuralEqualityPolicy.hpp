@@ -15,7 +15,7 @@ namespace optimizer::passes::structural_equality
     // Skip rules (any one disqualifies):
     //   - Abstract classes (no instances)
     //   - Value classes (already covered by primitive-protocol JIT fast path)
-    //   - Generic classes (deferred to Phase 1.5)
+    //   - Generic classes without @Data / @EqualsAndHashCode
     //   - Class with zero instance fields after walking parents
     //   - Class already declares the method (handled per-method, independently)
     //   - Parent declares hashCode or equals, child declares neither and adds
@@ -46,7 +46,10 @@ namespace optimizer::passes::structural_equality
         static bool hasAnyHashCode(const ast::ClassNode* node);
         static bool hasAnyEquals(const ast::ClassNode* node);
 
-        // Skip-by-class-shape: abstract / value / generic.
+        // True iff the class asks for equality: @Data or @EqualsAndHashCode.
+        static bool requestsEquality(const ast::ClassNode* node);
+
+        // Skip-by-class-shape: abstract / value / generic without a request.
         static bool isShapeSkippable(const ast::ClassNode* node);
 
         // Returns the class's own declared instance (non-static) fields, in
