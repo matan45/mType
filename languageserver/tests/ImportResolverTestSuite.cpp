@@ -213,12 +213,19 @@ void registerSummaryTests(LspTestHarness& harness) {
 }
 
 // MYT-426 — a watched-file event refreshes only what it can affect.
-// The diagnostics of main.mt about circular imports, as "line:message".
+// The diagnostics of main.mt about circular imports, as "code line:message" and
+// the file and line of the import that closes the circle if it is another one.
 std::vector<std::string> circularImports(const Document& doc) {
     std::vector<std::string> found;
     for (const auto& diagnostic : doc.diagnostics) {
         if (diagnostic.message.find("Circular import") == std::string::npos) continue;
-        found.push_back(std::to_string(diagnostic.primarySpan.start.getLine()) + ":" + diagnostic.message);
+        std::string text = std::string(diagnostic.code->id) + " " +
+                           std::to_string(diagnostic.primarySpan.start.getLine()) + ":" + diagnostic.message;
+        for (const auto& closing : diagnostic.secondarySpans) {
+            text += " " + std::filesystem::path(closing.start.getFilename()).filename().string() + ":" +
+                    std::to_string(closing.start.getLine());
+        }
+        found.push_back(text);
     }
     return found;
 }
@@ -251,7 +258,7 @@ void registerCircularImportTests(LspTestHarness& harness) {
     harness.addTest("circular import of two files is reported", []() {
         requireCircularImport({{"main.mt", "import {B} from \"./b.mt\";\nclass A {}\n"},
                                {"b.mt", "import {A} from \"./main.mt\";\nclass B {}\n"}},
-            "1:Circular import detected: ./b.mt");
+            "MT-E7001 1:Circular import detected: ./b.mt");
     });
 
     harness.addTest("circular import of three files is reported at the import that leads there", []() {
@@ -260,19 +267,19 @@ void registerCircularImportTests(LspTestHarness& harness) {
                                {"a.mt", "import {B} from \"./b.mt\";\nclass A {}\n"},
                                {"b.mt", "import {C} from \"./c.mt\";\nclass B {}\n"},
                                {"c.mt", "import {A} from \"./a.mt\";\nclass C {}\n"}},
-            "2:Circular import detected: ./a.mt");
+            "MT-E7001 2:Circular import detected: ./a.mt c.mt:1");
     });
 
     harness.addTest("a file that imports itself is reported", []() {
         requireCircularImport({{"main.mt", "import {A} from \"./main.mt\";\nclass A {}\n"}},
-            "1:Circular import detected: ./main.mt");
+            "MT-E7001 1:Circular import detected: ./main.mt");
     });
 
     harness.addTest("circular import through a library folder is reported", []() {
         requireCircularImport({{"main.mt", "import {A} from \"A.mt\";\n"},
                                {"library/A.mt", "import {B} from \"B.mt\";\nclass A {}\n"},
                                {"library/B.mt", "import {A} from \"A.mt\";\nclass B {}\n"}},
-            "1:Circular import detected: A.mt");
+            "MT-E7001 1:Circular import detected: A.mt B.mt:1");
     });
 
     harness.addTest("circular import through mt_modules is reported", []() {
@@ -281,7 +288,7 @@ void registerCircularImportTests(LspTestHarness& harness) {
                                {"mt_modules/@two/mtpkg.json", "{\"name\":\"two\",\"version\":\"1.0.0\",\"sourceDir\":\"src\"}\n"},
                                {"mt_modules/@one/src/A.mt", "import {B} from \"@two/B.mt\";\nclass A {}\n"},
                                {"mt_modules/@two/src/B.mt", "import {A} from \"@one/A.mt\";\nclass B {}\n"}},
-            "1:Circular import detected: @one/A.mt");
+            "MT-E7001 1:Circular import detected: @one/A.mt B.mt:1");
     });
 
     harness.addTest("a diamond of imports is not circular", []() {
