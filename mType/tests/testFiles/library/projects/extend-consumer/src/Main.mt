@@ -103,6 +103,12 @@ class MainNode extends LibNode {
     }
 }
 
+// Outside a class: `print` is an overload lookup among the registered functions,
+// which a linked library must not take part in with its own list of natives.
+function report(string line): void {
+    print(line);
+}
+
 @EntryPoint
 class App {
     public static function main(string[] args): void {
@@ -137,7 +143,7 @@ class App {
         GrandCounter g = new GrandCounter(1);
         g.bump();
         g.bump();
-        print("methods: " + g.value());
+        report("methods: " + g.value());
     }
 
     public static function abstractParent(): void {

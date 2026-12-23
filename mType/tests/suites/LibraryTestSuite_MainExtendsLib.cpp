@@ -149,6 +149,19 @@ namespace tests::testSuite
                             "Field 'x' not found on class 'MainNode'");
         }
 
+        // `mType --build` (one .mtc per source): the packages' classes are known
+        // to the compiler, as in an exe build.
+        void checkBuildLinksPackages()
+        {
+            RemoveOnExit cleanup;
+            installExtendLibraries(cleanup);
+            auto config = project::ProjectConfigParser().parse(kProjects + "extend-consumer/ExtendConsumer.mtproj");
+            require(config != nullptr, "cannot parse ExtendConsumer.mtproj");
+            cleanup.paths.push_back(fs::path(config->projectRoot) / config->output.directory);
+            const auto result = project::ProjectBuilder().build(*config);
+            require(result.success, "--build should compile a class that extends a package's class");
+        }
+
         void checkUnloadIsRefused(ScriptInterpreter& interp)
         {
             const fs::path consumerRoot = kProjects + "reflect-consumer";
@@ -183,6 +196,8 @@ namespace tests::testSuite
             addInterpreterCallbackTest("MYT-719 Field removed from the library: " + method, "",
                 [method](ScriptInterpreter& interp) { checkRemovedBaseField(interp, method); });
         }
+        addCallbackTest("MYT-719 Project build links its packages", "",
+                        [](ScriptAPI&) { checkBuildLinksPackages(); });
         addInterpreterCallbackTest("MYT-719 Unload refused while a main class extends the library", "",
                                    checkUnloadIsRefused);
     }

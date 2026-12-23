@@ -311,6 +311,10 @@ namespace project::mtclib
         for (const auto& [name, funcMeta] : program.getFunctions()) {
             // Skip internal/compiler-generated functions
             if (name.find("__") == 0) continue;
+            // A program lists the natives it was compiled against, without
+            // their parameters: a stub would hide the real `print` from a
+            // call outside a class.
+            if (funcMeta.isNative) continue;
             // Skip if not in filter (when filter is active)
             if (!filter.empty() && filter.find(name) == filter.end()) continue;
             // Skip if already registered
