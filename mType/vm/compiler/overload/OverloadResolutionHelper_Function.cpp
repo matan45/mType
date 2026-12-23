@@ -1,6 +1,7 @@
 #include "OverloadResolutionHelper.hpp"
 #include <cstddef>
 #include "OverloadResolver.hpp"
+#include "OwnFunctionOverloads.hpp"
 #include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../errors/NoMatchingOverloadException.hpp"
 #include "../../../errors/AmbiguousCallException.hpp"
@@ -24,7 +25,9 @@ namespace vm::compiler::overload
             return functionName;
         }
 
-        auto overloads = funcRegistry->getAllFunctionOverloads(functionName);
+        const auto overloads = OwnFunctionOverloads::forCall(
+            funcRegistry->getAllFunctionOverloads(functionName),
+            [&] { return inferArgumentTypes(arguments); }, location, *ctx.env);
 
         if (overloads.empty())
         {

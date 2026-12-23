@@ -277,6 +277,36 @@ namespace tests::testSuite
                     std::to_string(cycles.size()));
         });
 
+        // The compiler rejects these programs; the graph shows where they
+        // import in a circle.
+        addCallbackTest("Cycle: three files that import each other", "",
+            [](services::ScriptAPI&)
+        {
+            auto graph = buildGraphFromDir("cycle");
+            if (graph.nodeCount() != 4 || graph.edgeCount() != 4)
+                throw std::runtime_error(
+                    "Expected 4 nodes and 4 edges, got " + std::to_string(graph.nodeCount()) +
+                    " and " + std::to_string(graph.edgeCount()));
+
+            auto cycles = graph.findCycles();
+            if (cycles.size() != 1 || cycles[0].size() != 3)
+                throw std::runtime_error("Expected one cycle of 3 files");
+
+            const std::string user = findNodeByName(graph, "user.mt");
+            if (std::find(cycles[0].begin(), cycles[0].end(), user) != cycles[0].end())
+                throw std::runtime_error("user.mt only imports the cycle");
+        });
+
+        addCallbackTest("Cycle: a file that imports itself", "",
+            [](services::ScriptAPI&)
+        {
+            auto graph = buildGraphFromDir("selfImport");
+            auto cycles = graph.findCycles();
+            if (cycles.size() != 1 || cycles[0].size() != 1)
+                throw std::runtime_error(
+                    "Expected one cycle of 1 file, got " + std::to_string(cycles.size()) + " cycles");
+        });
+
         addCallbackTest("Diamond: topological order is valid", "",
             [](services::ScriptAPI&)
         {

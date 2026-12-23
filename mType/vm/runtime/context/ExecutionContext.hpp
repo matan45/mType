@@ -106,6 +106,9 @@ namespace vm::runtime
         // the indices after it (utils::resolveLambdaProgram checks it).
         const vm::bytecode::BytecodeProgram* definingProgram = nullptr;
         size_t definingProgramIndex = 0;
+        // Its id, which no other program gets: a library loaded later can be
+        // at an unloaded one's address. 0 when definingProgram is null.
+        uint32_t definingProgramId = 0;
         // MYT-612: captures taken by value when the lambda was created: a
         // variable declared in a loop around it, which is a new variable on
         // every iteration and is not assigned once the lambda exists.

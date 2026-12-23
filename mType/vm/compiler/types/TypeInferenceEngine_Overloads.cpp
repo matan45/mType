@@ -11,6 +11,7 @@
 #include "../../../environment/registry/TypeCatalog.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../overload/OverloadResolver.hpp"
+#include "../overload/OwnFunctionOverloads.hpp"
 #include "UnqualifiedCallTarget.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 
@@ -97,11 +98,14 @@ namespace vm::compiler::types
         using Overloads = std::vector<std::shared_ptr<runtimeTypes::global::FunctionDefinition>>;
         const std::string& name = funcCall->getImportedName();
         const auto registry = environment->getFunctionRegistry();
-        const Overloads overloads = registry ? registry->getAllFunctionOverloads(name) : Overloads{};
-        if (overloads.size() < 2)
+        const Overloads declared = registry ? registry->getAllFunctionOverloads(name) : Overloads{};
+        if (declared.size() < 2)
         {
             return name;
         }
+        const Overloads overloads = overload::OwnFunctionOverloads::forCall(
+            declared, [&] { return inferArgumentParameterTypes(funcCall->getArguments()); },
+            funcCall->getLocation(), *environment);
         const size_t explicitTypeArguments = funcCall->getGenericTypeArguments().size();
         Overloads preferred;
         Overloads generic;
@@ -131,7 +135,10 @@ namespace vm::compiler::types
                 const std::string signature = rk::SignatureUtils::generateTypeSignature(
                     result.selectedOverload->getParameters());
                 const std::string mangled = signature.empty() ? name : name + "/" + signature;
-                return program.getFunction(mangled) ? mangled : name;
+                // A library's function has no metadata here: the bare name would
+                // give the type of the program's own (MYT-718).
+                const bool named = result.selectedOverload->isFromLibrary() || program.getFunction(mangled);
+                return named ? mangled : name;
             }
         }
         return name;

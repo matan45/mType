@@ -6,6 +6,7 @@
 #include "../ast/nodes/classes/ClassNode.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../environment/registry/FunctionDefinition.hpp"
+#include "../util/CircularImport.hpp"
 #include <stdexcept>
 
 namespace services
@@ -49,7 +50,7 @@ namespace services
             // Check for circular imports
             if (importManager->isBeingEvaluated(resolvedPath))
             {
-                throw std::runtime_error("Circular import detected: " + filePath);
+                throw std::runtime_error(util::circularImportMessage(filePath));
             }
 
             // Mark as being evaluated

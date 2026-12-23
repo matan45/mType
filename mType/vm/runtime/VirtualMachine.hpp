@@ -14,6 +14,8 @@
 #include "../../value/ValueType.hpp"
 #include "../../environment/Environment.hpp"
 #include "context/ExecutionContext.hpp"
+#include "context/NativeCallbacks.hpp"
+#include "context/SavedCallStacks.hpp"
 #include "stack/StackManager.hpp"
 #include "utils/FunctionOwner.hpp"
 #include "utils/NativeStack.hpp"
@@ -82,6 +84,8 @@ namespace runtimeTypes::klass {
 
 namespace vm::runtime
 {
+    struct SuspendedBody;
+
     /**
      * Stack-based virtual machine for executing bytecode
      * Provides high-performance execution of compiled mType programs
@@ -292,15 +296,24 @@ namespace vm::runtime
         // Called after the inner frame has been pushed and instructionPointer
         // is set to the body start. Runs the inner loop in interop async mode;
         // on suspension, registers a continuation on the awaited promise that
-        // restores the inner frame state and re-enters this driver, eventually
+        // puts the body's frames back and re-enters this driver, eventually
         // settling `outerPromise` when the body fully completes (or throws).
         // Returns immediately after the first suspension or upon completion.
-        void driveAsyncInvocation(
-            std::shared_ptr<value::AsyncPromiseValue> outerPromise,
-            size_t outerSavedIP,
-            std::vector<CallFrame> outerSavedCallStack,
-            size_t outerSavedFinally,
-            size_t frameBase);
+        // (VirtualMachineAsyncInterop.cpp)
+        struct NestedEntry;
+        void driveAsyncInvocation(std::shared_ptr<value::AsyncPromiseValue> outerPromise, const NestedEntry& entry);
+        // Runs the body's frames, those above `targetDepth`, until they
+        // return, an await suspends them or an exception leaves them.
+        void runAsyncBody(size_t targetDepth);
+        // Takes the body's frames and operands off the stacks.
+        std::shared_ptr<SuspendedBody> putBodyAside(const NestedEntry& entry);
+        void resumeWhenSettled(const std::shared_ptr<value::AsyncPromiseValue>& outerPromise,
+                               const std::shared_ptr<value::AsyncPromiseValue>& awaited,
+                               std::shared_ptr<SuspendedBody> body);
+        // `resolved`: the awaited value; null when interopPendingRejection
+        // holds the rejection.
+        void resumeBody(const std::shared_ptr<value::AsyncPromiseValue>& outerPromise,
+                        SuspendedBody& body, const value::Value* resolved);
 
     public:
         value::Value invokeMethod(std::shared_ptr<runtimeTypes::klass::ObjectInstance> instance,
@@ -385,6 +398,12 @@ namespace vm::runtime
         [[nodiscard]] bool removeLoadedProgram(const bytecode::BytecodeProgram* prog);
         // Whether a call into `prog` is on the call stack.
         bool isProgramRunning(const bytecode::BytecodeProgram* prog) const;
+        // Whether an async call that waits has to return into `prog`.
+        bool isProgramSuspended(const bytecode::BytecodeProgram* prog) const;
+        // The callbacks natives keep to call later. A native that stores a
+        // script callback stores what keep() returns.
+        NativeCallbacks& getNativeCallbacks() { return nativeCallbacks; }
+        const NativeCallbacks& getNativeCallbacks() const { return nativeCallbacks; }
         // The index of `prog` among the loaded programs; the running frame's
         // when it is not one of them.
         size_t indexOfProgram(const bytecode::BytecodeProgram* prog) const;
@@ -494,9 +513,6 @@ namespace vm::runtime
         // and drops a pending finally-exception a popped frame owned.
         void restoreNestedEntry(const NestedEntry& entry);
         void popFramesTo(size_t depth) noexcept;
-        // The frames below `depth`, for the async driver, which swaps whole
-        // call stacks across awaits.
-        std::vector<CallFrame> callStackPrefix(size_t depth) const;
 
         // The same for the mini-interpreter (runJitMiniInterpret), which
         // handles a user exception only when the frame it started has a
@@ -850,6 +866,8 @@ namespace vm::runtime
         void forgetStaticInitializers(const bytecode::BytecodeProgram& prog);
         void releaseRetiredState();
         std::vector<std::shared_ptr<const void>> retained;
+        SavedCallStacks savedCallStacks;
+        NativeCallbacks nativeCallbacks;
 
         // Pushes the receiver (when there is one), the arguments and the
         // callee's remaining local slots, then the call frame (with the

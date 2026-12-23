@@ -271,6 +271,9 @@ namespace vm::runtime
             frame.releaseStackObjects();
         }
         callStack.clear();
+        // Async calls that wait would resume in programs that are gone.
+        savedState.reset();
+        savedCallStacks.abandonAll();
         instructionPointer = 0;
         stats = ExecutionStats{};
 

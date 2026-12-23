@@ -74,14 +74,26 @@ void MtFileWalkerTestSuite::registerTests(LspTestHarness& harness) {
         tmpDir.createFile("bin/output.mt", "class Output {}");
         tmpDir.createFile("build/gen.mt", "class Gen {}");
 
-        auto files = utils::MtFileWalker::findMtFiles(tmpDir.path());
+        // By file: the workspace itself may lie below a folder of that name.
+        const auto files = utils::MtFileWalker::findMtFiles(tmpDir.path());
+        require(files.size() == 1 && PathText::toPath(files[0]).filename() == "src.mt",
+            "only src.mt should be found, got " + std::to_string(files.size()) + " files");
+    });
 
-        for (const auto& f : files) {
-            require(f.find("/bin/") == std::string::npos && f.find("\\bin\\") == std::string::npos,
-                "should skip bin directory");
-            require(f.find("/build/") == std::string::npos && f.find("\\build\\") == std::string::npos,
-                "should skip build directory");
-        }
+    harness.addTest("a workspace below a folder called build is scanned", []() {
+        TempDir tmpDir;
+        tmpDir.createFile("build/bin/.cache/project/src.mt", "class Src {}");
+        tmpDir.createFile("build/bin/.cache/project/build/gen.mt", "class Gen {}");
+        const fs::path root = PathText::toPath(tmpDir.path()) / "build" / "bin" / ".cache" / "project";
+        const std::string workspace = PathText::toUtf8(root);
+
+        const auto files = utils::MtFileWalker::findMtFiles(workspace);
+        require(files.size() == 1 && PathText::toPath(files[0]).filename() == "src.mt",
+            "only src.mt should be found, got " + std::to_string(files.size()) + " files");
+        require(utils::MtFileWalker::isWorkspaceFile(workspace, PathText::toUtf8(root / "src.mt")),
+            "src.mt is a workspace file");
+        require(!utils::MtFileWalker::isWorkspaceFile(workspace, PathText::toUtf8(root / "build" / "gen.mt")),
+            "build/gen.mt is not");
     });
 
     harness.addTest("results are sorted", []() {

@@ -19,28 +19,6 @@ namespace ast::utils
             return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '$';
         }
 
-        // `text` without spaces, each name in `names` replaced by its meaning.
-        std::string spelled(const std::string& text, const Names& names)
-        {
-            std::string result;
-            for (size_t i = 0; i < text.size();)
-            {
-                size_t end = i;
-                while (end < text.size() && isNameChar(text[end])) ++end;
-                if (end == i)
-                {
-                    if (text[i] != ' ') result += text[i];
-                    ++i;
-                    continue;
-                }
-                const std::string name = text.substr(i, end - i);
-                const auto it = names.find(name);
-                result += it == names.end() ? name : it->second;
-                i = end;
-            }
-            return result;
-        }
-
         // The type parameters as "#0", "#1", ... behind `prefix`.
         void addTypeParameters(Names& names, const std::vector<GenericTypeParameter>& parameters,
                                const std::string& prefix)
@@ -57,14 +35,35 @@ namespace ast::utils
             std::string shape = method.getName() + "<" + std::to_string(method.getGenericTypeParameters().size()) + ">(";
             for (const auto& [name, type] : method.getGenericParameters())
             {
-                shape += (type ? spelled(type->toString(), names) : "void") + ",";
+                shape += (type ? InterfaceShape::spelled(type->toString(), names) : "void") + ",";
             }
             const auto returned = method.getGenericReturnType();
-            shape += "):" + spelled(returned ? returned->toString()
-                                             : ::types::TypeConversionUtils::getTypeDisplayName(method.getReturnType()),
-                                    names);
+            const std::string returnType = returned
+                ? returned->toString() : ::types::TypeConversionUtils::getTypeDisplayName(method.getReturnType());
+            shape += "):" + InterfaceShape::spelled(returnType, names);
             return method.getIsAsync() ? "async " + shape : shape;
         }
+    }
+
+    std::string InterfaceShape::spelled(const std::string& type, const Names& names)
+    {
+        std::string result;
+        for (size_t i = 0; i < type.size();)
+        {
+            size_t end = i;
+            while (end < type.size() && isNameChar(type[end])) ++end;
+            if (end == i)
+            {
+                if (type[i] != ' ') result += type[i];
+                ++i;
+                continue;
+            }
+            const std::string name = type.substr(i, end - i);
+            const auto it = names.find(name);
+            result += it == names.end() ? name : it->second;
+            i = end;
+        }
+        return result;
     }
 
     std::string InterfaceShape::of(const nodes::classes::InterfaceNode& interfaceNode, const Names& importedNames)

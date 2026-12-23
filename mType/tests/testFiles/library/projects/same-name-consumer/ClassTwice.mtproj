@@ -1,0 +1,9 @@
+<Project Name="ClassTwice" Version="1.0.0">
+  <Source>
+    <Include>src/ClassTwice.mt</Include>
+  </Source>
+  <Output Directory="build" />
+  <Dependencies>
+    <Package Name="SameNameLib" Version="1.0.0" />
+  </Dependencies>
+</Project>

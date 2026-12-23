@@ -1,0 +1,6 @@
+<Project Name="OlderFileAlone" Version="1.0.0">
+  <Source>
+    <Include>src/older/Shared.mt</Include>
+  </Source>
+  <Output Directory="build" />
+</Project>
