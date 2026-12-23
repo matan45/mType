@@ -1,7 +1,5 @@
 #include "ObjectInstanceHelper.hpp"
 #include "../VirtualMachine.hpp"
-#include "../../MethodSignature.hpp"
-#include "../../../environment/registry/SignatureUtils.hpp"
 #include "../../../value/SmallArgsBuffer.hpp"
 #include "../../../value/ValueShim.hpp"
 #include "../../../errors/RuntimeException.hpp"
@@ -64,18 +62,15 @@ namespace vm::runtime
 
         // MYT-721: the compiler names the overload it chose
         // ("Parent::m/int"); a bare name is the first of that arity.
-        auto method = runtimeTypes::klass::SignatureUtils::hasSignature(methodName)
-            ? parentClass->findInstanceMethodForCallNameCached(methodName, argCount).method
-            : parentClass->findMethod(methodName, argCount);
-        if (!method) {
+        const auto found = parentClass->findInstanceMethodForCallNameCached(methodName, argCount);
+        if (!found.method) {
             throw errors::RuntimeException("Method not found in parent class " + baseParentClassName + ": " + methodName +
                                          " with " + std::to_string(argCount) + " arguments");
         }
 
-        // Use MethodSignature to build the mangled name; eliminates manual
-        // signature building and 'this' confusion for overloaded methods.
-        auto signature = vm::MethodSignature::fromMethodDefinition(method.get());
-        std::string qualifiedName = signature.toMangledName(baseParentClassName, false);
+        // The method runs as code of the class that declares it, which can be
+        // further up than the direct parent.
+        const std::string& qualifiedName = found.qualifiedName;
 
         auto funcMetadata = context.program->getFunction(qualifiedName);
         size_t targetProgramIndex = context.callStack.empty() ? 0 : context.callStack.back().programIndex;
@@ -119,7 +114,7 @@ namespace vm::runtime
             {
                 frame.thisInstance = currentFrame.thisInstance;
             }
-            frame.definingClassName = baseParentClassName;
+            frame.definingClassName = found.definingClassName;
             frame.programIndex = targetProgramIndex;
 
             context.pushCallFrame(std::move(frame));

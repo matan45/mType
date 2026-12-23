@@ -883,5 +883,11 @@ namespace tests::testSuite
 
         addOutputVerificationTest("Lambda In An Inherited Method",
                         passPath + "lambdaInInheritedMethod.mt");
+        addOutputVerificationTest("Super Call Of A Grandparent Method",
+                        passPath + "superMethodOfGrandparent.mt");
+        addOutputVerificationTest("Null Field In Content Equality When Hot",
+                        passPath + "nullFieldContentEqualityHot.mt");
+        addOutputVerificationTest("String Method On A Plain String When Hot",
+                        passPath + "stringReceiverEqualsHot.mt");
     }
 }
