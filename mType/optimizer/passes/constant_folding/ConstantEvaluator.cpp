@@ -1,4 +1,5 @@
 #include "ConstantEvaluator.hpp"
+#include "../../../value/StringValue.hpp"
 #include <cstdint>
 #include <sstream>
 #include <iomanip>
@@ -342,8 +343,7 @@ std::optional<Value> ConstantEvaluator::evaluateStringConcat(
 ) {
     std::string result = valueToString(left) + valueToString(right);
 
-    // Use StringPool for memory efficiency
-    return Value(value::StringPool::getInstance().intern(result));
+    return value::stringValue(std::move(result));
 }
 
 // ==================== Binary Operations ====================
@@ -468,7 +468,7 @@ std::optional<Value> ConstantEvaluator::convertToBool(const Value& value) {
 
 std::optional<Value> ConstantEvaluator::convertToString(const Value& value) {
     std::string result = valueToString(value);
-    return Value(value::StringPool::getInstance().intern(result));
+    return value::stringValue(std::move(result));
 }
 
 std::optional<Value> ConstantEvaluator::evaluateTypeCast(

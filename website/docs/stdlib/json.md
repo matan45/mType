@@ -70,7 +70,11 @@ No constructor and no field initializer runs. Every instance field the class dec
 
 | JSON | Field |
 |---|---|
-| a value of the field's type | that value; an array's elements are converted with the element type, so `Item[]` needs no `__type` per element |
+| a value of the field's type | that value; an array's elements are converted with the element type, so `Item[]` needs no `__type` per element. The array is of the declared type: `int[]`, `Item[]` |
+| nested arrays for `int[][]` and deeper | an array of arrays; the rows may differ in length. Serializing writes the same form |
+| a whole number for an `int` | `3`, also written `3.0`; `3.7` and a number outside the range of an int are an error |
+| an object for a generic class, `Box<Item>` | the declared type arguments are used, so no `__generics` is needed |
+| an object with a `__type` | an object of that class, which must be the declared class, a subclass or an implementation of the declared interface |
 | a plain number, boolean or string for an `Int`, `Float`, `Bool` or `String` field | boxed |
 | `null` | `null` for a class or array field; an error for `int`, `float`, `bool` and `string`, also inside an array of them |
 | the key is missing | the type's default: `0`, `0.0`, `false`, `""` or `null` (not the field's initializer) |
@@ -92,6 +96,24 @@ Settings s = Json::deserializeAs("{\"limit\": 5, \"name\": null}", "Settings");
 A field name declared both in a class and in its superclass is one JSON key. It sets the field of the class nearest to the object's own; the other one gets its default.
 
 Static fields are set only from `__static`, which `serializeWithOptions` writes, and a `static final` field keeps its value. An abstract class cannot be deserialized.
+
+### Errors
+
+A text that is not JSON, a value that does not fit, an unknown class, an object that refers back to itself (when serializing) and a file that cannot be read or written are a `RuntimeException` from `lib/exceptions`. Its message says what is wrong and where:
+
+```mtype
+import * from "lib/exceptions/RuntimeException.mt";
+
+try {
+    User u = Json::deserializeAs("{\"name\": \"Alice\", \"age\": \"x\"}", "User");
+    print(u.name);
+} catch (RuntimeException e) {
+    print(e.getMessage());
+    // JSON deserialization type mismatch for field 'age': expected int, got string
+}
+```
+
+Arrays and objects may be nested 1000 levels deep in a text.
 
 ## File I/O
 

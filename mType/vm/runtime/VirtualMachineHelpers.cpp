@@ -8,7 +8,7 @@
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../value/NativeArray.hpp"
 #include "../../value/ValueObject.hpp"
-#include "../../value/StringPool.hpp"
+#include "../../value/StringValue.hpp"
 #include "../../value/ValueShim.hpp"
 #include "utils/CheckedArithmetic.hpp"
 #include <sstream>
@@ -209,8 +209,7 @@ namespace vm::runtime
 
             // Concatenate and intern the result
             std::string result = leftStr + rightStr;
-            auto& pool = value::StringPool::getInstance();
-            return pool.intern(std::move(result));
+            return value::stringValue(std::move(result));
         }
 
         throw errors::RuntimeException("Invalid binary operation");

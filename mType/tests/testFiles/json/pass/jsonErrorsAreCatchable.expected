@@ -1,0 +1,11 @@
+JSON parse error at position 1: Expected string key in object
+JSON parse error at position 0: Empty JSON input
+JSON parse error at position 7: Expected ',' but reached end of input
+JSON parse error at position 9: Invalid unicode escape
+JSON deserialization type mismatch for field 'n': expected int, got string
+Unknown class 'Missing' during JSON deserialization
+JSON parse error at position 5: Expected ',' but reached end of input
+JSON parse error at position 1000: Nested deeper than 1000 levels
+Circular reference detected while serializing object of type 'Loop'
+File does not exist: no/such/file.json
+caught 1000, good 500

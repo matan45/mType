@@ -138,8 +138,15 @@ namespace vm::jit
         // cleanup helper (when usesBoxedTypes) reads the locals memory range.
         // Cheap no-op in the !boxed path when the cache is already empty.
         flushAllHints(s);
-        if (!s.usesBoxedTypes) return;
         auto& cc = s.cc;
+        if (s.isAsyncFunction)
+        {
+            InvokeNode* reject;
+            cc.invoke(Out(reject), reinterpret_cast<uint64_t>(jit_reject_async),
+                      FuncSignature::build<void, JitContext*>());
+            reject->set_arg(0, s.ctxPtr);
+        }
+        if (!s.usesBoxedTypes) return;
         Gp bBase = cc.new_gp64();
         cc.mov(bBase, s.boxedBase);
         Gp bCount = cc.new_gp64();

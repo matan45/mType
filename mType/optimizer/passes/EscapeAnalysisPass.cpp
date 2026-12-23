@@ -65,8 +65,15 @@ namespace optimizer::passes::detail
 
     void FunctionEscapeAnalyzer::markEscaped(const std::string& name)
     {
-        if (ufParent.find(name) == ufParent.end()) return;
+        // Tracked even when no candidate or alias has the name yet: in a loop
+        // `return r;` can come before the `T r2 = r` that joins the two.
+        ensureTracked(name);
         escapedRoots.insert(findRoot(name));
+    }
+
+    bool FunctionEscapeAnalyzer::isProgram(ast::ASTNode* body)
+    {
+        return dynamic_cast<stmt::ProgramNode*>(body) != nullptr;
     }
 
     // ===== Phase 1: collect candidates =====

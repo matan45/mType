@@ -3,16 +3,15 @@
 #include <cstdint>
 #include "../../../value/ObjectInstance.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
-#include "../../../value/ValueTypeUtils.hpp"
 #include "../utils/FieldBinding.hpp"
 #include "../utils/FinalFieldStore.hpp"
+#include "../utils/GlobalDeclaration.hpp"
 
 namespace vm::runtime
 {
     // MYT-319: local-variable hot paths live in VariableExecutor.hpp.
     // Global-variable handling stays here because it needs ObjectInstance /
-    // ClassDefinition (instance-field and static-field fallbacks) plus
-    // ValueTypeUtils for DECLARE_VAR.
+    // ClassDefinition (instance-field and static-field fallbacks).
 
     bool VariableExecutor::tryLoadFromInstanceField(const std::string& varName) {
         // Check if we're in a method/constructor and should access a field from 'this'.
@@ -195,25 +194,14 @@ namespace vm::runtime
 
     void VariableExecutor::handleDeclareVar(const bytecode::BytecodeProgram::Instruction& instr)
     {
-        if (instr.numOperands() == 0)
+        // [name, declared type, final]
+        if (instr.numOperands() < 3)
         {
-            throw errors::RuntimeException("DECLARE_VAR requires operand");
+            throw errors::RuntimeException("DECLARE_VAR requires three operands");
         }
-        const std::string& varName = context.program->getConstantPool().getString(instr.inlineOperands[0]);
-        value::Value val = context.stackManager->pop();
-
-        value::ValueType type = value::ValueTypeUtils::getValueType(val);
-
-        bool isFinal = false;
-        if (instr.numOperands() >= 3)
-        {
-            isFinal = (instr.inlineOperands[2] != 0);
-        }
-
-        auto varDef = std::make_shared<runtimeTypes::global::VariableDefinition>(
-            varName, type, val, isFinal);
-
-        environment->declareVariable(varName, varDef);
+        const value::Value val = context.stackManager->pop();
+        utils::GlobalDeclaration::declare(*environment, *context.program, instr.inlineOperands[0],
+                                          instr.inlineOperands[1], instr.inlineOperands[2] != 0, val);
     }
 
     // MYT-204 promote helpers.
