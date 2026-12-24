@@ -30,10 +30,7 @@ namespace vm::compiler::types
         if (auto* onThis = callOnThis(funcCall)) {
             return inferMethodCallType(onThis);
         }
-        const auto* funcMetadata = findCallMetadata(
-            callNameInContext(funcCall),
-            funcCall->getArgumentCount(),
-            funcCall->getArguments());
+        const auto* funcMetadata = findCallMetadata(funcCall);
         if (isUnboundGenericReturn(funcMetadata)) {
             return value::ValueType::VOID;
         }
@@ -59,8 +56,7 @@ namespace vm::compiler::types
             if (auto* onThis = callOnThis(funcCall)) {
                 return isVoidCall(onThis);
             }
-            const auto* metadata = findCallMetadata(
-                callNameInContext(funcCall), funcCall->getArgumentCount(), funcCall->getArguments());
+            const auto* metadata = findCallMetadata(funcCall);
             return metadata && metadata->returnType == "void";
         }
         if (auto* methodCall = dynamic_cast<ast::MethodCallNode*>(node)) {
@@ -131,11 +127,7 @@ namespace vm::compiler::types
         }
         std::string className = resolveMethodCallReceiverClassName(methodCall);
         if (!className.empty()) {
-            std::string methodName = className + "::" + methodCall->getMethodName();
-            const auto* funcMetadata = findOverloadMetadata(
-                methodName,
-                methodCall->getArgumentCount(),
-                methodCall->getArguments());
+            const auto* funcMetadata = findInstanceMethodMetadata(className, methodCall);
 
             bool genericArityMatches = funcMetadata &&
                 (!methodCall->hasGenericTypeArguments() ||

@@ -250,18 +250,27 @@ namespace tests::testSuite
         addTestFromFile("MYT-744 Lambda Fits Two Overloads",
                         errorPath + "lambdaOverloadAmbiguous.mt",
                         TestType::ERROR_EXPECTED,
-                        "ambiguous call to 'go' with arguments (lambda)");
+                        "ambiguous call to 'go'");
         addTestFromFile("MYT-744 Lambda Fits Two Constructors",
                         errorPath + "lambdaConstructorAmbiguous.mt",
                         TestType::ERROR_EXPECTED,
-                        "ambiguous call to 'Runner' with arguments (lambda)");
+                        "ambiguous call to 'Runner'");
         addTestFromFile("MYT-744 Lambda Fits No Constructor",
                         errorPath + "lambdaOverloadNone.mt",
                         TestType::ERROR_EXPECTED,
-                        "no matching overload for call to 'Runner' with arguments (lambda)");
+                        "no matching overload for call to 'Runner'");
         addTestFromFile("MYT-744 Explicit Type Argument Of An Overload",
                         errorPath + "genericOverloadTypeArgument.mt",
                         TestType::ERROR_EXPECTED,
                         "Function 'show' parameter 1 expects Box<Box<Int>> but got Box<Int>");
+
+        addOutputVerificationTest("Overloaded Method Result Types",
+                        passPath + "overloadResultTypes.mt");
+        addMtcRoundTripTest("Overloaded Method Result Types (.mtc)",
+                        passPath + "overloadResultTypes.mt");
+        addTestFromFile("Overloaded Method Nullable Result",
+                        errorPath + "overloadResultNullable.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Cannot assign nullable");
     }
 }

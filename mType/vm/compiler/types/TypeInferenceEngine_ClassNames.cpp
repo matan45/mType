@@ -143,11 +143,7 @@ namespace vm::compiler::types
             }
         }
 
-        std::string functionName = callNameInContext(funcCall);
-        const auto* funcMetadata = findCallMetadata(
-            functionName,
-            funcCall->getArgumentCount(),
-            funcCall->getArguments());
+        const auto* funcMetadata = findCallMetadata(funcCall);
 
         if (funcMetadata && !funcMetadata->returnType.empty()) {
             if (funcMetadata->returnType != "int" && funcMetadata->returnType != "float" &&
@@ -171,6 +167,7 @@ namespace vm::compiler::types
             }
         }
 
+        const std::string functionName = callNameInContext(funcCall);
         auto funcDef = environment->findFunction(functionName);
         const size_t signatureStart = functionName.find('/');
         if (!funcDef && signatureStart != std::string::npos) {
