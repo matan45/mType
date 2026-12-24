@@ -1,4 +1,6 @@
 #include "ArrayCompiler.hpp"
+#include "CompoundRead.hpp"
+#include "ElementTarget.hpp"
 #include "NullableValueCheck.hpp"
 #include "VoidValueCheck.hpp"
 #include <cstddef>
@@ -183,6 +185,11 @@ namespace vm::compiler::visitors
 
     value::Value ArrayCompiler::compileIndexAccess(ast::IndexAccessNode* node)
     {
+        if (CompoundRead::emitFor(ctx, node))
+        {
+            return std::monostate{};
+        }
+
         // Compile array/collection expression
         node->getCollection()->accept(ctx.visitor);  // Will need visitor delegation
 
@@ -197,11 +204,18 @@ namespace vm::compiler::visitors
 
     value::Value ArrayCompiler::compileIndexAssignment(ast::IndexAssignmentNode* node)
     {
+        ast::ASTNode* read = node->getCompoundRead();
+        const ElementTarget target(ctx, node, read, [&] {
+            ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_GET, read);
+        });
+
         // Compile array/collection expression
         node->getObject()->accept(ctx.visitor);  // Will need visitor delegation
+        target.keepArray();
 
         // Compile index expression
         IntOperand::compile(ctx, node->getIndex(), "Array index");
+        target.keepIndex();
 
         const std::string elementType = indexedElementType(node->getObject());
         VoidValueCheck::requireValue(ctx, node->getValue());  // MYT-612
@@ -222,7 +236,7 @@ namespace vm::compiler::visitors
         }
 
         // Emit ARRAY_SET to store element with source location
-        ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_SET, node);
+        target.emitStore([&] { ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_SET, node); });
 
         return std::monostate{};
     }

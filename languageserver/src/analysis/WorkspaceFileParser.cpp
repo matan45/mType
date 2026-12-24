@@ -105,6 +105,7 @@ namespace mtype::lsp::analysis
         {
             auto env = environment::EnvironmentBuilder::createDefault();
             optimizer::OptimizationConfig config;
+            config.setPositionGeneratedCode(false);
             optimizer::base::OptimizationContext context(env, config);
             optimizer::passes::LombokSynthesisPass pass;
             return pass.optimize(std::move(program), context);

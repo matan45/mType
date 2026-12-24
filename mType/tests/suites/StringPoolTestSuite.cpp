@@ -83,6 +83,6 @@ namespace tests::testSuite
         addTestFromFile("String Relational GE Rejected",
                         errorPath + "string_compare_ge_error.mt",
                         TestType::ERROR_EXPECTED,
-                        "GE requires numeric operands");
+                        "string_compare_ge_error.mt:4:12: Runtime error: GE requires numeric operands");
     }
 }

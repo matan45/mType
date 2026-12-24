@@ -3,6 +3,7 @@
 #include "ProxyPolicy.hpp"
 #include "../../../ast/ASTNode.hpp"
 #include "../../../ast/NodeClassesDeclaration.hpp"
+#include "../../../errors/SourceLocation.hpp"
 #include <cstddef>
 #include <memory>
 #include <string>
@@ -48,7 +49,8 @@ namespace optimizer::passes::proxy
             const ast::nodes::classes::InterfaceNode& iface, const std::vector<ProxyMethod>& methods);
 
     private:
-        static std::unique_ptr<ast::ASTNode> buildConstructor(const std::vector<ProxyMethod>& methods);
+        static std::unique_ptr<ast::ASTNode> buildConstructor(const std::vector<ProxyMethod>& methods,
+                                                              const errors::SourceLocation& at);
         static std::unique_ptr<ast::ASTNode> buildForwarder(const ProxyMethod& method, size_t index,
                                                             const std::string& interfaceName);
     };

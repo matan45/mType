@@ -8,9 +8,13 @@
 #include "../../diagnostics/ExceptionConverter.hpp"
 #include "../../diagnostics/SourceFileCache.hpp"
 
+#include "../testFramework/TestTempDir.hpp"
+
 #include "../../analysis/OverrideAnnotationChecker.hpp"
+#include "../../lexer/Lexer.hpp"
 #include "../../services/ScriptInterpreter.hpp"
 #include "../../analysis/UnusedVariableAnalyzer.hpp"
+#include "../../environment/EnvironmentBuilder.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
 #include "../../environment/registry/MethodDefinition.hpp"
 #include "../../ast/nodes/annotations/AnnotationNode.hpp"
@@ -41,11 +45,13 @@
 #include "../../errors/TypeResolutionException.hpp"
 #include "../../errors/UndefinedException.hpp"
 
-#include "../../vm/runtime/utils/InteropExceptionDecorator.hpp"
+#include "../../vm/runtime/VirtualMachine.hpp"
+#include "../../vm/runtime/utils/FrameTrace.hpp"
 
 #include "../../util/DidYouMean.hpp"
 #include "../../util/EditDistance.hpp"
 
+#include <fstream>
 #include <regex>
 #include <sstream>
 #include <stdexcept>
@@ -455,11 +461,11 @@ namespace tests::testSuite
                     "function name in headline");
             });
 
-        addCallbackTest("MYT-46: decorateFromCallStack no-ops on empty stack", "",
+        addCallbackTest("MYT-46: FrameTrace no-ops on empty stack", "",
             [](ScriptAPI&) {
                 errors::NullPointerException ex("oops");
-                std::vector<vm::runtime::CallFrame> emptyStack;
-                vm::runtime::utils::decorateFromCallStack(ex, emptyStack, nullptr);
+                const vm::runtime::VirtualMachine idle(environment::EnvironmentBuilder::createDefault());
+                vm::runtime::utils::FrameTrace(idle).describe(ex);
                 require(ex.getLocation().getFilename() == "<unknown>",
                     "loc unchanged");
                 require(ex.getStackTrace().empty(), "stack trace unchanged");
@@ -1087,6 +1093,29 @@ namespace tests::testSuite
                     lines += std::to_string(warning.primarySpan.start.getLine()) + " ";
                 }
                 require(lines == "23 24 33 ", "wrong lines warned about: " + lines);
+            });
+
+        // An assignment without a type is no declaration: its target is a
+        // static field, or a global of an imported file.
+        for (const char* script : {"class/pass/staticFieldStoreIsNoUnusedVariable.mt", "import/pass/storeToImportedGlobal.mt"})
+        {
+            const std::string path = std::string("mType/tests/testFiles/") + script;
+            addOutputVerificationTest(std::string("no unused variable: ") + script, path);
+            addInterpreterCallbackTest(std::string("no unused variable, warnings: ") + script, "",
+                [path](services::ScriptInterpreter& interp) {
+                    interp.runScript(path);
+                    require(interp.getCompilerWarnings().empty(), "expected no warning");
+                });
+        }
+
+        // The snippet of a file with Windows line ends had one more line end.
+        addCallbackTest("source lines of a CRLF file", "",
+            [](ScriptAPI&) {
+                const std::string path = (testFramework::TestTempDir::path() / "crlf_lines.mt").string();
+                std::ofstream(path, std::ios::binary) << "int a = 1;\r\nint b = 2;\r\n";
+                const lexer::Lexer lexer(path);
+                const auto line = diagnostics::SourceFileCache::instance().getLine(path, 2);
+                require(line.has_value() && *line == "int b = 2;", "the line should end before its line end");
             });
 
         addCallbackTest("phase5: rendered diagnostic includes help line", "",

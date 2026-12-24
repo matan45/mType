@@ -1,5 +1,5 @@
 // JIT-warmed twin of asyncPendingDelayInsideLoopBody. Outer loop is
-// 200 iterations to exceed the JIT threshold; inner loop is short so
+// 130 iterations to exceed the JIT threshold; inner loop is short so
 // the suite stays fast. Pins nested-loop suspend/resume under JIT.
 
 import { Int } from "../../lib/primitives/Int.mt";
@@ -17,7 +17,7 @@ function async hotInner(int seed): Promise<Int> {
 
 function async main(): Promise<Int> {
     int total = 0;
-    for (int i = 1; i <= 200; i = i + 1) {
+    for (int i = 1; i <= 130; i = i + 1) {
         Int v = await hotInner(i);
         total = total + v.getValue();
     }

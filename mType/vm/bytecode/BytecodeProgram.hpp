@@ -417,6 +417,8 @@ namespace vm::bytecode
             // genericParameters).
             uint8_t visibility = 0;
             std::vector<std::vector<std::string>> genericParameterBounds;
+            // MYT-737 (.mtc v22): ClassNode::getCodeFingerprint.
+            uint64_t codeFingerprint = 0;
         };
 
         struct InterfaceMethodSignature

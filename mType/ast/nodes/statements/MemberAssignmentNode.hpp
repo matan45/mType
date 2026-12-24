@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "../../ASTNode.hpp"
+#include "../../../token/TokenType.hpp"
 #include <string>
 #include <memory>
 
@@ -21,6 +22,17 @@ namespace ast::nodes::statements
         // Constructor accepting unique_ptr for backward compatibility
         explicit MemberAssignmentNode(std::unique_ptr<ASTNode> obj, const std::string& member, std::unique_ptr<ASTNode> val,
                              const SourceLocation& loc = SourceLocation(), bool safe = false);
+
+        // `object.member op= right`: the value is `object.member op right`, and its read shares the
+        // target's object, so that the compiler can evaluate it once.
+        static std::unique_ptr<MemberAssignmentNode> compound(std::shared_ptr<ASTNode> obj, const std::string& member,
+                                                              token::TokenType op, std::unique_ptr<ASTNode> right,
+                                                              const SourceLocation& loc);
+
+        // The read of the target in the value of a compound assignment; null for a plain assignment.
+        [[nodiscard]] ASTNode* getCompoundRead() const;
+        // The right side as written: `v` of `o.f = v` and of `o.f op= v`.
+        [[nodiscard]] ASTNode* getWrittenValue() const;
 
         // For code that just needs to read
         [[nodiscard]] ASTNode* getObject() const noexcept;

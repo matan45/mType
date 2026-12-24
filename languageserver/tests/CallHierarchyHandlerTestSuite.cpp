@@ -312,6 +312,26 @@ void CallHierarchyHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(hasOutgoingTo(calls, "function", "", "b"), "expected outgoing call to 'b'");
     });
 
+    harness.addTest("outgoingCalls_compoundAssignment_listsTargetOnce", []() {
+        auto docMgr = makeDocManager("file:///t.mt",
+            "class Box { public int v; public int[] cells; }\n"
+            "function a(): Box { return new Box(); }\n"
+            "function b(): int { return 0; }\n"
+            "function c(): int { return 1; }\n"
+            "function main(): void { a().v += c(); }\n"
+            "function other(): void { a().cells[b()] *= c(); }\n");
+        CallHierarchyHandler h(docMgr.get());
+        auto field = h.handleOutgoing(makeItem("function", "", "main"));
+        require(field.size() == 2, "expected 'a' and 'c'");
+        auto element = h.handleOutgoing(makeItem("function", "", "other"));
+        require(element.size() == 3, "expected 'a', 'b' and 'c'");
+        field.insert(field.end(), element.begin(), element.end());
+        for (const auto& call : field) {
+            require(call.fromRanges.size() == 1,
+                    itemName(call.to) + " is written once, got " + std::to_string(call.fromRanges.size()));
+        }
+    });
+
     harness.addTest("outgoingCalls_method_includesThisCall", []() {
         auto docMgr = makeDocManager("file:///t.mt",
             "class X {\n"

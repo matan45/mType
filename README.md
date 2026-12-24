@@ -88,7 +88,7 @@ Source files compile through Lexer → Parser → AST → Optimizer → Bytecode
 ### `.mtc` Bytecode and `.mtcLib` Libraries
 
 - `mType --compile script.mt` produces `script.mtc`.
-- `mType --run-cached file.mtc` executes pre-compiled bytecode.
+- `mType file.mtc` runs compiled bytecode as it runs a script; `mType --run-cached file.mtc` does the same.
 - `--build --lib` packages multiple `.mtc` units plus class metadata into a single `.mtcLib` for distribution.
 
 ### Native Executables

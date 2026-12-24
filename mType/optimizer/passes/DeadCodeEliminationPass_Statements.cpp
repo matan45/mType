@@ -207,6 +207,7 @@ namespace optimizer::passes
         // method continues to route into syntheticInstanceMethods at
         // runtime registration (and stays filtered from reflection).
         transformedMethod->setSynthetic(node->isSynthetic());
+        transformedMethod->setGenerated(node->isGenerated());
 
         for (const auto& annotation : node->getAnnotations())
         {

@@ -17,8 +17,6 @@ namespace tests::testFramework
 
     namespace
     {
-        constexpr const char* kLoaderBannerEnd = "Executing bytecode...";
-
         // A name of its own: two test processes (and both tiers) may run at once.
         std::string uniqueSuffix()
         {
@@ -111,30 +109,7 @@ namespace tests::testFramework
             services::ScriptInterpreter compiler;
             compiler.compileToFile(scriptPath, mtc.path.string());
         }
-        return stripMtcLoaderBanner(captured([&] {
-            services::ScriptInterpreter interpreter;
-            interpreter.getVM()->setJitEnabled(jitEnabled);
-            interpreter.runCompiledBytecode(mtc.path.string());
-        }));
-    }
-
-    std::string stripMtcLoaderBanner(const std::string& captured)
-    {
-        const size_t marker = captured.find(kLoaderBannerEnd);
-        if (marker == std::string::npos)
-        {
-            return captured;
-        }
-        size_t start = captured.find('\n', marker);
-        if (start == std::string::npos)
-        {
-            return std::string();
-        }
-        while (start < captured.size() && (captured[start] == '\n' || captured[start] == '\r'))
-        {
-            ++start;
-        }
-        return captured.substr(start);
+        return runScriptCaptured(mtc.path.string(), jitEnabled);
     }
 
     fs::path installLibraryWithoutSources(const std::string& libraryProject, const fs::path& consumerRoot,

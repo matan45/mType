@@ -140,11 +140,10 @@ namespace tests::testSuite
         }
 
         // The handler search now leaves the caller's frames on the stack, so
-        // the reflective call must not decorate the exception with them
-        // (decorateFromCallStack): the trace would then list the caller's
-        // frames, starting at Method.invoke. The throw records no trace of
-        // its own today (an empty trace is what it kept before, when the
-        // search had emptied the stack); one it records starts at the throw.
+        // the reflective call must not describe the exception with them
+        // (FrameTrace): the trace would then list the caller's frames,
+        // starting at Method.invoke. The one the throw records starts at the
+        // throw (MYT-743; the exception carried none before).
         // (The location is kept either way: setLocation only fills an
         // unknown one.)
         void checkUncaughtKeepsItsTrace(ScriptInterpreter& interp)
@@ -161,11 +160,9 @@ namespace tests::testSuite
                 trace = e.getStackTrace();
             }
             require(thrown, "uncaughtThroughInvoke should throw");
-            if (!trace.empty() && trace.front().find("Boomer::boom") == std::string::npos)
-            {
-                throw std::runtime_error(
+            require(!trace.empty(), "an uncaught exception should carry the calls of its throw");
+            require(trace.front().find("Boomer::boom") != std::string::npos,
                     "MYT-643: the reflective call replaced the exception's trace; it starts at: " + trace.front());
-            }
         }
 
         // Every level of the recursion is a Method.invoke made from a generic

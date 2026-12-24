@@ -26,11 +26,9 @@
 #include "../ast/nodes/statements/ForNode.hpp"
 #include "../ast/nodes/statements/IfNode.hpp"
 #include "../ast/nodes/statements/ImportNode.hpp"
-#include "../ast/nodes/statements/IndexAssignmentNode.hpp"
 #include "../ast/nodes/statements/MatchCaseNode.hpp"
 #include "../ast/nodes/statements/MatchDefaultNode.hpp"
 #include "../ast/nodes/statements/MatchNode.hpp"
-#include "../ast/nodes/statements/MemberAssignmentNode.hpp"
 #include "../ast/nodes/statements/SwitchNode.hpp"
 #include "../ast/nodes/statements/WhileNode.hpp"
 #include "../ast/nodes/functions/FunctionCallNode.hpp"
@@ -40,14 +38,10 @@
 #include "../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../ast/nodes/expressions/BoolNode.hpp"
 #include "../ast/nodes/expressions/FloatNode.hpp"
-#include "../ast/nodes/expressions/IndexAccessNode.hpp"
 #include "../ast/nodes/expressions/IntegerNode.hpp"
 #include "../ast/nodes/expressions/StringNode.hpp"
 #include "../ast/nodes/expressions/VariableNode.hpp"
-#include "../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../ast/nodes/classes/NewNode.hpp"
-#include "../ast/nodes/classes/SuperMemberAccessNode.hpp"
-#include "../ast/nodes/classes/SuperMemberAssignmentNode.hpp"
 #include "../errors/DuplicateDeclarationException.hpp"
 #include "../errors/MissingSemicolonException.hpp"
 #include "../errors/ParseException.hpp"
@@ -255,23 +249,25 @@ namespace parser
 
     std::unique_ptr<ASTNode> StatementParser::parseSwitchStatement()
     {
+        const auto switchLocation = tokenStream.current().location;
         expectToken(TokenType::SWITCH);
         expectToken(TokenType::LPAREN);
         auto expression = context.parseExpression();
         expectToken(TokenType::RPAREN);
         expectToken(TokenType::LBRACE);
 
-        auto switchNode = std::make_unique<SwitchNode>(std::move(expression));
+        auto switchNode = std::make_unique<SwitchNode>(std::move(expression), switchLocation);
 
         while (!tokenStream.check(TokenType::RBRACE) && !isAtEnd())
         {
             if (tokenStream.check(TokenType::CASE))
             {
+                const auto caseLocation = tokenStream.current().location;
                 tokenStream.advance();
                 auto caseValue = context.parseExpression();
                 expectToken(TokenType::COLON);
 
-                auto caseNode = std::make_unique<CaseNode>(std::move(caseValue));
+                auto caseNode = std::make_unique<CaseNode>(std::move(caseValue), caseLocation);
                 while (!tokenStream.check(TokenType::CASE) &&
                     !tokenStream.check(TokenType::DEFAULT) &&
                     !tokenStream.check(TokenType::RBRACE) &&
@@ -395,7 +391,9 @@ namespace parser
                 }
                 else
                 {
-                    auto valueExpr = context.parseExpression();
+                    // Not a whole expression: `case limit -> { ... }` would
+                    // read as a lambda.
+                    auto valueExpr = expressionParser->parseTernary();
                     expectToken(TokenType::ARROW);
 
                     std::unique_ptr<ASTNode> body;
@@ -433,9 +431,10 @@ namespace parser
 
     std::unique_ptr<ASTNode> StatementParser::parseContinueStatement()
     {
+        auto continueLocation = tokenStream.current().location;
         expectToken(TokenType::CONTINUE);
         expectToken(TokenType::SEMICOLON);
-        return std::make_unique<ContinueNode>(tokenStream.current().location);
+        return std::make_unique<ContinueNode>(continueLocation);
     }
 
     std::unique_ptr<ASTNode> StatementParser::parseReturnStatement()
@@ -831,87 +830,6 @@ namespace parser
             throw ParseException("ExpressionParser not initialized", tokenStream.current().location);
         }
         auto expr = expressionParser->parseExpression();
-
-        if (auto memberAccess = dynamic_cast<MemberAccessNode*>(expr.get()))
-        {
-            TokenType opType = tokenStream.current().type;
-            if (isAssignmentOperator(opType))
-            {
-                errors::SourceLocation opLocation = tokenStream.current().location;
-                tokenStream.advance();
-                auto value = expressionParser->parseExpression();
-
-                if (opType != TokenType::ASSIGN)
-                {
-                    TokenType binaryOp = getCorrespondingBinaryOperator(opType);
-                    value = std::make_unique<BinaryExpNode>(std::move(expr), binaryOp, std::move(value), opLocation);
-
-                    expectToken(TokenType::SEMICOLON);
-                    return value;
-                }
-
-                expectToken(TokenType::SEMICOLON);
-
-                auto object = memberAccess->getObjectShared();
-                std::string memberName = memberAccess->getMemberName();
-
-                return std::make_unique<MemberAssignmentNode>(object, memberName, std::move(value),
-                                                              opLocation, memberAccess->getIsSafe());
-            }
-        }
-
-        if (auto superMemberAccess = dynamic_cast<SuperMemberAccessNode*>(expr.get()))
-        {
-            TokenType opType = tokenStream.current().type;
-            if (isAssignmentOperator(opType))
-            {
-                errors::SourceLocation opLocation = tokenStream.current().location;
-                tokenStream.advance();
-                auto value = expressionParser->parseExpression();
-
-                if (opType != TokenType::ASSIGN)
-                {
-                    TokenType binaryOp = getCorrespondingBinaryOperator(opType);
-                    value = std::make_unique<BinaryExpNode>(std::move(expr), binaryOp, std::move(value), opLocation);
-
-                    expectToken(TokenType::SEMICOLON);
-                    return value;
-                }
-
-                expectToken(TokenType::SEMICOLON);
-
-                std::string memberName = superMemberAccess->getMemberName();
-
-                return std::make_unique<SuperMemberAssignmentNode>(memberName, std::move(value), opLocation);
-            }
-        }
-
-        if (auto indexAccess = dynamic_cast<IndexAccessNode*>(expr.get()))
-        {
-            TokenType opType = tokenStream.current().type;
-            if (isAssignmentOperator(opType))
-            {
-                errors::SourceLocation opLocation = tokenStream.current().location;
-                tokenStream.advance();
-                auto value = expressionParser->parseExpression();
-
-                if (opType != TokenType::ASSIGN)
-                {
-                    TokenType binaryOp = getCorrespondingBinaryOperator(opType);
-                    value = std::make_unique<BinaryExpNode>(std::move(expr), binaryOp, std::move(value), opLocation);
-
-                    expectToken(TokenType::SEMICOLON);
-                    return value;
-                }
-
-                expectToken(TokenType::SEMICOLON);
-
-                auto object = indexAccess->transferCollectionOwnership();
-                auto index = indexAccess->transferIndexOwnership();
-
-                return std::make_unique<IndexAssignmentNode>(std::move(object), std::move(index), std::move(value));
-            }
-        }
 
         expectToken(TokenType::SEMICOLON);
         return expr;

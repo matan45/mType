@@ -7,6 +7,21 @@
 
 namespace vm::bytecode
 {
+    namespace
+    {
+        // MYT-743 (v22): the names that are not the table key: an overload is
+        // also stored under its bare name (registerTopLevelFunction). A flag
+        // byte says which of the two follow; an empty overload name is none.
+        void writeFunctionNames(std::ostream& out, const std::string& key,
+                                const BytecodeProgram::FunctionMetadata& func) {
+            const bool ownName = func.name != key;
+            const bool overloadName = !func.mangledName.empty() && func.mangledName != key;
+            BytecodeIOHelper::writePrimitive(out, static_cast<uint8_t>((ownName ? 1 : 0) | (overloadName ? 2 : 0)));
+            if (ownName) BytecodeIOHelper::writeString(out, func.name);
+            if (overloadName) BytecodeIOHelper::writeString(out, func.mangledName);
+        }
+    }
+
     std::string BytecodeProgram::disassemble() const {
         std::ostringstream oss;
         oss << "=== Bytecode Disassembly ===\n";
@@ -145,6 +160,7 @@ namespace vm::bytecode
             size_t len = name.size();
             out.write(reinterpret_cast<const char*>(&len), sizeof(len));
             out.write(name.data(), len);
+            writeFunctionNames(out, name, func);
 
             // MYT-368: instructionCount is maintained as a strict invariant
             // in memory by replaceInstructions / removeInstructions (see

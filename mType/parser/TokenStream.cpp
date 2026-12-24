@@ -29,6 +29,8 @@ namespace parser
 
     void TokenStream::advance()
     {
+        if (fingerprint) recordCurrentToken();
+
         if (lookaheadCount > 0)
         {
             currentToken = lookahead[lookaheadHead];
@@ -51,6 +53,26 @@ namespace parser
             currentToken = TokenFactory::createEndToken(SourceLocation("", 0, 0));
             throw;
         }
+    }
+
+    // An import alias counts as the symbol it stands for: a class is another one
+    // when `import { Fast as Impl }` becomes `import { Slow as Impl }`, although
+    // its own text is the same.
+    void TokenStream::recordCurrentToken()
+    {
+        if (currentToken.type == TokenType::IDENTIFIER && !aliases.empty())
+        {
+            fingerprint->addName(aliases.resolve(currentToken.stringValue));
+            return;
+        }
+        fingerprint->add(currentToken);
+    }
+
+    uint64_t TokenStream::endFingerprint()
+    {
+        const uint64_t value = fingerprint ? fingerprint->value() : 0;
+        fingerprint.reset();
+        return value;
     }
 
     bool TokenStream::check(TokenType type) const noexcept

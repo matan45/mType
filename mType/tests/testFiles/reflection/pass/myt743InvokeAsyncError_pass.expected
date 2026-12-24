@@ -1,0 +1,6 @@
+GE requires numeric operands
+  at mType/tests/testFiles/reflection/pass/myt743InvokeAsyncError_pass.mt:13:30
+  at Compare::atLeast/String,String (native code)
+  at __script_main__ (mType/tests/testFiles/reflection/pass/myt743InvokeAsyncError_pass.mt)
+
+done

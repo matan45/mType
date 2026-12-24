@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../../ast/NodeClassesDeclaration.hpp"
+#include "../../../errors/SourceLocation.hpp"
 #include <memory>
 #include <vector>
 
@@ -11,7 +12,7 @@ namespace optimizer::passes::structural_equality
     // pattern (h = 31*h + f.hashCode()) and a structural equals between two
     // objects of the same class. Bodies target the inliner's INLINE_SIZE_LIMIT = 32 op budget for
     // ≤4-field classes so HashMap/HashSet hot paths inline them at MONO/POLY
-    // call sites.
+    // call sites. Every node carries `at`, the place that asked for the pair.
     class StructuralEqualityCodegen
     {
     public:
@@ -25,7 +26,8 @@ namespace optimizer::passes::structural_equality
         static std::unique_ptr<ast::MethodNode> buildHashCodeMethod(
             const ast::ClassNode* owner,
             const std::vector<const ast::FieldNode*>& ownFields,
-            bool composeWithSuper);
+            bool composeWithSuper,
+            const errors::SourceLocation& at);
 
         // Builds a public equals(Object other): bool method whose body
         // checks that both sides have the same runtime class, then field-by-
@@ -35,6 +37,7 @@ namespace optimizer::passes::structural_equality
         static std::unique_ptr<ast::MethodNode> buildEqualsMethod(
             const ast::ClassNode* owner,
             const std::vector<const ast::FieldNode*>& ownFields,
-            bool composeWithSuper);
+            bool composeWithSuper,
+            const errors::SourceLocation& at);
     };
 }

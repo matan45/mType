@@ -105,4 +105,18 @@ xs[i]++;               // xs[1] == 21
 
 The operand is evaluated once (`xs[j++]++` increments one element and `j` once). Anything else, such as a call result (`f()++`), is a compile error.
 
+## Compound assignment
+
+`target += value` stores `target + value` in the target; `-=`, `*=`, `/=` and `%=` work the same way. The target is evaluated once, before the value:
+
+```mtype
+int[] xs = [10, 20, 30];
+int i = 0;
+xs[i++] += 5;                // xs[0] == 15, i == 1
+nextAccount().total += 1;    // one call
+int now = (xs[i] *= 2);      // now == 40, xs[1] == 40
+```
+
+An assignment is an expression. Its value is what was stored, with the type of the target.
+
 See [Standard Library / Primitives](../stdlib/primitives.md) for full method lists.

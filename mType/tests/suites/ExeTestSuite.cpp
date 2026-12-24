@@ -110,5 +110,7 @@ namespace tests::testSuite
 
         addUnicodePathTests();
         addCircularImportTests();
+        addErrorReportTests();
+        addCompiledScriptTests();
     }
 }

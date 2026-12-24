@@ -5,6 +5,7 @@
 #include <optional>
 #include <vector>
 #include "utils/ExceptionHandler.hpp"
+#include "utils/FrameTrace.hpp"
 #include "../../errors/UserException.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 
@@ -51,6 +52,7 @@ namespace vm::runtime
             }
             catch (errors::UserException& e)
             {
+                utils::FrameTrace(*this).describe(e);
                 auto handlerResult = exceptionHandler->handleUserException(
                     e, instructionPointer, currentFinallyOffset, targetDepth);
                 if (!handlerResult.handled && callStack.size() > targetDepth && rejectAsyncFrame(e))
@@ -70,6 +72,12 @@ namespace vm::runtime
                     enterFinallyWithPending(e, handlerResult.newInstructionPointer);
                 }
                 continue;
+            }
+            catch (errors::ScriptException& e)
+            {
+                utils::FrameTrace(*this).describe(e);
+                escaped.emplace(std::current_exception());
+                return false;
             }
             if (countInstructions)
             {
@@ -142,10 +150,17 @@ namespace vm::runtime
             }
             catch (errors::UserException& e)
             {
+                utils::FrameTrace(*this).describe(e);
                 if (tryDispatchInScopeJitUserException(e, savedCallStackDepth))
                 {
                     continue;
                 }
+                escaped.emplace(std::current_exception());
+                return false;
+            }
+            catch (errors::ScriptException& e)
+            {
+                utils::FrameTrace(*this).describe(e);
                 escaped.emplace(std::current_exception());
                 return false;
             }

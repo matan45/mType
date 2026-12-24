@@ -46,6 +46,7 @@ namespace lexer
 
         while (std::getline(stream, line))
         {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
             lines.push_back(line);
         }
         // Note: std::getline handles input without trailing newline correctly

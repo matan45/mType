@@ -1,4 +1,5 @@
 #include "ProjectBuilder.hpp"
+#include "../analysis/LibraryCodeDifferences.hpp"
 #include <cstddef>
 #include <filesystem>
 
@@ -48,7 +49,7 @@ namespace project
 
             try
             {
-                if (compileFile(sourceFile, outputPath, config))
+                if (compileFile(sourceFile, outputPath, config, result.warnings))
                 {
                     ++result.filesCompiled;
                 }
@@ -66,6 +67,7 @@ namespace project
             }
         }
 
+        analysis::LibraryCodeDifferences::joinWarnings(result.warnings);
         auto endTime = std::chrono::steady_clock::now();
         result.duration = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime);
 

@@ -42,6 +42,7 @@ namespace vm::compiler::visitors
         // MYT-612: the parts of compileMemberAssignment.
         void compileElementFieldAssignment(ast::MemberAssignmentNode* node);
         void compileObjectFieldAssignment(ast::MemberAssignmentNode* node, bool safe);
+        void compileValueObjectFieldAssignment(ast::MemberAssignmentNode* node, bool safe);
         // `receiver.field` with the receiver on top of the stack.
         void emitFieldRead(ast::ASTNode* receiver, const std::string& field, ast::ASTNode* site);
         void invalidateMemberFacts(ast::ASTNode* receiverNode, const std::string& memberName, bool safe);
@@ -95,6 +96,7 @@ namespace vm::compiler::visitors
         // (types::GetClassIntrinsic); `super.getClass()` -> the same on this.
         void compileGetClassCall(ast::MethodCallNode* node);
         bool tryCompileSuperGetClass(ast::SuperMethodCallNode* node);
+        void requireAccessibleSuperField(const std::string& memberName, const ast::SourceLocation& location) const;
 
         // The name an instance call compiles to: the mangled overload of the
         // receiver's class, or the plain name when only the run knows it.
