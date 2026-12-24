@@ -947,13 +947,16 @@ namespace vm::runtime
         SavedCallStacks savedCallStacks;
         NativeCallbacks nativeCallbacks;
 
+        // The return address of a frame native code starts (MYT-659): the
+        // caller's instruction for a synchronous call from script code, so a
+        // stack trace names the call site.
+        size_t interopReturnAddress(const NestedEntry& entry, bool isAsync) const;
+
         // Pushes the receiver (when there is one), the arguments and the
         // callee's remaining local slots, then the call frame (with the
         // callee's program index), and switches execution to the callee's
         // program at its first instruction. Returns the frame base.
-        // `returnAddress` is the frame's (MYT-659: the caller's instruction
-        // for a synchronous call from script code, so a stack trace names the
-        // call site; resolvedReturnAddress in VirtualMachineInteropResolved.cpp).
+        // `returnAddress` is the frame's: see interopReturnAddress.
         size_t enterResolvedFrame(const utils::ResolvedCallTarget& target,
                                   const value::Value* receiver,
                                   std::span<const value::Value> args,

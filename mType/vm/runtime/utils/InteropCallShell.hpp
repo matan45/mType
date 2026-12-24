@@ -3,7 +3,7 @@
 #include <exception>
 #include <optional>
 #include <utility>
-#include "InteropExceptionDecorator.hpp"
+#include "FrameTrace.hpp"
 #include "../VirtualMachine.hpp"
 #include "../../../errors/ScriptException.hpp"
 #include "../../../errors/UserException.hpp"
@@ -19,7 +19,8 @@ namespace vm::runtime::utils
      * the nested loop hands back a user exception it could not handle.
      *
      * - A user exception is not decorated: the throw recorded its own trace,
-     *   and the frames below the boundary (the caller's) are still there.
+     *   and the frames below the boundary (the caller's) are still there. One
+     *   that leaves the script altogether is a host's to report (MYT-743).
      * - Any other script exception (a name lookup that failed, an engine
      *   error) gets the live call stack's location and trace before the
      *   state is restored (MYT-46). Lookups therefore run inside the body.
@@ -35,13 +36,14 @@ namespace vm::runtime::utils
         {
             return std::forward<Body>(body)(entry, escaped);
         }
-        catch (errors::UserException&)
+        catch (errors::UserException& e)
         {
+            if (entry.depth == 0) FrameTrace::reportUncaught(e);
             escaped.emplace(std::current_exception());
         }
         catch (errors::ScriptException& e)
         {
-            decorateFromCallStack(e, vm.getCallStack(), vm.getProgram(), vm.getLoadedPrograms());
+            FrameTrace(vm).describe(e);
             escaped.emplace(std::current_exception());
         }
         catch (...)

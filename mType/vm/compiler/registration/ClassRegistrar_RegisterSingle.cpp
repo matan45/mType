@@ -32,7 +32,7 @@ namespace vm::compiler::registration
         {
             using runtimeTypes::klass::DefinitionOrigin;
             return DefinitionOrigin{std::string(), DefinitionOrigin::normalizePath(classNode.getLocation().getFilename()),
-                                    bytecode::DeclarationShape::of(metadata)};
+                                    bytecode::DeclarationShape::of(metadata), metadata.codeFingerprint};
         }
     }
 
@@ -62,7 +62,7 @@ namespace vm::compiler::registration
         // are the classes of linked libraries: a class of the program must be
         // the same one (MYT-718), as a standard library class both use is.
         if (const auto registered = environment->findClass(className)) {
-            requireSameAsLibraryClass(classNode);
+            compareWithLibraryClass(classNode);
             if (!registered->getOrigin().library.empty()) recordLibraryClass(classNode);
             return;
         }
@@ -121,11 +121,13 @@ namespace vm::compiler::registration
         program.registerClass(classMetadata);
     }
 
-    void ClassRegistrar::requireSameAsLibraryClass(ast::ClassNode* classNode) const
+    void ClassRegistrar::compareWithLibraryClass(ast::ClassNode* classNode)
     {
-        const auto clash = environment::registry::TypeDeclarationClash::ofClass(
-            *environment, classNode->getClassName(), originOf(*classNode, extractClassMetadata(classNode)));
+        const std::string& className = classNode->getClassName();
+        const auto origin = originOf(*classNode, extractClassMetadata(classNode));
+        const auto clash = environment::registry::TypeDeclarationClash::ofClass(*environment, className, origin);
         if (clash) throw errors::TypeException(*clash, classNode->getLocation());
+        libraryCodeDifferences.compare(*environment, className, origin, classNode->getLocation());
     }
 
     void ClassRegistrar::recordLibraryClass(ast::ClassNode* classNode)
@@ -321,6 +323,7 @@ namespace vm::compiler::registration
             // MYT-274: propagate synthetic flag so reflection filters
             // compiler-generated hashCode/equals out of getDeclaredMethods().
             methodDef->setSynthetic(methodNode->isSynthetic());
+            methodDef->setGenerated(methodNode->isGenerated());
 
             for (const auto& annotation : methodNode->getAnnotations()) {
                 if (!annotation) continue;

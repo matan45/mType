@@ -33,5 +33,12 @@ namespace environment::registry
                                                   const Origin& candidate);
         static std::optional<std::string> ofInterface(const Environment& environment, const std::string& name,
                                                       const Origin& candidate);
+
+        // MYT-737: the origin of the class registered under `name`, when it is
+        // `candidate`'s declaration but not its code: one of the two was built
+        // with another version of the file. Never for a class whose code is
+        // not known on both sides.
+        static std::optional<Origin> otherCode(const Environment& environment, const std::string& name,
+                                               const Origin& candidate);
     };
 }

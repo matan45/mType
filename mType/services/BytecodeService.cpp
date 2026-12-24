@@ -8,7 +8,11 @@
 #include "ImplicitReflectionImport.hpp"
 #include "ImportManager.hpp"
 #include "OptimizationService.hpp"
+#include "ScriptFileKind.hpp"
 #include "ScriptAPI.hpp"
+#include "../analysis/UnusedVariableAnalyzer.hpp"
+#include "../diagnostics/DiagnosticList.hpp"
+#include "../errors/FileException.hpp"
 #include "../lexer/Lexer.hpp"
 #include "../parser/Parser.hpp"
 #include "../vm/compiler/BytecodeCompiler.hpp"
@@ -17,6 +21,16 @@
 
 namespace services
 {
+    namespace
+    {
+        std::ifstream openBytecodeFile(const std::string& path)
+        {
+            std::ifstream file(path, std::ios::binary);
+            if (!file) throw errors::FileException("File does not exist: " + path); // as for a script
+            return file;
+        }
+    }
+
     BytecodeService::BytecodeService(std::shared_ptr<environment::Environment> env,
                                      OptimizationService* optService,
                                      std::shared_ptr<vm::runtime::VirtualMachine> virtualMachine,
@@ -27,18 +41,14 @@ namespace services
 
     BytecodeService::~BytecodeService() = default;
 
-    void BytecodeService::compileToFile(const std::string& sourceFile, const std::string& outputFile)
-    {
-        compileToFile(sourceFile, outputFile, ImportConfig{});
-    }
-
-    void BytecodeService::compileToFile(const std::string& sourceFile, const std::string& outputFile,
-                                        const ImportConfig& importConfig)
+    std::vector<diagnostics::Diagnostic> BytecodeService::compileToFile(
+        const std::string& sourceFile, const std::string& outputFile, const ImportConfig& importConfig)
     {
         using namespace lexer;
         using namespace parser;
         using namespace vm::compiler;
 
+        requireSourceFile(sourceFile);
         Lexer lexer(sourceFile);
         auto importManager = std::make_unique<ImportManager>();
         std::filesystem::path scriptPath(sourceFile);
@@ -60,14 +70,13 @@ namespace services
         environment->setImportManager(importMgrPtr);
         importMgrPtr->resolveAllImports(ast.get());
         ImplicitReflectionImport::apply(ast.get(), *importMgrPtr, *environment);
+        auto warnings = ::analysis::UnusedVariableAnalyzer::analyze(ast.get());
 
         ast = optimizationService->applyOptimizations(std::move(ast), environment);
 
         // Skip strict validation: the AST optimizer may have removed unused methods.
         BytecodeCompiler bytecodeCompiler(environment, true);
         auto program = bytecodeCompiler.compile(ast.get());
-
-        program.setSourceFilePath(sourceFile);
 
         std::ofstream outFile(outputFile, std::ios::binary);
         if (!outFile)
@@ -80,22 +89,16 @@ namespace services
         std::cout << "Successfully compiled to " << outputFile << "\n";
         std::cout << "  Instructions: " << program.getInstructionCount() << "\n";
         std::cout << "  Classes: " << program.getClasses().size() << "\n";
+        diagnostics::addNew(warnings, bytecodeCompiler.takeWarnings());
+        return warnings;
     }
 
     std::unique_ptr<vm::bytecode::BytecodeProgram> BytecodeService::runCompiledBytecode(
         const std::string& bytecodeFile)
     {
-        std::ifstream inFile(bytecodeFile, std::ios::binary);
-        if (!inFile)
-        {
-            throw std::runtime_error("Could not open bytecode file: " + bytecodeFile);
-        }
+        std::ifstream inFile = openBytecodeFile(bytecodeFile);
         auto program = vm::bytecode::BytecodeProgram::deserialize(inFile);
         inFile.close();
-
-        std::cout << "  Instructions: " << program.getInstructionCount() << "\n";
-        std::cout << "  Classes: " << program.getClasses().size() << "\n";
-        std::cout << "\nExecuting bytecode...\n\n";
 
         return runFromProgram(std::move(program));
     }
@@ -106,11 +109,7 @@ namespace services
         using namespace vm::bytecode;
 
         // Deserialize raw .mtc bytecode or unwrap a .mtcLib container.
-        std::ifstream inFile(bytecodeFile, std::ios::binary);
-        if (!inFile)
-        {
-            throw std::runtime_error("Could not open bytecode file: " + bytecodeFile);
-        }
+        std::ifstream inFile = openBytecodeFile(bytecodeFile);
         char magic[6] = {};
         inFile.read(magic, sizeof(magic));
         const bool isMtcLib = inFile.gcount() == static_cast<std::streamsize>(sizeof(magic)) &&

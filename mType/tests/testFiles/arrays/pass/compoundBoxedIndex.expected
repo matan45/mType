@@ -1,0 +1,12 @@
+a[boxed()] += 1: 10 21 calls=1
+every operator: 10 8 calls=4
+as a value: 12 12 calls=1
+++ and --: 12 12 12 calls=2
+m[row()][boxed()] += 5: 7 6 calls=22
+string: xy! calls=1
+a field of an element: 8s? 5 calls=3
+a field of a value object: 1 6 5 calls=2
+the right side sets the index: 12 2 at=1 calls=0
+nested: 0 3 calls=2
+in a lambda: 12 12 calls=2
+hot loop: 200020000 0 40000 calls=20000

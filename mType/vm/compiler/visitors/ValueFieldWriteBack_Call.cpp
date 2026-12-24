@@ -2,9 +2,11 @@
 #include "FieldAccessEmitter.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include "CompilerContext.hpp"
 #include "IntOperand.hpp"
+#include "TemporaryLocal.hpp"
 #include "../analysis/ValueThisMutation.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
@@ -133,9 +135,11 @@ namespace vm::compiler::visitors
     {
         // A result somebody reads waits in a compiler temporary while the
         // receiver is stored back.
-        static const std::string resultName = "__value_call_result__";
-        const bool resultRead = ctx.currentStatement != call;
-        const size_t resultSlot = resultRead ? declareTemporary(resultName) : 0;
+        std::optional<TemporaryLocal> result;
+        if (ctx.currentStatement != call)
+        {
+            result.emplace(ctx, "$call_result", call);
+        }
 
         const bool left = emitReplace(call->getObject(), [&] {
             // value object -> instance; one copy is the call's receiver, the
@@ -143,15 +147,14 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::VALUE_TO_OBJECT, call);
             ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, call);
             emitCallOnReceiver();
-            if (resultRead)
+            if (result)
             {
-                // A local store leaves what it stored.
-                ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(resultSlot), call);
+                result->store();
             }
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, call);
             ctx.emitter.emitWithLocation(bytecode::OpCode::OBJECT_TO_VALUE, call);
         }, call);
-        if (!resultRead)
+        if (!result)
         {
             // A call statement leaves one value: what the store left stands
             // in for the result (an array store leaves nothing).
@@ -165,51 +168,30 @@ namespace vm::compiler::visitors
         {
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, call);
         }
-        ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(resultSlot), call);
-        releaseTemporary(resultName);
-    }
-
-    size_t ValueFieldWriteBack::declareTemporary(const std::string& name)
-    {
-        ctx.variableTracker.declareLocal(name, value::ValueType::OBJECT, "");
-        ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-        return ctx.variableTracker.getNextLocalSlot() - 1 - frameStart();
-    }
-
-    void ValueFieldWriteBack::releaseTemporary(const std::string& name)
-    {
-        ctx.variableTracker.releaseLastLocal(name);
+        result->load();
     }
 
     void ValueFieldWriteBack::emitReplaceElement(ast::IndexAccessNode* element, const Emit& emitChanged,
                                                  ast::ASTNode* site)
     {
-        static const std::string arrayName = "__value_call_array__";
-        static const std::string indexName = "__value_call_index__";
-        static const std::string valueName = "__value_call_element__";
-        const auto slot = [](size_t index) { return static_cast<uint64_t>(index); };
-        const size_t arraySlot = declareTemporary(arrayName);
-        const size_t indexSlot = declareTemporary(indexName);
-        const size_t valueSlot = declareTemporary(valueName);
+        const TemporaryLocal array(ctx, "$call_array", site);
+        const TemporaryLocal index(ctx, "$call_index", site);
+        const TemporaryLocal changed(ctx, "$call_element", site);
 
         // A local store leaves what it stored: array and index stay on the
         // stack for the read.
         element->getCollection()->accept(ctx.visitor);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, slot(arraySlot), site);
+        array.store();
         IntOperand::compile(ctx, element->getIndex(), "Array index");
-        ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, slot(indexSlot), site);
+        index.store();
         ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_GET, site);
         emitChanged();
-        ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, slot(valueSlot), site);
+        changed.store();
         ctx.emitter.emitWithLocation(bytecode::OpCode::POP, site);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, slot(arraySlot), site);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, slot(indexSlot), site);
-        ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, slot(valueSlot), site);
+        array.load();
+        index.load();
+        changed.load();
         ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_SET, site);
-
-        releaseTemporary(valueName);
-        releaseTemporary(indexName);
-        releaseTemporary(arrayName);
     }
 
     bool ValueFieldWriteBack::emitReplace(ast::ASTNode* target, const Emit& emitChanged, ast::ASTNode* site)

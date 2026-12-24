@@ -240,7 +240,7 @@ namespace tests::testSuite
                 runner.getVM()->setJitEnabled(jit);
                 runner.runCompiledBytecode(mtc);
                 std::cout.rdbuf(previous);
-                requireOutput("--compile", name, stripMtcLoaderBanner(output.str()));
+                requireOutput("--compile", name, output.str());
             }
             project::ProjectBuilder().compileToProgram(*project::ProjectConfigParser().parse(file));
         }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../../ast/NodeClassesDeclaration.hpp"
+#include "../../../errors/SourceLocation.hpp"
 #include <memory>
 #include <string>
 #include <vector>
@@ -11,6 +12,7 @@ namespace optimizer::passes::lombok
     // factory method for @Builder. The builder mirrors every instance field of
     // the target class with a fluent setter and a `build()` that constructs the
     // target via its all-args constructor (which the pass ensures exists).
+    // Every node carries `at`, the place that asked for the builder.
     class LombokBuilderCodegen
     {
     public:
@@ -24,11 +26,13 @@ namespace optimizer::passes::lombok
         // the target's all-args constructor.
         static std::unique_ptr<ast::ClassNode> buildBuilderClass(
             const ast::ClassNode* owner,
-            const std::vector<const ast::FieldNode*>& allFields);
+            const std::vector<const ast::FieldNode*>& allFields,
+            const errors::SourceLocation& at);
 
         // `public static <Class>Builder builder() { return new <Class>Builder(); }`;
         // for a generic class `static <T1> builder(): <Class>Builder<T1>`.
         static std::unique_ptr<ast::MethodNode> buildBuilderFactory(
-            const ast::ClassNode* owner);
+            const ast::ClassNode* owner,
+            const errors::SourceLocation& at);
     };
 }

@@ -46,6 +46,8 @@ namespace parser
 
     std::unique_ptr<ASTNode> ClassParser::parseClass()
     {
+        // With its annotations: @ToString(...) has a say in the generated code.
+        tokenStream.beginFingerprint();
         auto annotations = AnnotationParser::parseAnnotations(tokenStream, &context);
 
         validateClassDeclarationContext();
@@ -68,6 +70,7 @@ namespace parser
                           declaredStaticMethodSignatures, declaredInstanceMethodSignatures);
 
         tokenStream.expect(TokenType::RBRACE);
+        classNodePtr->setCodeFingerprint(tokenStream.endFingerprint());
         return classNode;
     }
 
@@ -181,6 +184,7 @@ namespace parser
                 {
                     if (auto* fieldNode = dynamic_cast<ast::nodes::classes::FieldNode*>(field.get()))
                     {
+                        requireNewFieldName(*classNodePtr, *fieldNode);
                         for (auto& annotation : annotations)
                         {
                             fieldNode->addAnnotation(annotation);
@@ -188,6 +192,20 @@ namespace parser
                     }
                     classNodePtr->addField(std::move(field));
                 }
+            }
+        }
+    }
+
+    // A field is found by its name alone, a static one and an instance's alike.
+    void ClassParser::requireNewFieldName(const ast::nodes::classes::ClassNode& classNode,
+                                          const ast::nodes::classes::FieldNode& field)
+    {
+        for (const auto& declared : classNode.getFields())
+        {
+            const auto* first = dynamic_cast<const ast::nodes::classes::FieldNode*>(declared.get());
+            if (first && first->getName() == field.getName())
+            {
+                throw DuplicateDeclarationException("field", field.getName(), first->getLocation(), field.getLocation());
             }
         }
     }

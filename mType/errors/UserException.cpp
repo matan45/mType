@@ -1,4 +1,5 @@
 #include "UserException.hpp"
+#include <utility>
 #include "../value/ObjectInstance.hpp"
 #include "../value/ValueShim.hpp"
 
@@ -25,10 +26,23 @@ namespace errors
         return {};
     }
 
-    std::string UserException::describe(const value::Value& excValue, const std::string& typeName)
+    UserException::UserException(const value::Value& excValue, const std::string& typeName, const SourceLocation& loc)
+        : UserException(excValue, typeName, loc, messageOf(excValue))
+    {
+    }
+
+    UserException::UserException(const value::Value& excValue, const std::string& typeName, const SourceLocation& loc,
+                                 std::string message)
+        : ScriptException(describe(typeName, message), loc),
+          exceptionValue(excValue),
+          exceptionTypeName(typeName),
+          detail(std::move(message))
+    {
+    }
+
+    std::string UserException::describe(const std::string& typeName, const std::string& message)
     {
         std::string text = "User exception thrown: " + typeName;
-        const std::string message = messageOf(excValue);
         if (!message.empty())
         {
             text += ": " + message;

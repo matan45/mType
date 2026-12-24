@@ -11,5 +11,8 @@ namespace tests::testSuite
     public:
         explicit ErrorTestSuite() : TestSuite("Error Test Suite") {}
         void setupTests() override;
+
+    private:
+        void setupTraceTests();
     };
 }

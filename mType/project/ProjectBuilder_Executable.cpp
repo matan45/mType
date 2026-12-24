@@ -1,4 +1,5 @@
 #include "ProjectBuilder.hpp"
+#include "ParsedProject.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -9,6 +10,7 @@
 #include <algorithm>
 #include <cctype>
 #include <system_error>
+#include <utility>
 #include "mtclib/LibraryLinker.hpp"
 #include "MtModulesManager.hpp"
 
@@ -45,7 +47,9 @@ namespace project
         {
             reportProgress(1, 2, "Compiling bytecode...");
 
-            auto program = compileToProgram(config);
+            ParsedProject parsed = parse(config, nullptr);
+            auto program = compile(parsed);
+            result.warnings = std::move(parsed.warnings);
 
             std::ostringstream bytecodeStream;
             program.serialize(bytecodeStream);

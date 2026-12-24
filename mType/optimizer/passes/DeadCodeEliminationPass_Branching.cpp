@@ -331,6 +331,7 @@ namespace optimizer::passes
         newClass->setAbstract(original->isAbstract());
         newClass->setValueClass(original->isValueClass());
         newClass->setVisibility(original->getVisibility());
+        newClass->setCodeFingerprint(original->getCodeFingerprint());
 
         for (const auto& annotation : original->getAnnotations())
         {

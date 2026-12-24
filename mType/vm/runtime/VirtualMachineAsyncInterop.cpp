@@ -5,7 +5,9 @@
 #include <string>
 #include <utility>
 #include "context/SuspendedBody.hpp"
+#include "utils/AsyncRejection.hpp"
 #include "utils/ExceptionHandler.hpp"
+#include "utils/FrameTrace.hpp"
 #include "../../errors/ScriptException.hpp"
 #include "../../errors/UserException.hpp"
 #include "../../value/AsyncPromiseValue.hpp"
@@ -129,7 +131,7 @@ namespace vm::runtime
         catch (const std::exception& e)
         {
             restoreOuter();
-            outerPromise->reject(e.what());
+            utils::rejectWithError(*outerPromise, environment, e);
         }
     }
 
@@ -154,6 +156,7 @@ namespace vm::runtime
             }
             catch (errors::UserException& e)
             {
+                utils::FrameTrace(*this).describe(e);
                 // The search stops at the body's own frames, as every interop
                 // loop's does (MYT-643): the callers are not part of it.
                 const auto handlerResult = exceptionHandler->handleUserException(
@@ -174,6 +177,11 @@ namespace vm::runtime
                     enterFinallyWithPending(e, handlerResult.newInstructionPointer);
                 }
                 continue;
+            }
+            catch (errors::ScriptException& e)
+            {
+                utils::FrameTrace(*this).describe(e);
+                throw;  // rejects the outer promise
             }
 
             if (suspendedByAwait)

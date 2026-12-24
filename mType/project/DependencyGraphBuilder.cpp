@@ -1,4 +1,5 @@
 #include "DependencyGraphBuilder.hpp"
+#include "BundleFile.hpp"
 #include "ImportManagerConfig.hpp"
 #include "../services/ImportManager.hpp"
 #include "../ast/ASTNode.hpp"
@@ -8,15 +9,6 @@
 #include "../lexer/Lexer.hpp"
 #include "../parser/Parser.hpp"
 #include <filesystem>
-#include <fstream>
-#include <stdexcept>
-
-#ifdef _WIN32
-#include <process.h>
-#define getpid _getpid
-#else
-#include <unistd.h>
-#endif
 
 namespace project
 {
@@ -34,39 +26,11 @@ namespace project
         const std::unordered_map<std::string, std::string>& workspaceAliases,
         const std::vector<std::string>& additionalRoots)
     {
-        // Build a virtual source that imports all project files (same
-        // technique as ProjectBuilder::compileToProgram). This lets
-        // ImportManager::resolveAllImports do the full DFS resolution
-        // for us — the exact same code path used during compilation.
-        std::string virtualSource;
-        for (const auto& sourceFile : config.resolvedSourceFiles)
-        {
-            fs::path srcPath(sourceFile);
-            fs::path projRoot(config.projectRoot);
-            fs::path relativePath = fs::relative(srcPath, projRoot);
-            virtualSource += "import * from \"" + relativePath.generic_string() + "\";\n";
-        }
-
-        // Write virtual source to a collision-safe temp file (PID suffix)
-        fs::path tempDir = fs::temp_directory_path();
-        std::string tempName = "_mtype_deps_" + config.name + "_"
-                             + std::to_string(getpid()) + ".mt";
-        fs::path tempFile = tempDir / tempName;
-
-        struct TempFileGuard {
-            fs::path path;
-            ~TempFileGuard() { fs::remove(path); }
-        } guard{tempFile};
-
-        {
-            std::ofstream out(tempFile);
-            if (!out)
-            {
-                throw std::runtime_error(
-                    "Could not create temp file: " + tempFile.string());
-            }
-            out << virtualSource;
-        }
+        // A source that imports all project files, as ProjectBuilder compiles
+        // one. This lets ImportManager::resolveAllImports do the full DFS
+        // resolution for us — the exact same code path used during compilation.
+        const BundleFile bundle(config);
+        const fs::path& tempFile = bundle.path();
 
         // Configure ImportManager with project + workspace context
         services::ImportManager importManager;
@@ -76,7 +40,7 @@ namespace project
         importManager.keepCircularImports();
 
         // Allow imports from temp dir
-        importManager.addAllowedRoot(tempDir.string());
+        importManager.addAllowedRoot(tempFile.parent_path().string());
 
         // Parse and resolve ALL imports recursively (proven code path)
         lexer::Lexer lex(tempFile.string());

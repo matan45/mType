@@ -1427,7 +1427,7 @@ namespace parser
         }
         else
         {
-            // MYT-374: compound assignment expands to `obj?.field = obj?.field op x`.
+            // MYT-374: compound assignment means `obj?.field = obj?.field op x`.
             // The read half would be a nullable value (the safe access can yield
             // null), and null-safety forbids it in arithmetic — so a safe receiver
             // is not supported with compound assignment. Reject it clearly instead
@@ -1440,21 +1440,11 @@ namespace parser
                     location);
             }
 
-            TokenType binaryOp = ParserUtils::compoundToBinaryOperator(opType);
-
-            auto readNode = std::make_unique<MemberAccessNode>(
+            return MemberAssignmentNode::compound(
                 memberAccessNode->getObjectShared(),
                 memberAccessNode->getMemberName(),
-                memberAccessNode->getIsStaticAccess(),
-                location);
-
-            auto expandedRight = std::make_unique<BinaryExpNode>(
-                std::move(readNode), binaryOp, std::move(rightExpr), location);
-
-            return std::make_unique<MemberAssignmentNode>(
-                memberAccessNode->getObjectShared(),
-                memberAccessNode->getMemberName(),
-                std::move(expandedRight),
+                ParserUtils::compoundToBinaryOperator(opType),
+                std::move(rightExpr),
                 location);
         }
     }
@@ -1498,28 +1488,18 @@ namespace parser
         if (opType == TokenType::ASSIGN)
         {
             return std::make_unique<IndexAssignmentNode>(
-                indexAccessNode->transferCollectionOwnership(),
-                indexAccessNode->transferIndexOwnership(),
+                indexAccessNode->getCollectionShared(),
+                indexAccessNode->getIndexShared(),
                 std::move(rightExpr),
                 location);
         }
         else
         {
-            TokenType binaryOp = ParserUtils::compoundToBinaryOperator(opType);
-
-            auto collectionClone = indexAccessNode->getCollection()->clone();
-            auto indexClone = indexAccessNode->getIndex()->clone();
-
-            auto readNode = std::make_unique<IndexAccessNode>(
-                std::move(collectionClone), std::move(indexClone), location);
-
-            auto expandedRight = std::make_unique<BinaryExpNode>(
-                std::move(readNode), binaryOp, std::move(rightExpr), location);
-
-            return std::make_unique<IndexAssignmentNode>(
-                indexAccessNode->transferCollectionOwnership(),
-                indexAccessNode->transferIndexOwnership(),
-                std::move(expandedRight),
+            return IndexAssignmentNode::compound(
+                indexAccessNode->getCollectionShared(),
+                indexAccessNode->getIndexShared(),
+                ParserUtils::compoundToBinaryOperator(opType),
+                std::move(rightExpr),
                 location);
         }
     }

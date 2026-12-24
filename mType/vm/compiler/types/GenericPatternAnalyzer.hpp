@@ -4,6 +4,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <memory>
+#include "../../../errors/SourceLocation.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 
 namespace vm::compiler::types
@@ -65,6 +66,7 @@ namespace vm::compiler::types
          * @param parameterPatterns Vector of parameter type patterns
          * @param argumentTypes Vector of concrete argument types
          * @param declaredTypeParams Set of declared type parameters
+         * @param location The call, for the error
          * @return Map of type parameter names to their inferred concrete types
          *
          * Throws TypeException if:
@@ -74,7 +76,8 @@ namespace vm::compiler::types
         std::unordered_map<std::string, std::string> inferTypeBindings(
             const std::vector<std::string>& parameterPatterns,
             const std::vector<std::string>& argumentTypes,
-            const std::unordered_set<std::string>& declaredTypeParams
+            const std::unordered_set<std::string>& declaredTypeParams,
+            const errors::SourceLocation& location
         ) const;
 
         /**
@@ -144,7 +147,8 @@ namespace vm::compiler::types
         void mergeBindings(
             std::unordered_map<std::string, std::string>& existingBindings,
             const std::vector<TypeBinding>& newBindings,
-            const std::string& contextInfo
+            const std::string& contextInfo,
+            const errors::SourceLocation& location
         ) const;
     };
 }

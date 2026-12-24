@@ -52,6 +52,8 @@ namespace vm::compiler::validation
 
 namespace vm::compiler::visitors
 {
+    class CompoundRead;  // Forward declaration
+
     /**
      * Shared context for all visitor compilers
      * Provides access to all compiler components and state
@@ -100,6 +102,9 @@ namespace vm::compiler::visitors
         // object there), so compileInstanceMethodCall must not evaluate the
         // receiver expression again. Cleared as soon as it is consumed.
         ast::ASTNode* receiverOnStackCall = nullptr;
+        // The read half of the compound assignment being compiled, when its
+        // target is evaluated already.
+        CompoundRead* compoundRead = nullptr;
         bool inInstanceMethod = false;
         bool inStaticMethod = false;
         bool inStaticFieldInitializer = false;  // Track if we're compiling a static field initializer

@@ -69,7 +69,6 @@ int main(int argc, char* argv[])
     if (auto r = handleInitCommand(argc, argv);               r) return *r;
     if (auto r = handleAddCommand(argc, argv);                r) return *r;
     if (auto r = handleRemoveCommand(argc, argv);             r) return *r;
-    if (auto r = handleRunCachedCommand(argc, argv);          r) return *r;
     if (auto r = handleTestScriptObjectsCommand(argc, argv);  r) return *r;
     if (auto r = handleFindScriptClassesCommand(argc, argv);  r) return *r;
 

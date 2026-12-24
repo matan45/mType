@@ -55,10 +55,7 @@ namespace reflection
         instance->registerWithGC();
 
         errors::UserException wrapper(value::Value(instance), classDef->getName(), original.getLocation());
-        // UserException keeps its own trace beside ScriptException's: copy both.
         wrapper.setStackTrace(original.getStackTrace());
-        static_cast<errors::ScriptException&>(wrapper).setStackTrace(
-            static_cast<const errors::ScriptException&>(original).getStackTrace());
         return wrapper;
     }
 }

@@ -4,8 +4,10 @@
 #include "ScriptAPI.hpp"
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../environment/registry/NativeRegistry.hpp"
+#include "../vm/compiler/BytecodeCompiler.hpp"
 #include "../vm/runtime/VirtualMachine.hpp"
 #include <filesystem>
+#include <utility>
 
 namespace services
 {
@@ -133,7 +135,7 @@ namespace services
             }
             config.aliases = pendingAliases_;
         }
-        bytecodeService->compileToFile(sourceFile, outputFile, config);
+        compileToFile(sourceFile, outputFile, config);
     }
 
     void ScriptInterpreter::compileToFile(const std::string& sourceFile, const std::string& outputFile,
@@ -143,7 +145,16 @@ namespace services
         ImportConfig config;
         config.searchPaths = searchPaths;
         config.aliases = aliases;
-        bytecodeService->compileToFile(sourceFile, outputFile, config);
+        compileToFile(sourceFile, outputFile, config);
+    }
+
+    void ScriptInterpreter::compileToFile(const std::string& sourceFile, const std::string& outputFile,
+                                          const ImportConfig& config)
+    {
+        for (auto& warning : bytecodeService->compileToFile(sourceFile, outputFile, config))
+        {
+            compiler->addWarning(std::move(warning));
+        }
     }
 
     void ScriptInterpreter::runCompiledBytecode(const std::string& bytecodeFile)

@@ -42,7 +42,6 @@ namespace project::mtclib
         metadata.name = config.name;
         metadata.version = config.version;
         metadata.mtypeVersion = mType::version::getVersionString();
-        metadata.sourceHash = ContentHash::hashFiles(config.resolvedSourceFiles);
         return metadata;
     }
 

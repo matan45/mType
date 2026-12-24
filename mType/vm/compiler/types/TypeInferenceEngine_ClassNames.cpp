@@ -471,6 +471,6 @@ namespace vm::compiler::types
             return inferTernaryClassName(ternary);
         }
 
-        return "";
+        return inferAssignmentClassName(node);
     }
 }
