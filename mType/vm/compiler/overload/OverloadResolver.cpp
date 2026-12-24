@@ -446,8 +446,9 @@ namespace vm::compiler::overload
     {
         const auto& allParams = method->getParametersWithTypes();
 
-        // Skip 'this' for instance methods.
-        if (!method->isStatic() && !allParams.empty())
+        // Without the 'this' of an instance method; the language server
+        // registers methods without one.
+        if (!method->isStatic() && !allParams.empty() && allParams.front().first == "this")
         {
             return std::vector<std::pair<std::string, value::ParameterType>>(
                 allParams.begin() + 1, allParams.end());

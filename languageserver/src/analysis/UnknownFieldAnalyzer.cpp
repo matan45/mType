@@ -237,8 +237,9 @@ private:
             || dynamic_cast<const ast::nodes::expressions::StringNode*>(node);
     }
 
-    // The resolver picks an overload by its number of arguments alone, and
-    // does not infer the type arguments of a generic method.
+    // The resolver picks an overload by its number of arguments alone when it
+    // does not know their types, and does not infer the type arguments of a
+    // generic method.
     bool meansOneMethod(const std::string& type, const std::string& method) const {
         const auto hits = hierarchy_.methodsNamed(type, method, analysis::MemberScope::Instance);
         return hits.size() == 1 && hits.front().method

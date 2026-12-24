@@ -327,6 +327,7 @@ void SymbolRegistrationVisitor::processFunctionNode(ast::ASTNode* node) {
             );
 
             funcDef->setIsAsync(functionNode->getIsAsync());
+            funcDef->setGenericTypeParameters(functionNode->getGenericTypeParameters());
 
             // MYT-359 — attach UnifiedType so ReceiverTypeResolver can chain
             // off `getFoo().method()` without re-parsing the declaration.
