@@ -404,6 +404,11 @@ namespace runtimeTypes::klass
             const std::string& callName,
             size_t argCount) const;
 
+        // The method the compiler checks such a call against. An abstract one
+        // declares its parameters as well as any other does; the lookup above
+        // is for running a method and passes over it.
+        MethodLookupResult findDeclaredMethodForCallName(const std::string& callName, size_t argCount) const;
+
         // MYT-499: for each ancestor, nearest first, its type parameters as
         // this class binds them (`Leaf extends Shelf<Apple>`, `Shelf<E> extends
         // Tray<E>`: {E: Apple}, {T: Apple}).

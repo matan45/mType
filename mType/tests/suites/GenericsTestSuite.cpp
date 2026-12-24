@@ -1578,5 +1578,11 @@ namespace tests::testSuite
                         errorPath + "myt743InferNestedConflictPlace.mt",
                         TestType::ERROR_EXPECTED,
                         "myt743InferNestedConflictPlace.mt:11:67: Type inference conflict for parameter 'T'");
+
+        // The classes on the way down may name a type parameter differently.
+        addOutputVerificationTest("Override That Names The Type Parameter Differently",
+                        passPath + "overrideRenamedParameter.mt");
+        addMtcRoundTripTest("Override That Names The Type Parameter Differently (.mtc)",
+                        passPath + "overrideRenamedParameter.mt");
     }
 }
