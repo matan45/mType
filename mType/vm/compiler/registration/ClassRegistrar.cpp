@@ -26,7 +26,6 @@ namespace vm::compiler::registration
     void ClassRegistrar::beginProgram()
     {
         methodsChangingThis.clear();
-        inheritanceValidated.clear();
     }
 
     void ClassRegistrar::registerClassesForBytecode(ast::ASTNode* node)
@@ -56,9 +55,7 @@ namespace vm::compiler::registration
             {
                 validateSingleClassInheritance(classNode);
             }
-            // Imported files are linked (and so reach here) a second time.
-            else if (auto* interfaceNode = dynamic_cast<ast::nodes::classes::InterfaceNode*>(statement);
-                     interfaceNode && inheritanceValidated.insert(interfaceNode).second)
+            else if (auto* interfaceNode = dynamic_cast<ast::nodes::classes::InterfaceNode*>(statement))
             {
                 InterfaceRedeclarationValidator(environment).validate(*interfaceNode);
             }
@@ -71,9 +68,6 @@ namespace vm::compiler::registration
         // classes that registerSingleClass skipped have no entry.
         const auto* first = typeDeclarations.find(classNode->getClassName());
         if (!first || first->node != classNode) return;
-
-        // Imported files are linked (and so reach here) a second time.
-        if (!inheritanceValidated.insert(classNode).second) return;
 
         auto classDef = environment->findClass(classNode->getClassName());
         if (!classDef) return;
@@ -95,6 +89,11 @@ namespace vm::compiler::registration
     {
         ast::utils::forEachStatementInClosure(node, [this](ast::ASTNode* statement) {
             if (auto* classNode = dynamic_cast<ast::ClassNode*>(statement)) linkSingleClass(classNode);
+        });
+        // A parent may be declared after its child: what looks at the parents
+        // of a parent waits until every class is linked.
+        ast::utils::forEachStatementInClosure(node, [this](ast::ASTNode* statement) {
+            if (auto* classNode = dynamic_cast<ast::ClassNode*>(statement)) checkLinkedClass(classNode);
         });
     }
 }

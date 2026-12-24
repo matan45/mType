@@ -269,17 +269,11 @@ namespace vm::jit
     }
 
     // MYT-185/186/187: physical-state fix. The slow path's
-    // emitReturnValueCopyBoxed populates BOTH boxedBase[receiverStackIdx]
-    // (via jit_value_copy from ctx->returnValue) AND
-    // stackBase[receiverStackIdx] (via jit_unbox_int mirror), and pushes
-    // slotTypes BOXED. Compile-time state at endLabel therefore expects top
-    // = BOXED with both slots valid. The fast path's callee body in boxed-
-    // mode emission leaves the return value in exactly one of the two:
-    // INT/BOOL primitives live in stackBase (emitLoadLocal unboxes into
-    // stackBase; ADD_INT / arithmetic produce INT in stackBase); BOXED
-    // family values (GET_FIELD results, string concats, CALL_METHOD returns)
-    // live in boxedBase. This helper converges both slots so the endLabel
-    // join sees matching physical state regardless of which path ran.
+    // emitReturnValueCopyBoxed leaves the result in boxedBase
+    // [receiverStackIdx] and pushes slotTypes BOXED, so that is the state at
+    // endLabel. The fast path's callee body leaves an INT / BOOL / FLOAT it
+    // computed or loaded raw in stackBase: it is boxed here. A value of the
+    // BOXED family is in boxedBase already.
     void emitInlineReturnMaterialize(JitEmissionState& s, int receiverStackIdx,
                                      SlotType returnSlotType)
     {
@@ -288,20 +282,7 @@ namespace vm::jit
 
         if (isBoxedSlotType(returnSlotType))
         {
-            // Value in boxedBase; mirror to stackBase. jit_unbox_int returns
-            // 0 for non-numeric Value variants (harmless, matches slow path's
-            // behaviour for string/object returns).
-            Gp addr = cc.new_gp64();
-            cc.lea(addr, Mem(s.boxedBase,
-                             static_cast<int32_t>(receiverStackIdx * valueSize)));
-            InvokeNode* unbox;
-            cc.invoke(Out(unbox), reinterpret_cast<uint64_t>(jit_unbox_int),
-                      FuncSignature::build<int64_t, const value::Value*>());
-            unbox->set_arg(0, addr);
-            Gp unboxed = cc.new_gp64();
-            unbox->set_ret(0, unboxed);
-            cc.mov(Mem(s.stackBase, receiverStackIdx * 8), unboxed);
-            clearSlotHint(s, receiverStackIdx);  // MYT-611: memory only
+            clearSlotHint(s, receiverStackIdx);
             return;
         }
 

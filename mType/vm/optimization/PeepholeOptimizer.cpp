@@ -224,9 +224,9 @@ namespace vm::optimization
 
     size_t PeepholeOptimizer::runSinglePass(bytecode::BytecodeProgram& program)
     {
-        size_t optimizationsApplied = 0;
-        size_t offset = 0;
         const std::vector<const OptimizationPattern*> active = enabledPatternList();
+        size_t optimizationsApplied = applyBackwards(active, program);
+        size_t offset = 0;
 
         while (offset < program.getInstructionCount())
         {
@@ -260,6 +260,23 @@ namespace vm::optimization
         }
 
         return optimizationsApplied;
+    }
+
+    size_t PeepholeOptimizer::applyBackwards(const std::vector<const OptimizationPattern*>& active,
+                                             bytecode::BytecodeProgram& program)
+    {
+        size_t applied = 0;
+        for (const OptimizationPattern* pattern : active)
+        {
+            if (!pattern->isAppliedBackwardsFirst()) continue;
+            for (size_t offset = program.getInstructionCount(); offset-- > 0;)
+            {
+                if (!tryApplyPattern(*pattern, program, offset)) continue;
+                applied++;
+                recordPatternApplication(pattern->getName());
+            }
+        }
+        return applied;
     }
 
     std::vector<const OptimizationPattern*> PeepholeOptimizer::enabledPatternList() const

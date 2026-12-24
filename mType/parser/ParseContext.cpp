@@ -18,7 +18,8 @@ namespace parser
             std::to_string(constants::security::MAX_SYNTAX_TREE_HEIGHT) +
             " levels; a call or member access counts as " + std::to_string(POSTFIX_WEIGHT) +
             ", a statement as " + std::to_string(STATEMENT_WEIGHT) +
-            "). Split it up, for example with local variables", location);
+            "). Split it up, for example with local variables, or use a switch instead of a long else-if chain",
+            location);
     }
 
     std::unique_ptr<ASTNode> ParseContext::parseStatement()

@@ -55,6 +55,7 @@ namespace vm::bytecode
             size_t idx = functionIndexToName.size();
             functionIndexToName.push_back(name);
             functionNameToIndex[name] = idx;
+            functionIndicesByCallName[name.substr(0, name.find('/'))].push_back(idx);
         }
 
         // MYT-197: intern the name into the frame-name interner and backfill

@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
+#include "../../../constants/SecurityConstants.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../MethodSignature.hpp"
@@ -309,7 +310,8 @@ namespace vm::compiler::visitors
             slotIndices.push_back(slotCounter);
             ++slotCounter;
         }
-        if (slotIndices.empty()) return false;
+        // The slots are operands, after the class name and the count.
+        if (slotIndices.empty() || slotIndices.size() + 2 > constants::security::MAX_OPERANDS_PER_INSTR) return false;
 
         // Phase 2 v2: fused opcodes have a JIT helper-call emit path
         // (jit_struct_hash_int / jit_struct_eq_int) plus an interpreter

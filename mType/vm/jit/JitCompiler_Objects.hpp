@@ -89,6 +89,10 @@ namespace vm::jit
     bool emitSetFieldOp(JitEmissionState& s,
                         const bytecode::BytecodeProgram::Instruction& instr);
 
+    // JitCompiler_StaticFields.cpp
+    bool emitGetStaticOp(JitEmissionState& s);
+    bool emitSetStaticOp(JitEmissionState& s);
+
     // JitCompiler_ObjectCallMethod.cpp
     bool emitCallStaticOp(JitEmissionState& s,
                           const bytecode::BytecodeProgram::Instruction& instr);

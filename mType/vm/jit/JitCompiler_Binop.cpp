@@ -72,7 +72,6 @@ namespace vm::jit
                       FuncSignature::build<void, value::Value*, const value::Value*>());
             cpInv->set_arg(0, destAddr);
             cpInv->set_arg(1, resultAddr);
-            emitMirrorBoxedPayload(s, s.stackDepth - 1);
             s.slotTypes.push_back(SlotType::BOXED);
         }
         else

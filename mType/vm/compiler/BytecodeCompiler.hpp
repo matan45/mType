@@ -201,8 +201,9 @@ namespace vm::compiler
         // Import tracking (to avoid recompiling the same file)
         std::unordered_set<std::string> compiledImports;
 
-        // The interface declarations whose metadata the program already has
-        std::unordered_set<const ast::ASTNode*> interfacesInProgram;
+        // The files whose classes and interfaces are registered, linked and
+        // checked: each one once.
+        std::unordered_set<const ast::ASTNode*> declaredFiles;
 
         // Validation control
         bool skipStrictValidation;
@@ -211,6 +212,11 @@ namespace vm::compiler
         // Drained by the CLI driver after compile() returns; the LSP path
         // bypasses this sink and pushes directly to Document::diagnostics.
         std::vector<diagnostics::Diagnostic> warnings_;
+
+        // An imported file being compiled, after the files it imports.
+        struct ImportedFile;
+        void enterImportedFile(ast::ImportNode* import, std::vector<ImportedFile>& open);
+        void compileImportedFile(const ImportedFile& file);
 
         // Helper methods for coordination
         void registerClassesForBytecode(ast::ASTNode* node);

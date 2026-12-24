@@ -29,6 +29,27 @@ namespace vm::bytecode
         return found == functionsByMethodKey.end() ? nullptr : found->second;
     }
 
+    std::vector<const BytecodeProgram::FunctionMetadata*> BytecodeProgram::findFunctionsCalled(
+        const std::string& callName) const
+    {
+        std::vector<const FunctionMetadata*> called;
+        const auto candidates = functionIndicesByCallName.find(callName.substr(0, callName.find('/')));
+        if (candidates == functionIndicesByCallName.end())
+        {
+            return called;
+        }
+        const std::string prefix = callName + "/";
+        for (const size_t index : candidates->second)
+        {
+            const std::string& name = functionIndexToName[index];
+            if (name == callName || name.starts_with(prefix))
+            {
+                called.push_back(&functions.at(name));
+            }
+        }
+        return called;
+    }
+
     void BytecodeProgram::rebuildMethodKeyIndex() const
     {
         // The views and pointers are into `functions` of the program that

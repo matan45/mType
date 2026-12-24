@@ -41,6 +41,7 @@ namespace vm::jit
             InlineDecisionCounters* inlineDecisions;
             uint64_t* tailCallsOptimized;
             uint64_t* selfDirectCalls;
+            std::array<uint64_t, 256>* bailoutOpcodes;
         };
 
         void emitUnboxParamBoxedMode(Compiler& cc, Gp localsBase,
@@ -236,13 +237,7 @@ namespace vm::jit
                 dropDeadHints(s);
                 const auto& instr = program.getInstruction(ip);
                 s.currentIP = ip;
-                bool handled = false;
-                if (emitCoreOps(s, instr)) { handled = true; }
-                else if (emitArithmeticOps(s, instr)) { handled = true; }
-                else if (emitControlFlowOps(s, instr, nullptr)) { handled = true; }
-                else { emitObjectOps(s, instr); handled = true; }
-
-                if (s.compileFailed) break;
+                emitInstruction(s, instr, nullptr);
             }
         }
 
@@ -275,8 +270,7 @@ namespace vm::jit
                                frame.usesBoxedTypes, frame.localCount, frame.localStride,
                                0, {}, /*slotHints=*/{}, /*invariantIntLocals=*/{},
                                /*invariantFloatLocals=*/{}, frame.localTypes, false,
-                               OSRBailoutReason::NONE, 0,
-                               0, labels, program,
+                               /*emittedOpcode=*/0, 0, labels, program,
                                typeFeedback, {}, backEdges};
             // MYT-163: record the function being compiled so the inlining
             // eligibility check can reject self-recursive inlining.
@@ -323,8 +317,13 @@ namespace vm::jit
 
             emitCodegenLoop(s, startOffset, instrCount, program);
 
-            if (s.compileFailed || joinFacts.changed)
+            if (joinFacts.changed)
                 return false;
+            if (s.compileFailed)
+            {
+                (*metrics.bailoutOpcodes)[s.emittedOpcode]++;
+                return false;
+            }
 
             cc.mov(byte_ptr(ctxPtr, offsetof(JitContext, hasReturnValue)), 0);
             emitCleanup(s);
@@ -375,6 +374,7 @@ namespace vm::jit
             &inlineFieldSetICHits, &inlineFieldSetICMisses,
             &inlineDecisions,
             &tailCallsOptimized, &selfDirectCalls,
+            &functionBailoutOpcodes,
         };
 
         if (!emitFunctionBody(cc, ctxPtr, program, funcMeta, frame, typeFeedback,

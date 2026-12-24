@@ -112,6 +112,9 @@ namespace vm::optimization
          */
         size_t runSinglePass(bytecode::BytecodeProgram& program);
 
+        /** Applies the patterns that ask for it from the last instruction to the first. */
+        size_t applyBackwards(const std::vector<const OptimizationPattern*>& active, bytecode::BytecodeProgram& program);
+
         /** The registered patterns that are switched on, in priority order. */
         std::vector<const OptimizationPattern*> enabledPatternList() const;
 

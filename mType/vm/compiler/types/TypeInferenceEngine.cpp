@@ -362,6 +362,19 @@ namespace vm::compiler::types
             return inferVariableType(varNode);
         }
 
+        // Each operation once per outermost inference: finding the overload of
+        // a call asks for its arguments' types once per candidate.
+        InferenceScope scope(*this);
+        if (auto known = typeMemo.find(node); known != typeMemo.end()) {
+            return known->second;
+        }
+        const value::ValueType inferred = inferOperationType(node);
+        typeMemo.emplace(node, inferred);
+        return inferred;
+    }
+
+    value::ValueType TypeInferenceEngine::inferOperationType(ast::ASTNode* node) const
+    {
         if (auto* funcCall = dynamic_cast<ast::FunctionCallNode*>(node)) {
             return inferFunctionCallType(funcCall);
         }
@@ -383,14 +396,7 @@ namespace vm::compiler::types
         }
 
         if (auto* binOp = dynamic_cast<ast::BinaryOpNode*>(node)) {
-            // Each operation of a chain once per outermost inference.
-            BinaryInferenceScope scope(*this);
-            if (auto known = binaryTypeMemo.find(binOp); known != binaryTypeMemo.end()) {
-                return known->second;
-            }
-            const value::ValueType inferred = inferBinaryOperationType(binOp);
-            binaryTypeMemo.emplace(binOp, inferred);
-            return inferred;
+            return inferBinaryOperationType(binOp);
         }
 
         if (auto* indexAccess = dynamic_cast<ast::nodes::expressions::IndexAccessNode*>(node)) {

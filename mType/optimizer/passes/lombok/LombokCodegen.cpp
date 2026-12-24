@@ -98,16 +98,32 @@ namespace optimizer::passes::lombok
     {
         // Build the left-folded concatenation:
         //   "<Class>(" + f0name + "=" + this.f0 + ", " + f1name + "=" + this.f1 + ")"
+        // The compiler recurses along it, so every 100 fields are a
+        // concatenation of their own, joined to the ones before.
+        constexpr size_t FIELDS_IN_ONE = 100;
+        std::unique_ptr<ASTNode> joined;
         std::unique_ptr<ASTNode> acc = makeStringLit(owner->getClassName() + "(");
+        const auto join = [&joined, &acc] {
+            joined = joined ? makeBinaryPlus(std::move(joined), std::move(acc)) : std::move(acc);
+        };
 
         for (size_t i = 0; i < allFields.size(); ++i)
         {
             const FieldNode* field = allFields[i];
-            std::string prefix = (i == 0 ? "" : ", ") + field->getName() + "=";
-            acc = makeBinaryPlus(std::move(acc), makeStringLit(prefix));
+            auto prefix = makeStringLit((i == 0 ? "" : ", ") + field->getName() + "=");
+            if (i > 0 && i % FIELDS_IN_ONE == 0)
+            {
+                join();
+                acc = std::move(prefix);
+            }
+            else
+            {
+                acc = makeBinaryPlus(std::move(acc), std::move(prefix));
+            }
             acc = makeBinaryPlus(std::move(acc), toStringFieldValue(field));
         }
-        acc = makeBinaryPlus(std::move(acc), makeStringLit(")"));
+        join();
+        acc = makeBinaryPlus(std::move(joined), makeStringLit(")"));
 
         std::vector<std::unique_ptr<ASTNode>> stmts;
         stmts.push_back(makeReturn(std::move(acc)));

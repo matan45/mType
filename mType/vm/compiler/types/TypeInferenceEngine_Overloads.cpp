@@ -47,16 +47,7 @@ namespace vm::compiler::types
             return exact;
         }
 
-        const auto& allFunctions = program.getFunctions();
-        std::string prefix = callName + "/";
-
-        std::vector<const bytecode::BytecodeProgram::FunctionMetadata*> matchingOverloads;
-        for (const auto& [name, metadata] : allFunctions) {
-            if (name.find(prefix) == 0 || name == callName) {
-                matchingOverloads.push_back(&metadata);
-            }
-        }
-
+        const auto matchingOverloads = program.findFunctionsCalled(callName);
         if (matchingOverloads.empty()) {
             return nullptr;
         }

@@ -411,6 +411,22 @@ namespace vm::compiler::types
     {
         if (!node) return "";
 
+        if (auto* varNode = dynamic_cast<ast::VariableNode*>(node)) {
+            return classNameUnlessPrimitive(inferVariableClassName(varNode));
+        }
+
+        // Each operation once per outermost inference.
+        InferenceScope scope(*this);
+        if (auto known = classNameMemo.find(node); known != classNameMemo.end()) {
+            return known->second;
+        }
+        std::string inferred = inferOperationClassName(node);
+        classNameMemo.emplace(node, inferred);
+        return inferred;
+    }
+
+    std::string TypeInferenceEngine::inferOperationClassName(ast::ASTNode* node) const
+    {
         if (auto* castExpr = dynamic_cast<ast::CastExpression*>(node)) {
             return inferCastClassName(castExpr);
         }
@@ -425,10 +441,6 @@ namespace vm::compiler::types
 
         if (auto* arrayLit = dynamic_cast<ast::nodes::expressions::ArrayLiteralNode*>(node)) {
             return inferArrayLiteralClassName(arrayLit);
-        }
-
-        if (auto* varNode = dynamic_cast<ast::VariableNode*>(node)) {
-            return classNameUnlessPrimitive(inferVariableClassName(varNode));
         }
 
         if (auto* funcCall = dynamic_cast<ast::FunctionCallNode*>(node)) {
@@ -448,14 +460,7 @@ namespace vm::compiler::types
         }
 
         if (auto* binOp = dynamic_cast<ast::BinaryOpNode*>(node)) {
-            // Each operation of a chain once per outermost inference.
-            BinaryInferenceScope scope(*this);
-            if (auto known = binaryClassNameMemo.find(binOp); known != binaryClassNameMemo.end()) {
-                return known->second;
-            }
-            std::string inferred = inferBinaryOpClassName(binOp);
-            binaryClassNameMemo.emplace(binOp, inferred);
-            return inferred;
+            return inferBinaryOpClassName(binOp);
         }
 
         if (auto* awaitExpr = dynamic_cast<ast::nodes::expressions::AwaitExpression*>(node)) {

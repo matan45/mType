@@ -7,6 +7,7 @@
 #include "FieldAccessEmitter.hpp"
 #include "FieldExistenceCheck.hpp"
 #include "FieldStoreCheck.hpp"
+#include "IntOperand.hpp"
 #include "ValueFieldWriteBack.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -83,7 +84,7 @@ namespace vm::compiler::visitors
             {
                 auto* indexAccessNode = dynamic_cast<ast::IndexAccessNode*>(node->getObject());
                 indexAccessNode->getCollection()->accept(ctx.visitor);
-                indexAccessNode->getIndex()->accept(ctx.visitor);
+                IntOperand::compile(ctx, indexAccessNode->getIndex(), "Array index");
 
                 FieldAccessEmitter fields(ctx);
                 fields.emit(bytecode::OpCode::ARRAY_GET_FIELD, memberName, fields.receiverType(indexAccessNode), node);
@@ -226,7 +227,7 @@ namespace vm::compiler::visitors
         if (ctx.currentStatement == node)
         {
             indexAccessNode->getCollection()->accept(ctx.visitor);
-            indexAccessNode->getIndex()->accept(ctx.visitor);
+            IntOperand::compile(ctx, indexAccessNode->getIndex(), "Array index");
             emitValue();
         }
         else
@@ -236,7 +237,7 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, node);
             indexAccessNode->getCollection()->accept(ctx.visitor);
             ctx.emitter.emitWithLocation(bytecode::OpCode::SWAP, node);
-            indexAccessNode->getIndex()->accept(ctx.visitor);
+            IntOperand::compile(ctx, indexAccessNode->getIndex(), "Array index");
             ctx.emitter.emitWithLocation(bytecode::OpCode::SWAP, node);
         }
         FieldAccessEmitter(ctx).emit(bytecode::OpCode::ARRAY_SET_FIELD, memberName, receiverType, node);

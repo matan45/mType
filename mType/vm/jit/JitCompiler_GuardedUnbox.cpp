@@ -92,6 +92,41 @@ namespace vm::jit
         emitCheckedUnbox(s, stackIdx, targetType, helper, /*withSide=*/true, isReceiver);
     }
 
+    Gp emitOperandPayload(JitEmissionState& s, int stackIdx, SlotType type, SlotType targetType)
+    {
+        flushAllHints(s);
+        auto& cc = s.cc;
+        Gp payload = cc.new_gp64();
+        if (!s.usesBoxedTypes || !isBoxedSlotType(type))
+        {
+            cc.mov(payload, Mem(s.stackBase, stackIdx * 8));
+            return payload;
+        }
+        const bool isBool = targetType == SlotType::BOOL;
+        const int32_t slotOffset = static_cast<int32_t>(stackIdx * JitEmissionState::VALUE_SIZE);
+        Label slow = cc.new_label();
+        Label done = cc.new_label();
+        Gp tag = cc.new_gp32();
+        cc.movzx(tag, byte_ptr(s.boxedBase, slotOffset));
+        cc.cmp(tag, static_cast<int32_t>(isBool ? value::ValueType::BOOL : value::ValueType::INT));
+        cc.jne(slow);
+        // A bool's payload is one byte; the rest of the union is not its.
+        if (isBool) cc.movzx(payload.r32(), byte_ptr(s.boxedBase, slotOffset + 8));
+        else        cc.mov(payload, qword_ptr(s.boxedBase, slotOffset + 8));
+        cc.jmp(done);
+        cc.bind(slow);
+        Gp addr = cc.new_gp64();
+        cc.lea(addr, Mem(s.boxedBase, slotOffset));
+        InvokeNode* inv;
+        cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_unbox_int),
+                  FuncSignature::build<int64_t, const value::Value*>());
+        inv->set_arg(0, addr);
+        inv->set_ret(0, payload);
+        cc.bind(done);
+        cc.mov(Mem(s.stackBase, stackIdx * 8), payload);
+        return payload;
+    }
+
     void emitInvokeNullCheck(JitEmissionState& s, int stackIdx, SlotType type, bool isReceiver,
                              bool onBoxedStack)
     {

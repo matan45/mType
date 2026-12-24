@@ -60,7 +60,7 @@ namespace runMain::commands
         }
     }
 
-    // `--run-cached FILE`, with an optional `--no-jit` before or after it
+    // `--run-cached FILE`, with JIT flags (`--no-jit`, the thresholds) before or after it
     // (MYT-592: the pair used to fall through to the source path, which lexed
     // the .mtc as a script).
     std::optional<int> handleRunCachedCommand(int argc, char* argv[])
@@ -75,6 +75,8 @@ namespace runMain::commands
                 runCached = true;
             else if (arg == "--no-jit")
                 enableJit = false;
+            else if (isJitThresholdFlag(arg))
+                continue;  // applyJitThresholdFlags has read it
             else if (cachedFile.empty())
                 cachedFile = arg;
             else

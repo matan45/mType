@@ -22,6 +22,7 @@
 #include "executors/StackOperationsExecutor.hpp"
 #include "executors/TypeExecutor.hpp"
 #include "executors/VariableExecutor.hpp"
+#include "RuntimeFlags.hpp"
 #include "utils/ExceptionHandler.hpp"
 #include "utils/InteropExceptionDecorator.hpp"
 #include "../../constants/ExecutionMode.hpp"
@@ -116,6 +117,8 @@ namespace vm::runtime
             jitCodeCache = std::make_unique<jit::JitCodeCache>();
             jitCompiler  = std::make_unique<jit::JitCompiler>();
             osrManager   = std::make_unique<jit::OSRManager>();
+            if (RuntimeFlags::jitThreshold > 0) jitProfiler->setHotThreshold(RuntimeFlags::jitThreshold);
+            if (RuntimeFlags::osrThreshold > 0) osrManager->getLoopProfiler().setOsrThreshold(RuntimeFlags::osrThreshold);
         }
         if (enabled) setICEnabled(true);
     }
