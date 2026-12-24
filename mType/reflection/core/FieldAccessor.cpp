@@ -139,26 +139,26 @@ namespace reflection
 
     Value FieldAccessor::converted(environment::NativeContext& ctx, const InvocationPlan& plan, const Value& newValue)
     {
-        return converted(ctx, plan.parameters.front(), "field " + plan.displayName, newValue);
+        return converted(ctx, plan.parameters.front(), "field ", plan.displayName, newValue);
     }
 
     Value FieldAccessor::converted(environment::NativeContext& ctx, const ParameterCheck& check,
-                                   const std::string& target, const Value& newValue)
+                                   const char* kind, const std::string& name, const Value& newValue)
     {
         if (isNullish(newValue))
         {
             if (check.nullable) return newValue;
             ReflectionErrors::raise(ctx.env, Kind::IllegalArgument,
-                                    "Cannot set " + target + " of type " + check.typeName + " to null");
+                                    "Cannot set " + (kind + name) + " of type " + check.typeName + " to null");
         }
         std::optional<Value> stored = InvocationBinder::convert(ctx, check, newValue);
         if (!stored)
         {
             ReflectionErrors::raise(ctx.env, Kind::IllegalArgument,
-                                    "Cannot set " + target + " of type " + check.typeName + " to " +
+                                    "Cannot set " + (kind + name) + " of type " + check.typeName + " to " +
                                     ReflectedValues::typeNameOf(newValue));
         }
-        return *stored;
+        return std::move(*stored);
     }
 
     Value FieldAccessor::convertForClass(const std::shared_ptr<environment::Environment>& env,
@@ -200,7 +200,7 @@ namespace reflection
             return value;
         }
         environment::NativeContext ctx{env, nullptr};
-        return converted(ctx, InvocationPlan::forDeclaredType(declaredType, env), "variable " + name, value);
+        return converted(ctx, InvocationPlan::forDeclaredType(declaredType, env), "variable ", name, value);
     }
 
     Value FieldAccessor::read(environment::NativeContext& ctx, ReflectionContext& context, const FieldMirror& field,

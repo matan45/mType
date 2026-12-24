@@ -144,6 +144,7 @@ namespace vm::bytecode
         // Filled only while a VM runs the program: empty here, cleared in case.
         copy.cachedStates.clear();
         copy.primitiveWrapperCache.clear();
+        copy.staticFieldBindings.reset();
         copy.objectConstructionCache.clear();
         copy.jitStableSlotPool.clear();
         return copy;

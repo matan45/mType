@@ -188,7 +188,7 @@ namespace vm::optimization
                 // pass without further special-casing.
 
                 // MYT-185, MYT-738: an opcode without an emitter, as
-                // STRING_BUILD. The generic call runs the callee instead.
+                // LAMBDA. The generic call runs the callee instead.
                 default:
                     if (!vm::jit::canInlineOpcode(instr.opcode))
                         return InlineDecision::HAS_UNSUPPORTED_OPCODE;

@@ -10,8 +10,6 @@ namespace vm::runtime::utils
 {
     namespace
     {
-        constexpr std::string_view OBJECT_SCOPE = "Object::";
-
         // The high bit is masked so the conversion to int64_t is well defined.
         int64_t identityHash(const value::Value& lambda)
         {
@@ -25,7 +23,7 @@ namespace vm::runtime::utils
                                         const std::shared_ptr<environment::Environment>& environment,
                                         value::Value& out)
     {
-        if (!std::string_view(methodName).starts_with(OBJECT_SCOPE))
+        if (!isObjectCall(methodName))
         {
             return false;
         }
