@@ -1,5 +1,4 @@
 #include "JitCompiler.hpp"
-#include "JitCompiler_Shapes.hpp"
 #include "JitSupportedOpcodes.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -72,12 +71,6 @@ namespace vm::jit
                 if (outOpcode) *outOpcode = instr.opcode;
                 return false;
             }
-        }
-        if (hasArrayDeadStoreSentinelLoopShape(program, loopStartOffset, loopEndOffset) ||
-            hasGlobalArrayLoopShape(program, loopStartOffset, loopEndOffset))
-        {
-            if (outOpcode) *outOpcode = OpCode::STORE_LOCAL;
-            return false;
         }
         return true;
     }
