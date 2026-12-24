@@ -13,6 +13,10 @@ namespace tests::testFramework
     // returns what it printed.
     std::string runScriptCaptured(const std::string& scriptPath, bool jitEnabled);
 
+    // The same for a script that may fail: the report of the error ends the
+    // text, as the command line prints it.
+    std::string runToReport(const std::string& scriptPath, bool jitEnabled);
+
     // Compiles `scriptPath` to a temporary .mtc with an interpreter of its
     // own, runs the .mtc in another one (JIT on or off) and returns what it
     // printed.

@@ -650,5 +650,6 @@ namespace tests::testSuite
                         passPath + "jitThrowFromCompiledMethod.mt");
 
         setupTraceTests();
+        setupTraceParityTests();
     }
 }
