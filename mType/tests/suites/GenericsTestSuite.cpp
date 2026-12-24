@@ -1543,5 +1543,19 @@ namespace tests::testSuite
                         errorPath + "valueClassBoundStoreType.mt",
                         TestType::ERROR_EXPECTED,
                         "Type mismatch: cannot assign string to int");
+
+        // The result of a generic function has the type its type argument gives.
+        addOutputVerificationTest("Result Of A Generic Function",
+                        passPath + "genericFunctionResult.mt");
+        addMtcRoundTripTest("Result Of A Generic Function (.mtc)",
+                        passPath + "genericFunctionResult.mt");
+        addTestFromFile("Result Of A Generic Function Assigned To Another Class",
+                        errorPath + "genericFunctionResult.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign Apple to Pear");
+        addTestFromFile("Result Of A Generic Function Returned As Another Class",
+                        errorPath + "genericFunctionResultReturned.mt",
+                        TestType::ERROR_EXPECTED,
+                        "cannot assign Apple to Pear");
     }
 }

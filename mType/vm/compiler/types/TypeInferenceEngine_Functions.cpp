@@ -32,7 +32,10 @@ namespace vm::compiler::types
         }
         const auto* funcMetadata = findCallMetadata(funcCall);
         if (isUnboundGenericReturn(funcMetadata)) {
-            return value::ValueType::VOID;
+            // `T` returned by `id<Apple>(x)` is an Apple; unknown until the
+            // call is compiled when its type arguments are inferred.
+            const std::string bound = inferFunctionCallClassName(funcCall);
+            return bound.empty() ? value::ValueType::VOID : classifyReturnTypeName(bound);
         }
         if (funcMetadata && !funcMetadata->returnType.empty()) {
             const std::string& returnType = funcMetadata->returnType;
