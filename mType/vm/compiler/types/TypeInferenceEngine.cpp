@@ -406,16 +406,10 @@ namespace vm::compiler::types
             return inferTernaryType(ternary);
         }
 
-        // await: async fns return Promise<T> where T is a wrapper class, so the
-        // unwrapped value is still OBJECT. Return inner type for non-OBJECT (rare).
+        // The promise is an object and so is its value: T in Promise<T> is a class.
         if (auto* awaitExpr = dynamic_cast<ast::nodes::expressions::AwaitExpression*>(node)) {
-            auto* innerExpr = awaitExpr->getExpressionPtr();
-            if (innerExpr) {
-                auto innerType = inferExpressionType(innerExpr);
-                if (innerType == value::ValueType::OBJECT) {
-                    return value::ValueType::OBJECT;
-                }
-                return innerType;
+            if (auto* innerExpr = awaitExpr->getExpressionPtr()) {
+                return inferExpressionType(innerExpr);
             }
         }
 
