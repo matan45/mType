@@ -7,7 +7,6 @@
 #include "../runtime/VirtualMachine.hpp"
 #include "../runtime/context/ExecutionContext.hpp"
 #include "../runtime/utils/StaticFieldBinding.hpp"
-#include <cstddef>
 #include <cstdint>
 #include <exception>
 
@@ -31,7 +30,7 @@ namespace vm::jit
         }
     }
 
-    int64_t jit_get_static(value::Value* dest, JitContext* ctx, size_t ip)
+    int64_t jit_get_static(value::Value* dest, JitContext* ctx, uint64_t ip)
     {
         if (ctx->pendingException) return kJitFault;
         try
@@ -48,7 +47,7 @@ namespace vm::jit
         }
     }
 
-    int64_t jit_set_static(JitContext* ctx, const value::Value* newValue, size_t ip)
+    int64_t jit_set_static(JitContext* ctx, const value::Value* newValue, uint64_t ip)
     {
         if (ctx->pendingException) return kJitFault;
         try

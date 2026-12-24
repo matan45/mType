@@ -169,9 +169,8 @@ namespace vm::jit
         // RETURN_VALUE emission, set BEFORE emitReturnValueOp calls popType,
         // so inline onExit handlers can tell whether the return value lives
         // in boxedBase (isBoxedSlotType true) or stackBase (INT/FLOAT/BOOL).
-        // The materialize helper boxes in one direction or mirrors in the
-        // other so the fast-path physical state matches the slow path's
-        // emitReturnValueCopyBoxed at endLabel.
+        // The materialize helper boxes the latter, so that the fast path ends
+        // as the slow path's emitReturnValueCopyBoxed does.
         SlotType lastReturnSlotType = SlotType::BOXED;
 
         // Self-recursive tail-call optimization: entry label for the function

@@ -22,7 +22,7 @@ namespace vm::jit
         cc.mov(ip, static_cast<int64_t>(s.currentIP));
         InvokeNode* inv;
         cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_get_static),
-                  FuncSignature::build<int64_t, value::Value*, JitContext*, size_t>());
+                  FuncSignature::build<int64_t, value::Value*, JitContext*, uint64_t>());
         inv->set_arg(0, dest);
         inv->set_arg(1, s.ctxPtr);
         inv->set_arg(2, ip);
@@ -46,7 +46,7 @@ namespace vm::jit
         cc.mov(ip, static_cast<int64_t>(s.currentIP));
         InvokeNode* inv;
         cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_set_static),
-                  FuncSignature::build<int64_t, JitContext*, const value::Value*, size_t>());
+                  FuncSignature::build<int64_t, JitContext*, const value::Value*, uint64_t>());
         inv->set_arg(0, s.ctxPtr);
         inv->set_arg(1, newValue);
         inv->set_arg(2, ip);

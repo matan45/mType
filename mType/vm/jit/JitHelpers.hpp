@@ -348,8 +348,8 @@ namespace vm::jit
     // MYT-738: GET_STATIC and SET_STATIC of the instruction at `ip`, with the
     // interpreter's checks (StaticFieldBinding). kJitOk, or kJitFault with the
     // interpreter's error pending.
-    int64_t jit_get_static(value::Value* dest, JitContext* ctx, size_t ip);
-    int64_t jit_set_static(JitContext* ctx, const value::Value* newValue, size_t ip);
+    int64_t jit_get_static(value::Value* dest, JitContext* ctx, uint64_t ip);
+    int64_t jit_set_static(JitContext* ctx, const value::Value* newValue, uint64_t ip);
 
     // MYT-147: iterator protocol helpers. Receiver is marshalled into
     // ctx->callArgs[0] by the emitter before each call. Methods that return a
