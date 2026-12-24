@@ -16,23 +16,6 @@
 
 namespace vm::runtime
 {
-    // A handler search jumped to a finally block while `e` propagates: the
-    // finally runs first and `e` is rethrown at its TRY_END. The call stack has
-    // already been unwound to the frame that owns the finally.
-    void VirtualMachine::enterFinallyWithPending(const errors::UserException& e, size_t finallyIP)
-    {
-        pendingException = std::make_unique<errors::UserException>(e);
-        pendingFinallyOffset = finallyIP;
-        pendingFinallyDepth = callStack.size();
-    }
-
-    void VirtualMachine::clearPendingException() noexcept
-    {
-        pendingException.reset();
-        pendingFinallyOffset = SIZE_MAX;
-        pendingFinallyDepth = SIZE_MAX;
-    }
-
     void VirtualMachine::dispatchSpecialOps(const bytecode::BytecodeProgram::Instruction& instr)
     {
         using OpCode = bytecode::OpCode;
@@ -56,42 +39,17 @@ namespace vm::runtime
             break;
 
         // Exception handling
+        // Markers: the exception table says what they enclose.
         case OpCode::TRY_BEGIN:
-            // Pending exception from a prior finally: re-throw before entering
-            // the new try block. Only in the frame that owns it: a try inside
-            // a method called from the finally block runs normally.
-            if (ownsPendingException())
-            {
-                errors::UserException exToRethrow = *pendingException;
-                clearPendingException();
-                currentFinallyOffset = SIZE_MAX;
-                throw exToRethrow;
-            }
-            currentFinallyOffset = SIZE_MAX;
-            exceptionExecutor->handleTryBegin(instr);
-            break;
         case OpCode::TRY_END:
-            // TRY_END marks end of try body OR end of entire try-catch-finally
-            // construct. A pending exception owned by this frame means we've
-            // exited its finally block — re-throw. A TRY_END inside a method
-            // called from the finally block is that method's own.
-            if (ownsPendingException())
-            {
-                errors::UserException exToRethrow = *pendingException;
-                clearPendingException();
-                currentFinallyOffset = SIZE_MAX;
-                throw exToRethrow;
-            }
-            currentFinallyOffset = SIZE_MAX;
-            exceptionExecutor->handleTryEnd(instr);
             break;
         case OpCode::CATCH: exceptionExecutor->handleCatch(instr);
             break;
         case OpCode::THROW: exceptionExecutor->handleThrow(instr);
             break;
-        case OpCode::FINALLY:
-            currentFinallyOffset = instructionPointer;
-            exceptionExecutor->handleFinally(instr);
+        case OpCode::FINALLY: exceptionExecutor->handleFinally(instr);
+            break;
+        case OpCode::RETHROW: exceptionExecutor->handleRethrow(instr);
             break;
 
         // Async/await

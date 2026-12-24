@@ -160,7 +160,7 @@ namespace vm::runtime
                 // The search stops at the body's own frames, as every interop
                 // loop's does (MYT-643): the callers are not part of it.
                 const auto handlerResult = exceptionHandler->handleUserException(
-                    e, instructionPointer, currentFinallyOffset, targetDepth);
+                    e, instructionPointer, targetDepth);
                 // An async function the body called: its own promise is
                 // rejected, the body goes on.
                 if (!handlerResult.handled && callStack.size() > targetDepth + 1 && rejectAsyncFrame(e))
@@ -172,10 +172,6 @@ namespace vm::runtime
                     throw;  // rejects the outer promise
                 }
                 instructionPointer = handlerResult.newInstructionPointer;
-                if (handlerResult.jumpedToFinally)
-                {
-                    enterFinallyWithPending(e, handlerResult.newInstructionPointer);
-                }
                 continue;
             }
             catch (errors::ScriptException& e)
@@ -197,14 +193,6 @@ namespace vm::runtime
         auto body = std::make_shared<SuspendedBody>();
         body->stackBase = entry.stackSize;
         body->instructionPointer = instructionPointer;
-        body->finallyOffset = currentFinallyOffset;
-        if (pendingException && pendingFinallyDepth != SIZE_MAX && pendingFinallyDepth > entry.depth)
-        {
-            body->pendingException = std::move(pendingException);
-            body->pendingFinallyOffset = pendingFinallyOffset;
-            body->pendingFinallyDepth = pendingFinallyDepth - entry.depth;
-            clearPendingException();
-        }
 
         // Moved, not copied: the frames own their stack objects.
         const auto firstFrame = callStack.begin() + static_cast<std::ptrdiff_t>(entry.depth);
@@ -278,13 +266,6 @@ namespace vm::runtime
 
         syncProgramToTopFrame();  // MYT-636: the body may be in a library's program
         instructionPointer = body.instructionPointer;
-        currentFinallyOffset = body.finallyOffset;
-        if (body.pendingException)
-        {
-            pendingException = std::move(body.pendingException);
-            pendingFinallyOffset = body.pendingFinallyOffset;
-            pendingFinallyDepth = entry.depth + body.pendingFinallyDepth;
-        }
         driveAsyncInvocation(outerPromise, entry);
     }
 }

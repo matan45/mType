@@ -25,4 +25,14 @@ namespace vm::runtime::utils
                                      const bytecode::BytecodeProgram* program,
                                      std::size_t instructionPointer,
                                      const value::Value& exceptionValue);
+
+    /**
+     * Throws an exception again that a finally block let wait (RETHROW). It
+     * stays the one that was thrown: its `stackTrace` is not written again,
+     * and its place is the first one there, or else `instructionPointer`'s.
+     */
+    [[noreturn]] void rethrowUserValue(const VirtualMachine& vm,
+                                       const bytecode::BytecodeProgram* program,
+                                       std::size_t instructionPointer,
+                                       const value::Value& exceptionValue);
 }

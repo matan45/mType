@@ -156,7 +156,7 @@ namespace vm::jit
                 case OpCode::CALL_STATIC:
                 case OpCode::INVOKE:
                 case OpCode::TRY_BEGIN: case OpCode::TRY_END:
-                case OpCode::CATCH: case OpCode::FINALLY: case OpCode::THROW:
+                case OpCode::CATCH: case OpCode::FINALLY: case OpCode::THROW: case OpCode::RETHROW:
                 case OpCode::AWAIT: case OpCode::CREATE_PROMISE:
                 case OpCode::SUPER_INVOKE: case OpCode::SUPER_CONSTRUCTOR:
                 case OpCode::SUPER_GET_FIELD: case OpCode::SUPER_SET_FIELD:

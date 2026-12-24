@@ -24,6 +24,12 @@ namespace vm::compiler::visitors
         emit(bytecode::OpCode::STORE_LOCAL, site);
     }
 
+    void TemporaryLocal::keep() const
+    {
+        store();
+        ctx.emitter.emitWithLocation(bytecode::OpCode::POP, site);
+    }
+
     void TemporaryLocal::load() const
     {
         loadAt(site);

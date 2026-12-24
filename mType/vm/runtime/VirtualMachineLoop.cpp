@@ -170,8 +170,8 @@ namespace vm::runtime
         // loop. MSVC SEH has measurable per-try setup cost; on exception-free
         // code paths (the common case) we used to pay that cost per opcode.
         // Outer while re-enters the inner fast loop after a caught exception;
-        // control-flow semantics (async rejected promises, finally suppression
-        // of pending exceptions, debugger hooks) are preserved bit-identically.
+        // control-flow semantics (async rejected promises, debugger hooks) are
+        // preserved bit-identically.
         bool interpretDone = false;
         while (!interpretDone)
         {
@@ -204,21 +204,6 @@ namespace vm::runtime
                     }
 
                     const auto& instr = currentProgram->getInstruction(instructionPointer);
-
-                    // Pending-exception suppression on RETURN inside a finally
-                    // block (Java/C# semantics: a return inside finally
-                    // suppresses the pending exception). Only a RETURN of the
-                    // frame that owns the finally: a method the finally block
-                    // calls returns normally. Comparing offsets alone let such
-                    // a method's RETURN swallow the exception whenever its code
-                    // sat above the finally block (MYT-572).
-                    if (pendingException != nullptr &&
-                        (instr.opcode == bytecode::OpCode::RETURN || instr.opcode == bytecode::OpCode::RETURN_VALUE) &&
-                        ownsPendingException() &&
-                        instructionPointer > pendingFinallyOffset)
-                    {
-                        clearPendingException();
-                    }
 
                     // Debug hook: breakpoints / stepping. debugActive is
                     // cached + refreshed inside the GC block above.
@@ -262,7 +247,7 @@ namespace vm::runtime
             {
                 utils::FrameTrace(*this).describe(e);
                 // Delegate exception handling to ExceptionHandler.
-                auto result = exceptionHandler->handleUserException(e, instructionPointer, currentFinallyOffset);
+                auto result = exceptionHandler->handleUserException(e, instructionPointer);
 
                 // Debug hook: break on thrown exception.
                 if (debugActive)
@@ -295,25 +280,12 @@ namespace vm::runtime
                 }
                 else
                 {
-                    // Handled: jump to catch/finally; record pending exception
-                    // if we went to finally.
+                    // Handled: on to the catch or finally block.
                     instructionPointer = result.newInstructionPointer;
-                    if (result.jumpedToFinally)
-                    {
-                        enterFinallyWithPending(e, result.newInstructionPointer);
-                    }
-                    else if (pendingException == nullptr || callStack.size() <= pendingFinallyDepth)
-                    {
-                        // Caught in the frame that owns the pending exception
-                        // or above it: the new exception replaced it. A catch
-                        // inside a method called from the finally block leaves
-                        // the pending exception in place.
-                        clearPendingException();
-                    }
                     stats.instructionsExecuted++;
                 }
                 // Fall through: outer while re-enters the inner fast loop
-                // with updated instructionPointer / pending state.
+                // with the updated instructionPointer.
             }
             catch (errors::ScriptException& e)
             {

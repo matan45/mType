@@ -70,6 +70,7 @@ namespace vm::optimization
                opcode == OpCode::RETURN ||
                opcode == OpCode::RETURN_VALUE ||
                opcode == OpCode::THROW ||
+               opcode == OpCode::RETHROW ||
                opcode == OpCode::CALL ||
                opcode == OpCode::CALL_FAST ||
                opcode == OpCode::TAIL_CALL;
@@ -94,6 +95,7 @@ namespace vm::optimization
                opcode == OpCode::INVOKE ||
                opcode == OpCode::SUPER_INVOKE ||
                opcode == OpCode::THROW ||
+               opcode == OpCode::RETHROW ||
                opcode == OpCode::NEW_OBJECT ||
                opcode == OpCode::NEW_STACK ||
                opcode == OpCode::NEW_VALUE_OBJECT ||

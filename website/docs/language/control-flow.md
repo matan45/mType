@@ -57,6 +57,8 @@ for (String word : list) {
 }
 ```
 
+When the loop reaches its end, and after a `break`, it calls `close()` of the iterator. An exception that `iterator()`, `hasNext()`, `next()` or `close()` throws can be caught around the loop.
+
 ## `break` and `continue`
 
 ```mtype
@@ -129,7 +131,9 @@ function test(): int {
 }
 ```
 
-A `finally` block always executes; its `return` overrides earlier returns from `try` or `catch`.
+A `finally` block always executes, however the `try` or a `catch` is left: at its end, by an exception, or by a `return`, `break` or `continue`. The value of a `return` is computed first, then `finally` runs, then the function returns that value; assigning to a variable in `finally` does not change it.
+
+A `finally` that is itself left by `return`, `break`, `continue` or an exception overrides what was under way: the earlier return is dropped, and so is an exception that no `catch` took.
 
 Custom errors subclass `Exception` (or one of `RuntimeException`, `IllegalArgumentException`, `IndexOutOfBoundsException`, `NullPointerException`, `ClassNotFoundException`).
 

@@ -56,8 +56,6 @@ namespace vm::runtime
           , debuggingEnabled(false)
           , currentSourceFile("")
           , currentSourceLine(0)
-          , currentFinallyOffset(SIZE_MAX)
-          , pendingFinallyOffset(SIZE_MAX)
           , jitEnabled(false)
           , icEnabled(false)
     {
@@ -245,7 +243,6 @@ namespace vm::runtime
                 ensureExecutors();
             }
 
-            currentFinallyOffset = SIZE_MAX;
             if (executionCtx)
             {
                 executionCtx->program = program;

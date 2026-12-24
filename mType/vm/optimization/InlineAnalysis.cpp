@@ -62,6 +62,7 @@ namespace vm::optimization
                 case OpCode::CATCH:
                 case OpCode::FINALLY:
                 case OpCode::THROW:
+                case OpCode::RETHROW:
                     return InlineDecision::HAS_TRY_CATCH;
 
                 case OpCode::AWAIT:
