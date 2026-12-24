@@ -344,6 +344,38 @@ A/B of the control (the Release build at HEAD `01194ba2`, run from a `git archiv
   - `field_compare_hot` (JIT) read +4.8 % (p 0.008) against the Release control. Against a control built from HEAD the same way as the candidate (`build.bat --src` of a `git archive` export, same translation units, same link), it reads +2.9 % (p 0.008). Its hot loop is an OSR-compiled top-level loop of field compares that runs no changed code (the one changed instruction is the `print` after it). Step against step, the JIT call-site cache moved it +1.9 % (p 0.024), with identical JIT statistics. That is within the code-placement noise noted on 2026-12-04 for tight loops.
 - **New, MYT-562:** the `lib/reflect` import costs about 15 ms per process start (13 ms inside `--benchmark`). The probes and numbers are in `docs/spikes/MYT-562-import-free-reflection.md`. They correct the MYT-560 note that each figure included about 350 ms of startup.
 
+### MYT-737 to MYT-745: compiled calls, collections and reflective field access (2026-12-24, branch fix-bugs)
+
+A/B of a scratch build of `73c6f95e` against a scratch build of the branch, same flags, each run from its own tree. Alternating, 7 rounds, pinned to the P-cores, idle machine. Median of the run medians in ms; p is an exact two-sided permutation test on the run medians. Only these 17 benchmarks were run, not the whole suite.
+
+| Benchmark | JIT ctl | JIT new | ratio | p | `--no-jit` ctl | `--no-jit` new | ratio | p |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `lambda_call_hot` | 537.36 | 502.19 | 0.935 | 0.001 | 989.25 | 944.93 | 0.955 | 0.002 |
+| `map_hashmap_int_hot` | 413.32 | 343.18 | 0.830 | 0.001 | 661.52 | 614.97 | 0.930 | 0.001 |
+| `map_linkedhashmap_int_hot` | 1369.99 | 779.85 | 0.569 | 0.001 | 2906.30 | 2628.62 | 0.904 | 0.001 |
+| `ic_transition_hot` | 324.54 | 115.25 | 0.355 | 0.001 | 832.19 | 819.95 | 0.985 | 0.079 |
+| `queue_arrayqueue_hot` | 678.42 | 314.06 | 0.463 | 0.001 | 1563.16 | 1393.81 | 0.892 | 0.001 |
+| `queue_linkedlist_hot` | 1892.58 | 905.87 | 0.479 | 0.001 | 3928.95 | 2922.40 | 0.744 | 0.001 |
+| `reflection_handle_direct_hot` | 570.81 | 193.75 | 0.339 | 0.001 | 1131.49 | 1006.96 | 0.890 | 0.001 |
+| `interface_dispatch_collections_hot` | 301.69 | 161.93 | 0.537 | 0.001 | 1489.33 | 1406.78 | 0.945 | 0.001 |
+| `reflection_field_getset_hot` | 467.33 | 347.68 | 0.744 | 0.001 | 880.36 | 729.90 | 0.829 | 0.001 |
+| `map_iteration_hot` | 1026.06 | 416.31 | 0.406 | 0.001 | 1306.43 | 977.06 | 0.748 | 0.001 |
+| `overload_dispatch_hot` | 518.29 | 452.48 | 0.873 | 0.001 | 3270.13 | 3313.07 | 1.013 | 0.061 |
+| `reflection_static_invoke_hot` | 1427.47 | 1321.02 | 0.925 | 0.224 | 2300.76 | 2273.58 | 0.988 | 0.432 |
+| `switch_on_string_hot` | 329.74 | 295.48 | 0.896 | 0.001 | 513.86 | 484.30 | 0.942 | 0.001 |
+| `async_await_tight_loop` | 570.82 | 294.33 | 0.516 | 0.001 | 697.03 | 682.42 | 0.979 | 0.386 |
+| `method_dispatch` | 88.99 | 62.43 | 0.702 | 0.001 | 1343.91 | 1319.12 | 0.982 | 0.010 |
+| `recursive` | 662.01 | 609.73 | 0.921 | 0.001 | 2250.00 | 2136.83 | 0.950 | 0.001 |
+| `try_catch_finally_hot` | 365.73 | 404.36 | 1.106 | 0.001 | 514.83 | 557.69 | 1.083 | 0.001 |
+
+- **Won back.** The first nine rows are the ones that MYT-661 to MYT-732 had made slower. With both ratios multiplied, each of them is now below the state before that work (`lambda_call_hot`, the closest: 1.032 × 0.935 = 0.965).
+- **Slower: `try_catch_finally_hot`**, +11 % with the JIT and +8 % without. Builds of the same day show it growing over the last merges; the cause is not found yet, and code placement is not ruled out.
+- **The largest part was old.** Every compiled frame with boxed values prepared and cleaned 256 operand slots and 96 slots for the locals of inlined calls, whatever the function used. A frame now has the slots its code uses.
+- **Added by MYT-661 to MYT-732 and taken back:** the error text of `Field.set`, the test before a lambda call, and the lookup of the inline cache on every use (its address is in the code now).
+- **Older, on the same paths:** the entry of a hash map holds its key once (MYT-570 had added fields to it), a direct method call no longer looks its frame name up, and the test whether a `Value` is reference counted has no jump.
+- **Interpreter:** a field access inside its own class builds no access context.
+- **Kept:** the access checks, compiled code per program, the `iterator()` test and the release of long chains without recursion. Each guards a fixed bug.
+
 ### MYT-661 to MYT-732: correctness fixes across the engine (2026-12-23, branch fix-bugs)
 
 A/B of a scratch build of the commit before this work against a scratch build of the branch (`e6087e89`), same flags, each run from its own tree (the old standard library does not compile with the new type checks). Alternating, 5 rounds, pinned to the P-cores, idle machine. Median of the run medians in ms, JIT on; p is an exact two-sided permutation test on the run medians.
@@ -369,7 +401,7 @@ A/B of a scratch build of the commit before this work against a scratch build of
 | `reflection_field_getset_hot` | 427.31 | 467.96 | 1.095 | 0.008 |
 
 - **Interpreter.** All 94 benchmarks with `--no-jit`, 3 rounds, on the build before the last fix: most are 2 to 14 % faster, none more than 4 % slower (`value_class_array_field_write` +3.9 %, `polymorphic_field_hot` +2.1 %).
-- **JIT, slower rows.** The nine rows above 1.03 are real at 5 rounds. Runs of intermediate builds show the cost growing over several merges; it is not attributed to single changes. Likely parts, not measured apart: access checks of compiled calls, compiled code kept per program, and the test for an overridden `iterator()` at each for-each. Filed as MYT-745.
+- **JIT, slower rows.** The nine rows above 1.03 are real at 5 rounds. Measured apart in MYT-745, by sampling: the error text `Field.set` built for every call, the test for Object's methods before every lambda call, larger entries in the hash maps, and the longer key of the inline cache table since compiled code is kept per program. The nine rows are won back in MYT-745, see that section.
 - **Found and fixed here.** `object_native_methods_hot` read +11 %: the access check looked the method up a second time on every inline cache miss, and Object's native methods always miss. With one lookup it is level.
 
 ### MYT-655: object arrays without by-field storage (2026-12-22, branch MYT-499-655-658)
