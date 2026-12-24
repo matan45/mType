@@ -1,8 +1,11 @@
 #pragma once
 #include "ValueType.hpp"
 #include <cstddef>
+#include <memory>
 #include <string>
 #include <optional>
+#include <utility>
+#include <vector>
 #include "../errors/TypeResolutionException.hpp"
 
 namespace value {
@@ -24,6 +27,9 @@ namespace value {
         // parameter it is passed to, and itself only says how many parameters
         // it has.
         std::optional<size_t> lambdaParameterCount;
+        // Set for an array literal argument: the types of its elements. It is
+        // built as the array type of the parameter it is passed to.
+        std::shared_ptr<const std::vector<ParameterType>> literalElements;
         bool nullable = false;                     // Whether this parameter accepts null
 
         // Default constructor for basic types
@@ -62,6 +68,13 @@ namespace value {
         static ParameterType forLambda(size_t parameterCount) {
             ParameterType param(ValueType::LAMBDA);
             param.lambdaParameterCount = parameterCount;
+            return param;
+        }
+
+        // `arrayTypeName` is what the literal is built as without a parameter.
+        static ParameterType forArrayLiteral(const std::string& arrayTypeName, std::vector<ParameterType> elements) {
+            ParameterType param = forArray(arrayTypeName);
+            param.literalElements = std::make_shared<const std::vector<ParameterType>>(std::move(elements));
             return param;
         }
 

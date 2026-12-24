@@ -264,17 +264,8 @@ namespace vm::compiler::overload
             }
         }
 
-        // Another array type (the same one is exact, above). It still fits a
-        // literal, which is built as the parameter's type, and a `T[]`, but
-        // the argument's own array type wins: `f(int[])` against `f(Apple[])`
-        // was ambiguous (MYT-721). No literal of apples is a `string[]`.
         if (from.isArray() && to.isArray()) {
-            if (::types::TypeConversionUtils::stripNullable(from.getArrayTypeName()) ==
-                ::types::TypeConversionUtils::stripNullable(to.getArrayTypeName())) {
-                return ConversionType::EXACT_MATCH;
-            }
-            const auto elements = getConversionType(elementType(from), elementType(to), environment, typeParameters);
-            return elements == ConversionType::INCOMPATIBLE ? elements : ConversionType::GENERIC_PARAMETER;
+            return arrayConversion(from, to, environment, typeParameters);
         }
 
         // Primitive-to-primitive compatibility. OBJECT was handled above.
@@ -285,12 +276,6 @@ namespace vm::compiler::overload
         }
 
         return ConversionType::INCOMPATIBLE;
-    }
-
-    value::ParameterType OverloadResolver::elementType(const value::ParameterType& array)
-    {
-        return boundParameter(typeNameToParameterType(
-            array.getArrayTypeName().substr(0, array.getArrayTypeName().rfind('['))), {});
     }
 
     value::ParameterType OverloadResolver::boundParameter(value::ParameterType parameter, const TypeBindings& bindings)
@@ -381,6 +366,9 @@ namespace vm::compiler::overload
         if (argumentType.lambdaParameterCount) {
             return lambdaConversion(*argumentType.lambdaParameterCount, parameterType, environment, typeParameters);
         }
+        if (argumentType.literalElements && parameterType.isArray()) {
+            return literalConversion(argumentType, parameterType, environment, typeParameters);
+        }
 
         ConversionType convType = getConversionType(argumentType, parameterType, environment, typeParameters);
 
@@ -410,7 +398,8 @@ namespace vm::compiler::overload
                     distance = 1;
                 }
             } else {
-                distance = 1;
+                // `T[]` says more about an array than `T`.
+                distance = parameterType.isArray() ? 0 : 1;
             }
         }
 

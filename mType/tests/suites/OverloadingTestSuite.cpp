@@ -272,5 +272,26 @@ namespace tests::testSuite
                         errorPath + "overloadResultNullable.mt",
                         TestType::ERROR_EXPECTED,
                         "Cannot assign nullable");
+
+        // === ARRAY ARGUMENTS ===
+        // A literal is built as the array type it is passed to; a variable has its type.
+        for (const std::string fixture : {
+                 "arrayLiteralOverloads", "arrayVariableOverloads"})
+        {
+            addOutputVerificationTest(fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest(fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
+        addTestFromFile("Array Literal Fits No Overload",
+                        errorPath + "arrayLiteralFitsNone.mt",
+                        TestType::ERROR_EXPECTED,
+                        "no matching overload for call to 'Canvas::draw'");
+        addTestFromFile("Empty Array Literal Fits Two Overloads",
+                        errorPath + "emptyArrayLiteralAmbiguous.mt",
+                        TestType::ERROR_EXPECTED,
+                        "ambiguous call to 'count'");
+        addTestFromFile("Array Variable Fits No Overload",
+                        errorPath + "arrayVariableFitsNone.mt",
+                        TestType::ERROR_EXPECTED,
+                        "no matching overload for call to 'kind'");
     }
 }
