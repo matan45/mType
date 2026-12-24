@@ -49,7 +49,7 @@ namespace analysis
             // method declaration. Zero-width edit at the method's start.
             diagnostics::Suggestion fix;
             fix.label = "add '@Override'";
-            fix.renderedHint = "help: add '@Override' before the method";
+            fix.renderedHint = "add '@Override' before the method";
             fix.edits.push_back(diagnostics::TextEdit{
                 child.getSourceLocation(),
                 child.getSourceLocation(),

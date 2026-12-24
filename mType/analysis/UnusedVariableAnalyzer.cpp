@@ -287,7 +287,7 @@ namespace analysis
             {
                 diagnostics::Suggestion rename;
                 rename.label = "rename to '_" + decl.name + "'";
-                rename.renderedHint = "help: prefix with '_' to mark intentionally unused";
+                rename.renderedHint = "prefix with '_' to mark intentionally unused";
                 rename.edits.push_back(diagnostics::TextEdit{
                     decl.nameLoc, decl.nameLoc, "_"
                 });

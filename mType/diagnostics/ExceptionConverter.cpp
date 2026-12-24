@@ -41,7 +41,7 @@ namespace diagnostics
             // special-case dispatch in CodeActionHandler is required.
             Suggestion fix;
             fix.label = "insert ';'";
-            fix.renderedHint = "help: insert ';' here";
+            fix.renderedHint = "insert ';' here";
             // Zero-width edit at the missing-semicolon column.
             fix.edits.push_back(TextEdit{
                 e.getLocation(), e.getLocation(), ";"
