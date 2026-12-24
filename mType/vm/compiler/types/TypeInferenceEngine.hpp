@@ -11,10 +11,12 @@
 #include "../../../token/TokenType.hpp"
 #include "LibraryFunctionSignatures.hpp"
 #include "NullNarrowingTracker.hpp"
+#include <functional>
 #include <string>
 #include <memory>
 #include <optional>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace ast::nodes::expressions
@@ -190,6 +192,11 @@ namespace vm::compiler::types
         // and closes scopes in it (the arms of a conditional expression).
         void setNullNarrowingTracker(NullNarrowingTracker* tracker);
 
+        // The bounds of a type parameter in scope at the current compile point;
+        // nullopt for any other name. Set by BytecodeCompiler.
+        using TypeParameterBounds = std::function<std::optional<std::vector<std::string>>(const std::string&)>;
+        void setTypeParameterBounds(TypeParameterBounds bounds) { typeParameterBounds = std::move(bounds); }
+
         // Set generic type bindings stack (reference to context's stack)
         void setGenericTypeBindingsStack(const std::vector<std::unordered_map<std::string, std::string>>* stack);
 
@@ -232,6 +239,7 @@ namespace vm::compiler::types
         NullNarrowingTracker* nullNarrowingTracker = nullptr;
         const std::vector<std::unordered_map<std::string, std::string>>* genericTypeBindingsStack = nullptr;
         const std::unordered_map<const ast::ASTNode*, std::string>* resolvedFunctionCallTypes = nullptr;  // PHASE 3
+        TypeParameterBounds typeParameterBounds;
         ast::ClassNode* currentClassNode = nullptr;  // Current class context for field lookup
         bool inInstanceMethod = false;  // Whether we're in an instance method
         bool inStaticMethod = false;    // MYT-608: whether we're in a static method
@@ -349,6 +357,15 @@ namespace vm::compiler::types
             value::ValueType leftType,
             value::ValueType rightType,
             std::string& outLeftClassName) const;
+
+        // MYT-738: whether `operand + other`, no box call and no sum, puts the
+        // two texts together (utils::ValueConcat) because of this operand.
+        bool makesConcatenation(value::ValueType type, const std::string& className,
+                                value::ValueType otherType) const;
+        // Whether no object of this static type is an Int or a Float. Object, a
+        // supertype of the two, a type parameter without a bound and an unknown
+        // type may stand for one.
+        bool isNeverNumber(const std::string& typeName) const;
 
         // Per-operator-category helpers for inferBinaryOperationType
         value::ValueType inferArithmeticBinaryType(

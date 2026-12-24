@@ -1,5 +1,7 @@
 #include "TypeInferenceEngine.hpp"
+#include <algorithm>
 #include "BoxOperatorPlan.hpp"
+#include "SupertypeProjector.hpp"
 #include "../../../ast/nodes/expressions/IntegerNode.hpp"
 #include "../../../ast/nodes/expressions/FloatNode.hpp"
 #include "../../../ast/nodes/expressions/StringNode.hpp"
@@ -10,21 +12,39 @@
 #include "../../../ast/nodes/classes/NewNode.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../token/TokenType.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
 
 namespace vm::compiler::types
 {
-    namespace
+    // Only a string counted, so `text + 1.5` with a String, and `point + 1.5`,
+    // were typed as float.
+    bool TypeInferenceEngine::makesConcatenation(value::ValueType type, const std::string& className,
+                                                 value::ValueType otherType) const
     {
-        // MYT-738: whether `operand + other`, no box call and no sum, puts the
-        // two texts together (utils::ValueConcat) because of this operand: a
-        // string, a String or Bool box, or a bool facing an object. Only a
-        // string counted, so `text + 1.5` with a String was typed as float.
-        bool makesConcatenation(value::ValueType type, const std::string& className, value::ValueType otherType)
+        return type == value::ValueType::STRING ||
+               (type == value::ValueType::OBJECT && isNeverNumber(className)) ||
+               (type == value::ValueType::BOOL && otherType == value::ValueType::OBJECT);
+    }
+
+    bool TypeInferenceEngine::isNeverNumber(const std::string& typeName) const
+    {
+        using ::types::TypeConversionUtils;
+        const std::string name = TypeConversionUtils::extractBaseTypeName(TypeConversionUtils::stripNullable(typeName));
+        if (const auto bounds = typeParameterBounds ? typeParameterBounds(name) : std::nullopt)
         {
-            return type == value::ValueType::STRING ||
-                   (type == value::ValueType::OBJECT && (className == "String" || className == "Bool")) ||
-                   (type == value::ValueType::BOOL && otherType == value::ValueType::OBJECT);
+            return std::any_of(bounds->begin(), bounds->end(),
+                               [this](const std::string& bound) { return isNeverNumber(bound); });
         }
+        if (name == "String" || name == "Bool")
+        {
+            return true;
+        }
+        if (name == "Object" || !environment || !(environment->findClass(name) || environment->findInterface(name)))
+        {
+            return false;
+        }
+        const SupertypeProjector supertypes(*environment);
+        return !supertypes.farthest("Int", name) && !supertypes.farthest("Float", name);
     }
 
     bool TypeInferenceEngine::tryBinaryOperatorOverload(

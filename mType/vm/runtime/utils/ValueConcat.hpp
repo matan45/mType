@@ -40,7 +40,7 @@ namespace vm::runtime::utils
 
         // True when a generic ADD of these operands, which the number rule
         // (GenericArithmetic) declined, is a concatenation: an operand is a
-        // string, an object, a value object or an array.
+        // string, an object of any kind or an array.
         static bool concatenates(const value::Value& left, const value::Value& right);
 
         // The text one operand contributes.
