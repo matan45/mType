@@ -62,6 +62,9 @@ namespace vm::compiler::overload
                                                   const Bindings& bindings,
                                                   const TypeParameterNames& typeParameters,
                                                   const ast::SourceLocation& location) const;
+        // The best of them, several when they tie; none when a lambda fits no one.
+        std::vector<Ranked> bestOf(const std::vector<const Constructor*>& usable, const Arguments& arguments,
+                                   const Bindings& bindings, const TypeParameterNames& typeParameters) const;
         Ranked rank(const Constructor& constructor, const std::vector<value::ParameterType>& argumentTypes,
                     const Bindings& bindings, const TypeParameterNames& typeParameters) const;
         std::vector<std::string> argumentNames(const Arguments& arguments) const;

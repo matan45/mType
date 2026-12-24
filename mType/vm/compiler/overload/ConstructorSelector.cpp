@@ -33,24 +33,7 @@ namespace vm::compiler::overload
             return usable.empty() ? nullptr : usable.front();
         }
 
-        const auto argumentTypes = ctx.typeInference.inferArgumentParameterTypes(arguments);
-        std::vector<Ranked> best;
-        for (const auto* constructor : usable)
-        {
-            auto ranked = rank(*constructor, argumentTypes, bindings, typeParameters);
-            if (!ranked.takesLambdas)
-            {
-                continue;
-            }
-            if (best.empty() || ranked.match.isBetterThan(best.front().match))
-            {
-                best.assign(1, std::move(ranked));
-            }
-            else if (!best.front().match.isBetterThan(ranked.match))
-            {
-                best.push_back(std::move(ranked));
-            }
-        }
+        const auto best = bestOf(usable, arguments, bindings, typeParameters);
         if (best.empty())
         {
             throw errors::NoMatchingOverloadException(classDef.getName(), signatures(usable), argumentNames(arguments),
@@ -99,6 +82,31 @@ namespace vm::compiler::overload
             std::rethrow_exception(mismatch);  // names the parameter and both types
         }
         return usable;
+    }
+
+    std::vector<ConstructorSelector::Ranked> ConstructorSelector::bestOf(
+        const std::vector<const Constructor*>& usable, const Arguments& arguments, const Bindings& bindings,
+        const TypeParameterNames& typeParameters) const
+    {
+        const auto argumentTypes = ctx.typeInference.inferArgumentParameterTypes(arguments);
+        std::vector<Ranked> best;
+        for (const auto* constructor : usable)
+        {
+            auto ranked = rank(*constructor, argumentTypes, bindings, typeParameters);
+            if (!ranked.takesLambdas)
+            {
+                continue;
+            }
+            if (best.empty() || ranked.match.isBetterThan(best.front().match))
+            {
+                best.assign(1, std::move(ranked));
+            }
+            else if (!best.front().match.isBetterThan(ranked.match))
+            {
+                best.push_back(std::move(ranked));
+            }
+        }
+        return best;
     }
 
     ConstructorSelector::Ranked ConstructorSelector::rank(const Constructor& constructor,
