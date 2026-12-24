@@ -166,6 +166,18 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
         require(sawWarning, "expected at least one warning-severity diagnostic");
     });
 
+    harness.addTest("a store to a static field is no unused variable", []() {
+        auto docMgr = makeDocManager("file:///test.mt",
+            "class A {\n"
+            "    public static bool on = false;\n"
+            "}\n"
+            "if (1 < 2) {\n"
+            "    A::on = true;\n"
+            "}\n");
+        const auto* doc = docMgr->getDocument("file:///test.mt");
+        require(doc != nullptr && doc->diagnostics.empty(), "expected no diagnostics");
+    });
+
     // === MALFORMED-CODE RECOVERY ===
 
     harness.addTest("missing closing brace produces diagnostics without crashing", []() {
