@@ -309,6 +309,7 @@ namespace vm::bytecode
         classMeta.visibility = BytecodeIOHelper::readPrimitive<uint8_t>(in);
         classMeta.genericParameterBounds = BytecodeIOHelper::readStringVectorList(
             in, constants::security::MAX_PARAMETERS_PER_FUNCTION);
+        classMeta.codeFingerprint = BytecodeIOHelper::readPrimitive<uint64_t>(in);  // v22 (MYT-737)
     }
 
     void BytecodeProgram::readClasses(std::istream& in) {

@@ -162,6 +162,7 @@ namespace vm::compiler::registration
                                metadata.genericParameterBounds);
             metadata.visibility = static_cast<uint8_t>(classNode.getVisibility());
             metadata.annotations = retainedAnnotationData(classNode.getAnnotations(), environment);
+            metadata.codeFingerprint = classNode.getCodeFingerprint();
             return metadata;
         }
     }

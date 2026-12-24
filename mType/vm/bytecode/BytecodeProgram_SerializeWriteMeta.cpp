@@ -151,6 +151,7 @@ namespace vm::bytecode
         // v19 (MYT-545): visibility and generic-parameter bounds.
         BytecodeIOHelper::writePrimitive(out, classMeta.visibility);
         BytecodeIOHelper::writeStringVectorList(out, classMeta.genericParameterBounds);
+        BytecodeIOHelper::writePrimitive(out, classMeta.codeFingerprint);  // v22 (MYT-737)
     }
 
     void BytecodeProgram::writeClasses(std::ostream& out) const {

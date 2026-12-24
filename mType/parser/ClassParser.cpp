@@ -46,6 +46,8 @@ namespace parser
 
     std::unique_ptr<ASTNode> ClassParser::parseClass()
     {
+        // With its annotations: @ToString(...) has a say in the generated code.
+        tokenStream.beginFingerprint();
         auto annotations = AnnotationParser::parseAnnotations(tokenStream, &context);
 
         validateClassDeclarationContext();
@@ -68,6 +70,7 @@ namespace parser
                           declaredStaticMethodSignatures, declaredInstanceMethodSignatures);
 
         tokenStream.expect(TokenType::RBRACE);
+        classNodePtr->setCodeFingerprint(tokenStream.endFingerprint());
         return classNode;
     }
 

@@ -601,6 +601,7 @@ project "mtype-language-server-lib"
       "mType/parser/ParseContext.cpp",
       "mType/parser/ParserValidator.cpp",
       "mType/parser/TokenStream.cpp",
+      "mType/parser/TokenFingerprint.cpp",
       "mType/parser/ImportAliases.cpp",
       "mType/parser/TypeRegistry.cpp",
       "mType/parser/core/BaseParser.cpp",

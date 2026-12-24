@@ -267,6 +267,7 @@ namespace ast::nodes::classes
         clonedClass->setAbstract(abstractClass);
         clonedClass->setValueClass(valueClass);
         clonedClass->setVisibility(visibility);
+        clonedClass->setCodeFingerprint(codeFingerprint);
 
         // Clone annotations
         for (const auto& annotation : annotations)
