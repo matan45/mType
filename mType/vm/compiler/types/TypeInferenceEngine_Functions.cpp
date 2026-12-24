@@ -6,6 +6,7 @@
 #include "ObjectMethodFallback.hpp"
 #include "../../../ast/GenericType.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
+#include "../../../ast/nodes/classes/SuperMethodCallNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../types/BuiltinPromise.hpp"
@@ -62,7 +63,7 @@ namespace vm::compiler::types
             const auto* metadata = findCallMetadata(funcCall);
             return metadata && metadata->returnType == "void";
         }
-        if (auto* methodCall = dynamic_cast<ast::MethodCallNode*>(node)) {
+        if (auto* methodCall = ast::nodes::classes::methodCallOf(node)) {
             return declaredMethodCallReturnType(methodCall) == "void";
         }
         return false;
@@ -101,7 +102,7 @@ namespace vm::compiler::types
     {
         std::string typeName = inferExpressionClassName(expr);
         if (typeName.empty()) {
-            if (auto* methodCall = dynamic_cast<ast::MethodCallNode*>(expr)) {
+            if (auto* methodCall = ast::nodes::classes::methodCallOf(expr)) {
                 typeName = declaredMethodCallReturnType(methodCall);
             }
         }

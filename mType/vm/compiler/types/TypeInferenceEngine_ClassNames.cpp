@@ -17,6 +17,7 @@
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
 #include "../../../ast/nodes/classes/SuperMemberAccessNode.hpp"
+#include "../../../ast/nodes/classes/SuperMethodCallNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../token/TokenType.hpp"
 
@@ -52,6 +53,9 @@ namespace vm::compiler::types
 
         if (varName == "this" && currentClassNode && inInstanceMethod) {
             return currentClassNode->getClassName();
+        }
+        if (varName == "super") {
+            return superReceiverType();
         }
 
         // MYT-377: resolve `Class::FIELD` to the static field's class name so
@@ -441,7 +445,7 @@ namespace vm::compiler::types
             return inferSuperFieldClassName(superField->getMemberName());
         }
 
-        if (auto* methodCall = dynamic_cast<ast::MethodCallNode*>(node)) {
+        if (auto* methodCall = ast::nodes::classes::methodCallOf(node)) {
             return inferMethodCallClassName(methodCall);
         }
 

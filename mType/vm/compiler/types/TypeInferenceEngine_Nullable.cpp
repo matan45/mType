@@ -329,11 +329,6 @@ namespace vm::compiler::types
             return inferSuperFieldNullable(superField);
         }
 
-        if (auto* superCall = dynamic_cast<ast::nodes::classes::SuperMethodCallNode*>(node))
-        {
-            return superCallNullable(*superCall);
-        }
-
         if (dynamic_cast<ast::BinaryOpNode*>(node) ||
             dynamic_cast<ast::UnaryOpNode*>(node))
         {
@@ -360,7 +355,7 @@ namespace vm::compiler::types
             return inferFunctionCallNullable(funcCall);
         }
 
-        if (auto* methodCall = dynamic_cast<ast::MethodCallNode*>(node))
+        if (auto* methodCall = ast::nodes::classes::methodCallOf(node))
         {
             return inferMethodCallNullable(methodCall);
         }

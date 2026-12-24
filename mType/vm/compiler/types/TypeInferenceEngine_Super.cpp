@@ -4,11 +4,10 @@
 #include "NullNarrowingTracker.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/nodes/classes/SuperMemberAccessNode.hpp"
-#include "../../../ast/nodes/classes/SuperMethodCallNode.hpp"
 
-// `super.f` is typed as `this.f` is, but starts at the parent class, whose
-// type arguments the `extends` clause gives. It had no type at all:
-// `bool b = super.count;` compiled.
+// `super.f` and `super.m()` are typed as `this.f` and `this.m()` are, but
+// start at the parent class, whose type arguments the `extends` clause gives.
+// They had no type at all: `bool b = super.count;` compiled.
 namespace vm::compiler::types
 {
     value::ValueType TypeInferenceEngine::inferSuperFieldType(const std::string& fieldName) const
@@ -52,30 +51,14 @@ namespace vm::compiler::types
         return current && !current->getField(field) ? "this." + path : key;
     }
 
-    bool TypeInferenceEngine::superCallNullable(const ast::nodes::classes::SuperMethodCallNode& call) const
+    // The type of `super` in `super.m()`, as the call is compiled: Object
+    // for a class without a parent.
+    std::string TypeInferenceEngine::superReceiverType() const
     {
-        auto cls = currentClassNode && environment ? declaredParentClass(*environment, *currentClassNode) : nullptr;
-        for (; cls; cls = cls->getParentClass())
+        if (!currentClassNode)
         {
-            // The overload is not resolved here, so all of the arity must agree.
-            bool found = false;
-            for (const auto& method : cls->getAllInstanceMethodOverloads(call.getMethodName()))
-            {
-                if (method->getParameters().size() != call.getArgumentCount() + 1)
-                {
-                    continue;
-                }
-                if (!methodResultNullable(*method, currentClassNode->getClassName(), cls->getName()))
-                {
-                    return false;
-                }
-                found = true;
-            }
-            if (found)
-            {
-                return true;
-            }
+            return "";
         }
-        return false;
+        return currentClassNode->hasParentClass() ? currentClassNode->getParentClassName() : "Object";
     }
 }
