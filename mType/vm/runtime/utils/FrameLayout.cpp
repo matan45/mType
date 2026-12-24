@@ -16,4 +16,13 @@ namespace vm::runtime::utils
         }
         return std::nullopt;
     }
+
+    void reserveLocals(StackManager& stack, const bytecode::BytecodeProgram::FunctionMetadata& function,
+                       std::size_t pushed)
+    {
+        for (std::size_t slot = pushed; slot < function.localCount; ++slot)
+        {
+            stack.push(std::monostate{});
+        }
+    }
 }

@@ -48,6 +48,7 @@ namespace tests::testSuite
             {"Static Fields", "jitStaticFields", {"everyKind/int", "Base::note/int$static"}, 3},
             {"A String Of Many Parts", "jitStringBuild", {"numbers/int,float,bool", "nested/int", "manyParts/int,float,string"}, 2},
             {"A Try Statement Before It", "jitLoopAfterTryCatch", {}, 5},
+            {"A For-Each Or A Constructor Call Before It", "jitLoopAfterForEach", {}, 6},
         };
 
         // The output tests pass too when the JIT refuses a function again and

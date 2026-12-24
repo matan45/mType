@@ -61,6 +61,8 @@ namespace vm::compiler::visitors
             overload::ConstructorSelector::appendSignature(ctx, operands, *target, constructor);
         }
         ctx.emitter.emitWithLocation(opcode, operands, node);
+        // MYT-738: a constructor returns `this`, which nobody reads here.
+        ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
     }
 
     value::Value ClassCompiler::compileSuperConstructorCall(ast::SuperConstructorCallNode* node)

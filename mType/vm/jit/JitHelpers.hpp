@@ -358,12 +358,12 @@ namespace vm::jit
     int64_t jit_set_static(JitContext* ctx, const value::Value* newValue, uint64_t ip);
 
     // MYT-147: iterator protocol helpers. Receiver is marshalled into
-    // ctx->callArgs[0] by the emitter before each call. Methods that return a
-    // value (get/has_next/next) write the result into *dest.
+    // ctx->callArgs[0] by the emitter before each call. The result, also the
+    // null of close(), goes into *dest.
     void jit_iterator_get     (value::Value* dest, JitContext* ctx, uint64_t ip, uint64_t onlyOverridden);
     void jit_iterator_has_next(value::Value* dest, JitContext* ctx);
     void jit_iterator_next    (value::Value* dest, JitContext* ctx);
-    void jit_iterator_close   (JitContext* ctx);
+    void jit_iterator_close   (value::Value* dest, JitContext* ctx);
 
     int64_t jit_instanceof(const value::Value* val, JitContext* ctx,
                            const vm::bytecode::BytecodeProgram* prog,
