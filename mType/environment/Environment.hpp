@@ -104,6 +104,8 @@ namespace environment
         void resetForRebuild();
 
         std::shared_ptr<ClassRegistry> getClassRegistry() const;
+        // For hot paths: the same registry, without a reference count.
+        const ClassRegistry* getClassRegistryRaw() const noexcept { return classRegistry.get(); }
         std::shared_ptr<TypeCatalog> getTypeCatalog() const;
         std::shared_ptr<FunctionRegistry> getFunctionRegistry() const;
         std::shared_ptr<VariableManager> getVariableManager() const;

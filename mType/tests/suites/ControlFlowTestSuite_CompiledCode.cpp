@@ -46,6 +46,7 @@ namespace tests::testSuite
             {"A Throw", "jitThrowFromCompiledLoop", {}, 2},
             {"A Return In An Async Function", "jitReturnFromAsyncLoop", {}, 4},
             {"Static Fields", "jitStaticFields", {"everyKind/int", "Base::note/int$static"}, 3},
+            {"A String Of Many Parts", "jitStringBuild", {"numbers/int,float,bool", "nested/int", "manyParts/int,float,string"}, 2},
         };
 
         // The output tests pass too when the JIT refuses a function again and
@@ -119,6 +120,44 @@ namespace tests::testSuite
         }
     }
 
+    namespace
+    {
+        // `"" + d + d + ...`, the operands of which are on the stack together.
+        std::string longChain(size_t operands)
+        {
+            std::string chain = "\"\"";
+            for (size_t i = 1; i < operands; ++i) chain += " + d";
+            return "import * from \"primitives/String.mt\";\n"
+                   "class App {\n"
+                   "  public static function text(int n): string { int d = n % 10; return " + chain + "; }\n"
+                   "  public static function run(int n): int {\n"
+                   "    int t = 0;\n"
+                   "    for (int i = 0; i < n; i++) {\n"
+                   "      string s = App::text(i);\n"
+                   "      if (s.length() == " + std::to_string(operands - 1) + " && s.endsWith(\"\" + i % 10)) { t = t + 1; }\n"
+                   "    }\n"
+                   "    return t;\n  }\n}\n";
+        }
+
+        // A compiled frame has room for 256 operands: a longer chain stays in
+        // the interpreter.
+        void checkLongChains(ScriptInterpreter& interp)
+        {
+            TempProjects projects("jitchains");
+            for (const size_t operands : {200, 256, 257, 700})
+            {
+                loadWithLibraries(interp, projects.program(longChain(operands)), {});
+                requireCall(interp, "App", 2000);
+                const auto vm = interp.getVM();
+                if (vm->isJitEnabled())
+                    require(vm->getJitCodeCache()->contains(vm->getProgram()->id(), "App::text/int$static") == (operands <= 256),
+                            "a chain of " + std::to_string(operands) + " operands should " +
+                                (operands <= 256 ? "" : "not ") + "be compiled");
+                interp.resetForRebuild();
+            }
+        }
+    }
+
     void ControlFlowTestSuite::addCompiledCodeTests()
     {
         addOutputVerificationTest("MYT-738 Float Object Comparisons In Compiled Code",
@@ -141,5 +180,9 @@ namespace tests::testSuite
                 [shape, path](ScriptInterpreter& interp) { requireCompiled(interp, shape, path); });
         }
         addInterpreterCallbackTest("MYT-738 Static Fields Of A Library Class (.mtcLib)", "", checkLibraryStatics);
+        addOutputVerificationTest("MYT-738 Static Fields Bound By Name", passPath + "staticFieldBindings.mt");
+        addMtcRoundTripTest("MYT-738 Static Fields Bound By Name (.mtc)", passPath + "staticFieldBindings.mt");
+        addMtcRoundTripTest("MYT-738 A String Of Many Parts (.mtc)", passPath + "jitStringBuild.mt");
+        addInterpreterCallbackTest("MYT-738 Long Chains Of String Operands", "", checkLongChains);
     }
 }
