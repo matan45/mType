@@ -10,7 +10,8 @@ namespace vm::runtime::utils
     class ListIteration
     {
     public:
-        // Whether the class of `list` has an iterator() of its own.
+        // Whether the class of `list` has an iterator() of its own. True, too,
+        // for an ArrayList whose library is unloaded: the call says so.
         static bool overridesIterator(const value::Value& list);
     };
 }

@@ -124,8 +124,7 @@ namespace reflection
         // skips the call on null; a null that still gets here (an unset array
         // element) is reported like a method call on null (MYT-717).
         requireReceiver(ctx, args[0], "getClass");
-        auto& context = ReflectionContext::of(userData, ctx);
-        return context.mirrorOf(ctx.env, ClassMirrors::handleOfValue(context, ctx.env, args[0]));
+        return ClassMirrors::mirrorOfValue(ReflectionContext::of(userData, ctx), ctx.env, args[0]);
     }
 
     Value ReflectionNatives::__reflect_fieldGet(void* userData, environment::NativeContext& ctx, std::span<const value::Value> args)

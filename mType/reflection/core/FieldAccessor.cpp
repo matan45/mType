@@ -17,6 +17,7 @@
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/ValueObject.hpp"
 #include "../../value/ValueShim.hpp"
+#include "../../vm/runtime/utils/UnloadedClass.hpp"
 
 namespace reflection
 {
@@ -126,7 +127,8 @@ namespace reflection
         {
             ReflectionErrors::raise(ctx.env, Kind::IllegalArgument,
                                     "Receiver of type " + ReflectedValues::typeNameOf(self) +
-                                    " is not an instance of " + plan.declaringName + " (" + plan.displayName + ")");
+                                    " is not an instance of " + plan.declaringName + " (" + plan.displayName + ")" +
+                                    vm::runtime::utils::UnloadedClass::because(cls));
         }
         // The fields of a HashMap / HashSet hold nothing while a native store
         // has its entries.

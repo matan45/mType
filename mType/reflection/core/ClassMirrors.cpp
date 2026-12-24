@@ -1,5 +1,6 @@
 #include "ClassMirrors.hpp"
 #include <cstddef>
+#include "ReflectedValues.hpp"
 #include "ReflectionContext.hpp"
 #include "ReflectionErrors.hpp"
 #include "TypeMirrorFactory.hpp"
@@ -11,6 +12,7 @@
 #include "../../value/ValueObject.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../../vm/runtime/executors/TypeExecutor.hpp"
+#include "../../vm/runtime/utils/UnloadedClass.hpp"
 
 namespace reflection
 {
@@ -59,6 +61,18 @@ namespace reflection
             const std::string fullName =
                 classDef->isGeneric() ? vm::runtime::TypeExecutor::reconstructValueObjectFullType(object) : std::string();
             return classHandleOf(context, env, classDef, fullName);
+        }
+
+        // MYT-745: the unload retired the reflection objects of the class. A
+        // new one would mix it with the types of that name loaded since.
+        void requireLoadedClass(const EnvPtr& env, const value::Value& v)
+        {
+            const auto* classDef = ReflectedValues::classOf(v);
+            if (classDef && classDef->isUnloaded())
+            {
+                ReflectionErrors::raise(env, Kind::IllegalState,
+                                        "getClass" + vm::runtime::utils::UnloadedClass::because(classDef));
+            }
         }
 
         // A method call on a raw primitive dispatches to its box class
@@ -148,10 +162,15 @@ namespace reflection
         ReflectionErrors::raise(env, Kind::IllegalArgument, "getClass: this value has no class");
     }
 
+    value::Value ClassMirrors::mirrorOfValue(ReflectionContext& context, const EnvPtr& env, const value::Value& v)
+    {
+        requireLoadedClass(env, v);
+        return context.mirrorOf(env, handleOfValue(context, env, v));
+    }
+
     value::Value ClassMirrors::mirrorOfValue(const EnvPtr& env, const value::Value& v)
     {
-        auto& context = ReflectionContext::of(*env);
-        return context.mirrorOf(env, handleOfValue(context, env, v));
+        return mirrorOfValue(ReflectionContext::of(*env), env, v);
     }
 
     value::Value ClassMirrors::mirrorFor(const EnvPtr& env, const ::types::UnifiedTypePtr& type, const TypeScope* scope)

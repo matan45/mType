@@ -63,6 +63,12 @@ namespace runtimeTypes::klass
         return staticMethods.find(methodName) != staticMethods.end();
     }
 
+    void ClassDefinition::markUnloaded()
+    {
+        unloaded = true;
+        parentOfUnloaded = parentClass.lock();
+    }
+
     const std::string& ClassDefinition::getClassName() const
     {
         return getName();

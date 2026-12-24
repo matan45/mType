@@ -87,6 +87,11 @@ namespace environment::registry
             if (it != items.end())
                 preserved.insert(*it);
         }
+        // MYT-745: the host may still hold objects of the others.
+        for (const auto& [name, classDefinition] : items)
+        {
+            if (classDefinition && !preserved.contains(name)) classDefinition->markUnloaded();
+        }
         items.clear();
         items.insert(preserved.begin(), preserved.end());
 
