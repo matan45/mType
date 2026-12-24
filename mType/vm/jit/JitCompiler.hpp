@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 #include "JitCodeCache.hpp"
 #include "JitContext.hpp"
@@ -118,8 +117,6 @@ namespace vm::jit
         bool canCompileLoopOSR(size_t loopStartOffset, size_t loopEndOffset,
                                const bytecode::BytecodeProgram& program,
                                bytecode::OpCode* outOpcode = nullptr) const;
-
-        static const std::unordered_set<uint8_t>& getSupportedOpcodes();
 
         // One emission of the function. False when it was refused, or when it
         // has to be emitted again because `joinFacts` changed (see

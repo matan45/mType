@@ -1,5 +1,6 @@
 #include "JitCompiler.hpp"
 #include "JitCompiler_Shapes.hpp"
+#include "JitSupportedOpcodes.hpp"
 #include <cstddef>
 #include <cstdint>
 #include "../bytecode/OpCode.hpp"
@@ -17,7 +18,6 @@ namespace vm::jit
         if (meta.isNative)
             return false;
 
-        const auto& supported = getSupportedOpcodes();
         size_t endOffset = meta.startOffset + meta.instructionCount;
         if (endOffset > meta.startOffset && program.suspendsWithin(meta.startOffset, endOffset - 1))
         {
@@ -36,7 +36,7 @@ namespace vm::jit
         for (size_t ip = meta.startOffset; ip < endOffset; ++ip)
         {
             const auto& instr = program.getInstruction(ip);
-            if (supported.find(static_cast<uint8_t>(instr.opcode)) == supported.end())
+            if (!supportsOpcode(instr.opcode))
             {
                 if (outOpcode) *outOpcode = instr.opcode;
                 return false;
@@ -77,7 +77,6 @@ namespace vm::jit
             if (outOpcode) *outOpcode = OpCode::AWAIT;
             return false;
         }
-        const auto& supported = getSupportedOpcodes();
         for (size_t ip = loopStartOffset; ip <= loopEndOffset; ++ip)
         {
             const auto& instr = program.getInstruction(ip);
@@ -99,7 +98,7 @@ namespace vm::jit
                 if (outOpcode) *outOpcode = instr.opcode;
                 return false;
             }
-            if (supported.find(static_cast<uint8_t>(instr.opcode)) == supported.end())
+            if (!supportsOpcode(instr.opcode))
             {
                 if (outOpcode) *outOpcode = instr.opcode;
                 return false;

@@ -13,5 +13,7 @@ namespace tests::testSuite
                                   passPath + "jitFloatBoxComparisons.mt");
         addOutputVerificationTest("MYT-738 Compiled For-Each Over A Subclass Of ArrayList",
                                   passPath + "jitForEachSubclassOfArrayList.mt");
+        addOutputVerificationTest("MYT-738 Static Fields In Inlined Callees",
+                                  passPath + "jitStaticFieldInInlinedCallee.mt");
     }
 }

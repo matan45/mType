@@ -232,12 +232,9 @@ namespace vm::jit
             if (cinstr.opcode == OpCode::PROFILE_ENTER)
                 continue;  // no-op inside an inline frame
 
-            bool handled = false;
-            if (emitCoreOps(s, cinstr)) handled = true;
-            else if (emitArithmeticOps(s, cinstr)) handled = true;
-            else if (emitControlFlowOps(s, cinstr, onExit)) handled = true;
-            else { emitObjectOps(s, cinstr); handled = true; }
-            (void)handled;
+            const bool handled = emitCoreOps(s, cinstr) || emitArithmeticOps(s, cinstr) ||
+                                 emitControlFlowOps(s, cinstr, onExit) || emitObjectOps(s, cinstr);
+            if (!handled) s.compileFailed = true;
         }
 
         s.unreachable = false;  // the caller goes on after the callee

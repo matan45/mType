@@ -236,13 +236,9 @@ namespace vm::jit
                 dropDeadHints(s);
                 const auto& instr = program.getInstruction(ip);
                 s.currentIP = ip;
-                bool handled = false;
-                if (emitCoreOps(s, instr)) { handled = true; }
-                else if (emitArithmeticOps(s, instr)) { handled = true; }
-                else if (emitControlFlowOps(s, instr, nullptr)) { handled = true; }
-                else { emitObjectOps(s, instr); handled = true; }
-
-                if (s.compileFailed) break;
+                const bool handled = emitCoreOps(s, instr) || emitArithmeticOps(s, instr) ||
+                                     emitControlFlowOps(s, instr, nullptr) || emitObjectOps(s, instr);
+                if (!handled) s.compileFailed = true;
             }
         }
 

@@ -208,7 +208,7 @@ namespace vm::jit
             if (emitCoreOps(s, instr)) continue;
             if (emitArithmeticOps(s, instr)) continue;
             if (emitControlFlowOps(s, instr, osrExit)) continue;
-            emitObjectOps(s, instr);
+            if (!emitObjectOps(s, instr)) s.compileFailed = true;
 
             // If any of the emitters set compileFailed without attaching a
             // specific reason, record a generic CODEGEN_FAILURE so the
