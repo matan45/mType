@@ -244,9 +244,8 @@ namespace vm::runtime
         // zero allocation. The map itself comes from a thread-local pool
         // (TypeArgMapPtr / TypeArgMapPool), so per-call alloc is only paid
         // until the pool warms up. Resolved values are concrete type names
-        // (forwarding from caller frames is resolved at consume time so
-        // the resolveTypeParameter walk doesn't need to chase symbolic
-        // bindings).
+        // (forwarding from the caller's frame is resolved at consume time,
+        // so a lookup never leaves the running frame).
         TypeArgMapPtr typeArgBindings;
 
         // MYT-208: prefer raw `this` when set (NEW_STACK ctor), otherwise the

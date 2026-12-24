@@ -1,0 +1,116 @@
+#include "OverloadChoice.hpp"
+
+#include "ReceiverTypeResolver.hpp"
+#include "TypeNames.hpp"
+
+#include "../../../mType/ast/nodes/expressions/BoolNode.hpp"
+#include "../../../mType/ast/nodes/expressions/FloatNode.hpp"
+#include "../../../mType/ast/nodes/expressions/IntegerNode.hpp"
+#include "../../../mType/ast/nodes/expressions/LambdaNode.hpp"
+#include "../../../mType/ast/nodes/expressions/NullNode.hpp"
+#include "../../../mType/ast/nodes/expressions/StringNode.hpp"
+#include "../../../mType/environment/Environment.hpp"
+#include "../../../mType/environment/registry/ClassDefinition.hpp"
+#include "../../../mType/environment/registry/FunctionDefinition.hpp"
+#include "../../../mType/environment/registry/FunctionRegistry.hpp"
+#include "../../../mType/environment/registry/MethodDefinition.hpp"
+#include "../../../mType/types/TypeConversionUtils.hpp"
+#include "../../../mType/vm/compiler/overload/OverloadResolver.hpp"
+
+#include <algorithm>
+
+namespace mtype::lsp::analysis
+{
+    namespace
+    {
+        using value::ParameterType;
+        using value::ValueType;
+        using vm::compiler::overload::OverloadResolver;
+
+        ParameterType parameterTypeNamed(const std::string& name, const environment::Environment& env)
+        {
+            if (name == "int") return ParameterType(ValueType::INT);
+            if (name == "float") return ParameterType(ValueType::FLOAT);
+            if (name == "bool") return ParameterType(ValueType::BOOL);
+            if (name == "string") return ParameterType(ValueType::STRING);
+            if (isArrayTypeName(name)) return ParameterType::forArray(name);
+            return env.findInterface(name) ? ParameterType::forInterface(name) : ParameterType::forClass(name);
+        }
+    }
+
+    OverloadChoice::OverloadChoice(const environment::Environment& env, const ReceiverTypeResolver& resolver)
+        : env_(env), resolver_(resolver)
+    {
+    }
+
+    const MethodHit* OverloadChoice::method(const std::vector<MethodHit>& hits, const Call& call) const
+    {
+        std::vector<const MethodHit*> fitting;
+        for (const auto& hit : hits) {
+            if (hit.params.size() == call.arguments.size()) fitting.push_back(&hit);
+        }
+        if (fitting.empty()) return nullptr;
+
+        // The compiler picks a method of an interface by the number of its
+        // parameters too.
+        const bool signature = std::any_of(fitting.begin(), fitting.end(),
+                                           [](const MethodHit* hit) { return !hit->method; });
+        const auto arguments = fitting.size() > 1 && !signature ? argumentTypes(call) : std::nullopt;
+        if (!arguments) return fitting.front();
+
+        std::vector<std::shared_ptr<runtimeTypes::klass::MethodDefinition>> overloads;
+        for (const auto* hit : fitting) overloads.push_back(hit->method);
+        const auto typeParameters = OverloadResolver::classTypeParameters(env_.findClass(fitting.front()->owner));
+        const auto result = OverloadResolver::resolveMethodOverload(overloads, *arguments, call.typeArguments, env_,
+                                                                    &typeParameters);
+        const auto chosen = std::find_if(fitting.begin(), fitting.end(), [&](const MethodHit* hit) {
+            return !result.isAmbiguous && hit->method == result.selectedOverload;
+        });
+        return chosen == fitting.end() ? fitting.front() : *chosen;
+    }
+
+    std::shared_ptr<runtimeTypes::global::FunctionDefinition> OverloadChoice::function(const std::string& name,
+                                                                                       const Call& call) const
+    {
+        const auto registry = env_.getFunctionRegistry();
+        if (!registry) return nullptr;
+        auto fitting = registry->getAllFunctionOverloads(name);
+        std::erase_if(fitting, [&](const auto& overload) {
+            return !overload || overload->getParameters().size() != call.arguments.size();
+        });
+        if (fitting.empty()) return nullptr;
+
+        const auto arguments = fitting.size() > 1 ? argumentTypes(call) : std::nullopt;
+        if (!arguments) return fitting.front();
+        const auto result = OverloadResolver::resolveFunctionOverload(fitting, *arguments, call.typeArguments, env_);
+        return result.isAmbiguous || !result.selectedOverload ? fitting.front() : result.selectedOverload;
+    }
+
+    std::optional<std::vector<ParameterType>> OverloadChoice::argumentTypes(const Call& call) const
+    {
+        std::vector<ParameterType> types;
+        types.reserve(call.arguments.size());
+        for (const auto& argument : call.arguments) {
+            const auto type = argumentType(argument.get());
+            if (!type) return std::nullopt;
+            types.push_back(*type);
+        }
+        return types;
+    }
+
+    std::optional<ParameterType> OverloadChoice::argumentType(const ast::ASTNode* argument) const
+    {
+        namespace nodes = ast::nodes::expressions;
+        if (dynamic_cast<const nodes::IntegerNode*>(argument)) return ParameterType(ValueType::INT);
+        if (dynamic_cast<const nodes::FloatNode*>(argument)) return ParameterType(ValueType::FLOAT);
+        if (dynamic_cast<const nodes::BoolNode*>(argument)) return ParameterType(ValueType::BOOL);
+        if (dynamic_cast<const nodes::StringNode*>(argument)) return ParameterType(ValueType::STRING);
+        if (dynamic_cast<const nodes::NullNode*>(argument)) return ParameterType(ValueType::NULL_TYPE);
+        if (const auto* lambda = dynamic_cast<const nodes::LambdaNode*>(argument)) {
+            return ParameterType::forLambda(lambda->getParameters().size());
+        }
+        const std::string name = ::types::TypeConversionUtils::stripNullable(typeNameOf(resolver_.resolve(argument)));
+        if (name.empty()) return std::nullopt;
+        return parameterTypeNamed(name, env_);
+    }
+}

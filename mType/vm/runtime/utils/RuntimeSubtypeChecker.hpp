@@ -35,6 +35,11 @@ namespace vm::runtime::utils
                                const std::string& targetType,
                                const environment::Environment* env);
 
+        // The spelling two types are compared by: no whitespace, and no `?` in
+        // the type arguments. MYT-499: an inheritance clause keeps
+        // `Sink<Apple?>`; objects and type tests do not carry it.
+        static std::string comparedName(const std::string& typeName);
+
         // MYT-544: the same rule from a type name alone, so the source may be
         // an interface ("Comparable<Int>"): reflection's isAssignableFrom.
         static bool isSubtype(const std::string& sourceType,

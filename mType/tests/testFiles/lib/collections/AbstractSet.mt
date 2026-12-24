@@ -37,7 +37,8 @@ abstract class AbstractSet<T> extends AbstractCollection<T> implements Set<T> {
         if (other == null || !(other isClassOf Set)) {
             return false;
         }
-        Set<T> that = (Set<T>) other;
+        // Raw: a set of another type argument can be equal too.
+        Set<T> that = (Set) other;
         if (that.size() != this.size()) {
             return false;
         }

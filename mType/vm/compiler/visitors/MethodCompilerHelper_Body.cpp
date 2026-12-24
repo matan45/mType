@@ -126,8 +126,9 @@ namespace vm::compiler::visitors
 
         ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
 
+        const bool isAsyncVoidMethod = node->getIsAsync() && params.returnTypeStr == "Promise<void>";
         auto* body = node->getBodyPtr();
-        if (body)
+        if (body && !isAsyncVoidMethod)
         {
             std::string className = ctx.currentClassNode ? ctx.currentClassNode->getClassName() + "::" : "";
             std::string methodName = className + node->getName();
@@ -157,7 +158,6 @@ namespace vm::compiler::visitors
         }
 
         bool isVoidMethod = (node->getReturnType() == value::ValueType::VOID);
-        bool isAsyncVoidMethod = (node->getIsAsync() && params.returnTypeStr == "Promise<void>");
 
         if (isVoidMethod || isAsyncVoidMethod)
         {

@@ -27,7 +27,6 @@ namespace vm::compiler::visitors
         const std::string existingClassName = isReassignment ? target.className : "";
 
         validateClassOrInterfaceType(node);
-        validateLambdaAssignment(node, isReassignment, existingClassName);
 
         // PHASE 3: reassignment type validation runs AFTER value compilation so the
         // generic-function return-type cache is populated.
@@ -123,8 +122,8 @@ namespace vm::compiler::visitors
         // the target's element type (`a = [new Dog()]` on an Animal[]).
         const types::ExpectedTypeContext expected = varType != value::ValueType::VOID
             ? types::ExpectedTypeContext(varType, targetClassName)
-            : ExpectedTypeScope::forLiteral(value, reassignmentTargetType(node, isReassignment,
-                                                                              existingClassName));
+            : ExpectedTypeScope::forOwnTarget(ctx, value, reassignmentTargetType(node, isReassignment,
+                                                                                 existingClassName));
         ExpectedTypeScope scope(ctx, expected);
         value->accept(ctx.visitor);
         return false;

@@ -1,0 +1,88 @@
+// MYT-744 — members of the result of an overloaded call, registered into
+// CompletionHandlerTestSuite: the arguments choose the overload as they do in
+// the compiler, not their number alone.
+
+#include "CompletionHandlerTestSuite.hpp"
+
+#include "CompletionTestHelpers.hpp"
+
+#include <string>
+
+namespace mtype::lsp::test {
+
+namespace {
+
+const std::string kPicks =
+    "class Apple { public function peel(): void {} }\n"
+    "class Golden extends Apple {}\n"
+    "class Pear { public function core(): void {} }\n"
+    "interface One { function run(int a): int; }\n"
+    "interface Two { function run(int a, int b): int; }\n"
+    "class Pick {\n"
+    "    public constructor() {}\n"
+    "    public static function find(int n): Apple { return new Apple(); }\n"
+    "    public static function find(string s): Pear { return new Pear(); }\n"
+    "    public function take(Apple a): Pear { return new Pear(); }\n"
+    "    public function take(Object o): Apple { return new Apple(); }\n"
+    "    public function lend(One f): Apple { return new Apple(); }\n"
+    "    public function lend(Two f): Pear { return new Pear(); }\n"
+    "    public function <T> make(T value): Apple { return new Apple(); }\n"
+    "    public function make(string s): Pear { return new Pear(); }\n"
+    "}\n"
+    "function grow(int n): Apple { return new Apple(); }\n"
+    "function grow(string s): Pear { return new Pear(); }\n"
+    "function <T> grow(T[] values): Pear { return new Pear(); }\n";
+
+// `call` has the members of Apple, or those of Pear.
+void requireResult(const std::string& before, const std::string& call, bool apple, const std::string& after = "") {
+    const auto items = completeMarked("file:///myt744.mt", kPicks + before + call + ".|hashCode();\n" + after);
+    require(hasItemWithLabel(items, "peel") == apple, call + (apple ? " is an Apple" : " is no Apple"));
+    require(hasItemWithLabel(items, "core") != apple, call + (apple ? " is no Pear" : " is a Pear"));
+}
+
+} // namespace
+
+void registerMyt744CompletionTests(LspTestHarness& harness) {
+
+    harness.addTest("MYT-744 the arguments choose an overloaded static method", []() {
+        requireResult("", "Pick::find(1)", true);
+        requireResult("", "Pick::find(\"x\")", false);
+        requireResult("string name = \"x\";\n", "Pick::find(name)", false);
+    });
+
+    harness.addTest("MYT-744 the arguments choose an overloaded instance method", []() {
+        const std::string pick = "Pick pick = new Pick();\n";
+        requireResult(pick, "pick.take(new Golden())", false);
+        requireResult(pick, "pick.take(new Pear())", true);
+        requireResult(pick, "pick.lend(a -> a)", true);
+        requireResult(pick, "pick.lend((a, b) -> a)", false);
+        requireResult(pick, "pick.make(\"x\")", false);
+        requireResult(pick, "pick.make(5)", true);
+        requireResult(pick, "pick.make<String>(\"x\")", true);
+        requireResult(pick, "pick.take(Pick::find(\"x\"))", true);
+    });
+
+    harness.addTest("MYT-744 the arguments choose in a bare call and in one of the parent's method", []() {
+        const std::string head = "class Child extends Pick {\n    public constructor() : super() {}\n"
+                                 "    public function go(string s, Pear p): void {\n        ";
+        const std::string tail = "    }\n}\n";
+        requireResult(head, "find(s)", false, tail);
+        requireResult(head, "find(3)", true, tail);
+        requireResult(head, "take(p)", true, tail);
+        requireResult(head, "super.take(p)", true, tail);
+        requireResult(head, "super.take(new Apple())", false, tail);
+    });
+
+    harness.addTest("MYT-744 the arguments choose an overloaded function", []() {
+        requireResult("", "grow(1)", true);
+        requireResult("", "grow(\"x\")", false);
+        requireResult("Apple[] apples = new Apple[1];\n", "grow(apples)", false);
+    });
+
+    harness.addTest("MYT-744 an argument of unknown type leaves the choice to the number of arguments", []() {
+        const auto items = completeMarked("file:///myt744.mt", kPicks + "Pick::find(missing).|hashCode();\n");
+        require(hasItemWithLabel(items, "peel"), "the first overload with one parameter answers");
+    });
+}
+
+} // namespace mtype::lsp::test

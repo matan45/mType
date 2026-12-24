@@ -68,21 +68,19 @@ namespace vm::runtime
                                  const bytecode::BytecodeProgram* program,
                                  size_t instructionPointer);
 
-        // Resolve a type-parameter name (e.g. "T") to its bound concrete type
-        // name by walking the call stack innermost-first. Throws a clean
-        // RuntimeException if the parameter cannot be resolved (empty stack,
-        // unbound parameter). MYT-601: public so the JIT helpers use the same
-        // walk as INSTANCEOF_TYPEPARAM / CAST_TYPEPARAM.
-        // The result is a frame's binding, or `storage` for a composed name.
-        const std::string& resolveTypeParameter(const std::string& paramName, std::string& storage);
-
         // `val isClassOf typeText`, with the type parameters `typeText` names
-        // bound: what INSTANCEOF_TYPEPARAM runs, in both tiers. A composite
-        // ("Pair<T>", "T[]") reads the current frame, as `new Pair<T>()` does.
-        // A parameter it does not bind (a generic function's, in a lambda that
-        // left it) stays unknown: only an object recorded with that same
-        // unknown argument matches. An unbound bare parameter throws.
+        // bound: what INSTANCEOF_TYPEPARAM runs, in both tiers. A parameter of
+        // a composite that is not bound stays unknown: only an object recorded
+        // with that same unknown argument matches. An unbound bare parameter
+        // throws.
         bool isInstanceOfBoundType(const value::Value& val, const std::string& typeText);
+
+        // MYT-741: `(typeText) val` by the same reading: what CAST_TYPEPARAM
+        // runs, in both tiers. A parameter that is not bound proves no
+        // mismatch; alone it leaves the value as it is. The error location is
+        // that of castValueAt.
+        value::Value castToBoundType(const value::Value& val, const std::string& typeText,
+                                     const bytecode::BytecodeProgram* program, size_t instructionPointer);
 
         // MYT-228: stage method/free-function generic type-parameter
         // bindings into ExecutionContext::pendingTypeArgs. The very next
@@ -134,6 +132,13 @@ namespace vm::runtime
     private:
         ExecutionContext& context;
         std::shared_ptr<environment::Environment> environment;
+
+        // The type `typeText` ("T", "Pair<T>", "T[]") stands for in the running
+        // function, as `new Pair<T>()` reads it. Only that function's frame
+        // counts: a caller may have a T of its own. Null for a parameter that
+        // is not bound; inside a composite it is left as written. The result
+        // is `typeText`, a binding of the frame, or `storage`.
+        const std::string* boundTypeName(const std::string& typeText, std::string& storage) const;
 
         // Helper methods for type checking — static so they can run
         // without an ExecutionContext (reused by the FFI entry point).

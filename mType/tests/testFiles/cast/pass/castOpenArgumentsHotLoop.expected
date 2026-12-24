@@ -1,0 +1,3 @@
+1000 1000 100000
+Cannot cast Box<Apple> to Box<Pear>: incompatible types in inheritance hierarchy
+Cannot cast Box<Apple> to Box<Pear>: incompatible types in inheritance hierarchy

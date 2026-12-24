@@ -27,11 +27,11 @@ namespace mtype::lsp::analysis
             return program && program->getStatements().empty();
         }
 
-        std::string parseAndResolve(const std::string& expressionText,
-                                    const std::shared_ptr<environment::Environment>& environment,
-                                    const std::vector<std::unique_ptr<ast::ASTNode>>* documentAst,
-                                    int cursorLine, int cursorCol,
-                                    const CompletionScope* scope)
+        std::vector<std::string> parseAndResolve(const std::string& expressionText,
+                                                 const std::shared_ptr<environment::Environment>& environment,
+                                                 const std::vector<std::unique_ptr<ast::ASTNode>>* documentAst,
+                                                 int cursorLine, int cursorCol,
+                                                 const CompletionScope* scope)
         {
             auto reader = std::make_unique<MemoryFileReader>();
             reader->setContent(kScratchPath, expressionText);
@@ -44,11 +44,11 @@ namespace mtype::lsp::analysis
             auto expression = parser.parseExpression();
             if (!expression || !consumedEverything(parser)) return {};
             const ReceiverTypeResolver resolver(environment, documentAst, cursorLine, cursorCol, scope);
-            return resolver.resolveTypeName(expression.get());
+            return resolver.memberTypeNames(resolver.resolve(expression.get()));
         }
     }
 
-    std::string resolveReceiverExpressionType(
+    std::vector<std::string> resolveReceiverExpressionTypes(
         const std::string& expressionText,
         const std::shared_ptr<environment::Environment>& environment,
         const std::vector<std::unique_ptr<ast::ASTNode>>* documentAst,
@@ -56,14 +56,14 @@ namespace mtype::lsp::analysis
         const CompletionScope* scope)
     {
         if (expressionText.empty() || !environment) return {};
-        std::string type;
+        std::vector<std::string> types;
         try {
-            type = parseAndResolve(expressionText, environment, documentAst, cursorLine, cursorCol, scope);
+            types = parseAndResolve(expressionText, environment, documentAst, cursorLine, cursorCol, scope);
         } catch (...) {
             // Lexer/parser errors on a half-typed receiver: no completion.
-            type.clear();
+            types.clear();
         }
         diagnostics::SourceFileCache::instance().invalidate(kScratchPath);
-        return type;
+        return types;
     }
 }

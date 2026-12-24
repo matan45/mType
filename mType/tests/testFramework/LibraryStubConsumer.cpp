@@ -44,7 +44,7 @@ namespace tests::testFramework
         if (!fs::exists(consumerPath)) throw std::runtime_error("consumer not found at: " + consumerPath);
         environment::EnvironmentBuilder envBuilder;
         auto env = envBuilder.build();
-        ::project::mtclib::LibrarySymbolProvider::registerLibrarySymbols(libraryProgram, env);
+        ::project::mtclib::LibrarySymbolProvider::registerLibrarySymbols(libraryProgram, env, {}, {}, "library");
 
         auto importManager = std::make_unique<services::ImportManager>();
         importManager->setCurrentFilePath(consumerPath);

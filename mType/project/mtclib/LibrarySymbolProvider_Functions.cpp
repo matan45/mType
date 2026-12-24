@@ -44,6 +44,7 @@ namespace project::mtclib
                 std::string pName = (i < funcMeta.parameterNames.size())
                     ? funcMeta.parameterNames[i] : "p" + std::to_string(i);
                 params.emplace_back(pName, stringToParameterType(funcMeta.parameterTypes[i]));
+                params.back().second.nullable = i < funcMeta.parameterNullable.size() && funcMeta.parameterNullable[i];
             }
 
             auto funcDef = std::make_shared<FunctionDefinition>(
