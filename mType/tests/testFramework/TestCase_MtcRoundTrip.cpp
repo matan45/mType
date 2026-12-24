@@ -1,6 +1,5 @@
 #include "TestCase.hpp"
 #include "TestTempDir.hpp"
-#include "ParityRun.hpp"
 #include <filesystem>
 #include <iostream>
 #include <sstream>
@@ -38,10 +37,5 @@ namespace tests::testFramework
             compiler.compileToFile(filePath, mtc.path.string());
         }
         interpreter.runCompiledBytecode(mtc.path.string());
-    }
-
-    std::string TestCase::stripMtcLoaderBanner(const std::string& captured)
-    {
-        return testFramework::stripMtcLoaderBanner(captured);  // MYT-548: shared with ParityRun
     }
 }

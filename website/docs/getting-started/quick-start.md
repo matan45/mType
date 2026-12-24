@@ -61,7 +61,7 @@ mType compiles `.mt` source to `.mtc` bytecode and can re-run the bytecode witho
 
 ```bash
 mType --compile hello.mt
-mType --run-cached hello.mtc
+mType hello.mtc
 ```
 
 The bytecode is portable across mType installs of the same version.

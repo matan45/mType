@@ -27,7 +27,7 @@ namespace runMain::commands
 
         std::cout << "mType " << mType::version::getVersionString() << "\n\n";
         std::cout << "Usage:\n";
-        std::cout << "  " << argv[0] << " <script_file.mt>           - Run a script file\n";
+        std::cout << "  " << argv[0] << " <file.mt | file.mtc>       - Run a script, or a compiled one\n";
         std::cout << "  " << argv[0] << " --debug <script.mt>        - Run with debugger (breakpoints, stepping)\n";
         std::cout << "  " << argv[0] << " --gc-stats <script.mt>     - Run and print GC statistics after execution\n";
         std::cout << "  " << argv[0] << " --jit-stats <script.mt>    - Run and print JIT statistics after execution\n";
@@ -40,7 +40,7 @@ namespace runMain::commands
         std::cout << "  MTYPE_LIB env var            - Standard library folder for getClass() without an import\n";
         std::cout << "  " << argv[0] << " --color=always|auto|never  - Force color mode (default: auto / TTY-detect)\n";
         std::cout << "  " << argv[0] << " --compile <script.mt>      - Compile to bytecode file (.mtc)\n";
-        std::cout << "  " << argv[0] << " --run-cached <file.mtc>    - Run pre-compiled bytecode file\n";
+        std::cout << "  " << argv[0] << " --run-cached <file.mtc>    - Run a compiled file (the flag may be left out)\n";
         std::cout << "  " << argv[0] << " --build [project.mtproj]   - Build project (compile all files to bytecode)\n";
         std::cout << "  " << argv[0] << " --build --lib [.mtproj]    - Build project into single .mtcLib file\n";
         std::cout << "  " << argv[0] << " --build --exe [.mtproj]    - Build standalone executable with embedded bytecode\n";

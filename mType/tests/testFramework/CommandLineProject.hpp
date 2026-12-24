@@ -16,9 +16,11 @@ namespace tests::testFramework
 
         CommandLineProject(const std::string& name, const Files& files);
 
-        // Runs `mType <options> <file>` and returns what it printed, stderr
-        // included. Skips the test when mType's own path is not known.
-        std::string mType(const std::string& options, const std::string& file) const;
+        // Runs `mType <options> <file> <optionsAfter>` and returns what it
+        // printed, stderr included. Skips the test when mType's own path is
+        // not known.
+        std::string mType(const std::string& options, const std::string& file,
+                          const std::string& optionsAfter = "") const;
 
         // Runs a program that was built into the folder; `file` is its path
         // without the system's extension.

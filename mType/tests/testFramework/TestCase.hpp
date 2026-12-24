@@ -87,9 +87,6 @@ namespace tests::testFramework
         // MTC_ROUNDTRIP (TestCase_MtcRoundTrip.cpp): compiles filePath to a
         // temporary .mtc and runs that in `interpreter` instead of the source.
         void runThroughMtc(services::ScriptInterpreter& interpreter) const;
-        // The run's own output: the loader's banner, up to "Executing
-        // bytecode...", is dropped.
-        static std::string stripMtcLoaderBanner(const std::string& captured);
         // MYT-38 — after an ERROR_EXPECTED catch block has provisionally set
         // status=PASSED, demote to FAILED if expectedErrorSubstring is set
         // and the thrown exception's message does not contain it.

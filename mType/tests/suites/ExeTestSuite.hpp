@@ -15,5 +15,6 @@ namespace tests::testSuite
         void addUnicodePathTests();
         void addCircularImportTests();
         void addErrorReportTests();
+        void addCompiledScriptTests();
     };
 }

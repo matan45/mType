@@ -5,6 +5,7 @@
 #include <filesystem>
 #include "../ast/nodes/statements/ImportNode.hpp"
 #include "../errors/FileException.hpp"
+#include "ScriptFileKind.hpp"
 
 namespace services
 {
@@ -144,7 +145,9 @@ namespace services
     {
         try
         {
-            return resolvePath(import.getFilePath());
+            const std::string resolved = resolvePath(import.getFilePath());
+            requireSourceFile(resolved);
+            return resolved;
         }
         catch (errors::ScriptException& e)
         {

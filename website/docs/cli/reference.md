@@ -11,7 +11,7 @@ Full flag list of the `mType` executable, grouped by purpose. Output is captured
 
 | Flag | Description |
 |---|---|
-| `mType <script.mt>` | Run a script file. |
+| `mType <script.mt>` | Run a script file. A compiled `.mtc` file runs the same way. |
 | `--debug <script.mt>` | Run with the debugger (breakpoints, stepping). |
 | `--gc-stats <script.mt>` | Run and print GC statistics after execution. |
 | `--jit-stats <script.mt>` | Run and print JIT statistics after execution. |
@@ -25,7 +25,7 @@ Full flag list of the `mType` executable, grouped by purpose. Output is captured
 | Flag | Description |
 |---|---|
 | `--compile <script.mt>` | Compile to a `.mtc` bytecode file. Uses the search paths and aliases of the `.mtproj` above the script, as a direct run does. |
-| `--run-cached <file.mtc>` | Run pre-compiled bytecode. |
+| `--run-cached <file.mtc>` | Run a compiled file. The flag may be left out: `mType <file.mtc>` does the same, and takes every option above. |
 
 ## Build
 
@@ -104,9 +104,9 @@ Full flag list of the `mType` executable, grouped by purpose. Output is captured
 # One-shot
 mType hello.mt
 
-# Compile + run cached
+# Compile, then run the compiled file
 mType --compile hello.mt
-mType --run-cached hello.mtc
+mType hello.mtc
 # A .mtc / .mtcLib file is tied to the bytecode format of the compiler that
 # wrote it; after upgrading mType, recompile (the loader reports the mismatch).
 

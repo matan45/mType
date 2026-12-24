@@ -30,7 +30,6 @@ namespace runMain::commands
     std::optional<int> handleRemoveCommand(int argc, char* argv[]);
 
     std::optional<int> handleCompileCommand(int argc, char* argv[]);
-    std::optional<int> handleRunCachedCommand(int argc, char* argv[]);
     std::optional<int> handleTestScriptObjectsCommand(int argc, char* argv[]);
     std::optional<int> handleFindScriptClassesCommand(int argc, char* argv[]);
 

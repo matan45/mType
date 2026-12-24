@@ -18,11 +18,12 @@ namespace tests::testFramework
         for (const auto& [file, text] : files) add(file, text);
     }
 
-    std::string CommandLineProject::mType(const std::string& options, const std::string& file) const
+    std::string CommandLineProject::mType(const std::string& options, const std::string& file,
+                                          const std::string& optionsAfter) const
     {
         const auto self = util::executablePath();
         if (!self) throw std::runtime_error("SKIP: the path of mType is not known");
-        return captureOutput("\"" + self->string() + "\" " + options + " \"" + path(file).string() + "\"");
+        return captureOutput("\"" + self->string() + "\" " + options + " \"" + path(file).string() + "\" " + optionsAfter);
     }
 
     std::string CommandLineProject::runBuilt(const std::string& file) const

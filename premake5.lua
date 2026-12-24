@@ -636,6 +636,7 @@ project "mtype-language-server-lib"
       "mType/services/FileReader.cpp",
       "mType/services/ImportManager.cpp",
       "mType/services/ImportManager_Resolution.cpp",
+      "mType/services/ScriptFileKind.cpp",
 
       -- MYT-309: pulled in so the LSP can resolve `@pkg/...` imports
       -- via mt_modules/ — same scan the runtime uses through

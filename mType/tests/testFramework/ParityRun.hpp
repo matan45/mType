@@ -15,12 +15,8 @@ namespace tests::testFramework
 
     // Compiles `scriptPath` to a temporary .mtc with an interpreter of its
     // own, runs the .mtc in another one (JIT on or off) and returns what it
-    // printed, without the loader's banner.
+    // printed.
     std::string runMtcCaptured(const std::string& scriptPath, bool jitEnabled);
-
-    // `captured` without the "Executing bytecode..." banner a .mtc run
-    // prints first (MYT-592).
-    std::string stripMtcLoaderBanner(const std::string& captured);
 
     // installLibrary on a temporary copy of the library project's folder,
     // which is deleted once the .mtcLib is installed: the consumer compiles
