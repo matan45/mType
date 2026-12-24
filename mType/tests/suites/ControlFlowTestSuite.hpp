@@ -14,5 +14,6 @@ namespace tests::testSuite
 
     private:
         void addChainCompileTimeTests();
+        void addCompiledCodeTests();  // ControlFlowTestSuite_CompiledCode.cpp
     }; 
 }
