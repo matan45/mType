@@ -47,12 +47,24 @@ namespace vm::compiler::visitors
                                     ast::ASTNode* node) const
     {
         auto& entry = *context.finallyEntry;
+        if (exit != TryExit::RETURN)
+        {
+            clear(entry.resultSlot, node);
+        }
+        clear(entry.thrownSlot, node);
         const size_t exitIndex = ctx.program.getConstantPool().addInteger(static_cast<int64_t>(exit));
         ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_INT, static_cast<uint64_t>(exitIndex), node);
         ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(entry.exitSlot), node);
         ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
         entry.jumps.push_back(ctx.emitter.emitJump(bytecode::OpCode::JUMP));
         entry.exits.insert(exit);
+    }
+
+    void ExitCompiler::clear(size_t slot, ast::ASTNode* node) const
+    {
+        ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
+        ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(slot), node);
+        ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
     }
 
     bool ExitCompiler::breakBindsToLoop() const

@@ -24,6 +24,8 @@ namespace vm::compiler::visitors
         // To the finally block of `context`, and on as `exit` says.
         void enterFinally(control::ExceptionContextManager::TryContext& context, control::TryExit exit,
                           ast::ASTNode* node) const;
+        // null into a frame slot.
+        void clear(size_t slot, ast::ASTNode* node) const;
 
         // MYT-382/MYT-384: a `break` at the current compile point binds to the
         // INNERMOST breakable construct. True when that is a loop, not a

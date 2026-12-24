@@ -187,6 +187,8 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-738 Static Fields Bound By Name", passPath + "staticFieldBindings.mt");
         addMtcRoundTripTest("MYT-738 Static Fields Bound By Name (.mtc)", passPath + "staticFieldBindings.mt");
         addMtcRoundTripTest("MYT-738 A String Of Many Parts (.mtc)", passPath + "jitStringBuild.mt");
+        addOutputVerificationTest("MYT-738 A Loop In A Finally Block", passPath + "jitLoopInFinally.mt");
+        addMtcRoundTripTest("MYT-738 A Loop In A Finally Block (.mtc)", passPath + "jitLoopInFinally.mt");
         addOutputVerificationTest("MYT-738 A Return Closes The Iterator Of A For-Each", passPath + "forEachReturnClosesIterator.mt");
         addMtcRoundTripTest("MYT-738 A Return Closes The Iterator Of A For-Each (.mtc)",
                             passPath + "forEachReturnClosesIterator.mt");

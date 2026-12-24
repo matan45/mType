@@ -1,0 +1,19 @@
+top level: round 2000, 6003
+no exception: 12
+after a for-each: call 2000
+late returns: 30917 10036 17955
+5998 4 text 1999 sum 4
+499: way 499
+999: way 999
+1499: way 1499
+1990: end 372
+1991: end 72
+1992: end 148
+1993: return 248
+1994: end 372
+1995: end 372
+1996: end 72
+1997: end 148
+1998: return 248
+1999: way 1999
+ways: 14772
