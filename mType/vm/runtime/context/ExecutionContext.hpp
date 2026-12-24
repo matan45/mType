@@ -259,6 +259,10 @@ namespace vm::runtime
         // ObjectInstancePool full type.
         void releaseStackObjects() noexcept;
 
+        // Closes the scopes above `depth` that an exception left without
+        // their STACK_SCOPE_LEAVE, and releases what was made in them.
+        void unwindStackObjectScopes(size_t depth) noexcept;
+
         // MYT-208: append a raw pointer; returns false if the inline array is
         // full (caller must fall back to heap allocation). Always-inline so
         // the hot-loop NEW_STACK path emits as a tight bounds-check + store.

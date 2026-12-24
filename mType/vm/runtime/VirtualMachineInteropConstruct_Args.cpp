@@ -57,7 +57,6 @@ namespace vm::runtime
                     " arguments but got " + std::to_string(argCount));
             }
 
-            currentFinallyOffset = SIZE_MAX;
             size_t frameBase = stackManager->size();
 
             for (size_t i = 0; i < argCount; ++i)

@@ -18,10 +18,8 @@ namespace vm::compiler::control
             size_t loopStart;                   // Offset of loop start (condition check)
             size_t continueTarget;              // Offset where continue should jump (for loops: increment, others: loopStart)
             // Active STACK_SCOPE_ENTER depth at the time this loop was entered.
-            // When a break / continue inside the loop emits its JUMP, the
-            // compiler synthesizes (currentStackScopeDepth - scopeDepthAtEntry)
-            // STACK_SCOPE_LEAVE ops before the jump so the runtime pool
-            // accounting stays consistent.
+            // A break / continue closes the scopes above it before its JUMP
+            // (ExitCompiler), so the runtime pool accounting stays consistent.
             uint32_t stackScopeDepthAtEntry = 0;
         };
 
@@ -49,10 +47,8 @@ namespace vm::compiler::control
         void notifyStackScopeEnter() { ++currentStackScopeDepth; }
         void notifyStackScopeLeave() { if (currentStackScopeDepth > 0) --currentStackScopeDepth; }
         uint32_t getCurrentStackScopeDepth() const { return currentStackScopeDepth; }
-        // Number of LEAVEs to synthesize before a break/continue jumps out of
-        // the current loop (depth-at-now minus depth-at-loop-entry). Used by
-        // both compileBreak and compileContinue — the unwind shape is the same.
-        uint32_t getOpenStackScopeDepthInLoop() const;
+        // The depth at which the current loop was entered.
+        uint32_t getLoopStackScopeDepth() const;
 
     private:
         std::vector<LoopContext> loopStack;

@@ -1,0 +1,72 @@
+round 0
+round 2
+after the loop
+finally
+one
+after the switch
+finally
+other
+after the switch
+finally
+k 0 i 1
+finally 0
+finally 1
+inner 0
+outer 0
+two: end
+inner 0
+outer 0
+inner 1
+outer 1
+two: end
+inner 0
+outer 0
+two: returned
+no jump
+inner 0
+outer 0
+end of round 0
+no jump
+inner 1
+outer 1
+end of round 1
+two: end
+finally 0
+catches: end
+finally 0
+finally 1
+catches: end
+finally 0
+catches: returned
+inner catch
+outer catch again
+finally 0
+catches: from the catch
+inner catch
+outer catch again
+finally 0
+inner catch
+outer catch again
+finally 1
+catches: end
+round 1
+finally 1
+finally 2
+round 3
+finally 3
+finally 4
+n 1 sum 1011
+n 2 sum 2011
+n 5 sum 3121
+n 3 sum 4121
+3121
+n is 2
+1
+inner finally
+2
+top finally 0
+top 1
+top finally 1
+top finally 2
+top after the loop
+top outer finally

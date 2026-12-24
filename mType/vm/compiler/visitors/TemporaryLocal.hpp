@@ -23,9 +23,13 @@ namespace vm::compiler::visitors
 
         // Keeps the value on top of the stack, which stays there.
         void store() const;
+        // Takes the value on top of the stack.
+        void keep() const;
         void load() const;
         // Same, with the source location of `node`.
         void loadAt(ast::ASTNode* node) const;
+        // Relative to the frame.
+        size_t getSlot() const { return slot; }
 
     private:
         CompilerContext& ctx;

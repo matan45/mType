@@ -1,6 +1,7 @@
 #pragma once
 #include <vector>
 #include <cstddef>
+#include <cstdint>
 
 namespace vm::compiler::control
 {
@@ -18,13 +19,16 @@ namespace vm::compiler::control
             // against the innermost loop's start offset to bind a break to
             // whichever construct was entered later (i.e. nested deeper).
             size_t entryOffset = 0;
+            // Stack-object scopes open around the switch: a break closes those
+            // of the case it is in.
+            uint32_t stackScopeDepthAtEntry = 0;
         };
 
         SwitchContextManager() = default;
         ~SwitchContextManager() = default;
 
         // Switch management
-        void enterSwitch(size_t entryOffset);
+        void enterSwitch(size_t entryOffset, uint32_t stackScopeDepth);
         void exitSwitch();
         SwitchContext& currentSwitch();
         bool isInSwitch() const;
@@ -36,6 +40,7 @@ namespace vm::compiler::control
         const std::vector<size_t>& getBreakJumps() const;
         // Entry offset of the innermost switch (used for break-target nesting order).
         size_t getCurrentSwitchEntryOffset() const;
+        uint32_t getSwitchStackScopeDepth() const;
 
     private:
         std::vector<SwitchContext> switchStack;

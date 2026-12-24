@@ -441,6 +441,11 @@ namespace vm::bytecode
         // the variable the receiver came from.
         VALUE_TO_OBJECT,
 
+        // The end of a finally block that an exception entered: throws the
+        // exception on top of the stack again. Unlike THROW it is not a new
+        // throw: the exception keeps its place and its `stackTrace`.
+        RETHROW,
+
         // Sentinel — must remain the last entry. Used by isValidOpCode and
         // bytecode deserialization to range-check incoming opcode bytes
         // without requiring manual updates each time a new opcode is added.
@@ -601,6 +606,7 @@ namespace vm::bytecode
             case OpCode::CATCH: return "CATCH";
             case OpCode::THROW: return "THROW";
             case OpCode::FINALLY: return "FINALLY";
+            case OpCode::RETHROW: return "RETHROW";
 
             case OpCode::LINE: return "LINE";
             case OpCode::SOURCE_FILE: return "SOURCE_FILE";
