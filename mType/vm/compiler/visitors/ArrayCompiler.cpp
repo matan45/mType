@@ -16,6 +16,7 @@
 #include "ArrayLiteralElementType.hpp"
 #include "GenericScopeHelper.hpp"
 #include "BoxUnboxing.hpp"
+#include "IntOperand.hpp"
 #include "ExpectedTypeScope.hpp"
 #include "NumericWidening.hpp"
 
@@ -54,7 +55,7 @@ namespace vm::compiler::visitors
         if (dimensionCount == 1) {
             // Single-dimensional array: new Type[size]
             // Compile size expression and push onto stack
-            sizeExpressions[0]->accept(ctx.visitor);  // Will need visitor delegation
+            IntOperand::compile(ctx, sizeExpressions[0].get(), "Array size");
 
             emitNewArray(elementTypeName, node);
         }
@@ -63,7 +64,7 @@ namespace vm::compiler::visitors
             size_t specifiedDimensions = 0;
             for (const auto& sizeExpr : sizeExpressions) {
                 if (sizeExpr) {
-                    sizeExpr->accept(ctx.visitor);  // Will need visitor delegation
+                    IntOperand::compile(ctx, sizeExpr.get(), "Array size");
                     specifiedDimensions++;
                 }
             }
@@ -186,7 +187,7 @@ namespace vm::compiler::visitors
         node->getCollection()->accept(ctx.visitor);  // Will need visitor delegation
 
         // Compile index expression
-        node->getIndex()->accept(ctx.visitor);  // Will need visitor delegation
+        IntOperand::compile(ctx, node->getIndex(), "Array index");
 
         // Emit ARRAY_GET to retrieve element with source location
         ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_GET, node);
@@ -200,7 +201,7 @@ namespace vm::compiler::visitors
         node->getObject()->accept(ctx.visitor);  // Will need visitor delegation
 
         // Compile index expression
-        node->getIndex()->accept(ctx.visitor);  // Will need visitor delegation
+        IntOperand::compile(ctx, node->getIndex(), "Array index");
 
         const std::string elementType = indexedElementType(node->getObject());
         VoidValueCheck::requireValue(ctx, node->getValue());  // MYT-612
