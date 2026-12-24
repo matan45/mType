@@ -11,6 +11,9 @@ namespace runMain::commands
 {
     namespace
     {
+        const std::string kJitThreshold = "--jit-threshold=";
+        const std::string kOsrThreshold = "--osr-threshold=";
+
         void readThreshold(const std::string& arg, const std::string& flag, uint32_t& threshold)
         {
             if (arg.rfind(flag, 0) != 0) return;
@@ -36,8 +39,13 @@ namespace runMain::commands
         for (int i = 1; i < argc; ++i)
         {
             const std::string arg = argv[i];
-            readThreshold(arg, "--jit-threshold=", vm::runtime::RuntimeFlags::jitThreshold);
-            readThreshold(arg, "--osr-threshold=", vm::runtime::RuntimeFlags::osrThreshold);
+            readThreshold(arg, kJitThreshold, vm::runtime::RuntimeFlags::jitThreshold);
+            readThreshold(arg, kOsrThreshold, vm::runtime::RuntimeFlags::osrThreshold);
         }
+    }
+
+    bool isJitThresholdFlag(const std::string& arg)
+    {
+        return arg.rfind(kJitThreshold, 0) == 0 || arg.rfind(kOsrThreshold, 0) == 0;
     }
 }

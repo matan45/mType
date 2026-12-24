@@ -54,7 +54,7 @@ mType --jit-threshold=2 --osr-threshold=3 <script.mt>
 | `--jit-threshold=N` | 100 | Compile a function on its N-th call. |
 | `--osr-threshold=N` | 500 | Compile a running loop after N iterations. |
 
-With low values nearly all code runs compiled, so a wrong result of the JIT shows in a short program. They also work with `--tests` and `--test <suite>`. Compare with `--no-jit`.
+With low values nearly all code runs compiled, so a wrong result of the JIT shows in a short program. They also work with `--run-cached`, `--tests` and `--test <suite>`. Compare with `--no-jit`.
 
 ## Limitations
 

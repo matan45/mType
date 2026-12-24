@@ -2,6 +2,7 @@
 
 #include "../../constants/ExecutionMode.hpp"
 #include <optional>
+#include <string>
 
 namespace runMain::commands
 {
@@ -16,6 +17,7 @@ namespace runMain::commands
     // --jit-threshold=N and --osr-threshold=N, anywhere in argv, for every
     // command that runs a script (docs: architecture/jit.md).
     void applyJitThresholdFlags(int argc, char* argv[]);
+    bool isJitThresholdFlag(const std::string& arg);
 
     // Covers both `--tests` and `--test <suite>`. `testJitEnabled` is the
     // pre-scanned `--no-jit` value (MYT-259: `--no-jit` may appear in any
