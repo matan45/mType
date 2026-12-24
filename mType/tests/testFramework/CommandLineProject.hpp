@@ -1,0 +1,40 @@
+#pragma once
+
+#include <filesystem>
+#include <map>
+#include <string>
+
+namespace tests::testFramework
+{
+    // Files in a temporary folder given to an mType process of its own: for
+    // what only the command line shows, and for errors that would end the
+    // test's process.
+    class CommandLineProject
+    {
+    public:
+        using Files = std::map<std::string, std::string>;
+
+        CommandLineProject(const std::string& name, const Files& files);
+
+        // Runs `mType <options> <file>` and returns what it printed, stderr
+        // included. Skips the test when mType's own path is not known.
+        std::string mType(const std::string& options, const std::string& file) const;
+
+        // Runs a program that was built into the folder; `file` is its path
+        // without the system's extension.
+        std::string runBuilt(const std::string& file) const;
+
+        void add(const std::string& name, const std::string& text) const;
+        bool has(const std::string& file) const;
+        std::filesystem::path path(const std::string& file) const;
+
+    private:
+        std::filesystem::path folder;
+    };
+
+    // Throws unless `output`, which `command` printed, contains `expected`.
+    void requireText(const std::string& output, const std::string& expected, const std::string& command);
+
+    // The reverse: `output` must not contain `unexpected`.
+    void requireNoText(const std::string& output, const std::string& unexpected, const std::string& command);
+}
