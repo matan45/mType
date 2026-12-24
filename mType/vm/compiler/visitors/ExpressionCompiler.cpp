@@ -1,4 +1,5 @@
 #include "ExpressionCompiler.hpp"
+#include "ConditionCompiler.hpp"
 #include "FieldAccessEmitter.hpp"
 #include "FieldExistenceCheck.hpp"
 #include "IncrementCompiler.hpp"
@@ -43,25 +44,18 @@ namespace vm::compiler::visitors
             return std::monostate{};
         }
 
-        // For other unary operators
-        node->getOperand()->accept(ctx.visitor);
-
-        // Auto-unbox Bool objects for NOT operator
         if (op == token::TokenType::NOT)
         {
-            value::ValueType operandType = ctx.typeInference.inferExpressionType(node->getOperand());
-            if (operandType == value::ValueType::OBJECT)
-            {
-                std::string operandClassName = ctx.typeInference.inferExpressionClassName(node->getOperand());
-                if (operandClassName == "Bool" && ctx.env->findClass("Bool"))
-                {
-                    size_t methodNameIndex = ctx.program.getConstantPool().addString("getValue");
-                    ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD,
-                                                 static_cast<uint64_t>(methodNameIndex),
-                                                 0u,
-                                                 node->getOperand());
-                }
-            }
+            auto* operand = node->getOperand();
+            operand->accept(ctx.visitor);
+            const value::ValueType type = ctx.typeInference.inferExpressionType(operand);
+            ConditionCompiler::operandToBool(
+                ctx, operand, type,
+                type == value::ValueType::OBJECT ? ctx.typeInference.inferExpressionClassName(operand) : "", "!");
+        }
+        else
+        {
+            node->getOperand()->accept(ctx.visitor);
         }
 
         bytecode::OpCode opcode = ctx.emitter.getUnaryOpCode(op);
@@ -79,7 +73,7 @@ namespace vm::compiler::visitors
         // MYT-608: a null check in the condition narrows each branch, as `if` does.
         const types::NullConditionFacts facts = types::analyzeNullCondition(node->getCondition());
 
-        node->getCondition()->accept(ctx.visitor);
+        ConditionCompiler::compile(ctx, node->getCondition(), "The condition of '?:'");
 
         size_t falseJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
 

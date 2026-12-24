@@ -1,6 +1,7 @@
 #include "ControlFlowCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
+#include "ConditionCompiler.hpp"
 #include "StatementCleanup.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/ParseException.hpp"
@@ -22,23 +23,7 @@ namespace vm::compiler::visitors
 
     value::Value ControlFlowCompiler::compileIf(ast::IfNode* node)
     {
-        // Compile condition
-        node->getCondition()->accept(ctx.visitor);
-
-        // Auto-unbox Bool objects to primitive bool
-        value::ValueType conditionType = ctx.typeInference.inferExpressionType(node->getCondition());
-        if (conditionType == value::ValueType::OBJECT)
-        {
-            std::string conditionClassName = ctx.typeInference.inferExpressionClassName(node->getCondition());
-            if (conditionClassName == "Bool" && ctx.env->findClass("Bool"))
-            {
-                size_t methodNameIndex = ctx.program.getConstantPool().addString("getValue");
-                ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD,
-                                             static_cast<uint64_t>(methodNameIndex),
-                                             0u,
-                                             node->getCondition());
-            }
-        }
+        ConditionCompiler::compile(ctx, node->getCondition(), "The condition of 'if'");
 
         // Jump to else/end if condition is false
         size_t elseJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);

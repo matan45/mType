@@ -1,6 +1,7 @@
 #include "ExpressionCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
+#include "ConditionCompiler.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../ast/nodes/expressions/IntegerNode.hpp"
@@ -156,8 +157,9 @@ namespace vm::compiler::visitors
         ctx.typeValidator.validateBinaryOperation(leftType, leftClassName, rightType, rightClassName,
                                                   op, leftIsNull, rightIsNull, node->getLocation());
 
+        const std::string symbol = op == token::TokenType::AND ? "&&" : "||";
         compileLeftOperand(node->getLeft());
-        emitBoolUnbox(node->getLeft(), leftType, leftClassName);
+        ConditionCompiler::operandToBool(ctx, node->getLeft(), leftType, leftClassName, symbol);
 
         const auto skipRight = op == token::TokenType::AND
             ? bytecode::OpCode::JUMP_IF_FALSE_OR_POP : bytecode::OpCode::JUMP_IF_TRUE_OR_POP;
@@ -166,22 +168,11 @@ namespace vm::compiler::visitors
             types::ScopedNullNarrowing narrowing(ctx.nullNarrowing,
                                                  rightNarrowingFacts);
             node->getRight()->accept(ctx.visitor);
-            emitBoolUnbox(node->getRight(), rightType, rightClassName);
+            ConditionCompiler::operandToBool(ctx, node->getRight(), rightType, rightClassName, symbol);
         }
 
         ctx.emitter.patchJump(jumpOffset);
         return std::monostate{};
-    }
-
-    void ExpressionCompiler::emitBoolUnbox(ast::ASTNode* operand, value::ValueType type, const std::string& className)
-    {
-        if (type == value::ValueType::OBJECT && className == "Bool")
-        {
-            size_t getValueIndex = ctx.program.getConstantPool().addString("getValue");
-            ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD,
-                                         static_cast<uint64_t>(getValueIndex),
-                                         0u, operand);
-        }
     }
 
     bool ExpressionCompiler::tryEmitOperatorOverloading(ast::BinaryOpNode* node,

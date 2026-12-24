@@ -19,6 +19,15 @@ if (x > 0) {
 }
 ```
 
+A condition is a `bool`, or a `Bool`, which is unboxed. The same holds for loops, `?:`, `!`, `&&` and `||`. A number, a string, an object or a promise is a compile error, and so is a `Bool?` that is not checked for `null`: write the question out.
+
+```mtype
+if (count != 0) { ... }          // not: if (count)
+if (node.next != null) { ... }   // not: if (node.next)
+if (await isReady()) { ... }     // not: if (isReady())
+if (flag == true) { ... }        // Bool? flag: false and null both go on
+```
+
 ## Loops
 
 ### `for`

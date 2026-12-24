@@ -1,6 +1,7 @@
 #include "ControlFlowCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
+#include "ConditionCompiler.hpp"
 #include "StatementCleanup.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
@@ -21,23 +22,7 @@ namespace vm::compiler::visitors
 
         size_t loopStart = ctx.program.getCurrentOffset();
 
-        // Compile condition
-        node->getCondition()->accept(ctx.visitor);
-
-        // Auto-unbox Bool objects to primitive bool
-        value::ValueType conditionType = ctx.typeInference.inferExpressionType(node->getCondition());
-        if (conditionType == value::ValueType::OBJECT)
-        {
-            std::string conditionClassName = ctx.typeInference.inferExpressionClassName(node->getCondition());
-            if (conditionClassName == "Bool" && ctx.env->findClass("Bool"))
-            {
-                size_t methodNameIndex = ctx.program.getConstantPool().addString("getValue");
-                ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD,
-                                             static_cast<uint64_t>(methodNameIndex),
-                                             0u,
-                                             node->getCondition());
-            }
-        }
+        ConditionCompiler::compile(ctx, node->getCondition(), "The condition of 'while'");
 
         // Jump to end if condition is false
         size_t exitJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_FALSE);
@@ -106,23 +91,7 @@ namespace vm::compiler::visitors
         // no separate label, so record its offset here for the continue patch.
         size_t conditionStart = ctx.program.getCurrentOffset();
 
-        // Compile condition
-        node->getCondition()->accept(ctx.visitor);
-
-        // Auto-unbox Bool objects to primitive bool
-        value::ValueType conditionType = ctx.typeInference.inferExpressionType(node->getCondition());
-        if (conditionType == value::ValueType::OBJECT)
-        {
-            std::string conditionClassName = ctx.typeInference.inferExpressionClassName(node->getCondition());
-            if (conditionClassName == "Bool" && ctx.env->findClass("Bool"))
-            {
-                size_t methodNameIndex = ctx.program.getConstantPool().addString("getValue");
-                ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD,
-                                             static_cast<uint64_t>(methodNameIndex),
-                                             0u,
-                                             node->getCondition());
-            }
-        }
+        ConditionCompiler::compile(ctx, node->getCondition(), "The condition of 'do ... while'");
 
         // Jump back to start if condition is true
         size_t continueJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP_IF_TRUE);
@@ -166,7 +135,7 @@ namespace vm::compiler::visitors
         types::NullConditionFacts forConditionFacts;
         if (node->getCondition()) {
             forConditionFacts = types::analyzeNullCondition(node->getCondition());
-            node->getCondition()->accept(ctx.visitor);
+            ConditionCompiler::compile(ctx, node->getCondition(), "The condition of 'for'");
         } else {
             // No condition means infinite loop
             ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_BOOL, 1, node);

@@ -16,5 +16,6 @@ namespace tests::testSuite
         void addChainCompileTimeTests();
         void addDuplicateCaseTests();
         void addCompiledCodeTests();  // ControlFlowTestSuite_CompiledCode.cpp
+        void registerConditionTests();
     }; 
 }
