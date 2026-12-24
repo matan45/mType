@@ -358,6 +358,34 @@ namespace tests::testSuite
             requireCall(interp, "LibLoop", "run", 2000, 2006000, "second program");
         }
 
+        // Two versions of a library whose overloads swap their results: each is
+        // compiled and called by its own functions, before and after an unload.
+        void checkOverloadsAfterUnload(ScriptInterpreter& interp)
+        {
+            TempProjects projects("overloads");
+            const fs::path first = projects.library("PickLib",
+                "class Pick {\n"
+                "  public static function f(int x): int { return x + 1; }\n"
+                "  public static function f(string s): string { return s; }\n"
+                "  public static function run(int n): int { string s = Pick::f(\"a\"); int i = Pick::f(n); return i; }\n}\n");
+            const fs::path second = projects.library("PickLib",
+                "class Pick {\n"
+                "  public static function f(int x): string { return \"b\"; }\n"
+                "  public static function f(string s): int { return 1002; }\n"
+                "  public static function run(int n): int { string s = Pick::f(n); int i = Pick::f(s); return i; }\n}\n",
+                "v2");
+            loadWithLibraries(interp, projects.program(loopSource("AppLoop", "3")), {first});
+            for (int round = 0; round < 2; ++round)
+            {
+                requireCall(interp, "Pick", "run", 6, 7, "with version 1");
+                interp.unloadLibrary("PickLib");
+                interp.loadLibraryWithDependencies(second.string());
+                requireCall(interp, "Pick", "run", 6, 1002, "with version 2");
+                interp.unloadLibrary("PickLib");
+                interp.loadLibraryWithDependencies(first.string());
+            }
+        }
+
         void requireTwinPrints(ScriptInterpreter& interp, const std::string& method, const std::string& expected)
         {
             RemoveOnExit cleanup;
@@ -386,6 +414,7 @@ namespace tests::testSuite
             {"Field caches at the same offset", checkFieldCaches},
             {"Functions of the same name", checkFunctionNames},
             {"Replaced library", checkReplacedLibrary},
+            {"Overloads of a replaced library", checkOverloadsAfterUnload},
             {"Library index moved by an unload", checkMovedProgramIndex},
             {"Unload inside a compiled loop", checkUnloadInsideLoop},
             {"Unload of a running library", checkUnloadOfRunningLibrary},

@@ -109,17 +109,12 @@ namespace vm::compiler::types
         // Overload prefix-match: conservative — if any overload returns
         // nullable, treat the whole call as potentially-nullable.
         const bytecode::BytecodeProgram::FunctionMetadata* found = nullptr;
-        const std::string prefix = qualifiedName + "/";
-        for (const auto& [name, metadata] : program.getFunctions())
+        for (const auto* metadata : program.findFunctionsCalled(qualifiedName))
         {
-            if (name.find(prefix) != 0)
-            {
-                continue;
-            }
             if (!found || (!::types::TypeConversionUtils::isNullableType(found->returnType) &&
-                           ::types::TypeConversionUtils::isNullableType(metadata.returnType)))
+                           ::types::TypeConversionUtils::isNullableType(metadata->returnType)))
             {
-                found = &metadata;
+                found = metadata;
             }
         }
         return found;
