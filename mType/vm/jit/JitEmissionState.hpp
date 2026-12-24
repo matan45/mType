@@ -343,10 +343,6 @@ namespace vm::jit
                  int stackOff, SlotType type);
     void emitUnbox(JitEmissionState& s, asmjit::x86::Gp srcAddr,
                    int stackOff, SlotType type);
-    // MYT-609: a helper wrote a BOXED slot: mirror its primitive payload into
-    // stackBase (jit_unbox_int, 0 for non-numbers), as GET_FIELD does, so an
-    // emitter reading stackBase directly (array index, array size) sees it.
-    void emitMirrorBoxedPayload(JitEmissionState& s, int stackIdx);
     void emitEnsureUnboxed(JitEmissionState& s, int stackIdx,
                            SlotType type, SlotType targetType);
     // MYT-738: the int or the bool in an operand slot, whatever the slot's
