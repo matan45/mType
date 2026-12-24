@@ -67,8 +67,6 @@ namespace services
         BytecodeCompiler bytecodeCompiler(environment, true);
         auto program = bytecodeCompiler.compile(ast.get());
 
-        program.setSourceFilePath(sourceFile);
-
         std::ofstream outFile(outputFile, std::ios::binary);
         if (!outFile)
         {

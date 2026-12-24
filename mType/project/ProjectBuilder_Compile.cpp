@@ -257,6 +257,8 @@ namespace project
         ast = optimizationService.applyOptimizations(std::move(ast), environment);
 
         vm::compiler::BytecodeCompiler compiler(environment, true);
-        return compiler.compile(ast.get());
+        auto program = compiler.compile(ast.get());
+        program.setSourceFilePath({});  // no name for a file that is about to be removed
+        return program;
     }
 }

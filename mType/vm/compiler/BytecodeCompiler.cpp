@@ -137,6 +137,8 @@ namespace vm::compiler
         interfacesInProgram.clear();
         context.resolvedFunctionCallTypes.clear();
 
+        program.setSourceFilePath(root->getLocation().getFilename());
+
         // First, register all native functions from the environment
         for (const auto& name : environment->getNativeRegistry()->getAllNativeFunctionNames()) {
             program.registerFunction(name, nativeMetadata(name, name));
