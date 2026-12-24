@@ -356,6 +356,7 @@ namespace vm::compiler::types
     bool TypeInferenceEngine::inferExpressionNullable(ast::ASTNode* node) const
     {
         if (!node) return false;
+        InferenceScope scope(*this);
 
         if (dynamic_cast<ast::NullNode*>(node))
         {

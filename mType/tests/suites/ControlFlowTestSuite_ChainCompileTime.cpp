@@ -30,6 +30,24 @@ namespace tests::testSuite
             return source;
         }
 
+        // A function per chain, each a stream pipeline of `calls` map() calls.
+        std::string pipelines(int count, int calls)
+        {
+            const std::string lib = fs::absolute("mType/tests/testFiles/lib").generic_string();
+            std::string source;
+            for (const std::string file : {"primitives/Int", "collections/ArrayList", "stream/Streams"})
+            {
+                source += "import * from \"" + lib + "/" + file + ".mt\";\n";
+            }
+            for (int p = 0; p < count; ++p)
+            {
+                source += "function pipeline" + std::to_string(p) + "(ArrayList<Int> a): int {\n    return a.stream()";
+                for (int c = 0; c < calls; ++c) source += ".map(x -> new Int(x.getValue() + 1))";
+                source += ".count();\n}\n";
+            }
+            return source;
+        }
+
         // Functions that each call the one before.
         std::string functions(int count, const std::string& name)
         {
@@ -100,6 +118,10 @@ namespace tests::testSuite
                         [](auto&) { checkCostsLikePieces("a chain of 768 operands", chains(1, 768), {chains(16, 48)}, 4); });
 
         // MYT-742: calls in a chain, and functions in a file.
+        addOutputVerificationTest("MYT-742 Long Chains Of Calls", passPath + "longCallChains.mt");
+        addMtcRoundTripTest("MYT-742 Long Chains Of Calls (.mtc)", passPath + "longCallChains.mt");
+        addCallbackTest("MYT-742 A Long Stream Pipeline Compiles Like Short Ones", "",
+                        [](auto&) { checkCostsLikePieces("a pipeline of 10 map()", pipelines(1, 10), {pipelines(5, 2)}, 4); });
         addCallbackTest("MYT-742 A File With Many Functions Compiles In Linear Time", "", [](auto&) {
             checkCostsLikePieces("a file with 4000 functions", functions(4000, "f"),
                                  std::vector<std::string>(4, functions(1000, "f")), 2.5);
