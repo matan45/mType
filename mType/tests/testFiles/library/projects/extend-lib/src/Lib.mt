@@ -70,6 +70,19 @@ abstract class LibTemplate {
     }
 }
 
+// MYT-742: overloads that a class of the program implements one by one.
+abstract class LibBag<T> {
+    public abstract function put(T x): string;
+    public abstract function put(int x): string;
+    public abstract function put(T[] xs, int start): string;
+    public abstract function put(T? x, string note): string;
+}
+
+abstract class LibCountingBag<K, V> extends LibBag<V> {
+    @Override
+    public function put(int x): string { return "count " + x; }
+}
+
 class LibHolder<T> {
     public T item;
 

@@ -34,6 +34,11 @@ namespace runtimeTypes::klass
         static bool overrides(const MethodDefinition& method, const MethodDefinition& inherited,
                               const Bindings& bindings);
 
+        // The same for a `method` that is inherited too, from a class whose type
+        // parameters are bound as in `ownBindings`.
+        static bool overrides(const MethodDefinition& method, const Bindings& ownBindings,
+                              const MethodDefinition& inherited, const Bindings& bindings);
+
         // The method of the nearest ancestor of `owner` that `method`, one of its
         // own, overrides; null when it overrides none. It may be private.
         static std::shared_ptr<MethodDefinition> findOverridden(const MethodDefinition& method,
@@ -53,7 +58,6 @@ namespace runtimeTypes::klass
         // has none, or was loaded without their names.
         static Bindings positions(const MethodDefinition& method);
 
-    private:
         // "Bag<T>,int" as declared, without the `this` that a compiled
         // instance method has and one the language server read has not.
         static std::string declared(const MethodDefinition& method);

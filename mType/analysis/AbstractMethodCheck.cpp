@@ -2,69 +2,93 @@
 #include "../environment/registry/ClassDefinition.hpp"
 #include "../environment/registry/MethodDefinition.hpp"
 #include <algorithm>
-#include <cstddef>
+#include <set>
 
 namespace analysis
 {
     namespace
     {
-        using runtimeTypes::klass::ClassDefinition;
         using runtimeTypes::klass::MethodDefinition;
+        using runtimeTypes::klass::OverrideSignature;
+        using ClassChain = AbstractMethodCheck::ClassChain;
+        using Level = AbstractMethodCheck::Level;
 
-        // Without the `this` that only the compiler's definitions list.
-        size_t arity(const MethodDefinition& method)
-        {
-            const auto& parameters = method.getParameters();
-            return parameters.size() - (!parameters.empty() && parameters.front().first == "this" ? 1 : 0);
-        }
-
-        // Declared in `cls` itself or generated for it (@Getter, @Data).
-        bool implements(const ClassDefinition& cls, const MethodDefinition& abstractMethod)
+        // Declared in the class of `level` itself or generated for it (@Getter, @Data).
+        bool implements(const Level& level, const MethodDefinition& abstractMethod, const Level& declaring)
         {
             const auto isImplementation = [&](const std::shared_ptr<MethodDefinition>& method) {
-                return !method->isAbstract() && arity(*method) == arity(abstractMethod);
+                return !method->isAbstract() &&
+                       OverrideSignature::overrides(*method, level.bindings, abstractMethod, declaring.bindings);
             };
-            const auto declared = cls.getAllInstanceMethodOverloads(abstractMethod.getName());
-            const auto generated = cls.getSyntheticInstanceMethodOverloads(abstractMethod.getName());
+            const auto declared = level.cls->getAllInstanceMethodOverloads(abstractMethod.getName());
+            const auto generated = level.cls->getSyntheticInstanceMethodOverloads(abstractMethod.getName());
             return std::any_of(declared.begin(), declared.end(), isImplementation) ||
                    std::any_of(generated.begin(), generated.end(), isImplementation);
         }
-    }
 
-    std::vector<std::string> AbstractMethodCheck::unimplementedMethods(const ClassChain& chain)
-    {
-        std::vector<std::string> unimplemented;
-        for (auto declaring = chain.begin(); declaring != chain.end(); ++declaring)
+        // "put", or "put(string)" when the class has several.
+        std::string nameOf(const MethodDefinition& method, const Level& declaring, const ClassChain& chain)
         {
-            for (const auto& [name, overloads] : (*declaring)->getInstanceMethods())
+            std::set<std::string> signatures;
+            for (const auto& level : chain)
             {
-                const bool isMissing = std::any_of(overloads.begin(), overloads.end(), [&](const auto& method) {
-                    return method->isAbstract() && std::none_of(chain.begin(), declaring, [&](const auto& below) {
-                        return implements(*below, *method);
-                    });
-                });
-                if (isMissing && std::find(unimplemented.begin(), unimplemented.end(), name) == unimplemented.end())
+                for (const auto& overload : level.cls->getAllInstanceMethodOverloads(method.getName()))
                 {
-                    unimplemented.push_back(name);
+                    signatures.insert(OverrideSignature::of(*overload, level.bindings));
                 }
             }
+            if (signatures.size() < 2) return method.getName();
+            return method.getName() + "(" +
+                   OverrideSignature::bind(OverrideSignature::declared(method), declaring.bindings) + ")";
         }
-        return unimplemented;
+
+        std::vector<std::string> unimplementedMethods(const ClassChain& chain)
+        {
+            std::vector<std::string> unimplemented;
+            for (auto declaring = chain.begin(); declaring != chain.end(); ++declaring)
+            {
+                for (const auto& [name, overloads] : declaring->cls->getInstanceMethods())
+                {
+                    for (const auto& method : overloads)
+                    {
+                        if (!method->isAbstract() || std::any_of(chain.begin(), declaring, [&](const Level& below) {
+                                return implements(below, *method, *declaring);
+                            }))
+                        {
+                            continue;
+                        }
+                        const std::string missing = nameOf(*method, *declaring, chain);
+                        if (std::find(unimplemented.begin(), unimplemented.end(), missing) == unimplemented.end())
+                        {
+                            unimplemented.push_back(missing);
+                        }
+                    }
+                }
+            }
+            return unimplemented;
+        }
+
+        bool declaresAbstractMethod(const Level& level)
+        {
+            const auto& methods = level.cls->getInstanceMethods();
+            return std::any_of(methods.begin(), methods.end(), [](const auto& entry) {
+                return std::any_of(entry.second.begin(), entry.second.end(),
+                                   [](const auto& method) { return method->isAbstract(); });
+            });
+        }
     }
 
     std::optional<errors::AbstractClassException> AbstractMethodCheck::check(const ClassChain& chain,
                                                                             const errors::SourceLocation& location)
     {
-        const auto& cls = *chain.front();
+        const auto& cls = *chain.front().cls;
         if (cls.isAbstract()) return std::nullopt;
         const auto unimplemented = unimplementedMethods(chain);
         if (unimplemented.empty()) return std::nullopt;
 
-        // Its own come first in the list.
-        const auto first = cls.getAllInstanceMethodOverloads(unimplemented.front());
-        const bool isOwn = std::any_of(first.begin(), first.end(), [](const auto& method) { return method->isAbstract(); });
         std::string message = "Concrete class '" + cls.getName() +
-            (isOwn ? "' cannot have abstract methods: " : "' must implement all abstract methods: ");
+            (declaresAbstractMethod(chain.front()) ? "' cannot have abstract methods: "
+                                                   : "' must implement all abstract methods: ");
         for (const auto& name : unimplemented)
         {
             message += (&name == &unimplemented.front() ? "" : ", ") + name;

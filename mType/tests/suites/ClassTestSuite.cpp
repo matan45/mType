@@ -1155,7 +1155,17 @@ namespace tests::testSuite
         addTestFromFile("MYT-742 Each Arity Of An Abstract Method Needs An Implementation",
                         errorPath + "abstractOverloadLeftOut.mt",
                         TestType::ERROR_EXPECTED,
-                        "Concrete class 'Half' must implement all abstract methods: scale");
+                        "Concrete class 'Half' must implement all abstract methods: scale(int,int)");
+        addOutputVerificationTest("MYT-742 Abstract Overloads Of One Arity",
+                        passPath + "abstractOverloadsByType.mt");
+        addTestFromFile("MYT-742 An Abstract Overload Of Another Type Is Left Out",
+                        errorPath + "abstractOverloadOfOtherType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "abstractOverloadOfOtherType.mt:6:7: Concrete class 'Dot' must implement all abstract methods: put(string)");
+        addTestFromFile("MYT-742 Abstract Overloads Are Named With The Type Arguments",
+                        errorPath + "abstractOverloadsBound.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Concrete class 'Leaf' must implement all abstract methods: put(Apple), put(Apple[])");
         addOutputVerificationTest("MYT-742 Names That Grow Are No Circle",
                         passPath + "growingClassNames.mt");
         addOutputVerificationTest("MYT-742 Equality Of Classes With Many Int Fields",

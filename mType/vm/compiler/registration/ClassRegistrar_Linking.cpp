@@ -65,9 +65,12 @@ namespace vm::compiler::registration
             ::validation::AnnotationValidator::validateClassAnnotations(classDef, environment);
         }
 
-        ::analysis::AbstractMethodCheck::ClassChain chain{classDef};
+        ::analysis::AbstractMethodCheck::ClassChain chain{{classDef, {}}};
         const auto ancestors = classDef->getInheritanceChain();
-        chain.insert(chain.end(), ancestors.begin(), ancestors.end());
+        const auto bindings = classDef->ancestorTypeBindings();
+        for (size_t i = 0; i < ancestors.size() && i < bindings.size(); ++i) {
+            chain.push_back({ancestors[i], bindings[i]});
+        }
         if (const auto error = ::analysis::AbstractMethodCheck::check(chain, classNode->getLocation())) throw *error;
     }
 

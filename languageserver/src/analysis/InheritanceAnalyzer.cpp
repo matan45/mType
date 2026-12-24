@@ -35,13 +35,13 @@ void checkClass(const ClassNode& node, const analysis::TypeHierarchy& hierarchy,
                 std::vector<diagnostics::Diagnostic>& out) {
     ::analysis::AbstractMethodCheck::ClassChain chain;
     hierarchy.forEachClass(node.getClassName(), [&chain](const analysis::ClassLink& link) {
-        chain.push_back(link.cls);
+        chain.push_back({link.cls, link.typeArgs});
         return true;
     });
     if (chain.empty()) return;
 
     // The walk ends at the root, at a parent that is not known or at the limit.
-    const std::string next = hierarchy.parentOf(chain.back()->getName());
+    const std::string next = hierarchy.parentOf(chain.back().cls->getName());
     if (next.empty()) {
         if (const auto error = ::analysis::AbstractMethodCheck::check(chain, node.getLocation())) {
             out.push_back(diagnostics::fromException(*error));

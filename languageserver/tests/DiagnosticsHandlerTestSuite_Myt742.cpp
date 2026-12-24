@@ -66,7 +66,30 @@ void registerMyt742DiagnosticsTests(LspTestHarness& harness) {
             "}\n"
             "class Half extends Shape { public function scale(int by): int { return by; } }\n"
             "class Both extends Half { public function scale(int x, int y): int { return x * y; } }\n",
-            "5:7: Concrete class 'Half' must implement all abstract methods: scale\n");
+            "5:7: Concrete class 'Half' must implement all abstract methods: scale(int,int)\n");
+    });
+
+    harness.addTest("MYT-742 abstract overloads of one arity are told apart by their types", []() {
+        const std::string bag =
+            "class Apple { }\n"
+            "abstract class Bag<T> {\n"
+            "    public abstract function put(T x): string;\n"
+            "    public abstract function put(int x): string;\n"
+            "    public abstract function <A> pick(A a, T b): A;\n"
+            "}\n"
+            "abstract class Mid<K, V> extends Bag<V> { public function put(int x): string { return \"int\"; } }\n";
+        requireErrors(bag +
+            "class Full extends Mid<int[], Apple?> {\n"
+            "    public function put(Apple x): string { return \"Apple\"; }\n"
+            "    public function <B> pick(B a, Apple? b): B { return a; }\n"
+            "}\n",
+            "");
+        requireErrors(bag +
+            "class Part extends Mid<int[], Apple> {\n"
+            "    public function put(Apple x): string { return \"Apple\"; }\n"
+            "    public function <B> pick(Apple a, B b): B { return b; }\n"
+            "}\n",
+            "8:7: Concrete class 'Part' must implement all abstract methods: pick(A,Apple)\n");
     });
 
     harness.addTest("MYT-742 a concrete class with an abstract method of its own", []() {
