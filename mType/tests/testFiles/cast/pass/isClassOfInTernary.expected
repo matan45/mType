@@ -1,0 +1,23 @@
+dog
+no dog
+woof
+-1 1
+-3 3
+6 4
+2 1
+6 4
+false true
+dog animal
+dog 2 none
+Box<Int>
+other
+int[]
+a T, a box of T, other
+int
+both
+21
+true
+Dog?
+nullable
+Pair<Dog?, Int>
+1000

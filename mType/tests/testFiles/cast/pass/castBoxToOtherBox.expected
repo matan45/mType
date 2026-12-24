@@ -1,0 +1,17 @@
+Int 1 | Cannot cast Int to Float: incompatible types in inheritance hierarchy | Cannot cast Int to Bool: incompatible types in inheritance hierarchy | Cannot cast Int to String: incompatible types in inheritance hierarchy
+1 | Cannot cast Int to String: incompatible types in inheritance hierarchy | Cannot cast Int to Dog: incompatible types in inheritance hierarchy
+int 1 | Cannot cast Int to string
+Cannot cast Float to Int: incompatible types in inheritance hierarchy | Float 2.5 | Cannot cast Float to Bool: incompatible types in inheritance hierarchy | Cannot cast Float to String: incompatible types in inheritance hierarchy
+Cannot cast Float to Int: incompatible types in inheritance hierarchy | Cannot cast Float to String: incompatible types in inheritance hierarchy | Cannot cast Float to Dog: incompatible types in inheritance hierarchy
+Cannot cast Float to int | Cannot cast Float to string
+Cannot cast Bool to Int: incompatible types in inheritance hierarchy | Cannot cast Bool to Float: incompatible types in inheritance hierarchy | Bool true | Cannot cast Bool to String: incompatible types in inheritance hierarchy
+Cannot cast Bool to Int: incompatible types in inheritance hierarchy | Cannot cast Bool to String: incompatible types in inheritance hierarchy | Cannot cast Bool to Dog: incompatible types in inheritance hierarchy
+Cannot cast Bool to int | Cannot cast Bool to string
+Cannot cast String to Int: incompatible types in inheritance hierarchy | Cannot cast String to Float: incompatible types in inheritance hierarchy | Cannot cast String to Bool: incompatible types in inheritance hierarchy | String text
+Cannot cast String to Int: incompatible types in inheritance hierarchy | text | Cannot cast String to Dog: incompatible types in inheritance hierarchy
+Cannot cast String to int | string text
+Cannot cast Dog to Int: incompatible types in inheritance hierarchy | Cannot cast Dog to Float: incompatible types in inheritance hierarchy | Cannot cast Dog to Bool: incompatible types in inheritance hierarchy | Cannot cast Dog to String: incompatible types in inheritance hierarchy
+Cannot cast Dog to Int: incompatible types in inheritance hierarchy | Cannot cast Dog to String: incompatible types in inheritance hierarchy | a dog
+Cannot cast Dog to int | Cannot cast Dog to string
+null | null | null | null
+3000

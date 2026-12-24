@@ -175,7 +175,6 @@ namespace vm::runtime
         // Helper methods for casting
         value::Value castToInt(const value::Value& val);
         value::Value castToFloat(const value::Value& val);
-        value::Value castToString(const value::Value& val);
         value::Value castToBool(const value::Value& val);
         value::Value castToObject(const value::Value& val, const std::string& targetTypeName);
 
@@ -184,8 +183,7 @@ namespace vm::runtime
 
         // MYT-611: `(int) v`, `(float) v`, `(bool) v`, `(string) v` on an
         // object: the primitive a matching box holds. Empty when the cast is
-        // left to the conversions above (a primitive source; any object or
-        // null to string).
+        // left to the conversions above (a primitive source).
         std::optional<value::Value> unboxForPrimitiveCast(const value::Value& val,
                                                           const std::string& targetTypeName);
 

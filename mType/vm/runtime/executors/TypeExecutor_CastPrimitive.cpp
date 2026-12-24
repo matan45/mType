@@ -46,7 +46,6 @@ namespace vm::runtime
         {
             return std::nullopt;
         }
-        const bool toString = targetTypeName == "string";
         if (utils::isNullValue(val))
         {
             throwCastError("Cannot cast null to " + targetTypeName);
@@ -81,10 +80,6 @@ namespace vm::runtime
         if (className == boxClass && holdsTarget(payload, targetTypeName))
         {
             return payload;
-        }
-        if (toString)
-        {
-            return std::nullopt;  // any other object: its text, as before
         }
         throwCastError("Cannot cast " + className + " to " + targetTypeName);
     }

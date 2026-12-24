@@ -69,6 +69,13 @@ namespace parser
         /// @brief Parse type information and convert to GenericType (for new generic system)
         [[nodiscard]] static std::shared_ptr<ast::GenericType> parseGenericType(TokenStream& stream);
 
+        /// @brief The type up to a `?` after it, for places where that `?` may
+        /// begin a conditional; parseNullableSuffix() takes it otherwise.
+        [[nodiscard]] static std::shared_ptr<ast::GenericType> parseNonNullType(TokenStream& stream);
+
+        /// @brief Consume the `?` after `type` and make it nullable (a primitive cannot be)
+        static void parseNullableSuffix(TokenStream& stream, ast::GenericType& type);
+
         /// @brief Parse type with class name for object types (legacy method)
         [[nodiscard]] static std::pair<ValueType, std::string> parseTypeWithClassName(TokenStream& stream);
 
@@ -115,6 +122,7 @@ namespace parser
         // `nesting` counts the `<...>` and `[]` of the whole type: the code
         // that walks a type recurses once per level.
         static std::shared_ptr<ast::GenericType> parseNestedGenericType(TokenStream& stream, int& nesting);
+        static std::shared_ptr<ast::GenericType> parseNestedNonNullType(TokenStream& stream, int& nesting);
         static void countNesting(const TokenStream& stream, int& nesting);
     };
 }
