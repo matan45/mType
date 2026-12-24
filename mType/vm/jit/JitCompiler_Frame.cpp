@@ -244,6 +244,7 @@ namespace vm::jit
                 s.currentIP = ip;
                 emitInstruction(s, instr, nullptr);
             }
+            finishJoins(s);
         }
 
         // NONE when the body is complete. When `joinFacts` changed, it has to
@@ -294,7 +295,7 @@ namespace vm::jit
             s.codeCache = codeCache;  // MYT-315: fresh JIT lookup at compile time
             s.joinFacts = &joinFacts;
             s.frameExtent = std::move(frame.extent);
-            s.backwardTargets = collectBackwardTargets(program, startOffset, startOffset + instrCount);
+            s.backwardTargets = collectBackwardTargets(program, startOffset, startOffset, startOffset + instrCount);
             s.returnsVoid = funcMeta.returnType == "void";
             s.isAsyncFunction = funcMeta.isAsync;
 

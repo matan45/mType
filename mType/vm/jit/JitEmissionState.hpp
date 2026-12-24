@@ -12,6 +12,7 @@
 #include "../bytecode/OpCode.hpp"
 #include <asmjit/x86.h>
 #include <map>
+#include <set>
 #include <vector>
 #include <unordered_map>
 #include <unordered_set>
@@ -245,6 +246,8 @@ namespace vm::jit
         // ended in a jump, a return or a throw. Appended last, like codeCache.
         std::map<JoinKey, JitJoinState> pendingJoins;
         std::map<JoinKey, std::vector<SlotType>> boundJoins;
+        // Labels that were bound for a jump of code that is still to come.
+        std::set<JoinKey> awaitedJumps;
         std::unordered_set<size_t> backwardTargets;
         JitJoinFacts* joinFacts = nullptr;
         bool unreachable = false;

@@ -27,10 +27,18 @@ namespace vm::jit
     // leads here: the instruction is not emitted.
     bool bindJoin(JitEmissionState& s, size_t ip, const asmjit::Label& label);
 
+    // Call after the last instruction of a function, a loop or an inlined
+    // callee. Refuses the compile when a label was bound for a jump that never
+    // came: asmjit crashes on code that nothing reaches when that code jumps
+    // back into code that is reached.
+    void finishJoins(JitEmissionState& s);
+
     // Targets of jumps that go back in the bytecode, not only of JUMP_BACK:
-    // these can be reached from code that is emitted later.
+    // these can be reached from code that is emitted later. A jump that no path
+    // from `entry` leads to does not count: it is not emitted. In
+    // `for (...) { return x; }` that is the jump to the step of the loop.
     std::unordered_set<size_t> collectBackwardTargets(
-        const bytecode::BytecodeProgram& program, size_t startOffset, size_t endOffset);
+        const bytecode::BytecodeProgram& program, size_t entry, size_t startOffset, size_t endOffset);
 
     // The compile has to run again with the boxed operand stack.
     void requestBoxedMode(JitEmissionState& s);

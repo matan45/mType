@@ -75,7 +75,7 @@ namespace vm::runtime
             std::cout << "  Successful compiles:    " << jitCompiler->getCompileCount() << "\n";
             std::cout << "  Bailouts:               " << jitCompiler->getBailoutCount() << "\n";
             // Zero unless the emitter has a bug: two paths reached one
-            // instruction with different operand stacks.
+            // instruction with different operand stacks, or none reached it.
             if (const uint64_t joins = jit::inconsistentJoinCount(); joins != 0)
                 std::cout << "  Inconsistent joins:     " << joins << "\n";
             // Likewise: emitted code reached outside its frame.

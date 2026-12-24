@@ -51,6 +51,9 @@ namespace tests::testSuite
             {"A For-Each Or A Constructor Call Before It", "jitLoopAfterForEach", {}, 6},
             {"A Return Out Of A For-Each", "jitForEachReturn",
              {"find/Range,int", "findPair/Range,Range,int", "findInList/ArrayList<Int>,int", "findInLinked/LinkedList<Int>,int"}, 3},
+            {"Code That Is Never Reached", "jitCodeNeverReached",
+             {"returnInFor/int", "returnInBoth/int", "breakInFor/int", "endInWhile/int", "endInForEach/int",
+              "endInSwitch/int", "tailCalls/int,int", "throwInFor/int", "leaveEarly/int[],int", "callsSmall/int,Small"}, 4},
         };
 
         // Fixtures other suites compare the output of, with the code each is
@@ -212,6 +215,7 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-738 Static Fields Bound By Name", passPath + "staticFieldBindings.mt");
         addMtcRoundTripTest("MYT-738 Static Fields Bound By Name (.mtc)", passPath + "staticFieldBindings.mt");
         addMtcRoundTripTest("MYT-738 A String Of Many Parts (.mtc)", passPath + "jitStringBuild.mt");
+        addMtcRoundTripTest("MYT-738 Compiled Loop With Code That Is Never Reached (.mtc)", passPath + "jitCodeNeverReached.mt");
         addOutputVerificationTest("MYT-738 A Loop In A Finally Block", passPath + "jitLoopInFinally.mt");
         addMtcRoundTripTest("MYT-738 A Loop In A Finally Block (.mtc)", passPath + "jitLoopInFinally.mt");
         addOutputVerificationTest("MYT-738 A Return Closes The Iterator Of A For-Each", passPath + "forEachReturnClosesIterator.mt");

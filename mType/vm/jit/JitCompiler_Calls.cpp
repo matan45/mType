@@ -107,13 +107,8 @@ namespace vm::jit
                 if (s.slotTypes[firstArgIdx + i] != expected) return false;
             }
 
-            // Return type must be primitive so the phantom slot-type we push
-            // below (for the dead-code RETURN_VALUE) stays consistent with
-            // the function's declared return shape.
-            SlotType retSlot = SlotType::INT;
-            if (calleeMeta->returnType == "float")      retSlot = SlotType::FLOAT;
-            else if (calleeMeta->returnType == "bool")  retSlot = SlotType::BOOL;
-            else if (calleeMeta->returnType != "int")   return false;
+            const std::string& returnType = calleeMeta->returnType;
+            if (returnType != "int" && returnType != "float" && returnType != "bool") return false;
 
             auto& cc = s.cc;
 
@@ -139,14 +134,11 @@ namespace vm::jit
                 }
             }
 
-            // Logical state after the tail call: argCount args consumed, 1
-            // return-typed value pushed. The following (dead) RETURN_VALUE
-            // will pop this phantom slot to stay consistent at the asmjit
-            // level — runtime never reaches it, the jmp below leaves the block.
+            // The RETURN_VALUE that follows is not emitted, so the model is the
+            // one after it: a label below that only later code jumps to is
+            // bound with it.
             for (size_t i = 0; i < argCount; ++i) popType(s);
             s.stackDepth -= static_cast<int>(argCount);
-            s.slotTypes.push_back(retSlot);
-            s.stackDepth++;
 
             // MYT-226: per-frame tail-call counter overflow check.
             Label tailOverflowLabel = cc.new_label();

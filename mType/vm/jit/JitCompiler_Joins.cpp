@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <utility>
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../bytecode/OpCode.hpp"
@@ -40,7 +41,7 @@ namespace vm::jit
         {
             ++g_inconsistentJoins;
             s.compileFailed = true;
-            assert(!"JIT: the ways to a join disagree about the operand stack depth");
+            assert(!"JIT: the ways to a join disagree about the operand stack depth, or there is none");
         }
 
         int distanceFromTop(size_t slotCount, size_t slot)
@@ -183,10 +184,64 @@ namespace vm::jit
             // A target without a label is outside the compiled range: the jump
             // leaves an OSR loop.
             if (s.compileFailed || !hasJoinLabel(s, target)) return;
+            const JoinKey key = joinKey(s, target);
             if (target <= s.currentIP)
-                checkBackwardJump(s, joinKey(s, target));
+            {
+                checkBackwardJump(s, key);
+                s.awaitedJumps.erase(key);
+            }
             else
-                recordForwardJump(s, joinKey(s, target), boolOnTop);
+            {
+                recordForwardJump(s, key, boolOnTop);
+            }
+        }
+
+        std::optional<size_t> jumpTarget(const bytecode::BytecodeProgram::Instruction& instr)
+        {
+            switch (instr.opcode)
+            {
+                case OpCode::JUMP:
+                case OpCode::JUMP_BACK:
+                case OpCode::JUMP_IF_FALSE:
+                case OpCode::JUMP_IF_TRUE:
+                case OpCode::JUMP_IF_NULL:
+                case OpCode::JUMP_IF_FALSE_OR_POP:
+                case OpCode::JUMP_IF_TRUE_OR_POP:
+                    if (instr.hasOperands()) return static_cast<size_t>(instr.inlineOperands[0]);
+                    return std::nullopt;
+                default:
+                    return std::nullopt;
+            }
+        }
+
+        // The instructions after which the emitters set `unreachable`.
+        bool endsPath(OpCode opcode)
+        {
+            return opcode == OpCode::JUMP || opcode == OpCode::JUMP_BACK || opcode == OpCode::RETURN ||
+                   opcode == OpCode::RETURN_VALUE || opcode == OpCode::THROW;
+        }
+
+        // Which instructions of [startOffset, endOffset) a path from `entry`
+        // leads to; the emitters emit exactly these.
+        std::vector<bool> reachableFrom(const bytecode::BytecodeProgram& program, size_t entry,
+                                        size_t startOffset, size_t endOffset)
+        {
+            std::vector<bool> reached(endOffset - startOffset, false);
+            std::vector<size_t> open{entry};
+            while (!open.empty())
+            {
+                size_t ip = open.back();
+                open.pop_back();
+                while (ip >= startOffset && ip < endOffset && !reached[ip - startOffset])
+                {
+                    reached[ip - startOffset] = true;
+                    const auto& instr = program.getInstruction(ip);
+                    if (const auto target = jumpTarget(instr)) open.push_back(*target);
+                    if (endsPath(instr.opcode)) break;
+                    ++ip;
+                }
+            }
+            return reached;
         }
     }
 
@@ -241,9 +296,13 @@ namespace vm::jit
                 s.localTypes = std::move(join.localTypes);
             }
         }
-        // Otherwise only later code jumps here (the step of a `for` loop, a
-        // `default` body before the other cases). It is a statement of the
-        // same block as the code above, so the model is still that block's.
+        else if (!fallsThrough)
+        {
+            // Only later code jumps here (the step of a `for` loop, a
+            // `default` body before the other cases). It is a statement of the
+            // same block as the code above, so the model is still that block's.
+            s.awaitedJumps.insert(key);
+        }
         s.unreachable = false;
 
         applyBoxedFacts(s, key, s.slotTypes, fallsThrough);
@@ -257,28 +316,24 @@ namespace vm::jit
         return true;
     }
 
-    std::unordered_set<size_t> collectBackwardTargets(
-        const bytecode::BytecodeProgram& program, size_t startOffset, size_t endOffset)
+    void finishJoins(JitEmissionState& s)
     {
+        const size_t depth = s.inlineStack.size();
+        const auto first = s.awaitedJumps.lower_bound({depth, 0});
+        if (!s.compileFailed && first != s.awaitedJumps.end() && first->first == depth)
+            refuseInconsistentJoin(s);
+    }
+
+    std::unordered_set<size_t> collectBackwardTargets(
+        const bytecode::BytecodeProgram& program, size_t entry, size_t startOffset, size_t endOffset)
+    {
+        const auto reached = reachableFrom(program, entry, startOffset, endOffset);
         std::unordered_set<size_t> targets;
         for (size_t ip = startOffset; ip < endOffset; ++ip)
         {
-            const auto& instr = program.getInstruction(ip);
-            switch (instr.opcode)
-            {
-                case OpCode::JUMP:
-                case OpCode::JUMP_BACK:
-                case OpCode::JUMP_IF_FALSE:
-                case OpCode::JUMP_IF_TRUE:
-                case OpCode::JUMP_IF_NULL:
-                case OpCode::JUMP_IF_FALSE_OR_POP:
-                case OpCode::JUMP_IF_TRUE_OR_POP:
-                    if (instr.hasOperands() && instr.inlineOperands[0] <= ip)
-                        targets.insert(instr.inlineOperands[0]);
-                    break;
-                default:
-                    break;
-            }
+            if (!reached[ip - startOffset]) continue;
+            const auto target = jumpTarget(program.getInstruction(ip));
+            if (target && *target <= ip) targets.insert(*target);
         }
         return targets;
     }

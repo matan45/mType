@@ -43,8 +43,8 @@ namespace tests::testFramework
         testCase.execute();
         if (vm::jit::inconsistentJoinCount() != inconsistentJoins)
         {
-            testCase.failPassed("The JIT found paths that reach one instruction with different operand stacks "
-                                "(JitCompiler_Joins.cpp, refuseInconsistentJoin).");
+            testCase.failPassed("The JIT found paths that reach one instruction with different operand stacks, "
+                                "or an instruction that no path reaches (JitCompiler_Joins.cpp, refuseInconsistentJoin).");
         }
         if (vm::jit::frameEscapeCount() != frameEscapes)
         {

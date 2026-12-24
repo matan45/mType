@@ -43,7 +43,7 @@ namespace vm::jit
     };
 
     // Joins whose ways disagreed about the stack depth, which valid bytecode
-    // never does. Such a compile is refused; the test runner fails when the
-    // count is not 0.
+    // never does, and labels that were bound although no way leads there. Such
+    // a compile is refused; the test runner fails when the count is not 0.
     uint64_t inconsistentJoinCount();
 }

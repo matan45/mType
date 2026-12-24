@@ -204,6 +204,7 @@ namespace vm::jit
             s.currentIP = ip;
             emitInstruction(s, instr, osrExit);
         }
+        finishJoins(s);
     }
 
     // NONE when the body is complete. When `joinFacts` changed, it has to be
@@ -261,7 +262,8 @@ namespace vm::jit
         s.isOSRCompilation = true;
         s.joinFacts = &joinFacts;
         s.frameExtent = frame.extent;
-        s.backwardTargets = collectBackwardTargets(program, loopStartOffset, loopEndOffset + 1);
+        const size_t entryOffset = program.getInstruction(jumpBackOffset).inlineOperands[0];
+        s.backwardTargets = collectBackwardTargets(program, entryOffset, loopStartOffset, loopEndOffset + 1);
         s.returnsVoid = frame.returnsVoid;
         // Phase 1 (self-recursive TCO): OSR frames don't bind
         // functionEntryLabel (the generated code enters at the loop's back-

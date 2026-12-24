@@ -221,7 +221,7 @@ namespace vm::jit
         s.inlineBudget -= std::min(s.inlineBudget, callee.instructionCount);
         const size_t calleeEnd = callee.startOffset + callee.instructionCount;
         s.inlineStack.back().backwardTargets =
-            collectBackwardTargets(s.program, callee.startOffset, calleeEnd);
+            collectBackwardTargets(s.program, callee.startOffset, callee.startOffset, calleeEnd);
         for (size_t ip = callee.startOffset; ip < calleeEnd && !s.compileFailed; ++ip)
         {
             if (!checkOpStackFloor(s)) break;  // MYT-646
@@ -239,6 +239,7 @@ namespace vm::jit
             emitInstruction(s, cinstr, onExit);
         }
 
+        finishJoins(s);
         s.unreachable = false;  // the caller goes on after the callee
 
         // Fall-through pop (paired with the push above). Reachable only when
