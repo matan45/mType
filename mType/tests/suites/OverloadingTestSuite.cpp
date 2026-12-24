@@ -293,5 +293,11 @@ namespace tests::testSuite
                         errorPath + "arrayVariableFitsNone.mt",
                         TestType::ERROR_EXPECTED,
                         "no matching overload for call to 'kind'");
+
+        // === NULLABLE TYPE PARAMETERS ===
+        addOutputVerificationTest("Overloads With A Nullable Type Parameter",
+                        passPath + "nullableTypeParameterOverloads.mt");
+        addMtcRoundTripTest("Overloads With A Nullable Type Parameter (.mtc)",
+                        passPath + "nullableTypeParameterOverloads.mt");
     }
 }

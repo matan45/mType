@@ -146,7 +146,8 @@ namespace vm::compiler::overload
         // like T/K/V should be detected before any other check so they get
         // GENERIC_PARAMETER's lowest priority (= 10).
         if (to.basicType == value::ValueType::OBJECT && to.className.has_value()) {
-            const std::string& className = to.className.value();
+            // `U? x` of a generic class has its `?` in the name.
+            const std::string className = ::types::TypeConversionUtils::stripNullable(to.className.value());
 
             std::string baseClassName = className;
             size_t anglePos = className.find('<');
@@ -162,7 +163,8 @@ namespace vm::compiler::overload
             if (anglePos != std::string::npos) {
 
                 if (from.basicType == value::ValueType::OBJECT && from.className.has_value()) {
-                    const std::string& fromClassName = from.className.value();
+                    const std::string fromClassName =
+                        ::types::TypeConversionUtils::stripNullable(from.className.value());
                     std::string fromBaseClass = fromClassName;
                     size_t fromAngle = fromClassName.find('<');
                     if (fromAngle != std::string::npos) {
