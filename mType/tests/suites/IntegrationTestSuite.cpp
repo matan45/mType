@@ -924,6 +924,10 @@ namespace tests::testSuite
         // demo runtime. MYT-738: both functions and their loops are compiled.
         addOutputVerificationTest("MYT-308 JIT heap global-array OSR",
                         passPath + "myt308JitHeapGlobalArrayOsr.mt");
+        // MYT-738: the program that the JIT's refusals of loop shapes were
+        // made for, with a scripted user.
+        addOutputVerificationTest("MYT-738 Code Editor Without A Window",
+                        passPath + "headlessEditor/headlessEditor.mt");
 
         // MYT-314 regression: a hot non-looping leaf function must tier up
         // via PROFILE_ENTER -> JitProfiler::recordEntry -> JitCompiler::
