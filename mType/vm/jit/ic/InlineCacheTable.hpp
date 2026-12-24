@@ -30,9 +30,6 @@ namespace vm::jit::ic
         TypeFeedback& getTypeFeedback(bytecode::SiteKey site);
         bool hasTypeFeedback(bytecode::SiteKey site) const;
 
-        // Resets all caches where they are (e.g., on class redefinition)
-        void invalidateAll();
-
         // MYT-315: zero every MethodICEntry.cachedJit that points to `evictedJit`.
         // Must be called whenever JitCodeCache::invalidate releases a
         // JitFunction's native code page — failing to do so leaves IC entries
