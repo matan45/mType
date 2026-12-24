@@ -1,4 +1,5 @@
 #pragma once
+#include "../../../analysis/LibraryCodeDifferences.hpp"
 #include "../../../ast/ASTNode.hpp"
 #include "../../../ast/GenericType.hpp"
 #include "../../../ast/nodes/classes/ClassNode.hpp"
@@ -55,6 +56,10 @@ namespace vm::compiler::registration
         // Drops what is kept about the nodes of the program compiled before.
         void beginProgram();
 
+        // Warns of the classes whose code a linked library has in another
+        // version (MYT-737); once all classes are registered.
+        void reportLibraryCodeDifferences();
+
         // Main registration methods
         void registerClassesForBytecode(ast::ASTNode* node);
         void linkParentClasses(ast::ASTNode* node);
@@ -84,6 +89,7 @@ namespace vm::compiler::registration
         // when their class was registered (ValueThisMutation); read again
         // when the class metadata is written.
         std::unordered_set<const ast::MethodNode*> methodsChangingThis;
+        ::analysis::LibraryCodeDifferences libraryCodeDifferences;
         bytecode::BytecodeProgram& program;
         InterfaceRegistrar* interfaceRegistrar;
         std::unique_ptr<ClassInheritanceValidator> inheritanceValidator;
@@ -93,8 +99,9 @@ namespace vm::compiler::registration
         // Helper methods
         void registerSingleClass(ast::ClassNode* classNode);
         // MYT-718: throws when the registered class of this name is a linked
-        // library's, and another one than `classNode` declares.
-        void requireSameAsLibraryClass(ast::ClassNode* classNode) const;
+        // library's, and another one than `classNode` declares. MYT-737: notes
+        // it when only the code is another one.
+        void compareWithLibraryClass(ast::ClassNode* classNode);
         // The program declares it too, as it records its interfaces: it has
         // the class while the library is not loaded.
         void recordLibraryClass(ast::ClassNode* classNode);

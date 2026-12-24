@@ -687,6 +687,7 @@ project "mtype-language-server-lib"
       "mType/environment/registry/MethodDefinition.cpp",
       "mType/environment/registry/SignatureUtils.cpp",
       "mType/environment/registry/OverrideSignature.cpp",
+      "mType/environment/registry/TypeDeclarationClash.cpp",
 
       "mType/parser/AnnotationDeclarationParser.cpp",
       "mType/validation/builtins/BuiltInAnnotations.cpp",

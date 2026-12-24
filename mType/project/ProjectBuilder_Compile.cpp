@@ -4,8 +4,10 @@
 #include <iostream>
 #include <utility>
 #include "ParsedProject.hpp"
+#include "../analysis/LibraryCodeDifferences.hpp"
 #include "../analysis/UnusedVariableAnalyzer.hpp"
 #include "../diagnostics/DiagnosticList.hpp"
+#include "../services/LoadedOrigins.hpp"
 #include "../services/ScriptInterpreter.hpp"
 #include "../services/ImplicitReflectionImport.hpp"
 #include "../services/ImportManager.hpp"
@@ -67,7 +69,8 @@ namespace project
         }
 
         // Registers the classes of the project's precompiled packages, before
-        // compilation, and returns the packages.
+        // compilation. Returns the packages, and adds a warning for each two
+        // that hold a class in different versions (MYT-737).
         //
         // mType supports two distribution models for <Package> deps:
         //   (a) Source distribution via mtpm: mtpm install populates
@@ -86,7 +89,7 @@ namespace project
         // without forcing a bytecode compile step — MYT-323's actual cause.
         std::vector<mtclib::MtcLibMetadata> linkPackages(
             const ProjectConfig& config, const std::shared_ptr<environment::Environment>& environment,
-            const std::vector<std::string>& searchPaths)
+            const std::vector<std::string>& searchPaths, std::vector<diagnostics::Diagnostic>& warnings)
         {
             if (config.dependencies.packages.empty()) return {};
 
@@ -109,11 +112,18 @@ namespace project
             applyLockfilePins(config, linker);
 
             std::vector<mtclib::MtcLibMetadata> packages;
+            analysis::LibraryCodeDifferences differences;
             for (const auto& lib : linker.linkDependencies(linkerConfig))
             {
                 mtclib::LibrarySymbolProvider::registerLibrarySymbols(lib, environment);
+                for (const auto& metadata : lib.bytecodeProgram.getClasses())
+                {
+                    differences.compare(*environment, metadata.name,
+                        services::LoadedOrigins::ofClass(lib.metadata.name, lib.bytecodeProgram, metadata));
+                }
                 packages.push_back(lib.metadata);
             }
+            diagnostics::addNew(warnings, differences.takeWarnings());
             return packages;
         }
     }
@@ -129,7 +139,7 @@ namespace project
             const auto searchPaths = absoluteSearchPaths(config);
 
             // As compileToProgram: a source can use its packages' classes.
-            linkPackages(config, interpreter.getEnvironment(), searchPaths);
+            linkPackages(config, interpreter.getEnvironment(), searchPaths, warnings);
 
             interpreter.compileToFile(sourcePath, outputPath, searchPaths, mergedAliases(config, workspaceAliases));
             diagnostics::addNew(warnings, interpreter.getCompilerWarnings());
@@ -202,7 +212,7 @@ namespace project
         ParsedProject parsed;
         parsed.environment = environment ? std::move(environment) : environment::EnvironmentBuilder().build();
         parsed.bundle = std::make_unique<BundleFile>(config);
-        parsed.packages = linkPackages(config, parsed.environment, absoluteSearchPaths(config));
+        parsed.packages = linkPackages(config, parsed.environment, absoluteSearchPaths(config), parsed.warnings);
 
         auto importManager = std::make_unique<services::ImportManager>();
         configureImportManager(*importManager, config, workspaceAliases, workspaceAdditionalRoots);

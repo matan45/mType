@@ -165,6 +165,7 @@ namespace vm::compiler
 
         // Third, register all classes and interfaces using registrars
         registerClassesForBytecode(root);
+        classRegistrar.reportLibraryCodeDifferences();
 
         // Fourth, establish parent-child relationships
         linkParentClasses(root);
