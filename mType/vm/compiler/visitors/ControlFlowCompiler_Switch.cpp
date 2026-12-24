@@ -63,6 +63,8 @@ namespace vm::compiler::visitors
         node->getExpression()->accept(ctx.visitor);
         CaseSubject(ctx, node).requireComparable(labelsOf(*node));
 
+        // The cases share one scope.
+        ctx.variableTracker.beginScope();
         const size_t stringCaseCount = stringLiteralCaseCount(node->getCases());
         // Two operands a case, after the default target and the count.
         if (stringCaseCount > 0 && 2 + 2 * stringCaseCount <= constants::security::MAX_OPERANDS_PER_INSTR)
@@ -71,10 +73,9 @@ namespace vm::compiler::visitors
         }
         else
         {
-            ctx.variableTracker.beginScope();
             compileValueSwitch(node);
-            ctx.variableTracker.endScope();
         }
+        ctx.variableTracker.endScope();
         return std::monostate{};
     }
 

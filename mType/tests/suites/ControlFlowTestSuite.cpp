@@ -477,9 +477,8 @@ namespace tests::testSuite
                         errorPath + "recursionDeepStack_error.mt",
                         TestType::ERROR_EXPECTED);
         // Removed - loopInfiniteDetection_error.mt (has a break, completes normally).
-        // Removed - errorInvalidSwitchType / switchDuplicateCases / switchFloatValues
-        // (mType currently accepts object-switch, duplicate cases, and float cases —
-        // they compile and run, so they are not ERROR_EXPECTED cases).
+        // Removed - errorInvalidSwitchType / switchFloatValues (mType accepts a
+        // switch on an object and float cases, so they are not ERROR_EXPECTED cases).
 
         // === EDGE CASE TESTS - finally semantics / nesting / masking ===
         addOutputVerificationTest("Final Return Overrides Try Return",
@@ -629,5 +628,11 @@ namespace tests::testSuite
         addTestFromFile("Match On A Bool Object With An Int Pattern",
                         errorPath + "matchBoolBoxCaseInt.mt", TestType::ERROR_EXPECTED,
                         "Match case value of type int cannot match a match on Bool");
+
+        // === The body of a switch is a scope of its own ===
+        addOutputVerificationTest("String Switch Scope", passPath + "stringSwitchScope.mt");
+        addMtcRoundTripTest("String Switch Scope (.mtc)", passPath + "stringSwitchScope.mt");
+        addTestFromFile("Variable Of A String Switch After It", errorPath + "stringSwitchVariableAfter.mt",
+                        TestType::ERROR_EXPECTED, "Variable 'n' is not defined");
     }
 }
