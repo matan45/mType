@@ -18,6 +18,7 @@ namespace services
 {
     class ScriptInterpreter;
     class ImportManager;
+    class ParsedFiles;
 }
 
 namespace project
@@ -85,6 +86,7 @@ namespace project
         ProgressCallback progressCallback;
         std::unordered_map<std::string, std::string> workspaceAliases;
         std::vector<std::string> workspaceAdditionalRoots;
+        std::shared_ptr<services::ParsedFiles> parsedFiles;  // while build() runs
 
         // The two halves of compileToProgram. `warnings` of the parsed project
         // has those of both.

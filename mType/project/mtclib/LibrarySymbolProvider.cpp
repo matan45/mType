@@ -232,9 +232,6 @@ namespace project::mtclib
                     methodDef->setAbstract(methodMeta.isAbstract);
                     services::LoadedDefinitionFacts::applyMethod(*methodDef, methodMeta);  // MYT-611
                     services::LoadedAnnotations::applyMethod(*methodDef, methodMeta, isStatic);  // MYT-548
-                    if (methodMeta.isAbstract) {
-                        classDef->addAbstractMethod(methodMeta.name);  // MYT-548, as BytecodeService
-                    }
 
                     classDef->addMethod(methodDef);
                 }

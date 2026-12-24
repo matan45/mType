@@ -25,12 +25,6 @@ namespace vm::compiler
         ~ImportHelper() = default;
 
         /**
-         * The files an imported file imports at program level, in order
-         * @param file AST of the imported file
-         */
-        std::vector<ast::ImportNode*> programLevelImports(ast::ASTNode* file) const;
-
-        /**
          * Collect exported symbols from an AST
          * @param ast Root AST node
          * @param filePath File path for symbol registration

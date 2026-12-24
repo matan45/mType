@@ -1,5 +1,6 @@
 #include "CompileTimeValidator.hpp"
 #include <cstddef>
+#include <unordered_set>
 #include "../../../errors/TypeException.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -232,7 +233,7 @@ namespace vm::compiler::validation
         if (interfaceDef)
         {
             // For interfaces, check if the method exists in this interface or any parent interfaces
-            if (!hasMethodInInterfaceHierarchy(interfaceDef, methodName))
+            if (!hasMethodInInterfaceHierarchy(baseName, methodName))
             {
                 throw errors::TypeException(
                     "Method '" + methodName + "' not found in interface '" + baseName + "' or its parent interfaces",
@@ -363,32 +364,21 @@ namespace vm::compiler::validation
         return className + "::" + methodName + "/" + std::to_string(argCount);
     }
 
-    bool CompileTimeValidator::hasMethodInInterfaceHierarchy(
-        std::shared_ptr<runtimeTypes::klass::InterfaceDefinition> interfaceDef,
-        const std::string& methodName)
+    bool CompileTimeValidator::hasMethodInInterfaceHierarchy(const std::string& interfaceName,
+                                                             const std::string& methodName) const
     {
-        if (!interfaceDef)
+        std::vector<std::string> pending{interfaceName};
+        std::unordered_set<std::string> visited;
+        while (!pending.empty())
         {
-            return false;
+            const std::string name = ::types::TypeConversionUtils::extractBaseTypeName(pending.back());
+            pending.pop_back();
+            const auto interfaceDef = visited.insert(name).second ? environment->findInterface(name) : nullptr;
+            if (!interfaceDef) continue;
+            if (interfaceDef->hasMethod(methodName)) return true;
+            const auto& extended = interfaceDef->getExtendedInterfaces();
+            pending.insert(pending.end(), extended.begin(), extended.end());
         }
-
-        // Check if the method exists in the current interface
-        if (interfaceDef->hasMethod(methodName))
-        {
-            return true;
-        }
-
-        // Recursively check parent interfaces
-        for (const auto& parentInterfaceName : interfaceDef->getExtendedInterfaces())
-        {
-            auto parentInterface = environment->findInterface(
-                ::types::TypeConversionUtils::extractBaseTypeName(parentInterfaceName));
-            if (parentInterface && hasMethodInInterfaceHierarchy(parentInterface, methodName))
-            {
-                return true;
-            }
-        }
-
         return false;
     }
 }

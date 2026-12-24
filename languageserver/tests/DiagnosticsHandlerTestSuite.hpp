@@ -11,4 +11,6 @@ public:
 void registerMyt735DiagnosticsTests(LspTestHarness& harness);
 // Duplicate case labels (DiagnosticsHandlerTestSuite_DuplicateCases.cpp).
 void registerDuplicateCaseDiagnosticsTests(LspTestHarness& harness);
+// MYT-742 — abstract methods left out, hierarchies too deep (DiagnosticsHandlerTestSuite_Myt742.cpp).
+void registerMyt742DiagnosticsTests(LspTestHarness& harness);
 } // namespace mtype::lsp::test

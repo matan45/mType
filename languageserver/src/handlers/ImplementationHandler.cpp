@@ -20,7 +20,7 @@ namespace mtype::lsp {
 
 namespace {
 
-constexpr int kMaxDepth = 32;  // as TypeHierarchy: a deep but valid chain stops here
+constexpr int kMaxDepth = analysis::TypeHierarchy::kMaxDepth;
 
 std::string declKey(const analysis::TypeDecl& decl) {
     return decl.fileUri + '\n' + decl.name;

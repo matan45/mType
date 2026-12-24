@@ -159,9 +159,10 @@ namespace vm::compiler::types
         // The interface and the ones it extends, nearest first.
         std::vector<std::string> pending{::types::TypeConversionUtils::extractBaseTypeName(
             ::types::TypeConversionUtils::stripNullable(interfaceName))};
-        for (size_t i = 0; i < pending.size() && i < 64; ++i)
+        std::unordered_set<std::string> seen;
+        for (size_t i = 0; i < pending.size(); ++i)
         {
-            auto interfaceDef = environment->findInterface(pending[i]);
+            auto interfaceDef = seen.insert(pending[i]).second ? environment->findInterface(pending[i]) : nullptr;
             if (!interfaceDef)
             {
                 continue;

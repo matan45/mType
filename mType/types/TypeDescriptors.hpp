@@ -45,20 +45,4 @@ namespace types
     public:
         static std::pair<std::string, std::vector<std::string>> parse(const std::string& typeName);
     };
-
-    /**
-     * Helper class to traverse string-keyed inheritance chains with cycle detection.
-     */
-    class InheritanceChainTraverser
-    {
-    private:
-        const std::unordered_map<std::string, std::string>& classInheritance;
-        static const int MAX_DEPTH = 20;
-
-    public:
-        explicit InheritanceChainTraverser(const std::unordered_map<std::string, std::string>& inheritance);
-
-        bool traverse(const std::string& childType, const std::string& targetParent) const;
-        int calculateDistance(const std::string& childType, const std::string& targetParent) const;
-    };
 }

@@ -12,7 +12,6 @@
 #include "../../../environment/registry/TypeDeclarationClash.hpp"
 #include "../../../environment/registry/TypeKindClash.hpp"
 #include "../../../errors/TypeException.hpp"
-#include "../../../errors/RuntimeException.hpp"
 #include "../../../errors/InheritanceException.hpp"
 #include "../../../errors/DuplicateDeclarationException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -147,17 +146,11 @@ namespace vm::compiler::registration
         rejectSameArityOverloads(interfaceNode, *interfaceDef);
         ::validation::AnnotationValidator::validateInterfaceAnnotations(*interfaceDef, environment);  // MYT-545
 
-        // Register interface FIRST (needed for hierarchy validation)
+        // Not circular: its parents were registered before it.
         interfaceRegistry->registerInterface(interfaceName, interfaceDef);
-
-        // Validate interface hierarchy (prevent circular inheritance)
-        if (!interfaceRegistry->validateInterfaceHierarchy(interfaceName)) {
-            // Unregister the interface since validation failed
+        if (interfaceRegistry->isInheritanceTooDeep(interfaceName)) {
             interfaceRegistry->removeInterface(interfaceName);
-            throw errors::RuntimeException(
-                "Circular interface inheritance detected for interface '" + interfaceName + "'",
-                interfaceNode->getLocation()
-            );
+            throw errors::InheritanceException::tooDeep(interfaceName, interfaceNode->getLocation());
         }
     }
 

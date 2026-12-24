@@ -25,8 +25,7 @@ namespace ast::utils
 {
     namespace import_closure_detail
     {
-        // The statements at program level and in blocks, the places where
-        // imports sit.
+        // The statements at program level and in blocks: where declarations sit.
         inline void appendStatements(ASTNode* node, std::vector<ASTNode*>& statements)
         {
             if (!node) return;

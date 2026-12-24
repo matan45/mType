@@ -280,6 +280,13 @@ namespace tests::testSuite
         addOutputVerificationTest("Import Interface - Alias Syntax",
                         "mType/tests/testFiles/import/pass/library/importInterfaceAlias.mt");
 
+        for (const char* place : {"Function", "Branch", "Block"})
+        {
+            addTestFromFile(std::string("Import In A ") + place + " (MYT-742)",
+                            std::string("mType/tests/testFiles/import/error/importIn") + place + ".mt",
+                            TestType::ERROR_EXPECTED, "import is only allowed at the top level of a file");
+        }
+
         // An alias is replaced by the imported name while its file is parsed,
         // so nothing in the bytecode depends on it.
         const std::string aliasPass = "mType/tests/testFiles/import/pass/alias/";

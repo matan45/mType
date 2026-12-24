@@ -14,7 +14,7 @@ namespace runtimeTypes::klass
         }
 
         auto current = parentClass.lock();
-        int depth = 0;
+        size_t depth = 0;
 
         while (current && depth < MAX_INHERITANCE_DEPTH) {
             if (current->getName() == className) {
@@ -27,6 +27,15 @@ namespace runtimeTypes::klass
         return false;
     }
 
+    bool ClassDefinition::isInheritanceTooDeep() const
+    {
+        size_t ancestors = 0;
+        for (auto current = parentClass.lock(); current; current = current->parentClass.lock()) {
+            if (++ancestors > MAX_INHERITANCE_DEPTH) return true;
+        }
+        return false;
+    }
+
     bool ClassDefinition::hasUnresolvedAncestor() const
     {
         if (!hasParentClass()) {
@@ -34,7 +43,7 @@ namespace runtimeTypes::klass
         }
 
         auto current = parentClass.lock();
-        int depth = 0;
+        size_t depth = 0;
 
         while (current && depth < MAX_INHERITANCE_DEPTH) {
             if (!current->hasParentClass()) {
@@ -88,7 +97,7 @@ namespace runtimeTypes::klass
         std::vector<std::shared_ptr<ClassDefinition>> chain;
 
         auto current = parentClass.lock();
-        int depth = 0;
+        size_t depth = 0;
 
         while (current && depth < MAX_INHERITANCE_DEPTH) {
             chain.push_back(current);
@@ -99,78 +108,13 @@ namespace runtimeTypes::klass
         return chain;
     }
 
-    std::vector<std::string> ClassDefinition::getUnimplementedAbstractMethods() const
-    {
-        std::vector<std::string> unimplemented;
-
-        for (const auto& methodName : abstractMethods) {
-            unimplemented.push_back(methodName);
-        }
-
-        auto chain = getInheritanceChain();
-        for (const auto& parentClass : chain) {
-            if (parentClass && parentClass->isAbstract()) {
-                for (const auto& abstractMethod : parentClass->getAbstractMethods()) {
-                    // An abstract method is implemented when any class in the
-                    // chain between `this` and the declaring class provides a
-                    // non-abstract override with the same arity.
-                    bool isImplemented = false;
-
-                    auto abstractMethodDef = parentClass->getInstanceMethod(abstractMethod);
-                    if (!abstractMethodDef) {
-                        continue;
-                    }
-
-                    size_t requiredArgCount = abstractMethodDef->getParameters().size();
-                    // findInstanceMethod expects parameter count WITHOUT 'this'.
-                    size_t argCountWithoutThis = (requiredArgCount > 0) ? requiredArgCount - 1 : 0;
-
-                    auto implementingMethod = findInstanceMethod(abstractMethod, argCountWithoutThis);
-                    if (implementingMethod && !implementingMethod->isAbstract()) {
-                        isImplemented = true;
-                    }
-
-                    if (!isImplemented) {
-                        for (const auto& intermediateClass : chain) {
-                            if (intermediateClass == parentClass) {
-                                break;
-                            }
-
-                            auto intermediateMethod = intermediateClass->findInstanceMethod(abstractMethod, argCountWithoutThis);
-                            if (intermediateMethod && !intermediateMethod->isAbstract()) {
-                                isImplemented = true;
-                                break;
-                            }
-                        }
-                    }
-
-                    if (!isImplemented && std::find(unimplemented.begin(), unimplemented.end(), abstractMethod) == unimplemented.end()) {
-                        unimplemented.push_back(abstractMethod);
-                    }
-                }
-            }
-        }
-
-        return unimplemented;
-    }
-
-    bool ClassDefinition::hasAllAbstractMethodsImplemented() const
-    {
-        if (abstractClass) {
-            return true;
-        }
-
-        auto unimplemented = getUnimplementedAbstractMethods();
-        return unimplemented.empty();
-    }
-
     std::vector<std::unordered_map<std::string, std::string>> ClassDefinition::ancestorTypeBindings() const
     {
         const ::types::TypeSubstitutionService substitution;
         std::vector<std::unordered_map<std::string, std::string>> levels;
         std::shared_ptr<ClassDefinition> child;
         for (auto parent = parentClass.lock();
-             parent && levels.size() < static_cast<size_t>(MAX_INHERITANCE_DEPTH); parent = parent->parentClass.lock())
+             parent && levels.size() < MAX_INHERITANCE_DEPTH; parent = parent->parentClass.lock())
         {
             auto bindings = child ? child->parentTypeSubstitutionMap : parentTypeSubstitutionMap;
             if (!levels.empty())

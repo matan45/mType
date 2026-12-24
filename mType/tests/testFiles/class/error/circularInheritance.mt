@@ -4,8 +4,7 @@
 class A extends B {
     int value;
 
-    constructor(int value) {
-        super(value);
+    constructor(int value) : super(value) {
         this.value = value;
     }
 }
@@ -13,8 +12,7 @@ class A extends B {
 class B extends A {
     int otherValue;
 
-    constructor(int value) {
-        super(value);
+    constructor(int value) : super(value) {
         this.otherValue = value;
     }
 }

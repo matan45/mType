@@ -502,22 +502,28 @@ namespace tests::testSuite
         // Circular inheritance validation error tests (compile-time errors)
         addTestFromFile("Circular Class Inheritance - Simple",
                     errorPath + "circularClassInheritanceSimple.mt",
-                    TestType::ERROR_EXPECTED);
+                    TestType::ERROR_EXPECTED,
+                    "Circular inheritance detected: B -> A (creates cycle)");
         addTestFromFile("Circular Class Inheritance - Complex",
                     errorPath + "circularClassInheritanceComplex.mt",
-                    TestType::ERROR_EXPECTED);
+                    TestType::ERROR_EXPECTED,
+                    "Circular inheritance detected: C -> A (creates cycle)");
         addTestFromFile("Circular Class Inheritance - Self",
                     errorPath + "circularClassInheritanceSelf.mt",
-                    TestType::ERROR_EXPECTED);
+                    TestType::ERROR_EXPECTED,
+                    "Circular inheritance detected: A -> A (creates cycle)");
         addTestFromFile("Circular Interface Inheritance - Simple",
                     errorPath + "circularInterfaceInheritanceSimple.mt",
-                    TestType::ERROR_EXPECTED);
+                    TestType::ERROR_EXPECTED,
+                    "Circular inheritance detected: Interface 'B' creates a cycle when extending [A]");
         addTestFromFile("Circular Interface Inheritance - Complex",
                     errorPath + "circularInterfaceInheritanceComplex.mt",
-                    TestType::ERROR_EXPECTED);
+                    TestType::ERROR_EXPECTED,
+                    "Circular inheritance detected: Interface 'C' creates a cycle when extending [A]");
         addTestFromFile("Circular Interface Inheritance - Multiple Parents",
                     errorPath + "circularInterfaceInheritanceMultiple.mt",
-                    TestType::ERROR_EXPECTED);
+                    TestType::ERROR_EXPECTED,
+                    "Circular inheritance detected: Interface 'C' creates a cycle when extending [A, B]");
 
         // === NEW EDGE CASE ERROR TESTS ===
         // Advanced generic error scenarios
@@ -1526,6 +1532,11 @@ namespace tests::testSuite
                         errorPath + "typeParameterWidensToOtherType.mt",
                         TestType::ERROR_EXPECTED,
                         "cannot assign T to Other");
+
+        addOutputVerificationTest("MYT-742 Type Arguments Through 100 Ancestors",
+                        passPath + "deepGenericInheritance.mt");
+        addMtcRoundTripTest("MYT-742 Type Arguments Through 100 Ancestors (.mtc)",
+                        passPath + "deepGenericInheritance.mt");
 
         // A type parameter bound to a value class names that class: a write
         // through it changes the variable, as in C#.

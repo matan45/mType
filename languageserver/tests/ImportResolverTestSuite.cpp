@@ -6,6 +6,7 @@
 #include "../src/utils/UriUtils.hpp"
 #include "../../mType/environment/registry/ClassDefinition.hpp"
 #include "../../mType/environment/registry/FunctionRegistry.hpp"
+#include "../../mType/util/StackSizedThread.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -289,6 +290,32 @@ void registerCircularImportTests(LspTestHarness& harness) {
                                {"mt_modules/@one/src/A.mt", "import {B} from \"@two/B.mt\";\nclass A {}\n"},
                                {"mt_modules/@two/src/B.mt", "import {A} from \"@one/A.mt\";\nclass B {}\n"}},
             "MT-E7001 1:Circular import detected: @one/A.mt B.mt:1");
+    });
+
+    // Merge, circle and visible names on a stack that a call per file overruns.
+    harness.addTest("MYT-742 a chain of 1500 imports takes no native stack", []() {
+        constexpr int kFiles = 1500;
+        TempDir dir;
+        const auto source = [](int i) {
+            return "import * from \"./f" + std::to_string((i + 1) % kFiles) + ".mt\";\nclass C" + std::to_string(i) + " { }\n";
+        };
+        for (int i = 0; i < kFiles; ++i) dir.createFile("f" + std::to_string(i) + ".mt", source(i));
+
+        std::vector<std::string> circular;
+        std::size_t visible = 0;
+        bool lastMerged = false;
+        util::StackSizedThread(256 * 1024, [&]() {
+            DocumentManager docMgr;
+            const Document& doc = openAndParse(docMgr, dir, "f0.mt", source(0));
+            circular = circularImports(doc);
+            lastMerged = hasClass(doc, "C" + std::to_string(kFiles - 1));
+            const auto names = ImportResolver().visibleNamesThrough(dir.path() + "/f0.mt", "./f1.mt");
+            visible = names ? names->size() : 0;
+        }).join();
+        require(lastMerged, "the last file's class is not visible");
+        require(circular.size() == 1 && circular.front() == "MT-E7001 1:Circular import detected: ./f1.mt",
+                "one circular import expected, got " + (circular.empty() ? "none" : circular.front()));
+        require(visible == kFiles - 1, std::to_string(visible) + " names visible");
     });
 
     harness.addTest("a diamond of imports is not circular", []() {
