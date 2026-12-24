@@ -51,24 +51,38 @@ void ImportResolver::reportCircularImport(const Document& doc, const std::string
     }
 }
 
+// Null when the file can't be read: nothing is known below it.
+const std::vector<ImportResolver::NestedImport>* ImportResolver::importsOf(const std::string& path, const ImportWalk& walk) {
+    if (path == walk.docPath) return &walk.docImports;
+    const FileEntry* entry = loadEntry(path);
+    return entry ? &entry->nestedImports : nullptr;
+}
+
 // The import that closes a circle at or below `import`.
 std::optional<ImportResolver::NestedImport> ImportResolver::circularImportBelow(const NestedImport& import, ImportWalk& walk) {
-    if (walk.open.count(import.path) > 0) return import;
-    if (walk.done.count(import.path) > 0) return std::nullopt;
+    struct OpenFile {
+        std::string path;
+        const std::vector<NestedImport>* imports;
+        std::size_t next = 0;
+    };
+    std::vector<OpenFile> open;  // each imported by the one before
+    const NestedImport* current = &import;
+    while (true) {
+        if (current && walk.open.count(current->path) > 0) return *current;
+        const auto* imports = current && walk.done.count(current->path) == 0 ? importsOf(current->path, walk) : nullptr;
+        if (imports) {
+            walk.open.insert(current->path);
+            open.push_back({current->path, imports});
+        }
+        if (open.empty()) return std::nullopt;
 
-    const std::vector<NestedImport>* nested = &walk.docImports;
-    if (import.path != walk.docPath) {
-        const FileEntry* entry = loadEntry(import.path);
-        if (!entry) return std::nullopt;  // unreadable: nothing is known below it
-        nested = &entry->nestedImports;
+        OpenFile& file = open.back();
+        current = file.next < file.imports->size() ? &(*file.imports)[file.next++] : nullptr;
+        if (current) continue;
+        walk.open.erase(file.path);
+        walk.done.insert(file.path);
+        open.pop_back();
     }
-    walk.open.insert(import.path);
-    for (const auto& next : *nested) {
-        if (auto closing = circularImportBelow(next, walk)) return closing;
-    }
-    walk.open.erase(import.path);
-    walk.done.insert(import.path);
-    return std::nullopt;
 }
 
 } // namespace mtype::lsp
