@@ -49,6 +49,8 @@ namespace tests::testSuite
             {"A String Of Many Parts", "jitStringBuild", {"numbers/int,float,bool", "nested/int", "manyParts/int,float,string"}, 2},
             {"A Try Statement Before It", "jitLoopAfterTryCatch", {}, 5},
             {"A For-Each Or A Constructor Call Before It", "jitLoopAfterForEach", {}, 6},
+            {"A Return Out Of A For-Each", "jitForEachReturn",
+             {"find/Range,int", "findPair/Range,Range,int", "findInList/ArrayList<Int>,int", "findInLinked/LinkedList<Int>,int"}, 3},
         };
 
         // The output tests pass too when the JIT refuses a function again and
@@ -185,6 +187,9 @@ namespace tests::testSuite
         addOutputVerificationTest("MYT-738 Static Fields Bound By Name", passPath + "staticFieldBindings.mt");
         addMtcRoundTripTest("MYT-738 Static Fields Bound By Name (.mtc)", passPath + "staticFieldBindings.mt");
         addMtcRoundTripTest("MYT-738 A String Of Many Parts (.mtc)", passPath + "jitStringBuild.mt");
+        addOutputVerificationTest("MYT-738 A Return Closes The Iterator Of A For-Each", passPath + "forEachReturnClosesIterator.mt");
+        addMtcRoundTripTest("MYT-738 A Return Closes The Iterator Of A For-Each (.mtc)",
+                            passPath + "forEachReturnClosesIterator.mt");
         addInterpreterCallbackTest("MYT-738 Long Chains Of String Operands", "", checkLongChains);
     }
 }

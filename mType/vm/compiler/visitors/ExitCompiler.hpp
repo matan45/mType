@@ -9,8 +9,9 @@ namespace vm::compiler::visitors
     /**
      * Compiles the way out of a statement: a return, a break or a continue.
      * It closes the stack-object scopes it leaves. A finally block on the way
-     * runs first; when that ends, TryStatementHelper compiles the rest of the
-     * way out, from there.
+     * runs first, and so does the close() of an iterator that a return leaves
+     * behind; when that ends, TryStatementHelper or IteratorClose compiles the
+     * rest of the way out, from there.
      */
     class ExitCompiler
     {
@@ -40,6 +41,8 @@ namespace vm::compiler::visitors
         CompilerContext& ctx;
 
         Target targetOf(control::TryExit exit) const;
+        // The value of a return, from the top of the stack.
+        void keepResult(size_t slot, ast::ASTNode* node) const;
         void closeStackScopes(uint32_t targetDepth, ast::ASTNode* node) const;
         void finish(control::TryExit exit, ast::ASTNode* node) const;
     };

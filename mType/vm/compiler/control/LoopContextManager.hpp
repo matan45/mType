@@ -2,6 +2,7 @@
 #include <vector>
 #include <cstdint>
 #include <cstddef>
+#include <optional>
 
 namespace vm::compiler::control
 {
@@ -12,6 +13,13 @@ namespace vm::compiler::control
     class LoopContextManager
     {
     public:
+        // Where a return in a for-each over an iterator goes first: to the code
+        // that closes the iterator (IteratorClose).
+        struct ReturnEntry {
+            size_t resultSlot;           // frame local for the value of the return
+            std::vector<size_t> jumps;   // to that code
+        };
+
         struct LoopContext {
             std::vector<size_t> breakJumps;    // Jump instructions that need to be patched to loop end
             std::vector<size_t> continueJumps; // Jump instructions that need to be patched to continue target
@@ -21,6 +29,7 @@ namespace vm::compiler::control
             // A break / continue closes the scopes above it before its JUMP
             // (ExitCompiler), so the runtime pool accounting stays consistent.
             uint32_t stackScopeDepthAtEntry = 0;
+            std::optional<ReturnEntry> returnEntry;
         };
 
         LoopContextManager() = default;
@@ -30,6 +39,8 @@ namespace vm::compiler::control
         void enterLoop(size_t loopStart, size_t continueTarget = SIZE_MAX);
         void exitLoop();
         LoopContext& currentLoop();
+        // The innermost loop that a return has to go through; null if none.
+        LoopContext* innermostReturnEntry();
         bool isInLoop() const;
 
         // Break/Continue registration

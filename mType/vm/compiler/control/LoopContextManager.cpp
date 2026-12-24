@@ -29,6 +29,16 @@ namespace vm::compiler::control
         return loopStack.back();
     }
 
+    LoopContextManager::LoopContext* LoopContextManager::innermostReturnEntry()
+    {
+        for (auto loop = loopStack.rbegin(); loop != loopStack.rend(); ++loop) {
+            if (loop->returnEntry) {
+                return &*loop;
+            }
+        }
+        return nullptr;
+    }
+
     bool LoopContextManager::isInLoop() const
     {
         return !loopStack.empty();

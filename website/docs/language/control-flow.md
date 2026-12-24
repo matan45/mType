@@ -57,7 +57,7 @@ for (String word : list) {
 }
 ```
 
-When the loop reaches its end, and after a `break`, it calls `close()` of the iterator. An exception that `iterator()`, `hasNext()`, `next()` or `close()` throws can be caught around the loop.
+When the loop reaches its end, and when a `break` or a `return` leaves it, it calls `close()` of the iterator. The value of a `return` is computed first. A `finally` block inside the loop runs before `close()`, one around the loop after it. An exception that `iterator()`, `hasNext()`, `next()` or `close()` throws can be caught around the loop.
 
 ## `break` and `continue`
 

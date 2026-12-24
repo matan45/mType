@@ -5,6 +5,7 @@
 #include <cstdint>
 #include "StatementCleanup.hpp"
 #include "ForEachSource.hpp"
+#include "IteratorClose.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
@@ -323,6 +324,7 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
 
             const size_t iteratorSlot = emitOverriddenIterator(ctx, listSlot, lengthSlot, node);
+            const IteratorClose iteratorClose(ctx, iteratorSlot, node);
 
             ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_INT,
                            static_cast<uint64_t>(ctx.program.getConstantPool().addInteger(0)), node);
@@ -356,8 +358,7 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
             ctx.emitter.patchJump(step.bodyJump);
 
-            size_t continueTarget = ctx.program.getCurrentOffset();
-            ctx.loopManager.enterLoop(loopStart, continueTarget);
+            iteratorClose.enterLoop(loopStart, ctx.program.getCurrentOffset());
 
             if (node->getBody()) {
                 statementCleanup::compileStatement(ctx, node->getBody());
@@ -385,12 +386,7 @@ namespace vm::compiler::visitors
                 ctx.emitter.patchJump(breakJump);
             }
 
-            ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(iteratorSlot), node);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::ITERATOR_CLOSE, node);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
-            ctx.emitter.patchJump(step.noIterator);
-
-            ctx.loopManager.exitLoop();
+            iteratorClose.finish(step.noIterator);
         }
         else {
             // === ITERATOR PATH ===
@@ -427,6 +423,7 @@ namespace vm::compiler::visitors
             size_t iteratorSlot = lastDeclaredSlot(ctx);
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(iteratorSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
+            const IteratorClose iteratorClose(ctx, iteratorSlot, node);
 
             ctx.emitter.emitWithLocation(bytecode::OpCode::LOOP_START, node);
 
@@ -457,9 +454,7 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(loopVarSlot), node);
             ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
 
-            // Enter loop context
-            size_t continueTarget = ctx.program.getCurrentOffset();
-            ctx.loopManager.enterLoop(loopStart, continueTarget);
+            iteratorClose.enterLoop(loopStart, ctx.program.getCurrentOffset());
 
             // Compile body
             // MYT-271: braceless foreach-bodies need the same cleanup as braced.
@@ -485,11 +480,7 @@ namespace vm::compiler::visitors
                 ctx.emitter.patchJump(breakJump);
             }
 
-            ctx.emitter.emitWithLocation(bytecode::OpCode::LOAD_LOCAL, static_cast<uint64_t>(iteratorSlot), node);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::ITERATOR_CLOSE, node);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::POP, node);
-
-            ctx.loopManager.exitLoop();
+            iteratorClose.finish();
         }
 
         ctx.variableTracker.endScope();
