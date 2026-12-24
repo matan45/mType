@@ -258,8 +258,9 @@ namespace vm::jit
         s.cc.bind(label);
         invalidateAllHints(s);
         if (backward) s.boundJoins[key] = s.slotTypes;
-        if (!fallsThrough || s.backEdgeTargets.find(ip) == s.backEdgeTargets.end())
-            s.arrayInfoCache.clear();
+        // A length read above holds on one way to the join only: the body of a
+        // loop can give the variable another array.
+        s.arrayInfoCache.clear();
         return true;
     }
 

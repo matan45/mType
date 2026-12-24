@@ -17,5 +17,7 @@ namespace tests::testSuite
                                   passPath + "jitStaticFieldInInlinedCallee.mt");
         addOutputVerificationTest("MYT-738 Boxed Ints And Bools As Indexes, Sizes And Conditions",
                                   passPath + "jitBoxedValueAsRawOperand.mt");
+        addOutputVerificationTest("MYT-738 Array Length After A Loop Reassigns The Array",
+                                  passPath + "jitArrayLengthAfterReassign.mt");
     }
 }
