@@ -1,6 +1,8 @@
 #include "ConstructorNode.hpp"
 #include <cstddef>
 #include "SuperConstructorCallNode.hpp"
+#include "ThisConstructorCallNode.hpp"
+#include "../statements/BlockNode.hpp"
 
 namespace ast::nodes::classes
 {
@@ -65,6 +67,13 @@ namespace ast::nodes::classes
     bool ConstructorNode::hasSuperInitializer() const noexcept
     {
         return superInitializer != nullptr;
+    }
+
+    bool ConstructorNode::startsWithThisCall() const
+    {
+        const auto* block = dynamic_cast<const statements::BlockNode*>(body.get());
+        return block && !block->getStatements().empty() &&
+               dynamic_cast<const ThisConstructorCallNode*>(block->getStatements().front().get()) != nullptr;
     }
 
     AccessModifier ConstructorNode::getAccessModifier() const

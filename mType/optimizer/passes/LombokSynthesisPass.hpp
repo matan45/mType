@@ -51,6 +51,7 @@ namespace optimizer::passes
         void processClass(
             ast::ClassNode* classNode,
             const lombok::ClassRegistry& registry,
+            const environment::Environment& environment,
             const shared::GeneratedCodePlace& place,
             std::vector<std::unique_ptr<ast::ASTNode>>& newClasses,
             std::unordered_set<std::string>& queuedBuilders);

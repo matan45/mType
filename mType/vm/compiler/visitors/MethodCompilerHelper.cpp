@@ -380,28 +380,21 @@ namespace vm::compiler::visitors
             }
         }
 
-        if (ctx.currentClassNode && ctx.currentClassNode->hasParentClass())
+        // The constructor that `this(...)` calls does both; here they would run twice.
+        if (ctx.currentClassNode && !node->startsWithThisCall())
         {
-            // MYT-498: as in compileDefaultConstructor, a generic parent is
-            // found by its base name.
-            auto parentClassDef = types::declaredParentClass(*ctx.env, *ctx.currentClassNode);
-
-            if (node->hasSuperInitializer())
+            if (auto* superInitializer = node->getSuperInitializer();
+                superInitializer && ctx.currentClassNode->hasParentClass())
             {
-                auto* superInit = node->getSuperInitializer();
-                if (superInit)
-                {
-                    superInit->accept(ctx.visitor);
-                }
+                superInitializer->accept(ctx.visitor);
             }
             else
             {
-                emitImplicitSuperConstructor(ctx, parentClassDef, ctx.currentClassNode->getClassName(), node);
+                // MYT-498: as in compileDefaultConstructor, a generic parent is
+                // found by its base name.
+                emitImplicitSuperConstructor(ctx, types::declaredParentClass(*ctx.env, *ctx.currentClassNode),
+                                             ctx.currentClassNode->getClassName(), node);
             }
-        }
-
-        if (ctx.currentClassNode)
-        {
             initializeInstanceFields(ctx.currentClassNode);
         }
 

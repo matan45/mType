@@ -1,5 +1,6 @@
 #include "ClassRegistrar.hpp"
 #include "../../../analysis/AbstractMethodCheck.hpp"
+#include "../../../analysis/ParentConstructorCheck.hpp"
 #include "../../../errors/RuntimeException.hpp"
 #include "../../../errors/InheritanceException.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
@@ -72,6 +73,10 @@ namespace vm::compiler::registration
             chain.push_back({ancestors[i], bindings[i]});
         }
         if (const auto error = ::analysis::AbstractMethodCheck::check(chain, classNode->getLocation())) throw *error;
+
+        if (!classNode->hasParentClass() || !classDef->getParentClass()) return;
+        const auto errors = ::analysis::ParentConstructorCheck::check(*classNode, *classDef->getParentClass());
+        if (!errors.empty()) throw errors.front();
     }
 
     void ClassRegistrar::checkCircularInheritance(

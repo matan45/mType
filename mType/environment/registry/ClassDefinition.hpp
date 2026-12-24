@@ -170,6 +170,8 @@ namespace runtimeTypes::klass
         const std::vector<std::string>& getInstanceMethodOrder() const;
         const std::vector<std::string>& getStaticMethodOrder() const;
         const std::vector<std::shared_ptr<ConstructorDefinition>>& getConstructors() const;
+        // Whether `super()` finds one: a class that declares none has it.
+        bool hasConstructorWithoutParameters() const;
 
         // Setter/adder methods for AST node integration
         void addInstanceField(const std::string& name, std::shared_ptr<FieldDefinition> field);

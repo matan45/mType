@@ -1,6 +1,7 @@
 // MYT-742 — what a type owes those above it (InheritanceAnalyzer): the abstract
 // methods it leaves out and hierarchies that are too deep, with the compiler's
-// texts. Registered into DiagnosticsHandlerTestSuite.
+// texts, and the call of the parent's constructor. Registered into
+// DiagnosticsHandlerTestSuite.
 
 #include "DiagnosticsHandlerTestSuite.hpp"
 
@@ -165,6 +166,55 @@ void registerMyt742DiagnosticsTests(LspTestHarness& harness) {
         const std::string uri = UriUtils::filePathToUri(dir.path() + "/main.mt");
         const std::string errors = errorsOf("import * from \"./shape.mt\";\nclass Dot extends Shape { }\n", uri);
         require(errors == "2:7: Concrete class 'Dot' must implement all abstract methods: area\n", errors);
+    });
+
+    harness.addTest("A constructor that does not call the parent's is reported", []() {
+        requireErrors(
+            "class Base { public constructor(int n) { print(n); } }\n"
+            "class Bare extends Base { }\n"
+            "class Kid extends Base {\n"
+            "    public constructor() { }\n"
+            "    public constructor(int n) : super(n) { }\n"
+            "    public constructor(string s) { this(s.length()); }\n"
+            "    public constructor(bool b) : super(1) { this(2); }\n"
+            "}\n"
+            "class Holder<T> { public T value; public constructor(T value) { this.value = value; } }\n"
+            "class Box extends Holder<Base> { public constructor() { } }\n",
+            "2:7: Class 'Bare' needs a constructor with ': super(...)': 'Base' has no constructor without parameters\n"
+            "4:12: The constructor of 'Kid' needs ': super(...)' after its parameters: "
+            "'Base' has no constructor without parameters\n"
+            "7:12: The constructor of 'Kid' starts with 'this(...)', which runs the one of 'Base': "
+            "remove ': super(...)'\n"
+            "10:41: The constructor of 'Box' needs ': super(...)' after its parameters: "
+            "'Holder' has no constructor without parameters\n");
+    });
+
+    harness.addTest("Parents that need no arguments are silent", []() {
+        requireErrors(
+            "class Plain { }\n"
+            "class Both { public constructor() { } public constructor(int n) { print(n); } }\n"
+            "class A extends Plain { public constructor(int n) { print(n); } }\n"
+            "class B extends Both { }\n"
+            "class C extends B { public constructor(int n) { print(n); } }\n"
+            "class D extends Missing { public constructor() { } }\n",
+            "6:17: use of undeclared type 'Missing'\n");
+    });
+
+    harness.addTest("Constructors of an imported parent, written and generated", []() {
+        TempDir dir;
+        dir.createFile("base.mt",
+            "public class Base { public constructor(int n) { print(n); } }\n"
+            "@AllArgsConstructor public class Full { protected int id; }\n"
+            "@NoArgsConstructor public class Open { public constructor(int n) { print(n); } }\n");
+        const std::string uri = UriUtils::filePathToUri(dir.path() + "/main.mt");
+        const std::string errors = errorsOf(
+            "import * from \"./base.mt\";\n"
+            "class Kid extends Base { }\n"
+            "@AllArgsConstructor class Whole extends Full { private int n; }\n"
+            "@Data class Record extends Base { private int n; public constructor() : super(1) { } }\n"
+            "class Free extends Open { }\n", uri);
+        require(errors == "2:7: Class 'Kid' needs a constructor with ': super(...)': "
+                          "'Base' has no constructor without parameters\n", errors);
     });
 
     harness.addTest("MYT-742 an import that is not at the top level", []() {

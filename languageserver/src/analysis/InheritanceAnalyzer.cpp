@@ -4,6 +4,7 @@
 #include "../DocumentManager.hpp"
 
 #include "../../../mType/analysis/AbstractMethodCheck.hpp"
+#include "../../../mType/analysis/ParentConstructorCheck.hpp"
 #include "../../../mType/ast/nodes/classes/ClassNode.hpp"
 #include "../../../mType/ast/nodes/classes/InterfaceNode.hpp"
 #include "../../../mType/ast/utils/ImportClosure.hpp"
@@ -31,6 +32,15 @@ void checkInterface(const InterfaceNode& node, const environment::Environment& e
     }
 }
 
+// A generated constructor has no place, and is left out: an imported parent is
+// not known when it is generated, so its `super(...)` may be missing here only.
+void checkConstructors(const ClassNode& node, const runtimeTypes::klass::ClassDefinition& parent,
+                       std::vector<diagnostics::Diagnostic>& out) {
+    for (const auto& error : ::analysis::ParentConstructorCheck::check(node, parent)) {
+        if (error.getLocation().isKnown()) out.push_back(diagnostics::fromException(error));
+    }
+}
+
 void checkClass(const ClassNode& node, const analysis::TypeHierarchy& hierarchy,
                 std::vector<diagnostics::Diagnostic>& out) {
     ::analysis::AbstractMethodCheck::ClassChain chain;
@@ -39,6 +49,7 @@ void checkClass(const ClassNode& node, const analysis::TypeHierarchy& hierarchy,
         return true;
     });
     if (chain.empty()) return;
+    if (node.hasParentClass() && chain.size() > 1) checkConstructors(node, *chain[1].cls, out);
 
     // The walk ends at the root, at a parent that is not known or at the limit.
     const std::string next = hierarchy.parentOf(chain.back().cls->getName());

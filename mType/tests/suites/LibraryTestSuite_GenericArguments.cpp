@@ -8,7 +8,7 @@
 // Generic library classes seen from a program compiled against the .mtcLib:
 // type arguments in overrides (MYT-732), nullable type arguments (MYT-727),
 // members Lombok generates (MYT-728), bounds (MYT-731, MYT-740). Calls of the
-// library's functions (MYT-744).
+// library's functions (MYT-744) and of its constructors through super(...).
 namespace tests::testSuite
 {
     using namespace testFramework;
@@ -87,5 +87,11 @@ namespace tests::testSuite
             "cannot assign Apple to Pear");
         add("MYT-744 Type arguments of a library function", "functionTypeArguments.mt",
             "expects LibHolder<Apple> but got LibHolder<Pear>");
+
+        add("Constructors that call a library class's constructor", "superCalls.mt", "");
+        add("Constructor without a call of a library class's constructor", "superMissing.mt",
+            "The constructor of 'Sub' needs ': super(...)' after its parameters: 'LibHolder' has no constructor");
+        add("Class without a constructor below a library class that needs arguments", "superNoConstructor.mt",
+            "Class 'Sub' needs a constructor with ': super(...)': 'LibHolder' has no constructor");
     }
 }

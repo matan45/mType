@@ -7,6 +7,11 @@
 #include <unordered_map>
 #include <vector>
 
+namespace environment
+{
+    class Environment;
+}
+
 namespace optimizer::passes::lombok
 {
     // Eligibility rules, member-existence checks, and inheritance-aware field
@@ -36,6 +41,13 @@ namespace optimizer::passes::lombok
 
         // True iff the class already declares any zero-argument constructor.
         static bool hasNoArgConstructor(const ast::ClassNode* node);
+
+        // True iff the parent must be called with `super(...)` and arguments:
+        // it has constructors, none without parameters. A parent in the
+        // registry must have its generated constructors; one that is not there
+        // can be a library's, in `environment`.
+        static bool parentNeedsArguments(const ast::ClassNode* node, const ClassRegistry& registry,
+                                         const environment::Environment& environment);
 
         // Own declared non-static fields, in declaration order.
         static std::vector<const ast::FieldNode*> collectOwnInstanceFields(

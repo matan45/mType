@@ -8,6 +8,8 @@
 #include "../../../ast/nodes/classes/MethodNode.hpp"
 #include "../shared/ClassShapePolicy.hpp"
 #include "../../../ast/GenericType.hpp"
+#include "../../../environment/Environment.hpp"
+#include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 
 #include <cstddef>
@@ -68,6 +70,19 @@ namespace optimizer::passes::lombok
             if (ctor->getParameterCount() == 0) return true;
         }
         return false;
+    }
+
+    bool LombokPolicy::parentNeedsArguments(const ast::ClassNode* node, const ClassRegistry& registry,
+                                            const environment::Environment& environment)
+    {
+        if (!node->hasParentClass()) return false;
+        const std::string name = ::types::TypeConversionUtils::extractBaseTypeName(node->getParentClassName());
+        if (const auto parent = registry.find(name); parent != registry.end())
+        {
+            return !parent->second->getConstructors().empty() && !hasNoArgConstructor(parent->second);
+        }
+        const auto library = environment.findClass(name);
+        return library && !library->hasConstructorWithoutParameters();
     }
 
     std::vector<const ast::FieldNode*>

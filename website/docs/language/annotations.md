@@ -228,6 +228,11 @@ print(p1.equals(p2));   // true — structural equality
 print(p1.toString());   // Pair(a=1, b=2)
 ```
 
+That constructor calls no constructor of a parent class. In a class whose parent
+has only constructors with parameters it is left out when the class has another
+one, written or from `@AllArgsConstructor` or `@Builder`; without another one it
+is a compile error.
+
 `equals`/`hashCode` are produced by the structural-equality optimizer pass, so
 two instances with equal fields compare equal and hash alike (suitable for
 `HashMap`/`HashSet` keys). Both must be of the same class: an object never equals
