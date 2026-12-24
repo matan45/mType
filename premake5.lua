@@ -672,6 +672,9 @@ project "mtype-language-server-lib"
       "mType/vm/compiler/validation/DefiniteAssignmentPass.cpp",
       "mType/vm/compiler/validation/DefiniteAssignmentPass_Flow.cpp",
 
+      -- Duplicate case labels, shared the same way.
+      "mType/vm/compiler/validation/DuplicateCaseCheck.cpp",
+
       "mType/environment/registry/FunctionDefinition.cpp",
       "mType/environment/registry/VariableDefinition.cpp",
       "mType/environment/registry/ClassDefinition.cpp",

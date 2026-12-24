@@ -4,6 +4,7 @@
 #include <vector>
 #include "CaseSubject.hpp"
 #include "StatementCleanup.hpp"
+#include "../validation/DuplicateCaseCheck.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../constants/SecurityConstants.hpp"
 #include "../../../ast/nodes/expressions/StringNode.hpp"
@@ -62,6 +63,7 @@ namespace vm::compiler::visitors
         // Compile switch expression
         node->getExpression()->accept(ctx.visitor);
         CaseSubject(ctx, node).requireComparable(labelsOf(*node));
+        validation::DuplicateCaseCheck::requireDistinct(*node);
 
         // The cases share one scope.
         ctx.variableTracker.beginScope();

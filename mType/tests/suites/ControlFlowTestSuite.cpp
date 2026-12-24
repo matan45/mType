@@ -634,5 +634,37 @@ namespace tests::testSuite
         addMtcRoundTripTest("String Switch Scope (.mtc)", passPath + "stringSwitchScope.mt");
         addTestFromFile("Variable Of A String Switch After It", errorPath + "stringSwitchVariableAfter.mt",
                         TestType::ERROR_EXPECTED, "Variable 'n' is not defined");
+
+        addDuplicateCaseTests();
+    }
+
+    void ControlFlowTestSuite::addDuplicateCaseTests()
+    {
+        const std::string passPath = "mType/tests/testFiles/controlFlow/pass/";
+        const std::string errorPath = "mType/tests/testFiles/controlFlow/error/";
+
+        addOutputVerificationTest("Case Labels That Are No Duplicates", passPath + "caseLabelsNotDuplicates.mt");
+        const auto addDuplicate = [&](const std::string& name, const std::string& file, const std::string& error) {
+            addTestFromFile(name, errorPath + file, TestType::ERROR_EXPECTED, file + error);
+        };
+        const std::string label = "Duplicate case label: the case on ";
+        addDuplicate("Switch With A Duplicate Int Label", "switchDuplicateInt.mt",
+                     ":6:10: " + label + "line 4, column 10 has the same value");
+        addDuplicate("Switch With A Duplicate String Label", "switchDuplicateString.mt",
+                     ":5:14: " + label + "line 3, column 14 has the same value");
+        addDuplicate("Switch With A Duplicate Negative Label", "switchDuplicateNegative.mt",
+                     ":5:10: " + label + "line 3, column 10 has the same value");
+        addDuplicate("Switch With Equal Int And Float Labels", "switchDuplicateIntAndFloat.mt",
+                     ":5:10: " + label + "line 4, column 10 has the same value");
+        addDuplicate("Switch With A Duplicate Null Label", "switchDuplicateNull.mt",
+                     ":4:10: " + label + "line 3, column 10 has the same value");
+        addDuplicate("Switch With A Second Default", "switchDuplicateDefault.mt",
+                     ":4:5: Duplicate 'default': the first one is on line 2, column 5");
+        addDuplicate("Match With A Duplicate Int Pattern", "matchDuplicateInt.mt",
+                     ":3:10: " + label + "line 2, column 10 has the same value");
+        addDuplicate("Match With A Duplicate Null Pattern", "matchDuplicateNull.mt",
+                     ":5:5: " + label + "line 3, column 5 has the same value");
+        addDuplicate("Match With A Second Default", "matchDuplicateDefault.mt",
+                     ":6:13: Duplicate 'default': the first one is on line 5, column 13");
     }
 }

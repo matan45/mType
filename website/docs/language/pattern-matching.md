@@ -32,7 +32,7 @@ match (s) {
 
 ## Value and null patterns
 
-An arm can also name a value or `null`. Values compare as the labels of a [`switch`](control-flow.md#switch--case--default) do: a box matches the primitive that it holds, and a value that could never match is a compile error.
+An arm can also name a value or `null`. Values compare as the labels of a [`switch`](control-flow.md#switch--case--default) do: a box matches the primitive that it holds, and a value that could never match is a compile error, as are two literals with one value, a second `case null` and a second `default`.
 
 ```mtype
 match (count) {              // Int? count
