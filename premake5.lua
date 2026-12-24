@@ -62,11 +62,14 @@ function useUtf8CodePage()
 end
 
 
--- For every executable that compiles mType source. Unoptimized code takes up to
--- eight times the native stack for one level of a syntax tree: the tallest tree
--- the parser accepts (constants::security::MAX_SYNTAX_TREE_HEIGHT) needs up to
--- 6 MB, and Windows gives a program 1 MB.
-function reserveDebugStack()
+-- For every executable that compiles or runs mType source; Windows gives a
+-- program 1 MB. Release: 8 MB as on Linux and macOS, for recursion through
+-- native code (toString() in a concatenation, reflection). Debug: unoptimized
+-- code takes up to eight times the stack for one level of a syntax tree, 6 MB
+-- for the tallest one (constants::security::MAX_SYNTAX_TREE_HEIGHT).
+function reserveNativeStack()
+   filter { "system:windows", "configurations:Release" }
+      linkoptions { "/STACK:8388608" }
    filter { "system:windows", "configurations:Debug" }
       linkoptions { "/STACK:16777216" }
    filter {}
@@ -384,7 +387,7 @@ project "mType"
    location "mType"
    commonConfig()
    useUtf8CodePage()
-   reserveDebugStack()
+   reserveNativeStack()
 
    includedirs { "vendor/asmjit" }
    defines { "ASMJIT_STATIC" }
@@ -395,9 +398,7 @@ project "mType"
    -- case at the link step.
    filter "system:windows"
       links { "winhttp", "ws2_32" }
-      -- 8 MB as on Linux and macOS; the default of 1 MB ends a recursion through
-      -- native code (toString() in a concatenation, reflection) at about 150 levels.
-      linkoptions { "/ignore:4006", "/STACK:8388608" }
+      linkoptions { "/ignore:4006" }
    filter "system:linux or system:macosx"
       links { "curl" }
    filter {}
@@ -438,6 +439,7 @@ project "mtype-launcher"
    location "mType"
    commonConfig()
    useUtf8CodePage()
+   reserveNativeStack()
 
    -- Output to the same directory as mType.exe so --build --exe can find it
    targetdir "bin/mType/%{cfg.buildcfg}/%{cfg.platform}"
@@ -448,7 +450,7 @@ project "mtype-launcher"
    -- See comment on mType project above.
    filter "system:windows"
       links { "winhttp", "ws2_32" }
-      linkoptions { "/ignore:4006", "/STACK:8388608" }
+      linkoptions { "/ignore:4006" }
    filter "system:linux or system:macosx"
       links { "curl" }
    filter {}
@@ -487,6 +489,7 @@ project "mtype-launcher-gui"
    location "mType"
    commonConfig()
    useUtf8CodePage()
+   reserveNativeStack()
 
    targetdir "bin/mType/%{cfg.buildcfg}/%{cfg.platform}"
 
@@ -495,7 +498,7 @@ project "mtype-launcher-gui"
 
    filter "system:windows"
       links { "winhttp", "ws2_32" }
-      linkoptions { "/ignore:4006", "/STACK:8388608", "/SUBSYSTEM:WINDOWS", "/ENTRY:mainCRTStartup" }
+      linkoptions { "/ignore:4006", "/SUBSYSTEM:WINDOWS", "/ENTRY:mainCRTStartup" }
    filter "system:linux or system:macosx"
       links { "curl" }
    filter {}
@@ -748,7 +751,7 @@ project "mtype-language-server"
    location "languageserver"
    lspCommonConfig()
    useUtf8CodePage()
-   reserveDebugStack()
+   reserveNativeStack()
 
    files { "languageserver/main.cpp" }
 
@@ -763,7 +766,7 @@ project "mtype-language-server-tests"
    location "languageserver"
    lspCommonConfig()
    useUtf8CodePage()
-   reserveDebugStack()
+   reserveNativeStack()
 
    includedirs { "languageserver/tests" }
 
