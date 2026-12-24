@@ -57,6 +57,7 @@ namespace services
 
         importManager->setSearchPaths(importConfig.searchPaths);
         importManager->setPathAliases(importConfig.aliases);
+        importManager->shareParsedFiles(importConfig.parsedFiles);
 
         // Anchor imports in the main file to its own resolved location.
         std::string canonicalPath = std::filesystem::canonical(sourceFile).string();

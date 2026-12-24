@@ -66,11 +66,6 @@ namespace environment::registry
         }
     }
 
-    bool ClassRegistry::wouldCreateCycle(const std::string& childName, const std::string& parentName) const
-    {
-        return inheritanceTracker->wouldCreateCycle(childName, parentName);
-    }
-
     std::vector<std::shared_ptr<ClassDefinition>> ClassRegistry::getInheritanceChain(const std::string& className) const
     {
         return inheritanceTracker->getInheritanceChain(className);

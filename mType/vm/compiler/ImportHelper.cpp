@@ -2,20 +2,6 @@
 
 namespace vm::compiler
 {
-    std::vector<ast::ImportNode*> ImportHelper::programLevelImports(ast::ASTNode* file) const
-    {
-        std::vector<ast::ImportNode*> imports;
-        const auto* program = dynamic_cast<const ast::ProgramNode*>(file);
-        if (!program) return imports;
-        for (const auto& statement : program->getStatements())
-        {
-            // Library imports are resolved by LibraryLinker at project build time.
-            auto* import = dynamic_cast<ast::ImportNode*>(statement.get());
-            if (import && !import->isLibraryImport()) imports.push_back(import);
-        }
-        return imports;
-    }
-
     void ImportHelper::collectExportedSymbols(ast::ASTNode* ast,
                                              const std::string& filePath,
                                              std::shared_ptr<environment::registry::ExportRegistry> exportRegistry)

@@ -267,25 +267,17 @@ bool ImportResolver::mergeImport(const ImportSpec& spec, const std::string& from
 
 bool ImportResolver::mergeFile(const std::string& path, MergeTarget& target,
                                std::unordered_set<std::string>& visited) {
-    // Mark before recursing so import cycles terminate.
-    if (!visited.insert(path).second) {
+    bool complete = true;
+    forEachImportedFile(path, visited, [&](const std::string&, const FileEntry* entry) {
+        complete = entry && entry->selfComplete && complete;
+        if (!entry) return true; // unreadable or unparsable: merge the others
+        analysis::registerAll(*entry->env, *target.env);
+        for (const auto& [name, location] : entry->locations) {
+            target.locations[name] = location;
+        }
+        target.typeNames.insert(entry->typeNames.begin(), entry->typeNames.end());
         return true;
-    }
-    const FileEntry* entry = loadEntry(path);
-    if (!entry) {
-        return false; // unreadable or unparsable
-    }
-
-    analysis::registerAll(*entry->env, *target.env);
-    for (const auto& [name, location] : entry->locations) {
-        target.locations[name] = location;
-    }
-    target.typeNames.insert(entry->typeNames.begin(), entry->typeNames.end());
-
-    bool complete = entry->selfComplete;
-    for (const auto& nested : entry->nestedImports) {
-        complete = mergeFile(nested.path, target, visited) && complete;
-    }
+    });
     return complete;
 }
 
@@ -364,28 +356,13 @@ std::optional<std::unordered_set<std::string>> ImportResolver::visibleNamesThrou
     }
     std::unordered_set<std::string> names;
     std::unordered_set<std::string> visited{normalizePath(fromFilePath)};
-    if (!collectVisibleNames(path, names, visited)) {
-        return std::nullopt;
-    }
-    return names;
-}
-
-bool ImportResolver::collectVisibleNames(const std::string& path, std::unordered_set<std::string>& names,
-                                         std::unordered_set<std::string>& visited) {
-    if (!visited.insert(path).second) {
-        return true;  // already counted (or the importing file itself)
-    }
-    const FileEntry* entry = loadEntry(path);
-    if (!entry || !entry->selfComplete || entry->closureOpaque) {
-        return false;
-    }
-    names.insert(entry->declaredNames.begin(), entry->declaredNames.end());
-    for (const auto& nested : entry->nestedImports) {
-        if (!collectVisibleNames(nested.path, names, visited)) {
-            return false;
-        }
-    }
-    return true;
+    bool certain = true;
+    forEachImportedFile(path, visited, [&](const std::string&, const FileEntry* entry) {
+        certain = entry && entry->selfComplete && !entry->closureOpaque;
+        if (certain) names.insert(entry->declaredNames.begin(), entry->declaredNames.end());
+        return certain;
+    });
+    return certain ? std::optional(std::move(names)) : std::nullopt;
 }
 
 std::string ImportResolver::resolveTarget(const std::string& fromFilePath,

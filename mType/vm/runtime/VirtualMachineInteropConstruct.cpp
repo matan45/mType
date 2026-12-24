@@ -115,6 +115,7 @@ namespace vm::runtime
         auto instance = typeBindings.empty()
             ? value::ObjectInstancePool::getInstance().acquire(classDef)
             : value::ObjectInstancePool::getInstance().acquire(classDef, typeBindings);
+        instance->initializeFields();
 
         // MYT-570: every JIT NEW_OBJECT / NEW_STACK of a HashMap or HashSet
         // (non-trivial constructors, so never the JIT construction cache)
@@ -139,7 +140,6 @@ namespace vm::runtime
         if (constructor->isTrivialConstructor())
         {
             const auto& indexed = constructor->getTrivialFieldIndexAssignments();
-            instance->ensureFieldVector();
             for (const auto& [fieldIdx, paramIdx] : indexed)
             {
                 if (paramIdx < args.size())
@@ -281,8 +281,8 @@ namespace vm::runtime
         {
             auto* raw = value::ObjectInstancePool::getInstance()
                             .acquireRaw(classDef, genericTypeBindings);
+            raw->initializeFields();
             const auto& indexed = constructor->getTrivialFieldIndexAssignments();
-            raw->ensureFieldVector();
             for (const auto& [fieldIdx, paramIdx] : indexed)
             {
                 if (paramIdx < args.size())
@@ -303,12 +303,13 @@ namespace vm::runtime
             return value::makeStackObjectValue(raw);
         }
 
-        // Default-ctor (no params, no explicit ctor): instance with no
-        // initialisation — promote to STACK_OBJECT for the same workload class.
+        // Default-ctor (no params, no explicit ctor): promote to STACK_OBJECT
+        // for the same workload class.
         if (!constructor && args.empty() && classDef->getConstructors().empty())
         {
             auto* raw = value::ObjectInstancePool::getInstance()
                             .acquireRaw(classDef, genericTypeBindings);
+            raw->initializeFields();
             if (!callStack.back().tryPushStackObject(raw))
             {
                 value::ObjectInstancePool::getInstance().releaseRaw(raw);

@@ -90,8 +90,8 @@ namespace reflection
         static bool isSameOrSubclass(const ClassPtr& cls, const runtimeTypes::klass::ClassDefinition* ancestor);
 
     private:
-        // The class plus ClassDefinition's 20 ancestors.
-        static constexpr size_t MAX_CHAIN = 21;
+        // The class and all its ancestors.
+        static constexpr size_t MAX_CHAIN = 1 + constants::security::MAX_INHERITANCE_DEPTH;
 
         // The class and its ancestors, nearest first (bounded depth).
         static std::vector<ClassPtr> chainOf(const ClassPtr& cls);

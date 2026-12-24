@@ -13,6 +13,8 @@ namespace services
 {
     using namespace ast;
 
+    class ParsedFiles;
+
     class ImportManager
     {
     private:
@@ -28,6 +30,9 @@ namespace services
 
         // Cache parsed ASTs
         std::unordered_map<std::string, std::unique_ptr<ASTNode>> astCache;
+
+        // Where the trees come from; null: this manager parses for itself.
+        std::shared_ptr<ParsedFiles> parsedFiles;
 
         // Original base directory (never changes after initialization)
         std::string baseDirectory;
@@ -140,6 +145,9 @@ namespace services
         
         // Parse and cache AST only (no evaluation) - for clean architecture
         ASTNode* parseAndCacheAST(const std::string& rawPath);
+
+        // Takes the parsed files from a build that compiles several scripts.
+        void shareParsedFiles(std::shared_ptr<ParsedFiles> shared);
 
         // Clear import cache (useful for REPL or hot reload)
         void clearCache();

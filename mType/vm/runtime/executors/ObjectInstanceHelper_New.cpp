@@ -328,7 +328,7 @@ namespace vm::runtime
         // so that an exception thrown inside the ctor body still releases
         // the slot via ExceptionHandler's frame-teardown path.
         auto* raw = value::ObjectInstancePool::getInstance().acquireRaw(classDef, genericTypeBindings);
-        initializeObjectFields(raw, classDef);
+        raw->initializeFields();
         utils::NativeStoreAttacher::attachIfEligible(
             raw, baseClassName, genericTypeBindings, args.span(), classRegistry);
 

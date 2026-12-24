@@ -2,6 +2,8 @@
 
 #include "MemberHits.hpp"
 
+#include "../../../mType/constants/SecurityConstants.hpp"
+
 #include <functional>
 #include <memory>
 #include <optional>
@@ -60,10 +62,8 @@ namespace mtype::lsp::analysis
     class TypeHierarchy
     {
     public:
-        // MYT-425 AC. Deliberately looser than the engine's 20-level lookup
-        // guard (ClassDefinition MAX_INHERITANCE_DEPTH) — the LSP must not
-        // hide members of a deep-but-valid hierarchy the parser accepted.
-        static constexpr int kMaxDepth = 32;
+        // As deep as the compiler lets a hierarchy be.
+        static constexpr int kMaxDepth = static_cast<int>(constants::security::MAX_INHERITANCE_DEPTH);
 
         // Return false to stop the walk.
         using ClassVisitor = std::function<bool(const ClassLink&)>;

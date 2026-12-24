@@ -303,11 +303,6 @@ namespace services
         if (environment)
         {
             environment->cleanupUnusedInterfaces();
-            auto interfaceRegistry = environment->getInterfaceRegistry();
-            if (interfaceRegistry)
-            {
-                interfaceRegistry->clearValidationCache();
-            }
         }
     }
 
