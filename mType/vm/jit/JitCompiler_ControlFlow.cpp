@@ -63,7 +63,7 @@ namespace vm::jit
             flushAllHints(s);
             const SlotType type = popType(s);
             s.stackDepth--;
-            if (!s.usesBoxedTypes || !isBoxedSlotType(type)) return;
+            if (!isBoxedSlotType(type)) return;
 
             const int32_t slotOffset = static_cast<int32_t>(s.stackDepth * JitEmissionState::VALUE_SIZE);
             Label isNull = cc.new_label();

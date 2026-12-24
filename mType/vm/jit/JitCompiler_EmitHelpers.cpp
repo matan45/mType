@@ -256,6 +256,8 @@ namespace vm::jit
                 case OpCode::INVOKE_BOOL_EQUALS:
                 case OpCode::INVOKE_STRING_LENGTH: case OpCode::INVOKE_STRING_CONCAT:
                 case OpCode::INVOKE_STRING_EQUALS: case OpCode::INVOKE_STRING_IS_EMPTY:
+                // Its operand is an object or null.
+                case OpCode::JUMP_IF_NULL:
                     return true;
                 default: break;
             }
