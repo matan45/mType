@@ -179,9 +179,6 @@ namespace vm::compiler
         functionRegistrar.validateThrowAnnotations(root);
         interfaceRegistrar.validateThrowAnnotations(root);  // MYT-651
 
-        const auto files = ast::utils::collectProgramClosure(dynamic_cast<ast::ProgramNode*>(root));
-        declaredFiles = {files.begin(), files.end()};
-
         // Create implicit "main" function frame for global scope so global-scope
         // variables can be tracked and captured by lambdas.
         context.functionFrameManager.enterFunctionFrame("",

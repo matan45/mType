@@ -95,6 +95,7 @@ Functions may share a name with a library's. A call in the program runs the prog
 - The path string is resolved against the project's import search paths (`<importPaths>` in `.mtproj`).
 - The default search root is the project's source directory; `lib/...` paths resolve against the bundled standard library.
 - Imports always target a single `.mt` file. There are no package-style multi-file imports.
+- An import stands at the top level of its file. Inside a function, a branch or a block it is an error: `import is only allowed at the top level of a file`.
 
 - The one import the compiler adds itself is that of `lib/reflect`, for a program that calls `getClass()`: see [Reflection](../stdlib/reflect.md#getclass-without-an-import).
 

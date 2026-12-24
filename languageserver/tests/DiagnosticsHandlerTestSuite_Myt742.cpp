@@ -86,9 +86,14 @@ void registerMyt742DiagnosticsTests(LspTestHarness& harness) {
     harness.addTest("MYT-742 abstract methods of an imported class", []() {
         TempDir dir;
         dir.createFile("shape.mt", "public abstract class Shape { public abstract function area(): float; }\n");
-        const std::string uri = UriUtils::pathToUri(dir.path() + "/main.mt");
+        const std::string uri = UriUtils::filePathToUri(dir.path() + "/main.mt");
         const std::string errors = errorsOf("import * from \"./shape.mt\";\nclass Dot extends Shape { }\n", uri);
         require(errors == "2:7: Concrete class 'Dot' must implement all abstract methods: area\n", errors);
+    });
+
+    harness.addTest("MYT-742 an import that is not at the top level", []() {
+        requireErrors("function f(): int {\n    import * from \"./shape.mt\";\n    return 1;\n}\n",
+                      "2:5: import is only allowed at the top level of a file\n");
     });
 
     harness.addTest("MYT-742 types with 100 levels above them are silent", []() {
