@@ -7,16 +7,14 @@
 #include <memory>
 #include "../../value/ValueType.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
+#include "JitCallSites.hpp"
 #include "JitContext.hpp"
+#include "JitEntry.hpp"
 #include "ProgramFunctionKey.hpp"
 #include <asmjit/x86.h>
 
 namespace vm::jit
 {
-    // Signature of a JIT-compiled function:
-    // Takes a JitContext pointer, returns a Value via the context's stack
-    using JitFunction = void(*)(JitContext*);
-
     // Phase 2: per-index cache entry — pairs the JIT-compiled function
     // pointer with a pre-interned frame-name handle so the nested-dispatch
     // hot path skips both the name hashmap and the per-call internFrameName
@@ -61,7 +59,17 @@ namespace vm::jit
         }
 
         // Store a compiled function. The code is already added to the JitRuntime.
-        void store(uint32_t programId, const std::string& functionName, JitFunction code);
+        void store(uint32_t programId, const std::string& functionName, JitFunction code, JitCallSites sites);
+
+        // MYT-743: the calls `code` makes, for a stack trace; null when it is
+        // not one of ours.
+        const JitCallSites* callSitesOf(JitFunction code) const;
+
+        // Runs `code` (see JitEntry). Through runCompiled (JitActivation.hpp).
+        void enter(JitFunction code, JitContext& context, const void* const*& returnSlot) const
+        {
+            entry(&context, code, &returnSlot);
+        }
 
         // Phase 2: populate the index-keyed slot alongside the name-keyed
         // hashmap. frameName should be pre-interned on the owning program
@@ -127,7 +135,11 @@ namespace vm::jit
         void releaseRetired();
 
     private:
+        void release(JitFunction code);
+
         asmjit::JitRuntime runtime;
+        JitEntry entry = nullptr;  // made with the first code
+        std::unordered_map<const void*, JitCallSites> callSites;
         std::unordered_map<ProgramFunctionKey, JitFunction, ProgramFunctionHash, ProgramFunctionEqual> cache;
         std::vector<JitFunction> retired;
         std::unordered_map<uint32_t, std::vector<JitIndexedEntry>> byIndex;

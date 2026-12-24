@@ -1,4 +1,5 @@
 #include "JitHelpers.hpp"
+#include "JitActivation.hpp"
 #include "../runtime/utils/NullCheckUtils.hpp"
 #include "../runtime/utils/ErrorLocationHelper.hpp"
 #include "JitHelpers_Objects.hpp"
@@ -190,7 +191,7 @@ namespace vm::jit
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 
@@ -209,12 +210,7 @@ namespace vm::jit
 
         if (ctx->vm->getJitNativeDepth() >= vm::runtime::VirtualMachine::MAX_JIT_NATIVE_DEPTH)
         {
-            try {
-                throw errors::RuntimeException(
-                    "JIT: native recursion depth exceeded in direct function dispatch");
-            } catch (...) {
-                ctx->pendingException = std::current_exception();
-            }
+            raisePendingException(ctx, "JIT: native recursion depth exceeded in direct function dispatch");
             return;
         }
 
@@ -244,9 +240,9 @@ namespace vm::jit
 
         ctx->vm->incrementJitNativeDepth();
         try {
-            fn(&nestedCtx);
+            runCompiled(fn, nestedCtx);
         } catch (...) {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
         ctx->vm->decrementJitNativeDepth();
         ctx->vm->popCallStack();

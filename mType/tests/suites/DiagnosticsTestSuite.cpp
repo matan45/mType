@@ -718,13 +718,13 @@ namespace tests::testSuite
                     "Always mode should emit at least one ANSI escape");
             });
 
-        addCallbackTest("renderer: missing source line falls back gracefully", "",
+        addCallbackTest("renderer: a place without its source has no snippet", "",
             [](ScriptAPI&) {
-                // Don't publish anything for this filename — the renderer
-                // should print "<source unavailable>" rather than crashing.
+                // Nothing is published for this filename, as in a built
+                // program without its sources.
                 auto diag = diagnostics::DiagnosticBuilder(diagnostics::codes::TypeGeneric)
                     .withMessage("type error")
-                    .withPrimary(errors::SourceLocation("never_published.mt", 42, 7))
+                    .withPrimary(errors::SourceLocation("never_published.mt", 42, 7), "expected int")
                     .build();
 
                 std::ostringstream out;
@@ -734,10 +734,10 @@ namespace tests::testSuite
                 diagnostics::DiagnosticRenderer(opts).render(diag);
                 const std::string output = out.str();
 
-                require(output.find("<source unavailable>") != std::string::npos,
-                    "should fall back to <source unavailable>");
-                require(output.find("--> never_published.mt:42:7") != std::string::npos,
-                    "arrow line should still appear");
+                require(output.find("--> never_published.mt:42:7 (expected int)\n") != std::string::npos,
+                    "the label should follow the place, got: " + output);
+                require(output.find("|") == std::string::npos && output.find("^") == std::string::npos,
+                    "no line of a snippet should appear, got: " + output);
             });
 
         addCallbackTest("renderer: diagnostic without location skips snippet block", "",

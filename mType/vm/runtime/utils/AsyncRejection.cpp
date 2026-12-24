@@ -51,7 +51,7 @@ namespace vm::runtime::utils
             }
         }
         auto promise = std::make_shared<value::PromiseValue>();
-        promise->rejectWithException(e.getExceptionValue(), e.getExceptionTypeName(), text);
+        promise->rejectWithException(e.getExceptionValue(), e.getExceptionTypeName(), text, e.getLocation());
         return value::Value(std::move(promise));
     }
 
@@ -71,6 +71,6 @@ namespace vm::runtime::utils
         std::string trace = "  at " + raised->getLocation().toString() + "\n";
         for (const auto& call : raised->getStackTrace()) trace += call + "\n";
         value::asObject(instance->value)->setField("stackTrace", trace);
-        promise.rejectWithException(instance->value, instance->className, error.what());
+        promise.rejectWithException(instance->value, instance->className, error.what(), raised->getLocation());
     }
 }

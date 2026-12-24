@@ -2,7 +2,6 @@
 
 #include <string>
 
-#include "ErrorLocationHelper.hpp"
 #include "FrameTrace.hpp"
 #include "../../../errors/RuntimeException.hpp"
 #include "../../../errors/UserException.hpp"
@@ -30,27 +29,23 @@ namespace vm::runtime::utils
         }
     }
 
-    void throwUserValue(const VirtualMachine& vm,
-                        const bytecode::BytecodeProgram* program,
-                        std::size_t instructionPointer,
-                        const value::Value& exceptionValue)
+    void throwUserValue(const VirtualMachine& vm, const value::Value& exceptionValue)
     {
-        const FrameTrace trace(vm, program, instructionPointer);
+        const FrameTrace trace(vm);
         const auto throwLocation = trace.place().value_or(errors::SourceLocation());
 
         // Only Exception objects (or subclasses) can be thrown.
         if (!value::isObject(exceptionValue))
         {
-            ErrorLocationHelper::throwErrorAt<errors::RuntimeException>(program, instructionPointer,
-                "Only classes that inherit from Exception can be thrown");
+            throw errors::RuntimeException("Only classes that inherit from Exception can be thrown", throwLocation);
         }
 
         const auto& objInstance = value::asObject(exceptionValue);
         if (objInstance && !inheritsFromException(objInstance->getClassDefinition()))
         {
-            ErrorLocationHelper::throwErrorAt<errors::RuntimeException>(program, instructionPointer,
-                "Can only throw objects that inherit from Exception class, got: "
-                + objInstance->getClassDefinition()->getName());
+            throw errors::RuntimeException("Can only throw objects that inherit from Exception class, got: "
+                                               + objInstance->getClassDefinition()->getName(),
+                                           throwLocation);
         }
 
         std::string typeName = objInstance ? objInstance->getTypeName() : "Exception";
@@ -62,15 +57,12 @@ namespace vm::runtime::utils
         throw errors::UserException(exceptionValue, typeName, throwLocation);
     }
 
-    void rethrowUserValue(const VirtualMachine& vm,
-                          const bytecode::BytecodeProgram* program,
-                          std::size_t instructionPointer,
-                          const value::Value& exceptionValue)
+    void rethrowUserValue(const VirtualMachine& vm, const value::Value& exceptionValue)
     {
         auto place = FrameTrace::thrownAt(exceptionValue);
         if (!place)
         {
-            place = FrameTrace(vm, program, instructionPointer).place();
+            place = FrameTrace(vm).place();
         }
         // Without an exception class in the program the value is no object
         // (throwAwaitRejection).

@@ -9,6 +9,7 @@
 #include "JitCallerClass.hpp"
 #include "JitCodeCache.hpp"
 #include "JitHelpers.hpp"
+#include "JitPlaceNotes.hpp"
 #include "../bytecode/OpCode.hpp"
 #include "../optimization/InlineAnalysis.hpp"
 #include "../optimization/analysis/DataFlowAnalyzer.hpp"
@@ -192,6 +193,7 @@ namespace vm::jit
     {
         (void)stackBaselineIdx;
         auto& cc = s.cc;
+        noteInlinedCallee(s);
 
         // Push the callee's owner class onto ctx->inlinedCallingClassNames so
         // private/protected field-access checks inside the inlined body are

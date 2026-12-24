@@ -70,7 +70,8 @@ namespace vm::runtime
 
             auto* lambdaMetadata = target.program->getFunctionMeta(lambda->functionName);
             CallFrame frame;
-            frame.returnAddress = interopReturnAddress(entry, lambdaMetadata && lambdaMetadata->isAsync);
+            frame.startedNatively = lambdaMetadata && lambdaMetadata->isAsync;
+            frame.returnAddress = interopReturnAddress(entry, frame.startedNatively);
             frame.frameBase = frameBase;
             frame.localBase = frameBase;
             // MYT-197: copy the lambda's 4-byte handle; fall back to an

@@ -4,6 +4,7 @@
 #include <sstream>
 #include <variant>
 #include <vector>
+#include "JitActivation.hpp"
 #include "JitCodeCache.hpp"
 #include "JitMethodAccess.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
@@ -83,7 +84,7 @@ namespace vm::jit
         nestedCtx.icTable = ctx->icTable;
         nestedCtx.callingFunction = frameName;
 
-        jitFn(&nestedCtx);
+        runCompiled(jitFn, nestedCtx);
         ctx->vm->decrementJitNativeDepth();
         ctx->vm->popCallStack();
 
@@ -194,7 +195,7 @@ namespace vm::jit
             // Function-level JIT bodies have no implicit pendingException check
             // between opcodes, so each helper's entry-check short-circuits until
             // the body returns and executeCallWithJit rethrows.
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 
@@ -354,7 +355,7 @@ namespace vm::jit
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 
@@ -411,7 +412,7 @@ namespace vm::jit
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 

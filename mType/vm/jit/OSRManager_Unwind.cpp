@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <iostream>
 #include <typeinfo>
+#include "JitActivation.hpp"
 #include "JitHelpers.hpp"
 #include "../runtime/VirtualMachine.hpp"
 #include "../../value/ValueShim.hpp"
@@ -77,7 +78,7 @@ namespace vm::jit
         {
             {
                 const RunningLoop running(runningLoops);
-                func(&jitCtx);
+                runCompiled(func, jitCtx);
             }
 
             if (jitCtx.pendingException)

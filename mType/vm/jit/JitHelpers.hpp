@@ -38,6 +38,14 @@ namespace vm::jit
     // often compiled code asks the (process-wide) GC whether to collect.
     extern size_t g_jit_gc_poll_counter;
 
+    // For the catch (...) of a helper: compiled code cannot be unwound, so the
+    // exception waits in ctx->pendingException until it has returned. An error
+    // that has no place or trace yet gets them here, while the calls inside of
+    // the compiled code can still be read (MYT-743).
+    void keepPendingException(JitContext* ctx);
+    // The same for a RuntimeException(message) of the helper's own.
+    void raisePendingException(JitContext* ctx, const std::string& message);
+
     // MYT-613 (JitHelpers_OSR.cpp): true when compiled code may test
     // ctx->pendingException by reading its first word.
     bool pendingExceptionReadsAsFirstWord();
@@ -144,7 +152,7 @@ namespace vm::jit
     };
     int64_t jit_raise_runtime_error(JitContext* ctx, uint64_t ip, uint32_t kind);
     // MYT-625: THROW of the boxed Value at `exception`; always returns kJitFault.
-    int64_t jit_throw_value(JitContext* ctx, const value::Value* exception, uint64_t ip);
+    int64_t jit_throw_value(JitContext* ctx, const value::Value* exception);
     // At every exit of a compiled async function: a script exception still
     // pending becomes the function's result, a rejected promise, as in the
     // interpreter. Other pending exceptions (an AWAIT deopt) stay pending.

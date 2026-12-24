@@ -28,6 +28,7 @@ namespace vm::jit {
     class JitCodeCache;
     class JitCompiler;
     class OSRManager;
+    struct JitActivation;
 }
 
 // Forward declarations for inline caching
@@ -139,6 +140,9 @@ namespace vm::runtime
             value::Value exceptionValue;
             std::string exceptionTypeName;
             std::string errorMessage;
+            std::optional<errors::SourceLocation> thrownAt;
+
+            static PendingAwaitRejection of(const value::PromiseValue& promise);
         };
         std::optional<PendingAwaitRejection> pendingAwaitRejection;
 
@@ -184,7 +188,8 @@ namespace vm::runtime
         std::optional<PendingAwaitRejection> interopPendingRejection;
 
         // MYT-644: throws what an `await` of a rejected promise raises, as a
-        // user exception located at the AWAIT (`awaitIP` in `prog`). A
+        // user exception located where it was thrown, or at the AWAIT
+        // (`awaitIP` in `prog`) when no code threw it. A
         // rejection that carries only a message (a native's reject(text), a
         // task that failed in C++) gets a RuntimeException instance with that
         // message: without an object no `catch` could match it.
@@ -238,6 +243,7 @@ namespace vm::runtime
         std::unique_ptr<vm::jit::OSRManager> osrManager;
         bool jitEnabled;
         size_t jitNativeDepth = 0;  // Tracks JIT native recursion depth to prevent C++ stack overflow
+        const vm::jit::JitActivation* activation = nullptr;  // see getActivation
 
         // Cycle-prevention flag: set while runJitMiniInterpret is draining a
         // frame on behalf of a JIT-helper fallback (callFunctionFromJit /
@@ -859,6 +865,11 @@ namespace vm::runtime
         }
         void incrementJitNativeDepth() { ++jitNativeDepth; }
         void decrementJitNativeDepth() { --jitNativeDepth; }
+
+        // MYT-743: the compiled code entered last that still runs; null when
+        // none does. Set by jit::runCompiled only.
+        const vm::jit::JitActivation* getActivation() const { return activation; }
+        void setActivation(const vm::jit::JitActivation* entered) { activation = entered; }
 
         // MYT-207: byte offset of jitNativeDepth so JIT-emitted code can
         // inline the depth-guard cmp + inc/dec without paying a cc.invoke

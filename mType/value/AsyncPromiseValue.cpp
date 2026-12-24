@@ -160,7 +160,8 @@ namespace value
         }
     }
 
-    void AsyncPromiseValue::rejectWithException(const Value& exceptionVal, const std::string& typeName, const std::string& error)
+    void AsyncPromiseValue::rejectWithException(const Value& exceptionVal, const std::string& typeName, const std::string& error,
+                                                const std::optional<errors::SourceLocation>& place)
     {
         // Local storage for errors to log outside the lock
         std::vector<std::string> errorsToLog;
@@ -169,7 +170,7 @@ namespace value
             std::lock_guard<std::mutex> lock(callbackMutex);
 
             // Call parent rejectWithException() which validates state and stores exception
-            PromiseValue::rejectWithException(exceptionVal, typeName, error);
+            PromiseValue::rejectWithException(exceptionVal, typeName, error, place);
 
             // Execute all .catch() callbacks
             for (auto& callback : catchCallbacks)

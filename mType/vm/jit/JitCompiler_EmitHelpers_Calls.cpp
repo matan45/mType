@@ -5,8 +5,10 @@
 #include <cstdint>
 #include <iostream>
 #include <string>
+#include <utility>
 #include "JitCodeCache.hpp"
 #include "JitHelpers.hpp"
+#include "JitPlaceNotes.hpp"
 #include "../../value/ValueShim.hpp"
 
 namespace vm::jit
@@ -361,7 +363,8 @@ namespace vm::jit
                           JitCodeCache& codeCache, uint32_t programId, const std::string& key,
                           size_t& compileCount, size_t& bailoutCount)
     {
-        Error err = cc.finalize();
+        JitCallSites sites;
+        Error err = finalizeWithCallSites(cc, code, sites);
         if (err != Error::kOk)
         {
             std::cerr << "[JIT] finalize failed for '" << key << "': "
@@ -380,7 +383,7 @@ namespace vm::jit
             return false;
         }
 
-        codeCache.store(programId, key, fn);
+        codeCache.store(programId, key, fn, std::move(sites));
         compileCount++;
         return true;
     }

@@ -231,6 +231,9 @@ namespace vm::runtime
         static constexpr size_t kStackObjectScopeStackCap = 8;
         std::array<uint16_t, kStackObjectScopeStackCap> stackObjectScopeStack{};
         uint8_t stackObjectScopeDepth = 0;
+        // MYT-743: the host or the event loop runs this call: the frame below
+        // is not its caller, and a stack trace names no place.
+        bool startedNatively = false;
         std::shared_ptr<BytecodeLambda> originatingLambda;  // If this frame is for a lambda, reference to it (for debugging)
         std::string definingClassName;           // Class that defines the method (for access control in inheritance)
         std::shared_ptr<SharedStackFrame> sharedFrame;  // Shared frame for closure capture (if this function creates lambdas)

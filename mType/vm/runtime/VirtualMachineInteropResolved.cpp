@@ -89,6 +89,7 @@ namespace vm::runtime
         // instruction pointer back), so the address only shows in stack
         // traces: see the callers.
         frame.returnAddress = returnAddress;
+        frame.startedNatively = target.isAsync;
         frame.frameBase = frameBase;
         frame.localBase = frameBase;
         frame.functionName = target.frameName;

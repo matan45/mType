@@ -9,12 +9,12 @@ namespace vm::runtime
     {
         const value::Value exceptionValue = context.stackManager->pop();
         // MYT-625: one implementation, shared with the JIT's jit_throw_value.
-        utils::throwUserValue(*vm, context.program, context.instructionPointer, exceptionValue);
+        utils::throwUserValue(*vm, exceptionValue);
     }
 
     void ExceptionExecutor::handleRethrow(const bytecode::BytecodeProgram::Instruction& /*instr*/)
     {
         const value::Value exceptionValue = context.stackManager->pop();
-        utils::rethrowUserValue(*vm, context.program, context.instructionPointer, exceptionValue);
+        utils::rethrowUserValue(*vm, exceptionValue);
     }
 }

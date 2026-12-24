@@ -662,5 +662,6 @@ namespace tests::testSuite
         }
 
         setupTraceTests();
+        setupTraceParityTests();
     }
 }
