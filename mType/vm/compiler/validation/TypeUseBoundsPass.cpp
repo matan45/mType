@@ -1,5 +1,4 @@
 #include "TypeUseBoundsPass.hpp"
-#include <unordered_set>
 #include <utility>
 #include "../analysis/AstChildren.hpp"
 #include "../../../ast/GenericType.hpp"
@@ -42,9 +41,9 @@ namespace vm::compiler::validation
 
     void TypeUseBoundsPass::requireBounds(const environment::Environment& environment, ast::ASTNode* root)
     {
-        TypeUseBoundsPass pass(environment, [](const types::BoundViolation& violation,
+        TypeUseBoundsPass pass(environment, [](const types::TypeArgumentViolation& violation,
                                                const ast::SourceLocation& location) {
-            throw errors::TypeException(violation.message(), location);
+            throw errors::TypeException(violation.message, location);
         }, [](const std::string& name, const ast::SourceLocation& location) {
             throw errors::TypeException("Class or interface '" + name +
                                         "' not found. Did you forget to import it?", location);
@@ -229,16 +228,9 @@ namespace vm::compiler::validation
     void TypeUseBoundsPass::enterParameters(const std::vector<ast::GenericTypeParameter>& parameters,
                                             const ast::SourceLocation& location)
     {
-        std::unordered_set<std::string> declared;
         for (const auto& parameter : parameters)
         {
             const auto outer = scope.find(parameter.name);
-            if (!declared.insert(parameter.name).second)
-            {
-                // `<T extends A, T extends B>`: T has both bounds.
-                outer->second.insert(outer->second.end(), parameter.constraints.begin(), parameter.constraints.end());
-                continue;
-            }
             replaced.emplace_back(parameter.name,
                                   outer == scope.end() ? std::nullopt : std::make_optional(outer->second));
             scope[parameter.name] = parameter.constraints;

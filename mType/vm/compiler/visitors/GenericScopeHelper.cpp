@@ -91,21 +91,19 @@ namespace vm::compiler::visitors
 
     namespace
     {
-        // Adds the bounds of `name`, if the list declares it. Several bounds
-        // are written by repeating the parameter: `<T extends A, T extends B>`.
+        // Sets `out` to the bounds of `name`, if the list declares it.
         bool collectConstraints(const std::vector<ast::GenericTypeParameter>& params, const std::string& name,
                                 std::vector<std::string>& out)
         {
-            bool declared = false;
             for (const auto& p : params)
             {
                 if (p.name == name)
                 {
-                    declared = true;
-                    out.insert(out.end(), p.constraints.begin(), p.constraints.end());
+                    out = p.constraints;
+                    return true;
                 }
             }
-            return declared;
+            return false;
         }
     }
 

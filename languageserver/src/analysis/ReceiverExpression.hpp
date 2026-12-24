@@ -21,11 +21,13 @@ namespace mtype::lsp::analysis
     // when given (the caret's CompletionScope, MYT-427), else against
     // `documentAst` (the last good parse) at the cursor.
     //
-    // Returns the full type spelling ("Int", "Box<Int>", "Foo[]"), or "" when
-    // the text isn't exactly one expression or its type can't be resolved.
+    // Returns the full spelling of the type its members are looked up on
+    // ("Int", "Box<Int>", "Foo[]"), of several for a type parameter with
+    // several bounds (ReceiverTypeResolver::memberTypes). Empty when the text
+    // isn't exactly one expression or its type can't be resolved.
     // Side-effect free: the scratch Lexer's SourceFileCache entry (published
     // by the Lexer constructor) is dropped before returning.
-    std::string resolveReceiverExpressionType(
+    std::vector<std::string> resolveReceiverExpressionTypes(
         const std::string& expressionText,
         const std::shared_ptr<environment::Environment>& environment,
         const std::vector<std::unique_ptr<ast::ASTNode>>* documentAst,

@@ -60,8 +60,8 @@ types::UnifiedTypePtr ReceiverTypeResolver::resolveMethodCall(
     if (!env_) return nullptr;
     const auto scope = node.getIsStaticCall() ? analysis::MemberScope::Static
                                               : analysis::MemberScope::Instance;
-    return methodReturnType(*env_, resolveTypeName(node.getObject()), node.getMethodName(),
-                            scope, node.getArguments().size());
+    return methodReturnType(*env_, resolveTypeName(node.getObject(), node.getMethodName()),
+                            node.getMethodName(), scope, node.getArguments().size());
 }
 
 // `Cls::m()` parses as a FunctionCallNode named "Cls::m" (ExpressionParser

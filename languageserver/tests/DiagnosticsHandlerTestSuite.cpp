@@ -14,6 +14,7 @@
 #include "../../mType/environment/registry/ClassRegistry.hpp"
 #include "TestFixtures.hpp"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -398,7 +399,8 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
             + "print(Child::nope); Named n = c; print(n.count);\n"                        // 15
             + "function <T extends Base> f(T t): int { return t.nope; }\n"                // 16
             + "function g(Object o): int { return o.count; }\n"                           // 17
-            + "print(\"abc\".length);\n");                                                // 18
+            + "print(\"abc\".length);\n"                                                 // 18
+            + "function <T extends Base, T extends Named> h(T? t): int { return t?.nope; }\n"); // 19
         for (const char* expected : {
                  "10: cannot find field 'nope' on class 'Base'",
                  "12: cannot find field 'nope' on class 'Child'",
@@ -409,7 +411,8 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
                  "15: Field 'count' not found: 'Named' is an interface, which has no fields",
                  "16: Field 'nope' not found on type parameter 'T' (bound: Base)",
                  "17: cannot find field 'count' on class 'Object'",
-                 "18: cannot find field 'length' on class 'String'"}) {
+                 "18: cannot find field 'length' on class 'String'",
+                 "19: Field 'nope' not found on type parameter 'T' (bound: Base & Named)"}) {
             require(text.find(expected) != std::string::npos, std::string("expected '") + expected + "', got: " + text);
         }
     });
@@ -419,6 +422,7 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
             + "Child c = new Child();\n"
             + "print(c.count); print(c.total); c.count = Base::total; print(Child::total);\n"
             + "function <T extends Base> f(T t): int { return t.count; }\n"
+            + "function <T extends Named, T extends Base> second(T t): int { return t.count; }\n"
             + "function <T> size(T t): int { return t.length; }\n"
             + "function g(Object o): int { return o.length; }\n"
             + "Missing m = null; print(m.nope);\n"
@@ -441,6 +445,33 @@ void DiagnosticsHandlerTestSuite::registerTests(LspTestHarness& harness) {
             + "class FigBox extends Box<Fig> { }\n"
             + "class Open<U extends Named> extends Box<U> { private Box<Fig?>? inner; }\n");
         require(text.find("does not satisfy") == std::string::npos, "unexpected: " + text);
+    });
+
+    harness.addTest("MYT-740 a wrong number of type arguments is reported at each place", []() {
+        const std::string text = diagnosticsOf(std::string(kBounded)
+            + "class Two extends Box<Fig, Fig> { }\n"
+            + "class Shelf { private Named<Fig>? named; private Box<Fig>? box; }\n"
+            + "function f(Object o): bool { return o isClassOf Box<Fig, Fig>; }\n");
+        const std::string wrong = "Class 'Box' expects 1 type argument(s) but 2 provided";
+        require(text.find("5: " + wrong) != std::string::npos, "extends clause not reported: " + text);
+        require(text.find("6: Interface 'Named' is not generic but used with type arguments") != std::string::npos,
+            "field type not reported: " + text);
+        require(text.find("7: " + wrong) != std::string::npos, "isClassOf not reported: " + text);
+        require(std::count(text.begin(), text.end(), '\n') == 3, "unexpected: " + text);
+    });
+
+    harness.addTest("MYT-740 several bounds make one type parameter", []() {
+        const std::string text = diagnosticsOf(std::string(kBounded)
+            + "interface Sized { function size(): int; }\n"
+            + "class Both<T extends Named, T extends Sized> { private Both<T>? next; }\n"
+            + "class Shelf { private Both<Fig>? figs; }\n");
+        require(text == "7: Type argument 'Fig' of 'Both<Fig>' does not satisfy 'T extends Sized'\n",
+            "unexpected: " + text);
+    });
+
+    harness.addTest("MYT-740 a type parameter declared twice is reported", []() {
+        const std::string text = diagnosticsOf("class Pair<K, K> { }\n");
+        require(text.find("1: Type parameter 'K' is declared twice.") == 0, "unexpected: " + text);
     });
 
     harness.addTest("MYT-731 bounds are not checked while an import is unresolved", []() {

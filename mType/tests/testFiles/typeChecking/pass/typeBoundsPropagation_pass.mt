@@ -162,7 +162,7 @@ function main(): void {
     print("Entity from wrapper: " + entityWrapper.unwrap().describe());
 
     // Test repository with multiple bound propagation
-    Repository<Entity,Entity> entityRepo = new Repository<Entity,Entity>(10);
+    Repository<Entity> entityRepo = new Repository<Entity>(10);
     entityRepo.add(entity1);
     entityRepo.add(entity2);
 
@@ -179,7 +179,7 @@ function main(): void {
     }
 
     // Test with derived type (Document extends Entity)
-    Repository<Document,Document> docRepo = new Repository<Document,Document>(10);
+    Repository<Document> docRepo = new Repository<Document>(10);
     docRepo.add(doc1);
     docRepo.add(doc2);
 
@@ -196,10 +196,10 @@ function main(): void {
     }
 
     // Test generic function with propagated bounds
-    print(processEntity<Entity,Entity>(entity1));
-    print(processEntity<Entity,Entity>(entity2));
-    print(processEntity<Document,Document>(doc1));
-    print(processEntity<Document,Document>(doc2));
+    print(processEntity<Entity>(entity1));
+    print(processEntity<Entity>(entity2));
+    print(processEntity<Document>(doc1));
+    print(processEntity<Document>(doc2));
 
     print("Type constraint propagation test completed successfully");
 }

@@ -28,3 +28,14 @@ class LibCrate<T> { private T item; private Apple? note; }
 // MYT-731
 interface LibNamed { function name(): string; }
 class LibBounded<T extends LibNamed> { public T? item; public constructor() { } }
+
+// MYT-740
+interface LibSized { function size(): int; }
+class LibBoth<T extends LibNamed, T extends LibSized> {
+    public T item;
+    public constructor(T item) { this.item = item; }
+    public function <U extends LibNamed, U extends LibSized> join(U other): string {
+        return this.item.name() + other.size();
+    }
+}
+function <T extends LibNamed, T extends LibSized> libDescribe(T one): string { return one.name() + one.size(); }

@@ -18,6 +18,7 @@
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../environment/registry/InterfaceDefinition.hpp"
 #include "../../../types/TypeConversionBridge.hpp"
+#include <algorithm>
 #include <stdexcept>
 
 namespace vm::compiler::registration
@@ -142,6 +143,7 @@ namespace vm::compiler::registration
 
         auto interfaceDef = describeInterface(interfaceNode);
         interfaceDef->setOrigin(origin);  // MYT-556
+        rejectShadowingTypeParameters(interfaceNode);
         rejectSameArityOverloads(interfaceNode, *interfaceDef);
         ::validation::AnnotationValidator::validateInterfaceAnnotations(*interfaceDef, environment);  // MYT-545
 
@@ -238,6 +240,25 @@ namespace vm::compiler::registration
             }
         }
         return interfaceDef;
+    }
+
+    void InterfaceRegistrar::rejectShadowingTypeParameters(ast::nodes::classes::InterfaceNode* interfaceNode)
+    {
+        const auto& own = interfaceNode->getGenericParameters();
+        for (const auto& method : interfaceNode->getMethods()) {
+            const auto* functionNode = dynamic_cast<ast::FunctionNode*>(method.get());
+            if (!functionNode) continue;
+            for (const auto& parameter : functionNode->getGenericTypeParameters()) {
+                if (std::find(own.begin(), own.end(), parameter) != own.end()) {
+                    throw errors::TypeException(
+                        "Method generic type parameter '" + parameter.name +
+                        "' shadows interface-level type parameter with the same name. "
+                        "Use a different name to avoid confusion.",
+                        parameter.location
+                    );
+                }
+            }
+        }
     }
 
     // MYT-581: an interface may overload a method name by parameter count only.

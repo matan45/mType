@@ -969,7 +969,8 @@ std::vector<DocumentManager::SymbolInfo> DocumentManager::getDocumentSymbols(con
     return symbols;
 }
 
-std::string DocumentManager::getVariableType(const std::string& uri, const std::string& varName, int line) const {
+std::string DocumentManager::getVariableType(const std::string& uri, const std::string& varName, int line,
+                                             const std::string& member) const {
     auto doc = getDocument(uri);
     if (!doc || !doc->isParsed) {
         return "";
@@ -979,9 +980,9 @@ std::string DocumentManager::getVariableType(const std::string& uri, const std::
     // Route through the same AST-based ReceiverTypeResolver used by F12 /
     // hover so all four LSP paths agree on what a name's type is.
     ReceiverTypeResolver resolver(doc->environment, &doc->ast, line, /*cursorCol*/ 0);
-    // MYT-533 — every caller looks members up on the result (signature help,
-    // references), so a `T` variable erases to its bound.
-    auto ut = resolver.eraseTypeParameter(resolver.lookupVariableType(varName));
+    // MYT-533 — `member` is looked up on the result, so a `T` variable erases
+    // to its bound.
+    auto ut = resolver.eraseTypeParameter(resolver.lookupVariableType(varName), member);
     if (!ut) return "";
     // Mirror the legacy callers' expectation of an unwrapped base class name
     // (they each strip outer `<...>` themselves; arrays are unwrapped here).

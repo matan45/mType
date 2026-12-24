@@ -7,7 +7,7 @@
 
 // Generic library classes seen from a program compiled against the .mtcLib:
 // type arguments in overrides (MYT-732), nullable type arguments (MYT-727),
-// members Lombok generates (MYT-728), bounds (MYT-731).
+// members Lombok generates (MYT-728), bounds (MYT-731, MYT-740).
 namespace tests::testSuite
 {
     using namespace testFramework;
@@ -61,5 +61,10 @@ namespace tests::testSuite
         add("MYT-731 Bound of a library class satisfied", "boundSatisfied.mt", "");
         add("MYT-731 Bound of a library class violated", "boundViolated.mt",
             "Type argument 'Apple' of 'LibBounded<Apple>' does not satisfy 'T extends LibNamed'");
+        add("MYT-740 Several bounds of a library type parameter", "severalBounds.mt", "");
+        add("MYT-740 Second bound of a library class violated", "severalBoundsViolated.mt",
+            "Type argument 'Label' of 'LibBoth<Label>' does not satisfy 'T extends LibSized'");
+        add("MYT-740 Wrong number of type arguments for a library class", "typeArgumentCount.mt",
+            "Class 'LibBounded' expects 1 type argument(s) but 2 provided");
     }
 }

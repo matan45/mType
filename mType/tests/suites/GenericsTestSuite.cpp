@@ -419,7 +419,8 @@ namespace tests::testSuite
                     "Type argument 'Item' of 'SortedList<Item>' does not satisfy 'T extends Comparable<T>'");
         addTestFromFile("Constraint Multiple Interfaces",
                     errorPath + "constraintMultipleInterfaces.mt",
-                    TestType::ERROR_EXPECTED);
+                    TestType::ERROR_EXPECTED,
+                    "Several bounds are written one after the other: <T extends A, T extends B>.");
         addTestFromFile("Constraint Static Method Violation",
                     errorPath + "constraintStaticMethodViolation.mt",
                     TestType::ERROR_EXPECTED);
@@ -550,7 +551,8 @@ namespace tests::testSuite
                     TestType::ERROR_EXPECTED);
         addTestFromFile("Multiple Constraints Error",
                     errorPath + "multipleConstraintsError.mt",
-                    TestType::ERROR_EXPECTED);
+                    TestType::ERROR_EXPECTED,
+                    "Several bounds are written one after the other: <T extends A, T extends B>.");
 
         // === GENERIC INHERITANCE WITH SUPER ERROR TESTS ===
         // These tests verify that generic type parameters are correctly enforced with super
@@ -1173,6 +1175,51 @@ namespace tests::testSuite
                         errorPath + "typeParameterMethodArity.mt",
                         TestType::ERROR_EXPECTED,
                         "Method 'speak' on type parameter 'T' (bound: Animal) does not take 0 argument(s)");
+
+        // === MYT-740: `<T extends A, T extends B>` is one type parameter ===
+        addOutputVerificationTest("MYT-740 Several Bounds, One Type Parameter",
+                        passPath + "severalBoundsOneParameter.mt");
+        addMtcRoundTripTest("MYT-740 Several Bounds, One Type Parameter (.mtc)",
+                        passPath + "severalBoundsOneParameter.mt");
+        const std::string twice = "Type parameter 'T' is declared twice. "
+                                  "Several bounds are written one after the other: <T extends A, T extends B>.";
+        addTestFromFile("MYT-740 Duplicate Type Parameter",
+                        errorPath + "duplicateTypeParameter.mt", TestType::ERROR_EXPECTED, twice);
+        addTestFromFile("MYT-740 Duplicate Type Parameter: No Second Bound",
+                        errorPath + "duplicateTypeParameterUnbounded.mt", TestType::ERROR_EXPECTED, twice);
+        addTestFromFile("MYT-740 Duplicate Type Parameter: Not Adjacent",
+                        errorPath + "duplicateTypeParameterNotAdjacent.mt", TestType::ERROR_EXPECTED, twice);
+        addTestFromFile("MYT-740 Duplicate Type Parameter: Same Bound",
+                        errorPath + "duplicateTypeParameterSameBound.mt", TestType::ERROR_EXPECTED, twice);
+        addTestFromFile("MYT-740 Several Bounds: The Second Violated",
+                        errorPath + "severalBoundsSecondViolated.mt", TestType::ERROR_EXPECTED,
+                        "Type argument 'Tag' of 'Both<Tag>' does not satisfy 'T extends Sized'");
+        addTestFromFile("MYT-740 Several Bounds: Two Type Arguments",
+                        errorPath + "severalBoundsTwoArguments.mt", TestType::ERROR_EXPECTED,
+                        "Class 'Both' expects 1 type argument(s) but 2 provided");
+        addTestFromFile("MYT-740 Several Bounds: Circular Second Bound",
+                        errorPath + "severalBoundsCircular.mt", TestType::ERROR_EXPECTED,
+                        "Circular dependency detected in generic type parameter 'T'");
+        addTestFromFile("MYT-740 Interface Method Shadows A Type Parameter",
+                        errorPath + "interfaceMethodShadowsTypeParameter.mt", TestType::ERROR_EXPECTED,
+                        "Method generic type parameter 'T' shadows interface-level type parameter");
+
+        // The number of type arguments was checked in `new` and implements only.
+        addTestFromFile("MYT-740 Type Argument Count: Variable",
+                        errorPath + "typeArgumentCountVariable.mt", TestType::ERROR_EXPECTED,
+                        "Class 'Box' expects 1 type argument(s) but 2 provided");
+        addTestFromFile("MYT-740 Type Argument Count: Interface Parameter",
+                        errorPath + "typeArgumentCountInterface.mt", TestType::ERROR_EXPECTED,
+                        "Interface 'Map' expects 2 type argument(s) but 1 provided");
+        addTestFromFile("MYT-740 Type Argument Count: Nested In A Field",
+                        errorPath + "typeArgumentCountNested.mt", TestType::ERROR_EXPECTED,
+                        "Class 'Box' expects 1 type argument(s) but 2 provided");
+        addTestFromFile("MYT-740 Type Argument Count: Not Generic",
+                        errorPath + "typeArgumentCountNotGeneric.mt", TestType::ERROR_EXPECTED,
+                        "Class 'Apple' is not generic but used with type arguments");
+        addTestFromFile("MYT-740 Type Argument Count: Extends",
+                        errorPath + "typeArgumentCountExtends.mt", TestType::ERROR_EXPECTED,
+                        "Class 'Box' expects 1 type argument(s) but 2 provided");
 
         // === MYT-732: overrides compared with their type arguments ===
         addOutputVerificationTest("MYT-732 Overrides With Type Arguments Are Dispatched",

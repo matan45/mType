@@ -15,6 +15,7 @@
 #include "../../../mType/environment/registry/ClassDefinition.hpp"
 
 #include <iterator>
+#include <string>
 #include <unordered_set>
 #include <utility>
 
@@ -33,7 +34,7 @@ namespace mtype::lsp
         // shape kept (`Box<Int>`, `Foo[]`), so TypeHierarchy binds T and
         // arrays list `length` instead of their element's members (MYT-496).
         // `this` / `super` depend on the cursor's enclosing class.
-        std::string resolveTargetType(
+        std::vector<std::string> resolveTargetTypes(
             const Document& doc,
             const TypeHierarchy& hierarchy,
             const std::string& objectName,
@@ -41,13 +42,13 @@ namespace mtype::lsp
             bool isStaticAccess,
             const std::string& enclosingClass)
         {
-            if (isStaticAccess) return TypeHierarchy::baseName(objectName);
-            if (objectName == "this") return enclosingClass;
-            if (objectName == "super") return hierarchy.superTypeOf(enclosingClass);
+            if (isStaticAccess) return {TypeHierarchy::baseName(objectName)};
+            if (objectName == "this") return {enclosingClass};
+            if (objectName == "super") return {hierarchy.superTypeOf(enclosingClass)};
             if (!doc.isParsed) return {};
             const ReceiverTypeResolver resolver(doc.environment, &doc.ast, line, /*cursorCol*/ 0);
-            // MYT-533 — `item.` on a `T item` lists the bound's members.
-            return analysis::typeNameOf(resolver.eraseTypeParameter(resolver.lookupVariableType(objectName)));
+            // MYT-533 — `item.` on a `T item` lists the bounds' members.
+            return resolver.memberTypeNames(resolver.lookupVariableType(objectName));
         }
 
         CompletionItem buildMethodItem(
@@ -178,12 +179,12 @@ namespace mtype::lsp
         // access context use its exact enclosing class rather than a regex.
         const ReceiverTypeResolver resolver(env, &context.parse.roots,
                                             position.line, position.character, &context.scope);
-        const std::string type = analysis::receiverTypeName(receiver, resolver);
-        if (type.empty()) return std::nullopt;
+        const auto types = analysis::receiverTypeNames(receiver, resolver);
+        if (types.empty() || types.front().empty()) return std::nullopt;
 
         const auto* cls = context.scope.enclosingClass;
-        return getMembersOfType(uri, type, /*typeArgs*/ {}, receiver.isStatic,
-                                cls ? cls->getClassName() : std::string{}, &context);
+        return completeMembersOfAll(*doc, uri, TypeHierarchy(*env), types,
+                                    cls ? cls->getClassName() : std::string{}, receiver.isStatic, context.overlayId);
     }
 
     std::vector<CompletionItem> MemberCompletionProvider::getBareMemberCompletions(
@@ -217,9 +218,9 @@ namespace mtype::lsp
         // by name through TypeHierarchy (the LSP never links parents).
         const TypeHierarchy hierarchy(*doc->environment);
         const std::string enclosingClass = internal::inferEnclosingClass(doc->content, line);
-        const std::string varType = resolveTargetType(
+        const auto varTypes = resolveTargetTypes(
             *doc, hierarchy, objectName, line, isStaticAccess, enclosingClass);
-        return completeMembersOf(*doc, uri, hierarchy, varType, enclosingClass, isStaticAccess);
+        return completeMembersOfAll(*doc, uri, hierarchy, varTypes, enclosingClass, isStaticAccess);
     }
 
     std::optional<std::vector<CompletionItem>> MemberCompletionProvider::getChainedMemberCompletions(
@@ -233,14 +234,34 @@ namespace mtype::lsp
         // MYT-496 — `b.get().`, `apples[0].`, `h.apple.`: type the receiver
         // expression the way hover does (ReceiverTypeResolver), against the
         // last good parse.
-        const std::string varType = analysis::resolveReceiverExpressionType(
+        const auto varTypes = analysis::resolveReceiverExpressionTypes(
             expressionText, doc->environment, doc->isParsed ? &doc->ast : nullptr,
             position.line, position.character, /*scope*/ nullptr);
-        if (varType.empty()) return std::nullopt;
+        if (varTypes.empty() || varTypes.front().empty()) return std::nullopt;
 
         const TypeHierarchy hierarchy(*doc->environment);
         const std::string enclosingClass = internal::inferEnclosingClass(doc->content, position.line);
-        return completeMembersOf(*doc, uri, hierarchy, varType, enclosingClass, /*isStaticAccess*/ false);
+        return completeMembersOfAll(*doc, uri, hierarchy, varTypes, enclosingClass, /*isStaticAccess*/ false);
+    }
+
+    std::vector<CompletionItem> MemberCompletionProvider::completeMembersOfAll(
+        const Document& doc,
+        const std::string& uri,
+        const TypeHierarchy& hierarchy,
+        const std::vector<std::string>& varTypes,
+        const std::string& enclosingClass,
+        bool isStaticAccess,
+        std::uint64_t overlayId)
+    {
+        std::vector<CompletionItem> items;
+        std::unordered_set<std::string> offered;
+        for (const auto& varType : varTypes) {
+            for (auto& item : completeMembersOf(doc, uri, hierarchy, varType, enclosingClass, isStaticAccess,
+                                                overlayId)) {
+                if (offered.insert(std::to_string(item.kind) + item.label).second) items.push_back(std::move(item));
+            }
+        }
+        return items;
     }
 
     std::vector<CompletionItem> MemberCompletionProvider::completeMembersOf(

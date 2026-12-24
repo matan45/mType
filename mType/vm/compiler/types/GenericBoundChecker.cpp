@@ -19,18 +19,12 @@ namespace vm::compiler::types
         }
     }
 
-    std::string BoundViolation::message() const
-    {
-        return "Type argument '" + argument + "' of '" + type + "' does not satisfy '" + parameter + " extends " +
-               bound + "'";
-    }
-
     GenericBoundChecker::GenericBoundChecker(const environment::Environment& environment)
         : environment(environment), projector(environment)
     {
     }
 
-    std::optional<BoundViolation> GenericBoundChecker::check(const std::string& type, const Scope& scope) const
+    std::optional<TypeArgumentViolation> GenericBoundChecker::check(const std::string& type, const Scope& scope) const
     {
         const std::string element = TypeConversionUtils::arrayElementTypeName(type);
         const auto arguments = substitution.extractTypeArguments(element);
@@ -66,15 +60,19 @@ namespace vm::compiler::types
         return std::nullopt;
     }
 
-    std::optional<BoundViolation> GenericBoundChecker::checkArguments(
+    std::optional<TypeArgumentViolation> GenericBoundChecker::checkArguments(
         const std::string& type, const std::vector<std::string>& arguments, const Scope& scope) const
     {
         const std::string baseName = substitution.extractBaseTypeName(type);
-        const auto* parameters = parametersOf(baseName);
-        const auto bindings = projector.bindParameters(baseName, arguments);
-        if (!parameters || !bindings)
+        const auto* parameters = scope.count(baseName) == 0 ? parametersOf(baseName) : nullptr;
+        if (!parameters)
         {
-            return std::nullopt; // unknown type, or a wrong number of arguments
+            return std::nullopt; // unknown type
+        }
+        const auto bindings = projector.bindParameters(baseName, arguments);
+        if (!bindings)
+        {
+            return wrongCount(baseName, parameters->size(), arguments.size());
         }
         for (size_t i = 0; i < arguments.size(); ++i)
         {
@@ -83,11 +81,25 @@ namespace vm::compiler::types
                 std::unordered_set<std::string> visited;
                 if (!satisfies(arguments[i], substitution.resolveGenericType(bound, *bindings), scope, visited))
                 {
-                    return BoundViolation{arguments[i], type, (*parameters)[i].name, bound};
+                    return TypeArgumentViolation{"Type argument '" + arguments[i] + "' of '" + type +
+                                                 "' does not satisfy '" + (*parameters)[i].name + " extends " + bound +
+                                                 "'"};
                 }
             }
         }
         return std::nullopt;
+    }
+
+    TypeArgumentViolation GenericBoundChecker::wrongCount(const std::string& baseName, size_t expected,
+                                                          size_t provided) const
+    {
+        const std::string type = (environment.findClass(baseName) ? "Class '" : "Interface '") + baseName + "'";
+        if (expected == 0)
+        {
+            return {type + " is not generic but used with type arguments"};
+        }
+        return {type + " expects " + std::to_string(expected) + " type argument(s) but " + std::to_string(provided) +
+                " provided"};
     }
 
     const std::vector<ast::GenericTypeParameter>* GenericBoundChecker::parametersOf(const std::string& baseName) const
