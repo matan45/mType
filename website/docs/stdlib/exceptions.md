@@ -88,6 +88,14 @@ error[MT-E5003]: uncaught exception of type 'RuntimeException': count is negativ
 
 A run-time error of the VM (a division by zero, a stack overflow) is reported the same way, and so is an error in a compiled program (`--compile`, `--build --exe`), which names the source files it was built from. `getStackTrace()` gives a caught exception's calls as text.
 
+An exception that `await` passes on is reported where it was thrown. The last line of its trace has the place of the `await`:
+
+```text
+         awaited at orders.mt:21:5
+```
+
+The trace is the same whether the JIT compiled the code or not; [Reference / Limitations](../reference/limitations.md) has the two exceptions.
+
 ## Network Exceptions
 
 `lib/net/exceptions/` provides network-specific subclasses:

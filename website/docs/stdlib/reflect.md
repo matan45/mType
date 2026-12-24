@@ -499,7 +499,7 @@ The target runs in the program that holds it, so reflection works across a `.mtc
 
 `Method.invoke`, `Constructor.newInstance`, `Field.get` and `Field.set` are `final`. When the receiver's static type is `Method`, `Constructor` or `Field`, the compiler calls the engine function behind each one directly, so the call pushes no frame of its own and costs about a third less. The behaviour is the same, including a null receiver (`NullPointerException`: "Cannot call method 'invoke' on null object"). It shows in two places:
 
-- A stack trace has no `Method::invoke` or `Constructor::newInstance` line. The invoked method's own line names the line of the reflective call instead, where it used to show a meaningless location. Under the JIT a frame's line is approximate, as for any call from compiled code.
+- A stack trace has no `Method::invoke` or `Constructor::newInstance` line. The invoked method's own line names the line of the reflective call instead, where it used to show a meaningless location.
 - A debugger does not step into `Class.mt` for these calls.
 
 ## Arrays
