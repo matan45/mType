@@ -163,6 +163,7 @@ namespace tests::testSuite
         setupFormatV16Tests();
         setupFormatV19Tests();
         setupFormatV20Tests();
+        setupDamagedFileTests();
         setupMainExtendsLibTests();
         setupWaitTests();
         setupGenericArgumentTests();
@@ -170,6 +171,7 @@ namespace tests::testSuite
         setupSharedProgramTests();
         setupCachedSiteTests();
         setupFieldAccessTests();
+        setupOldObjectTests();
         setupStaticFieldTests();
         setupAsyncUnloadTests();
         setupLoadInitializerTests();
@@ -180,6 +182,8 @@ namespace tests::testSuite
         setupProcessStateTests();
         setupWorkerThreadTests();
         setupNetErrorTests();
+        setupLargeDeclarationTests();
+        setupBuildParsingTests();
         setupTypeSignatureTests();
         setupDependencyResolverTests();
         setupMtcLibBuilderTests();
@@ -376,6 +380,7 @@ namespace tests::testSuite
                 replacement.push_back(r);
                 prog.replaceInstructions(2, 2, replacement);
                 prog.updateFunctionOffsets(2 + 2, -1);
+                prog.patchJump(0, 5);  // as the optimizer does; a loaded file is checked
 
                 // In-memory invariant: instructionCount == number of
                 // instructions actually living in [startOffset, startOffset+count).
@@ -574,6 +579,7 @@ namespace tests::testSuite
                 // Wipe the entire body — replace 3 instructions with none.
                 prog.replaceInstructions(1, 3, {});
                 prog.updateFunctionOffsets(1 + 3, -3);
+                prog.patchJump(0, 1);
                 require(prog.getInstructionCount() == 2,
                     "Array should be JUMP + HALT only");
 
@@ -712,6 +718,7 @@ namespace tests::testSuite
                 two[1].opcode = OpCode::NOP;
                 prog.replaceInstructions(2, 1, two);
                 prog.updateFunctionOffsets(2 + 1, +1);
+                prog.patchJump(0, 5);
 
                 require(prog.getInstructionCount() == 6, "array grew by 1");
 
@@ -1115,7 +1122,7 @@ namespace tests::testSuite
                 // Verify header
                 require(std::memcmp(deserialized.header.magic, "MTCLIB", 6) == 0,
                     "Magic should be MTCLIB");
-                require(deserialized.header.version == 1, "Version should be 1");
+                require(deserialized.header.version == 2, "Version should be 2");
 
                 // Verify metadata
                 requireEq("testlib", deserialized.metadata.name, "Library name");

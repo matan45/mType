@@ -221,8 +221,7 @@ namespace vm::jit
         static constexpr const char* kMessages[] = {
             "LT requires numeric operands", "GT requires numeric operands",
             "LE requires numeric operands", "GE requires numeric operands"};
-        ctx->pendingException = std::make_exception_ptr(
-            errors::RuntimeException(kMessages[static_cast<size_t>(numericOrder)]));
+        raisePendingException(ctx, kMessages[static_cast<size_t>(numericOrder)]);
         return kJitCompareError;
     }
 
@@ -399,7 +398,7 @@ namespace vm::jit
         {
             // Stashed, as in every helper: no exception may unwind through
             // the compiled frame.
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 }

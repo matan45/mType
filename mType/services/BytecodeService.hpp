@@ -16,12 +16,14 @@ namespace vm::runtime
 namespace services
 {
     class OptimizationService;
+    class ParsedFiles;
     class ScriptAPI;
 
     struct ImportConfig
     {
         std::vector<std::string> searchPaths;
         std::unordered_map<std::string, std::string> aliases;
+        std::shared_ptr<ParsedFiles> parsedFiles;  // of a build; else null
     };
 
     /**

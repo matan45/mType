@@ -106,8 +106,8 @@ namespace vm::compiler::visitors
         {
             expected = TypeConversionUtils::stripNullable(parameter.bind(expected));
         }
-        // Skip generic type parameters (single uppercase letters) that weren't resolved
-        if (TypeConversionUtils::isGenericTypeParameter(expected))
+        // Skip generic type parameters that weren't resolved
+        if (isTypeParameterName(expected, parameter.classTypeParameters))
         {
             return;
         }

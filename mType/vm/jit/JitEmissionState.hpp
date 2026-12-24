@@ -21,6 +21,7 @@ namespace vm::jit
 {
     class JitCodeCache;
     struct InlineDecisionCounters;
+    struct JitPlaceNote;
     namespace ic { class TypeFeedbackCollector; }
     enum class CmpOp { EQ, NE, LT, GT, LE, GE };
 
@@ -49,6 +50,10 @@ namespace vm::jit
         std::unordered_map<size_t, asmjit::Label> localJumpLabels;
         // As JitEmissionState::backwardTargets, for the callee.
         std::unordered_set<size_t> backwardTargets;
+        // MYT-743: the callee's name in a stack trace, and the call it is
+        // inlined for (noteInlinedCallee).
+        bytecode::FunctionNameHandle calleeName = bytecode::INVALID_FN_HANDLE;
+        const JitPlaceNote* calledAt = nullptr;
     };
 
     // MYT-211: virtual-register operand-stack cache. The interpreter's JIT
@@ -146,6 +151,10 @@ namespace vm::jit
         // owned by JitCompiler.
         InlineDecisionCounters* inlineDecisions = nullptr;
 
+        // Instructions of callees this body may still inline: with its own
+        // they stay near JitCompiler::MAX_COMPILED_INSTRUCTIONS.
+        size_t inlineBudget = 0;
+
         // MYT-163: name of the top-level function currently being compiled.
         // Used by InlineAnalysis::checkInlineEligibility to reject self-recursive
         // inline candidates. Empty for OSR emission (self-recursion already
@@ -203,9 +212,8 @@ namespace vm::jit
         // selfFuncCallLabel == FuncNode->label() of the currently compiling
         // function — emitted by `cc.invoke(label, ...)` in tryEmitSelfDirectCall
         // to skip jit_call_function's dispatch overhead (CallFrame push,
-        // JitContext zero-init, exception-frame setup). Tail-optimized frames
-        // do NOT appear in stack traces and recursive depth is not bounded by
-        // the CallFrame stack — same semantic for the SelfDirectCall path.
+        // JitContext zero-init, exception-frame setup). The recursive depth is
+        // not bounded by the CallFrame stack, nor is it in a tail-call loop.
         // OSR frames disable this (their func->label() points at the OSR
         // prelude, not the function prologue).
         asmjit::Label selfFuncCallLabel;
@@ -504,7 +512,9 @@ namespace vm::jit
     void emitMemoryInit(asmjit::x86::Compiler& cc, JitFrameExtent& extent,
                         asmjit::x86::Gp localsBase, asmjit::x86::Gp boxedBase);
 
-    bool finalizeAndStore(asmjit::x86::Compiler& cc, asmjit::CodeHolder& code,
-                          JitCodeCache& codeCache, uint32_t programId, const std::string& key,
-                          size_t& compileCount, size_t& bailoutCount);
+    // Allocates the registers, writes the code of `func` and stores it under
+    // `key`. NONE when that worked (JitCompiler_Finalize.cpp).
+    OSRBailoutReason finalizeAndStore(asmjit::x86::Compiler& cc, asmjit::CodeHolder& code,
+                                      asmjit::FuncNode* func, JitCodeCache& codeCache,
+                                      uint32_t programId, const std::string& key);
 }

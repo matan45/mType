@@ -20,7 +20,8 @@ namespace vm::compiler::visitors
      * includes the auto-bound parameters (`constructor(int k) {}` left k at
      * 0), and a constructor is refused when its bytecode does more than copy:
      *  - a field of the class has an initializer (`int x = 5;` was lost);
-     *  - a copy needs int -> float widening (the raw int was stored);
+     *  - a copy needs a conversion: int -> float, boxing or unboxing (the
+     *    raw int was stored);
      *  - the implicit super() runs a parent constructor that is not trivially
      *    empty (the parent's constructor body was skipped).
      * A class without constructors gets a trivially empty default one when
@@ -53,7 +54,7 @@ namespace vm::compiler::visitors
         static std::optional<Assignments> fastPathAssignments(const ast::ClassNode& classNode,
                                                               const ast::nodes::classes::ConstructorNode& ctor,
                                                               const ClassPtr& classDef);
-        static bool needsWidening(const ast::nodes::classes::ConstructorNode& ctor,
-                                  const ClassPtr& classDef, const Assignments& assignments);
+        static bool needsConversion(const ast::nodes::classes::ConstructorNode& ctor,
+                                    const ClassPtr& classDef, const Assignments& assignments);
     };
 }

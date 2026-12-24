@@ -18,6 +18,7 @@ namespace services
 {
     class ScriptInterpreter;
     class ImportManager;
+    class ParsedFiles;
 }
 
 namespace project
@@ -85,12 +86,15 @@ namespace project
         ProgressCallback progressCallback;
         std::unordered_map<std::string, std::string> workspaceAliases;
         std::vector<std::string> workspaceAdditionalRoots;
+        std::shared_ptr<services::ParsedFiles> parsedFiles;  // while build() runs
 
         // The two halves of compileToProgram. `warnings` of the parsed project
         // has those of both.
         ParsedProject parse(const ProjectConfig& config, std::shared_ptr<environment::Environment> environment);
         static vm::bytecode::BytecodeProgram compile(ParsedProject& parsed);
 
+        // One source file of build(): compiles it and counts it in `result`.
+        void buildFile(const std::string& sourceFile, const ProjectConfig& config, BuildResult& result);
         bool compileFile(const std::string& sourcePath,
                          const std::string& outputPath,
                          const ProjectConfig& config,

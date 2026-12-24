@@ -1,6 +1,9 @@
 #include "TryStatementHelper.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <string>
+#include <utility>
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -8,206 +11,159 @@
 namespace vm::compiler::visitors
 {
     TryStatementHelper::TryStatementHelper(CompilerContext& context)
-        : ctx(context)
+        : ctx(context), exits(context)
     {
     }
 
     value::Value TryStatementHelper::compileTry(ast::TryNode* node)
     {
-        // Emit TRY_BEGIN instruction
-        size_t tryBeginOffset = ctx.program.getCurrentOffset();
-        ctx.emitter.emitWithLocation(bytecode::OpCode::TRY_BEGIN, node);
-
-        // Enter exception context (tell it if there's a finally block)
-        bool hasFinally = (node->getFinallyBlock() != nullptr);
-        ctx.exceptionManager.enterTry(tryBeginOffset, hasFinally);
-
-        // Get nesting level for exception table
-        uint32_t nestingLevel = ctx.exceptionManager.getNestingLevel();
-
-        // Enter scope for try block (variables shouldn't leak to catch/finally)
-        ctx.variableTracker.beginScope();
-
-        // Compile try block
-        node->getTryBlock()->accept(ctx.visitor);
-
-        // Exit try block scope
-        ctx.variableTracker.endScope();
-        ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
-
-        // Mark end of try block
-        size_t tryEndOffset = ctx.program.getCurrentOffset();
-        ctx.exceptionManager.setTryEndOffset(tryEndOffset);
-
-        // Jump over catch blocks if no exception thrown
-        size_t endJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
-        ctx.exceptionManager.registerExitJump(endJump);
-
-        // Emit TRY_END instruction
-        ctx.emitter.emitWithLocation(bytecode::OpCode::TRY_END, node);
-
-        // Compile catch blocks and build exception table entries, collecting their IP ranges
-        bool noCatchBlocks = node->getCatchBlocks().empty();
-        std::vector<CatchBlockRange> catchRanges;
-        if (!noCatchBlocks) {
-            catchRanges = compileCatchBlocks(node->getCatchBlocks(), tryBeginOffset, tryEndOffset, nestingLevel);
+        auto* finallyBlock = dynamic_cast<ast::BlockNode*>(node->getFinallyBlock());
+        std::optional<FinallyLocals> locals;
+        std::optional<control::ExceptionContextManager::FinallyEntry> entry;
+        if (finallyBlock)
+        {
+            locals.emplace(ctx, finallyBlock);
+            entry = {locals->exit.getSlot(), locals->result.getSlot(), locals->thrown.getSlot(), {}, {}};
         }
 
-        // Compile finally block if present, passing catch ranges so finally can protect them too
-        compileFinallyBlock(dynamic_cast<ast::BlockNode*>(node->getFinallyBlock()), tryBeginOffset, tryEndOffset, nestingLevel, noCatchBlocks, catchRanges);
+        ctx.exceptionManager.enterTry({ctx.program.getCurrentOffset(),
+                                       ctx.loopManager.getCurrentStackScopeDepth(), std::move(entry)});
+        const uint32_t nestingLevel = ctx.exceptionManager.getNestingLevel();
+        ctx.emitter.emitWithLocation(bytecode::OpCode::TRY_BEGIN, node);
 
-        // Exit exception context
-        ctx.exceptionManager.exitTry();
+        std::vector<size_t> endJumps;
+        const Region body = compileInScope(node->getTryBlock());
+        compileEnd(node, endJumps);
+        ctx.emitter.emitWithLocation(bytecode::OpCode::TRY_END, node);
 
+        // Exceptions of the catch blocks run the finally block too.
+        std::vector<Region> regions{body};
+        for (const auto& clause : node->getCatchBlocks())
+        {
+            regions.push_back(compileCatch(clause.get(), body, nestingLevel));
+            compileEnd(clause.get(), endJumps);
+        }
+
+        const auto context = ctx.exceptionManager.exitTry();
+        if (finallyBlock)
+        {
+            const size_t finallyOffset = compileFinally(finallyBlock, *context.finallyEntry, *locals);
+            for (const Region& region : regions)
+            {
+                addHandler({region.start, region.end, SIZE_MAX, finallyOffset, "", nestingLevel});
+            }
+        }
+        for (const size_t jump : endJumps)
+        {
+            ctx.emitter.patchJump(jump);
+        }
         return std::monostate{};
     }
 
-    std::vector<TryStatementHelper::CatchBlockRange> TryStatementHelper::compileCatchBlocks(const std::vector<std::unique_ptr<ast::CatchNode>>& catchBlocks,
-                                                size_t tryBeginOffset, size_t tryEndOffset, uint32_t nestingLevel)
+    TryStatementHelper::Region TryStatementHelper::compileInScope(ast::ASTNode* block)
     {
-        std::vector<CatchBlockRange> catchRanges;
+        const size_t start = ctx.program.getCurrentOffset();
+        ctx.variableTracker.beginScope();
+        block->accept(ctx.visitor);
+        ctx.variableTracker.endScope();
+        ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
+        return {start, ctx.program.getCurrentOffset()};
+    }
 
-        for (const auto& catchBlock : catchBlocks) {
-            size_t catchHandlerOffset = ctx.program.getCurrentOffset();
-
-            // Validate that the catch type is Exception or inherits from Exception
-            std::string exceptionType = catchBlock->getExceptionType();
-
-            // Extract base class name from generic type (e.g., "ResultException<Int>" -> "ResultException")
-            std::string baseClassName = exceptionType;
-            size_t genericStart = exceptionType.find('<');
-            if (genericStart != std::string::npos)
-            {
-                baseClassName = exceptionType.substr(0, genericStart);
-            }
-
-            auto classRegistry = ctx.env->getClassRegistry();
-            auto exceptionClass = classRegistry->findClass(baseClassName);
-
-            if (!exceptionClass)
-            {
-                throw errors::TypeException(
-                    "Cannot catch undefined type '" + exceptionType + "'. "
-                    "Catch type must be a class that exists in the environment.",
-                    catchBlock->getLocation()
-                );
-            }
-
-            // Check if the class inherits from Exception
-            bool inheritsFromException = false;
-            auto currentClass = exceptionClass;
-            while (currentClass)
-            {
-                if (currentClass->getName() == "Exception")
-                {
-                    inheritsFromException = true;
-                    break;
-                }
-
-                // Check parent class
-                if (currentClass->hasParentClass())
-                {
-                    // MYT-498: a generic parent ("Err<Tag>") is registered as Err.
-                    currentClass = classRegistry->findClass(
-                        ::types::TypeConversionUtils::extractBaseTypeName(currentClass->getParentClassName()));
-                }
-                else
-                {
-                    break;
-                }
-            }
-
-            if (!inheritsFromException)
-            {
-                throw errors::TypeException(
-                    "Cannot catch type '" + exceptionType + "'. "
-                    "Catch blocks can only catch Exception or classes that inherit from Exception.",
-                    catchBlock->getLocation()
-                );
-            }
-
-            // Register catch handler
-            ctx.exceptionManager.registerCatchHandler(
-                exceptionType,
-                catchBlock->getVariableName(),
-                catchHandlerOffset
-            );
-
-            // Emit CATCH instruction with exception type
-            uint64_t typeIndex = static_cast<uint64_t>(ctx.program.getConstantPool().addString(exceptionType));
-            ctx.emitter.emitWithLocation(bytecode::OpCode::CATCH, typeIndex, catchBlock.get());
-
-            // Enter scope for catch variable
-            ctx.variableTracker.beginScope();
-
-            // Declare catch variable (exception is on stack)
-            // Note: Only declare in variableTracker, NOT in globalRegistry
-            // This ensures it's treated as a local variable (LOAD_LOCAL) not global (LOAD_VAR)
-            ctx.variableTracker.declareLocal(
-                catchBlock->getVariableName(),
-                value::ValueType::OBJECT,
-                catchBlock->getExceptionType()
-            );
-
-            ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
-            size_t catchVarSlot = ctx.variableTracker.getNextLocalSlot() - 1;
-
-            // Convert absolute slot to relative slot for STORE_LOCAL emission
-            size_t relativeSlot = catchVarSlot;
-            if (ctx.functionFrameManager.isInFunction()) {
-                size_t startSlot = ctx.functionFrameManager.currentFrame().localStartSlot;
-                relativeSlot = catchVarSlot - startSlot;
-            }
-
-            ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(relativeSlot), catchBlock.get());
-
-            // Build exception table entry for this catch block
-            bytecode::ExceptionTableEntry entry(
-                tryBeginOffset,                  // startIP
-                tryEndOffset,                    // endIP
-                catchHandlerOffset,              // catchIP
-                SIZE_MAX,                        // finallyIP (will be updated later if there's a finally block)
-                exceptionType,                   // exceptionType
-                nestingLevel,                    // nestingLevel
-                catchBlock->getVariableName(),   // catchVarName
-                relativeSlot                     // catchVarSlot (use relative slot)
-            );
-
-            // Add entry to appropriate exception table (function or global)
-            std::string currentFunctionName = ctx.functionFrameManager.getCurrentFunctionName();
-            if (currentFunctionName.empty()) {
-                // Global scope
-                ctx.program.getGlobalExceptionTable().addEntry(entry);
-            } else {
-                // Function scope - get function metadata and add to its exception table
-                // Note: Function is pre-registered during FunctionRegistrar phase, so it exists
-                auto* funcMetadata = const_cast<bytecode::BytecodeProgram::FunctionMetadata*>(
-                    ctx.program.getFunction(currentFunctionName)
-                );
-                if (funcMetadata) {
-                    funcMetadata->exceptionTable.addEntry(entry);
-                }
-            }
-
-            // Track start of catch body for finally exception table entries
-            size_t catchBodyStart = ctx.program.getCurrentOffset();
-
-            // Compile catch body
-            catchBlock->getBody()->accept(ctx.visitor);
-
-            // Track end of catch body
-            size_t catchBodyEnd = ctx.program.getCurrentOffset();
-            catchRanges.push_back({catchBodyStart, catchBodyEnd});
-
-            // Exit catch scope
-            ctx.variableTracker.endScope();
-            ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
-
-            // Jump to end after catch block
-            size_t catchEndJump = ctx.emitter.emitJump(bytecode::OpCode::JUMP);
-            ctx.exceptionManager.registerExitJump(catchEndJump);
+    void TryStatementHelper::compileEnd(ast::ASTNode* block, std::vector<size_t>& endJumps)
+    {
+        auto* finallyAround = ctx.exceptionManager.currentFinally();
+        if (finallyAround)
+        {
+            exits.enterFinally(*finallyAround, control::TryExit::NEXT, block);
+            return;
         }
+        endJumps.push_back(ctx.emitter.emitJump(bytecode::OpCode::JUMP));
+    }
 
-        return catchRanges;
+    TryStatementHelper::Region TryStatementHelper::compileCatch(ast::CatchNode* clause, const Region& body,
+                                                                uint32_t nestingLevel)
+    {
+        requireException(clause);
+        const std::string& exceptionType = clause->getExceptionType();
+        const size_t catchOffset = ctx.program.getCurrentOffset();
+        const auto typeIndex = static_cast<uint64_t>(ctx.program.getConstantPool().addString(exceptionType));
+        ctx.emitter.emitWithLocation(bytecode::OpCode::CATCH, typeIndex,
+                                     static_cast<uint64_t>(ctx.loopManager.getCurrentStackScopeDepth()), clause);
+
+        ctx.variableTracker.beginScope();
+        const size_t slot = declareCatchVariable(clause);
+        ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(slot), clause);
+        ctx.emitter.emitWithLocation(bytecode::OpCode::POP, clause);
+
+        const size_t start = ctx.program.getCurrentOffset();
+        clause->getBody()->accept(ctx.visitor);
+        const size_t end = ctx.program.getCurrentOffset();
+
+        ctx.variableTracker.endScope();
+        ctx.globalRegistry.removeVariablesOutOfScope(ctx.variableTracker.getCurrentScopeDepth());
+        addHandler({body.start, body.end, catchOffset, SIZE_MAX, exceptionType, nestingLevel,
+                    clause->getVariableName(), slot});
+        return {start, end};
+    }
+
+    // The type of a catch clause is Exception or inherits from it.
+    void TryStatementHelper::requireException(ast::CatchNode* clause) const
+    {
+        using ::types::TypeConversionUtils;
+        const auto classRegistry = ctx.env->getClassRegistry();
+        // MYT-498: a generic type ("Err<Tag>") is registered as Err.
+        auto candidate = classRegistry->findClass(TypeConversionUtils::extractBaseTypeName(clause->getExceptionType()));
+        if (!candidate)
+        {
+            throw errors::TypeException(
+                "Cannot catch undefined type '" + clause->getExceptionType() + "'. "
+                "Catch type must be a class that exists in the environment.",
+                clause->getLocation()
+            );
+        }
+        while (candidate && candidate->getName() != "Exception")
+        {
+            candidate = candidate->hasParentClass()
+                ? classRegistry->findClass(TypeConversionUtils::extractBaseTypeName(candidate->getParentClassName()))
+                : nullptr;
+        }
+        if (!candidate)
+        {
+            throw errors::TypeException(
+                "Cannot catch type '" + clause->getExceptionType() + "'. "
+                "Catch blocks can only catch Exception or classes that inherit from Exception.",
+                clause->getLocation()
+            );
+        }
+    }
+
+    // A local (LOAD_LOCAL) at the top level too: it is not in globalRegistry.
+    size_t TryStatementHelper::declareCatchVariable(ast::CatchNode* clause)
+    {
+        ctx.variableTracker.declareLocal(clause->getVariableName(), value::ValueType::OBJECT,
+                                         clause->getExceptionType());
+        ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
+        const size_t slot = ctx.variableTracker.getNextLocalSlot() - 1;
+        return ctx.functionFrameManager.isInFunction()
+            ? slot - ctx.functionFrameManager.currentFrame().localStartSlot
+            : slot;
+    }
+
+    void TryStatementHelper::addHandler(const bytecode::ExceptionTableEntry& handler)
+    {
+        const std::string functionName = ctx.functionFrameManager.getCurrentFunctionName();
+        if (functionName.empty())
+        {
+            ctx.program.getGlobalExceptionTable().addEntry(handler);
+            return;
+        }
+        // Registered before its body compiles.
+        auto* metadata = const_cast<bytecode::BytecodeProgram::FunctionMetadata*>(
+            ctx.program.getFunction(functionName));
+        if (metadata)
+        {
+            metadata->exceptionTable.addEntry(handler);
+        }
     }
 }

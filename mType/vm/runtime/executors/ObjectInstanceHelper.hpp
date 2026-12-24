@@ -53,6 +53,7 @@ namespace vm::runtime
 
         std::pair<std::shared_ptr<runtimeTypes::klass::MethodDefinition>, std::string> findSuperMethod(
             const runtimeTypes::klass::ClassDefinition& cls, const std::string& methodName, size_t argCount) const;
+        size_t findSuperFieldSlot(const std::string& currentClassName, const std::string& fieldName) const;
         // A method's compiled body and the program that holds it (the current one
         // or a library); `function` is null when it has none.
         struct MethodBody
@@ -91,11 +92,6 @@ namespace vm::runtime
         // when the class has several of that arity); null without it.
         static const std::string* constructorSignature(const bytecode::BytecodeProgram& program,
                                                        const bytecode::BytecodeProgram::Instruction& instr);
-        // MYT-208: takes a raw ObjectInstance* — works for shared_ptr-owned
-        // (call .get()) and borrowed STACK_OBJECT pointers without re-wrap.
-        void initializeObjectFields(
-            runtimeTypes::klass::ObjectInstance* instance,
-            std::shared_ptr<runtimeTypes::klass::ClassDefinition> classDef);
 
         // Access control utilities
         validation::AccessContext createAccessContext(const std::string& targetClassName, bool isSetter = false);

@@ -1,5 +1,6 @@
 #include "NullFactKey.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
+#include "../../../ast/nodes/classes/SuperMemberAccessNode.hpp"
 #include "../../../ast/nodes/expressions/VariableNode.hpp"
 
 namespace vm::compiler::types
@@ -23,7 +24,16 @@ namespace vm::compiler::types
             }
             return ofMember(member->getObject(), member->getMemberName(), member->getIsSafe());
         }
+        if (auto* superField = dynamic_cast<ast::SuperMemberAccessNode*>(node))
+        {
+            return ofSuperField(superField->getMemberName());
+        }
         return std::nullopt;
+    }
+
+    std::string NullFactKey::ofSuperField(const std::string& member)
+    {
+        return "super." + member;
     }
 
     std::optional<std::string> NullFactKey::ofMember(ast::ASTNode* object, const std::string& member, bool safe)

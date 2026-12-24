@@ -1,7 +1,10 @@
 ﻿#include "InterfaceTestSuite.hpp"
 
+#include "../../environment/registry/InterfaceRegistry.hpp"
 #include "../../services/ScriptInterpreter.hpp"
 
+#include <cstddef>
+#include <memory>
 #include <stdexcept>
 #include <string>
 
@@ -158,7 +161,8 @@ namespace tests::testSuite
         // Advanced error tests - Edge cases
         addTestFromFile("Circular Interface Inheritance Deep Error",
                         errorPath + "circularInheritanceDeep.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Circular inheritance detected: Interface 'IJ' creates a cycle when extending [II]");
 
         addTestFromFile("Too Many Generic Parameters Error",
                         errorPath + "tooManyGenericParameters.mt",
@@ -339,7 +343,20 @@ namespace tests::testSuite
 
         addTestFromFile("Circular Interface Inheritance Error",
                         errorPath + "circularInterfaceInheritance.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Circular inheritance detected: Interface 'B' creates a cycle when extending [A]");
+        addOutputVerificationTest("MYT-742 Deep And Wide Interfaces",
+                        passPath + "deepAndWideInterfaces.mt");
+        addMtcRoundTripTest("MYT-742 Deep And Wide Interfaces (.mtc)",
+                        passPath + "deepAndWideInterfaces.mt");
+        addTestFromFile("MYT-742 A Method Of An Interface Far Up Is Missing",
+                        errorPath + "missingMethodFarUp.mt",
+                        TestType::ERROR_EXPECTED,
+                        "missingMethodFarUp.mt:44:7: Class 'Leaf' must implement method 'top' from interface 'Far0' (via 'Far40')");
+        addTestFromFile("MYT-742 Interface Inheritance Too Deep",
+                        errorPath + "inheritanceTooDeep.mt",
+                        TestType::ERROR_EXPECTED,
+                        "inheritanceTooDeep.mt:103:11: Inheritance chain exceeds maximum depth of 100 levels above 'I101'");
         addTestFromFile("Interface Final Method Error",
                         errorPath + "interfaceFinalMethod.mt",
                         TestType::ERROR_EXPECTED);
@@ -389,7 +406,20 @@ namespace tests::testSuite
                         "interface implemented by nobody must stay false");
                 require(!interp.classImplementsInterface("GreeterBase", "IFarewell"),
                         "unrelated interface must stay false on the base class too");
+                require(interp.classImplementsInterface("GreeterChild", "IRoot"),
+                        "an interface five levels above the implemented one must be detected");
             });
+
+        addCallbackTest("MYT-742 A Registry Keeps Any Number Of Interfaces", "", [](auto&) {
+            runtimeTypes::klass::InterfaceRegistry registry;
+            constexpr size_t kInterfaces = 9000;
+            for (size_t i = 0; i < kInterfaces; ++i) {
+                const std::string name = "I" + std::to_string(i);
+                registry.registerInterface(name, std::make_shared<runtimeTypes::klass::InterfaceDefinition>(name));
+            }
+            require(registry.count() == kInterfaces, "an interface was dropped");
+            require(registry.findInterface("I0") != nullptr, "the first interface is gone");
+        });
 
         // === MYT-565: capability probes for the collections/Stream design (spike) ===
         // Each probe pins what the compiler accepts today for a shape the

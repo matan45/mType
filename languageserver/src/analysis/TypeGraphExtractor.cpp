@@ -43,8 +43,7 @@ namespace mtype::lsp::analysis
         // Everything one file's extraction needs, built once per extract().
         struct FileContext
         {
-            const std::string& content;
-            const std::vector<token::Token>& tokens;
+            utils::DeclarationRanges ranges;
             const std::string& fileUri;
             ImportScope imports;
             std::unordered_set<std::string> localTypes; // types declared in this file
@@ -144,10 +143,9 @@ namespace mtype::lsp::analysis
         void fillRanges(const ::ast::ASTNode& node, const std::string& name,
                         const FileContext& ctx, Range& nameOut, Range& declOut)
         {
-            const auto& loc = node.getLocation();
-            nameOut = utils::nameRange(ctx.content, ctx.tokens, loc, name);
-            const Range fallback = utils::singleLineFallback(ctx.content, nameOut);
-            declOut = utils::declRange(ctx.content, ctx.tokens, loc, fallback);
+            const auto ranges = ctx.ranges.of(node.getLocation(), name);
+            nameOut = ranges.name;
+            declOut = ranges.whole;
         }
 
         // Spaces removed so "Map<K, V>" and "Map<K,V>" compare equal, the
@@ -333,7 +331,7 @@ namespace mtype::lsp::analysis
         const auto* prog = dynamic_cast<const ProgramNode*>(program);
         if (!prog) return out;
 
-        const FileContext ctx{content, tokens, fileUri,
+        const FileContext ctx{utils::DeclarationRanges(content, tokens), fileUri,
                               collectImports(*prog, fileUri),
                               collectLocalTypes(*prog, fileUri)};
         for (const auto& stmt : prog->getStatements())

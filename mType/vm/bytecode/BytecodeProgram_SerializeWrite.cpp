@@ -1,6 +1,7 @@
 #include "BytecodeProgram.hpp"
 #include "BytecodeFormatVersion.hpp"
 #include "BytecodeIOHelper.hpp"
+#include "SealedBlock.hpp"
 #include <sstream>
 #include <iomanip>
 #include <iostream>
@@ -74,13 +75,16 @@ namespace vm::bytecode
     }
 
     void BytecodeProgram::serialize(std::ostream& out) const {
-        uint32_t magic = 0x4D545950;  // "MTYP"
-        out.write(reinterpret_cast<const char*>(&magic), sizeof(magic));
+        BytecodeIOHelper::writePrimitive(out, BYTECODE_MAGIC);
+        BytecodeIOHelper::writePrimitive(out, BYTECODE_FORMAT_VERSION);
+        std::ostringstream body;
+        writeBody(body);
+        SealedBlock::write(out, std::move(body).str());
+    }
 
-        uint32_t version = BYTECODE_FORMAT_VERSION;
-        out.write(reinterpret_cast<const char*>(&version), sizeof(version));
-
-        out.write(reinterpret_cast<const char*>(&entryPoint), sizeof(entryPoint));
+    // BytecodeProgram::readBody reads what this writes.
+    void BytecodeProgram::writeBody(std::ostream& out) const {
+        BytecodeIOHelper::writePrimitive(out, entryPoint);
 
         writeConstantPool(out);
         writeInstructions(out);
@@ -96,10 +100,7 @@ namespace vm::bytecode
         lambdaInterfaceTable.write(out);
         // Top-level local names enable debugger variable inspection.
         BytecodeIOHelper::writeStringVector(out, topLevelLocalNames);
-
-        size_t len = sourceFilePath.size();
-        out.write(reinterpret_cast<const char*>(&len), sizeof(len));
-        out.write(sourceFilePath.data(), len);
+        BytecodeIOHelper::writeString(out, sourceFilePath);
     }
 
     void BytecodeProgram::writeConstantPool(std::ostream& out) const {

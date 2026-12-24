@@ -150,11 +150,14 @@ namespace parser
             auto blockNode = context.parseStatement();
             return {std::move(blockNode), BodyType::BLOCK};
         }
-        // Expression lambda: parse expression until natural boundary
-        // The expression should stop at terminators like ';', ')', '}', ','
-        // Use lower precedence parsing to avoid consuming assignment operators
-        ExpressionParser exprParser(tokenStream, context);
-        auto exprNode = exprParser.parseTernary(); // Skip assignment level to avoid conflicts
+        // Expression lambda: any expression, up to ';', ')', '}' or ','. An
+        // assignment is one (`by -> total += by`), and so is another lambda,
+        // which passes no other guarded level (`a -> b -> a + b`).
+        const auto location = tokenStream.current().location;
+        ParserContextState::RecursionDepthGuard depthGuard(
+            context.getContextState(), location, ParserContextState::STATEMENT_WEIGHT);
+        auto exprNode = ExpressionParser(tokenStream, context).parseExpression();
+        context.getContextState().growTree(ParserContextState::STATEMENT_WEIGHT, location);
         return {std::move(exprNode), BodyType::EXPRESSION};
     }
 

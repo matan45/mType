@@ -24,8 +24,8 @@ namespace vm::runtime::utils
     // Int/Float/Bool/String boxes -> their primitive; any other value as is.
     inline value::Value unboxPrimitive(const value::Value& val)
     {
-        if (value::isObject(val)) {
-            auto obj = value::asObject(val);
+        if (value::isAnyObject(val)) {
+            const auto* obj = value::asObjectInstanceRaw(val);
             if (obj->getPrimitiveTag() != value::PrimitiveTypeTag::NONE) {
                 return obj->getFieldValue(::constants::stdlib::box::VALUE);
             }

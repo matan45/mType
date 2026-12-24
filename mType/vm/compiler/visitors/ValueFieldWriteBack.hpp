@@ -65,6 +65,18 @@ namespace vm::compiler::visitors
         void emit(ast::ASTNode* receiver, const std::string& field, const Emit& emitFieldValue,
                   ast::ASTNode* site);
 
+        // The same for a value whose evaluation may change the receiver itself
+        // (`v.x = (v.y = 3)`, `v.x += f()`): it is evaluated before the value
+        // object is read, or the copy written back would not have the change.
+        // An object the receiver is reached through (`next().v.x = f()`) still
+        // comes first: `emitFieldValue` runs with that object on top of the
+        // stack, or with nothing for a variable.
+        void emitValueFirst(ast::ASTNode* receiver, const std::string& field, const Emit& emitFieldValue,
+                            ast::ASTNode* site);
+
+        // With that object on top of the stack: reads `receiver` through it.
+        void emitReceiverOf(ast::ASTNode* receiver, ast::ASTNode* site);
+
         // MYT-631: whether `call` is a call to a method that changes `this`
         // (MethodDefinition::mutatesThis) on a value object that lives
         // somewhere a changed value can be stored: a variable, a field
@@ -84,6 +96,8 @@ namespace vm::compiler::visitors
 
     private:
         CompilerContext& ctx;
+        // Set by emitValueFirst: evaluates and keeps the value.
+        Emit beforeReceiverIsRead;
 
         // The fields that lead from the value a write leaves on the stack to
         // the field it changed (empty: the value is the field's new value).
@@ -114,6 +128,9 @@ namespace vm::compiler::visitors
         // `receiverType` picks the field of a reference object whose class
         // redeclares it (FieldAccessEmitter); a value object needs none.
         void emitSetField(const std::string& field, ast::ASTNode* site, const std::string& receiverType = "");
+        // The compiler proved the object non-null before it compiled the value;
+        // one that is read after the value may have become null.
+        void markNonNullReceiver() const;
 
         // MYT-631: `target` can take a changed value object (see appliesToCall).
         bool storable(ast::ASTNode* target) const;

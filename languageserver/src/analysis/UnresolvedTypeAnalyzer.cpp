@@ -3,6 +3,7 @@
 #include "KnownTypeNames.hpp"
 #include "TypeReferenceCollector.hpp"
 #include "../DocumentManager.hpp"
+#include "../utils/TokenOffsets.hpp"
 
 #include "../../../mType/diagnostics/DiagnosticBuilder.hpp"
 #include "../../../mType/diagnostics/ErrorCodeRegistry.hpp"
@@ -19,28 +20,6 @@ namespace mtype::lsp {
 namespace {
 
 using token::TokenType;
-
-// Offsets of the first byte of every line. Lexer lines are 1-based and its
-// columns count bytes, so a token's text is content[start(line) + col - 1].
-std::vector<std::size_t> lineStarts(const std::string& content) {
-    std::vector<std::size_t> starts{0};
-    for (std::size_t i = 0; i < content.size(); ++i) {
-        if (content[i] == '\n') starts.push_back(i + 1);
-    }
-    return starts;
-}
-
-// The token's source text. Token::stringValue can't be used: it views the
-// tokenizing lexer's buffer, which is gone once parsing has finished.
-std::string tokenText(const std::string& content, const std::vector<std::size_t>& starts,
-                      const token::Token& tok) {
-    const int line = tok.location.getLine();
-    const int column = tok.location.getColumn();
-    if (line < 1 || column < 1 || static_cast<std::size_t>(line) > starts.size()) return {};
-    const std::size_t offset = starts[line - 1] + static_cast<std::size_t>(column - 1);
-    if (offset + tok.length > content.size()) return {};
-    return content.substr(offset, tok.length);
-}
 
 // A name after one of these is a member or an annotation, not a type.
 bool isMemberPosition(TokenType previous) {
@@ -80,7 +59,7 @@ diagnostics::Diagnostic makeDiagnostic(const token::Token& tok, const std::strin
 
 std::vector<diagnostics::Diagnostic> diagnoseTokens(
     const Document& doc, const std::unordered_set<std::string>& unresolved) {
-    const auto starts = lineStarts(doc.content);
+    const utils::TokenOffsets offsets(doc.content);
     std::vector<diagnostics::Diagnostic> out;
     bool inImport = false;
     TokenType previous = TokenType::END; // "nothing before"
@@ -90,7 +69,7 @@ std::vector<diagnostics::Diagnostic> diagnoseTokens(
         } else if (tok.type == TokenType::SEMICOLON) {
             inImport = false;
         } else if (!inImport && tok.type == TokenType::IDENTIFIER && !isMemberPosition(previous)) {
-            const std::string text = tokenText(doc.content, starts, tok);
+            const std::string text = offsets.text(tok);
             if (unresolved.count(text) > 0) out.push_back(makeDiagnostic(tok, text));
         }
         previous = tok.type;

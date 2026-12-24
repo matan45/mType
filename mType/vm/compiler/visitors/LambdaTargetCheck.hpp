@@ -20,7 +20,8 @@ namespace vm::compiler::visitors
         static void require(const CompilerContext& ctx, const ast::LambdaNode& lambda);
 
     private:
-        static void requireMethod(const CompilerContext& ctx,
+        // `interfaceName` is the interface with its type arguments.
+        static void requireMethod(const CompilerContext& ctx, const std::string& interfaceName,
                                   const runtimeTypes::klass::InterfaceDefinition& interfaceDef,
                                   const ast::LambdaNode& lambda);
         // What `type` is instead of an interface; "" when it takes a lambda or is not known.

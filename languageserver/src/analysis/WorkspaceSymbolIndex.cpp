@@ -148,18 +148,21 @@ namespace mtype::lsp::analysis
             if (!readFileFromDisk(path, content)) continue;
 
             const std::string key = UriUtils::filePathToUri(path);
-            std::lock_guard<std::mutex> lock(mutex_);
-            if (bufferOwned_.count(key)) continue;
-            indexContentLocked(key, content);
+            const auto version = diskVersion(key);
+            if (version) indexContent(key, content, *version);
         }
     }
 
     void WorkspaceSymbolIndex::openFile(const std::string& fileUri, const std::string& content)
     {
         const std::string key = UriUtils::canonicalFileUri(fileUri);
-        std::lock_guard<std::mutex> lock(mutex_);
-        bufferOwned_.insert(key);
-        indexContentLocked(key, content);
+        std::uint64_t version = 0;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            bufferOwned_.insert(key);
+            version = ++lastVersion_;
+        }
+        indexContent(key, content, version);
     }
 
     void WorkspaceSymbolIndex::reindexFile(const std::string& fileUri)
@@ -170,9 +173,8 @@ namespace mtype::lsp::analysis
         std::string content;
         if (!readFileFromDisk(UriUtils::uriToFilePath(key), content)) return;
 
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (bufferOwned_.count(key)) return; // the open buffer wins over disk
-        indexContentLocked(key, content);
+        const auto version = diskVersion(key);
+        if (version) indexContent(key, content, *version);
     }
 
     void WorkspaceSymbolIndex::reindexFile(const std::string& fileUri,
@@ -182,8 +184,12 @@ namespace mtype::lsp::analysis
         // — without this, the auto-import quick fix would not see symbols
         // declared in unsaved files until they were saved.
         const std::string key = UriUtils::canonicalFileUri(fileUri);
-        std::lock_guard<std::mutex> lock(mutex_);
-        indexContentLocked(key, content);
+        std::uint64_t version = 0;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            version = ++lastVersion_;
+        }
+        indexContent(key, content, version);
     }
 
     void WorkspaceSymbolIndex::invalidateFile(const std::string& fileUri)
@@ -212,16 +218,14 @@ namespace mtype::lsp::analysis
         const bool keep = utils::MtFileWalker::isWorkspaceFile(root, path)
                        && readFileFromDisk(path, content);
 
-        std::lock_guard<std::mutex> lock(mutex_);
-        bufferOwned_.erase(key);
-        if (keep)
+        std::uint64_t version = 0;
         {
-            indexContentLocked(key, content); // a disk parse error keeps the last good entries
+            std::lock_guard<std::mutex> lock(mutex_);
+            bufferOwned_.erase(key);
+            version = ++lastVersion_;
+            if (!keep) dropFileLocked(key);
         }
-        else
-        {
-            dropFileLocked(key);
-        }
+        if (keep) indexContent(key, content, version); // a disk parse error keeps the last good entries
     }
 
     std::vector<std::string> WorkspaceSymbolIndex::getAllIndexedFiles() const
@@ -235,12 +239,24 @@ namespace mtype::lsp::analysis
         return files;
     }
 
-    void WorkspaceSymbolIndex::indexContentLocked(const std::string& key,
-                                                  const std::string& content)
+    std::optional<std::uint64_t> WorkspaceSymbolIndex::diskVersion(const std::string& key)
     {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (bufferOwned_.count(key)) return std::nullopt; // the open buffer wins over disk
+        return ++lastVersion_;
+    }
+
+    void WorkspaceSymbolIndex::indexContent(const std::string& key, const std::string& content,
+                                            std::uint64_t version)
+    {
+        // Outside the lock: a request does not wait for a large file.
         auto parsed = WorkspaceFileParser::parse(key, content);
         if (!parsed) return; // parse error: keep the file's last good entries
 
+        std::lock_guard<std::mutex> lock(mutex_);
+        std::uint64_t& indexed = versionOf_[key];
+        if (indexed > version) return; // newer content was indexed meanwhile, or the file dropped
+        indexed = version;
         dropSymbolsLocked(key);
         addSymbolsLocked(key, std::move(parsed->symbols));
         typeGraph_.replaceFile(key, std::move(parsed->types));
@@ -252,6 +268,7 @@ namespace mtype::lsp::analysis
         dropSymbolsLocked(key);
         typeGraph_.removeFile(key);
         indexedFiles_.erase(key);
+        versionOf_[key] = ++lastVersion_;
     }
 
     void WorkspaceSymbolIndex::addSymbolsLocked(const std::string& key,

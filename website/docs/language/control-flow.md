@@ -19,6 +19,15 @@ if (x > 0) {
 }
 ```
 
+A condition is a `bool`, or a `Bool`, which is unboxed. The same holds for loops, `?:`, `!`, `&&` and `||`. A number, a string, an object or a promise is a compile error, and so is a `Bool?` that is not checked for `null`: write the question out.
+
+```mtype
+if (count != 0) { ... }          // not: if (count)
+if (node.next != null) { ... }   // not: if (node.next)
+if (await isReady()) { ... }     // not: if (isReady())
+if (flag == true) { ... }        // Bool? flag: false and null both go on
+```
+
 ## Conditional expression
 
 `condition ? a : b` evaluates one of its two branches. Where the value is used for something with a type (a declaration, an assignment, an argument, a return value, a field, an array element, the result of a lambda), each branch must have that type:
@@ -80,6 +89,8 @@ for (String word : list) {
 }
 ```
 
+When the loop reaches its end, and when a `break` or a `return` leaves it, it calls `close()` of the iterator. The value of a `return` is computed first. A `finally` block inside the loop runs before `close()`, one around the loop after it. An exception that `iterator()`, `hasNext()`, `next()` or `close()` throws can be caught around the loop.
+
 ## `break` and `continue`
 
 ```mtype
@@ -130,7 +141,27 @@ print(name(new Int(2)));   // two
 print(name(null));         // nothing
 ```
 
-A label may be any expression of a type that `==` accepts beside the value. A label that could never match, such as a string on an `Int` or a number on an `Object`, is a compile error.
+A label may be any expression of a type that `==` accepts beside the value. A label that could never match, such as a string on an `Int` or a number on an `Object`, is a compile error. So are two literal labels with one value (`case 2:` and `case 2.0:`) and a second `default:`. The value of a variable or a constant used as a label is not looked at: of two labels that are equal at run time, the first one matches.
+
+The cases share one scope: a variable declared in one of them is known in those below it, and not after the `switch`. A case that is entered directly has not run the declaration above it, so it must assign the variable before it reads it:
+
+```mtype
+function size(int n): int {
+    switch (n) {
+        case 1:
+            int width = 10;
+            return width;
+        case 2:
+            width = 20;      // without this line: "Variable 'width' of type 'int' is read before it is assigned"
+            return width;
+    }
+    return 0;
+}
+
+print(size(2));   // 20
+```
+
+A case in braces (`case 1: { ... }`) keeps its variables to itself, as every block does, and so does an arm of a `match`.
 
 ## `try` / `catch` / `finally`
 
@@ -150,7 +181,9 @@ function test(): int {
 }
 ```
 
-A `finally` block always executes; its `return` overrides earlier returns from `try` or `catch`.
+A `finally` block always executes, however the `try` or a `catch` is left: at its end, by an exception, or by a `return`, `break` or `continue`. The value of a `return` is computed first, then `finally` runs, then the function returns that value; assigning to a variable in `finally` does not change it.
+
+A `finally` that is itself left by `return`, `break`, `continue` or an exception overrides what was under way: the earlier return is dropped, and so is an exception that no `catch` took.
 
 Custom errors subclass `Exception` (or one of `RuntimeException`, `IllegalArgumentException`, `IndexOutOfBoundsException`, `NullPointerException`, `ClassNotFoundException`).
 
@@ -177,7 +210,7 @@ public function validate(string input): bool { ... }
 
 ## Returning a value
 
-Every path through a function, method or block lambda with a return type must end in a `return` or a `throw`; a missing one is a compile error. An endless loop without a `break` (`while (true)`, `for (;;)`) and a `match` whose arms all return count as such an end.
+Every path through a function, method or block lambda with a return type must end in a `return` or a `throw`; a missing one is a compile error. An endless loop without a `break` (`while (true)`, `for (;;)`), a `match` whose arms all return, and a `switch` with a `default` count as such an end. In a `switch`, a `case` that does not return runs into the next one, so the last one must return, and no `break` may leave the `switch`.
 
 ```mtype
 function sign(int n): int {

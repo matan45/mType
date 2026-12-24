@@ -26,6 +26,7 @@ namespace runtimeTypes::klass { class ClassDefinition; }
 namespace runtimeTypes::global { class VariableDefinition; }
 namespace value { enum class PrimitiveTypeTag : uint8_t; }
 namespace vm::runtime::utils { class StaticFieldBindings; }
+namespace vm::bytecode { class BytecodeReader; }
 
 namespace vm::bytecode
 {
@@ -688,10 +689,10 @@ namespace vm::bytecode
 
         // MYT-318: One-shot bytecode validator. Verifies that every
         // instruction in the stream carries at least the minimum number of
-        // operands its opcode requires. Runs at program load (deserialize
-        // tail / explicit caller) so executors on the hot path can drop their
-        // defensive `if (numOperands() == 0) throw...` checks for any opcode
-        // covered by the validator's operand-count table. Throws
+        // operands its opcode requires (OpCodeOperands). Runs on what the
+        // compiler made, so executors on the hot path can drop their
+        // defensive `if (numOperands() == 0) throw...` checks; a program read
+        // from a file passes the whole BytecodeVerifier. Throws
         // std::runtime_error on violation; otherwise returns.
         void validateInstructionOperands() const;
 
@@ -886,24 +887,25 @@ namespace vm::bytecode
         static BytecodeProgram deserialize(std::istream& in);
 
     private:
+        void writeBody(std::ostream& out) const;
+        void readBody(BytecodeReader& in);
         void writeConstantPool(std::ostream& out) const;
-        void readConstantPool(std::istream& in);
+        void readConstantPool(BytecodeReader& in);
         void writeInstructions(std::ostream& out) const;
-        void readInstructions(std::istream& in);
+        void readInstructions(BytecodeReader& in);
         void writeFunctions(std::ostream& out) const;
-        void readFunctions(std::istream& in);
+        void readFunctions(BytecodeReader& in);
         void writeSourceLocations(std::ostream& out) const;
-        void readSourceLocations(std::istream& in);
+        void readSourceLocations(BytecodeReader& in);
         void writeClasses(std::ostream& out) const;
-        void readClasses(std::istream& in);
+        void readClasses(BytecodeReader& in);
         void writeInterfaces(std::ostream& out) const;
-        void readInterfaces(std::istream& in);
+        void readInterfaces(BytecodeReader& in);
         void writeGlobalExceptionTable(std::ostream& out) const;
-        void readGlobalExceptionTable(std::istream& in);
+        static void readExceptionTable(BytecodeReader& in, ExceptionTable& table);
         void writeAnnotationDeclarations(std::ostream& out) const;
-        void readAnnotationDeclarations(std::istream& in);
+        void readAnnotationDeclarations(BytecodeReader& in);
         static void writeAnnotationList(std::ostream& out, const std::vector<AnnotationData>& list);
-        static void readAnnotationList(std::istream& in, std::vector<AnnotationData>& list);
 
         void updateSourceLocationsAfterOffset(size_t afterOffset, int delta);
         // Drops the recorded locations of [offset, offset + count).
@@ -939,15 +941,8 @@ namespace vm::bytecode
         void writeConstructorMetadata(std::ostream& out, const ConstructorMetadata& ctor) const;
         void writeClassMetadata(std::ostream& out, const ClassMetadata& classMeta) const;
 
-        void readFieldMetadata(std::istream& in, FieldMetadata& field);
-        void readMethodMetadata(std::istream& in, MethodMetadata& method);
-        void readConstructorMetadata(std::istream& in, ConstructorMetadata& ctor);
-        void readClassMetadata(std::istream& in, ClassMetadata& classMeta);
-
         void writeInterfaceMethodSignature(std::ostream& out, const InterfaceMethodSignature& sig) const;
-        void readInterfaceMethodSignature(std::istream& in, InterfaceMethodSignature& sig);
         void writeInterfaceMetadata(std::ostream& out, const InterfaceMetadata& meta) const;
-        void readInterfaceMetadata(std::istream& in, InterfaceMetadata& meta);
     };
 }
 

@@ -100,6 +100,19 @@ namespace tests::testSuite
                 requireText(output, "Build succeeded", "mType " + options);
             }
         }
+
+        // The name is a path in the output folder. The temporary file of the
+        // build had it too, and there it named a folder that does not exist.
+        void checkScopedName()
+        {
+            const CommandLineProject project("scoped_name", {
+                {"lib.mtproj", projectText("@scope/numbers", "1.0.0")},
+                {"src/Main.mt", numberIn("One", "1") + "@EntryPoint\nclass Main {\n"
+                                "    public static function main(string[] args): void { print(\"one: \" + One::n()); }\n}\n"}});
+            requireText(project.mType("--build --lib", "lib.mtproj"), "Compiled: 1 files", "mType --build --lib");
+            requireText(project.mType("--build --exe", "lib.mtproj"), "Build succeeded", "mType --build --exe");
+            requireText(project.runBuilt("build/@scope/numbers"), "one: 1", "the program");
+        }
     }
 
     void LibraryTestSuite::setupRebuildTests()
@@ -108,5 +121,7 @@ namespace tests::testSuite
                         [](services::ScriptAPI&) { checkLibraryRebuild(); });
         addCallbackTest("MYT-737 --compile and --build print the compiler's warnings once", "",
                         [](services::ScriptAPI&) { checkBuildWarnings(); });
+        addCallbackTest("MYT-743 A project with a scoped name is built", "",
+                        [](services::ScriptAPI&) { checkScopedName(); });
     }
 }

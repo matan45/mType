@@ -1,7 +1,10 @@
 #pragma once
+#include <cstddef>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
+#include "../../../constants/SecurityConstants.hpp"
 #include "../../../environment/Environment.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
 
@@ -68,7 +71,8 @@ namespace vm::compiler::types
         std::optional<Supertype> farthest(const std::string& sourceType, const std::string& targetBase) const;
 
     private:
-        static constexpr int MAX_DEPTH = 32;
+        // Up the classes, over to an interface and up its `extends`.
+        static constexpr size_t MAX_DEPTH = 2 * constants::security::MAX_INHERITANCE_DEPTH + 1;
 
         const environment::Environment& environment;
         ::types::TypeSubstitutionService substitution;
@@ -77,12 +81,13 @@ namespace vm::compiler::types
             const std::string& sourceType,
             const std::string& targetBase,
             std::unordered_set<std::string>& visited,
-            int depth) const;
+            size_t depth) const;
 
         std::optional<Supertype> farthestFrom(
             const std::string& sourceType,
             const std::string& targetBase,
-            std::unordered_set<std::string>& path) const;
+            std::unordered_map<std::string, std::optional<Supertype>>& known,
+            size_t depth) const;
 
         // Direct supertypes as declared ("AbstractList<E>", "List<E>").
         std::vector<std::string> directSupertypes(const std::string& baseName) const;

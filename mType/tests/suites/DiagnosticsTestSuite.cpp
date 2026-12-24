@@ -718,13 +718,13 @@ namespace tests::testSuite
                     "Always mode should emit at least one ANSI escape");
             });
 
-        addCallbackTest("renderer: missing source line falls back gracefully", "",
+        addCallbackTest("renderer: a place without its source has no snippet", "",
             [](ScriptAPI&) {
-                // Don't publish anything for this filename — the renderer
-                // should print "<source unavailable>" rather than crashing.
+                // Nothing is published for this filename, as in a built
+                // program without its sources.
                 auto diag = diagnostics::DiagnosticBuilder(diagnostics::codes::TypeGeneric)
                     .withMessage("type error")
-                    .withPrimary(errors::SourceLocation("never_published.mt", 42, 7))
+                    .withPrimary(errors::SourceLocation("never_published.mt", 42, 7), "expected int")
                     .build();
 
                 std::ostringstream out;
@@ -734,10 +734,10 @@ namespace tests::testSuite
                 diagnostics::DiagnosticRenderer(opts).render(diag);
                 const std::string output = out.str();
 
-                require(output.find("<source unavailable>") != std::string::npos,
-                    "should fall back to <source unavailable>");
-                require(output.find("--> never_published.mt:42:7") != std::string::npos,
-                    "arrow line should still appear");
+                require(output.find("--> never_published.mt:42:7 (expected int)\n") != std::string::npos,
+                    "the label should follow the place, got: " + output);
+                require(output.find("|") == std::string::npos && output.find("^") == std::string::npos,
+                    "no line of a snippet should appear, got: " + output);
             });
 
         addCallbackTest("renderer: diagnostic without location skips snippet block", "",
@@ -1226,6 +1226,27 @@ namespace tests::testSuite
                 auto warns = analysis::UnusedVariableAnalyzer::analyze(program.get());
                 require(warns.empty(),
                     "_-prefixed variables are deliberately marked unused");
+            });
+
+        // The compiler and the language server warn with this analyzer. A static
+        // field may be read in a method, an imported global in its own file.
+        addCallbackTest("MYT-738 assignment_without_a_type_is_no_declaration",
+            "", [](ScriptAPI&) {
+                using namespace ast::nodes;
+                std::vector<std::unique_ptr<ast::ASTNode>> stmts;
+                for (const char* name : {"A::on", "importedCounter"})
+                {
+                    auto value = std::make_unique<expressions::IntegerNode>(
+                        42, errors::SourceLocation("a.mt", 1, 9));
+                    stmts.push_back(std::make_unique<statements::AssignmentNode>(
+                        name, std::move(value), value::ValueType::VOID, "", false, false,
+                        errors::SourceLocation("a.mt", 1, 1)));
+                }
+                auto program = std::make_unique<statements::ProgramNode>(
+                    std::move(stmts), errors::SourceLocation("a.mt", 1, 1));
+
+                auto warns = analysis::UnusedVariableAnalyzer::analyze(program.get());
+                require(warns.empty(), "a store to a static field or a global declares no variable");
             });
 
         addCallbackTest("phase49: warning_carries_unnecessary_tag",

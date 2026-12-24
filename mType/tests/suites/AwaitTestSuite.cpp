@@ -386,6 +386,7 @@ namespace tests::testSuite
                         passPath + "waitKeepsTopLevelObjects.mt");
         addOutputVerificationTest("Compound Assignment Across An Await",
                         passPath + "compoundTargetAcrossAwait.mt");
+        addOutputVerificationTest("Value Field Store Across Await", passPath + "valueFieldAcrossAwait.mt");
         addTestFromFile("Wait That Would Never End",
                         errorPath + "waitWouldNeverEnd.mt",
                         TestType::ERROR_EXPECTED,
@@ -434,5 +435,11 @@ namespace tests::testSuite
                         errorPath + "myt743AsyncErrorPlace.mt",
                         TestType::ERROR_EXPECTED,
                         "myt743AsyncErrorPlace.mt:6:23: Runtime error: GE requires numeric operands");
+
+        // === MYT-738: awaits in try, catch and finally blocks ===
+        addOutputVerificationTest("MYT-738 Await In Try, Catch And Finally",
+                        passPath + "myt738AwaitInTryCatchFinally.mt");
+        addMtcRoundTripTest("MYT-738 Await In Try, Catch And Finally (.mtc)",
+                        passPath + "myt738AwaitInTryCatchFinally.mt");
     }
 }

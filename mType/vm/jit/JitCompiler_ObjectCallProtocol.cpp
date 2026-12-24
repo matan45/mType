@@ -3,6 +3,7 @@
 #include "JitHelpers.hpp"
 #include "ic/InlineCacheTable.hpp"
 #include "ic/TypeFeedbackCollector.hpp"
+#include "../../environment/registry/ClassDefinition.hpp"
 #include <asmjit/x86.h>
 #include <cstddef>
 #include <cstdint>
@@ -120,6 +121,11 @@ namespace vm::jit
 
         const auto& entry = cache.entries[0];
         if (entry.protocolFastKind == ic::MethodProtocolFastKind::NONE)
+            return false;
+        // MYT-745: this code goes on when a library is unloaded, and must not
+        // answer for a box class that went with it. The generic call's cache
+        // forgets such a class.
+        if (!entry.shape || !entry.shape->getOrigin().library.empty())
             return false;
 
         // The generic call boxes a primitive argument; no other fast path

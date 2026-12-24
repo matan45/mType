@@ -502,22 +502,28 @@ namespace tests::testSuite
         // Circular inheritance validation error tests (compile-time errors)
         addTestFromFile("Circular Class Inheritance - Simple",
                     errorPath + "circularClassInheritanceSimple.mt",
-                    TestType::ERROR_EXPECTED);
+                    TestType::ERROR_EXPECTED,
+                    "Circular inheritance detected: B -> A (creates cycle)");
         addTestFromFile("Circular Class Inheritance - Complex",
                     errorPath + "circularClassInheritanceComplex.mt",
-                    TestType::ERROR_EXPECTED);
+                    TestType::ERROR_EXPECTED,
+                    "Circular inheritance detected: C -> A (creates cycle)");
         addTestFromFile("Circular Class Inheritance - Self",
                     errorPath + "circularClassInheritanceSelf.mt",
-                    TestType::ERROR_EXPECTED);
+                    TestType::ERROR_EXPECTED,
+                    "Circular inheritance detected: A -> A (creates cycle)");
         addTestFromFile("Circular Interface Inheritance - Simple",
                     errorPath + "circularInterfaceInheritanceSimple.mt",
-                    TestType::ERROR_EXPECTED);
+                    TestType::ERROR_EXPECTED,
+                    "Circular inheritance detected: Interface 'B' creates a cycle when extending [A]");
         addTestFromFile("Circular Interface Inheritance - Complex",
                     errorPath + "circularInterfaceInheritanceComplex.mt",
-                    TestType::ERROR_EXPECTED);
+                    TestType::ERROR_EXPECTED,
+                    "Circular inheritance detected: Interface 'C' creates a cycle when extending [A]");
         addTestFromFile("Circular Interface Inheritance - Multiple Parents",
                     errorPath + "circularInterfaceInheritanceMultiple.mt",
-                    TestType::ERROR_EXPECTED);
+                    TestType::ERROR_EXPECTED,
+                    "Circular inheritance detected: Interface 'C' creates a cycle when extending [A, B]");
 
         // === NEW EDGE CASE ERROR TESTS ===
         // Advanced generic error scenarios
@@ -1253,7 +1259,7 @@ namespace tests::testSuite
         addTestFromFile("MYT-732 Abstract Method Implemented With Another Type Argument",
                         errorPath + "myt732AbstractMismatch.mt",
                         TestType::ERROR_EXPECTED,
-                        "invariance violation in class 'Sub': method 'take'");
+                        "Concrete class 'Sub' must implement all abstract methods: take(Bag<Apple>)");
         addTestFromFile("MYT-732 Final Method Overridden Through A Type Parameter",
                         errorPath + "myt732FinalThroughTypeParameter.mt",
                         TestType::ERROR_EXPECTED,
@@ -1527,6 +1533,11 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED,
                         "cannot assign T to Other");
 
+        addOutputVerificationTest("MYT-742 Type Arguments Through 100 Ancestors",
+                        passPath + "deepGenericInheritance.mt");
+        addMtcRoundTripTest("MYT-742 Type Arguments Through 100 Ancestors (.mtc)",
+                        passPath + "deepGenericInheritance.mt");
+
         // A type parameter bound to a value class names that class: a write
         // through it changes the variable, as in C#.
         addOutputVerificationTest("Writes Through A Value Class Bound",
@@ -1615,6 +1626,25 @@ namespace tests::testSuite
                         errorPath + "myt744InterfacePromiseResult.mt",
                         TestType::ERROR_EXPECTED,
                         "myt744InterfacePromiseResult.mt:6:5: Type mismatch: cannot assign Promise<Int> to Int");
+        // A value of type T is an Object, or what the bound of T says.
+        addOutputVerificationTest("Value Of A Type Parameter As An Argument",
+                        passPath + "typeParameterArgument.mt");
+        addMtcRoundTripTest("Value Of A Type Parameter As An Argument (.mtc)",
+                        passPath + "typeParameterArgument.mt");
+        addTestFromFile("Value Of A Type Parameter For A String Parameter",
+                        errorPath + "typeParameterArgument.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'take' parameter 1 expects String but got T");
+        addTestFromFile("Value Of A Type Parameter For Another Class Than Its Bound",
+                        errorPath + "typeParameterArgumentBound.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'take' parameter 1 expects Pear but got Item");
+
+        // The classes on the way down may name a type parameter differently.
+        addOutputVerificationTest("Override That Names The Type Parameter Differently",
+                        passPath + "overrideRenamedParameter.mt");
+        addMtcRoundTripTest("Override That Names The Type Parameter Differently (.mtc)",
+                        passPath + "overrideRenamedParameter.mt");
         registerUnboundParameterTests();
     }
 

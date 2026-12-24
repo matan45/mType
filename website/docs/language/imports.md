@@ -84,11 +84,11 @@ The same rule applies to private symbols: even if `B.mt` imports a private symbo
 
 ### One name, one declaration
 
-A program may declare a class or interface name only once, across all the files it imports. A second class, a class and an interface with one name, or two different interfaces with one name are a duplicate-declaration error. (An interface that repeats the first one exactly is accepted.) A class of the program and an interface of a linked `.mtcLib`, or the reverse, may not share a name either; the error names the library.
+A program may declare a class or interface name only once, across all the files it imports. A second class, a class and an interface with one name, or two different interfaces with one name are a duplicate-declaration error. (An interface that repeats the first one exactly is accepted.) The same holds for two functions with one name and the same parameter types; with other parameter types they are [overloads](classes.md#overloading). A `private` declaration counts too: its name belongs to the program, although other files cannot import it. A class of the program and an interface of a linked `.mtcLib`, or the reverse, may not share a name either; the error names the library.
 
 The rule includes linked libraries: the program and a `.mtcLib`, or two `.mtcLib`s used together, may not declare two different classes, or two different interfaces, with one name. The error names the library and both files, whether the library is linked by the project or loaded with `Library::load`. The same declaration in both is accepted, which is how a program and its libraries can each bring the same standard library class; unloading one library leaves the class to the others. It must have the same members, and come from a file of the same name.
 
-When the declarations are the same but the code is not (a method's body, a field's initial value), the program or library was built with another version of the file. That is a warning of the build, `MT-W2003`, which names the classes and the library: a method then runs the version of the code that calls it, and a static field starts with the library's value. Build both with the same file to end it. White space, comments and line endings make no difference.
+When the declarations are the same but the code is not (a method's body, a field's initial value), the program or library was built with another version of the file. That is a warning of the build, `MT-W2003`, which names the classes and the library: a method then runs the version of the code that calls it, and a static field starts with the library's value. Build both with the same file to end it. White space, comments, line endings and a written-out default modifier (`private int x;` for `int x;` in a class) make no difference.
 
 Functions may share a name with a library's. A call in the program runs the program's own function if one of its overloads accepts the arguments, and the library's otherwise. Code in the library keeps calling the library's functions.
 
@@ -97,6 +97,7 @@ Functions may share a name with a library's. A call in the program runs the prog
 - The path string is resolved against the project's import search paths (`<importPaths>` in `.mtproj`).
 - The default search root is the project's source directory; `lib/...` paths resolve against the bundled standard library.
 - Imports always target a single `.mt` file. There are no package-style multi-file imports.
+- An import stands at the top level of its file. Inside a function, a branch or a block it is an error: `import is only allowed at the top level of a file`.
 
 - The one import the compiler adds itself is that of `lib/reflect`, for a program that calls `getClass()`: see [Reflection](../stdlib/reflect.md#getclass-without-an-import).
 

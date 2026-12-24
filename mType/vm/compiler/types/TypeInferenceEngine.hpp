@@ -12,10 +12,12 @@
 #include "ConditionalType.hpp"
 #include "LibraryFunctionSignatures.hpp"
 #include "NullNarrowingTracker.hpp"
+#include <functional>
 #include <string>
 #include <memory>
 #include <optional>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace ast::nodes::expressions
@@ -147,6 +149,10 @@ namespace vm::compiler::types
         const bytecode::BytecodeProgram::FunctionMetadata* calledFunction(const std::string& resolvedName,
                                                                           size_t argCount) const;
 
+        // Whether the class has or inherits an instance method with that name
+        // and number of parameters.
+        bool hasInstanceMethod(const std::string& className, const std::string& methodName, size_t argCount) const;
+
         // MYT-597: the names of the method-level type parameters (`R` of
         // `function <R> drainTo(...)`) that same interface method declares,
         // in order; empty for a non-generic method. nullopt when the receiver
@@ -181,7 +187,8 @@ namespace vm::compiler::types
 
         // MYT-608: the one spelling of a null-fact key (NullFactKey): a key
         // rooted at a bare field name of the current class (`f`, `f.g`) is
-        // spelled from `this`, so a check on `f` and a read of `this.f` meet.
+        // spelled from `this`, so a check on `f` and a read of `this.f` meet. So
+        // is `super.f`, unless the class declares a field `f` of its own.
         std::string canonicalNullKey(const std::string& key) const;
 
         // Returns true if the expression is the null literal, possibly wrapped in
@@ -192,6 +199,11 @@ namespace vm::compiler::types
         // Set null narrowing tracker for smart cast awareness. Inference opens
         // and closes scopes in it (the arms of a conditional expression).
         void setNullNarrowingTracker(NullNarrowingTracker* tracker);
+
+        // The bounds of a type parameter in scope at the current compile point;
+        // nullopt for any other name. Set by BytecodeCompiler.
+        using TypeParameterBounds = std::function<std::optional<std::vector<std::string>>(const std::string&)>;
+        void setTypeParameterBounds(TypeParameterBounds bounds) { typeParameterBounds = std::move(bounds); }
 
         // Knows what is assignable, and the type parameters where the code
         // being compiled stands.
@@ -240,6 +252,21 @@ namespace vm::compiler::types
         std::string withOwnTypeArguments(const std::string& receiverType) const;
 
     private:
+        // The same as a value type, and as a class or array name ("" for a primitive).
+        std::optional<value::ValueType> receiverFieldType(const std::string& receiverType,
+                                                          const std::string& memberName) const;
+        std::string receiverFieldClassName(const std::string& receiverType, const std::string& memberName) const;
+
+        // `super.f` (TypeInferenceEngine_Super.cpp): the field as the `extends`
+        // clause sees it.
+        value::ValueType inferSuperFieldType(const std::string& fieldName) const;
+        std::string inferSuperFieldClassName(const std::string& fieldName) const;
+        bool inferSuperFieldNullable(ast::SuperMemberAccessNode* access) const;
+        std::string superReceiverType() const;
+        std::string canonicalSuperKey(const std::string& key) const;
+
+        value::ParameterType argumentParameterType(ast::ASTNode* argument) const;
+
         const bytecode::BytecodeProgram& program;
         std::shared_ptr<environment::Environment> environment;
         const variables::VariableTracker& variableTracker;
@@ -247,6 +274,7 @@ namespace vm::compiler::types
         NullNarrowingTracker* nullNarrowingTracker = nullptr;
         const TypeValidator* typeValidator = nullptr;
         const std::unordered_map<const ast::ASTNode*, std::string>* resolvedTypes = nullptr;
+        TypeParameterBounds typeParameterBounds;
         ast::ClassNode* currentClassNode = nullptr;  // Current class context for field lookup
         bool inInstanceMethod = false;  // Whether we're in an instance method
         bool inStaticMethod = false;    // MYT-608: whether we're in a static method
@@ -367,8 +395,16 @@ namespace vm::compiler::types
             value::ValueType rightType,
             std::string& outLeftClassName) const;
 
+        // MYT-738: whether `operand + other`, no box call and no sum, puts the
+        // two texts together (utils::ValueConcat) because of this operand.
+        bool makesConcatenation(value::ValueType type, const std::string& className,
+                                value::ValueType otherType) const;
+        // Whether no object of this static type is an Int or a Float. Object, a
+        // supertype of the two, a type parameter without a bound and an unknown
+        // type may stand for one.
+        bool isNeverNumber(const std::string& typeName) const;
+
         // Per-operator-category helpers for inferBinaryOperationType
-        value::ValueType inferOverloadedBinaryType(token::TokenType op) const;
         value::ValueType inferArithmeticBinaryType(
             token::TokenType op,
             value::ValueType leftType,
@@ -482,12 +518,8 @@ namespace vm::compiler::types
         // the `?` of its type as the caller sees it, only the outer one.
         bool memberTypeNullable(const DeclaredMember& member, const std::string& receiverType,
                                 const std::vector<std::string>& typeArguments = {}) const;
-        bool methodResultNullable(const runtimeTypes::klass::MethodDefinition& method,
-                                  const std::string& receiverType, const std::string& ownerClass) const;
         bool fieldNullable(const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
                            const std::string& receiverType, const std::string& fieldName) const;
-        // `super.f` and `super.m(...)`, seen through the `extends` clause.
-        bool superMemberNullable(const ast::ASTNode* node) const;
         // `await p`: null when the promise is, or when it is a Promise<X?>.
         bool awaitedValueNullable(ast::ASTNode* promise) const;
 

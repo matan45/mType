@@ -25,7 +25,7 @@ namespace vm::compiler::visitors
         const auto interfaceDef = isArray ? nullptr : ctx.env->findInterface(baseName);
         if (interfaceDef)
         {
-            requireMethod(ctx, *interfaceDef, lambda);
+            requireMethod(ctx, type, *interfaceDef, lambda);
             return;
         }
         const std::string kind = isArray ? "an array" : otherKind(ctx, type);
@@ -36,11 +36,10 @@ namespace vm::compiler::visitors
         }
     }
 
-    void LambdaTargetCheck::requireMethod(const CompilerContext& ctx,
+    void LambdaTargetCheck::requireMethod(const CompilerContext& ctx, const std::string& interfaceName,
                                           const runtimeTypes::klass::InterfaceDefinition& interfaceDef,
                                           const ast::LambdaNode& lambda)
     {
-        const std::string& interfaceName = interfaceDef.getName();
         const auto functional = FunctionalMethod::of(*ctx.env, interfaceDef);
         if (!functional)
         {

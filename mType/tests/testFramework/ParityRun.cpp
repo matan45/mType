@@ -2,12 +2,15 @@
 #include <algorithm>
 #include <iterator>
 #include <cstddef>
+#include <exception>
 #include <iostream>
 #include <random>
 #include <sstream>
 #include <stdexcept>
 #include <system_error>
 #include <vector>
+#include "../../diagnostics/DiagnosticRenderer.hpp"
+#include "../../diagnostics/ExceptionConverter.hpp"
 #include "../../services/ScriptInterpreter.hpp"
 #include "../../vm/runtime/VirtualMachine.hpp"
 
@@ -91,6 +94,27 @@ namespace tests::testFramework
             interpreter.getVM()->setJitEnabled(jitEnabled);
             interpreter.runScript(scriptPath);
         });
+    }
+
+    std::string runToReport(const std::string& scriptPath, bool jitEnabled)
+    {
+        std::ostringstream report;
+        const std::string printed = captured([&] {
+            services::ScriptInterpreter interpreter;
+            interpreter.getVM()->setJitEnabled(jitEnabled);
+            try
+            {
+                interpreter.runScript(scriptPath);
+            }
+            catch (const std::exception& e)
+            {
+                diagnostics::DiagnosticRenderer::Options options;
+                options.stream = &report;
+                options.colorMode = diagnostics::DiagnosticRenderer::ColorMode::Never;
+                diagnostics::DiagnosticRenderer(options).render(diagnostics::fromException(e));
+            }
+        });
+        return printed + report.str();
     }
 
     std::string runMtcCaptured(const std::string& scriptPath, bool jitEnabled)

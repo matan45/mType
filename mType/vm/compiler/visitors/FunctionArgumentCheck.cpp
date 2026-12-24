@@ -3,6 +3,7 @@
 #include "ArrayLiteralRetype.hpp"
 #include "ConditionalBranches.hpp"
 #include "../types/NullableSpelling.hpp"
+#include "../types/TypeParameterSpelling.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -44,10 +45,8 @@ namespace vm::compiler::visitors
 
     void FunctionArgumentCheck::requireNonNull(ast::ASTNode* value, const ast::SourceLocation& location) const
     {
-        // Not a class that is called `A`.
-        const bool isTypeParameter = TypeConversionUtils::isGenericTypeParameter(parameter.type) &&
-            !ctx.env->findClass(parameter.type) && !ctx.env->findInterface(parameter.type);
-        if (!parameter.nullable && !isTypeParameter && ctx.typeInference.inferExpressionNullable(value))
+        if (!parameter.nullable && !types::TypeParameterSpelling::matches(*ctx.env, parameter.type) &&
+            ctx.typeInference.inferExpressionNullable(value))
         {
             throw errors::TypeException(
                 "Cannot pass nullable value to non-nullable parameter " + std::to_string(parameter.position) +

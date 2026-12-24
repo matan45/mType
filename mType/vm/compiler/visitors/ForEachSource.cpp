@@ -9,6 +9,7 @@
 #include "../../../ast/nodes/statements/ForEachNode.hpp"
 #include "../../../ast/nodes/expressions/IndexAccessNode.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
+#include "../../../ast/nodes/classes/SuperMethodCallNode.hpp"
 #include "../../../constants/StdlibContract.hpp"
 #include "../../../errors/TypeException.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
@@ -26,7 +27,7 @@ namespace vm::compiler::visitors::foreachSource
             {
                 return true;
             }
-            auto* methodCall = dynamic_cast<ast::MethodCallNode*>(collection);
+            auto* methodCall = ast::nodes::classes::methodCallOf(collection);
             return methodCall && methodCall->getMethodName() == ::constants::stdlib::iterable::TO_ARRAY;
         }
     }
@@ -90,7 +91,7 @@ namespace vm::compiler::visitors::foreachSource
         std::string name = ctx.typeInference.inferExpressionClassName(collection);
         if (name.empty())
         {
-            if (auto* methodCall = dynamic_cast<ast::MethodCallNode*>(collection))
+            if (auto* methodCall = ast::nodes::classes::methodCallOf(collection))
             {
                 name = ctx.typeInference.declaredMethodCallReturnType(methodCall);
             }

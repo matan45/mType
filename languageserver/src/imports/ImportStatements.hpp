@@ -33,6 +33,7 @@ namespace mtype::lsp::imports
         std::size_t end = 0;            // just past the `;`
         std::size_t lastNameEnd = 0;    // just past the last listed name (or its alias)
         std::size_t firstToken = 0;     // token index of `import`
+        std::size_t pathToken = 0;      // token index of the path
         std::size_t lastToken = 0;      // token index of `;`
         bool commentInside = false;     // a comment between `import` and `;`
         std::string trailingComment;    // a comment after the `;` on the same line, as written
@@ -45,4 +46,15 @@ namespace mtype::lsp::imports
     // Every well-formed import statement, in source order, late ones (after
     // other code) included. A malformed one is skipped.
     std::vector<ImportStatement> scanImports(const std::vector<token::Token>& tokens, const std::string& content);
+
+    // A file that an import statement names.
+    struct ImportedPath
+    {
+        std::string path;       // between the quotes, exactly as written
+        std::size_t token = 0;  // its index in `tokens`
+    };
+
+    // The files that the document imports; a statement whose `;` is still
+    // missing counts.
+    std::vector<ImportedPath> scanImportedPaths(const std::vector<token::Token>& tokens, const std::string& content);
 }

@@ -27,7 +27,6 @@
 #include "visitors/FunctionCompiler.hpp"
 #include "visitors/ClassCompiler.hpp"
 #include "ImportHelper.hpp"
-#include "../../circularDependency/CircularDependencyDetector.hpp"
 #include "../../diagnostics/Diagnostic.hpp"
 #include "../../services/BytecodeOptimizationService.hpp"
 #include <memory>
@@ -176,7 +175,6 @@ namespace vm::compiler
         registration::FunctionRegistrar functionRegistrar;
         std::unique_ptr<validation::CompileTimeValidator> compileTimeValidator;
         std::unique_ptr<validation::FieldInitializationValidator> fieldInitValidator;
-        std::shared_ptr<circularDependency::CircularDependencyDetector> staticFieldInitDetector;
 
         // Shared context for visitor compilers
         visitors::CompilerContext context;
@@ -200,10 +198,6 @@ namespace vm::compiler
 
         // Import tracking (to avoid recompiling the same file)
         std::unordered_set<std::string> compiledImports;
-
-        // The files whose classes and interfaces are registered, linked and
-        // checked: each one once.
-        std::unordered_set<const ast::ASTNode*> declaredFiles;
 
         // Validation control
         bool skipStrictValidation;

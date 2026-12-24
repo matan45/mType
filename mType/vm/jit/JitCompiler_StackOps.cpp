@@ -147,30 +147,24 @@ namespace vm::jit
         flushAllHints(s);
         auto& cc = s.cc;
         constexpr size_t valueSize = JitEmissionState::VALUE_SIZE;
-        SlotType t1 = s.slotTypes.size() >= 1 ? s.slotTypes[s.slotTypes.size() - 1] : SlotType::INT;
-        SlotType t2 = s.slotTypes.size() >= 2 ? s.slotTypes[s.slotTypes.size() - 2] : SlotType::INT;
-        bool b1 = isBoxedSlotType(t1), b2 = isBoxedSlotType(t2);
-        if (s.usesBoxedTypes && (b1 || b2))
+        if (s.slotTypes.size() < 2) { s.compileFailed = true; return true; }
+        SlotType& top = s.slotTypes[s.slotTypes.size() - 1];
+        SlotType& below = s.slotTypes[s.slotTypes.size() - 2];
+        // A boxed and a primitive operand lie in different areas: both areas
+        // are swapped then, and each value has one of its own again.
+        if (isBoxedSlotType(top) || isBoxedSlotType(below))
         {
-            if (b1 && b2)
-            {
-                Gp addrA = cc.new_gp64();
-                cc.lea(addrA, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 1) * valueSize)));
-                Gp addrB = cc.new_gp64();
-                cc.lea(addrB, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 2) * valueSize)));
-                InvokeNode* inv;
-                cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_value_swap),
-                          FuncSignature::build<void, value::Value*, value::Value*>());
-                inv->set_arg(0, addrA);
-                inv->set_arg(1, addrB);
-            }
-            else
-            {
-                s.compileFailed = true;
-                return true;
-            }
+            Gp addrA = cc.new_gp64();
+            cc.lea(addrA, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 1) * valueSize)));
+            Gp addrB = cc.new_gp64();
+            cc.lea(addrB, Mem(s.boxedBase, static_cast<int32_t>((s.stackDepth - 2) * valueSize)));
+            InvokeNode* inv;
+            cc.invoke(Out(inv), reinterpret_cast<uint64_t>(jit_value_swap),
+                      FuncSignature::build<void, value::Value*, value::Value*>());
+            inv->set_arg(0, addrA);
+            inv->set_arg(1, addrB);
         }
-        else
+        if (!isBoxedSlotType(top) || !isBoxedSlotType(below))
         {
             Gp a = cc.new_gp64();
             Gp b = cc.new_gp64();
@@ -179,8 +173,7 @@ namespace vm::jit
             cc.mov(Mem(s.stackBase, (s.stackDepth - 1) * 8), b);
             cc.mov(Mem(s.stackBase, (s.stackDepth - 2) * 8), a);
         }
-        if (s.slotTypes.size() >= 2)
-            std::swap(s.slotTypes[s.slotTypes.size() - 1], s.slotTypes[s.slotTypes.size() - 2]);
+        std::swap(top, below);
         return true;
     }
 

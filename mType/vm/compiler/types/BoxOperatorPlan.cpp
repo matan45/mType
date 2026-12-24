@@ -2,6 +2,7 @@
 #include "TypeInferenceEngine.hpp"
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/NewNode.hpp"
+#include "../../../ast/nodes/classes/SuperMemberAccessNode.hpp"
 #include "../../../ast/nodes/expressions/BinaryExpNode.hpp"
 #include "../../../ast/nodes/expressions/BoolNode.hpp"
 #include "../../../ast/nodes/expressions/FloatNode.hpp"
@@ -18,14 +19,14 @@ namespace vm::compiler::types
         return ::types::TypeConversionUtils::boxClassOf(type);
     }
 
+    bool isBoxClass(const std::string& className)
+    {
+        return className == "Int" || className == "Float" || className == "Bool" || className == "String";
+    }
+
     namespace
     {
         using Op = token::TokenType;
-
-        bool isBoxClass(const std::string& name)
-        {
-            return name == "Int" || name == "Float" || name == "Bool" || name == "String";
-        }
 
         // The box class of a primitive literal on the left of a box; "" if it
         // is not one (a string literal concatenates instead).
@@ -44,6 +45,7 @@ namespace vm::compiler::types
             {
                 return dynamic_cast<ast::VariableNode*>(right) || dynamic_cast<ast::NewNode*>(right) ||
                        dynamic_cast<ast::MemberAccessNode*>(right) ||
+                       dynamic_cast<ast::SuperMemberAccessNode*>(right) ||
                        dynamic_cast<ast::nodes::expressions::IndexAccessNode*>(right) ||
                        dynamic_cast<ast::BinaryOpNode*>(right);
             }
@@ -60,8 +62,6 @@ namespace vm::compiler::types
             case Op::MULTIPLY: return "multiply";
             case Op::DIVIDE: return "divide";
             case Op::MODULO: return "modulo";
-            case Op::EQUALS:
-            case Op::NOT_EQUALS: return "equals";  // `!=` negates the call
             case Op::LESS: return "lessThan";
             case Op::LESS_EQUALS: return "lessThanOrEqual";
             case Op::GREATER: return "greaterThan";
@@ -75,11 +75,6 @@ namespace vm::compiler::types
             return op == Op::LESS || op == Op::GREATER || op == Op::LESS_EQUALS || op == Op::GREATER_EQUALS;
         }
 
-        bool isEquality(Op op)
-        {
-            return op == Op::EQUALS || op == Op::NOT_EQUALS;
-        }
-
         bool isArithmetic(Op op)
         {
             return op == Op::PLUS || op == Op::MINUS || op == Op::MULTIPLY || op == Op::DIVIDE || op == Op::MODULO;
@@ -91,6 +86,11 @@ namespace vm::compiler::types
             if (className == "Float") return value::ValueType::FLOAT;
             return value::ValueType::VOID;
         }
+    }
+
+    bool BoxOperatorPlan::isEquality(token::TokenType op)
+    {
+        return op == Op::EQUALS || op == Op::NOT_EQUALS;
     }
 
     std::optional<BoxOperatorPlan> BoxOperatorPlan::of(const TypeInferenceEngine& inference,
@@ -129,12 +129,32 @@ namespace vm::compiler::types
             return std::nullopt;
         }
         plan.methodName = methodFor(op, plan.boxClass);
-        if (plan.methodName.empty())
+        // A Bool has no add(), a Float no modulo(): the operator then does what
+        // it does with the primitives.
+        if (plan.methodName.empty() || !inference.hasInstanceMethod(plan.boxClass, plan.methodName, 1))
         {
             return std::nullopt;
         }
         plan.boxRight = rightType != value::ValueType::OBJECT;
         return plan;
+    }
+
+    value::ValueType BoxOperatorPlan::checkedOperand(value::ValueType type, const std::string& className,
+                                                     value::ValueType otherType, const std::string& otherClassName,
+                                                     token::TokenType op)
+    {
+        if (type != value::ValueType::OBJECT || (className != "Bool" && className != "String"))
+        {
+            return type;
+        }
+        const bool otherIsBool = otherType == value::ValueType::BOOL ||
+                                 (otherType == value::ValueType::OBJECT && otherClassName == "Bool");
+        const bool isText = op == Op::PLUS && !(className == "Bool" && otherIsBool);
+        if (!isArithmetic(op) || isText)
+        {
+            return type;
+        }
+        return className == "Bool" ? value::ValueType::BOOL : value::ValueType::STRING;
     }
 
     value::ValueType BoxOperatorPlan::unboxedOperand(value::ValueType type, const std::string& className,

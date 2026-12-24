@@ -34,25 +34,32 @@ namespace runtimeTypes::klass
     bool OverrideSignature::overrides(const MethodDefinition& method, const MethodDefinition& inherited,
                                       const Bindings& bindings)
     {
+        return overrides(method, {}, inherited, bindings);
+    }
+
+    bool OverrideSignature::overrides(const MethodDefinition& method, const Bindings& ownBindings,
+                                      const MethodDefinition& inherited, const Bindings& bindings)
+    {
         // Own type parameters are matched by position; a method loaded from
         // old metadata has lost their names, so both are compared as spelled.
         const bool byPosition = method.hasKnownTypeParameterNames() && inherited.hasKnownTypeParameterNames();
-        const std::string own = byPosition ? of(method) : canonical(declared(method));
-        const auto matches = [&](const Bindings& bound) {
-            return own == (byPosition ? of(inherited, bound) : canonical(bind(declared(inherited), bound)));
+        const auto signature = [byPosition](const MethodDefinition& declaration, const Bindings& bound) {
+            return byPosition ? of(declaration, bound) : canonical(bind(declared(declaration), bound));
         };
-        if (matches(bindings))
+        if (signature(method, ownBindings) == signature(inherited, bindings))
         {
             return true;
         }
         // MYT-499: the `?` of a clause (`extends Holder<Apple?>`) may be left
         // out. Any other difference in nullability is a different type.
-        Bindings withoutNull = bindings;
-        for (auto& [parameter, type] : withoutNull)
-        {
-            type = SignatureUtils::withoutNullability(type);
-        }
-        return matches(withoutNull);
+        const auto withoutNull = [](Bindings bound) {
+            for (auto& [parameter, type] : bound)
+            {
+                type = SignatureUtils::withoutNullability(type);
+            }
+            return bound;
+        };
+        return signature(method, withoutNull(ownBindings)) == signature(inherited, withoutNull(bindings));
     }
 
     std::shared_ptr<MethodDefinition> OverrideSignature::findOverridden(const MethodDefinition& method,

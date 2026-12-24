@@ -23,6 +23,7 @@ namespace vm::compiler::variables
             bool isNullable = false;  // True if type is nullable (T?)
             bool isMutated = false;   // MYT-215: assignment after initial declaration
             bool isFinal = false;     // MYT-247: declared with `final` modifier
+            bool isInferred = false;  // MYT-609: declared by its first assignment, without a type
         };
 
         VariableTracker();
@@ -40,6 +41,12 @@ namespace vm::compiler::variables
         // is done with, so the next one reuses it. Only the most recently
         // declared local can go; returns whether it did.
         bool releaseLastLocal(const std::string& name);
+
+        // The last declared local comes from an assignment without a type.
+        void markLastLocalInferred();
+        // Forgets the names of such locals of the current scope: a case of a
+        // switch ends, and the next one that assigns the name declares its own.
+        void hideInferredLocals();
 
         // MYT-247: check whether a local variable in the current function frame
         // (slot >= startSlot) was declared with the `final` modifier.

@@ -23,6 +23,8 @@
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/MethodCallNode.hpp"
 #include "../../../ast/nodes/classes/FieldNode.hpp"
+#include "../../../ast/nodes/classes/SuperMemberAccessNode.hpp"
+#include "../../../ast/nodes/classes/SuperMethodCallNode.hpp"
 #include "../../../ast/nodes/functions/FunctionCallNode.hpp"
 #include "../../../token/TokenType.hpp"
 
@@ -211,6 +213,16 @@ namespace vm::compiler::types
             return value::ValueType::BOOL;
         }
 
+        // `-boxed` is the number; `boxed++` stays the box that is stored.
+        if (operandType == value::ValueType::OBJECT &&
+            op != token::TokenType::INCREMENT && op != token::TokenType::DECREMENT) {
+            const std::string box = ::types::TypeConversionUtils::stripNullable(
+                inferExpressionClassName(unaryOp->getOperand()));
+            for (const auto number : {value::ValueType::INT, value::ValueType::FLOAT}) {
+                if (::types::TypeConversionUtils::isBoxClassFor(number, box)) return number;
+            }
+        }
+
         return operandType;
     }
 
@@ -246,14 +258,8 @@ namespace vm::compiler::types
         if (!className.empty()) {
             // MYT-603: own or inherited field, seen through the receiver
             // (`b.value` on a Bx<Num[]> is an array; it was unknown).
-            value::ValueType fieldType = value::ValueType::VOID;
-            if (auto fieldTypeName = receiverFieldTypeName(className, memberAccess->getMemberName(), &fieldType)) {
-                if (fieldType == value::ValueType::ARRAY ||
-                    ::types::TypeConversionUtils::hasArraySuffix(*fieldTypeName) ||
-                    fieldTypeName->find("Array<") == 0) {
-                    return value::ValueType::ARRAY;
-                }
-                return fieldType;
+            if (auto fieldType = receiverFieldType(className, memberAccess->getMemberName())) {
+                return *fieldType;
             }
             auto classDef = environment->findClass(className);
             if (classDef) {
@@ -365,7 +371,11 @@ namespace vm::compiler::types
             return inferMemberAccessType(memberAccess);
         }
 
-        if (auto* methodCall = dynamic_cast<ast::MethodCallNode*>(node)) {
+        if (auto* superField = dynamic_cast<ast::SuperMemberAccessNode*>(node)) {
+            return inferSuperFieldType(superField->getMemberName());
+        }
+
+        if (auto* methodCall = ast::nodes::classes::methodCallOf(node)) {
             return inferMethodCallType(methodCall);
         }
 
@@ -381,16 +391,10 @@ namespace vm::compiler::types
             return inferTernaryType(ternary);
         }
 
-        // await: async fns return Promise<T> where T is a wrapper class, so the
-        // unwrapped value is still OBJECT. Return inner type for non-OBJECT (rare).
+        // The promise is an object and so is its value: T in Promise<T> is a class.
         if (auto* awaitExpr = dynamic_cast<ast::nodes::expressions::AwaitExpression*>(node)) {
-            auto* innerExpr = awaitExpr->getExpressionPtr();
-            if (innerExpr) {
-                auto innerType = inferExpressionType(innerExpr);
-                if (innerType == value::ValueType::OBJECT) {
-                    return value::ValueType::OBJECT;
-                }
-                return innerType;
+            if (auto* innerExpr = awaitExpr->getExpressionPtr()) {
+                return inferExpressionType(innerExpr);
             }
         }
 

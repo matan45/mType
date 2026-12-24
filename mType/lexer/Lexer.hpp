@@ -35,13 +35,10 @@ namespace lexer
         std::unique_ptr<SourceLocationTracker> locationTracker;
         std::unique_ptr<BracketBalancer> bracketBalancer;
 
-        // Interpolation state tracking
-        struct InterpolationState
-        {
-            bool active = false;    // currently inside interpolated string
-            int braceDepth = 0;     // tracks nested {} inside expressions
-        };
-        InterpolationState interpolationState;
+        // The open holes `{...}` of interpolated strings, the innermost last
+        // (a hole may hold another such string): the depth of the braces that
+        // the code in each has opened.
+        std::vector<int> openHoles;
 
         // Helper struct for state save/restore during peeking operations
         struct LexerState
@@ -50,7 +47,7 @@ namespace lexer
             int line;
             int column;
             std::stack<char> balanceStack;
-            InterpolationState interpState;
+            std::vector<int> openHoles;
         };
 
         // Note: Deep lookahead implemented via position save/restore

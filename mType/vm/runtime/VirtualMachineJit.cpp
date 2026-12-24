@@ -43,17 +43,13 @@ namespace vm::runtime
         // frame only, so an exception thrown by a function that the
         // interpreted body calls escaped past that body's own `catch`.
         auto result = exceptionHandler->handleUserException(
-            e, instructionPointer, currentFinallyOffset, savedCallStackDepth);
+            e, instructionPointer, savedCallStackDepth);
         if (!result.handled && callStack.size() > savedCallStackDepth)
             return rejectAsyncFrame(e);
         if (!result.handled || callStack.size() <= savedCallStackDepth)
             return false;
 
         instructionPointer = result.newInstructionPointer;
-        if (result.jumpedToFinally)
-        {
-            enterFinallyWithPending(e, result.newInstructionPointer);
-        }
         return true;
     }
 

@@ -48,6 +48,7 @@ namespace vm::compiler::visitors
         ast::UnaryOpNode* node = nullptr;
         bool valueRead = false;  // the expression's value is used
         bool postfix = false;
+        std::string boxClass;  // the operand is an Int or a Float
 
         void compileName(ast::VariableNode* variable);
         // GET_STATIC / SET_STATIC: the store consumes the value.
@@ -66,6 +67,7 @@ namespace vm::compiler::visitors
                             const std::function<void()>& emitSet);
 
         void emit(bytecode::OpCode opcode);
+        // Unboxes the value on top of the stack for the step when it is a box.
         void emitStep();
         // Steps the value on top of the stack and leaves, below it, a copy of
         // the value that is read: the store consumes the one on top.

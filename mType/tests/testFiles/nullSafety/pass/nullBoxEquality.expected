@@ -1,0 +1,105 @@
+Int? null, null, 2
+n == 2: false
+2 == n: false
+n == i: false
+i == n: false
+n == m: true
+n == new Int(2): false
+new Int(2) == n: false
+n == 2.0: false
+2.0 == n: false
+n == i + 1: false
+n == null: true
+Int? 2, null, 2
+n == 2: true
+2 == n: true
+n == i: true
+i == n: true
+n == m: false
+n == new Int(2): true
+new Int(2) == n: true
+n == 2.0: true
+2.0 == n: true
+n == i + 1: false
+n == null: false
+Int? null, 2, 2
+n == 2: false
+2 == n: false
+n == i: false
+i == n: false
+n == m: false
+n == new Int(2): false
+new Int(2) == n: false
+n == 2.0: false
+2.0 == n: false
+n == i + 1: false
+n == null: true
+Int? 2, 2, 2
+n == 2: true
+2 == n: true
+n == i: true
+i == n: true
+n == m: true
+n == new Int(2): true
+new Int(2) == n: true
+n == 2.0: true
+2.0 == n: true
+n == i + 1: false
+n == null: false
+Float? null, null
+f == 2.0: false
+f == 2: false
+f == x: false
+x == f: false
+i == f: false
+f == g: true
+Float? 2.0, 2.0
+f == 2.0: true
+f == 2: true
+f == x: true
+x == f: true
+i == f: true
+f == g: true
+Bool? null, null
+b == true: false
+b == false: false
+false == b: false
+b == x: false
+x == b: false
+b == c: true
+Bool? false, false
+b == true: false
+b == false: true
+false == b: true
+b == x: false
+x == b: false
+b == c: true
+String? null, null
+s == "a": false
+"a" == s: false
+s == "": false
+s == "null": false
+s == x: false
+x == s: false
+s == t: true
+String? a, a
+s == "a": true
+"a" == s: true
+s == "": false
+s == "null": false
+s == x: true
+x == s: true
+s == t: true
+field: false
+text: false
+element: false
+elements: true
+static: false
+?.: false
+call: true
+call null: false
+calls: true
+false true true
+Object: true
+false true 4
+5

@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <cctype>
+#include <chrono>
 #include <filesystem>
 #include <thread>
 #include <vector>
@@ -369,6 +370,35 @@ void WorkspaceSymbolIndexTestSuite::registerTests(LspTestHarness& harness) {
         for (auto& t : threads) t.join();
 
         require(!crashed.load(), "concurrent access should not crash");
+    });
+
+    harness.addTest("MYT-742 a request does not wait for a large file", []() {
+        analysis::WorkspaceSymbolIndex index;
+        index.reindexFile("file:///small.mt", "class Small {}\n");
+        std::string large;
+        for (int i = 0; i < 20000; ++i) {
+            large += "class Large" + std::to_string(i) + " { public int a = " + std::to_string(i) + "; }\n";
+        }
+
+        std::atomic<bool> started{false};
+        std::atomic<bool> indexed{false};
+        std::thread indexing([&]() {
+            started = true;
+            index.reindexFile("file:///large.mt", large);
+            indexed = true;
+        });
+        while (!started) std::this_thread::yield();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        const bool found = index.findByName("Small").size() == 1;
+        // Time for `indexed`, had the lookup waited for the file.
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        const bool answeredBefore = !indexed;
+        // Older than what comes next, although it is ready later.
+        index.reindexFile("file:///large.mt", "class Newest {}\n");
+        indexing.join();
+        require(found && answeredBefore, "the lookup waited for the large file");
+        require(index.findByName("Newest").size() == 1 && index.findByName("Large7").empty(),
+                "the entries are those of the newest content");
     });
 }
 

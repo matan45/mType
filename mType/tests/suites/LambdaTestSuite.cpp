@@ -1,4 +1,7 @@
 ﻿#include "LambdaTestSuite.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace tests::testSuite
 {
@@ -390,6 +393,37 @@ namespace tests::testSuite
                         errorPath + "lambdaResultAsync.mt",
                         TestType::ERROR_EXPECTED, "expected Promise<Int> but got string");
 
+        // === The body may be an assignment ===
+        addOutputVerificationTest("Lambda Assignment Body", passPath + "lambdaAssignmentBody.mt");
+        addMtcRoundTripTest("Lambda Assignment Body (.mtc)", passPath + "lambdaAssignmentBody.mt");
+        addTestFromFile("Lambda Assignment Body: Its Value Is The Result",
+                        errorPath + "lambdaAssignmentWrongResult.mt",
+                        TestType::ERROR_EXPECTED, "Return type mismatch: expected string but got int");
+        addTestFromFile("Lambda Assignment Body: The Stored Value Is Checked",
+                        errorPath + "lambdaAssignmentWrongValue.mt",
+                        TestType::ERROR_EXPECTED, "cannot assign string to int");
+        addTestFromFile("Lambda Assignment Body: A Final Variable",
+                        errorPath + "lambdaAssignmentFinal.mt",
+                        TestType::ERROR_EXPECTED, "Cannot assign to final variable 'total'");
+        addTestFromFile("Lambda Assignment Body: A Variable Of A Loop Around It",
+                        errorPath + "lambdaAssignmentCaptured.mt",
+                        TestType::ERROR_EXPECTED, "assigned after the lambda captures it");
+
+        // === A final variable stays final in a lambda ===
+        for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"lambdaAssignsFinalLocal", "Cannot reassign final local variable 'x'"},
+                 {"lambdaCompoundFinalLocal", "Cannot reassign final local variable 'x'"},
+                 {"lambdaIncrementsFinalLocal", "Cannot increment/decrement final local variable 'x'"},
+                 {"nestedLambdaAssignsFinalLocal", "Cannot reassign final local variable 'x'"},
+                 {"lambdaAssignsFinalField", "Cannot modify a field of final variable 'p'"}})
+        {
+            addTestFromFile("Final Variable In A Lambda: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, message);
+        }
+
+        // === A lambda is a branch of `?:` ===
+        addOutputVerificationTest("Lambda In A Conditional", passPath + "lambdaInConditional.mt");
+
         // === MYT-744: a lambda for a method that returns a Promise ===
         addOutputVerificationTest("MYT-744 Lambda Returns A Promise",
                         passPath + "lambdaReturnsPromise.mt");
@@ -474,11 +508,11 @@ namespace tests::testSuite
         addTestFromFile("MYT-744 Lambda Parameter Count In A Generic Call",
                         errorPath + "lambdaCountInGenericCall.mt",
                         TestType::ERROR_EXPECTED,
-                        "Lambda parameter count mismatch for interface 'Fn'. Lambda has 0 parameter(s)");
+                        "Lambda parameter count mismatch for interface 'Fn<Zed>'. Lambda has 0 parameter(s)");
         addTestFromFile("MYT-744 Lambda Parameter Count In Generic Code",
                         errorPath + "lambdaCountInGenericReturn.mt",
                         TestType::ERROR_EXPECTED,
-                        "Lambda parameter count mismatch for interface 'Fn'. Lambda has 0 parameter(s)");
+                        "Lambda parameter count mismatch for interface 'Fn<T>'. Lambda has 0 parameter(s)");
         addTestFromFile("MYT-744 Lambda For Two Methods In An Argument",
                         errorPath + "lambdaNotFunctionalInArgument.mt",
                         TestType::ERROR_EXPECTED,

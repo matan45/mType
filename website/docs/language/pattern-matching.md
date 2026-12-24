@@ -27,12 +27,13 @@ match (s) {
 ```
 
 - The case `Circle c` introduces a new local `c` of type `Circle`, bound to `s` if the runtime type matches.
+- The pattern names a class or an interface without type arguments: `case Box b`, not `case Box<Int> b`.
 - Arms are checked top-to-bottom; the first compatible match runs.
 - A `default ->` arm catches anything not matched above.
 
 ## Value and null patterns
 
-An arm can also name a value or `null`. Values compare as the labels of a [`switch`](control-flow.md#switch--case--default) do: a box matches the primitive that it holds, and a value that could never match is a compile error.
+An arm can also name a value or `null`. Values compare as the labels of a [`switch`](control-flow.md#switch--case--default) do: a box matches the primitive that it holds, and a value that could never match is a compile error, as are two literals with one value, a second `case null` and a second `default`.
 
 ```mtype
 match (count) {              // Int? count

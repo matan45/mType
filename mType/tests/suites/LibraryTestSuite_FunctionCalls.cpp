@@ -8,9 +8,9 @@
 #include "../../value/ValueShim.hpp"
 #include "../../vm/runtime/utils/LambdaInterface.hpp"
 
-// MYT-744: calls of a library's functions, run in the test's process and as an
-// exe. Projects: function-lib and function-consumer. The calls that must not
-// compile are in LibraryTestSuite_GenericArguments.cpp.
+// MYT-744: calls of a library's functions and overloaded methods, run in the
+// test's process and as an exe. The calls that must not compile are in
+// LibraryTestSuite_GenericArguments.cpp.
 namespace tests::testSuite
 {
     using namespace testFramework;
@@ -18,46 +18,71 @@ namespace tests::testSuite
 
     namespace
     {
-        const std::string kProjects = "mType/tests/testFiles/library/projects/";
-        const std::string kLibrary = kProjects + "function-lib/FunctionLib.mtproj";
-        const std::string kConsumerRoot = kProjects + "function-consumer/";
-        const std::string kConsumer = kConsumerRoot + "FunctionCalls.mtproj";
-        const std::string kExpected =
-            "1.5 100 0\n42 shows 5\ntrue false\none, two 5\ncrate, array of 2, grower 2\n"
-            "true false crate 1.5 true\ntrue true 6 true false\n750\n1.5\n";
-
-        void requireExpected(const std::string& output)
+        struct CallProject
         {
-            if (output.find(kExpected) == std::string::npos)
+            std::string name;
+            std::string library;
+            std::string consumerRoot;
+            std::string consumer;
+            std::string expected;
+        };
+
+        const std::string kProjects = "mType/tests/testFiles/library/projects/";
+
+        const CallProject kFunctions{
+            "Calls of library functions",
+            kProjects + "function-lib/FunctionLib.mtproj",
+            kProjects + "function-consumer/",
+            "FunctionCalls.mtproj",
+            "1.5 100 0\n42 shows 5\ntrue false\none, two 5\ncrate, array of 2, grower 2\n"
+            "true false crate 1.5 true\ntrue true 6 true false\n750\n1.5\n"};
+
+        const CallProject kMethods{
+            "Calls of overloaded library methods",
+            kProjects + "method-lib/MethodLib.mtproj",
+            kProjects + "method-consumer/",
+            "MethodCalls.mtproj",
+            "float 1.5, string a, object\nnum 6, sup 8\nfloats 1.5, floats 1.5, strings 2\n21\n"
+            "1.5float 2.5, null true\nfloat 1.5, string b, float 2.5\nfloat 1.5, string c, num 4, sup 9\n"
+            "float 3.5, string own, num 4, float 4.5\nsquare 1.5, square s\n3000\n"};
+
+        void requireExpected(const CallProject& project, const std::string& output)
+        {
+            if (output.find(project.expected) == std::string::npos)
             {
-                throw std::runtime_error("expected:\n" + kExpected + "got:\n" + output);
+                throw std::runtime_error("expected:\n" + project.expected + "got:\n" + output);
             }
         }
     }
 
     void LibraryTestSuite::setupFunctionCallTests()
     {
-        addInterpreterCallbackTest("MYT-744 Calls of library functions", "", [](ScriptInterpreter& interp) {
-            RemoveOnExit cleanup;
-            const std::filesystem::path library = installLibrary(kLibrary, kConsumerRoot, cleanup);
-            requireExpected(runConsumerInProcess(interp, kConsumer, library, "App", "main", {value::Value{}}));
-        });
+        for (const CallProject& project : {kFunctions, kMethods})
+        {
+            addInterpreterCallbackTest("MYT-744 " + project.name, "", [project](ScriptInterpreter& interp) {
+                RemoveOnExit cleanup;
+                const std::filesystem::path library = installLibrary(project.library, project.consumerRoot, cleanup);
+                requireExpected(project, runConsumerInProcess(interp, project.consumerRoot + project.consumer, library,
+                                                              "App", "main", {value::Value{}}));
+            });
+            addCallbackTest("MYT-744 " + project.name + " (exe)", "", [project](ScriptAPI&) {
+                RemoveOnExit cleanup;
+                installLibrary(project.library, project.consumerRoot, cleanup);
+                requireExpected(project, runConsumerExe(project.consumerRoot + project.consumer, cleanup));
+            });
+        }
         addInterpreterCallbackTest("MYT-744 A lambda keeps its interface when its library is unloaded", "",
                                    [](ScriptInterpreter& interp) {
             RemoveOnExit cleanup;
-            const std::filesystem::path library = installLibrary(kLibrary, kConsumerRoot, cleanup);
-            runConsumerInProcess(interp, kConsumer, library, "App", "main", {value::Value{}});
+            const std::filesystem::path library = installLibrary(kFunctions.library, kFunctions.consumerRoot, cleanup);
+            runConsumerInProcess(interp, kFunctions.consumerRoot + kFunctions.consumer, library, "App", "main",
+                                 {value::Value{}});
             const value::Value lambda = interp.callStaticMethod("App", "theirs");
             interp.unloadLibrary("FunctionLib");
             if (vm::runtime::utils::LambdaInterface::of(*value::asLambda(lambda)) != "Grower")
             {
                 throw std::runtime_error("the lambda should still be a Grower");
             }
-        });
-        addCallbackTest("MYT-744 Calls of library functions (exe)", "", [](ScriptAPI&) {
-            RemoveOnExit cleanup;
-            installLibrary(kLibrary, kConsumerRoot, cleanup);
-            requireExpected(runConsumerExe(kConsumer, cleanup));
         });
     }
 }

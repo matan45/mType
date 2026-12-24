@@ -37,6 +37,7 @@
 #include "../../ast/nodes/expressions/InstanceOfExpression.hpp"
 #include "../../ast/nodes/expressions/AwaitExpression.hpp"
 #include "../../vm/compiler/analysis/AstChildren.hpp"
+#include "../../token/TokenType.hpp"
 
 namespace optimizer::passes::detail
 {
@@ -259,13 +260,18 @@ namespace optimizer::passes::detail
 
         if (auto* binOp = dynamic_cast<expr::BinaryExpNode*>(node))
         {
+            // `text + p` calls p.toString(), a method call with p as receiver.
+            if (binOp->getOperator() == token::TokenType::PLUS) ctx = Ctx::ESCAPING;
             // Operators produce new values (non-identity-preserving). ctx=ESCAPING
             // inherited here propagates conservatively: if `+ p` appears inside
             // `return ...`, we play it safe and escape p. Promotion still works
             // for the common `total + p.x` pattern because p.x's receiver walk is
             // SAFE (handled above in MemberAccessNode branch).
-            walkExpr(binOp->getLeft(), ctx);
-            walkExpr(binOp->getRight(), ctx);
+            // `+` may call the operand's toString(), which can keep the object
+            // it is called on: as the receiver of a method call it escapes.
+            const Ctx operand = binOp->getOperator() == token::TokenType::PLUS ? Ctx::ESCAPING : ctx;
+            walkExpr(binOp->getLeft(), operand);
+            walkExpr(binOp->getRight(), operand);
             return;
         }
         if (auto* unOp = dynamic_cast<expr::UnaryExpNode*>(node))

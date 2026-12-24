@@ -37,15 +37,13 @@ namespace vm::runtime
     public:
         explicit ParkedExecution(VirtualMachine& owner)
             : vm(owner), instructionPointer(owner.instructionPointer), taskId(owner.currentTaskId),
-              finallyOffset(owner.currentFinallyOffset), pendingException(std::move(owner.pendingException)),
-              pendingFinallyOffset(owner.pendingFinallyOffset), pendingFinallyDepth(owner.pendingFinallyDepth),
               program(owner.program), executing(owner.executionCtx ? owner.executionCtx->program : nullptr),
+              activation(owner.activation),
               mode(owner.awaitMode, AwaitMode::SuspendTask)
         {
             stack.swap(vm.stackManager->getStack());
             callStack.swap(vm.callStack);
-            vm.clearPendingException();
-            vm.currentFinallyOffset = SIZE_MAX;
+            vm.activation = nullptr;
             vm.parkedStacks.push_back({&stack, &callStack});
         }
         ParkedExecution(const ParkedExecution&) = delete;
@@ -57,12 +55,9 @@ namespace vm::runtime
             vm.callStack.swap(callStack);
             vm.instructionPointer = instructionPointer;
             vm.currentTaskId = taskId;
-            vm.currentFinallyOffset = finallyOffset;
-            vm.pendingException = std::move(pendingException);
-            vm.pendingFinallyOffset = pendingFinallyOffset;
-            vm.pendingFinallyDepth = pendingFinallyDepth;
             vm.program = program;
             if (vm.executionCtx) vm.executionCtx->program = executing;
+            vm.activation = activation;
         }
 
     private:
@@ -71,12 +66,9 @@ namespace vm::runtime
         std::vector<CallFrame> callStack;
         size_t instructionPointer;
         size_t taskId;
-        size_t finallyOffset;
-        std::unique_ptr<errors::UserException> pendingException;
-        size_t pendingFinallyOffset;
-        size_t pendingFinallyDepth;
         const bytecode::BytecodeProgram* program;
         const bytecode::BytecodeProgram* executing;
+        const jit::JitActivation* activation;
         AwaitModeScope mode;
     };
 
@@ -176,17 +168,13 @@ namespace vm::runtime
         // Weak: the promise holds this callback, so a strong one would keep a
         // promise nobody settles, and itself, alive for good.
         std::weak_ptr<value::AsyncPromiseValue> weakPromise = promise;
-        promise->catch_([weakVM, taskId, weakPromise](std::string error)
+        promise->catch_([weakVM, taskId, weakPromise](std::string)
         {
             const auto promise = weakPromise.lock();
             const auto vm = weakVM.lock();
             if (vm && promise)
             {
-                vm->pendingAwaitRejection = PendingAwaitRejection{
-                    promise->getExceptionValue(),
-                    promise->getExceptionTypeName(),
-                    error
-                };
+                vm->pendingAwaitRejection = PendingAwaitRejection::of(*promise);
                 if (vm->eventLoop)
                     vm->eventLoop->resumeTask(taskId, value::Value(std::monostate{}));
             }
@@ -215,10 +203,7 @@ namespace vm::runtime
         }
         if (promise->isRejected())
         {
-            throwAwaitRejection(
-                PendingAwaitRejection{promise->getExceptionValue(), promise->getExceptionTypeName(),
-                                      promise->getError()},
-                prog, awaitIP);
+            throwAwaitRejection(PendingAwaitRejection::of(*promise), prog, awaitIP);
         }
         return promise->getValue();
     }
@@ -260,6 +245,11 @@ namespace vm::runtime
         return true;
     }
 
+    VirtualMachine::PendingAwaitRejection VirtualMachine::PendingAwaitRejection::of(const value::PromiseValue& promise)
+    {
+        return {promise.getExceptionValue(), promise.getExceptionTypeName(), promise.getError(), promise.getThrownAt()};
+    }
+
     void VirtualMachine::throwAwaitRejection(const PendingAwaitRejection& rejection,
                                              const bytecode::BytecodeProgram* prog,
                                              size_t awaitIP) const
@@ -279,7 +269,9 @@ namespace vm::runtime
             }
         }
         // An exception object, or no exception class loaded at all.
-        throw errors::UserException(rejection.exceptionValue, typeName, location);
+        errors::UserException raised(rejection.exceptionValue, typeName, rejection.thrownAt.value_or(location));
+        if (rejection.thrownAt) raised.setAwaitedAt(location);
+        throw raised;
     }
 
     VirtualMachine::VMState VirtualMachine::takeState()

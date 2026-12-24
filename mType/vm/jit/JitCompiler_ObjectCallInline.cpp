@@ -1,4 +1,5 @@
 #include "JitEmissionState.hpp"
+#include <algorithm>
 #include <mutex>
 #include <string>
 #include <unordered_set>
@@ -9,6 +10,7 @@
 #include "JitCallerClass.hpp"
 #include "JitCodeCache.hpp"
 #include "JitHelpers.hpp"
+#include "JitPlaceNotes.hpp"
 #include "../bytecode/OpCode.hpp"
 #include "../optimization/InlineAnalysis.hpp"
 #include "../optimization/analysis/DataFlowAnalyzer.hpp"
@@ -192,6 +194,7 @@ namespace vm::jit
     {
         (void)stackBaselineIdx;
         auto& cc = s.cc;
+        noteInlinedCallee(s);
 
         // Push the callee's owner class onto ctx->inlinedCallingClassNames so
         // private/protected field-access checks inside the inlined body are
@@ -215,6 +218,7 @@ namespace vm::jit
             push->set_arg(1, nameReg);
         }
 
+        s.inlineBudget -= std::min(s.inlineBudget, callee.instructionCount);
         const size_t calleeEnd = callee.startOffset + callee.instructionCount;
         s.inlineStack.back().backwardTargets =
             collectBackwardTargets(s.program, callee.startOffset, calleeEnd);
@@ -378,8 +382,10 @@ namespace vm::jit
             return false;
         }
 
-        auto decision = optimization::checkFunctionInlineEligibility(
-            s.program, *callee, s.currentCompilingFn, s.inlineStack.size());
+        const auto decision = s.inlineBudget == 0
+            ? optimization::InlineDecision::CALLER_TOO_BIG
+            : optimization::checkFunctionInlineEligibility(
+                s.program, *callee, s.currentCompilingFn, s.inlineStack.size());
         recordDecision(decision);
         if (decision != optimization::InlineDecision::INLINE)
             return false;

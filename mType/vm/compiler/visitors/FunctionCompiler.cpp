@@ -2,6 +2,7 @@
 #include "../types/NullConditionFacts.hpp"
 #include <cstddef>
 #include <cstdint>
+#include "ExitIsolation.hpp"
 #include "FunctionCallHelper.hpp"
 #include "GenericScopeHelper.hpp"
 #include "../../bytecode/OpCode.hpp"
@@ -18,6 +19,7 @@ namespace vm::compiler::visitors
     FunctionCompiler::FunctionCompiler(CompilerContext& context)
         : ctx(context)
           , callHelper(std::make_unique<FunctionCallHelper>(context))
+          , exits(context)
     {
     }
 
@@ -147,6 +149,7 @@ namespace vm::compiler::visitors
             // MYT-608: no null fact from outside holds in the body.
             types::NullNarrowingBarrier outerFacts(ctx.nullNarrowing, types::NullNarrowingTracker::Barrier::All);
             EnclosingBodyScope bodyScope(ctx, body);
+            const ExitIsolation isolation(ctx);
             body->accept(ctx.visitor);
         }
 

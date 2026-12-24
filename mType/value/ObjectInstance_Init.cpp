@@ -293,7 +293,7 @@ namespace runtimeTypes::klass
             return false;
         }
         const auto& otherFields = other.getFields();
-        if (fieldVector.size() != otherFields.size()) {
+        if (fieldVector.size() != otherFields.size() || !classDefinition->hasFieldsOf(*otherClass)) {
             return false;
         }
         for (size_t i = 0; i < otherFields.size(); ++i) {
@@ -325,10 +325,10 @@ namespace runtimeTypes::klass
 
         // MYT-726: by slot, so inherited fields count, and a field that a
         // subclass redeclares counts once per declaring class.
-        const size_t slotCount = classDefinition->getIndexedFieldCount();
-        if (slotCount != other.classDefinition->getIndexedFieldCount()) {
+        if (!classDefinition->hasFieldsOf(*other.classDefinition)) {
             return false;
         }
+        const size_t slotCount = classDefinition->getIndexedFieldCount();
         for (size_t slot = 0; slot < slotCount; ++slot) {
             if (!compareFieldValues(contentSlot(slot), other.contentSlot(slot), depth)) {
                 return false;

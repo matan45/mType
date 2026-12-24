@@ -15,6 +15,13 @@
 // argument compiled, and a static call's result had no type.
 namespace vm::compiler::types
 {
+    bool TypeInferenceEngine::hasInstanceMethod(const std::string& className, const std::string& methodName,
+                                                size_t argCount) const
+    {
+        const auto classDef = environment ? environment->findClass(className) : nullptr;
+        return classDef && classDef->findInstanceMethodInHierarchy(methodName, argCount) != nullptr;
+    }
+
     namespace
     {
         using ClassPtr = std::shared_ptr<runtimeTypes::klass::ClassDefinition>;
@@ -75,7 +82,7 @@ namespace vm::compiler::types
         {
             if (!isStatic)
             {
-                auto lookup = receiver->findInstanceMethodForCallNameCached(name, argCount);
+                auto lookup = receiver->findDeclaredMethodForCallName(name, argCount);
                 if (lookup.method && !lookup.method->isStatic())
                 {
                     return {lookup.method, lookup.definingClassName};

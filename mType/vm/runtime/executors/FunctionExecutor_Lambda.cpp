@@ -33,9 +33,9 @@ namespace vm::runtime
             value::Value& arg = args[i];
 
             // AUTO-UNBOXING: Int/Float/Bool/String wrappers → primitives.
-            if (paramType == "int" && value::isObject(arg))
+            if (paramType == "int" && value::isAnyObject(arg))
             {
-                auto obj = value::asObject(arg);
+                const auto* obj = value::asObjectInstanceRaw(arg);
                 if (obj->getTypeName() == "Int")
                 {
                     value::Value unboxedValue = obj->getFieldValue(stdlib::box::VALUE);
@@ -46,9 +46,9 @@ namespace vm::runtime
                 }
                 continue;
             }
-            else if (paramType == "float" && value::isObject(arg))
+            else if (paramType == "float" && value::isAnyObject(arg))
             {
-                auto obj = value::asObject(arg);
+                const auto* obj = value::asObjectInstanceRaw(arg);
                 if (obj->getTypeName() == "Float")
                 {
                     value::Value unboxedValue = obj->getFieldValue(stdlib::box::VALUE);
@@ -59,9 +59,9 @@ namespace vm::runtime
                 }
                 continue;
             }
-            else if (paramType == "bool" && value::isObject(arg))
+            else if (paramType == "bool" && value::isAnyObject(arg))
             {
-                auto obj = value::asObject(arg);
+                const auto* obj = value::asObjectInstanceRaw(arg);
                 if (obj->getTypeName() == "Bool")
                 {
                     value::Value unboxedValue = obj->getFieldValue(stdlib::box::VALUE);
@@ -72,9 +72,9 @@ namespace vm::runtime
                 }
                 continue;
             }
-            else if (paramType == "string" && value::isObject(arg))
+            else if (paramType == "string" && value::isAnyObject(arg))
             {
-                auto obj = value::asObject(arg);
+                const auto* obj = value::asObjectInstanceRaw(arg);
                 if (obj->getTypeName() == "String")
                 {
                     value::Value unboxedValue = obj->getFieldValue(stdlib::box::VALUE);

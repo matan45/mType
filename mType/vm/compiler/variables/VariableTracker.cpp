@@ -53,6 +53,22 @@ namespace vm::compiler::variables
         return true;
     }
 
+    void VariableTracker::markLastLocalInferred()
+    {
+        locals.back().isInferred = true;
+    }
+
+    void VariableTracker::hideInferredLocals()
+    {
+        for (LocalVariable& local : locals)
+        {
+            if (local.isInferred && local.scopeDepth == currentScopeDepth)
+            {
+                local.name.clear();
+            }
+        }
+    }
+
     bool VariableTracker::isLocalFinal(const std::string& name, size_t startSlot) const
     {
         for (size_t i = locals.size(); i > 0; --i) {

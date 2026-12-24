@@ -280,6 +280,13 @@ namespace tests::testSuite
         addOutputVerificationTest("Import Interface - Alias Syntax",
                         "mType/tests/testFiles/import/pass/library/importInterfaceAlias.mt");
 
+        for (const char* place : {"Function", "Branch", "Block"})
+        {
+            addTestFromFile(std::string("Import In A ") + place + " (MYT-742)",
+                            std::string("mType/tests/testFiles/import/error/importIn") + place + ".mt",
+                            TestType::ERROR_EXPECTED, "import is only allowed at the top level of a file");
+        }
+
         // An alias is replaced by the imported name while its file is parsed,
         // so nothing in the bytecode depends on it.
         const std::string aliasPass = "mType/tests/testFiles/import/pass/alias/";
@@ -391,6 +398,21 @@ namespace tests::testSuite
                             TestType::ERROR_EXPECTED,
                             "myt743MissingImport.mt:3:1: File does not exist: ./no/such/shape.mt");
         }
+        addTestFromFile("MYT-743 A Folder Is Reported At Its Import",
+                        "mType/tests/testFiles/import/error/myt743ImportFolder.mt",
+                        TestType::ERROR_EXPECTED,
+                        "myt743ImportFolder.mt:3:1: Path is not a regular file: ");
+
+        // MYT-742: functions follow the rule of classes, private ones too.
+        for (const char* script : {"myt742FunctionInTwoImports", "myt742FunctionAlsoImported", "myt742PrivateFunctionTwice"})
+        {
+            addTestFromFile(std::string("MYT-742 Function Declared Twice: ") + script,
+                            "mType/tests/testFiles/import/error/" + std::string(script) + ".mt",
+                            TestType::ERROR_EXPECTED,
+                            "Duplicate function signature: 'area(int)' has already been declared at ");
+        }
+        addOutputVerificationTest("MYT-742 One Function File Through Two Imports",
+                        "mType/tests/testFiles/import/pass/myt742FunctionOnce.mt");
 
         addDiamondTests();
     }

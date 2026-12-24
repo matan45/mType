@@ -140,11 +140,13 @@ namespace services
 
     void ScriptInterpreter::compileToFile(const std::string& sourceFile, const std::string& outputFile,
                                           const std::vector<std::string>& searchPaths,
-                                          const std::unordered_map<std::string, std::string>& aliases)
+                                          const std::unordered_map<std::string, std::string>& aliases,
+                                          std::shared_ptr<ParsedFiles> parsedFiles)
     {
         ImportConfig config;
         config.searchPaths = searchPaths;
         config.aliases = aliases;
+        config.parsedFiles = std::move(parsedFiles);
         compileToFile(sourceFile, outputFile, config);
     }
 

@@ -1,5 +1,6 @@
 #pragma once
 #include "CompilerContext.hpp"
+#include "ExitCompiler.hpp"
 #include "TryStatementHelper.hpp"
 #include "../../../ast/nodes/statements/IfNode.hpp"
 #include "../../../ast/nodes/statements/WhileNode.hpp"
@@ -73,14 +74,8 @@ namespace vm::compiler::visitors
         void emitPatternTest(ast::nodes::statements::MatchCaseNode* matchCase, const CaseSubject& subject);
         void compileMatchBody(ast::nodes::statements::MatchCaseNode* matchCase, const CaseSubject& subject);
 
-        // MYT-382/MYT-384: a `break` at the current compile point binds to the
-        // INNERMOST breakable construct. Returns true iff such a break exits the
-        // innermost LOOP iteration (binds to the loop, not an enclosing switch).
-        // Single source of truth shared by compileBreak (emit) and compileIf
-        // (guard-narrowing predicate) so the two can't drift.
-        bool breakBindsToLoop() const;
-
         CompilerContext& ctx;
         std::unique_ptr<TryStatementHelper> tryHelper;
+        ExitCompiler exits;
     };
 }

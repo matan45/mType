@@ -63,34 +63,50 @@ print(boxed.compareTo(new Int(10)));  // 1 (greater)
 
 `Int`, `Float`, and `Bool` provide `getValue()`, comparison, and arithmetic methods. `Bool` adds `and`, `or`, `xor`, `not`. `Float` adds `lessThan`, `greaterThan`, and `toInt`.
 
+A box can be `null` when its type says so (`Int?`). `==` and `!=` take null like any other value: null equals only null, whichever side it is on.
+
+```mtype
+import * from "lib/primitives/Int.mt";
+
+Int? count = null;
+print(count == 2);      // false
+print(count != 2);      // true
+print(count == null);   // true
+```
+
+The arithmetic operators and `<`, `<=`, `>`, `>=` need a value: `count + 1` or `count < 2` on an `Int?` is a compile error until a null check comes first (`if (count != null) { ... }`).
+
 ## `Box<T>`
 
-A generic single-slot holder for any type:
+A generic single-slot holder for any class type. A type argument is a class, so a primitive goes in as its wrapper (`Box<string>` is a compile error):
 
 ```mtype
 import * from "lib/primitives/Box.mt";
+import * from "lib/primitives/String.mt";
 
-Box<string> name = new Box<string>("World");
-name.set("mType");
-print(name.get());  // mType
+Box<String> name = new Box<String>(new String("World"));
+name.setValue(new String("mType"));
+print(name.getValue());  // mType
 ```
 
-Useful when you need to pass a primitive by reference into a closure or generic API.
+Useful when a closure or a generic API needs a value that can be replaced.
 
 ## Conversion
 
 | From → To | How |
 |---|---|
 | `int` ↔ `float` | Implicit widening on `int → float`; explicit `(int) f` for the reverse. |
-| `int` → `Int` | `new Int(n)`. |
-| `Int` → `int` | `boxed.getValue()`. |
-| anything → `string` | string interpolation `$"{value}"` or `+` concatenation. |
+| `int` → `Int` | Implicit where an `Int` is wanted: a variable, field, array element, argument or result. Or `new Int(n)`. |
+| `Int` → `int` | Implicit where an `int` is wanted. Or `boxed.getValue()`. |
+| anything → `string` | string interpolation `$"{value}"` or `+` concatenation: `+` gives a `string` when one side is a `string` or an object that is no number (a `String`, a `Bool`, an object of your own class), whatever the other side is. `bool + bool` is a compile error, also with `Bool` objects. A value that may be `null` needs a null check first, except beside a `string` (`"n = " + n`). |
+
+The parts of an interpolated string are joined as text, whatever their type: `$"{1}{2}"` is `12`, and a part that is `null` reads `null`. An expression in the braces keeps its own rules (`$"{1 + 2}"` is `3`) and may contain another interpolated string: `$"{n > 1 ? $"{n} items" : "one item"}"`.
 
 A cast of `null` to a wrapper gives `null`, as for any class: `(Int) null`. A cast of `null` to a primitive is an error. A method that neither a primitive nor its wrapper has (`count.nope()`) is a compile error.
 
 ## Increment and decrement
 
-`++` and `--` change an `int` or `float` variable, field or array element by one. The postfix form yields the value before the change, the prefix form the value after it:
+`++` and `--` change an `int` or `float` variable, field or array element by one. An `Int` or a `Float` gets a new object; an `Int?` must be checked for `null` first. The postfix form yields the value before the change, the prefix form the value after it:
 
 ```mtype
 int a = 0;

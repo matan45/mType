@@ -1,0 +1,13 @@
+[item1, item2, item3]
+item5
+item5
+1
+item10
+retry 0 bad id -2
+retry 1 bad id -1
+item0
+retry 0 bad id -9
+retry 1 bad id -9
+null
+item1
+bad id -1

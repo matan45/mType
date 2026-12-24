@@ -1,8 +1,10 @@
 #include "ClassAnnotations.hpp"
+#include <cstddef>
 #include <unordered_set>
 #include "ReflectionContext.hpp"
 #include "../ReflectionTypeMirror.hpp"
 #include "../../ast/nodes/annotations/AnnotationNode.hpp"
+#include "../../constants/SecurityConstants.hpp"
 #include "../../environment/Environment.hpp"
 #include "../../environment/registry/AnnotationDefinition.hpp"
 #include "../../environment/registry/ClassDefinition.hpp"
@@ -11,8 +13,7 @@ namespace reflection
 {
     namespace
     {
-        // Bounded walks over a superclass chain.
-        constexpr int MAX_CHAIN = 64;
+        using constants::security::MAX_INHERITANCE_DEPTH;
 
         bool isInherited(const std::shared_ptr<environment::Environment>& env, const std::string& name)
         {
@@ -46,7 +47,7 @@ namespace reflection
         }
         if (declaredOnly) return result;
         auto ancestor = classDef->getParentClass();
-        for (int depth = 0; ancestor && depth < MAX_CHAIN; ++depth, ancestor = ancestor->getParentClass())
+        for (size_t depth = 0; ancestor && depth < MAX_INHERITANCE_DEPTH; ++depth, ancestor = ancestor->getParentClass())
         {
             int64_t owner = 0;
             for (const auto& annotation : ancestor->getAnnotations())
@@ -69,7 +70,7 @@ namespace reflection
         if (classDef.hasAnnotation(name)) return true;
         if (!isInherited(env, name)) return false;
         auto ancestor = classDef.getParentClass();
-        for (int depth = 0; ancestor && depth < MAX_CHAIN; ++depth, ancestor = ancestor->getParentClass())
+        for (size_t depth = 0; ancestor && depth < MAX_INHERITANCE_DEPTH; ++depth, ancestor = ancestor->getParentClass())
         {
             if (ancestor->hasAnnotation(name)) return true;
         }

@@ -78,7 +78,6 @@ namespace vm::compiler
         , functionRegistrar(env, program)
         , compileTimeValidator(std::make_unique<validation::CompileTimeValidator>(env, program))
         , fieldInitValidator(std::make_unique<validation::FieldInitializationValidator>(env))
-        , staticFieldInitDetector(std::make_shared<circularDependency::CircularDependencyDetector>())
         , context(*this, program, env, emitter, variableTracker, globalRegistry,
                   functionFrameManager, loopManager, switchManager, exceptionManager,
                   typeInference, typeValidator, typeSubstitutionService)
@@ -105,6 +104,11 @@ namespace vm::compiler
             return context.variableTracker.resolveLocal(name, start) == SIZE_MAX &&
                    context.globalRegistry.exists(name);
         });
+        typeInference.setTypeParameterBounds(
+            [this](const std::string& name) -> std::optional<std::vector<std::string>> {
+                if (!visitors::isTypeParamInScope(context, name)) return std::nullopt;
+                return visitors::typeParamBoundsInScope(context, name);
+            });
         // MYT-600: generic-argument invariance treats type parameters in scope
         // (class, method, function) as non-concrete, whatever their spelling.
         typeValidator.setTypeParameterOracle([this](const std::string& name) {
@@ -121,8 +125,6 @@ namespace vm::compiler
         // checks (MYT-50 missing-@Override, etc.) can push warnings into
         // this compiler's sink. Picked up by the CLI driver after compile().
         classRegistrar.setBytecodeCompiler(this);
-
-        context.staticFieldInitDetector = staticFieldInitDetector;
     }
 
     bytecode::BytecodeProgram BytecodeCompiler::compile(ast::ASTNode* root)
@@ -181,9 +183,6 @@ namespace vm::compiler
         // Sixth, validate @Throw annotations now that all classes are registered
         functionRegistrar.validateThrowAnnotations(root);
         interfaceRegistrar.validateThrowAnnotations(root);  // MYT-651
-
-        const auto files = ast::utils::collectProgramClosure(dynamic_cast<ast::ProgramNode*>(root));
-        declaredFiles = {files.begin(), files.end()};
 
         // Create implicit "main" function frame for global scope so global-scope
         // variables can be tracked and captured by lambdas.

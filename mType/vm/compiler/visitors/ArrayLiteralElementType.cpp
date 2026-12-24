@@ -238,7 +238,7 @@ namespace vm::compiler::visitors
         }
         if (boxedPrimitive(elementType) == type)
         {
-            return true; // a raw `1` in an `Int[]` literal is stored unboxed, as before
+            return true; // boxed when it is stored
         }
         const std::string source = staticClassName(element);
         return source.empty() ||

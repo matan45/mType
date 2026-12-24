@@ -19,6 +19,7 @@ namespace tests::testSuite
 
     private:
         void addPrimitiveToObjectTests();
+        void addTextOfPlusTests();
         void addConditionalTypeTests();
     };
 };

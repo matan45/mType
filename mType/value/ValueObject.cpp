@@ -159,7 +159,7 @@ namespace value
         }
 
         // Structural equality: compare all fields
-        if (fields.size() != other.fields.size())
+        if (fields.size() != other.fields.size() || !classDefinition->hasFieldsOf(*other.classDefinition))
         {
             return false;
         }

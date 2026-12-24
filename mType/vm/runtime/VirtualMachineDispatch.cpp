@@ -345,9 +345,9 @@ namespace vm::runtime
             {
                 stringValue = &discriminant;
             }
-            else if (value::isObject(discriminant))
+            else if (value::isAnyObject(discriminant))
             {
-                const auto& instance = value::asObject(discriminant);
+                const auto* instance = value::asObjectInstanceRaw(discriminant);
                 if (instance && instance->getPrimitiveTag() == value::PrimitiveTypeTag::STRING)
                 {
                     boxedStringField = instance->getFieldValue(stdlib::box::VALUE);

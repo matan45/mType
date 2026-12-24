@@ -9,6 +9,7 @@
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../validation/CompileTimeValidator.hpp"
 #include "../types/DeclaredParent.hpp"
+#include "../types/TypeParameterSpelling.hpp"
 
 namespace vm::compiler::visitors
 {
@@ -107,8 +108,7 @@ namespace vm::compiler::visitors
             // Elem, T1) is not a class to look up; the single-letter shape
             // stays as the fallback for names that leak out of their scope.
             const bool isGenericParam = isTypeParamInScope(ctx, className) ||
-                (className.length() == 1 && std::isupper(static_cast<unsigned char>(className[0])) &&
-                 !ctx.env->findClass(className) && !ctx.env->findInterface(className));
+                types::TypeParameterSpelling::matches(*ctx.env, className);
 
             if (!isArrayType && !isGenericParam)
             {
@@ -151,9 +151,9 @@ namespace vm::compiler::visitors
     {
         // Function body blocks must NOT create their own scope — the function
         // already created one, and a second beginScope here would clear all
-        // variables before FunctionCompiler can capture their names. Anonymous
-        // blocks SHOULD create their own scopes, even inside functions.
-        bool shouldManageScope = false;
+        // variables before FunctionCompiler can capture their names. A block
+        // that is a statement is a scope of its own, inside functions too.
+        bool shouldManageScope = ctx.currentStatement == node;
 
         if (!ctx.functionFrameManager.isInFunction())
         {

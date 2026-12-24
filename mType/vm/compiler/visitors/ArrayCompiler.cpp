@@ -86,11 +86,10 @@ namespace vm::compiler::visitors
 
     value::Value ArrayCompiler::compileArrayLiteral(ast::ArrayLiteralNode* node)
     {
-        validateLiteralElements(node);
-
         // MYT-606: built with its element type (it used to be "Object" for
         // every literal), so it answers isClassOf and casts like `new X[n]`.
         const std::string elementType = ArrayLiteralElementType(ctx).choose(node);
+        validateLiteralElements(node, elementType);
 
         ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_INT,
                        static_cast<uint64_t>(ctx.program.getConstantPool().addInteger(
@@ -114,52 +113,41 @@ namespace vm::compiler::visitors
         }
     }
 
-    void ArrayCompiler::validateLiteralElements(ast::ArrayLiteralNode* node)
+    void ArrayCompiler::validateLiteralElements(ast::ArrayLiteralNode* node, const std::string& elementType)
     {
+        using ::types::TypeConversionUtils;
+        // The first element that is not null says what the others have to be.
+        std::string expectedType;
+        bool hasNull = false;
         const auto& elements = node->getElements();
-        size_t elementCount = elements.size();
-        if (elementCount > 0) {
-            std::string expectedType;
-            bool isFirstElement = true;
-            for (size_t i = 0; i < elementCount; ++i) {
-                std::string currentType = literalElementKind(elements[i].get());
-                if (isFirstElement) {
-                    expectedType = currentType;
-                    isFirstElement = false;
-                } else {
-                    // Check for null in primitive arrays
-                    if (currentType == "null" && (expectedType == "int" || expectedType == "float" ||
-                                                   expectedType == "bool" || expectedType == "string")) {
-                        throw errors::TypeException(
-                            "Array literal cannot contain null in primitive array (expected '" + expectedType + "')",
-                            node->getLocation()
-                        );
-                    }
-
-                    // Type compatibility checks
-                    if (currentType != "null" && currentType != "unknown" && expectedType != "unknown") {
-                        if (currentType != expectedType) {
-                            // Allow int/float mixing
-                            if ((currentType == "int" && expectedType == "float") ||
-                                (currentType == "float" && expectedType == "int")) {
-                                // int/float mixing is allowed
-                            }
-                            // Allow all object types in array literals - compatibility is
-                            // validated at declaration level by TypeValidator
-                            else if (currentType.substr(0, 7) == "object:" && expectedType.substr(0, 7) == "object:") {
-                                continue;
-                            }
-                            else {
-                                // Type mismatch error
-                                throw errors::TypeException(
-                                    "Array literal type mismatch: expected '" + expectedType +
-                                    "' but got '" + currentType + "' at index " + std::to_string(i),
-                                    node->getLocation()
-                                );
-                            }
-                        }
-                    }
-                }
+        for (size_t i = 0; i < elements.size(); ++i) {
+            const std::string currentType = literalElementKind(elements[i].get());
+            hasNull = hasNull || currentType == "null";
+            if (expectedType.empty() && currentType != "null") {
+                expectedType = currentType;
+            }
+            // `[1, null]` fits an `Int[]`, which holds boxes.
+            if (hasNull && ArrayLiteralElementType::isPrimitiveElement(expectedType) &&
+                !TypeConversionUtils::isBoxClassFor(TypeConversionUtils::stringToValueType(expectedType), elementType)) {
+                throw errors::TypeException(
+                    "Array literal cannot contain null in primitive array (expected '" + expectedType + "')",
+                    node->getLocation()
+                );
+            }
+            if (currentType == "null" || currentType == "unknown" || expectedType == "unknown" ||
+                currentType == expectedType) {
+                continue;
+            }
+            const auto isNumber = [](const std::string& kind) { return kind == "int" || kind == "float"; };
+            const auto isObject = [](const std::string& kind) { return kind.rfind("object:", 0) == 0; };
+            // Two classes: the array type the literal is used as decides (TypeValidator).
+            if (!(isNumber(currentType) && isNumber(expectedType)) &&
+                !(isObject(currentType) && isObject(expectedType))) {
+                throw errors::TypeException(
+                    "Array literal type mismatch: expected '" + expectedType +
+                    "' but got '" + currentType + "' at index " + std::to_string(i),
+                    node->getLocation()
+                );
             }
         }
     }
@@ -174,11 +162,15 @@ namespace vm::compiler::visitors
             ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_INT,
                            static_cast<uint64_t>(ctx.program.getConstantPool().addInteger(static_cast<int64_t>(i))), node);
             {
-                ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArrayElement(elements[i].get(), elementType));
+                ExpectedTypeScope scope(ctx, ExpectedTypeScope::forArrayElement(ctx, elements[i].get(), elementType));
                 elements[i]->accept(ctx.visitor);
             }
+            // An `Int[]` holds boxes, also when it is written `[1, 2]`.
             // MYT-606: an int element of a float literal is stored as a float.
-            NumericWidening::widenTo(ctx, elementType, elements[i].get());
+            if (!BoxUnboxing::boxTo(ctx, elementType, elements[i].get()))
+            {
+                NumericWidening::widenTo(ctx, elementType, elements[i].get());
+            }
             ctx.emitter.emitWithLocation(bytecode::OpCode::ARRAY_SET, node);
         }
     }

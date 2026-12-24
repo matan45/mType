@@ -38,6 +38,14 @@ namespace vm::jit
     // often compiled code asks the (process-wide) GC whether to collect.
     extern size_t g_jit_gc_poll_counter;
 
+    // For the catch (...) of a helper: compiled code cannot be unwound, so the
+    // exception waits in ctx->pendingException until it has returned. An error
+    // that has no place or trace yet gets them here, while the calls inside of
+    // the compiled code can still be read (MYT-743).
+    void keepPendingException(JitContext* ctx);
+    // The same for a RuntimeException(message) of the helper's own.
+    void raisePendingException(JitContext* ctx, const std::string& message);
+
     // MYT-613 (JitHelpers_OSR.cpp): true when compiled code may test
     // ctx->pendingException by reading its first word.
     bool pendingExceptionReadsAsFirstWord();
@@ -144,7 +152,7 @@ namespace vm::jit
     };
     int64_t jit_raise_runtime_error(JitContext* ctx, uint64_t ip, uint32_t kind);
     // MYT-625: THROW of the boxed Value at `exception`; always returns kJitFault.
-    int64_t jit_throw_value(JitContext* ctx, const value::Value* exception, uint64_t ip);
+    int64_t jit_throw_value(JitContext* ctx, const value::Value* exception);
     // At every exit of a compiled async function: a script exception still
     // pending becomes the function's result, a rejected promise, as in the
     // interpreter. Other pending exceptions (an AWAIT deopt) stay pending.
@@ -180,6 +188,7 @@ namespace vm::jit
                                   int64_t index, uint64_t ip);
 
     void jit_value_copy(value::Value* dest, const value::Value* src);
+    void jit_value_move(value::Value* dest, value::Value* src);
     void jit_set_return_boxed(JitContext* ctx, const value::Value* val);
     void jit_value_swap(value::Value* a, value::Value* b);
 
@@ -371,12 +380,12 @@ namespace vm::jit
     int64_t jit_set_static(JitContext* ctx, const value::Value* newValue, uint64_t ip);
 
     // MYT-147: iterator protocol helpers. Receiver is marshalled into
-    // ctx->callArgs[0] by the emitter before each call. Methods that return a
-    // value (get/has_next/next) write the result into *dest.
+    // ctx->callArgs[0] by the emitter before each call. The result, also the
+    // null of close(), goes into *dest.
     void jit_iterator_get     (value::Value* dest, JitContext* ctx, uint64_t ip, uint64_t onlyOverridden);
     void jit_iterator_has_next(value::Value* dest, JitContext* ctx);
     void jit_iterator_next    (value::Value* dest, JitContext* ctx);
-    void jit_iterator_close   (JitContext* ctx);
+    void jit_iterator_close   (value::Value* dest, JitContext* ctx);
 
     int64_t jit_instanceof(const value::Value* val, JitContext* ctx,
                            const vm::bytecode::BytecodeProgram* prog,

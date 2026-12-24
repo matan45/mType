@@ -2,6 +2,7 @@
 #include "../analysis/LibraryCodeDifferences.hpp"
 #include <cstddef>
 #include <filesystem>
+#include "../services/ParsedFiles.hpp"
 
 namespace project
 {
@@ -39,39 +40,39 @@ namespace project
         }
 
         ensureOutputDirectories(config, sourceFiles);
+        parsedFiles = std::make_shared<services::ParsedFiles>();
 
         for (size_t i = 0; i < total; ++i)
         {
-            const auto& sourceFile = sourceFiles[i];
-            std::string outputPath = getOutputPath(sourceFile, config);
-
-            reportProgress(i + 1, total, sourceFile);
-
-            try
-            {
-                if (compileFile(sourceFile, outputPath, config, result.warnings))
-                {
-                    ++result.filesCompiled;
-                }
-                else
-                {
-                    ++result.filesFailed;
-                    result.success = false;
-                }
-            }
-            catch (const std::exception& e)
-            {
-                ++result.filesFailed;
-                result.success = false;
-                result.errors.push_back(sourceFile + ": " + e.what());
-            }
+            reportProgress(i + 1, total, sourceFiles[i]);
+            buildFile(sourceFiles[i], config, result);
         }
 
+        parsedFiles.reset();
         analysis::LibraryCodeDifferences::joinWarnings(result.warnings);
         auto endTime = std::chrono::steady_clock::now();
         result.duration = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime);
 
         return result;
+    }
+
+    void ProjectBuilder::buildFile(const std::string& sourceFile, const ProjectConfig& config, BuildResult& result)
+    {
+        const std::string outputPath = getOutputPath(sourceFile, config);
+        try
+        {
+            if (compileFile(sourceFile, outputPath, config, result.warnings))
+            {
+                ++result.filesCompiled;
+                return;
+            }
+        }
+        catch (const std::exception& e)
+        {
+            result.errors.push_back(sourceFile + ": " + e.what());
+        }
+        ++result.filesFailed;
+        result.success = false;
     }
 
     void ProjectBuilder::clean(const ProjectConfig& config)

@@ -1,0 +1,70 @@
+#include "ConditionCompiler.hpp"
+#include "BoxUnboxing.hpp"
+#include "GenericScopeHelper.hpp"
+#include "NullableValueCheck.hpp"
+#include "../types/TypeParameterSpelling.hpp"
+#include "../../../errors/TypeException.hpp"
+#include "../../../types/BuiltinPromise.hpp"
+#include "../../../types/TypeConversionUtils.hpp"
+
+namespace vm::compiler::visitors
+{
+    using ::types::TypeConversionUtils;
+
+    void ConditionCompiler::compile(CompilerContext& ctx, ast::ASTNode* condition, const std::string& place)
+    {
+        condition->accept(ctx.visitor);
+        const value::ValueType type = ctx.typeInference.inferExpressionType(condition);
+        const std::string className =
+            type == value::ValueType::OBJECT ? ctx.typeInference.inferExpressionClassName(condition) : "";
+        if (requireBool(ctx, condition, type, className, place) && ctx.typeInference.inferExpressionNullable(condition))
+        {
+            throw errors::TypeException(place + " may be null. Add a null check, or compare it with 'true'.",
+                                        condition->getLocation());
+        }
+        BoxUnboxing::unboxTo(ctx, value::ValueType::BOOL, condition, type,
+                             TypeConversionUtils::stripNullable(className));
+    }
+
+    void ConditionCompiler::operandToBool(CompilerContext& ctx, ast::ASTNode* operand, value::ValueType type,
+                                          const std::string& className, const std::string& symbol)
+    {
+        const std::string place = (symbol == "!" ? "The operand of '" : "An operand of '") + symbol + "'";
+        if (requireBool(ctx, operand, type, className, place))
+        {
+            NullableValueCheck::requireNonNullOperand(ctx, operand, symbol);
+        }
+        BoxUnboxing::unboxTo(ctx, value::ValueType::BOOL, operand, type,
+                             TypeConversionUtils::stripNullable(className));
+    }
+
+    bool ConditionCompiler::requireBool(CompilerContext& ctx, ast::ASTNode* condition, value::ValueType type,
+                                        const std::string& className, const std::string& place)
+    {
+        const std::string name = TypeConversionUtils::stripNullable(className);
+        if (type == value::ValueType::BOOL || (type == value::ValueType::OBJECT && name == "Bool"))
+        {
+            return true;
+        }
+        // A type that is not known here, also another declaration's type
+        // parameter that was not replaced, proves nothing.
+        const bool isUnknown = type == value::ValueType::VOID ||
+            (type == value::ValueType::OBJECT &&
+             (name.empty() || (types::TypeParameterSpelling::matches(*ctx.env, name) && !isTypeParamInScope(ctx, name))));
+        if (isUnknown)
+        {
+            return false;
+        }
+        std::string message = place + " must be a bool, not " +
+            (type == value::ValueType::OBJECT ? name : TypeConversionUtils::getTypeDisplayName(type)) + ".";
+        if (::types::BuiltinPromise::isNamedBy(name, ctx.env.get()))
+        {
+            message += " Use 'await' to get its value.";
+        }
+        else if (type == value::ValueType::OBJECT)
+        {
+            message += " Use '!= null' to ask whether it is null.";
+        }
+        throw errors::TypeException(message, condition->getLocation());
+    }
+}

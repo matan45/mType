@@ -34,4 +34,4 @@ if(b | | a) print("spaced OR works");
 
 // Test with various whitespace
 if(x  =  = 15) print("multiple spaces equals works");
-if(x +	= 0) print("tab-spaced plus assign works");  // Note: this has a tab character
+if((x +	= 0) == 1) print("tab-spaced plus assign works");  // Note: this has a tab character

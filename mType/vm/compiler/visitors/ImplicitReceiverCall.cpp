@@ -29,7 +29,7 @@ namespace vm::compiler::visitors
             return name;
         }
 
-        const auto declared = receiver->findInstanceMethodForCallNameCached(resolved, arguments.size());
+        const auto declared = receiver->findDeclaredMethodForCallName(resolved, arguments.size());
         if (!declared.method)
         {
             // No overload takes this many arguments: the count check says so.

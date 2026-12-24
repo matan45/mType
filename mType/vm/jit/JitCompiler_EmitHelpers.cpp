@@ -7,6 +7,7 @@
 #include <string>
 #include "JitCodeCache.hpp"
 #include "JitHelpers.hpp"
+#include "JitPlaceNotes.hpp"
 #include "../bytecode/OpCode.hpp"
 #include "../optimization/InlineAnalysis.hpp"
 #include "../../value/ObjectInstance.hpp"
@@ -23,11 +24,14 @@ namespace vm::jit
                          const ExitHandler& onExit)
     {
         s.emittedOpcode = static_cast<uint8_t>(instr.opcode);
+        const BaseNode* before = s.cc.cursor();
+        const size_t instruction = s.currentIP;
         const bool handled = emitCoreOps(s, instr) || emitArithmeticOps(s, instr) ||
                              emitControlFlowOps(s, instr, onExit) || emitObjectOps(s, instr);
         // Checked after the fact: the code is dropped, so nothing it writes past
         // the operand stack's end is ever written.
         if (!handled || !checkOpStackHeadroom(s, 0)) s.compileFailed = true;
+        notePlaceOfCalls(s, before, instruction);
     }
 
     void emitValueDestroy(JitEmissionState& s, int slotOffset)
@@ -50,11 +54,13 @@ namespace vm::jit
         cc.lea(retAddr, Mem(s.ctxPtr, offsetof(JitContext, returnValue)));
         Gp destAddr = cc.new_gp64();
         cc.lea(destAddr, Mem(s.boxedBase, static_cast<int32_t>(s.stackDepth * valueSize)));
-        InvokeNode* cpInv;
-        cc.invoke(Out(cpInv), reinterpret_cast<uint64_t>(jit_value_copy),
-                  FuncSignature::build<void, value::Value*, const value::Value*>());
-        cpInv->set_arg(0, destAddr);
-        cpInv->set_arg(1, retAddr);
+        // Moved: a copy left in the context would keep the object alive until
+        // the next call.
+        InvokeNode* moveInv;
+        cc.invoke(Out(moveInv), reinterpret_cast<uint64_t>(jit_value_move),
+                  FuncSignature::build<void, value::Value*, value::Value*>());
+        moveInv->set_arg(0, destAddr);
+        moveInv->set_arg(1, retAddr);
 
         s.slotTypes.push_back(SlotType::BOXED);
         s.stackDepth++;
@@ -156,12 +162,11 @@ namespace vm::jit
                 case OpCode::CALL_STATIC:
                 case OpCode::INVOKE:
                 case OpCode::TRY_BEGIN: case OpCode::TRY_END:
-                case OpCode::CATCH: case OpCode::FINALLY: case OpCode::THROW:
+                case OpCode::CATCH: case OpCode::FINALLY: case OpCode::THROW: case OpCode::RETHROW:
                 case OpCode::AWAIT: case OpCode::CREATE_PROMISE:
                 case OpCode::SUPER_INVOKE: case OpCode::SUPER_CONSTRUCTOR:
                 case OpCode::SUPER_GET_FIELD: case OpCode::SUPER_SET_FIELD:
                 case OpCode::GET_SUPER:
-                case OpCode::JUMP_IF_NULL:
                 // MYT-601: mirrors the InlineAnalysis type-parameter deny-list.
                 case OpCode::INSTANCEOF_TYPEPARAM:
                 case OpCode::CAST_TYPEPARAM:
@@ -257,6 +262,8 @@ namespace vm::jit
                 case OpCode::INVOKE_BOOL_EQUALS:
                 case OpCode::INVOKE_STRING_LENGTH: case OpCode::INVOKE_STRING_CONCAT:
                 case OpCode::INVOKE_STRING_EQUALS: case OpCode::INVOKE_STRING_IS_EMPTY:
+                // Its operand is an object or null.
+                case OpCode::JUMP_IF_NULL:
                     return true;
                 default: break;
             }
@@ -292,6 +299,7 @@ namespace vm::jit
             const auto& instr = program.getInstruction(ip);
             if (instr.opcode == OpCode::JUMP || instr.opcode == OpCode::JUMP_IF_FALSE ||
                 instr.opcode == OpCode::JUMP_IF_TRUE ||
+                instr.opcode == OpCode::JUMP_IF_NULL ||
                 instr.opcode == OpCode::JUMP_IF_FALSE_OR_POP ||
                 instr.opcode == OpCode::JUMP_IF_TRUE_OR_POP ||
                 instr.opcode == OpCode::JUMP_BACK)

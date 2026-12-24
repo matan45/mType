@@ -155,17 +155,21 @@ namespace vm::runtime
         if (utils::isNullValue(val)) {
             return val;
         }
-        if (targetTypeName == "Int" || targetTypeName == "int") {
-            return castToInt(val);
-        }
-        if (targetTypeName == "Float" || targetTypeName == "float") {
-            return castToFloat(val);
-        }
-        if (targetTypeName == "String" || targetTypeName == "string") {
-            return castToString(val);
-        }
-        if (targetTypeName == "Bool" || targetTypeName == "bool") {
-            return castToBool(val);
+        // Only a primitive converts. An object is cast to a box class like to
+        // any other class: `(String) o` made a string of the Int in `o`.
+        if (value::isInt(val) || value::isFloat(val) || value::isBool(val) || value::isAnyString(val)) {
+            if (targetTypeName == "Int" || targetTypeName == "int") {
+                return castToInt(val);
+            }
+            if (targetTypeName == "Float" || targetTypeName == "float") {
+                return castToFloat(val);
+            }
+            if (targetTypeName == "String" || targetTypeName == "string") {
+                return valueToString(val);
+            }
+            if (targetTypeName == "Bool" || targetTypeName == "bool") {
+                return castToBool(val);
+            }
         }
         return castToObject(val, targetTypeName);
     }

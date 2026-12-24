@@ -35,31 +35,6 @@ namespace vm::jit::ic
         return tables.typeFeedbackMap.count(site) > 0;
     }
 
-    void InlineCacheTable::invalidateAll()
-    {
-        for (auto& [site, cache] : tables.fieldCaches)
-        {
-            cache.state = ICState::UNINITIALIZED;
-            cache.entryCount = 0;
-        }
-        for (auto& [site, cache] : tables.methodCaches)
-        {
-            cache.state = ICState::UNINITIALIZED;
-            cache.entryCount = 0;
-            // Phase 2c: drop the wide tier on bulk invalidation. The
-            // unique_ptr release is fine — any IC re-fill recreates it on
-            // demand.
-            cache.wide.reset();
-        }
-        for (auto& [site, feedback] : tables.typeFeedbackMap)
-        {
-            feedback.leftType = ObservedType::NONE;
-            feedback.rightType = ObservedType::NONE;
-            feedback.executionCount = 0;
-            feedback.specialized = false;
-        }
-    }
-
     void InlineCacheTable::clearCachedJitForFunction(const void* evictedJit)
     {
         if (!evictedJit) return;
@@ -85,6 +60,7 @@ namespace vm::jit::ic
 
     void InlineCacheTable::retireAll()
     {
+        for (auto& [site, cache] : tables.methodCaches) cache.forgetUnloaded();
         retired.push_back(std::make_unique<Tables>(std::exchange(tables, Tables{})));
     }
 }

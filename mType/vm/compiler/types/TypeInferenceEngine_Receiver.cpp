@@ -96,6 +96,28 @@ namespace vm::compiler::types
         return ::types::TypeConversionUtils::stripNullable(*seen);
     }
 
+    std::optional<value::ValueType> TypeInferenceEngine::receiverFieldType(const std::string& receiverType,
+                                                                           const std::string& memberName) const
+    {
+        value::ValueType type = value::ValueType::VOID;
+        const auto typeName = receiverFieldTypeName(receiverType, memberName, &type);
+        if (!typeName)
+        {
+            return std::nullopt;
+        }
+        const bool isArray = ::types::TypeConversionUtils::hasArraySuffix(*typeName) || typeName->find("Array<") == 0;
+        return isArray ? value::ValueType::ARRAY : type;
+    }
+
+    std::string TypeInferenceEngine::receiverFieldClassName(const std::string& receiverType,
+                                                            const std::string& memberName) const
+    {
+        const std::string typeName = receiverFieldTypeName(receiverType, memberName, nullptr).value_or("");
+        const bool hasClass = typeName != "int" && typeName != "float" && typeName != "string" &&
+                              typeName != "bool" && typeName != "void";
+        return hasClass ? typeName : "";
+    }
+
     // The interface that declares `methodName` with `argCount` parameters
     // (the receiver's own, or one it extends) and that signature; a null
     // signature when the receiver is not an interface or has no such method.

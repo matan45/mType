@@ -1,6 +1,7 @@
 #include "LambdaInterfaceTable.hpp"
 #include <utility>
 #include "BytecodeIOHelper.hpp"
+#include "BytecodeReader.hpp"
 
 namespace vm::bytecode
 {
@@ -31,10 +32,10 @@ namespace vm::bytecode
         BytecodeIOHelper::writeStringVector(out, types);
     }
 
-    void LambdaInterfaceTable::read(std::istream& in)
+    void LambdaInterfaceTable::read(BytecodeReader& in)
     {
         names.assign(1, nullptr);
-        for (auto& type : BytecodeIOHelper::readStringVector(in))
+        for (auto& type : in.stringVector())
         {
             names.push_back(std::make_shared<const std::string>(std::move(type)));
         }

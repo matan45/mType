@@ -28,6 +28,7 @@ namespace vm::jit {
     class JitCodeCache;
     class JitCompiler;
     class OSRManager;
+    struct JitActivation;
 }
 
 // Forward declarations for inline caching
@@ -139,6 +140,9 @@ namespace vm::runtime
             value::Value exceptionValue;
             std::string exceptionTypeName;
             std::string errorMessage;
+            std::optional<errors::SourceLocation> thrownAt;
+
+            static PendingAwaitRejection of(const value::PromiseValue& promise);
         };
         std::optional<PendingAwaitRejection> pendingAwaitRejection;
 
@@ -184,7 +188,8 @@ namespace vm::runtime
         std::optional<PendingAwaitRejection> interopPendingRejection;
 
         // MYT-644: throws what an `await` of a rejected promise raises, as a
-        // user exception located at the AWAIT (`awaitIP` in `prog`). A
+        // user exception located where it was thrown, or at the AWAIT
+        // (`awaitIP` in `prog`) when no code threw it. A
         // rejection that carries only a message (a native's reject(text), a
         // task that failed in C++) gets a RuntimeException instance with that
         // message: without an object no `catch` could match it.
@@ -201,32 +206,12 @@ namespace vm::runtime
         std::string currentSourceFile;
         int currentSourceLine;
 
-        // Exception handling state
-        size_t currentFinallyOffset;  // Offset of the currently executing finally block (SIZE_MAX if not in finally)
-        std::unique_ptr<errors::UserException> pendingException;  // Exception waiting to be re-thrown after finally block
-        size_t pendingFinallyOffset;  // Offset of the finally block that has a pending exception (SIZE_MAX if none)
-
-        // The pending exception belongs to the call depth whose finally block
-        // is running (pendingFinallyDepth). Only that frame may rethrow it
-        // (TRY_BEGIN / TRY_END) or suppress it (a RETURN inside the finally).
-        // A method the finally block calls runs one or more frames deeper and
-        // must leave it alone: before this, its ordinary RETURN swallowed the
-        // exception whenever its bytecode sat at a higher offset than the
-        // finally block, and a TRY_BEGIN / TRY_END inside it rethrew the
-        // exception in the wrong frame (found by MYT-572, whose stream
-        // terminals close their source in a finally).
-        void enterFinallyWithPending(const errors::UserException& e, size_t finallyIP);
         // No handler took `e`. When the top frame is an async function's, the
         // function returns a promise rejected with it; false otherwise.
         bool rejectAsyncFrame(const errors::UserException& e);
         // The AWAIT at the instruction pointer has to wait: tells the JIT
         // about it and about the call site of every frame below.
         void noteSuspension() const;
-        void clearPendingException() noexcept;
-        bool ownsPendingException() const noexcept
-        {
-            return pendingException != nullptr && callStack.size() == pendingFinallyDepth;
-        }
 
         // Execution context (persists across calls so executors don't hold dangling refs)
         std::unique_ptr<ExecutionContext> executionCtx;
@@ -258,6 +243,7 @@ namespace vm::runtime
         std::unique_ptr<vm::jit::OSRManager> osrManager;
         bool jitEnabled;
         size_t jitNativeDepth = 0;  // Tracks JIT native recursion depth to prevent C++ stack overflow
+        const vm::jit::JitActivation* activation = nullptr;  // see getActivation
 
         // Cycle-prevention flag: set while runJitMiniInterpret is draining a
         // frame on behalf of a JIT-helper fallback (callFunctionFromJit /
@@ -541,15 +527,13 @@ namespace vm::runtime
             size_t ip;
             size_t depth;
             size_t stackSize;
-            size_t finallyOffset;
             const bytecode::BytecodeProgram* executionProgram;
         };
         NestedEntry captureNestedEntry() const noexcept;
 
         // Pops the frames above entry.depth (releasing their stack objects),
-        // drains the operand stack to entry.stackSize, restores the
-        // instruction pointer, the finally offset and the executing program,
-        // and drops a pending finally-exception a popped frame owned.
+        // drains the operand stack to entry.stackSize, and restores the
+        // instruction pointer and the executing program.
         void restoreNestedEntry(const NestedEntry& entry);
         void popFramesTo(size_t depth) noexcept;
 
@@ -839,9 +823,6 @@ namespace vm::runtime
                                  const bytecode::BytecodeProgram* prog, size_t awaitIP);
 
         // Helper methods (will be moved to utility classes)
-        bool isTruthy(const value::Value& val) const;
-        std::string valueToString(const value::Value& val) const;
-        value::Value performBinaryOp(const value::Value& left, const value::Value& right, bytecode::OpCode op);
         void checkStackUnderflow(size_t required) const;
         value::ValueType stringToValueType(const std::string& typeName);
 
@@ -882,6 +863,11 @@ namespace vm::runtime
         void incrementJitNativeDepth() { ++jitNativeDepth; }
         void decrementJitNativeDepth() { --jitNativeDepth; }
 
+        // MYT-743: the compiled code entered last that still runs; null when
+        // none does. Set by jit::runCompiled only.
+        const vm::jit::JitActivation* getActivation() const { return activation; }
+        void setActivation(const vm::jit::JitActivation* entered) { activation = entered; }
+
         // MYT-207: byte offset of jitNativeDepth so JIT-emitted code can
         // inline the depth-guard cmp + inc/dec without paying a cc.invoke
         // round-trip per self-recursive call. Defined out-of-line below so
@@ -892,12 +878,7 @@ namespace vm::runtime
         static const size_t kMaxCallStackSizeOffset;
 
     private:
-        // Call depth (callStack.size()) of the frame whose finally block holds
-        // pendingException; SIZE_MAX when none. See ownsPendingException().
-        // Kept last so the offsets of every member above stay unchanged.
-        size_t pendingFinallyDepth = SIZE_MAX;
-
-        // ---- MYT-549 (after pendingFinallyDepth, for the same reason) ----
+        // ---- MYT-549 (last, so the offsets of the members above stay) ----
         // A process-wide counter's next value, so no two VMs (and no two
         // program sets of one VM) share a tag.
         static uint64_t nextProgramTag() noexcept;

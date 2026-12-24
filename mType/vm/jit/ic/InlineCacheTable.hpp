@@ -30,9 +30,6 @@ namespace vm::jit::ic
         TypeFeedback& getTypeFeedback(bytecode::SiteKey site);
         bool hasTypeFeedback(bytecode::SiteKey site) const;
 
-        // Resets all caches where they are (e.g., on class redefinition)
-        void invalidateAll();
-
         // MYT-315: zero every MethodICEntry.cachedJit that points to `evictedJit`.
         // Must be called whenever JitCodeCache::invalidate releases a
         // JitFunction's native code page — failing to do so leaves IC entries
@@ -44,7 +41,8 @@ namespace vm::jit::ic
         void clearCachedJitForFunction(const void* evictedJit);
 
         // MYT-719: empties the table, but keeps the caches alive until
-        // releaseRetired(): compiled code up the native stack uses them.
+        // releaseRetired(): compiled code up the native stack uses them. They
+        // forget the methods of classes that were unloaded (MYT-745).
         void retireAll();
         void releaseRetired() { retired.clear(); }
 

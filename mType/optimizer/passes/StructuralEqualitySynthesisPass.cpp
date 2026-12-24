@@ -94,15 +94,11 @@ namespace optimizer::passes
             return true;
         }
 
-        // Mutates the class node in place by appending synthesized methods.
-        // Returns counts via the (hash, eq) pair.
-        std::pair<bool, bool> synthesizeForClass(ClassNode* classNode, const ClassLookup& classes,
-                                                 const shared::GeneratedCodePlace& place)
+        // Which of hashCode and equals the class may get, as a (hash, eq) pair.
+        // The pass runs until nothing changes: `hasAny*` counts the methods it
+        // added in an earlier round.
+        std::pair<bool, bool> missingMethods(const ClassNode* classNode, const ClassLookup& classes)
         {
-            // Idempotency: the OptimizationPassManager runs passes in a
-            // fixed-point loop. If we already added synthesized methods on
-            // a previous iteration, do not add duplicates — `hasAny*`
-            // includes our previously-synthesized output.
             const bool needsHash = !StructuralEqualityPolicy::hasAnyHashCode(classNode);
             const bool needsEq = !StructuralEqualityPolicy::hasAnyEquals(classNode);
             if (classNode->isValueClass() || (!needsHash && !needsEq) ||
@@ -110,6 +106,16 @@ namespace optimizer::passes
             {
                 return {false, false};
             }
+            return {needsHash, needsEq};
+        }
+
+        // Mutates the class node in place by appending synthesized methods.
+        // Returns counts via the (hash, eq) pair.
+        std::pair<bool, bool> synthesizeForClass(ClassNode* classNode, const ClassLookup& classes,
+                                                 const shared::GeneratedCodePlace& place)
+        {
+            const auto [needsHash, needsEq] = missingMethods(classNode, classes);
+            if (!needsHash && !needsEq) return {false, false};
 
             // Parent-conflict detection considers ONLY user-declared parent
             // methods (synthetic-skipping); a parent that this same pass

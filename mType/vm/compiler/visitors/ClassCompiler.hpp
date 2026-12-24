@@ -42,7 +42,9 @@ namespace vm::compiler::visitors
         // MYT-612: the parts of compileMemberAssignment.
         void compileElementFieldAssignment(ast::MemberAssignmentNode* node);
         void compileObjectFieldAssignment(ast::MemberAssignmentNode* node, bool safe);
-        void compileValueObjectFieldAssignment(ast::MemberAssignmentNode* node, bool safe);
+        // `valueFirst`: see ValueFieldWriteBack::emitValueFirst.
+        void compileValueObjectFieldAssignment(ast::MemberAssignmentNode* node, bool safe, bool valueFirst);
+        void emitCompoundFieldRead(ast::MemberAssignmentNode* node, bool valueFirst);
         // `receiver.field` with the receiver on top of the stack.
         void emitFieldRead(ast::ASTNode* receiver, const std::string& field, ast::ASTNode* site);
         void invalidateMemberFacts(ast::ASTNode* receiverNode, const std::string& memberName, bool safe);

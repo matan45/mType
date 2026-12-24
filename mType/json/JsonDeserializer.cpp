@@ -12,7 +12,6 @@
 #include "../value/StringValue.hpp"
 #include "../value/ValueShim.hpp"
 #include "../types/TypeConversionUtils.hpp"
-#include "../reflection/core/DefaultedInstance.hpp"
 #include "../reflection/core/MemberLookup.hpp"
 #include "../reflection/core/ReflectedValues.hpp"
 #include <cmath>
@@ -224,7 +223,7 @@ namespace json
             const auto property = field.nearest ? properties.find(*field.name) : properties.end();
             if (property == properties.end())
             {
-                instance->setFieldByIndex(field.slot, reflection::DefaultedInstance::initialValueOf(*field.definition));
+                instance->setFieldByIndex(field.slot, field.definition->getInitialValue());
                 continue;
             }
             instance->setFieldByIndex(field.slot, field.owner->isGeneric()

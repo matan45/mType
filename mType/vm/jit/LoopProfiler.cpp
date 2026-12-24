@@ -15,6 +15,9 @@ namespace vm::jit
             case OSRBailoutReason::LOCAL_COUNT_EXCEEDED:    return "LOCAL_COUNT_EXCEEDED";
             case OSRBailoutReason::CODEGEN_FAILURE:         return "CODEGEN_FAILURE";
             case OSRBailoutReason::FINALIZE_FAILURE:        return "FINALIZE_FAILURE";
+            case OSRBailoutReason::TOO_MANY_INSTRUCTIONS:   return "TOO_MANY_INSTRUCTIONS";
+            case OSRBailoutReason::FRAME_TOO_LARGE:         return "FRAME_TOO_LARGE";
+            case OSRBailoutReason::FRAME_ESCAPE:            return "FRAME_ESCAPE";
         }
         return "UNKNOWN";
     }

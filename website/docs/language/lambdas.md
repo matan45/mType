@@ -20,6 +20,21 @@ print("5 doubled is: " + doubler.apply(5));
 
 The arrow form is `(args) -> expression` for a single expression, or `(args) -> { ... return value; }` for a block.
 
+The expression may be an assignment, also a compound one. Its value is the lambda's result; an interface whose method returns `void` drops it:
+
+```mtype
+interface Change {
+    function apply(int by): void;
+}
+
+int total = 10;
+Change add = by -> total += by;
+add.apply(5);
+print(total);  // 15
+```
+
+It may be another lambda too: `a -> b -> a + b`. A lambda can also be a branch of `?:`: `Op op = up ? a -> a + 1 : a -> a - 1;`.
+
 ## Capturing Variables
 
 Lambdas capture variables from the enclosing scope by reference. Modifications made to captured variables outside the lambda are visible inside:
@@ -168,8 +183,6 @@ Counter other = (Counter) object;   // ClassCastException: Cannot cast a lambda 
 A lambda that is made where only an `Object` is asked for implements no interface, so every such cast of it fails. Name the interface there: `Object object = (Printer) (n -> print(n));`. `getClass()` gives the one `lambda` class for all of them.
 
 In generic code, a lambda passed as an argument for a parameter type such as `Fn<T, T>` keeps only `Fn`: `isClassOf Fn<Int, Int>` is false for it, and a cast compares only the interface.
-
-A lambda whose expression is itself a lambda needs parentheses: `() -> (x -> x + 1)`.
 
 The standard library provides ready-made SAM interfaces:
 

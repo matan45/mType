@@ -20,7 +20,7 @@ class SimpleContainer implements Container {
     }
 
     public function <T> add(T item): void {
-        // The method's T is not the T of ArrayList<Int>.
+        // An item of any type T is no Int without a cast, as in get().
         this.items.add((Int) item);
     }
 

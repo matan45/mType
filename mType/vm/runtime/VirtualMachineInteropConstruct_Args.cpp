@@ -57,7 +57,6 @@ namespace vm::runtime
                     " arguments but got " + std::to_string(argCount));
             }
 
-            currentFinallyOffset = SIZE_MAX;
             size_t frameBase = stackManager->size();
 
             for (size_t i = 0; i < argCount; ++i)
@@ -67,11 +66,12 @@ namespace vm::runtime
 
             const auto target = utils::resolveLambdaProgram(
                 *lambda, loadedPrograms, entry.executionProgram,
-                callStack.empty() ? 0 : callStack.back().programIndex);
+                callStack.empty() ? 0 : callStack.back().programIndex, environment);
 
             auto* lambdaMetadata = target.program->getFunctionMeta(lambda->functionName);
             CallFrame frame;
-            frame.returnAddress = interopReturnAddress(entry, lambdaMetadata && lambdaMetadata->isAsync);
+            frame.startedNatively = lambdaMetadata && lambdaMetadata->isAsync;
+            frame.returnAddress = interopReturnAddress(entry, frame.startedNatively);
             frame.frameBase = frameBase;
             frame.localBase = frameBase;
             // MYT-197: copy the lambda's 4-byte handle; fall back to an

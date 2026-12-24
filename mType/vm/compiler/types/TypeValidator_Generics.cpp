@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstddef>
 #include "SupertypeProjector.hpp"
+#include "TypeParameterSpelling.hpp"
 #include "../../../types/BuiltinPromise.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../types/TypeSubstitutionService.hpp"
@@ -270,8 +271,7 @@ namespace vm::compiler::types
         {
             return true;
         }
-        return ::types::TypeConversionUtils::isGenericTypeParameter(name) &&
-               !environment->findClass(name) && !environment->findInterface(name);
+        return TypeParameterSpelling::matches(*environment, name);
     }
 
     // An interface and a type that is an interface too, or a class that is

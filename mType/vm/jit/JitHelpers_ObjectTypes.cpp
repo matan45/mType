@@ -133,7 +133,7 @@ namespace vm::jit
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
             return kJitFault;
         }
     }
@@ -156,7 +156,7 @@ namespace vm::jit
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
             return 0;
         }
     }
@@ -256,7 +256,7 @@ namespace vm::jit
         catch (...)
         {
             *dest = *src;
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 }

@@ -17,7 +17,6 @@
 #include "../../../ast/nodes/classes/ClassNode.hpp"
 #include "../../../ast/ASTVisitor.hpp"
 #include "../../../value/ValueType.hpp"
-#include "../../../circularDependency/CircularDependencyDetector.hpp"
 #include <cstdint>
 #include <memory>
 #include <unordered_set>
@@ -78,7 +77,6 @@ namespace vm::compiler::visitors
         types::TypeValidator& typeValidator;
         ::types::TypeSubstitutionService& typeSubstitutionService;
         validation::CompileTimeValidator* compileTimeValidator = nullptr;
-        std::shared_ptr<circularDependency::CircularDependencyDetector> staticFieldInitDetector;
 
         // Class context (for member access)
         ast::ClassNode* currentClassNode = nullptr;

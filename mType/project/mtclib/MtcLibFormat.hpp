@@ -25,10 +25,12 @@ namespace project::mtclib
     struct MtcLibHeader
     {
         char magic[6] = {'M', 'T', 'C', 'L', 'I', 'B'};
-        uint16_t version = 1;
+        // 2: the tables are a SealedBlock, which starts with the flags (MYT-739).
+        static constexpr uint16_t CURRENT_VERSION = 2;
+
+        uint16_t version = CURRENT_VERSION;
         uint32_t flags = 0;   // bit 0: has_debug_info, bit 1: has_native_deps
 
-        static constexpr uint16_t CURRENT_VERSION = 1;
         static constexpr uint32_t FLAG_HAS_DEBUG_INFO = 0x01;
         static constexpr uint32_t FLAG_HAS_NATIVE_DEPS = 0x02;
     };

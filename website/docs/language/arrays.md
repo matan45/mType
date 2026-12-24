@@ -139,6 +139,16 @@ for (int i = 0; i < dogs.length; i++) {
 }
 ```
 
+An array literal takes the type of the place it is written in, so `Animal[] pets = [new Dog("Rex"), new Cat("Tom")];` works. Where the place is a parameter of an overloaded method, the elements choose the most specific overload that takes all of them; `[]` fits every one, so it needs a typed variable. An array *variable* chooses only the overload with its own element type:
+
+```mtype
+function feed(Dog[] dogs): void { ... }
+function feed(Animal[] animals): void { ... }
+
+feed([new Dog("Rex")]);                    // feed(Dog[])
+feed([new Dog("Rex"), new Cat("Tom")]);    // feed(Animal[])
+```
+
 ## Arrays as Parameters and Return Values
 
 Arrays can be passed and returned like any other reference type:

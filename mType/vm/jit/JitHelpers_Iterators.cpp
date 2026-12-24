@@ -118,6 +118,9 @@ namespace vm::jit
                 return it->second.shape == IteratorShape::UNKNOWN
                     ? nullptr : &it->second;
             }
+            // MYT-745: its next() has no code any more; the generic call says
+            // so. (The cache is dropped when a library is unloaded.)
+            if (classDef->isUnloaded()) return nullptr;
 
             IteratorFastSlots slots;
             const std::string& name = classDef->getName();
@@ -267,7 +270,7 @@ namespace vm::jit
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 
@@ -307,7 +310,7 @@ namespace vm::jit
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 
@@ -341,35 +344,37 @@ namespace vm::jit
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 
-    // ITERATOR_CLOSE: pop receiver from callArgs[0], call close(), swallow all
-    // exceptions (matches interpreter's try-with-resources behavior in
-    // ObjectExecutor_Iteration.cpp). No dest - close() return is discarded.
-    void jit_iterator_close(JitContext* ctx)
+    // ITERATOR_CLOSE: receiver is in callArgs[0]. MYT-738: an exception of
+    // close() goes to the script, as in the interpreter; it was lost here.
+    void jit_iterator_close(value::Value* dest, JitContext* ctx)
     {
         if (ctx->pendingException) return;
-        value::Value& receiver = ctx->callArgs[0];
-
-        if (value::isNullType(receiver) ||
-            value::isVoid(receiver))
-        {
-            return;  // null is fine - nothing to close
-        }
-
-        auto iterator = asInstance(receiver);
-        if (!iterator) return;  // non-object receiver - just ignore (matches interpreter)
-        if (!ctx->vm) return;
-
         try
         {
-            (void)ctx->vm->callMethodFromJit(iterator, stdlib::iterator::CLOSE, {});
+            value::Value& receiver = ctx->callArgs[0];
+
+            if (value::isNullType(receiver))
+            {
+                *dest = receiver;  // a `break` out of a loop that indexes a list
+                return;
+            }
+
+            auto iterator = asInstance(receiver);
+            if (!iterator)
+                throw errors::RuntimeException(
+                    "ITERATOR_CLOSE requires an iterator instance");
+            if (!ctx->vm)
+                throw errors::RuntimeException("JIT iterator: null VM");
+
+            *dest = ctx->vm->callMethodFromJit(iterator, stdlib::iterator::CLOSE, {});
         }
         catch (...)
         {
-            // Swallow: close() is best-effort cleanup.
+            keepPendingException(ctx);
         }
     }
 }

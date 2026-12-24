@@ -1,6 +1,7 @@
 #include "ExpressionCompiler.hpp"
 #include <cstddef>
 #include <cstdint>
+#include "ConditionCompiler.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../../../ast/nodes/expressions/NullNode.hpp"
 #include "../../../ast/nodes/expressions/IntegerNode.hpp"
@@ -11,12 +12,37 @@
 #include "../../../ast/nodes/classes/MemberAccessNode.hpp"
 #include "../../../ast/nodes/classes/NewNode.hpp"
 #include "../types/NullConditionFacts.hpp"
+#include "NullableValueCheck.hpp"
 #include "NumericWidening.hpp"
 #include "../types/BoxOperatorPlan.hpp"
 
 namespace vm::compiler::visitors
 {
     using types::TypeInferenceEngine;
+
+    namespace
+    {
+        // MYT-606: a mixed int/float operation had its int operand widened, so
+        // it is a float one.
+        emission::ArithmeticSpecialization specializationOf(token::TokenType op, value::ValueType left,
+                                                            value::ValueType right)
+        {
+            if (left == value::ValueType::INT && right == value::ValueType::INT)
+            {
+                return emission::ArithmeticSpecialization::INT;
+            }
+            const bool isFloat = (left == value::ValueType::FLOAT && right == value::ValueType::FLOAT) ||
+                                 (NumericWidening::widensMixedOperands(op) &&
+                                  NumericWidening::isMixedIntFloat(left, right));
+            return isFloat ? emission::ArithmeticSpecialization::FLOAT : emission::ArithmeticSpecialization::NONE;
+        }
+
+        bool isEmptyText(ast::ASTNode* node)
+        {
+            const auto* text = dynamic_cast<ast::StringNode*>(node);
+            return text && text->getValue().empty();
+        }
+    }
 
     void ExpressionCompiler::compileLeftOperand(ast::ASTNode* left)
     {
@@ -98,16 +124,12 @@ namespace vm::compiler::visitors
         node->getRight()->accept(ctx.visitor);
         convertBinaryOperand(node->getRight(), rightType, rightOperand, leftOperand, op);
 
-        // Emit appropriate opcode with type specialization. MYT-606: a mixed
-        // int/float operation had its int operand widened, so it is a float one.
-        auto spec = emission::ArithmeticSpecialization::NONE;
-        if (leftOperand == value::ValueType::INT && rightOperand == value::ValueType::INT)
-            spec = emission::ArithmeticSpecialization::INT;
-        else if ((leftOperand == value::ValueType::FLOAT && rightOperand == value::ValueType::FLOAT) ||
-                 (NumericWidening::widensMixedOperands(op) && NumericWidening::isMixedIntFloat(leftOperand, rightOperand)))
-            spec = emission::ArithmeticSpecialization::FLOAT;
-        bytecode::OpCode opcode = ctx.emitter.getBinaryOpCode(op, spec);
-        ctx.emitter.emitWithLocation(opcode, node);
+        // A null box stays null in `==` and `!=`: no typed opcode there.
+        const bool mayBeNull = types::BoxOperatorPlan::isEquality(op) &&
+                               (leftOperand != leftType || rightOperand != rightType);
+        const auto spec = mayBeNull ? emission::ArithmeticSpecialization::NONE
+                                    : specializationOf(op, leftOperand, rightOperand);
+        ctx.emitter.emitWithLocation(ctx.emitter.getBinaryOpCode(op, spec), node);
 
         return std::monostate{};
     }
@@ -141,8 +163,9 @@ namespace vm::compiler::visitors
         ctx.typeValidator.validateBinaryOperation(leftType, leftClassName, rightType, rightClassName,
                                                   op, leftIsNull, rightIsNull, node->getLocation());
 
+        const std::string symbol = op == token::TokenType::AND ? "&&" : "||";
         compileLeftOperand(node->getLeft());
-        emitBoolUnbox(node->getLeft(), leftType, leftClassName);
+        ConditionCompiler::operandToBool(ctx, node->getLeft(), leftType, leftClassName, symbol);
 
         const auto skipRight = op == token::TokenType::AND
             ? bytecode::OpCode::JUMP_IF_FALSE_OR_POP : bytecode::OpCode::JUMP_IF_TRUE_OR_POP;
@@ -151,22 +174,11 @@ namespace vm::compiler::visitors
             types::ScopedNullNarrowing narrowing(ctx.nullNarrowing,
                                                  rightNarrowingFacts);
             node->getRight()->accept(ctx.visitor);
-            emitBoolUnbox(node->getRight(), rightType, rightClassName);
+            ConditionCompiler::operandToBool(ctx, node->getRight(), rightType, rightClassName, symbol);
         }
 
         ctx.emitter.patchJump(jumpOffset);
         return std::monostate{};
-    }
-
-    void ExpressionCompiler::emitBoolUnbox(ast::ASTNode* operand, value::ValueType type, const std::string& className)
-    {
-        if (type == value::ValueType::OBJECT && className == "Bool")
-        {
-            size_t getValueIndex = ctx.program.getConstantPool().addString("getValue");
-            ctx.emitter.emitWithLocation(bytecode::OpCode::CALL_METHOD,
-                                         static_cast<uint64_t>(getValueIndex),
-                                         0u, operand);
-        }
     }
 
     bool ExpressionCompiler::tryEmitOperatorOverloading(ast::BinaryOpNode* node,
@@ -185,11 +197,13 @@ namespace vm::compiler::visitors
         // a + b -> a.add(b): the receiver, then the argument, each boxed when
         // it is a primitive literal.
         compileLeftOperand(left);
+        NullableValueCheck::requireNonNullOperand(ctx, left, op);
         if (plan->boxLeft)
         {
             emitBoxLiteral(plan->boxClass, left);
         }
         right->accept(ctx.visitor);
+        NullableValueCheck::requireNonNullOperand(ctx, right, op);
         if (plan->boxRight)
         {
             emitBoxLiteral(plan->boxClass, right);
@@ -200,12 +214,6 @@ namespace vm::compiler::visitors
                                      static_cast<uint64_t>(methodNameIndex),
                                      1u,
                                      node);
-
-        // a != b -> !(a.equals(b))
-        if (op == token::TokenType::NOT_EQUALS)
-        {
-            ctx.emitter.emitWithLocation(bytecode::OpCode::NOT, node);
-        }
         return true;
     }
 
@@ -275,6 +283,15 @@ namespace vm::compiler::visitors
         {
             return false;
         }
+        // It only makes the chain a text. An interpolated string that starts
+        // with a hole has one (`$"{a}{b}"`).
+        if (isEmptyText(segments.front()))
+        {
+            segments.erase(segments.begin());
+        }
+        const bool isOneAdd = segments.size() == 2 &&
+            (ctx.typeInference.inferExpressionType(segments[0]) == value::ValueType::STRING ||
+             ctx.typeInference.inferExpressionType(segments[1]) == value::ValueType::STRING);
 
         // Compile each segment and push onto stack. None is an operation the
         // kept inferences are for, so they end here.
@@ -282,6 +299,11 @@ namespace vm::compiler::visitors
         for (auto* seg : segments)
         {
             seg->accept(ctx.visitor);
+        }
+        if (isOneAdd)
+        {
+            ctx.emitter.emitWithLocation(bytecode::OpCode::ADD, node);
+            return true;
         }
 
         // Emit STRING_BUILD with segment count

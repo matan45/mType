@@ -16,6 +16,7 @@
 #include "../../ast/GenericTypeParameter.hpp"
 #include "../../ast/VisibilityModifier.hpp"
 #include "../../ast/nodes/annotations/AnnotationNode.hpp"
+#include "../../constants/SecurityConstants.hpp"
 #include "../../types/UnifiedType.hpp"
 
 namespace vm
@@ -101,7 +102,6 @@ namespace runtimeTypes::klass
 
         // NEW: Value class modifier for value types (copy semantics, lightweight)
         bool valueClass;
-        std::unordered_set<std::string> abstractMethods; // Track which methods are abstract
 
         // NEW: Annotations for this class
         std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>> annotations;
@@ -278,6 +278,8 @@ namespace runtimeTypes::klass
 
         // NEW: Inheritance-related methods
         bool isSubclassOf(const std::string& className) const;
+        // More ancestors than the walks up the chain visit.
+        bool isInheritanceTooDeep() const;
 
         // Parent class management
         const std::string& getParentClassName() const { return parentClassName; }
@@ -285,6 +287,14 @@ namespace runtimeTypes::klass
         bool hasParentClass() const { return !parentClassName.empty(); }
 
         std::shared_ptr<ClassDefinition> getParentClass() const { return parentClass.lock(); }
+
+        // MYT-745: the library (after a rebuild, the program) that declared
+        // the class is no longer loaded. Its objects may live on; what they can
+        // still do: vm::runtime::utils::UnloadedClass.
+        bool isUnloaded() const noexcept { return unloaded; }
+        // From now on the class owns its parent, as no registry does: call it
+        // while that is registered.
+        void markUnloaded();
 
         void setParentClass(std::shared_ptr<ClassDefinition> parent)
         {
@@ -295,9 +305,8 @@ namespace runtimeTypes::klass
             {
                 parentClassName = parent->getName();
             }
-            // Phase 3b: gaining a parent flips the trivially-skippable answer
-            // unconditionally to false. MYT-719: the field layout, the field
-            // count and the resolved methods come from the parent chain too.
+            // MYT-719: the field layout, the field count and the resolved
+            // methods come from the parent chain.
             invalidateInheritedCaches();
         }
 
@@ -308,7 +317,7 @@ namespace runtimeTypes::klass
             fieldIndexMapBuilt = false;
             totalFieldCountCached = false;
             instanceMethodCache.clear();
-            initTriviallySkippableCached = false;
+            fieldsToInitializeKnown = false;
         }
 
         // MYT-719: a class of the chain records a parent that is not linked
@@ -395,6 +404,11 @@ namespace runtimeTypes::klass
             const std::string& callName,
             size_t argCount) const;
 
+        // The method the compiler checks such a call against. An abstract one
+        // declares its parameters as well as any other does; the lookup above
+        // is for running a method and passes over it.
+        MethodLookupResult findDeclaredMethodForCallName(const std::string& callName, size_t argCount) const;
+
         // MYT-499: for each ancestor, nearest first, its type parameters as
         // this class binds them (`Leaf extends Shelf<Apple>`, `Shelf<E> extends
         // Tray<E>`: {E: Apple}, {T: Apple}).
@@ -445,16 +459,6 @@ namespace runtimeTypes::klass
         bool isValueClass() const { return valueClass; }
         void setValueClass(bool isValue) { valueClass = isValue; }
 
-        // Abstract method management
-        void addAbstractMethod(const std::string& methodName) { abstractMethods.insert(methodName); }
-        void removeAbstractMethod(const std::string& methodName) { abstractMethods.erase(methodName); }
-        bool isMethodAbstract(const std::string& methodName) const { return abstractMethods.count(methodName) > 0; }
-        const std::unordered_set<std::string>& getAbstractMethods() const { return abstractMethods; }
-
-        // Check if all abstract methods from parent are implemented
-        std::vector<std::string> getUnimplementedAbstractMethods() const;
-        bool hasAllAbstractMethodsImplemented() const;
-
         // NEW: Annotation methods
         const std::vector<std::shared_ptr<ast::nodes::annotations::AnnotationNode>>& getAnnotations() const
         {
@@ -484,6 +488,9 @@ namespace runtimeTypes::klass
         void buildFieldIndexMap() const;
         size_t getFieldIndex(const std::string& fieldName) const;
         size_t getIndexedFieldCount() const;
+        // Whether objects of the two classes hold the same fields in the same
+        // slots. Two versions of a reloaded class need not.
+        bool hasFieldsOf(const ClassDefinition& other) const;
         const std::unordered_map<std::string, size_t>& getFieldIndexMap() const;
 
         // Phase 4 (allocation perf): reverse of getFieldIndex — O(1) index-to-name
@@ -500,43 +507,29 @@ namespace runtimeTypes::klass
 
         // Phase 2 (allocation perf): set of this-class instance field names
         // that every constructor of this class definitely assigns before any
-        // read. initializeObjectFields() consults this to skip redundant
+        // read. getFieldsToInitialize() consults this to skip redundant
         // default-init writes. Populated by ClassCompiler after constructor
         // AST analysis; empty set means "do full default-init" (safe fallback).
-        bool shouldSkipDefaultInit(const std::string& fieldName) const
-        {
-            return skipDefaultInitFields.count(fieldName) > 0;
-        }
         void setSkipDefaultInitFields(std::unordered_set<std::string> fields)
         {
             skipDefaultInitFields = std::move(fields);
-            // Phase 3b: invalidate the trivially-skippable cache when the
-            // skip set changes. The next isInitTriviallySkippable() call
-            // recomputes lazily.
-            initTriviallySkippableCached = false;
+            fieldsToInitializeKnown = false;
         }
         const std::unordered_set<std::string>& getSkipDefaultInitFields() const
         {
             return skipDefaultInitFields;
         }
 
-        // Phase 3b: true when every instance field of THIS class (and its
-        // parent chain) can be skipped at default-init time — i.e. every
-        // non-final field is in skipDefaultInitFields, and the parent class
-        // (if any) is also trivially skippable. Lets the alloc hot path
-        // bypass the per-field walk in initializeObjectFields entirely.
-        //
-        // Lazily computed on first call and cached. Cache is invalidated by
-        // setSkipDefaultInitFields (called from ClassCompiler after AST
-        // analysis); other mutations to the field set (parent reassignment,
-        // late field addition) should also call invalidateInitSkipCache to
-        // keep this honest. Defined out-of-line in ClassDefinition.cpp so
-        // the parent-class walk doesn't pull additional headers here.
-        bool isInitTriviallySkippable() const;
-        void invalidateInitSkipCache() const noexcept
+        struct InitialField
         {
-            initTriviallySkippableCached = false;
-        }
+            size_t slot;
+            std::shared_ptr<FieldDefinition> field;
+        };
+
+        // The fields that a new object needs a value in before its constructor
+        // runs, parents' first; computed once. Empty when the constructors
+        // assign every field.
+        const std::vector<InitialField>& getFieldsToInitialize() const;
 
         // MYT-556: the library and source file the class came from.
         const DefinitionOrigin& getOrigin() const { return origin; }
@@ -565,46 +558,36 @@ namespace runtimeTypes::klass
         // Phase 2 (allocation perf): fields whose default-init NEW_OBJECT can skip.
         std::unordered_set<std::string> skipDefaultInitFields;
 
-        // Phase 3b: lazily-computed flag for "every instance field of this
-        // class and its parent chain can be skipped at default-init time".
-        // Drives the alloc fast-path in ObjectInstanceHelper::initializeObjectFields.
-        mutable bool initTriviallySkippable = false;
-        mutable bool initTriviallySkippableCached = false;
+        mutable std::vector<InitialField> fieldsToInitialize;
+        mutable bool fieldsToInitializeKnown = false;
 
         // MYT-556: last, so the hot fields above keep their offsets.
         DefinitionOrigin origin;
+        bool unloaded = false;
+        std::shared_ptr<ClassDefinition> parentOfUnloaded;
 
-        // Depth protection for interface and class inheritance chains
-        static constexpr int MAX_INTERFACE_DEPTH = 20;
-        static constexpr int MAX_INHERITANCE_DEPTH = 20;
+        // Bounds the walks up the ancestors.
+        static constexpr size_t MAX_INHERITANCE_DEPTH = constants::security::MAX_INHERITANCE_DEPTH;
 
         // Single-level check: this class's own implements-list (normalized +
-        // base-name match) plus transitive interface-extends resolution.
+        // base-name match) plus the interfaces those extend.
         // The public registry overload walks the parent chain over this.
         bool implementsInterfaceOwnLevel(const std::string& interfaceName,
                                          std::shared_ptr<InterfaceRegistry> registry) const;
 
-        // Helper method for transitive interface checking with depth protection
-        // Requires InterfaceRegistry for complete transitive resolution
-        bool implementsInterfaceTransitive(const std::string& interfaceName,
-                                           std::unordered_set<std::string>& visited,
-                                           int depth,
-                                           std::shared_ptr<InterfaceRegistry> registry) const;
+        // An interface of the implements-list extends `interfaceName` (a base
+        // name), directly or not.
+        bool extendsThroughInterfaces(const std::string& interfaceName, const InterfaceRegistry& registry) const;
 
-        // Helper methods for implementsInterfaceTransitive
         static std::string extractBaseTypeName(const std::string& typeName);
         static std::string normalizeGenericTypeName(const std::string& typeName);
-        bool checkDirectInterfaceMatch(const std::string& interfaceName,
-                                       const std::string& implementedInterface,
-                                       std::unordered_set<std::string>& visited,
-                                       std::shared_ptr<InterfaceRegistry> registry) const;
 
         // Template helper for traversing parent class hierarchy
         template <typename Func>
         std::shared_ptr<MethodDefinition> traverseHierarchyForMethod(Func findFunc) const
         {
             auto current = parentClass.lock();
-            int depth = 0;
+            size_t depth = 0;
 
             while (current && depth < MAX_INHERITANCE_DEPTH)
             {

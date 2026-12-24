@@ -76,8 +76,7 @@ namespace vm::jit
         // through the JIT frame (which terminated the process).
         if (!ctx->vm)
         {
-            ctx->pendingException = std::make_exception_ptr(errors::RuntimeException(
-                "JIT: jit_new_array_multi invoked with null VM"));
+            raisePendingException(ctx, "JIT: jit_new_array_multi invoked with null VM");
             return kJitFault;
         }
 
@@ -88,9 +87,8 @@ namespace vm::jit
             const value::Value& v = ctx->callArgs[i];
             if (!value::isInt(v))
             {
-                ctx->pendingException = std::make_exception_ptr(errors::RuntimeException(
-                    "JIT: jit_new_array_multi expected int64 dimension at slot " +
-                    std::to_string(i)));
+                raisePendingException(ctx, "JIT: jit_new_array_multi expected int64 dimension at slot " +
+                                               std::to_string(i));
                 return kJitFault;
             }
             const int64_t size = value::asInt(v);
@@ -249,7 +247,7 @@ namespace vm::jit
         if (!ctx->icTable || !element)
             return nullptr;
         const runtimeTypes::klass::ClassDefinition* shape = nullptr;
-        if (value::isObject(*element))
+        if (value::isAnyObject(*element))
             shape = value::asObjectInstanceRaw(*element)->getClassDefinitionRaw();
         else if (value::isValueObject(*element))
             shape = value::asValueObject(*element)->getClassDefinitionRaw();
@@ -260,8 +258,8 @@ namespace vm::jit
     {
         if (!ctx->icTable || !element || field.slot == SIZE_MAX)
             return;
-        const auto* shape = value::isObject(*element) ? value::asObjectInstanceRaw(*element)->getClassDefinitionRaw()
-                                                      : value::asValueObject(*element)->getClassDefinitionRaw();
+        const auto* shape = value::isAnyObject(*element) ? value::asObjectInstanceRaw(*element)->getClassDefinitionRaw()
+                                                         : value::asValueObject(*element)->getClassDefinitionRaw();
         ctx->icTable->getFieldIC(ctx->program->siteKey(ip)).addEntry(shape, field.slot, field.definition->isFinal());
     }
 
@@ -294,7 +292,7 @@ namespace vm::jit
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
             return kJitFault;
         }
     }
@@ -315,7 +313,7 @@ namespace vm::jit
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
             return kJitFault;
         }
     }

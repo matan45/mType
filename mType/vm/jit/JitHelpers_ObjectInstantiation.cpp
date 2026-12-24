@@ -1,4 +1,5 @@
 #include "JitHelpers.hpp"
+#include "JitCallArguments.hpp"
 #include <optional>
 #include "../runtime/utils/TypeArgResolution.hpp"
 #include "../../value/ValueShim.hpp"
@@ -224,7 +225,7 @@ namespace vm::jit
             if (entry.trivialConstructorFastPath)
             {
                 auto instance = acquire();
-                instance->ensureFieldVector();
+                instance->initializeFields();
                 for (const auto& [fieldIdx, paramIdx] : entry.trivialFieldIndexAssignments)
                 {
                     if (paramIdx < argCount)
@@ -239,6 +240,7 @@ namespace vm::jit
             if (entry.defaultNoCtorFastPath)
             {
                 auto instance = acquire();
+                instance->initializeFields();
                 *dest = value::Value(instance);
                 return true;
             }
@@ -252,6 +254,7 @@ namespace vm::jit
     {
         if (ctx->pendingException)
             return;
+        const JitCallArguments released(ctx, argCount);
 
         try
         {
@@ -272,7 +275,7 @@ namespace vm::jit
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 
@@ -281,6 +284,7 @@ namespace vm::jit
     {
         if (ctx->pendingException)
             return;
+        const JitCallArguments released(ctx, argCount);
 
         try
         {
@@ -306,7 +310,7 @@ namespace vm::jit
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 
@@ -356,6 +360,7 @@ namespace vm::jit
     {
         if (ctx->pendingException)
             return;
+        const JitCallArguments released(ctx, argCount);
 
         try
         {
@@ -372,7 +377,7 @@ namespace vm::jit
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 
@@ -381,6 +386,7 @@ namespace vm::jit
     {
         if (ctx->pendingException)
             return;
+        const JitCallArguments released(ctx, argCount);
 
         try
         {
@@ -403,7 +409,7 @@ namespace vm::jit
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 

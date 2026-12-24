@@ -4,6 +4,7 @@
 #include <string>
 #include <unordered_set>
 #include "../bytecode/OpCode.hpp"
+#include "../../constants/SecurityConstants.hpp"
 
 namespace vm::optimization
 {
@@ -17,7 +18,7 @@ namespace vm::optimization
         bool addClassParameters(const BytecodeProgram& program, std::string owner,
                                 std::unordered_set<std::string>& parameters)
         {
-            for (int depth = 0; !owner.empty() && depth < 64; ++depth)
+            for (size_t depth = 0; !owner.empty() && depth <= constants::security::MAX_INHERITANCE_DEPTH; ++depth)
             {
                 owner = owner.substr(0, owner.find('<'));
                 const auto& classes = program.getClasses();

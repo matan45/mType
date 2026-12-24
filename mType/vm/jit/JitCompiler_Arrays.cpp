@@ -65,8 +65,7 @@ namespace vm::jit
         // emitBoxCallArgs takes the top `specifiedDims` slots in order and
         // preserves dim_0-deepest → callArgs[0] semantics.
         emitBoxCallArgs(s, specifiedDims);
-        // Pop the size slots (all primitive INT — emitPopAndDestroyArgs is a
-        // no-op for unboxed slots apart from decrementing stackDepth).
+        // Pop the size slots; a size may be boxed (the element of a list).
         emitPopAndDestroyArgs(s, specifiedDims);
 
         Gp dest = cc.new_gp64();

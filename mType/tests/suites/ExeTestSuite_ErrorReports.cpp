@@ -39,6 +39,7 @@ namespace tests::testSuite
             requireText(output, place, "the program");
             for (const auto& call : calls) requireText(output, call, "the program");
             requireNoText(output, "_mtype_bundle_", "the program");
+            requireNoText(output, "|", "the program");  // no snippet: the program has no sources
         }
 
         void checkErrorOfOneProgram()

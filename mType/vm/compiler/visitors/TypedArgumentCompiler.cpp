@@ -55,7 +55,7 @@ namespace vm::compiler::visitors
         {
             const std::string parameterType = i < parameterTypes.size() ? parameterTypes[i] : "";
             {
-                ExpectedTypeScope scope(ctx, ExpectedTypeScope::forLiteral(arguments[i].get(), parameterType));
+                ExpectedTypeScope scope(ctx, ExpectedTypeScope::forLiteral(ctx, arguments[i].get(), parameterType));
                 arguments[i]->accept(ctx.visitor);
             }
             if (!parameterType.empty() && !BoxUnboxing::boxTo(ctx, parameterType, arguments[i].get()))

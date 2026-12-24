@@ -5,7 +5,7 @@ sidebar_position: 1
 
 # CLI Reference
 
-Full flag list of the `mType` executable, grouped by purpose. Output is captured verbatim from `mType --help`.
+Full flag list of the `mType` executable, grouped by purpose. `mType --help` prints it in short.
 
 ## Run
 
@@ -16,6 +16,9 @@ Full flag list of the `mType` executable, grouped by purpose. Output is captured
 | `--gc-stats <script.mt>` | Run and print GC statistics after execution. |
 | `--jit-stats <script.mt>` | Run and print JIT statistics after execution. |
 | `--no-jit <script.mt>` | Disable JIT compilation (JIT is on by default). |
+| `--jit-threshold=N <script.mt>` | Compile a function on its N-th call (default 100). Works with `--tests` and `--test` too. See [JIT](../architecture/jit.md). |
+| `--osr-threshold=N <script.mt>` | Compile a running loop after N iterations (default 500). Works with `--tests` and `--test` too. |
+| `--no-stack-scope-release <script.mt>` | Keep the stack-allocated objects of a block until the function returns, not only until the block ends; for comparing speed. |
 | `--profile <script.mt>` | Run with the profiler (light mode: function timing). |
 | `--profile=full <script.mt>` | Run with full profiler (timing + call graph + opcodes). |
 | `--profile-output=json` | Emit profile report as JSON. |
@@ -36,6 +39,8 @@ Full flag list of the `mType` executable, grouped by purpose. Output is captured
 | `--build --exe [.mtproj]` | Build a standalone executable with embedded bytecode. |
 | `--build --exe --gui [.mtproj]` | As above, but uses the windowed-subsystem launcher (no console window when launched from Explorer). Windows-only effect; on Linux/macOS behaves the same as `--exe`. |
 | `--clean [project.mtproj]` | Remove compiled bytecode files. |
+
+`--build` refuses an option it does not know: `Error: --build has no option '--mtcLib'; it takes --lib, --exe and --gui.`
 
 `--build` and `--compile` print the compiler's warnings, as a run of the script does; a warning does not fail the build. One in a file that several source files import is printed once.
 

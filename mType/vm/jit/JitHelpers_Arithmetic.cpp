@@ -1,9 +1,12 @@
 #include "JitHelpers.hpp"
+#include "JitCallArguments.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <sstream>
+#include <utility>
 #include <variant>
 #include <vector>
+#include "JitActivation.hpp"
 #include "JitCodeCache.hpp"
 #include "JitMethodAccess.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
@@ -83,7 +86,7 @@ namespace vm::jit
         nestedCtx.icTable = ctx->icTable;
         nestedCtx.callingFunction = frameName;
 
-        jitFn(&nestedCtx);
+        runCompiled(jitFn, nestedCtx);
         ctx->vm->decrementJitNativeDepth();
         ctx->vm->popCallStack();
 
@@ -167,6 +170,7 @@ namespace vm::jit
     {
         if (ctx->pendingException)
             return;
+        const JitCallArguments released(ctx, argCount);
 
         ctx->hasReturnValue = false;
         ctx->returnValue = std::monostate{};
@@ -194,7 +198,7 @@ namespace vm::jit
             // Function-level JIT bodies have no implicit pendingException check
             // between opcodes, so each helper's entry-check short-circuits until
             // the body returns and executeCallWithJit rethrows.
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 
@@ -203,6 +207,7 @@ namespace vm::jit
     {
         if (ctx->pendingException)
             return;
+        const JitCallArguments released(ctx, argCount);
 
         ctx->hasReturnValue = false;
         ctx->returnValue = std::monostate{};
@@ -354,7 +359,7 @@ namespace vm::jit
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 
@@ -362,6 +367,7 @@ namespace vm::jit
     {
         if (ctx->pendingException)
             return;
+        const JitCallArguments released(ctx, argCount);
 
         ctx->hasReturnValue = false;
         ctx->returnValue = std::monostate{};
@@ -411,13 +417,18 @@ namespace vm::jit
         }
         catch (...)
         {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
     }
 
     void jit_value_copy(value::Value* dest, const value::Value* src)
     {
         *dest = *src;
+    }
+
+    void jit_value_move(value::Value* dest, value::Value* src)
+    {
+        *dest = std::move(*src);
     }
 
     void jit_set_return_boxed(JitContext* ctx, const value::Value* val)

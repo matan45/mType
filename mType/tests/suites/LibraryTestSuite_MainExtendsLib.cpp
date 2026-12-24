@@ -42,6 +42,7 @@ namespace tests::testSuite
             {"annotations", "annotations: 16 failed default failing\n"},
             {"libraryOnLibrary", "libraryOnLibrary: C5B6A1 132\n"},
             {"openCasts", "openCasts: true false\n"},
+            {"abstractOverloads", "overloads: apple 3, count 4, apples 0, none\n"},
             {"hotLoop", "hotLoop: 20000 20000 100 260000\n"},
         };
 

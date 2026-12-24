@@ -26,6 +26,7 @@ namespace tests::testSuite
         void setupFormatV16Tests();  // MYT-611 (LibraryTestSuite_FormatV16.cpp)
         void setupFormatV19Tests();  // MYT-545 (LibraryTestSuite_FormatV19.cpp)
         void setupFormatV20Tests();  // MYT-651 (LibraryTestSuite_FormatV20.cpp)
+        void setupDamagedFileTests();  // MYT-739 (LibraryTestSuite_DamagedFiles.cpp)
         void setupMainExtendsLibTests();  // MYT-719 (LibraryTestSuite_MainExtendsLib.cpp)
         void setupWaitTests();            // LibraryTestSuite_Waits.cpp
         void setupGenericArgumentTests();  // MYT-732 (LibraryTestSuite_GenericArguments.cpp)
@@ -33,6 +34,7 @@ namespace tests::testSuite
         void setupSharedProgramTests();  // MYT-719 (LibraryTestSuite_SharedPrograms.cpp)
         void setupCachedSiteTests();  // MYT-745 (LibraryTestSuite_CachedSites.cpp)
         void setupFieldAccessTests();  // MYT-745 (LibraryTestSuite_FieldAccess.cpp)
+        void setupOldObjectTests();    // MYT-745 (LibraryTestSuite_OldObjects.cpp)
         void setupStaticFieldTests();  // MYT-738 (LibraryTestSuite_StaticFields.cpp)
         void setupAsyncUnloadTests();  // MYT-719 (LibraryTestSuite_AsyncUnload.cpp)
         void setupLoadInitializerTests();  // LibraryTestSuite_LoadInitializers.cpp
@@ -45,6 +47,8 @@ namespace tests::testSuite
         void setupProcessStateTests();  // MYT-613 (LibraryTestSuite_ProcessState.cpp)
         void setupWorkerThreadTests();  // MYT-640 (LibraryTestSuite_WorkerThreads.cpp)
         void setupNetErrorTests();  // MYT-644 (LibraryTestSuite_NetErrors.cpp)
+        void setupLargeDeclarationTests();  // MYT-742 (LibraryTestSuite_LargeDeclarations.cpp)
+        void setupBuildParsingTests();  // MYT-742 (LibraryTestSuite_BuildParsing.cpp)
         void setupTypeSignatureTests();
         void setupDependencyResolverTests();
         void setupMtcLibBuilderTests();

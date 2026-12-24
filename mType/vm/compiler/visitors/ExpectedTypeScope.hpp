@@ -25,7 +25,8 @@ namespace vm::compiler::visitors
         // an Animal[]), and a lambda with the interface it implements.
         // Inactive for any other value, and for an array literal whose target
         // is no array type, so those compile as before.
-        static types::ExpectedTypeContext forLiteral(ast::ASTNode* value, const std::string& targetType);
+        static types::ExpectedTypeContext forLiteral(const CompilerContext& context, ast::ASTNode* value,
+                                                     const std::string& targetType);
 
         // MYT-744: the same for a target declared in the code being compiled,
         // whose type parameters are its own: `return v -> v;` as an `Fn<T>`.
@@ -35,19 +36,21 @@ namespace vm::compiler::visitors
 
         // MYT-606: the context for one element of a literal built as
         // `elementType`; inactive for `Object`, unless it is a lambda.
-        static types::ExpectedTypeContext forArrayElement(ast::ASTNode* element, const std::string& elementType);
+        static types::ExpectedTypeContext forArrayElement(const CompilerContext& context, ast::ASTNode* element,
+                                                          const std::string& elementType);
 
         // The context for an argument passed to a parameter declared
         // `parameterType`: an object type without type parameters, as call
         // sites always pushed (lambdas need it). MYT-606: for a type such as
         // `T[]`, an array literal still gets the context, so it is never given
         // primitive storage the generic callee could store objects into.
-        static types::ExpectedTypeContext forArgument(ast::ASTNode* argument, const std::string& parameterType);
+        static types::ExpectedTypeContext forArgument(const CompilerContext& context, ast::ASTNode* argument,
+                                                      const std::string& parameterType);
 
     private:
         // A target that does not say what the lambda's method takes and returns
         // hides the outer context, which is not the lambda's.
-        static types::ExpectedTypeContext forLambda(const std::string& targetType);
+        static types::ExpectedTypeContext forLambda(const CompilerContext& context, const std::string& targetType);
 
         CompilerContext& ctx;
         bool pushed;

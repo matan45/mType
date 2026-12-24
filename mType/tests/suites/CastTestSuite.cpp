@@ -610,6 +610,22 @@ namespace tests::testSuite
         addMtcRoundTripTest("Cast Null To A Box Class (.mtc)",
                         passPath + "castNullToBoxClass.mt");
 
+        // === A box class is a class like any other ===
+        addOutputVerificationTest("Cast Of A Box To Another Box Class",
+                        passPath + "castBoxToOtherBox.mt");
+        addMtcRoundTripTest("Cast Of A Box To Another Box Class (.mtc)",
+                        passPath + "castBoxToOtherBox.mt");
+
+        // === isClassOf before the `?` of a conditional ===
+        addOutputVerificationTest("isClassOf In A Conditional Expression",
+                        passPath + "isClassOfInTernary.mt");
+        addMtcRoundTripTest("isClassOf In A Conditional Expression (.mtc)",
+                        passPath + "isClassOfInTernary.mt");
+        addTestFromFile("isClassOf A Nullable Primitive",
+                        errorPath + "isClassOfNullablePrimitive.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Primitive types cannot be nullable");
+
         // === MYT-744: a cast names the interface of a lambda ===
         addOutputVerificationTest("MYT-744 Cast Of A Lambda",
                         passPath + "castLambda.mt");

@@ -9,7 +9,6 @@
 #include <cstddef>
 #include "MtcLibSerializer.hpp"
 #include "SharedDefinitions.hpp"
-#include <fstream>
 #include <stdexcept>
 
 namespace project::mtclib
@@ -189,6 +188,12 @@ namespace project::mtclib
         auto isOwn = [&](const auto& definition) {
             return definition && definition->getOrigin().library == libraryName;
         };
+        // MYT-745: all are marked before the first is removed, as a class
+        // takes hold of its parent then.
+        for (const auto& exp : target.exports) {
+            const auto classDef = exp.kind == SymbolKind::CLASS ? env->findClass(exp.name) : nullptr;
+            if (isOwn(classDef)) classDef->markUnloaded();
+        }
         for (const auto& exp : target.exports) {
             switch (exp.kind) {
                 case SymbolKind::CLASS:
@@ -301,14 +306,7 @@ namespace project::mtclib
         vm::runtime::VirtualMachine& vm,
         const std::shared_ptr<environment::Environment>& env)
     {
-        // Deserialize the root library from the given path
-        std::ifstream inFile(path, std::ios::binary);
-        if (!inFile) {
-            throw std::runtime_error("Could not open library file: " + path);
-        }
-
-        MtcLibProgram lib = MtcLibSerializer::deserialize(inFile);
-        inFile.close();
+        MtcLibProgram lib = MtcLibSerializer::readFile(path);
 
         // Copy the name before moving — the reference would dangle after std::move
         const std::string libName = lib.metadata.name;
@@ -337,13 +335,7 @@ namespace project::mtclib
 
         // Deserialize each root library and collect its transitive dependencies
         for (const auto& path : paths) {
-            std::ifstream inFile(path, std::ios::binary);
-            if (!inFile) {
-                throw std::runtime_error("Could not open library file: " + path);
-            }
-
-            MtcLibProgram lib = MtcLibSerializer::deserialize(inFile);
-            inFile.close();
+            MtcLibProgram lib = MtcLibSerializer::readFile(path);
 
             const std::string libName = lib.metadata.name;
             if (env->isLibraryLoaded(libName) || collected.count(libName)) {
@@ -388,14 +380,7 @@ namespace project::mtclib
                 "Transitive dependency '" + libraryName + "' not found. Searched: " + searchedPaths);
         }
 
-        // Deserialize
-        std::ifstream inFile(*libPath, std::ios::binary);
-        if (!inFile) {
-            throw std::runtime_error("Could not open library file: " + *libPath);
-        }
-
-        MtcLibProgram lib = MtcLibSerializer::deserialize(inFile);
-        inFile.close();
+        MtcLibProgram lib = MtcLibSerializer::readFile(*libPath);
 
         // Store before recursing (prevents cycles, mirrors LibraryLinker pattern)
         collected[libraryName] = std::move(lib);

@@ -11,8 +11,26 @@
 #include "../../../environment/registry/SignatureUtils.hpp"
 #include "../types/GenericPatternAnalyzer.hpp"
 #include <stdexcept>
+#include <unordered_map>
 namespace vm::compiler::registration
 {
+    namespace
+    {
+        // This program's functions, by name and parameter types.
+        using DeclaredFunctions = std::unordered_map<std::string, const ast::FunctionNode*>;
+
+        // Two functions of one signature are an error, as two classes of one name
+        // are: a call would run the one that was compiled last.
+        void requireOneDeclaration(const ast::FunctionNode& function, DeclaredFunctions& declared)
+        {
+            const auto signature = runtimeTypes::klass::SignatureUtils::generateTypeSignature(function.getParameterTypes());
+            const auto [first, added] = declared.emplace(function.getName() + "/" + signature, &function);
+            if (added) return;
+            throw errors::DuplicateSignatureException("function", function.getName(), signature,
+                                                      first->second->getLocation(), function.getLocation());
+        }
+    }
+
     // PHASE 2: Helper function to recursively extract type parameters from GenericType
     static void extractTypeParametersFromGenericType(
         const std::shared_ptr<ast::GenericType>& type,
@@ -88,8 +106,12 @@ namespace vm::compiler::registration
     void FunctionRegistrar::registerFunctionSignatures(ast::ASTNode* node)
     {
         // Methods are the ClassRegistrar's.
-        ast::utils::forEachStatementInClosure(node, [this](ast::ASTNode* statement) {
-            if (auto* functionNode = dynamic_cast<ast::FunctionNode*>(statement)) registerSingleFunction(functionNode);
+        DeclaredFunctions declared;
+        ast::utils::forEachStatementInClosure(node, [this, &declared](ast::ASTNode* statement) {
+            auto* functionNode = dynamic_cast<ast::FunctionNode*>(statement);
+            if (!functionNode) return;
+            requireOneDeclaration(*functionNode, declared);
+            registerSingleFunction(functionNode);
         });
     }
 
@@ -106,9 +128,8 @@ namespace vm::compiler::registration
         }
 
         // Check in environment's function registry for existing functions with same name.
-        // If the exact signature is already registered, this is an idempotent re-import
-        // (the same AST traversed via two import chains) — silently skip, matching the
-        // behavior of ClassRegistrar::registerSingleClass.
+        // If the exact signature is already registered, it is a function of an earlier
+        // program of this environment — silently skip.
         auto funcRegistry = environment->getFunctionRegistry();
         if (funcRegistry) {
             auto existingFunc = funcRegistry->findFunctionBySignature(funcName, params);

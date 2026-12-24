@@ -206,7 +206,9 @@ namespace vm::jit
         }
     }
 
-    static bool emitOSRBody(Compiler& cc, Gp ctxPtr,
+    // NONE when the body is complete. When `joinFacts` changed, it has to be
+    // emitted again, whatever the reason says.
+    static OSRBailoutReason emitOSRBody(Compiler& cc, Gp ctxPtr,
                              const bytecode::BytecodeProgram& program,
                              const OSRFrame& frame,
                              const std::vector<LocalSlotInfo>& localSlotInfos,
@@ -221,7 +223,6 @@ namespace vm::jit
                              uint64_t* inlineFieldSetICMisses,
                              InlineDecisionCounters* inlineDecisions,
                              JitJoinFacts& joinFacts,
-                             OSRBailoutReason& outReason,
                              uint8_t& outOffendingOpcode)
     {
         std::unordered_map<size_t, SlotType> localTypes;
@@ -249,6 +250,7 @@ namespace vm::jit
         s.inlineFieldSetICHits = inlineFieldSetICHits;
         s.inlineFieldSetICMisses = inlineFieldSetICMisses;
         s.inlineDecisions = inlineDecisions;
+        s.inlineBudget = JitCompiler::MAX_COMPILED_INSTRUCTIONS - (loopEndOffset + 1 - loopStartOffset);
         s.codeCache = codeCache;
         // MYT-251: explicit OSR-context signal. Replaces the
         // currentCompilingFn.empty() heuristic at OSR-emit sites (e.g.
@@ -312,12 +314,11 @@ namespace vm::jit
         s.osrExit = &osrExit;
         emitOSRCodegenLoop(s, osrExit, loopStartOffset, loopEndOffset, program);
 
-        if (joinFacts.changed) return false;
+        if (joinFacts.changed) return OSRBailoutReason::CODEGEN_FAILURE;
         if (s.compileFailed)
         {
-            outReason = OSRBailoutReason::CODEGEN_FAILURE;
             outOffendingOpcode = s.emittedOpcode;
-            return false;
+            return OSRBailoutReason::CODEGEN_FAILURE;
         }
 
         emitCleanup(s);
@@ -341,7 +342,8 @@ namespace vm::jit
             cc.mov(byte_ptr(ctxPtr, offsetof(JitContext, hasReturnValue)), 0);
             cc.ret();
         }
-        return closeFrame(s.frameExtent, cc, static_cast<size_t>(s.stackDepth.peak()));
+        return closeFrame(s.frameExtent, cc, static_cast<size_t>(s.stackDepth.peak()))
+            ? OSRBailoutReason::NONE : OSRBailoutReason::FRAME_ESCAPE;
     }
 
     bool JitCompiler::compileLoopOnce(const std::string& osrKey, const LoopRange& loop,
@@ -367,32 +369,23 @@ namespace vm::jit
         auto frame = setupOSRFrame(cc, program, localSlotInfos, localCount,
                                    loop.start, loop.end, ctxPtr, joinFacts.needsBoxedMode);
 
-        if (!emitOSRBody(cc, ctxPtr, program, frame, localSlotInfos,
-                         localCount, loop.start, loop.end, loop.jumpBack, typeFeedback,
-                         &codeCache,
-                         &inlineFieldICHits, &inlineFieldICMisses,
-                         &inlineFieldSetICHits, &inlineFieldSetICMisses,
-                         &inlineDecisions, joinFacts,
-                         reason, offendingOpcode))
+        reason = emitOSRBody(cc, ctxPtr, program, frame, localSlotInfos,
+                             localCount, loop.start, loop.end, loop.jumpBack, typeFeedback,
+                             &codeCache,
+                             &inlineFieldICHits, &inlineFieldICMisses,
+                             &inlineFieldSetICHits, &inlineFieldSetICMisses,
+                             &inlineDecisions, joinFacts, offendingOpcode);
+        if (joinFacts.changed)
         {
-            if (joinFacts.changed)
-                restoreEmissionCounters(before);
-            else
-                bailoutCount++;
+            restoreEmissionCounters(before);
             return false;
         }
-
-        cc.end_func();
-        if (!finalizeAndStore(cc, code, codeCache, program.id(), osrKey, compileCount, bailoutCount))
+        if (reason == OSRBailoutReason::NONE)
         {
-            // Emission succeeded per-opcode but asmjit rejected the IR at
-            // finalize/add time — report a distinct reason so --jit-stats
-            // doesn't misattribute it to opcode 0 (PUSH_INT).
-            reason = OSRBailoutReason::FINALIZE_FAILURE;
-            offendingOpcode = 0;
-            return false;
+            cc.end_func();
+            reason = finalizeAndStore(cc, code, func, codeCache, program.id(), osrKey);
         }
-        return true;
+        return reason == OSRBailoutReason::NONE;
     }
 
     bool JitCompiler::compileLoopOSR(size_t loopStartOffset,
@@ -406,12 +399,14 @@ namespace vm::jit
                                       OSRBailoutReason* outReason,
                                       uint8_t* outOffendingOpcode)
     {
-        // MYT-148: helper to record bailout reason + opcode for the caller
-        // (OSRManager) to attach to the LoopProfile.
-        auto reportBailout = [&](OSRBailoutReason reason, uint8_t opcode = 0)
+        // MYT-148: counts the bailout and records its reason + opcode for the
+        // caller (OSRManager) to attach to the LoopProfile.
+        auto refuse = [&](OSRBailoutReason reason, uint8_t opcode = 0)
         {
+            bailoutCount++;
             if (outReason) *outReason = reason;
             if (outOffendingOpcode) *outOffendingOpcode = opcode;
+            return false;
         };
 
         std::string osrKey = "osr@" + std::to_string(jumpBackOffset);
@@ -421,21 +416,15 @@ namespace vm::jit
         OpCode offendingOpcode{};
         if (!canCompileLoopOSR(loopStartOffset, loopEndOffset, program, &offendingOpcode))
         {
-            bailoutCount++;
             osrBailoutOpcodes[static_cast<uint8_t>(offendingOpcode)]++;
-            reportBailout(OSRBailoutReason::UNSUPPORTED_OPCODE,
-                          static_cast<uint8_t>(offendingOpcode));
-            return false;
+            return refuse(OSRBailoutReason::UNSUPPORTED_OPCODE, static_cast<uint8_t>(offendingOpcode));
         }
+        if (loopEndOffset - loopStartOffset >= MAX_COMPILED_INSTRUCTIONS)
+            return refuse(OSRBailoutReason::TOO_MANY_INSTRUCTIONS);
 
         if (localCount == 0) localCount = 1;
-        constexpr size_t MAX_LOCAL_COUNT = 1024;
         if (localCount > MAX_LOCAL_COUNT)
-        {
-            bailoutCount++;
-            reportBailout(OSRBailoutReason::LOCAL_COUNT_EXCEEDED);
-            return false;
-        }
+            return refuse(OSRBailoutReason::LOCAL_COUNT_EXCEEDED);
 
         JitJoinFacts joinFacts;
         OSRBailoutReason bodyReason = OSRBailoutReason::NONE;
@@ -447,9 +436,9 @@ namespace vm::jit
             if (joinFacts.changed) continue;
             if (bodyOpcode != 0)
                 osrBailoutOpcodes[bodyOpcode]++;
-            reportBailout(bodyReason, bodyOpcode);
-            return false;
+            return refuse(bodyReason, bodyOpcode);
         }
+        compileCount++;
         return true;
     }
 }

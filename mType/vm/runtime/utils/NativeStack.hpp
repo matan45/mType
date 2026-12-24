@@ -9,8 +9,8 @@ namespace vm::runtime::utils::nativeStack
      *
      * Interpreted calls live on the VM's own call stack, but JIT-compiled
      * code, the JIT compiler itself and OSR run on the native stack. JIT
-     * frames differ in size by an order of magnitude (a primitive frame is
-     * ~1-4 KB, a boxed or async one ~10 KB), so a count of nested JIT frames
+     * frames differ in size by orders of magnitude (from ~100 bytes to
+     * kMaxJitFrame), so a count of nested JIT frames
      * (VirtualMachine::MAX_JIT_NATIVE_DEPTH) cannot keep them inside the
      * stack: with 1 MB (the Windows default) a recursion of 200-250 frames
      * died with a native stack overflow. The VM measures the bytes as well
@@ -35,10 +35,15 @@ namespace vm::runtime::utils::nativeStack
      * reflective levels ended the process (0xC00000FD).
      */
 
+    // The largest frame compiled code may have: the JIT does not compile a
+    // function that needs more (jit::finalizeAndStore). Frames of real code
+    // stay below 2 KB, those of generated classes with 300 fields below 6 KB.
+    constexpr std::size_t kMaxJitFrame = 32 * 1024;
+
     // Bytes that must stay free to enter JIT-compiled code (another JIT frame,
-    // with what it calls before the next check) or to run the JIT compiler or
-    // OSR. Below it the code runs in the interpreter.
-    constexpr std::size_t kJitHeadroom = 256 * 1024;
+    // however large, with what it calls before the next check) or to run the
+    // JIT compiler or OSR. Below it the code runs in the interpreter.
+    constexpr std::size_t kJitHeadroom = 256 * 1024 + kMaxJitFrame;
 
     // MYT-642: bytes that must stay free to start a nested interpreter loop
     // (VirtualMachine::invokeMethod and its siblings). Covers the level's own

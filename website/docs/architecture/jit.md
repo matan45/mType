@@ -56,6 +56,18 @@ mType --jit-threshold=2 --osr-threshold=3 <script.mt>
 
 With low values nearly all code runs compiled, so a wrong result of the JIT shows in a short program. They also work with `--run-cached`, `--tests` and `--test <suite>`. Compare with `--no-jit`.
 
+## What Stays in the Interpreter
+
+A function or loop that the JIT does not compile runs in the interpreter, with the same result. `--jit-stats` lists how many were refused and why. Besides instructions without native code, these limits apply:
+
+| Limit | Reason in `--jit-stats` |
+|---|---|
+| 10,000 instructions in a function or a loop: the time and memory of a compilation grow with the square of the size | `TOO_MANY_INSTRUCTIONS` |
+| 1,024 local variables and parameters | `LOCAL_COUNT_EXCEEDED` |
+| 32 KB of native stack for one call | `FRAME_TOO_LARGE` |
+
+A loop inside a refused function can still be compiled. The code of small methods is copied into their callers (inlined) only until the caller has 10,000 instructions.
+
 ## Limitations
 
 The JIT favors code that touches primitives and small monomorphic call sites. Highly polymorphic or boxing-heavy paths can stay in the interpreter. See [Reference / Limitations](../reference/limitations.md) for known JIT corner cases.

@@ -4,10 +4,6 @@
 #include <cstdint>
 #include "../../bytecode/OpCode.hpp"
 #include "../../../errors/TypeException.hpp"
-#include "../../../ast/nodes/expressions/IntegerNode.hpp"
-#include "../../../ast/nodes/expressions/FloatNode.hpp"
-#include "../../../ast/nodes/expressions/BoolNode.hpp"
-#include "../../../ast/nodes/expressions/StringNode.hpp"
 #include "../../../types/TypeConversionUtils.hpp"
 #include "../../../ast/nodes/functions/ReturnNode.hpp"
 #include "BoxUnboxing.hpp"
@@ -146,106 +142,14 @@ namespace vm::compiler::visitors
             }
         }
 
-        if (ctx.functionFrameManager.isInFunction())
+        if (!returnValue)
         {
-            // If we're already inside the finally block, return directly — don't
-            // jump to finally again.
-            if (ctx.exceptionManager.hasPendingFinally() && !ctx.exceptionManager.isInFinally())
-            {
-                emitReturnWithFinally(node, returnValue);
-            }
-            else if (ctx.exceptionManager.isInFinally() && ctx.exceptionManager.hasOuterFinally())
-            {
-                emitReturnWithOuterFinally(node, returnValue);
-            }
-            else if (!ctx.exceptionManager.isInFinally() && ctx.exceptionManager.hasOuterFinally())
-            {
-                emitReturnWithOuterFinally(node, returnValue);
-            }
-            else
-            {
-                emitReturnValueBytecode(node, returnValue);
-            }
+            emitBareReturnValue(node);
         }
-        else
-        {
-            // Not in a function context — fallback.
-            if (returnValue)
-            {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, node);
-            }
-            else
-            {
-                ctx.emitter.emitWithLocation(bytecode::OpCode::PUSH_NULL, node);
-                ctx.emitter.emitWithLocation(bytecode::OpCode::RETURN_VALUE, node);
-            }
-        }
-
+        // Fallback to ReturnNode when the value's location is missing/invalid.
+        const bool hasPlace = returnValue && returnValue->getLocation().getLine() > 0;
+        exits.leave(control::TryExit::RETURN, hasPlace ? returnValue : node);
         return std::monostate{};
-    }
-
-    bool FunctionCompiler::tryEmitReturnAutoBoxing(ast::ASTNode* returnValue)
-    {
-        if (!ctx.functionFrameManager.isInFunction() || !returnValue)
-        {
-            return false;
-        }
-
-        std::string expectedReturnType = ctx.functionFrameManager.currentFrame().returnType;
-
-        bool isBoxType = (expectedReturnType == "Int" || expectedReturnType == "Float" ||
-                          expectedReturnType == "Bool" || expectedReturnType == "String");
-        if (!isBoxType)
-        {
-            return false;
-        }
-
-        bool needsBoxing = false;
-        ast::ASTNode* literalToBox = nullptr;
-
-        if (expectedReturnType == "Int" && dynamic_cast<ast::IntegerNode*>(returnValue))
-        {
-            needsBoxing = true;
-            literalToBox = returnValue;
-        }
-        else if (expectedReturnType == "Float" && dynamic_cast<ast::FloatNode*>(returnValue))
-        {
-            needsBoxing = true;
-            literalToBox = returnValue;
-        }
-        else if (expectedReturnType == "Bool" && dynamic_cast<ast::BoolNode*>(returnValue))
-        {
-            needsBoxing = true;
-            literalToBox = returnValue;
-        }
-        else if (expectedReturnType == "String" && dynamic_cast<ast::StringNode*>(returnValue))
-        {
-            needsBoxing = true;
-            literalToBox = returnValue;
-        }
-
-        if (!needsBoxing)
-        {
-            return false;
-        }
-
-        literalToBox->accept(ctx.visitor);
-
-        size_t classNameIndex = ctx.program.getConstantPool().addString(expectedReturnType);
-        auto boxClassDef = ctx.env->findClass(expectedReturnType);
-        bool boxIsValue = boxClassDef && boxClassDef->isValueClass();
-        if (boxIsValue) {
-            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_VALUE_OBJECT,
-                                         static_cast<uint64_t>(classNameIndex),
-                                         1u, literalToBox);
-            ctx.emitter.emitWithLocation(bytecode::OpCode::OBJECT_TO_VALUE, literalToBox);
-        } else {
-            ctx.emitter.emitWithLocation(bytecode::OpCode::NEW_OBJECT,
-                                         static_cast<uint64_t>(classNameIndex),
-                                         1u, literalToBox);
-        }
-
-        return true;
     }
 
     bool FunctionCompiler::tryEmitReturnAutoUnboxing(ast::ASTNode* returnValue)
@@ -276,7 +180,8 @@ namespace vm::compiler::visitors
         }
 
         std::string actualClassName = ctx.typeInference.inferExpressionClassName(returnValue);
-        if (!::types::TypeConversionUtils::isBoxClassFor(expectedType, actualClassName))
+        if (!::types::TypeConversionUtils::isBoxClassFor(expectedType, actualClassName) ||
+            !BoxUnboxing::isLoaded(ctx, actualClassName))
         {
             return false;
         }
@@ -290,7 +195,7 @@ namespace vm::compiler::visitors
 
     void FunctionCompiler::compileReturnValue(ast::ASTNode* returnValue)
     {
-        if (tryEmitReturnAutoBoxing(returnValue) || tryEmitReturnAutoUnboxing(returnValue))
+        if (tryEmitReturnAutoUnboxing(returnValue))
         {
             return;
         }
@@ -301,8 +206,12 @@ namespace vm::compiler::visitors
                 ctx, returnValue, returnType.empty() ? uncheckedReturnType() : returnType));
             returnValue->accept(ctx.visitor);
         }
-        // MYT-606: `return 2;` from a float function returns a float.
-        NumericWidening::widenTo(ctx, returnType, returnValue);
+        // An Int function returns an Int, also for `return this.count;`, and a
+        // float function a float for `return 2;` (MYT-606).
+        if (returnType.empty() || !BoxUnboxing::boxTo(ctx, returnType, returnValue))
+        {
+            NumericWidening::widenTo(ctx, returnType, returnValue);
+        }
     }
 
     std::string FunctionCompiler::effectiveReturnType() const

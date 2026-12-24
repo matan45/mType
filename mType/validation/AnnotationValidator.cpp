@@ -13,6 +13,30 @@
 
 namespace validation
 {
+    namespace
+    {
+        // Whether an interface of the clause (`implements` or `extends`), or
+        // one above it, declares the method. An interface's overloads differ
+        // in their parameter count (MYT-581).
+        bool isDeclaredByInterface(const std::vector<std::string>& clause, const std::string& methodName,
+                                   size_t parameterCount, const Environment& environment)
+        {
+            std::unordered_set<std::string> seen;
+            std::vector<std::string> pending = clause;
+            while (!pending.empty())
+            {
+                const std::string name = ::types::TypeConversionUtils::extractBaseTypeName(pending.back());
+                pending.pop_back();
+                const auto declaring = environment.findInterface(name);
+                if (!declaring || !seen.insert(name).second) continue;
+                if (declaring->findMethod(methodName, parameterCount)) return true;
+                const auto& above = declaring->getExtendedInterfaces();
+                pending.insert(pending.end(), above.begin(), above.end());
+            }
+            return false;
+        }
+    }
+
     void AnnotationValidator::validateClassAnnotations(
         std::shared_ptr<ClassDefinition> classDefinition,
         std::shared_ptr<Environment> environment)
@@ -213,11 +237,14 @@ namespace validation
 
         if (!foundMatchingMethod)
         {
-            foundMatchingMethod = findMatchingMethodInInterfaces(
-                method,
-                containingClass,
-                environment
-            );
+            // Without the implicit `this`.
+            size_t parameterCount = method->getParameters().size();
+            if (!method->isStatic() && parameterCount > 0)
+            {
+                parameterCount--;
+            }
+            foundMatchingMethod = isDeclaredByInterface(containingClass->getImplementedInterfaces(),
+                                                        method->getName(), parameterCount, *environment);
         }
 
         if (!foundMatchingMethod)
@@ -228,45 +255,6 @@ namespace validation
             );
             throw InheritanceException(errorMsg, location);
         }
-    }
-
-    bool AnnotationValidator::findMatchingMethodInInterfaces(
-        const MethodDefinition* method,
-        std::shared_ptr<ClassDefinition> containingClass,
-        std::shared_ptr<Environment> environment)
-    {
-        if (!method || !containingClass || !environment)
-        {
-            return false;
-        }
-
-        auto interfaceRegistry = environment->getInterfaceRegistry();
-        if (!interfaceRegistry)
-        {
-            return false;
-        }
-
-        // For instance methods, exclude implicit 'this' before comparing with interface methods.
-        size_t methodParamCount = method->getParameters().size();
-        if (!method->isStatic() && methodParamCount > 0)
-        {
-            methodParamCount--;
-        }
-
-        for (const std::string& interfaceName : containingClass->getImplementedInterfaces())
-        {
-            auto interfaceDef = interfaceRegistry->findInterface(interfaceName);
-            if (interfaceDef)
-            {
-                auto interfaceMethod = interfaceDef->findMethod(method->getName(), methodParamCount);
-                if (interfaceMethod)
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
     }
 
     std::string AnnotationValidator::generateOverrideErrorMessage(
@@ -353,23 +341,10 @@ namespace validation
         const std::shared_ptr<Environment>& environment,
         const SourceLocation& location)
     {
-        std::unordered_set<const InterfaceDefinition*> seen{&interfaceDefinition};
-        std::vector<const InterfaceDefinition*> pending{&interfaceDefinition};
-        while (!pending.empty())
+        if (isDeclaredByInterface(interfaceDefinition.getExtendedInterfaces(), signature.name,
+                                  signature.parameters.size(), *environment))
         {
-            const InterfaceDefinition* current = pending.back();
-            pending.pop_back();
-            for (const auto& extended : current->getExtendedInterfaces())
-            {
-                auto parent = environment->findInterface(
-                    ::types::TypeConversionUtils::extractBaseTypeName(extended));
-                if (!parent || !seen.insert(parent.get()).second) continue;
-                if (parent->findMethod(signature.name, signature.parameters.size()))
-                {
-                    return;
-                }
-                pending.push_back(parent.get());
-            }
+            return;
         }
         std::ostringstream oss;
         oss << "Method '" << signature.name << "' in interface '" << interfaceDefinition.getName()

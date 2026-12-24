@@ -74,16 +74,7 @@ namespace vm::jit
         size_t argCount = instr.inlineOperands[1];
         emitMarshalReceiver(s, argCount);
         emitBoxCallArgs(s, argCount, 1);
-        for (size_t i = 0; i < argCount; ++i)
-        {
-            SlotType at = popType(s);
-            if (isBoxedSlotType(at))
-                emitValueDestroy(s, s.stackDepth - static_cast<int>(argCount) + static_cast<int>(i));
-        }
-        // MYT-611: a primitive receiver left nothing in the boxed stack.
-        if (isBoxedSlotType(popType(s)))
-            emitValueDestroy(s, s.stackDepth - static_cast<int>(argCount) - 1);
-        s.stackDepth -= static_cast<int>(argCount) + 1;
+        emitPopAndDestroyArgs(s, argCount + 1);
         Gp ipReg = cc.new_gp64();
         cc.mov(ipReg, static_cast<int64_t>(s.currentIP));
         Gp miReg = cc.new_gp64();
@@ -148,15 +139,7 @@ namespace vm::jit
         cpInv->set_arg(1, srcAddr);
 
         emitBoxCallArgs(s, argCount, 1);
-        for (size_t i = 0; i < argCount; ++i)
-        {
-            SlotType at = popType(s);
-            if (isBoxedSlotType(at))
-                emitValueDestroy(s, s.stackDepth - static_cast<int>(argCount) + static_cast<int>(i));
-        }
-        popType(s);
-        emitValueDestroy(s, s.stackDepth - static_cast<int>(argCount) - 1);
-        s.stackDepth -= static_cast<int>(argCount) + 1;
+        emitPopAndDestroyArgs(s, argCount + 1);
     }
 
     static void emitMethodDirectInvoke(JitEmissionState& s,

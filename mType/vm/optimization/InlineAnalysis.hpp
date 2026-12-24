@@ -39,7 +39,7 @@ namespace vm::optimization
         HAS_UPVALUES,
         HAS_SUPER_CALL,
         HAS_NESTED_CALL,
-        HAS_INTERNAL_JUMPS,
+        HAS_INTERNAL_JUMPS,          // legacy: every jump has an emitter now; kept for log stability
         SELF_RECURSIVE,
         DEPTH_EXCEEDED,
         IC_NOT_MONOMORPHIC,
@@ -67,7 +67,10 @@ namespace vm::optimization
         CALLEE_IN_OTHER_PROGRAM,
         // An `equals(Point other)` reached through Object or a type
         // parameter: the argument's class is checked per call.
-        ARGUMENT_NEEDS_CHECK
+        ARGUMENT_NEEDS_CHECK,
+        // The caller has reached JitCompiler::MAX_COMPILED_INSTRUCTIONS with
+        // what it inlined before.
+        CALLER_TOO_BIG
     };
 
     // Size gate — callee bytecode instruction count. MYT-210: bumped from

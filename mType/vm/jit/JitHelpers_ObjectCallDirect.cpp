@@ -1,10 +1,15 @@
 #include "JitHelpers.hpp"
+#include "JitActivation.hpp"
+#include "JitCallArguments.hpp"
 #include "JitCallerClass.hpp"
+#include "../../environment/registry/ClassDefinition.hpp"
+#include "../../environment/registry/SignatureUtils.hpp"
 #include "../../errors/RuntimeException.hpp"
 #include "../../value/ObjectInstance.hpp"
 #include "../../value/ValueShim.hpp"
 #include "../bytecode/BytecodeProgram.hpp"
 #include "../runtime/VirtualMachine.hpp"
+#include "../runtime/utils/UnloadedClass.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -53,6 +58,21 @@ namespace vm::jit
             return frame;
         }
 
+        // MYT-745: a compiled loop that goes on after a library was unloaded
+        // still names the library's functions.
+        void requireLoadedCallee(const JitContext* ctx, const std::string& definingClassName,
+                                 const std::string& frameName)
+        {
+            const value::Value& receiver = ctx->callArgs[0];
+            const auto* object = value::isAnyObject(receiver) ? value::asObjectInstanceRaw(receiver) : nullptr;
+            if (object && object->getClassDefinitionRaw()->isUnloaded())
+            {
+                vm::runtime::utils::UnloadedClass::requireLoadedOwner(
+                    *object->getClassDefinitionRaw(), definingClassName,
+                    runtimeTypes::klass::SignatureUtils::extractSimpleName(frameName), ctx->vm->getEnvironment());
+            }
+        }
+
         void initNestedContext(JitContext& nestedCtx, JitContext* ctx,
                                const bytecode::BytecodeProgram* calleeProgram,
                                bytecode::FunctionNameHandle frameName, size_t argCountPlusReceiver)
@@ -89,6 +109,7 @@ namespace vm::jit
                                  uint32_t frameNameId)
     {
         if (ctx->pendingException) return;
+        const JitCallArguments released(ctx, argCountPlusReceiver);
         if (!cachedJit || !ctx->vm) return;
         const auto* funcMeta = static_cast<const FunctionMetadata*>(funcMetadata);
         if (!calleeProgram || !funcMeta) return;
@@ -96,8 +117,7 @@ namespace vm::jit
         // Mirror tryJitDispatchResolved's native-recursion guard.
         if (ctx->vm->getJitNativeDepth() >= vm::runtime::VirtualMachine::MAX_JIT_NATIVE_DEPTH)
         {
-            ctx->pendingException = std::make_exception_ptr(errors::RuntimeException(
-                "JIT: native recursion depth exceeded in direct dispatch"));
+            raisePendingException(ctx, "JIT: native recursion depth exceeded in direct dispatch");
             return;
         }
 
@@ -116,12 +136,15 @@ namespace vm::jit
         bool framePushed = false;
         ctx->vm->incrementJitNativeDepth();
         try {
+            // The running program is loaded, and so are its own functions.
+            if (calleeProgram != ctx->program)
+                requireLoadedCallee(ctx, definingClassName, frameNameOf(*funcMeta));
             ctx->vm->pushCallFrame(methodFrame(ctx, calleeProgram, frameName, std::move(definingClassName),
                                                argCountPlusReceiver));
             framePushed = true;
-            fn(&nestedCtx);
+            runCompiled(fn, nestedCtx);
         } catch (...) {
-            ctx->pendingException = std::current_exception();
+            keepPendingException(ctx);
         }
         ctx->vm->decrementJitNativeDepth();
         if (framePushed)

@@ -16,9 +16,6 @@ namespace reflection
 
     namespace
     {
-        // Bounded walks over a superclass chain.
-        constexpr int MAX_CHAIN = 64;
-
         const char* boxClassOf(PrimitiveTypeTag tag)
         {
             switch (tag)
@@ -76,7 +73,7 @@ namespace reflection
     {
         std::shared_ptr<ClassDefinition> parent;
         const ClassDefinition* level = &cls;
-        for (int depth = 0; level && depth < MAX_CHAIN; ++depth)
+        for (size_t depth = 0; level && depth <= constants::security::MAX_INHERITANCE_DEPTH; ++depth)
         {
             if (level == &ancestor) return true;
             parent = level->getParentClass();

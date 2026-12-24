@@ -14,6 +14,22 @@
 
 namespace vm::runtime
 {
+    namespace
+    {
+        void printBailoutReasons(const jit::JitCompiler::BailoutReasonCounts& counts)
+        {
+            const char* heading = "  Function bailout reasons:\n";
+            for (size_t i = 0; i < counts.size(); ++i)
+            {
+                if (counts[i] == 0) continue;
+                std::cout << heading << "    "
+                          << jit::osrBailoutReasonName(static_cast<jit::OSRBailoutReason>(i))
+                          << ": " << counts[i] << "\n";
+                heading = "";
+            }
+        }
+    }
+
     void VirtualMachine::printJitStats() const
     {
         std::cout << "\n=== JIT Statistics ===\n";
@@ -84,6 +100,7 @@ namespace vm::runtime
                               << ": " << counts[i] << "\n";
                 }
             };
+            printBailoutReasons(jitCompiler->getFunctionBailoutReasons());
             printOpcodeBailouts("  Function bailout opcodes:",
                                 jitCompiler->getFunctionBailoutOpcodes());
             printOpcodeBailouts("  OSR bailout opcodes:",

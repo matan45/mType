@@ -59,7 +59,6 @@ namespace vm::compiler::visitors
         value::Value compilePrimitiveBinaryOp(ast::BinaryOpNode* node, value::ValueType leftType,
                                               const std::string& leftClassName, value::ValueType rightType,
                                               const std::string& rightClassName);
-        void emitBoolUnbox(ast::ASTNode* operand, value::ValueType type, const std::string& className);
         // `compiled` is the operand's type once compiled
         // (types::BoxOperatorPlan::unboxedOperand); `otherCompiled` the other's.
         void convertBinaryOperand(ast::ASTNode* operand, value::ValueType type,

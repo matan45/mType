@@ -1,7 +1,5 @@
 #include "Environment.hpp"
 #include <cstddef>
-#include "../circularDependency/TrueCyclicException.hpp"
-#include "../circularDependency/DepthLimitException.hpp"
 #include "../validation/builtins/BuiltInAnnotations.hpp"
 #include <stdexcept>
 #include <utility>
@@ -25,13 +23,6 @@ namespace environment
         importEvaluationActive(false),
         importManager(nullptr)
     {
-        // Initialize enhanced import dependency detection
-        circularDependency::CircularDependencyConfig config;
-        config.maxImportDepth = 100; // Allow deeper import chains than generic substitution
-        config.enableEarlyDetection = true;
-        config.enablePerformanceMetrics = true;
-
-        importDependencyDetector = std::make_shared<circularDependency::CircularDependencyDetector>(config);
     }
 
     void Environment::initialize()
@@ -71,10 +62,6 @@ namespace environment
         }
 
         importManager = nullptr;
-
-        // Reset circular dependency detector
-        auto config = importDependencyDetector->getConfig();
-        importDependencyDetector = std::make_shared<circularDependency::CircularDependencyDetector>(config);
     }
 
     std::shared_ptr<ClassRegistry> Environment::getClassRegistry() const
@@ -359,65 +346,5 @@ namespace environment
     services::ImportManager* Environment::getImportManager() const
     {
         return importManager;
-    }
-
-    bool Environment::wouldCauseCircularImport(const std::string& filePath)
-    {
-        // Check using enhanced circular dependency detection
-        try
-        {
-            // Temporarily enter the dependency to see if it would cause a cycle
-            importDependencyDetector->enterDependency(
-                circularDependency::DependencyType::IMPORT_CHAIN,
-                filePath,
-                "import validation"
-            );
-            // If no exception, exit immediately and return false
-            importDependencyDetector->exitDependency(
-                circularDependency::DependencyType::IMPORT_CHAIN,
-                filePath
-            );
-            return false;
-        }
-        catch (const circularDependency::TrueCyclicException&)
-        {
-            return true; // True circular dependency
-        }
-        catch (const circularDependency::DepthLimitException&)
-        {
-            return true; // Depth limit - treat as circular for safety
-        }
-    }
-
-    bool Environment::enterImportDependency(const std::string& filePath, const std::string& location)
-    {
-        return importDependencyDetector->enterDependency(
-            circularDependency::DependencyType::IMPORT_CHAIN,
-            filePath,
-            location
-        );
-    }
-
-    void Environment::exitImportDependency(const std::string& filePath)
-    {
-        importDependencyDetector->exitDependency(
-            circularDependency::DependencyType::IMPORT_CHAIN,
-            filePath
-        );
-    }
-
-    std::vector<std::string> Environment::getImportDependencyChain() const
-    {
-        return importDependencyDetector->getDependencyChain(circularDependency::DependencyType::IMPORT_CHAIN);
-    }
-
-    void Environment::setImportDependencyConfig(const circularDependency::CircularDependencyConfig& config)
-    {
-        importDependencyDetector->setConfig(config);
-    }
-
-    circularDependency::CircularDependencyConfig Environment::getImportDependencyConfig() const
-    {
-        return importDependencyDetector->getConfig();
     }
 }

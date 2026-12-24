@@ -30,7 +30,7 @@ namespace parser
 
         // Public precedence-climbing entry points (called from other parsers)
         std::unique_ptr<ASTNode> parseExpression();
-        std::unique_ptr<ASTNode> parseTernary();  // LambdaParser uses this to skip the assignment level
+        std::unique_ptr<ASTNode> parseTernary();  // no assignment and no lambda: a match label
         std::unique_ptr<ASTNode> parseUnary();
         std::unique_ptr<ASTNode> parsePostfix();
         std::unique_ptr<ASTNode> parsePrimary();
@@ -39,11 +39,16 @@ namespace parser
         std::vector<std::unique_ptr<ASTNode>> parseArguments();
         std::vector<std::string> parseGenericTypeArguments();
 
+        // `Name<...> name ->` comes next: a match case whose type pattern has
+        // type arguments, not the comparison `Name < ...`.
+        bool isGenericTypePatternStart() const;
+
     private:
         // Assignment + precedence ladder
         std::unique_ptr<ASTNode> parseAssignment();
         std::unique_ptr<ASTNode> parseAssignedValue(const SourceLocation& assignmentLocation);
         std::unique_ptr<ASTNode> parseLambda();
+        std::unique_ptr<ASTNode> parseConditional(bool lambdaBranches);
         std::unique_ptr<ASTNode> parseLogicalOr();
         std::unique_ptr<ASTNode> parseLogicalAnd();
         std::unique_ptr<ASTNode> parseBitwiseOr();

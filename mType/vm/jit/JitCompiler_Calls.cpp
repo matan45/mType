@@ -205,8 +205,8 @@ namespace vm::jit
         // VirtualMachine::MAX_JIT_NATIVE_DEPTH; on overflow the emission
         // branches to a fallback path that calls the original generic
         // helper, which itself bails to the interpreter via
-        // callFunctionFromJit. Tail-optimized frames do NOT appear in stack
-        // traces — same accepted semantic as MYT-210's inliner.
+        // callFunctionFromJit. A stack trace has these calls (JitCallSites), but
+        // not those that became a loop in tryEmitSelfTailCall.
         bool tryEmitSelfDirectCall(JitEmissionState& s,
                                     size_t argCount,
                                     const bytecode::BytecodeProgram::FunctionMetadata* calleeMeta,
@@ -258,9 +258,9 @@ namespace vm::jit
             cc.jae(fallbackLabel);
             // MYT-637: and the native stack bytes. Frames differ in size (a
             // ~4 KB frame overflowed a 1 MB stack at depth 250, below the
-            // count's limit), so this frame's own address (its operand area)
-            // is compared with the thread's floor; below it, the fallback.
-            cc.cmp(s.stackBase, Mem(s.ctxPtr, static_cast<int32_t>(offsetof(JitContext, nativeStackFloor))));
+            // count's limit), so the end of this frame is compared with the
+            // thread's floor; below it, the fallback.
+            cc.cmp(rsp, Mem(s.ctxPtr, static_cast<int32_t>(offsetof(JitContext, nativeStackFloor))));
             cc.jb(fallbackLabel);
 
             // ---- Direct path ----

@@ -13,7 +13,6 @@
 #include "registry/InterfaceRegistry.hpp"
 #include "registry/FunctionDefinition.hpp"
 #include "registry/VariableDefinition.hpp"
-#include "../circularDependency/CircularDependencyDetector.hpp"
 #include <algorithm>
 #include <functional>
 #include <memory>
@@ -55,9 +54,6 @@ namespace environment
 
         // Import manager for clean architecture
         services::ImportManager* importManager;
-
-        // Enhanced circular dependency detection for imports
-        std::shared_ptr<circularDependency::CircularDependencyDetector> importDependencyDetector;
 
         // Loaded library tracking (for deduplication)
         std::unordered_set<std::string> loadedLibraryNames;
@@ -118,16 +114,6 @@ namespace environment
         // Import management
         void setImportManager(services::ImportManager* importManager);
         services::ImportManager* getImportManager() const;
-
-        // Enhanced circular dependency detection for imports
-        bool wouldCauseCircularImport(const std::string& filePath);
-        bool enterImportDependency(const std::string& filePath, const std::string& location = "");
-        void exitImportDependency(const std::string& filePath);
-        std::vector<std::string> getImportDependencyChain() const;
-
-        // Configuration for import dependency limits
-        void setImportDependencyConfig(const circularDependency::CircularDependencyConfig& config);
-        circularDependency::CircularDependencyConfig getImportDependencyConfig() const;
 
         // Library loading tracking
         bool isLibraryLoaded(const std::string& name) const { return loadedLibraryNames.count(name) > 0; }

@@ -1,4 +1,7 @@
 #include "NullSafetyTestSuite.hpp"
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace tests::testSuite
 {
@@ -353,5 +356,26 @@ namespace tests::testSuite
         addTestFromFile("Uncaught Null Array Element Has A Location",
                         errorPath + "nullArrayElement.mt",
                         TestType::ERROR_EXPECTED, "nullArrayElement.mt:4:10: Runtime error: Cannot access an element of a null array");
+
+        // === A null box in `==` and `!=` equals only null ===
+        addOutputVerificationTest("Null Boxes In == And !=", passPath + "nullBoxEquality.mt");
+        addMtcRoundTripTest("Null Boxes In == And != (.mtc)", passPath + "nullBoxEquality.mt");
+        addOutputVerificationTest("Null Boxes In == And != In Compiled Code",
+                        passPath + "nullBoxEqualityHotLoops.mt");
+        addOutputVerificationTest("Safe Navigation In Compiled Code",
+                        passPath + "safeNavigationHotLoops.mt");
+
+        // === The other operators need an operand that is not null ===
+        addOutputVerificationTest("Operators On Boxes That Were Checked",
+                        passPath + "nullableOperandChecked.mt");
+        for (const auto& [fixture, op] : std::vector<std::pair<std::string, std::string>>{
+                 {"nullableOperandLess", "<"}, {"nullableOperandRight", ">="}, {"nullableOperandAdd", "+"},
+                 {"nullableOperandCompound", "+"}, {"nullableOperandConcat", "+"}, {"nullableOperandTextPlusInt", "+"},
+                 {"nullableOperandTextCompound", "+"}, {"nullableOperandFieldCompound", "+"},
+                 {"nullableOperandObject", "+"}, {"nullableOperandIntPlusObject", "+"}, {"nullableOperandNull", "+"}})
+        {
+            addTestFromFile("Operator On A Nullable Value: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, "Cannot apply '" + op + "' to a nullable operand. Add a null check");
+        }
     }
 }

@@ -171,17 +171,6 @@ namespace vm::bytecode
         }
 
         /**
-         * Update finally IP for entries matching the given try block
-         * Used when a finally block is added to a try that already has catch blocks
-         *
-         * @param startIP Start of protected region
-         * @param endIP End of protected region
-         * @param nestingLevel Nesting level to match
-         * @param finallyIP Finally handler offset to set
-         */
-        void updateFinallyIP(size_t startIP, size_t endIP, uint32_t nestingLevel, size_t finallyIP);
-
-        /**
          * Check if exceptionType matches or is a subclass of catchType
          *
          * Type matching rules:

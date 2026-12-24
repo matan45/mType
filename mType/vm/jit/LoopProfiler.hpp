@@ -14,6 +14,7 @@ namespace vm::jit
     // `OSR compiled = 0` across every benchmark loop; without it, we're
     // guessing which of several distinct failure sites is firing for a given
     // script.
+    // JitCompiler counts refused functions by the reasons that fit them, too.
     enum class OSRBailoutReason : uint8_t
     {
         NONE = 0,                    // Profile hasn't attempted OSR yet / reserved default
@@ -24,8 +25,12 @@ namespace vm::jit
         UNSUPPORTED_OPCODE,          // canCompileLoopOSR(): an opcode supportsOpcode refuses
         LOCAL_COUNT_EXCEEDED,        // compileLoopOSR(): localCount > MAX_LOCAL_COUNT
         CODEGEN_FAILURE,             // Generic compileFailed during emission
-        FINALIZE_FAILURE             // finalizeAndStore(): asmjit finalize/add rejected the emitted IR
+        FINALIZE_FAILURE,            // finalizeAndStore(): asmjit finalize/add rejected the emitted IR
+        TOO_MANY_INSTRUCTIONS,       // more than JitCompiler::MAX_COMPILED_INSTRUCTIONS
+        FRAME_TOO_LARGE,             // finalizeAndStore(): more native stack than nativeStack::kMaxJitFrame
+        FRAME_ESCAPE                 // closeFrame(): the code reaches outside its frame, an emitter bug
     };
+    constexpr size_t OSR_BAILOUT_REASONS = static_cast<size_t>(OSRBailoutReason::FRAME_ESCAPE) + 1;
 
     const char* osrBailoutReasonName(OSRBailoutReason r);
 

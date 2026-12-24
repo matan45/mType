@@ -2,6 +2,8 @@
 #include <fstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 #include "../../errors/AccessViolationException.hpp"
 #include "../../services/ScriptInterpreter.hpp"
 
@@ -447,7 +449,8 @@ namespace tests::testSuite
 
         addTestFromFile("Circular Inheritance Error",
                         errorPath + "circularInheritance.mt",
-                        TestType::ERROR_EXPECTED);
+                        TestType::ERROR_EXPECTED,
+                        "Circular inheritance detected: B -> A (creates cycle)");
         addTestFromFile("Parent Not Found Error",
                         errorPath + "parentNotFound.mt",
                         TestType::ERROR_EXPECTED);
@@ -1134,7 +1137,39 @@ namespace tests::testSuite
         addTestFromFile("MYT-742 Inheritance Too Deep With The Children First",
                         errorPath + "inheritanceTooDeepChildrenFirst.mt",
                         TestType::ERROR_EXPECTED,
-                        "Inheritance chain exceeds maximum depth");
+                        "Inheritance chain exceeds maximum depth of 100 levels above 'C120'");
+        addTestFromFile("MYT-742 Inheritance Too Deep With The Parents First",
+                        errorPath + "inheritanceTooDeep.mt",
+                        TestType::ERROR_EXPECTED,
+                        "inheritanceTooDeep.mt:102:7: Inheritance chain exceeds maximum depth of 100 levels above 'C100'");
+        addOutputVerificationTest("MYT-742 A Class With 100 Ancestors",
+                        passPath + "hundredAncestors.mt");
+        addMtcRoundTripTest("MYT-742 A Class With 100 Ancestors (.mtc)",
+                        passPath + "hundredAncestors.mt");
+        addOutputVerificationTest("MYT-742 Super Members And Supertypes Far Up",
+                        passPath + "superFarUp.mt");
+        addMtcRoundTripTest("MYT-742 Super Members And Supertypes Far Up (.mtc)",
+                        passPath + "superFarUp.mt");
+        addOutputVerificationTest("MYT-742 Fields Without An Initializer In Compiled Code",
+                        passPath + "defaultFieldsCompiled.mt");
+        addMtcRoundTripTest("MYT-742 Fields Without An Initializer In Compiled Code (.mtc)",
+                        passPath + "defaultFieldsCompiled.mt");
+        addTestFromFile("MYT-742 Each Arity Of An Abstract Method Needs An Implementation",
+                        errorPath + "abstractOverloadLeftOut.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Concrete class 'Half' must implement all abstract methods: scale(int,int)");
+        addOutputVerificationTest("MYT-742 Abstract Overloads Of One Arity",
+                        passPath + "abstractOverloadsByType.mt");
+        addTestFromFile("MYT-742 An Abstract Overload Of Another Type Is Left Out",
+                        errorPath + "abstractOverloadOfOtherType.mt",
+                        TestType::ERROR_EXPECTED,
+                        "abstractOverloadOfOtherType.mt:6:7: Concrete class 'Dot' must implement all abstract methods: put(string)");
+        addTestFromFile("MYT-742 Abstract Overloads Are Named With The Type Arguments",
+                        errorPath + "abstractOverloadsBound.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Concrete class 'Leaf' must implement all abstract methods: put(Apple), put(Apple[])");
+        addOutputVerificationTest("MYT-742 Names That Grow Are No Circle",
+                        passPath + "growingClassNames.mt");
         addOutputVerificationTest("MYT-742 Equality Of Classes With Many Int Fields",
                         passPath + "manyFields.mt");
         addMtcRoundTripTest("MYT-742 Equality Of Classes With Many Int Fields (.mtc)",
@@ -1160,5 +1195,86 @@ namespace tests::testSuite
             addInterpreterCallbackTest("Access Error Location: " + fixture, "",
                 [file](services::ScriptInterpreter& interpreter) { requireAccessErrorAtMark(interpreter, file); });
         }
+
+        // === `super.field` has a type ===
+        addOutputVerificationTest("Super Field Types", passPath + "superFieldTypes.mt");
+        addMtcRoundTripTest("Super Field Types (.mtc)", passPath + "superFieldTypes.mt");
+        const std::string nullableReceiver = "Cannot call method 'm' on nullable receiver";
+        for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"superFieldWrongVariable", "cannot assign int to bool"},
+                 {"superFieldWrongReturn", "expected string but got int"},
+                 {"superFieldWrongArgument", "parameter 1 expects int but got object"},
+                 {"superFieldWrongTypeArgument", "cannot assign Part to Tool"},
+                 {"superFieldAssignmentWrongType", "cannot assign int to string"},
+                 {"superFieldCompoundWrongType", "cannot apply '+' to bool and int"},
+                 {"superFieldNullAfterStore", nullableReceiver},
+                 {"superFieldNullAfterLoopStore", nullableReceiver}})
+        {
+            addTestFromFile("Super Field: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, message);
+        }
+
+        // === `super.method()` has a type ===
+        addOutputVerificationTest("Super Call Types", passPath + "superCallTypes.mt");
+        addMtcRoundTripTest("Super Call Types (.mtc)", passPath + "superCallTypes.mt");
+        for (const auto& [fixture, message] : std::vector<std::pair<std::string, std::string>>{
+                 {"superCallWrongType", "cannot assign int to bool"},
+                 {"superCallWrongReturn", "expected int but got string"},
+                 {"superCallWrongArgument", "parameter 1 expects int but got string"},
+                 {"superCallGenericWrongType", "cannot assign Num to Other"},
+                 {"superCallOverloadWrongType", "cannot assign string to int"},
+                 {"superCallNullableOverload", "Cannot access field 'v' on nullable receiver"},
+                 {"superCallVoidValue", "Cannot use the result of 'm()' as a value: it returns void"}})
+        {
+            addTestFromFile("Super Call: " + fixture, errorPath + fixture + ".mt",
+                            TestType::ERROR_EXPECTED, message);
+        }
+
+        // === A store to a field of a value object keeps what its value changed ===
+        addOutputVerificationTest("Value Field Store Order", passPath + "valueFieldStoreOrder.mt");
+        addMtcRoundTripTest("Value Field Store Order (.mtc)", passPath + "valueFieldStoreOrder.mt");
+        addTestFromFile("Value Field Receiver Set To Null", errorPath + "valueFieldReceiverSetToNull.mt",
+                        TestType::ERROR_EXPECTED, "Cannot set field 'x' on null object");
+
+        // === Constructors and super methods have room for the locals of an expression ===
+        addOutputVerificationTest("Locals Inside Expressions", passPath + "localsInsideExpressions.mt");
+        addMtcRoundTripTest("Locals Inside Expressions (.mtc)", passPath + "localsInsideExpressions.mt");
+
+        // === A call without a receiver is checked against the method as it is declared ===
+        for (const std::string fixture : {"abstractMethodUnqualifiedCall", "abstractMethodSignatureOfParent"})
+        {
+            addOutputVerificationTest(fixture, passPath + fixture + ".mt");
+            addMtcRoundTripTest(fixture + " (.mtc)", passPath + fixture + ".mt");
+        }
+        // === A class named with one letter is no type parameter ===
+        addOutputVerificationTest("Members Of A Class Named With One Letter",
+                        passPath + "oneLetterClassMembers.mt");
+        addMtcRoundTripTest("Members Of A Class Named With One Letter (.mtc)",
+                        passPath + "oneLetterClassMembers.mt");
+        addTestFromFile("Constructor Argument For A Class Named With One Letter",
+                        errorPath + "oneLetterClassArgument.mt", TestType::ERROR_EXPECTED,
+                        "Constructor parameter 1 expects A but got B");
+        addTestFromFile("Result Of A Class Named With One Letter",
+                        errorPath + "oneLetterClassResult.mt", TestType::ERROR_EXPECTED,
+                        "cannot assign A to B");
+        // === A slot of type Int, Float, Bool or String holds the object ===
+        addOutputVerificationTest("Primitives Stored As Objects", passPath + "boxedSlots.mt");
+        addMtcRoundTripTest("Primitives Stored As Objects (.mtc)", passPath + "boxedSlots.mt");
+        addOutputVerificationTest("Int And Bool Fields Without The Import", passPath + "boxFieldWithoutImport.mt");
+        addMtcRoundTripTest("Int And Bool Fields Without The Import (.mtc)", passPath + "boxFieldWithoutImport.mt");
+        addOutputVerificationTest("Print Of A Null Int Float And Bool", passPath + "printNullBoxes.mt");
+        addMtcRoundTripTest("Print Of A Null Int Float And Bool (.mtc)", passPath + "printNullBoxes.mt");
+        // === ++, -- and - take an Int or a Float ===
+        addOutputVerificationTest("Increment Of An Int And A Float", passPath + "boxedIncrement.mt");
+        addMtcRoundTripTest("Increment Of An Int And A Float (.mtc)", passPath + "boxedIncrement.mt");
+        addTestFromFile("Increment Of An Int That May Be Null",
+                        errorPath + "incrementNullableBox.mt", TestType::ERROR_EXPECTED,
+                        "Cannot apply '++' to a nullable operand");
+        addTestFromFile("Increment Of An Object",
+                        errorPath + "incrementObject.mt", TestType::ERROR_EXPECTED,
+                        "The operand of '++' must be a number, not Step");
+        addTestFromFile("Minus Of A String",
+                        errorPath + "minusOnString.mt", TestType::ERROR_EXPECTED,
+                        "The operand of '-' must be a number, not string");
     }
 }

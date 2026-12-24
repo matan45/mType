@@ -389,6 +389,12 @@ namespace parser
                     matchNode->addCase(std::make_unique<MatchCaseNode>(
                         typeName, bindingName, std::move(body), caseLoc));
                 }
+                else if (expressionParser->isGenericTypePatternStart())
+                {
+                    const std::string typeName(tokenStream.current().stringValue);
+                    throw ParseException("A type pattern takes no type arguments: write 'case " + typeName + "'",
+                                         tokenStream.peekAhead(1).location);
+                }
                 else
                 {
                     // Not a whole expression: `case limit -> { ... }` would
@@ -976,6 +982,10 @@ namespace parser
     std::unique_ptr<ASTNode> StatementParser::parseImport()
     {
         SourceLocation loc = tokenStream.current().location;
+        if (!context.getContextState().isTopLevelStatement())
+        {
+            throw ParseException("import is only allowed at the top level of a file", loc);
+        }
         expectToken(TokenType::IMPORT);
 
         if (tokenStream.check(TokenType::MULTIPLY))

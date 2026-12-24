@@ -47,11 +47,33 @@ namespace tests::testSuite
             {"A Return In An Async Function", "jitReturnFromAsyncLoop", {}, 4},
             {"Static Fields", "jitStaticFields", {"everyKind/int", "Base::note/int$static"}, 3},
             {"A String Of Many Parts", "jitStringBuild", {"numbers/int,float,bool", "nested/int", "manyParts/int,float,string"}, 2},
+            {"A Try Statement Before It", "jitLoopAfterTryCatch", {}, 5},
+            {"A For-Each Or A Constructor Call Before It", "jitLoopAfterForEach", {}, 6},
+            {"A Return Out Of A For-Each", "jitForEachReturn",
+             {"find/Range,int", "findPair/Range,Range,int", "findInList/ArrayList<Int>,int", "findInLinked/LinkedList<Int>,int"}, 3},
+        };
+
+        // Fixtures other suites compare the output of, with the code each is
+        // about. Their other loops hold a `try`, or share a frame with lambdas,
+        // and stay in the interpreter.
+        const std::string kFixtures = "mType/tests/testFiles/";
+        const std::vector<ShapeProgram> kOfOtherSuites = {
+            {"Lambda Calls By Name", "lambda/pass/myt745LambdaCallByName", {"run/Op,Op,Named,int"}, 1},
+            {"Refused Field Sets", "reflection/pass/myt745FieldSetErrorsHot", {"store/Field,Holder,int"}, 1},
+            {"Compound Assignment Targets", "arrays/pass/compoundTargetHotLoops", {}, 4},
+            {"Casts Of Type Parameters", "cast/pass/castOpenArgumentsHotLoop", {"weigh/Object,Object", "Cell::weigh/Object"}, 1},
+            {"Keys Of The Native Stores", "collections/pass/myt745NativeStoreKeys", {}, 6},
+            {"Length Of A Reassigned Array", "controlFlow/pass/jitArrayLengthAfterReassign", {}, 1},
+            {"Boxed Values As Raw Operands", "controlFlow/pass/jitBoxedValueAsRawOperand", {}, 3},
+            {"Float Object Comparisons", "controlFlow/pass/jitFloatBoxComparisons", {}, 2},
+            {"For-Each Over A Subclass Of ArrayList", "controlFlow/pass/jitForEachSubclassOfArrayList", {}, 1},
+            {"Static Fields In Inlined Callees", "controlFlow/pass/jitStaticFieldInInlinedCallee", {}, 1},
+            {"Stream Pipelines", "controlFlow/pass/jitStreamPipelineSizes", {}, 6},
         };
 
         // The output tests pass too when the JIT refuses a function again and
         // the interpreter runs it; this check does not.
-        void requireCompiled(ScriptInterpreter& interp, const ShapeProgram& shape, const std::string& path)
+        void requireCompiled(ScriptInterpreter& interp, const ShapeProgram& shape, const std::string& path, bool everyLoop)
         {
             const auto vm = interp.getVM();
             if (vm->isJitEnabled())
@@ -72,7 +94,7 @@ namespace tests::testSuite
             size_t compiled = 0;
             for (const auto& [id, profile] : vm->getOSRManager()->getLoopProfiler().getProfiles())
             {
-                require(!profile.osrFailed, "a loop failed to compile: " +
+                require(!everyLoop || !profile.osrFailed, "a loop failed to compile: " +
                         std::string(vm::jit::osrBailoutReasonName(profile.bailoutReason)));
                 compiled += profile.osrCompiled ? 1 : 0;
             }
@@ -122,10 +144,11 @@ namespace tests::testSuite
 
     namespace
     {
-        // `"" + d + d + ...`, the operands of which are on the stack together.
+        // `"x" + d + d + ...`, the operands of which are on the stack together.
+        // (An empty text in front would be left out.)
         std::string longChain(size_t operands)
         {
-            std::string chain = "\"\"";
+            std::string chain = "\"x\"";
             for (size_t i = 1; i < operands; ++i) chain += " + d";
             return "import * from \"primitives/String.mt\";\n"
                    "class App {\n"
@@ -134,7 +157,7 @@ namespace tests::testSuite
                    "    int t = 0;\n"
                    "    for (int i = 0; i < n; i++) {\n"
                    "      string s = App::text(i);\n"
-                   "      if (s.length() == " + std::to_string(operands - 1) + " && s.endsWith(\"\" + i % 10)) { t = t + 1; }\n"
+                   "      if (s.length() == " + std::to_string(operands) + " && s.endsWith(\"\" + i % 10)) { t = t + 1; }\n"
                    "    }\n"
                    "    return t;\n  }\n}\n";
         }
@@ -177,12 +200,23 @@ namespace tests::testSuite
             const std::string path = passPath + shape.file + ".mt";
             addOutputVerificationTest("MYT-738 Compiled Loop With " + shape.name, path);
             addInterpreterCallbackTest("MYT-738 Stays Compiled: " + shape.name, "",
-                [shape, path](ScriptInterpreter& interp) { requireCompiled(interp, shape, path); });
+                [shape, path](ScriptInterpreter& interp) { requireCompiled(interp, shape, path, true); });
+        }
+        for (const auto& shape : kOfOtherSuites)
+        {
+            const std::string path = kFixtures + shape.file + ".mt";
+            addInterpreterCallbackTest("MYT-745 Is Compiled: " + shape.name, "",
+                [shape, path](ScriptInterpreter& interp) { requireCompiled(interp, shape, path, false); });
         }
         addInterpreterCallbackTest("MYT-738 Static Fields Of A Library Class (.mtcLib)", "", checkLibraryStatics);
         addOutputVerificationTest("MYT-738 Static Fields Bound By Name", passPath + "staticFieldBindings.mt");
         addMtcRoundTripTest("MYT-738 Static Fields Bound By Name (.mtc)", passPath + "staticFieldBindings.mt");
         addMtcRoundTripTest("MYT-738 A String Of Many Parts (.mtc)", passPath + "jitStringBuild.mt");
+        addOutputVerificationTest("MYT-738 A Loop In A Finally Block", passPath + "jitLoopInFinally.mt");
+        addMtcRoundTripTest("MYT-738 A Loop In A Finally Block (.mtc)", passPath + "jitLoopInFinally.mt");
+        addOutputVerificationTest("MYT-738 A Return Closes The Iterator Of A For-Each", passPath + "forEachReturnClosesIterator.mt");
+        addMtcRoundTripTest("MYT-738 A Return Closes The Iterator Of A For-Each (.mtc)",
+                            passPath + "forEachReturnClosesIterator.mt");
         addInterpreterCallbackTest("MYT-738 Long Chains Of String Operands", "", checkLongChains);
     }
 }

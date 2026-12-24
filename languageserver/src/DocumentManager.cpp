@@ -24,9 +24,11 @@
 #include "../../mType/optimizer/base/OptimizationContext.hpp"
 #include "../../mType/optimizer/OptimizationConfig.hpp"
 #include "analysis/ImportResolver.hpp"
+#include "analysis/InheritanceAnalyzer.hpp"
 #include "analysis/UnresolvedTypeAnalyzer.hpp"
 #include "analysis/BoundAnalyzer.hpp"
 #include "analysis/DefiniteAssignmentAnalyzer.hpp"
+#include "analysis/DuplicateCaseAnalyzer.hpp"
 #include "analysis/UnknownFieldAnalyzer.hpp"
 #include "analysis/BestEffortLexer.hpp"
 #include "analysis/ReceiverTypeResolver.hpp"
@@ -411,6 +413,16 @@ void DocumentManager::parseDocument(const std::string& uri) {
                 doc->diagnostics.push_back(std::move(d));
             }
             for (auto& d : UnknownFieldAnalyzer::analyze(*doc)) {
+                doc->diagnostics.push_back(std::move(d));
+            }
+            // MYT-742 — abstract methods left out, hierarchies too deep.
+            for (auto& d : InheritanceAnalyzer::analyze(*doc)) {
+                doc->diagnostics.push_back(std::move(d));
+            }
+        }
+
+        if (parseSucceeded) {
+            for (auto& d : DuplicateCaseAnalyzer::analyze(*doc)) {
                 doc->diagnostics.push_back(std::move(d));
             }
         }

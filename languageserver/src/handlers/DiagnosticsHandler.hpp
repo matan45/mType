@@ -22,7 +22,8 @@ public:
 private:
     std::vector<Diagnostic> analyzeDiagnostics(const Document* doc);
     std::vector<Diagnostic> validateImportPaths(const Document* doc);
-    std::string resolveImportPath(const std::string& baseUri, const std::string& relativePath);
+    bool importExists(const std::string& uri, const std::string& importPath) const;
+    static std::string resolveImportPath(const std::string& baseUri, const std::string& relativePath);
 
     DocumentManager* documentManager_;
     DiagnosticPublisher publisher_;

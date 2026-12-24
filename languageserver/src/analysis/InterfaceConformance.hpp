@@ -25,8 +25,8 @@ namespace mtype::lsp::analysis
     // MYT-361 — every method an `implements` entry requires: the interface's
     // own signatures plus those of every interface it extends, with generic
     // arguments substituted (e.g. `implements Predicate<Animal>` requires
-    // `test(Animal): bool`). Signatures already in `emitted` (by name/arity)
-    // are skipped.
+    // `test(Animal): bool`). Signatures already in `emitted` (by name and
+    // parameter types) are skipped.
     void collectInterfaceSignatures(
         const std::string& interfaceName,
         const std::shared_ptr<runtimeTypes::klass::InterfaceRegistry>& registry,
@@ -35,11 +35,21 @@ namespace mtype::lsp::analysis
         const ::types::TypeSubstitutionService& subst);
 
     // MYT-361 — `candidate` satisfies the (already substituted) interface
-    // signature: same parameter types and return type. MYT-594 — `ownerArgs`
+    // signature: same parameter types and return type. MYT-742 — as in the
+    // compiler, a parameter may take null where the interface's does not, and
+    // the interface's result may be null where the method's is not. MYT-594 — `ownerArgs`
     // maps the declaring class's type parameters into the implementing class's
     // scope, so an inherited `get(): E` from `AbstractColl<E>` matches `get(): T`
     // when seen from `ArrayColl<T> extends AbstractColl<T>`.
     bool overloadMatchesSignature(
+        const runtimeTypes::klass::MethodDefinition& candidate,
+        const runtimeTypes::klass::MethodSignature& sig,
+        const TypeArgMap& ownerArgs);
+
+    // `candidate` takes the parameters of the interface signature, whatever
+    // their nullability and its return type: another method with them could
+    // not stand beside it.
+    bool overloadHasParametersOf(
         const runtimeTypes::klass::MethodDefinition& candidate,
         const runtimeTypes::klass::MethodSignature& sig,
         const TypeArgMap& ownerArgs);

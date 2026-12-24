@@ -2,6 +2,7 @@
 #include "ScriptException.hpp"
 #include "../value/ValueType.hpp"
 #include <memory>
+#include <optional>
 #include <string>
 #include <variant>
 
@@ -24,6 +25,7 @@ namespace errors
         value::Value exceptionValue;  // The actual exception object/value thrown
         std::string exceptionTypeName; // Type name of the exception
         std::string detail; // messageOf(exceptionValue) when it was thrown
+        std::optional<SourceLocation> awaitedAt;
 
         /**
          * MYT-608: "User exception thrown: <Type>: <message>". The message is
@@ -62,6 +64,20 @@ namespace errors
         const std::string& getExceptionTypeName() const
         {
             return exceptionTypeName;
+        }
+
+        /**
+         * MYT-743: the `await` that raised it again, for an exception thrown
+         * in the awaited code. getLocation() stays the place of the throw.
+         */
+        void setAwaitedAt(const SourceLocation& place)
+        {
+            awaitedAt = place;
+        }
+
+        const std::optional<SourceLocation>& getAwaitedAt() const
+        {
+            return awaitedAt;
         }
 
         /**

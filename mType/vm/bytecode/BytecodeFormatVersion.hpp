@@ -47,8 +47,12 @@ namespace vm::bytecode
     //         has several with that many parameters.
     //   22: MYT-743 a function's own name and overload name, where they are not
     //       its key (a stack trace of a loaded program named the bare entry);
-    //       MYT-737 the fingerprint of each class's source; MYT-744 the
-    //       interfaces the program makes lambdas for, which LAMBDA names in
-    //       the operand that was the count of an unused list.
+    //       MYT-737 the fingerprint of each class's source;
+    //       MYT-739 the program is a SealedBlock (its size and checksum first);
+    //       MYT-744 the interfaces the program makes lambdas for, which LAMBDA
+    //       names in the operand that was the count of an unused list.
     inline constexpr uint32_t BYTECODE_FORMAT_VERSION = 22;
+
+    // The first four bytes of a program: "MTYP" (as a little-endian number).
+    inline constexpr uint32_t BYTECODE_MAGIC = 0x4D545950;
 }

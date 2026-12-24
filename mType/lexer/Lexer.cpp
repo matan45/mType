@@ -87,20 +87,20 @@ namespace lexer
         errors::SourceLocation location = locationTracker->getCurrentLocation();
 
         // Interpolation: when the expression closes with `}`, resume string scanning.
-        if (interpolationState.active && current == '}' && interpolationState.braceDepth == 0)
+        if (!openHoles.empty() && current == '}' && openHoles.back() == 0)
         {
             advance();
             return scanInterpolatedSegment();
         }
 
         // Track nested braces inside interpolation expressions.
-        if (interpolationState.active && current == '{')
+        if (!openHoles.empty() && current == '{')
         {
-            interpolationState.braceDepth++;
+            openHoles.back()++;
         }
-        if (interpolationState.active && current == '}' && interpolationState.braceDepth > 0)
+        if (!openHoles.empty() && current == '}')
         {
-            interpolationState.braceDepth--;
+            openHoles.back()--;
         }
 
         if (std::isdigit(current))
@@ -148,7 +148,7 @@ namespace lexer
             locationTracker->getCurrentLine(),
             locationTracker->getCurrentColumn(),
             bracketBalancer->copyStack(),
-            interpolationState
+            openHoles
         };
     }
 
@@ -156,7 +156,7 @@ namespace lexer
     {
         pos = state.pos;
         locationTracker->setPosition(state.line, state.column);
-        interpolationState = state.interpState;
+        openHoles = state.openHoles;
 
         // Drain the saved stack into a vector, then push back in reverse so
         // the balancer's stack matches the captured top-to-bottom order.
@@ -338,8 +338,7 @@ namespace lexer
         }
 
         advance(); // skip '{'
-        interpolationState.active = true;
-        interpolationState.braceDepth = 0;
+        openHoles.push_back(0);
         auto sv = storeProcessed(std::move(text));
         return Token{TokenType::INTERP_STRING_BEGIN, 0.0, 0,
                      sv, static_cast<uint32_t>(sv.size()), location};
@@ -371,14 +370,13 @@ namespace lexer
         if (input[pos] == '{')
         {
             advance();
-            interpolationState.braceDepth = 0;
             auto svMid = storeProcessed(std::move(text));
             return Token{TokenType::INTERP_STRING_MIDDLE, 0.0, 0,
                          svMid, static_cast<uint32_t>(svMid.size()), location};
         }
 
         advance(); // skip closing '"'
-        interpolationState.active = false;
+        openHoles.pop_back();
         auto svEnd = storeProcessed(std::move(text));
         return Token{TokenType::INTERP_STRING_END, 0.0, 0,
                      svEnd, static_cast<uint32_t>(svEnd.size()), location};

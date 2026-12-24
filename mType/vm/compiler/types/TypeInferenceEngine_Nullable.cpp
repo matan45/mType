@@ -1,5 +1,4 @@
 #include "TypeInferenceEngine.hpp"
-#include "DeclaredParent.hpp"
 #include "NullConditionFacts.hpp"
 #include "NullFactKey.hpp"
 #include "NullableSpelling.hpp"
@@ -97,21 +96,6 @@ namespace vm::compiler::types
             typeSeenByCaller(member, receiverType, typeArguments).value_or(member.type));
     }
 
-    bool TypeInferenceEngine::methodResultNullable(const runtimeTypes::klass::MethodDefinition& method,
-                                                   const std::string& receiverType,
-                                                   const std::string& ownerClass) const
-    {
-        // MYT-608: the declared `?`, kept at registration whatever the
-        // compile order (the unified return type drops it).
-        if (method.isReturnNullable())
-        {
-            return true;
-        }
-        const auto returnType = method.getUnifiedReturnType();
-        return returnType &&
-               (returnType->isNullable() || memberTypeNullable({returnType->toString(), ownerClass, {}}, receiverType));
-    }
-
     bool TypeInferenceEngine::fieldNullable(const std::shared_ptr<runtimeTypes::klass::ClassDefinition>& classDef,
                                             const std::string& receiverType, const std::string& fieldName) const
     {
@@ -129,43 +113,6 @@ namespace vm::compiler::types
         }
         return field->getUnifiedType() &&
                memberTypeNullable({field->getUnifiedType()->toString(), owner->getName(), {}}, receiverType);
-    }
-
-    bool TypeInferenceEngine::superMemberNullable(const ast::ASTNode* node) const
-    {
-        auto parent = currentClassNode && environment ? declaredParentClass(*environment, *currentClassNode) : nullptr;
-        if (!parent)
-        {
-            return false;
-        }
-        const std::string self = currentClassNode->getClassName();
-        if (const auto* access = dynamic_cast<const ast::SuperMemberAccessNode*>(node))
-        {
-            return fieldNullable(parent, self, access->getMemberName());
-        }
-        const auto* call = dynamic_cast<const ast::nodes::classes::SuperMethodCallNode*>(node);
-        for (auto cls = parent; call && cls; cls = cls->getParentClass())
-        {
-            // The overload is not resolved here, so all of the arity must agree.
-            bool found = false;
-            for (const auto& method : cls->getAllInstanceMethodOverloads(call->getMethodName()))
-            {
-                if (method->getParameters().size() != call->getArgumentCount() + 1)
-                {
-                    continue;
-                }
-                if (!methodResultNullable(*method, self, cls->getName()))
-                {
-                    return false;
-                }
-                found = true;
-            }
-            if (found)
-            {
-                return true;
-            }
-        }
-        return false;
     }
 
     bool TypeInferenceEngine::awaitedValueNullable(ast::ASTNode* promise) const
@@ -188,9 +135,10 @@ namespace vm::compiler::types
         // The interface and the ones it extends, nearest first.
         std::vector<std::string> pending{::types::TypeConversionUtils::extractBaseTypeName(
             ::types::TypeConversionUtils::stripNullable(interfaceName))};
-        for (size_t i = 0; i < pending.size() && i < 64; ++i)
+        std::unordered_set<std::string> seen;
+        for (size_t i = 0; i < pending.size(); ++i)
         {
-            auto interfaceDef = environment->findInterface(pending[i]);
+            auto interfaceDef = seen.insert(pending[i]).second ? environment->findInterface(pending[i]) : nullptr;
             if (!interfaceDef)
             {
                 continue;
@@ -266,6 +214,10 @@ namespace vm::compiler::types
     std::string TypeInferenceEngine::canonicalNullKey(const std::string& key) const
     {
         const std::string root = key.substr(0, key.find('.'));
+        if (root == "super")
+        {
+            return canonicalSuperKey(key);
+        }
         if (root == "this" || variableTracker.existsInFunction(root) || !currentClassFieldNullable(root))
         {
             return key;
@@ -326,10 +278,9 @@ namespace vm::compiler::types
             return false;
         }
 
-        if (dynamic_cast<ast::SuperMemberAccessNode*>(node) ||
-            dynamic_cast<ast::nodes::classes::SuperMethodCallNode*>(node))
+        if (auto* superField = dynamic_cast<ast::SuperMemberAccessNode*>(node))
         {
-            return superMemberNullable(node);
+            return inferSuperFieldNullable(superField);
         }
 
         if (dynamic_cast<ast::BinaryOpNode*>(node) ||
@@ -358,7 +309,7 @@ namespace vm::compiler::types
             return inferFunctionCallNullable(funcCall);
         }
 
-        if (auto* methodCall = dynamic_cast<ast::MethodCallNode*>(node))
+        if (auto* methodCall = ast::nodes::classes::methodCallOf(node))
         {
             return inferMethodCallNullable(methodCall);
         }

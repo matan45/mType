@@ -29,21 +29,6 @@ namespace vm::runtime
                 throwCastError("Cannot cast string to int: " + str);
             }
         }
-        if (value::isAnyObject(val)) {
-            // MYT-208: accept STACK_OBJECT (cast on a stack-promoted Int box).
-            auto* obj = value::asObjectInstanceRaw(val);
-            if (obj && obj->getClassDefinition()->getName() == "Int") {
-                return val;
-            }
-            throwCastError("Cannot cast object to int");
-        }
-        if (value::isValueObject(val)) {
-            auto obj = value::asValueObject(val);
-            if (obj && obj->getClassName() == "Int") {
-                return val;
-            }
-            throwCastError("Cannot cast value object to int");
-        }
         throwCastError("Cannot cast to int from this type");
     }
 
@@ -63,40 +48,7 @@ namespace vm::runtime
                 throwCastError("Cannot cast string to float: " + str);
             }
         }
-        if (value::isAnyObject(val)) {
-            auto* obj = value::asObjectInstanceRaw(val);
-            if (obj && obj->getClassDefinition()->getName() == "Float") {
-                return val;
-            }
-            throwCastError("Cannot cast object to float");
-        }
-        if (value::isValueObject(val)) {
-            auto obj = value::asValueObject(val);
-            if (obj && obj->getClassName() == "Float") {
-                return val;
-            }
-            throwCastError("Cannot cast value object to float");
-        }
         throwCastError("Cannot cast to float from this type");
-    }
-
-    value::Value TypeExecutor::castToString(const value::Value& val) {
-        // A String boxed-class instance must pass through unchanged — unboxing
-        // to a primitive string here would strip the wrapper and break later
-        // method dispatch (e.g. `(String)list.get(i)` then `.getValue()`).
-        if (value::isAnyObject(val)) {
-            auto* obj = value::asObjectInstanceRaw(val);
-            if (obj && obj->getClassDefinition()->getName() == "String") {
-                return val;
-            }
-        }
-        if (value::isValueObject(val)) {
-            auto obj = value::asValueObject(val);
-            if (obj && obj->getClassName() == "String") {
-                return val;
-            }
-        }
-        return valueToString(val);
     }
 
     value::Value TypeExecutor::castToBool(const value::Value& val) {
@@ -112,20 +64,6 @@ namespace vm::runtime
         if (value::isAnyString(val)) {
             // MYT-317: SSO-aware. Non-empty strings of any form are true.
             return !value::asStringView(val).empty();
-        }
-        if (value::isAnyObject(val)) {
-            auto* obj = value::asObjectInstanceRaw(val);
-            if (obj && obj->getClassDefinition()->getName() == "Bool") {
-                return val;
-            }
-            throwCastError("Cannot cast object to bool");
-        }
-        if (value::isValueObject(val)) {
-            auto obj = value::asValueObject(val);
-            if (obj && obj->getClassName() == "Bool") {
-                return val;
-            }
-            throwCastError("Cannot cast value object to bool");
         }
         throwCastError("Cannot cast to bool from this type");
     }
@@ -145,12 +83,12 @@ namespace vm::runtime
             if (!obj) {
                 throwCastError("Cannot cast null to " + targetTypeName);
             }
-            const std::string fullType = reconstructValueObjectFullType(obj);
-            if (utils::CastCompatibility::canCast(*obj->getClassDefinition(), fullType,
+            const std::string receiverType = rawTarget ? obj->getClassName() : reconstructValueObjectFullType(obj);
+            if (utils::CastCompatibility::canCast(*obj->getClassDefinition(), receiverType,
                                                   targetTypeName, environment.get())) {
                 return val;
             }
-            throwIncompatibleCastError(fullType, targetTypeName);
+            throwIncompatibleCastError(rawTarget ? reconstructValueObjectFullType(obj) : receiverType, targetTypeName);
         }
 
         // MYT-724: a promise is an Object; it records no T, so a cast to

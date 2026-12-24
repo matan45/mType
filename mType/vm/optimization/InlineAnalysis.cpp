@@ -39,14 +39,13 @@ namespace vm::optimization
     // opcode wins.
     //
     // F-b (MYT-164) unlocks internal control flow (JUMP/JUMP_IF_FALSE/TRUE/
-    // JUMP_BACK/JUMP_IF_FALSE_OR_POP/JUMP_IF_TRUE_OR_POP) via per-frame
+    // JUMP_IF_NULL/JUMP_BACK/JUMP_IF_FALSE_OR_POP/JUMP_IF_TRUE_OR_POP) via per-frame
     // localJumpLabels in tryEmitInlinedMethodCall, and unlocks nested inline
     // for a single CALL_METHOD (the recursive path in tryEmitInlinedMethodCall
     // enforces INLINE_DEPTH_LIMIT = 2; a non-inlineable nested site simply
-    // falls through to emitCallMethodOpGeneric). JUMP_IF_NULL stays blocked
-    // until its primitive emitter lands; the other CALL_* / INVOKE / LAMBDA_*
-    // opcodes stay blocked — their return-value paths are not wired through
-    // the inline operand-stack contract.
+    // falls through to emitCallMethodOpGeneric). The other CALL_* / INVOKE /
+    // LAMBDA_* opcodes stay blocked — their return-value paths are not wired
+    // through the inline operand-stack contract.
     static InlineDecision scanCalleeOpcodes(
         const BytecodeProgram& program,
         const BytecodeProgram::FunctionMetadata& callee,
@@ -58,16 +57,12 @@ namespace vm::optimization
             const auto& instr = program.getInstruction(ip);
             switch (instr.opcode)
             {
-                // MYT-164: JUMP_IF_NULL has no JIT emitter in F-b's reach; keep
-                // it on the bailout list until a primitive emitter is wired.
-                case OpCode::JUMP_IF_NULL:
-                    return InlineDecision::HAS_INTERNAL_JUMPS;
-
                 case OpCode::TRY_BEGIN:
                 case OpCode::TRY_END:
                 case OpCode::CATCH:
                 case OpCode::FINALLY:
                 case OpCode::THROW:
+                case OpCode::RETHROW:
                     return InlineDecision::HAS_TRY_CATCH;
 
                 case OpCode::AWAIT:
@@ -432,6 +427,7 @@ namespace vm::optimization
             case InlineDecision::HAS_UNSUPPORTED_OPCODE:     return "HAS_UNSUPPORTED_OPCODE";
             case InlineDecision::CALLEE_IN_OTHER_PROGRAM:    return "CALLEE_IN_OTHER_PROGRAM";
             case InlineDecision::ARGUMENT_NEEDS_CHECK:       return "ARGUMENT_NEEDS_CHECK";
+            case InlineDecision::CALLER_TOO_BIG:             return "CALLER_TOO_BIG";
         }
         return "UNKNOWN";
     }

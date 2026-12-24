@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <exception>
 #include "../../value/SmallArgsBuffer.hpp"
+#include "../jit/JitActivation.hpp"
 #include "../jit/JitCodeCache.hpp"
 #include "../jit/JitContext.hpp"
 #include "../jit/ic/InlineCacheTable.hpp"
@@ -221,7 +222,7 @@ namespace vm::runtime
         {
             // Same shape as tryJitDispatchResolved's frame (JIT->JIT).
             CallFrame frame;
-            frame.returnAddress = 0;
+            frame.returnAddress = instructionPointer;
             frame.frameBase = 0;
             frame.localBase = 0;
             frame.functionName = calleeProgram->internFrameName(frameName);
@@ -233,7 +234,7 @@ namespace vm::runtime
 
         const size_t waitsBefore = waitsInPlace;
         ++jitNativeDepth;
-        jitCode(&jitCtx);
+        jit::runCompiled(jitCode, jitCtx, frameScope.pushed ? nullptr : &frameName);
         --jitNativeDepth;
 
         if (waitsInPlace != waitsBefore)

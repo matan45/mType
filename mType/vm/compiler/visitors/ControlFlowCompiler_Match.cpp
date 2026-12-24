@@ -5,6 +5,7 @@
 #include "CaseSubject.hpp"
 #include "GenericScopeHelper.hpp"
 #include "StatementCleanup.hpp"
+#include "../validation/DuplicateCaseCheck.hpp"
 #include "../../bytecode/OpCode.hpp"
 
 // Match statements: the stored value is tested against each pattern in turn,
@@ -47,11 +48,13 @@ namespace vm::compiler::visitors
         CaseSubject subject(ctx, node);
         const std::vector<ast::ASTNode*> labels = labelsOf(*node);
         subject.requireComparable(labels);
+        validation::DuplicateCaseCheck::requireDistinct(*node);
         subject.store(labels);
 
         std::vector<size_t> endJumps;
         for (const auto& entry : node->getCases())
         {
+            ctx.variableTracker.beginScope();  // what an arm declares is its own
             if (auto* matchCase = dynamic_cast<MatchCaseNode*>(entry.get()))
             {
                 emitPatternTest(matchCase, subject);
@@ -65,6 +68,7 @@ namespace vm::compiler::visitors
                 statementCleanup::compileStatement(ctx, defaultCase->getBody());
                 endJumps.push_back(ctx.emitter.emitJump(bytecode::OpCode::JUMP));
             }
+            ctx.variableTracker.endScope();
         }
         for (const size_t jump : endJumps)
         {
@@ -102,7 +106,6 @@ namespace vm::compiler::visitors
             statementCleanup::compileStatement(ctx, matchCase->getBody());
             return;
         }
-        ctx.variableTracker.beginScope();
         ctx.variableTracker.declareLocal(matchCase->getBindingName(), value::ValueType::OBJECT,
                                          matchCase->getTypeName());
         ctx.functionFrameManager.updateMaxLocalSlot(ctx.variableTracker.getNextLocalSlot());
@@ -115,6 +118,5 @@ namespace vm::compiler::visitors
         ctx.emitter.emitWithLocation(bytecode::OpCode::STORE_LOCAL, static_cast<uint64_t>(slot), matchCase);
         ctx.emitter.emitWithLocation(bytecode::OpCode::POP, matchCase);
         statementCleanup::compileStatement(ctx, matchCase->getBody());
-        ctx.variableTracker.endScope();
     }
 }

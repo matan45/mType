@@ -66,7 +66,6 @@ namespace vm::runtime
                                               std::span<const value::Value> args,
                                               size_t returnAddress)
     {
-        currentFinallyOffset = SIZE_MAX;
         const size_t frameBase = stackManager->size();
         size_t pushed = args.size();
         if (receiver)
@@ -90,6 +89,7 @@ namespace vm::runtime
         // instruction pointer back), so the address only shows in stack
         // traces: see the callers.
         frame.returnAddress = returnAddress;
+        frame.startedNatively = target.isAsync;
         frame.frameBase = frameBase;
         frame.localBase = frameBase;
         frame.functionName = target.frameName;

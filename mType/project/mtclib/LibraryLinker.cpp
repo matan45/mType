@@ -1,6 +1,5 @@
 #include "LibraryLinker.hpp"
 #include "MtcLibSerializer.hpp"
-#include <fstream>
 #include <stdexcept>
 
 namespace project::mtclib
@@ -82,14 +81,7 @@ namespace project::mtclib
             throwLibraryNotFound(libraryName);
         }
 
-        // Deserialize
-        std::ifstream inFile(*libPath, std::ios::binary);
-        if (!inFile) {
-            throw std::runtime_error("Could not open library file: " + *libPath);
-        }
-
-        MtcLibProgram lib = MtcLibSerializer::deserialize(inFile);
-        inFile.close();
+        MtcLibProgram lib = MtcLibSerializer::readFile(*libPath);
 
         // Store before resolving transitive deps (prevents cycles)
         loadedLibraries[libraryName] = std::move(lib);

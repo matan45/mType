@@ -37,7 +37,7 @@ class Person {
 | `private` | Only inside the declaring class |
 | `protected` | Inside the class and subclasses |
 
-A field or method without a modifier defaults to `public`.
+A field or method without a modifier is `private`, a constructor `public`. The methods of an interface are always public.
 
 ## Inheritance
 
@@ -85,6 +85,8 @@ class Derived extends Base {
 Inside an instance method `this.` may be left out, for a member of the class and for an inherited one:
 
 ```mtype
+import * from "lib/reflect/Class.mt";   // for getClass()
+
 class Counter {
     protected int count = 0;
     public constructor() {}
@@ -158,11 +160,13 @@ A call that fits no constructor, or two equally well, is a compile error. A prim
 
 Functions choose in the same way. A lambda fits an interface with one method that has as many parameters ([Lambdas](lambdas.md#functional-interfaces)). An overload with type parameters is chosen when none of the others accepts the arguments; a call with explicit type arguments, `f<Int>(x)`, chooses among the overloads with as many type parameters.
 
+Two declarations of one name must differ in their parameter types. Another return type, other parameter names or another number of type parameters is not enough: `function <A> f(A a)` and `function <A, B> f(A a)` are a duplicate, for functions as for methods.
+
 ## Final
 
 - `final class C` — cannot be extended.
 - `final function f()` — cannot be overridden.
-- `final` on a local or field — write-once. A final field is assigned by its initializer or by a constructor of the class that declares it, through `this` (`this.count = count;`). Any other store is a compile error: from a method, another object of the class (`other.count = 1`), a subclass constructor, `super.count`, or a lambda written in the constructor.
+- `final` on a local or field — write-once. Assigning a final variable again is a compile error, also in a lambda or a function. A final field is assigned by its initializer or by a constructor of the class that declares it, through `this` (`this.count = count;`). Any other store is a compile error: from a method, another object of the class (`other.count = 1`), a subclass constructor, `super.count`, or a lambda written in the constructor.
 
 ## Static
 
@@ -208,7 +212,7 @@ Point p2 = p1;          // p2 is an independent copy
 print(p1.toString());
 ```
 
-Assigning a field (`p.x = 5`, `p.x++`) and calling a method that assigns one change the variable, not its copies. That holds for a variable of a type parameter bound to a value class (`T extends Point`) too.
+Assigning a field (`p.x = 5`, `p.x++`) and calling a method that assigns one change the variable, not its copies. The value is evaluated before the object changes, so `p.x = (p.y = 5)` changes both fields. That holds for a variable of a type parameter bound to a value class (`T extends Point`) too.
 
 Value classes cannot use `extends` — primitives' Object-subtype membership comes from the type registry, not source-level inheritance.
 
@@ -237,8 +241,10 @@ is not an instance of the target:
 - A cast to a primitive unwraps a matching box held in an `Object`:
   `(int) o` yields the `int` of an `Int`; any other object is an error
   (`Cannot cast Dog to int`), and so is `null` (`Cannot cast null to string`).
-  A cast to the box class (`(Int) o`) keeps the box, and gives `null` for
-  `null`, as a cast to any class does.
+  A cast to the box class (`(Int) o`) keeps the box, throws for an object of
+  another class (`(String) o` on an `Int` too), and gives `null` for `null`,
+  as a cast to any class does. To turn an object into text, call
+  `toString()` or use it in an interpolated string.
 
 ## Nullable Types
 

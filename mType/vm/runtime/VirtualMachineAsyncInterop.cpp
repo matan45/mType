@@ -47,8 +47,8 @@ namespace vm::runtime
             }
             if (inner->isRejected())
             {
-                outer->rejectWithException(inner->getExceptionValue(),
-                                           inner->getExceptionTypeName(), inner->getError());
+                outer->rejectWithException(inner->getExceptionValue(), inner->getExceptionTypeName(),
+                                           inner->getError(), inner->getThrownAt());
                 return;
             }
             // Pending: CREATE_PROMISE only builds settled promises, so this is
@@ -65,8 +65,8 @@ namespace vm::runtime
             {
                 if (auto settled = weakPending.lock())
                 {
-                    outer->rejectWithException(settled->getExceptionValue(),
-                                               settled->getExceptionTypeName(), error);
+                    outer->rejectWithException(settled->getExceptionValue(), settled->getExceptionTypeName(),
+                                               error, settled->getThrownAt());
                 }
                 else
                 {
@@ -126,7 +126,7 @@ namespace vm::runtime
         {
             restoreOuter();
             outerPromise->rejectWithException(
-                e.getExceptionValue(), e.getExceptionTypeName(), e.what());
+                e.getExceptionValue(), e.getExceptionTypeName(), e.what(), e.getLocation());
         }
         catch (const std::exception& e)
         {
@@ -160,7 +160,7 @@ namespace vm::runtime
                 // The search stops at the body's own frames, as every interop
                 // loop's does (MYT-643): the callers are not part of it.
                 const auto handlerResult = exceptionHandler->handleUserException(
-                    e, instructionPointer, currentFinallyOffset, targetDepth);
+                    e, instructionPointer, targetDepth);
                 // An async function the body called: its own promise is
                 // rejected, the body goes on.
                 if (!handlerResult.handled && callStack.size() > targetDepth + 1 && rejectAsyncFrame(e))
@@ -172,10 +172,6 @@ namespace vm::runtime
                     throw;  // rejects the outer promise
                 }
                 instructionPointer = handlerResult.newInstructionPointer;
-                if (handlerResult.jumpedToFinally)
-                {
-                    enterFinallyWithPending(e, handlerResult.newInstructionPointer);
-                }
                 continue;
             }
             catch (errors::ScriptException& e)
@@ -197,14 +193,6 @@ namespace vm::runtime
         auto body = std::make_shared<SuspendedBody>();
         body->stackBase = entry.stackSize;
         body->instructionPointer = instructionPointer;
-        body->finallyOffset = currentFinallyOffset;
-        if (pendingException && pendingFinallyDepth != SIZE_MAX && pendingFinallyDepth > entry.depth)
-        {
-            body->pendingException = std::move(pendingException);
-            body->pendingFinallyOffset = pendingFinallyOffset;
-            body->pendingFinallyDepth = pendingFinallyDepth - entry.depth;
-            clearPendingException();
-        }
 
         // Moved, not copied: the frames own their stack objects.
         const auto firstFrame = callStack.begin() + static_cast<std::ptrdiff_t>(entry.depth);
@@ -233,14 +221,13 @@ namespace vm::runtime
         // Weak: the promise holds this callback, so a strong one would keep a
         // promise nobody settles, and the body with it, alive for good.
         std::weak_ptr<value::AsyncPromiseValue> weakAwaited = awaited;
-        awaited->catch_([weakSelf, outerPromise, body, weakAwaited](std::string error)
+        awaited->catch_([weakSelf, outerPromise, body, weakAwaited](std::string)
         {
             const auto self = weakSelf.lock();
             const auto rejected = weakAwaited.lock();
             if (self && rejected)
             {
-                self->interopPendingRejection = PendingAwaitRejection{
-                    rejected->getExceptionValue(), rejected->getExceptionTypeName(), error};
+                self->interopPendingRejection = PendingAwaitRejection::of(*rejected);
                 self->resumeBody(outerPromise, *body, nullptr);
             }
         });
@@ -278,13 +265,6 @@ namespace vm::runtime
 
         syncProgramToTopFrame();  // MYT-636: the body may be in a library's program
         instructionPointer = body.instructionPointer;
-        currentFinallyOffset = body.finallyOffset;
-        if (body.pendingException)
-        {
-            pendingException = std::move(body.pendingException);
-            pendingFinallyOffset = body.pendingFinallyOffset;
-            pendingFinallyDepth = entry.depth + body.pendingFinallyDepth;
-        }
         driveAsyncInvocation(outerPromise, entry);
     }
 }

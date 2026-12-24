@@ -938,6 +938,7 @@ namespace tests::testSuite
                         "Type mismatch: cannot assign float to int");
 
         addPrimitiveToObjectTests();
+        addTextOfPlusTests();
         addConditionalTypeTests();
     }
 

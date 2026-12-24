@@ -1,4 +1,5 @@
 #include "ObjectInstanceHelper.hpp"
+#include "../utils/FrameLayout.hpp"
 #include "../utils/TypeArgResolution.hpp"
 #include "../utils/NativeStoreAttacher.hpp"
 #include "../VirtualMachine.hpp"
@@ -158,6 +159,7 @@ namespace vm::runtime
         for (size_t i = 0; i < argCount; ++i) {
             context.stackManager->push(args[i]);
         }
+        utils::reserveLocals(*context.stackManager, *funcMetadata, 1 + argCount);
 
         context.instructionPointer = funcMetadata->startOffset - 1;
     }
@@ -308,7 +310,14 @@ namespace vm::runtime
         // recycling that NEW_OBJECT uses. Falling back to the heap path
         // restores recycling. The cap matches CallFrame::kStackObjectsCap
         // (the inline array's fixed size).
-        if (context.callStack.empty() ||
+        //
+        // Only an object whose constructor is plain field copies may live on
+        // the stack, as in VirtualMachine::createStackObject: any other body
+        // is a script's code, which can store `this` where it outlives the
+        // frame, and the escape analysis does not look into constructors.
+        const auto* constructor = classDef->selectConstructor(args.span(), signature);
+        const bool runsNoCode = constructor ? constructor->isTrivialConstructor() : classDef->getConstructors().empty();
+        if (!runsNoCode || context.callStack.empty() ||
             context.callStack.back().stackObjectsCount >= CallFrame::kStackObjectsCap)
         {
             auto instance = createObjectInstance(baseClassName, genericTypeBindings);
@@ -326,7 +335,7 @@ namespace vm::runtime
         // so that an exception thrown inside the ctor body still releases
         // the slot via ExceptionHandler's frame-teardown path.
         auto* raw = value::ObjectInstancePool::getInstance().acquireRaw(classDef, genericTypeBindings);
-        initializeObjectFields(raw, classDef);
+        raw->initializeFields();
         utils::NativeStoreAttacher::attachIfEligible(
             raw, baseClassName, genericTypeBindings, args.span(), classRegistry);
 
