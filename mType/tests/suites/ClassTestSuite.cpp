@@ -1216,6 +1216,12 @@ namespace tests::testSuite
                             TestType::ERROR_EXPECTED, message);
         }
 
+        // === A store to a field of a value object keeps what its value changed ===
+        addOutputVerificationTest("Value Field Store Order", passPath + "valueFieldStoreOrder.mt");
+        addMtcRoundTripTest("Value Field Store Order (.mtc)", passPath + "valueFieldStoreOrder.mt");
+        addTestFromFile("Value Field Receiver Set To Null", errorPath + "valueFieldReceiverSetToNull.mt",
+                        TestType::ERROR_EXPECTED, "Cannot set field 'x' on null object");
+
         // === Constructors and super methods have room for the locals of an expression ===
         addOutputVerificationTest("Locals Inside Expressions", passPath + "localsInsideExpressions.mt");
         addMtcRoundTripTest("Locals Inside Expressions (.mtc)", passPath + "localsInsideExpressions.mt");

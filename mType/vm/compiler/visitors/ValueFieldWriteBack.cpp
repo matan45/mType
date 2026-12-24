@@ -6,6 +6,7 @@
 #include <string>
 #include "CompilerContext.hpp"
 #include "GenericScopeHelper.hpp"
+#include "TemporaryLocal.hpp"
 #include "../../../environment/registry/ClassDefinition.hpp"
 #include "../../bytecode/OpCode.hpp"
 #include "../overload/StaticMemberOwner.hpp"
@@ -25,6 +26,12 @@ namespace vm::compiler::visitors
         {
             auto* variable = dynamic_cast<ast::VariableNode*>(node);
             return variable && variable->getName() == "this";
+        }
+
+        errors::TypeException finalVariableError(const std::string& name, ast::ASTNode* site)
+        {
+            return errors::TypeException("Cannot modify a field of final variable '" + name +
+                                         "': changing a field replaces its value object", site->getLocation());
         }
     }
 
@@ -151,6 +158,31 @@ namespace vm::compiler::visitors
         }
     }
 
+    void ValueFieldWriteBack::emitValueFirst(ast::ASTNode* receiver, const std::string& field,
+                                             const Emit& emitFieldValue, ast::ASTNode* site)
+    {
+        const TemporaryLocal value(ctx, "$stored_value", site);
+        beforeReceiverIsRead = [&] {
+            emitFieldValue();
+            value.store();
+            ctx.emitter.emitWithLocation(bytecode::OpCode::POP, site);
+        };
+        emit(receiver, field, [&] { value.load(); }, site);
+        beforeReceiverIsRead = nullptr;
+    }
+
+    void ValueFieldWriteBack::emitReceiverOf(ast::ASTNode* receiver, ast::ASTNode* site)
+    {
+        auto* member = isValueObject(receiver) ? dynamic_cast<ast::MemberAccessNode*>(receiver) : nullptr;
+        if (!member)
+        {
+            ctx.emitter.emitWithLocation(bytecode::OpCode::DUP, site);
+            return;
+        }
+        emitReceiverOf(member->getObject(), site);
+        emitGetField(member->getMemberName(), site, FieldAccessEmitter(ctx).receiverType(member->getObject()));
+    }
+
     ValueFieldWriteBack::FieldPath ValueFieldWriteBack::emitWrite(ast::ASTNode* target, const std::string& field,
                                                                   const Emit& emitFieldValue, ast::ASTNode* site,
                                                                   bool keep)
@@ -160,6 +192,10 @@ namespace vm::compiler::visitors
             // A reference object or `this`: an ordinary field store, which
             // leaves the field's new value.
             target->accept(ctx.visitor);
+            if (beforeReceiverIsRead)
+            {
+                beforeReceiverIsRead();
+            }
             emitFieldValue();
             emitSetField(field, site, FieldAccessEmitter(ctx).receiverType(target));
             return {};
@@ -200,6 +236,10 @@ namespace vm::compiler::visitors
         ast::VariableNode* variable, const std::string& field, const Emit& emitFieldValue, ast::ASTNode* site,
         bool keep)
     {
+        if (beforeReceiverIsRead)
+        {
+            beforeReceiverIsRead();
+        }
         const std::string& name = variable->getName();
         if (ctx.variableTracker.resolveLocal(name, frameStart()) == SIZE_MAX && isInstanceFieldOfCurrentClass(name))
         {
@@ -232,9 +272,7 @@ namespace vm::compiler::visitors
         {
             if (ctx.variableTracker.isLocalFinal(name, frameStart()))
             {
-                throw errors::TypeException(
-                    "Cannot modify a field of final variable '" + name + "': changing a field replaces "
-                    "its value object", site->getLocation());
+                throw finalVariableError(name, site);
             }
             // MYT-215: the store changes the variable.
             ctx.variableTracker.markVariableAsMutated(localSlot + frameStart());
@@ -305,13 +343,21 @@ namespace vm::compiler::visitors
                                            const std::string& receiverType)
     {
         FieldAccessEmitter(ctx).emit(bytecode::OpCode::SET_FIELD, field, receiverType, site);
-        ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
+        markNonNullReceiver();
+    }
+
+    void ValueFieldWriteBack::markNonNullReceiver() const
+    {
+        if (!beforeReceiverIsRead)
+        {
+            ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
+        }
     }
 
     void ValueFieldWriteBack::emitGetField(const std::string& field, ast::ASTNode* site,
                                            const std::string& receiverType)
     {
         FieldAccessEmitter(ctx).emit(bytecode::OpCode::GET_FIELD, field, receiverType, site);
-        ctx.program.setLastInstructionFlags(bytecode::BytecodeProgram::INSTR_FLAG_NONNULL_RECEIVER);
+        markNonNullReceiver();
     }
 }

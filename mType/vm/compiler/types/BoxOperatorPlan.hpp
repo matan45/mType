@@ -16,6 +16,7 @@ namespace vm::compiler::types
 
     // The box class a value of a primitive type is boxed into; "" if none.
     std::string boxOfPrimitive(value::ValueType type);
+    bool isBoxClass(const std::string& className);
 
     /**
      * MYT-612: one rule, shared by code generation
