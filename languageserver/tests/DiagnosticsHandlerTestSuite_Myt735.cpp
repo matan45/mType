@@ -84,6 +84,16 @@ void registerMyt735DiagnosticsTests(LspTestHarness& harness) {
         require(text.find("5: " + message) == 0, "expected line 5 only: " + text);
         require(text.find(message) == text.rfind(message), "reported twice: " + text);
     });
+
+    harness.addTest("Nested interpolation and a lambda in a conditional parse", []() {
+        const std::string text = diagnosticsOf(
+            "interface Op { function apply(int a): int; }\n"
+            "int n = 1;\n"
+            "print($\"a {$\"b {n} c\"} d {n}\");\n"
+            "Op op = n > 0 ? a -> a + 1 : (a) -> a;\n"
+            "print(op.apply(1));\n");
+        require(text.empty(), "unexpected: " + text);
+    });
 }
 
 } // namespace mtype::lsp::test

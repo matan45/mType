@@ -421,6 +421,9 @@ namespace tests::testSuite
                             TestType::ERROR_EXPECTED, message);
         }
 
+        // === A lambda is a branch of `?:` ===
+        addOutputVerificationTest("Lambda In A Conditional", passPath + "lambdaInConditional.mt");
+
         // === MYT-744: a lambda for a method that returns a Promise ===
         addOutputVerificationTest("MYT-744 Lambda Returns A Promise",
                         passPath + "lambdaReturnsPromise.mt");

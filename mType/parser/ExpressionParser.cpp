@@ -182,7 +182,7 @@ namespace parser
             return lambdaNode;
         }
 
-        return parseTernary();
+        return parseConditional(/*lambdaBranches*/ true);
     }
 
     // ============================================================
@@ -191,6 +191,12 @@ namespace parser
 
     std::unique_ptr<ASTNode> ExpressionParser::parseTernary()
     {
+        return parseConditional(/*lambdaBranches*/ false);
+    }
+
+    std::unique_ptr<ASTNode> ExpressionParser::parseConditional(bool lambdaBranches)
+    {
+        const auto parseBranch = [&] { return lambdaBranches ? parseLambda() : parseTernary(); };
         ParserContextState::RecursionDepthGuard depthGuard(context.getContextState(), tokenStream.current().location);
 
         auto expr = parseLogicalOr();
@@ -199,9 +205,9 @@ namespace parser
         {
             SourceLocation questionLocation = tokenStream.current().location;
             tokenStream.advance();
-            auto trueExpr = parseTernary();
+            auto trueExpr = parseBranch();
             expectToken(TokenType::COLON);
-            auto falseExpr = parseTernary();
+            auto falseExpr = parseBranch();
             context.getContextState().growTree(ParserContextState::EXPRESSION_WEIGHT, questionLocation);
             return std::make_unique<TernaryExpNode>(std::move(expr), std::move(trueExpr), std::move(falseExpr),
                                                     questionLocation);
