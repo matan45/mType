@@ -558,6 +558,16 @@ namespace tests::testSuite
                         TestType::ERROR_EXPECTED,
                         "Exception class 'NoSuchFailure' in @Throw annotation does not exist");
 
+        // === MYT-742: @Override on a method of an interface further up ===
+        addOutputVerificationTest("MYT-742 @Override Through Extended Interfaces",
+                                  passPath + "myt742OverrideThroughInterfaces.mt");
+        addMtcRoundTripTest("MYT-742 @Override Through Extended Interfaces (.mtc)",
+                            passPath + "myt742OverrideThroughInterfaces.mt");
+        addTestFromFile("MYT-742 @Override In No Extended Interface",
+                        errorPath + "myt742OverrideInNoInterface.mt",
+                        TestType::ERROR_EXPECTED,
+                        "Method 'next' in class 'Counter' is marked with @Override but does not override");
+
         // === MYT-719: annotations of a .mtc are checked once every class and interface is registered ===
         for (const std::string name : {"myt719OverrideInterfaceMethodMtc", "myt719OverrideParentDeclaredLaterMtc",
                                        "myt719ThrowTypeDeclaredLaterMtc"})

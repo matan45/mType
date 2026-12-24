@@ -192,19 +192,6 @@ namespace validation
             const SourceLocation& location);
 
         /**
-         * @brief Find a matching method signature in implemented interfaces
-         *
-         * @param method The method to search for
-         * @param containingClass The class implementing the interfaces
-         * @param environment The environment containing interface registry
-         * @return true if a matching interface method is found
-         */
-        static bool findMatchingMethodInInterfaces(
-            const MethodDefinition* method,
-            std::shared_ptr<ClassDefinition> containingClass,
-            std::shared_ptr<Environment> environment);
-
-        /**
          * @brief Generate descriptive error message for invalid @Override
          *
          * @param methodName The method with invalid @Override annotation
