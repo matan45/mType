@@ -864,4 +864,3 @@ for (int i = 0; i < 400; i++) {
     map300.put(key, new Int(i));
 }
 print(hits300 + " " + map300.size());
-
